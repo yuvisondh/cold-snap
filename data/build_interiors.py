@@ -187,6 +187,8 @@ MOVED = [
     ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
     # No photo shows this one. The building model has its east doors here.
     ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
+    # Here it fills one strip of windows in the building model.
+    ("SA", (107.29, -126.33), (106.46, -125.89), 152),
 ]
 """Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
 

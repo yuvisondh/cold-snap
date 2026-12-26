@@ -45,8 +45,9 @@ class Block:
         """Walls that face any of these compass directions: side("N", "NE")."""
         return [w for w in self.walls if w.facing in facing]
 
-    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.03, drop=0.12):
-        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof."""
+    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.025, drop=0.12):
+        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof.
+        Keep `lip` off 0.03: the wall's shade is sampled there and would come out black under the coping."""
         b, o, n, level = self.b, self.outline, len(self.outline), self.b.level
         self.roofed = True
         high = self.top + self.parapet
@@ -58,10 +59,14 @@ class Block:
         else:
             # Without small notches, which would cross each other.
             ring = city.offset(city.simplify(o, 1.0), -min(2.0, thick + 1.2))
+            both, strip = [*o, *ring], []
             if level == 0 and 0.3 * city.area(o) < city.area(ring) < city.area(o) and all(city.inside(o, *p) for p in ring):
+                strip = b.triangulate([(x, -z) for x, z in o], hole=[(x, -z) for x, z in ring])
+            # Where the roof is narrow the ring crosses itself and the strip would lie on top of it.
+            drawn = sum(city.area([both[i] for i in t]) for t in strip)
+            if strip and abs(drawn + city.area(ring) - city.area(o)) < 0.01 * city.area(o):
                 # A border strip, so that the shade beside the parapet does not spread over the whole roof.
-                both = [*o, *ring]
-                for t in b.triangulate([(x, -z) for x, z in o], hole=[(x, -z) for x, z in ring]):
+                for t in strip:
                     b.mesh.face(surface, [(both[i][0], b.ground + self.top, both[i][1]) for i in t], [both[i] for i in t], 0,
                                 [0.6 if i < n else 0.1 for i in t], 0.5, None, True)
                 b.flat(ring, self.top, surface, body=True)

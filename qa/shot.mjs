@@ -8,6 +8,7 @@
  * Prints page errors and what each view costs to draw. Use qa/bench.mjs for real speed numbers.
  */
 import { readFileSync } from "node:fs";
+import { loadavg } from "node:os";
 import { build, preview } from "vite";
 import { chromium } from "playwright-core";
 import { settled } from "./settled.mjs";
@@ -50,9 +51,11 @@ async function shoot(file, options) {
 try {
   const jobs = [];
   for (let i = 0; i < args.length; i += 2) jobs.push([args[i], args[i + 1]]);
-  // Three pages at a time: quick, and light enough for 8 GB of memory.
-  await Promise.all([0, 1, 2].map(async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) await shoot(...job);
+  // Three pages at a time while the machine is calm, else one: together they would all run out of time.
+  await Promise.all((loadavg()[0] < 8 ? [0, 1, 2] : [0]).map(async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      await shoot(...job).catch((e) => { failed = true; console.log(`${job[0]}: ${String(e).split("\n")[0]}`); });
+    }
   }));
 } finally {
   await browser.close();

@@ -6,7 +6,7 @@ from kit import city
 
 GLASS, LOW_GLASS, SOLAR = "glass#5d6f7c", "glass#56676b", "glass#1c222b"
 FRAME, DARK, WHITE, STEEL = "metal#6f6a60", "metal#2b2e31", "metal#e2e4e4", "metal#c3c7c9"
-SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "fence#cbc5b8", "gravel#a5a7a8", "paint#d8463a"
+SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "mesh#cbc5b8", "gravel#a5a7a8", "paint#d8463a"
 # The City roof outline, with the small jogs at the back of the link made straight.
 OUTER = [(40.8, -42.0), (-33.3, 0.2), (-18.0, 27.1), (-11.5, 23.5), (-0.7, 42.6), (20.9, 30.2), (10.1, 11.2), (56.2, -15.1)]
 PLANT, LIFT = [(-6.5, -7.3), (-24.1, 2.7), (-16.8, 15.4), (0.8, 5.4)], [(1.7, 0.4), (3.8, 4.2), (11.1, 0.1), (8.9, -3.7)]
@@ -98,9 +98,9 @@ def _cells(b, wall, u, across, v, up, left):
     if b.level:
         return wall.sheet(u + 0.03, u + across * 0.2 - 0.06, v, v + up * 0.2 - 0.03, 0.03, SOLAR, **room)
     for i in range(across):
-        wall.sheet(u + i * 0.2, u + i * 0.2 + 0.165, v, v + up * 0.2 - 0.035, 0.02, SOLAR, **room)
+        wall.sheet(u + i * 0.2, u + i * 0.2 + 0.165, v, v + up * 0.2 - 0.035, 0.03, SOLAR, **room)
     for j in range(1, up):  # The clear gaps between rows of cells.
-        wall.sheet(u, u + across * 0.2 - 0.035, v + j * 0.2 - 0.035, v + j * 0.2, 0.026, GLASS, **room)
+        wall.sheet(u, u + across * 0.2 - 0.035, v + j * 0.2 - 0.035, v + j * 0.2, 0.055, GLASS, **room)
 
 
 def vents(b, wall):
@@ -113,7 +113,7 @@ def vents(b, wall):
         out = 0.2 if b.chance(i, wall.width) < 0.3 else 0.04
         rnd = b.chance(i, v0)
         wall.plate([(a, v0, out), (e, v0, out), (e, v1, 0.04), (a, v1, 0.04)], DARK, both=out > 0.1 and b.level == 0, rnd=rnd)
-        lean = lambda t: out + (0.04 - out) * t + 0.012
+        lean = lambda t: out + (0.04 - out) * t + 0.03
         wall.plate([(a + 0.07, v0 + 0.08, lean(0.06)), (e - 0.07, v0 + 0.08, lean(0.06)), (e - 0.07, v1 - 0.08, lean(0.94)), (a + 0.07, v1 - 0.08, lean(0.94))],
                    SOLAR if b.chance(i, 7) < 0.35 else GLASS, rnd=rnd)
 
@@ -232,14 +232,21 @@ GLYPHS = {
 }
 
 
-def letters(b, wall, text, u, d):
-    """Free-standing plain block letters on a low plinth, 1.6 m tall and half a metre thick."""
-    step = 1.45
-    base = min(wall.ground(u + step * i, d) for i in range(len(text) + 1)) + 0.14
-    wall.box(u - 0.3, u + step * len(text) + 0.1, base - 0.6, base, d - 0.45, d + 0.45, STEEL, back=True)
-    for i, letter in enumerate(text):
-        for shape in GLYPHS[letter]:
-            ring = [(u + step * i + p, base + q) for p, q in shape]
+# From photos hn_1 and hn_6: how wide each letter is, and the clear gap after it.
+SPELLING = (("U", 1.17, 0.08), ("C", 1.26, 0.3), ("A", 1.22, 0.13), ("L", 0.93, 0.13), ("G", 1.14, 0.34), ("A", 1.22, 0.38), ("R", 1.13, 0.42), ("Y", 1.22, 0.0))
+
+
+def letters(b, wall, middle, d):
+    """Free-standing plain block letters on the paving, 1.35 m tall and half a metre thick, in a row 11 m long."""
+    long = sum(wide + gap for _, wide, gap in SPELLING)
+    u = middle - long / 2
+    base = min(wall.ground(u + long * i / 8, d) for i in range(9))
+    for letter, wide, gap in SPELLING:
+        shapes = GLYPHS[letter]
+        stretch, start = wide / max(p for shape in shapes for p, _ in shape), u
+        u += wide + gap
+        for shape in shapes:
+            ring = [(start + p * stretch, base + q * 1.35 / 1.6) for p, q in shape]  # The shapes are drawn 1.6 m tall.
             wall.plate([(p, q, d + 0.24) for p, q in ring], RED, rnd=0.5)
             if b.level == 2:
                 continue
@@ -254,7 +261,7 @@ def veil(b, a, c, slant):
     wall = b.wall([a, c], 4.2, TOP, VEIL)
     wall.cell.used = True
     low, high = wall.width - slant[0], wall.width - slant[1]
-    wall.plate([(0, 4.2, 0), (low, 4.2, 0), (high, TOP, 0), (0, TOP, 0)], VEIL, both=True)
+    wall.plate([(0, 4.2, 0), (low, 4.2, 0), (high, TOP, 0), (0, TOP, 0)], VEIL)
     if b.level == 2:
         return wall
     ends = lambda u: 4.2 if u <= low else 4.2 + (TOP - 4.2) * (u - low) / (high - low)
@@ -396,7 +403,7 @@ def build(b):
     for k in range(4):
         porch.light(porch.width - 7.2 + k * 2.0, FOOT - 0.13, 1.6, 0.2, 0.2)
     end_wall.sign("Hunter Student Commons", end_wall.width - 0.6, FOOT + 0.22, 0.42, WHITE, d=0.12, align="RIGHT")
-    letters(b, mall_wall, "UCALGARY", 27.6, 3.5)
+    letters(b, mall_wall, 33.3, 3.5)
 
     # The rooms in the glass are 3.9 m tall and these are five: stretch them so that ceilings meet the floor lines.
     def storey(v):

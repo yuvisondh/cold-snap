@@ -18,6 +18,12 @@ const DAYS: Record<string, { label: string; month?: number; weather: Weather }> 
 };
 let chosen = "now";
 
+/** Where the weather comes from, with the links their licences ask for wherever it is shown. */
+const SITES: Record<string, string> = { "Open-Meteo": "https://open-meteo.com/", "Environment Canada": "https://weather.gc.ca/city/pages/ab-52_metric_e.html" };
+export const credit = (source: string): (string | HTMLElement)[] =>
+  ["Weather by ", ...source.split(/(Open-Meteo|Environment Canada)/).filter(Boolean)
+    .map((part) => (SITES[part] ? h("a", { href: SITES[part], target: "_blank", rel: "noreferrer" }, part) : part))];
+
 const STATES: Record<Report["state"], (at: number) => string> = {
   live: (at) => `measured ${ago(at, Date.now())}`,
   saved: (at) => `last reading, ${ago(at, Date.now())}`,
@@ -28,7 +34,7 @@ export function weatherPanel(): Panel {
   const sky = h("div", { class: "sky" });
   const source = h("p", { class: "small mute" }, "Asking for Calgary's weather…");
   void liveWeather().then((report) => {
-    source.textContent = `${report.state === "typical" ? "Calgary" : report.source}: ${STATES[report.state](report.at)}.`;
+    replace(source, ...(report.state === "typical" ? ["Calgary"] : credit(report.source)), `: ${STATES[report.state](report.at)}.`);
     if (!state.world) show(report.weather);
   });
   const show = (w: Weather) => replace(sky,

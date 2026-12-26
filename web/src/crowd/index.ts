@@ -1,7 +1,7 @@
-import streetsUrl from "../../../data/osm/streets.json?url";
 import { loadNav, STATION } from "../nav";
 import { body, strideLength } from "../player";
 import { stops } from "../transit";
+import { Group } from "three/webgpu";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
@@ -13,6 +13,7 @@ import { calgary } from "./schedule";
 import { chooseColours, chooseFigures, seasonFor, Wardrobe, type Season } from "./figures";
 import { offerGhost } from "./ghost";
 import { Library, SLOTS } from "./library";
+import { Marks } from "./marks";
 import { Motion } from "./motion";
 import { makePose } from "./people";
 import { CrowdRenderer, type Actor } from "./renderer";
@@ -32,15 +33,12 @@ const FAR = 110;
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const [library, motion, nav, street] = await Promise.all([
-    Library.load(laptop ? 512 : 256), Motion.load(import.meta.env.BASE_URL), loadNav(),
-    fetch(streetsUrl).then((r) => r.json() as Promise<{ things: { k: string; x: number; z: number; h: number }[] }>),
-  ]);
+  const [library, motion, nav] = await Promise.all([Library.load(laptop ? 512 : 256), Motion.load(import.meta.env.BASE_URL), loadNav()]);
   const options = new URLSearchParams(location.search).get("people")?.split(",") ?? [];
   if (options[0] === "line") {
     const board = lineUp(world, library, motion, options);
     Object.assign(window, { crowd: board.renderer });
-    return { objects: board.renderer.objects, update: board.update };
+    return { objects: [...board.renderer.objects, ...board.marks.meshes], update: board.update };
   }
 
   const { most, reach, figures } = SIZE[world.tier];
@@ -70,7 +68,7 @@ export async function create(world: World): Promise<Module> {
 
   const station = nav.entrances(STATION)[0];
   const goals = [...world.places.map(({ id, use, x, z }) => ({ id, use: use as string, x, z })), ...(station ? [{ id: STATION, use: "station", x: station.x, z: station.z }] : [])];
-  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), posts: world.posts, benches: street.things.filter((t) => t.k.startsWith("bench")) };
+  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), snowAt: (x: number, z: number) => world.snowAt(x, z), posts: world.posts, seats: world.seats };
   const crowd = new Crowd(new Ways(nav, ground.kindAt, goals.map((p) => p.id)), goals, ground, cast(), places, random);
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
@@ -104,10 +102,12 @@ export async function create(world: World): Promise<Module> {
   const scene: Scene = { time: 0, weather: world.weather, x: 0, z: 0, reach, most, hidden, player: null, traffic: world.traffic };
   const animals = await Animals.load(world, random);
   const breath = new Breath(world);
-  Object.assign(window, { crowd: { renderer, crowd, animals } });
+  const marks = new Marks(world, motion);
+  Object.assign(window, { crowd: { renderer, crowd, animals, marks } });
 
   return {
-    objects: [...renderer.objects, ...animals.meshes, breath.mesh],
+    // One group, so that all of it can be hidden at once to see what it costs.
+    objects: [new Group().add(...renderer.objects, ...animals.meshes, ...marks.meshes, breath.mesh)],
     update(dt) {
       const e = camera.matrixWorld.elements;
       // People live around the spot being looked at: ahead of the visitor, or below a camera in the air.
@@ -141,6 +141,7 @@ export async function create(world: World): Promise<Module> {
       everybody.length = 0;
       everybody.push(self, ...crowd.people);
       renderer.update(everybody);
+      marks.update(dt, renderer);
       // Weather draws the visitor's own breath.
       breath.update(dt, crowd.people);
 

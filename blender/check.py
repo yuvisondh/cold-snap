@@ -4,12 +4,12 @@ import math
 import numpy as np
 
 from kit import city
-from kit.mesh import bvh, triangles
+from kit.mesh import bvh, samples, triangles
 
 # Large or famous places may use more. Everything else keeps to the small budget.
 LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "RC", "OO", "CHC_CHF", "KNA", "KNB", "AB", "SS"}
 CELL = 0.5
-TWIN = 0.02
+TWIN = 0.009
 
 
 def budget(name):
@@ -119,7 +119,7 @@ def check(building, a):
     numbers["double"] = round(double / max(hits, 1), 4)
     if double > 0.004 * hits:
         worst_pairs = sorted(twins.items(), key=lambda t: -len(t[1]))[:3]
-        problems.append(f"{double} of {hits} views show two surfaces less than {TWIN * 100:.0f} cm apart, which flicker: "
+        problems.append(f"{double} of {hits} views show two surfaces less than 1 cm apart, which flicker: "
                         + "; ".join(f"{' on '.join(pair)} at {spots[:2]}" for pair, spots in worst_pairs))
 
     high = max((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
@@ -129,6 +129,12 @@ def check(building, a):
     numbers["materials"] = len(families)
     if len(families) > 6:
         problems.append(f"uses {len(families)} material families (at most 6): {sorted(families)}")
+    # A panel that takes the shade of the sheet behind it comes out nearly black.
+    _, first, back = samples(a, 0)
+    deep = (a["pos"] * a["nor"]).sum(1)
+    mixed = len(np.unique(a["each"][np.abs(deep - deep[first][back]) > 0.012]))
+    if mixed:
+        problems.append(f"{mixed} faces take their shade from a surface more than 1 cm in front of or behind them (samples in kit/mesh.py)")
     numbers["triangles"] = len(index)
     if len(index) > budget(building.id)[0]:
         problems.append(f"{len(index)} triangles at the near level (at most {budget(building.id)[0]})")

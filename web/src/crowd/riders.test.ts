@@ -13,7 +13,7 @@ const across = (p: { x: number; z: number }) => [(p.x - x0) * ax + (p.z - z0) * 
 
 it.each(["08:30", "16:30"])("lets people off a train and on again at %s, and keeps the rest on the platform", (hour) => {
   const crowd = stage(50);
-  const riders = new Riders(crowd, { kindAt: () => "path", heightAt: () => 0, posts: [], benches: [] }, [], true);
+  const riders = new Riders(crowd, { kindAt: () => "path", heightAt: () => 0, snowAt: () => 0, posts: [], seats: [] }, [], true);
   const scene = sceneAt(`2026-10-07T${hour}:00-06:00`, 434, -226, 24);
   // Doors on the west edge, facing the platform.
   const heading = (Math.atan2(bx, -bz) * 180) / Math.PI;

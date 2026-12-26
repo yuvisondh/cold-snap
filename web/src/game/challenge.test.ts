@@ -55,11 +55,11 @@ test("any two places make a practice race, unknown ones do not", () => {
   expect(raceBetween("ICT", "NOPE")).toBeNull();
 });
 
-test("station races start on the bridge deck, at the doors where every route from the station begins", () => {
+test("station races start on the bridge deck, in front of the doors where every route from the station begins", () => {
   const { nodes, places } = JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8"));
   const doors = nodes[places.STATION.entrances[0].node];
   const { from } = raceBetween("STATION", "ICT")!;
-  expect(Math.hypot(from.x - doors.x, from.z - doors.z)).toBeLessThan(1);
+  expect(Math.hypot(from.x - doors.x, from.z - doors.z)).toBeLessThan(3);
   expect(from.y).toBe(10);
   // Everywhere else the ground decides the height.
   expect(raceBetween("ICT", "STATION")!.from.y).toBeUndefined();

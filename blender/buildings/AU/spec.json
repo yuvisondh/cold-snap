@@ -92,7 +92,14 @@
   ],
   "assumptions": [
     "Which corner carries the red skin was matched from one photo and the City outline; all three wing ends are treated alike.",
-    "City outline predates or simplifies the glass bays."
+    "City outline predates or simplifies the glass bays.",
+    "The photo looks mirrored against the City outline (long and short sides are swapped at the tip); the outline is followed.",
+    "The top storey is blue all round and stands over cut corners, as on the photo.",
+    "The corner window is left out where the walking map has the door."
   ],
-  "unseen": ["ground floor", "two of the three wings"]
+  "unseen": [
+    "ground floor",
+    "two of the three wings",
+    "three of the six wide sides"
+  ]
 }

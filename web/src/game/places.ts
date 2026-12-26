@@ -31,8 +31,8 @@ const boxes = Object.entries(outlines).map(([shape, rings]) => {
 
 export const placeById = (id: string): Place | undefined => PLACES.find((place) => place.id === id);
 
-/** The upper doors of the station house, on the bridge deck: the platform below has no way out that routes know. */
-const STATION_START = { x: 425.6, z: -242.7, y: 10 };
+/** The middle of the bridge deck, in front of the station's upper doors: the platform below has no way out that routes know. */
+const STATION_START = { x: 423.9, z: -244.5, y: 10 };
 
 /** Where a race from this place begins: open ground beside the building. `y` is given only above the ground. */
 export function startOf(place: Place): { x: number; z: number; y?: number } {

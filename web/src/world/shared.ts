@@ -3,7 +3,7 @@ import { uniform } from "three/tsl";
 
 /**
  * Values every material and effect reads, so the whole campus reacts together.
- * One writer each: lighting writes the light, weather writes the rest.
+ * One writer each: lighting writes the light, nature writes `straw`, weather writes the rest.
  */
 export const shared = {
   /** Points towards the sun, or the moon at night. */
@@ -28,4 +28,6 @@ export const shared = {
   leaves: uniform(0),
   /** 0 green, 1 full autumn colour. */
   autumn: uniform(0),
+  /** Long prairie grass: 0 green, 1 straw. */
+  straw: uniform(0),
 };

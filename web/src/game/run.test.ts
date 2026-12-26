@@ -3,6 +3,7 @@ import { raceBetween } from "./challenge";
 import { checkRun } from "./check";
 import { ghostAt } from "./recording";
 import { finishRun, resultOf, shareText } from "./results";
+import { Run } from "./run";
 import { openSave } from "./save";
 import { COLD, MILD, runRace } from "./test-runner";
 
@@ -52,6 +53,20 @@ test("a jump, a wrong start and ten minutes of waiting each stop the run", () =>
   const idle = runRace(race, MILD, { speed: 0 });
   expect([idle.state, idle.stoppedBy]).toEqual(["stopped", "time"]);
   expect(finishRun(idle, openSave(null))).toBeNull();
+});
+
+test("a lift ride keeps the run going, any other teleport ends it", () => {
+  const { from } = race;
+  const after = (step: number, indoors: boolean) => {
+    const run = new Run(race, MILD, "practice");
+    for (let i = 0; i < 60; i++) run.tick({ x: from.x, y: 0, z: from.z, indoors });
+    run.tick({ x: from.x + step, y: 4, z: from.z, indoors, teleported: true });
+    for (let i = 0; i < 60; i++) run.tick({ x: from.x + step, y: 4, z: from.z, indoors });
+    return run.stoppedBy;
+  };
+  expect(after(1.4, true)).toBeNull();
+  expect(after(1.4, false)).toBe("jump");
+  expect(after(5, true)).toBe("jump");
 });
 
 test("a ghost follows the same path at the same times", () => {
