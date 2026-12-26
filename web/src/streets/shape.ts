@@ -1,4 +1,8 @@
-import { Color, Matrix4, ShapeUtils, Vector2, Vector3 } from "three/webgpu";
+import { Color, Matrix4, ShapeUtils, Vector2, Vector3 } from "three";
+
+/** Metres across one chunk of streets. */
+export const CHUNK = 48;
+export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
 /**
  * Material families things here are made of. "tinted" covers metal, painted and plastic parts in
@@ -28,6 +32,11 @@ export interface Packed {
   glow: Uint8Array;
   index: Uint32Array;
 }
+
+export type Field = "position" | "normal" | "uv" | "tint" | "wear" | "glow";
+/** Numbers per vertex. */
+export const WIDTH: Record<Field, number> = { position: 3, normal: 3, uv: 2, tint: 4, wear: 4, glow: 4 };
+export const FIELDS = Object.keys(WIDTH) as Field[];
 
 export interface Finish {
   rough?: number;
@@ -373,6 +382,24 @@ export function pack(shape: Shape, place?: Matrix4): Map<Look, Packed> {
       packed.wear.set(look === "tinted" ? [p, q, 255 - low * 60, Math.min(s + dirty, 255)] : [255 - low * 90, q, Math.min(r + dirty, 255), s], i * 4);
     }
     out.set(look, packed);
+  }
+  return out;
+}
+
+/** Several parts as one. */
+export function joinParts(list: Packed[]): Packed {
+  if (list.length === 1) return list[0]!;
+  const points = list.reduce((sum, p) => sum + p.position.length / 3, 0);
+  const out: Packed = {
+    position: new Float32Array(points * 3), normal: new Float32Array(points * 3), uv: new Float32Array(points * 2),
+    tint: new Uint8Array(points * 4), wear: new Uint8Array(points * 4), glow: new Uint8Array(points * 4),
+    index: new Uint32Array(list.reduce((sum, p) => sum + p.index.length, 0)),
+  };
+  let [v, i] = [0, 0];
+  for (const p of list) {
+    for (const field of FIELDS) out[field].set(p[field], v * WIDTH[field]);
+    for (const corner of p.index) out.index[i++] = corner + v;
+    v += p.position.length / 3;
   }
   return out;
 }

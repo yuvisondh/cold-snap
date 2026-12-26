@@ -152,7 +152,7 @@ export const SIGN_KINDS: Record<string, Kind> = {
   },
   signal: {
     far: 350, post: 0.13,
-    make(s, { n = 6, c = "green" }) {
+    make(s, { n = 6 }) {
       const pole = (hex = "#2c2e30") => s.use("tinted", hex, { rough: 0.46, metal: 0.35, dirt: 0.08 });
       s.use("concrete", "#a8a299", { dirt: 0.25 }).at(0, -0.12, 0).lathe([[0.3, 0], [0.3, 0.13], [0.28, 0.15], [0, 0.15]], 14);
       pole().at().lathe([[0.17, 0.03], [0.17, 0.05], [0.1, 0.08], [0.1, 0.12], [0.075, 5.9], [0, 5.92]], 12);
@@ -160,11 +160,10 @@ export const SIGN_KINDS: Record<string, Kind> = {
       const head = (x: number, y: number, z: number) => {
         pole("#c79a12").at(x, y, z).box(0.34, 1.02, 0.18, 0.03);
         s.use("tinted", DARK, { rough: 0.8 }).at(x, y - 0.1, z - 0.06).box(0.56, 1.22, 0.02, 0.004);
-        const on = c === "green" ? 2 : 0;
-        [["#4d0f0d", "#e0261c"], ["#5a4208", "#5a4208"], ["#0c3d28", "#12b36b"]].forEach((pair, i) => {
+        // Dark, because the cars do not follow lights yet.
+        ["#4d0f0d", "#5a4208", "#0c3d28"].forEach((hex, i) => {
           const cy = y + 0.83 - i * 0.31;
-          // Only the lamp that is on uses the glowing material.
-          s.use(i === on ? "lamp" : "tinted", pair[i === on ? 1 : 0]!, { rough: 0.3 }).at(x, cy, z + 0.092).sheet(disc(0.105, 16), 0);
+          s.use("tinted", hex, { rough: 0.3 }).at(x, cy, z + 0.092).sheet(disc(0.105, 16), 0);
           if (s.near) s.use("tinted", DARK, { rough: 0.7 }).at(x, cy + 0.09, z + 0.18, 0, 0.12).box(0.25, 0.012, 0.2, 0.003);
         });
       };

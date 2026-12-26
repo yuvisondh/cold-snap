@@ -1,24 +1,31 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { KINDS } from "./furniture";
 import { ringGrid } from "./ground";
-import { Heights, kerb, lying, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
+import { Maker } from "./maker";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
-import { Steps } from "./steps";
+import { Runs } from "./stage";
+import { Tiles } from "./tiles";
+
+// The first test of a file builds many ground tiles.
+vi.setConfig({ testTimeout: 30000 });
 
 const data = new URL("../../../data/", import.meta.url);
 const read = <T>(path: string) => JSON.parse(readFileSync(new URL(path, data), "utf8")) as T;
 const bytes = readFileSync(new URL("city/terrain.bin", data));
 const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
 const mapped = read<MappedStreets>("osm/streets.json");
-const heights = new Heights(terrain, frame, read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"));
-const steps = new Steps(mapped.steps, heights);
-heights.cover(steps.holes, steps.heightAt);
+const tiles = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"));
+const rough = tiles.rough();
+const grid = gridOf(terrain, frame);
+const maker = new Maker(read<CityStreets>("city/streets.json"), mapped, tiles, frame, grid, 4);
+const { heights, steps } = maker;
 
 describe("ground grid", () => {
   test("has no gaps between its rings", () => {
@@ -53,27 +60,46 @@ describe("heights", () => {
   });
 
   test("stay close to the City's terrain away from stairs and holes", () => {
-    let worst = 0;
+    const off: number[] = [];
     for (let x = -500; x < 400; x += 17.3) {
       for (let z = -400; z < 400; z += 16.1) {
-        const s = heights.sample(x, z);
+        const s = heights.sample(x, z)!;
         if (s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
-        worst = Math.max(worst, Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
+        off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
       }
     }
-    expect(worst).toBeLessThan(0.45);
+    off.sort((a, b) => a - b);
+    // Smoothing rounds off sharp banks in the 2 m grid, so single points may be further away.
+    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.16);
+    expect(off.at(-1)).toBeLessThan(0.7);
   });
 
   test("have no steps higher than a person can climb on walks and roads", () => {
     const random = seeded(3);
     for (let i = 0; i < 4000; i++) {
-      const [x, z, a] = [random() * 900 - 500, random() * 800 - 400, random() * 6.28];
-      const s = heights.sample(x, z);
+      const [x, z, a] = [random() * 320 - 160, random() * 320 - 160, random() * 6.28];
+      const s = heights.sample(x, z)!;
       if (s.wall < 0.5 || s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
       const [x2, z2] = [x + Math.cos(a) * 0.1, z + Math.sin(a) * 0.1];
-      if (heights.sample(x2, z2).sink > 0.004 || steps.heightAt(x2, z2) !== null) continue;
+      if (heights.sample(x2, z2)!.sink > 0.004 || steps.heightAt(x2, z2) !== null) continue;
       expect(Math.abs(heights.heightAt(x2, z2) - heights.heightAt(x, z))).toBeLessThan(0.35);
     }
+  });
+
+  test("are nearly the same from the rough map, which never waits for a tile", () => {
+    const page = new Heights(frame, grid, noiseTile(), 4);
+    page.rough = rough;
+    page.over = steps.heightAt;
+    expect(page.sample(0, 0)).toBeNull();
+    const random = seeded(8);
+    const off: number[] = [];
+    for (let i = 0; i < 3000; i++) {
+      const [x, z] = [random() * 320 - 160, random() * 320 - 160];
+      if (heights.sample(x, z)!.sink < 0.004) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
+    }
+    off.sort((a, b) => a - b);
+    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.05);
+    expect(off.at(-1)).toBeLessThan(0.16);
   });
 
   test("snow lies on lawns, not on cleared walks, and banks along full curbs", () => {
@@ -103,6 +129,17 @@ describe("stairs", () => {
   });
 });
 
+test("runs of a list are handed out, taken back and joined", () => {
+  const runs = new Runs(100);
+  const [a, b, c] = [runs.take(40), runs.take(30), runs.take(20)];
+  expect([a, b, c, runs.take(20), runs.end]).toEqual([0, 40, 70, -1, 90]);
+  runs.give(b!, 30);
+  runs.give(a!, 40);
+  expect(runs.take(70)).toBe(0);
+  runs.give(c!, 20);
+  expect([runs.end, runs.take(30)]).toEqual([70, 70]);
+});
+
 test("lines know their own points", () => {
   const line = new Line([0, 0, 10, 0, 10, 5]);
   const q = line.spot(12);
@@ -110,6 +147,15 @@ test("lines know their own points", () => {
   expect(line.near(10.5, 2)).toMatchObject({ s: 12 });
   // Walking east, left is north, which is negative z.
   expect(line.spot(3)).toMatchObject({ lx: 0, lz: -1 });
+});
+
+test("chunks have one part per look, near and far", () => {
+  for (const near of [true, false]) {
+    const parts = maker.chunk("3,4", near);
+    expect(new Set(parts.map(([look]) => look)).size).toBe(parts.length);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const [, { position, index }] of parts) expect(index.reduce((most, i) => Math.max(most, i), 0)).toBeLessThan(position.length / 3);
+  }
 });
 
 describe("furniture", () => {

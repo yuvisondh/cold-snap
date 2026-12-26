@@ -1,99 +1,121 @@
-import cityUrl from "../../../data/city/streets.json?url";
+import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
 import frame from "../../../data/city/terrain.json";
-import { seeded } from "../world/random";
 import { shared } from "../world/shared";
+import { viewFromUrl } from "../world/view";
 import type { Module, World } from "../world/world";
-import { Barriers } from "./barriers";
-import { plates, signals } from "./crossings";
-import { Curbs } from "./curbs";
-import type { Thing } from "./furniture";
+import type { Block } from "./blocks";
 import { createGround } from "./ground";
 import { createHeaps } from "./heaps";
-import { Heights, type CityStreets, type LampRow, type MappedStreets, type Tracks } from "./heights";
-import { Landmarks } from "./landmarks";
-import { Marks } from "./marks";
-import { Props } from "./props";
-import { pack, Shape } from "./shape";
+import { gridOf, Heights, TILE } from "./heights";
+import type { Plan } from "./maker";
+import { FIELDS, WIDTH } from "./shape";
+import { slot, Stage } from "./stage";
 import { Steps } from "./steps";
-import { chunkOf, Stream, type Made } from "./stream";
+import type { Answer, Ask } from "./worker";
+
+/*
+ * Ground, curbs, steps, markings and street furniture.
+ *
+ * `worker.ts` does the slow work: it turns outlines into maps of distances and builds all models.
+ * The page only copies finished pieces to the graphics card, a few milliseconds per frame.
+ * `world.heightAt` and `world.snowAt` therefore never wait. Within about 120 m of the camera they
+ * match the drawn ground to 3 cm. Elsewhere, and for a moment after a jump, `heightAt` is within
+ * about 5 cm (10 cm on a curb) and `snowAt` is 0.
+ */
+
+/** Started with the page, so that it is done by the time the module is asked for. */
+const worker = typeof Worker === "undefined" ? null : new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 
 export async function create(world: World): Promise<Module> {
-  const optional = import.meta.glob("../../../data/osm/{streets,rail}.json", { query: "?url", import: "default", eager: true }) as Record<string, string>;
-  const [city, mapped, tracks] = await Promise.all([
-    fetch(cityUrl).then((r) => r.json() as Promise<CityStreets>),
-    fetch(optional["../../../data/osm/streets.json"]!).then((r) => r.json() as Promise<MappedStreets>),
-    fetch(optional["../../../data/osm/rail.json"]!).then((r) => r.json() as Promise<Tracks>),
-  ]);
-  const heights = new Heights(world.terrain, frame, city, mapped, tracks, world.tier === "phone" ? 2 : 4);
-  const steps = new Steps(mapped.steps, heights);
-  heights.cover(steps.holes, steps.heightAt);
+  const ask = (question: Ask) => worker!.postMessage(question);
+  const next = () => new Promise<Answer>((done, fail) => {
+    worker!.addEventListener("message", ({ data }: MessageEvent<Answer>) => ("problem" in data ? fail(new Error(data.problem)) : done(data)), { once: true });
+  });
+  const perMetre = world.tier === "phone" ? 2 : 4;
+  const grid = gridOf(world.terrain, frame);
+  ask({ start: { frame, grid, perMetre } });
+  const first = await next();
+  if (!("plan" in first)) throw new Error("The streets worker did not start with its plan");
+  const { plan } = first;
+
+  const heights = new Heights(frame, grid, plan.noise, perMetre);
+  heights.rough = plan.rough;
+  heights.over = new Steps(plan.steps, heights).heightAt;
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
-  world.stalls.push(...city.stalls.map(([x, z, heading]) => ({ x, z, heading })));
+  world.stalls.push(...plan.stalls.map(([x, z, heading]) => ({ x, z, heading })));
+  world.lamps.push(...plan.lamps);
+  world.posts.push(...plan.posts);
+  world.solids.push(blocksMesh(plan.blocks));
+  const loose = plan.loose.map((thing) => looseMesh(thing, world));
+  world.solids.push(...loose);
 
-  // Some lamps on the main walks carry banners.
-  const banner = (x: number, z: number) => (x > -330 && x < 240 && z > -280 && z < 230 ? ["#c63a22", "#d9731e", "#dba21c"][Math.abs(Math.floor(x * 1.7 + z * 3.3)) % 9] : undefined);
-  const lamp = ([x, z, h, n, kind, green]: LampRow): Thing => ({ k: `lamp_${kind}`, x, z, h, n, c: green ? "green" : kind === "path" ? banner(x, z) : undefined });
-  const at = (k: string) => ([x, z, h]: [number, number, number]): Thing => ({ k, x, z, h });
-  const landmarks = new Landmarks(heights, chunkOf);
-  const props = new Props([
-    ...city.lamps.map(lamp), ...mapped.lamps.map(lamp), ...mapped.things, ...signPosts(city.signs),
-    ...city.hydrants.map(at("hydrant")), ...city.drains.map(at("grate")), ...city.manholes.map(at("manhole")),
-    ...plates(mapped.crossings, heights), ...signals(city, heights), ...landmarks.flags(),
-  ], heights);
-  const curbs = new Curbs(mapped.curbs, heights, chunkOf);
-  const barriers = new Barriers(mapped, heights, chunkOf);
-  const marks = new Marks(city, mapped.crossings, heights, chunkOf);
-  props.register(world);
-  world.solids.push(...steps.solids(), ...barriers.solids(), ...landmarks.solids());
-
-  const flights = new Map<string, typeof steps.stairs>();
-  for (const stair of steps.stairs) {
-    const { x, z } = stair.line.spot(stair.line.length / 2);
-    flights.set(chunkOf(x, z), [...(flights.get(chunkOf(x, z)) ?? []), stair]);
-  }
-
-  const stream = new Stream(world, (chunk, near) => {
-    const made: Made = new Map();
-    const shape = new Shape(near, seeded(chunk.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
-    curbs.build(chunk, shape);
-    barriers.build(chunk, shape);
-    marks.build(chunk, shape);
-    landmarks.build(chunk, shape);
-    for (const stair of flights.get(chunk) ?? []) steps.build(stair, shape);
-    for (const [look, packed] of pack(shape)) made.set(look, [packed]);
-    props.build(chunk, near, made);
-    return made;
-  });
   const ground = createGround(world, heights, frame);
-  const heaps = createHeaps(world, city.heaps, heights);
-  stream.update(1500);
-  const debug: Record<string, unknown> = { heights, ground, steps, stream };
+  const heaps = createHeaps(world, plan.heaps, heights);
+  const stage = new Stage(world);
+  /** Asked for and not here yet. */
+  const pending = new Set<string>();
+  const receive = (answer: Answer) => {
+    if ("tile" in answer) {
+      pending.delete(String(answer.tile));
+      ground.receive(...answer.tile, answer.numbers, answer.floats);
+    } else if ("chunk" in answer) {
+      pending.delete(`chunk ${answer.chunk}${answer.near ? "+" : ""}`);
+      stage.receive(answer);
+    } else if ("problem" in answer) console.error(answer.problem);
+  };
+
+  // The ground under the person has to be exact from the first step.
+  const [x, z] = viewFromUrl(new URLSearchParams(location.search))?.at ?? [world.player.x, world.player.z];
+  const start = [0, -1, 1].flatMap((i) => [0, -1, 1].map((j): [number, number] => [Math.floor(x! / TILE) + i, Math.floor(z! / TILE) + j]));
+  ask({ tiles: start, chunks: [] });
+  for (let i = 0; i < start.length; i++) receive(await next());
+  worker!.addEventListener("message", ({ data }: MessageEvent<Answer>) => receive(data));
+
+  const update = () => {
+    const tiles = ground.update();
+    const chunks = stage.missing();
+    const names = [...tiles.map(String), ...chunks.map((c) => `chunk ${c}`)];
+    if (names.some((name) => !pending.has(name))) {
+      pending.clear();
+      for (const name of names) pending.add(name);
+      ask({ tiles, chunks });
+    }
+    stage.update(2.5);
+    heaps.update();
+  };
+  const debug: Record<string, unknown> = { heights, ground, stage };
   if (new URLSearchParams(location.search).has("check")) {
     const { check } = await import("./check");
-    debug.check = (spots: [number, number][]) => check(world, ground, heights, spots);
+    debug.check = (spots: [number, number][]) => check(world, ground, heights, spots, () => {
+      update();
+      return pending.size === 0;
+    });
   }
   Object.assign(window, { streets: debug });
-
-  return {
-    objects: [...ground.objects, heaps.mesh],
-    update() {
-      ground.update();
-      heaps.update();
-      stream.update(3);
-    },
-  };
+  return { objects: [...ground.objects, heaps.mesh, ...loose], update };
 }
 
-/** Joins the City's sign blades into posts: the first blade gives the post its direction. */
-function signPosts(signs: CityStreets["signs"]): Thing[] {
-  const posts = new Map<string, CityStreets["signs"]>();
-  for (const sign of signs) posts.set(`${sign[0]},${sign[1]}`, [...(posts.get(`${sign[0]},${sign[1]}`) ?? []), sign]);
-  return [...posts.values()].map((blades) => {
-    blades.sort((a, b) => a[4] - b[4]);
-    const [x, z, h] = blades[0]!;
-    // Turning right by the compass is turning left around y.
-    const t = blades.map(([, , heading, kind, , words]) => `${kind}:${(((h - heading) * Math.PI) / 180).toFixed(3)}:${words ?? ""}`).join("|");
-    return { k: "sign", x, z, h, t };
-  });
+const UP = new Vector3(0, 1, 0);
+const pose = (x: number, y: number, z: number, turn: number, w = 1, h = 1, d = 1) =>
+  new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(w, h, d));
+
+/** All invisible obstacles as one mesh. */
+function blocksMesh(blocks: Block[]): InstancedMesh {
+  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ visible: false }), blocks.length);
+  blocks.forEach(([x, y, z, w, h, d, turn], i) => mesh.setMatrixAt(i, pose(x, y, z, turn, w, h, d)));
+  mesh.userData.collider = "box";
+  return mesh;
+}
+
+/** Copies of one light thing; the player module moves them when they are knocked over. */
+function looseMesh({ part, mass, places }: Plan["loose"][number], world: World): InstancedMesh {
+  const geometry = new BufferGeometry();
+  for (const field of FIELDS) geometry.setAttribute(slot("tinted", field), new BufferAttribute(part[field], WIDTH[field], WIDTH[field] === 4));
+  geometry.setIndex(new BufferAttribute(part.index, 1));
+  const mesh = new InstancedMesh(geometry, world.material("tinted"), places.length);
+  places.forEach(([x, y, z, turn], i) => mesh.setMatrixAt(i, pose(x, y, z, turn)));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.userData = { collider: "push", mass };
+  return mesh;
 }

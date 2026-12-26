@@ -1,3 +1,4 @@
+import { DataUtils } from "three";
 import type { Terrain } from "../world/terrain";
 import { seeded } from "../world/random";
 
@@ -21,7 +22,8 @@ export interface CityStreets {
   lamps: LampRow[];
   hydrants: [number, number, number][];
   signs: [number, number, number, string, number, string?][];
-  signals: [number, number][];
+  /** x, z, direction, length of the arm. */
+  signals: [number, number, number, number][];
   drains: [number, number, number][];
   manholes: [number, number, number][];
   potholes: [number, number, number][];
@@ -63,9 +65,21 @@ export const CURB = 0.15;
 /** Depth of the ground under steps and platforms, in metres. */
 export const SINK = 0.9;
 
-/** Marks the map where no ground is drawn. Anything above HIDE is not a depth. */
-export const GONE = 3;
-export const HIDE = 1.5;
+/** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
+export const TRENCH = 3.4;
+
+/** Written as the "cleared" distance where no ground is drawn. Real distances end at 1.6, so anything above HIDE means gone. */
+export const GONE = 3.9;
+export const HIDE = 2.6;
+
+/** What the map knows about a point. */
+export interface Sample {
+  low: number;
+  clear: number;
+  wall: number;
+  sink: number;
+  curb: number;
+}
 
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
 export const TILE = 32;
@@ -115,138 +129,47 @@ function smoothGrid(grid: Float32Array, size: number, x: number, y: number): num
   return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
 }
 
-/** Line pieces sorted into tiles, so only close ones are looked at. */
-class Pieces {
-  private readonly cells = new Map<number, number[]>();
+export const tileKey = (c: number, r: number) => (r + 512) * 1024 + c + 512;
 
-  /** `extra` is one number per piece: how much curb stands there. */
-  add(ax: number, az: number, bx: number, bz: number, fromExtra = 0, toExtra = 0): void {
-    const reach = 4.5;
-    for (let r = Math.floor((Math.min(az, bz) - reach) / TILE); r <= Math.floor((Math.max(az, bz) + reach) / TILE); r++) {
-      for (let c = Math.floor((Math.min(ax, bx) - reach) / TILE); c <= Math.floor((Math.max(ax, bx) + reach) / TILE); c++) {
-        const key = tileKey(c, r);
-        let cell = this.cells.get(key);
-        if (!cell) this.cells.set(key, (cell = []));
-        cell.push(ax, az, bx, bz, fromExtra, toExtra);
-      }
-    }
-  }
+/** Reach of the rough map in tiles, and its height step in metres. */
+export const CORNER = { col: -39, row: -24, cols: 59, rows: 51, step: 0.027 } as const;
 
-  addRing(ring: number[]): void {
-    for (let i = 0; i < ring.length; i += 2) {
-      const j = (i + 2) % ring.length;
-      this.add(ring[i]!, ring[i + 1]!, ring[j]!, ring[j + 1]!);
-    }
-  }
-
-  near(key: number): number[] {
-    return this.cells.get(key) ?? [];
-  }
+/** The City's 2 m grid: size, and the corner it starts from. */
+export interface Frame {
+  cols: number;
+  rows: number;
+  cell: number;
+  x: number;
+  z: number;
 }
 
-const tileKey = (c: number, r: number) => (r + 512) * 1024 + c + 512;
-
-/** An area as closed outlines, able to say which cells of a tile are inside. */
-class Area {
-  readonly edges = new Pieces();
-  private readonly rows = new Map<number, number[]>();
-
-  constructor(shapes: number[][][]) {
-    this.add(shapes);
+/** City heights at every grid point, metres. */
+export function gridOf(terrain: Pick<Terrain, "heightAt">, frame: Frame): Float32Array<ArrayBuffer> {
+  const grid = new Float32Array(frame.cols * frame.rows);
+  for (let r = 0, i = 0; r < frame.rows; r++) {
+    for (let c = 0; c < frame.cols; c++) grid[i++] = terrain.heightAt(frame.x + c * frame.cell, frame.z + r * frame.cell);
   }
-
-  add(shapes: number[][][]): void {
-    for (const rings of shapes) for (const ring of rings) this.ring(ring);
-  }
-
-  private ring(ring: number[]): void {
-    this.edges.addRing(ring);
-    for (let i = 0; i < ring.length; i += 2) {
-      const j = (i + 2) % ring.length;
-      const az = ring[i + 1]!;
-      const bz = ring[j + 1]!;
-      for (let r = Math.floor(Math.min(az, bz) / TILE); r <= Math.floor(Math.max(az, bz) / TILE); r++) {
-        let row = this.rows.get(r);
-        if (!row) this.rows.set(r, (row = []));
-        row.push(ring[i]!, az, ring[j]!, bz);
-      }
-    }
-  }
-
-  /** Sorted x positions where the outline crosses a horizontal line. */
-  crossings(z: number): number[] {
-    const row = this.rows.get(Math.floor(z / TILE)) ?? [];
-    const out: number[] = [];
-    for (let i = 0; i < row.length; i += 4) {
-      const az = row[i + 1]!;
-      const bz = row[i + 3]!;
-      if (az > z !== bz > z) out.push(row[i]! + ((z - az) / (bz - az)) * (row[i + 2]! - row[i]!));
-    }
-    return out.sort((a, b) => a - b);
-  }
+  return grid;
 }
 
 export class Heights {
-  /** Map points per metre: 4 on laptops, 2 on phones. */
+  /** Map points along one side of a tile. */
   readonly size: number;
-  readonly noise = noiseTile();
   readonly cols: number;
   readonly rows: number;
-  /** City heights at every grid point, metres. */
-  readonly grid: Float32Array<ArrayBuffer>;
-  private readonly low: Area;
-  private readonly clear: Area;
-  private readonly built: Area;
-  private readonly inside: Area;
-  private readonly curbs = new Pieces();
-  private readonly sunk: Area;
-  private readonly rails = new Pieces();
-  private readonly holes = new Map<number, number[]>();
+  /** Height of steps, which wins over the ground. */
+  over: ((x: number, z: number) => number | null) | null = null;
+  /** Level changes of the whole campus, one value a metre; see `Tiles.rough`. */
+  rough: Int8Array<ArrayBuffer> | null = null;
   private readonly tiles = new Map<number, Int16Array>();
   private lastKey = NaN;
-  private lastTile!: Int16Array;
-  private over: ((x: number, z: number) => number | null) | null = null;
+  private lastTile: Int16Array | undefined;
 
-  constructor(
-    terrain: Terrain,
-    private readonly frame: { cols: number; rows: number; cell: number; x: number; z: number },
-    city: CityStreets,
-    mapped: MappedStreets,
-    tracks: Tracks | null,
-    perMetre = 4,
-  ) {
+  /** With `make`, missing tiles are made at once. The page has no `make`: its tiles arrive from the worker. */
+  constructor(private readonly frame: Frame, readonly grid: Float32Array<ArrayBuffer>, readonly noise: Uint8Array<ArrayBuffer>, perMetre: number, private readonly make?: (col: number, row: number, n: number) => Int16Array) {
     this.size = TILE * perMetre;
     this.cols = frame.cols;
     this.rows = frame.rows;
-    this.grid = new Float32Array(this.cols * this.rows);
-    for (let r = 0, i = 0; r < this.rows; r++) {
-      for (let c = 0; c < this.cols; c++) this.grid[i++] = terrain.heightAt(frame.x + c * frame.cell, frame.z + r * frame.cell);
-    }
-    this.low = new Area(city.low);
-    this.clear = new Area(city.clear);
-    this.built = new Area(city.built);
-    this.inside = new Area(city.inside);
-    this.sunk = new Area((tracks?.platforms ?? []).map((p) => [p.ring.flat()]));
-    for (const curb of mapped.curbs) {
-      for (let i = 0; i + 5 < curb.length; i += 3) {
-        this.curbs.add(curb[i]!, curb[i + 1]!, curb[i + 3]!, curb[i + 4]!, curb[i + 2]!, curb[i + 5]!);
-      }
-    }
-    for (const { points } of tracks?.tracks ?? []) {
-      points.slice(1).forEach((b, i) => this.rails.add(points[i]![0], points[i]![1], b[0], b[1]));
-    }
-    for (const [x, z, radius] of city.potholes) {
-      const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
-      this.holes.set(key, [...(this.holes.get(key) ?? []), x, z, radius]);
-    }
-  }
-
-  /** Puts steps on the ground: their own height wins, and the ground below `holes` is pressed down. */
-  cover(holes: number[][][], over: (x: number, z: number) => number | null): void {
-    this.sunk.add(holes);
-    this.over = over;
-    this.tiles.clear();
-    this.lastKey = NaN;
   }
 
   /** B-spline height of the bare terrain, easing into made-up gentle hills beyond the City's grid. */
@@ -272,15 +195,16 @@ export class Heights {
     return row(-1) * z0 + row(0) * z1 + row(1) * z2 + row(2) * z3;
   }
 
-  /** Map values around a point: distances in metres (positive inside), hole depth and curb. */
-  sample(x: number, z: number): { low: number; clear: number; wall: number; sink: number; curb: number } {
-    const [r, g, b, a] = this.read(x, z);
+  /** Map values around a point: distances in metres (positive inside), hole depth and curb. Null while its tile is not here. */
+  sample(x: number, z: number): Sample | null {
+    if (!this.read(x, z)) return null;
+    const [r, g, b, a] = this.out;
     return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: a / UNITS };
   }
 
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
 
-  private read(x: number, z: number): [number, number, number, number] {
+  private read(x: number, z: number): boolean {
     const n = this.size;
     // Map points sit in the middle of their cells, as texture samples do.
     const u = (x / TILE) * n - 0.5;
@@ -302,14 +226,15 @@ export class Heights {
         this.lastTile = this.tile(tc, tr);
         this.lastKey = key;
       }
-      const i = ((rr - tr * n) * n + (cc - tc * n)) * 4;
       const t = this.lastTile;
+      if (!t) return false;
+      const i = ((rr - tr * n) * n + (cc - tc * n)) * 4;
       out[0] += t[i]! * w;
       out[1] += t[i + 1]! * w;
-      if (t[i + 2]! < HIDE * UNITS) out[2] += t[i + 2]! * w;
+      out[2] += t[i + 2]! * w;
       out[3] += t[i + 3]! * w;
     }
-    return out;
+    return true;
   }
 
   noiseAt(x: number, z: number, channel: number): number {
@@ -324,7 +249,10 @@ export class Heights {
     return (value / 255) * 2 - 1;
   }
 
-  /** Height of the ground, curbs and steps included, snow not included. */
+  /**
+   * Height of the ground, curbs and steps included, snow not included. Never waits: far from the
+   * person it comes from the rough map, which is within about 5 cm, or 10 cm on a curb.
+   */
   heightAt = (x: number, z: number): number => {
     const steps = this.over?.(x, z);
     if (steps != null) return steps;
@@ -334,7 +262,22 @@ export class Heights {
   /** Ground without steps. */
   ground(x: number, z: number, holes: boolean): number {
     const s = this.sample(x, z);
+    if (!s) return this.base(x, z) + this.level(x, z);
     return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - (holes ? s.sink : 0);
+  }
+
+  /** The rough map between its points. */
+  private level(x: number, z: number): number {
+    const { rough } = this;
+    if (!rough) return 0;
+    const wide = CORNER.cols * TILE;
+    const u = x - CORNER.col * TILE - 0.5;
+    const v = z - CORNER.row * TILE - 0.5;
+    const c = Math.floor(u);
+    const r = Math.floor(v);
+    if (c < 0 || r < 0 || c + 1 >= wide || r + 1 >= CORNER.rows * TILE) return 0;
+    const [fx, fz, i] = [u - c, v - r, r * wide + c];
+    return ((rough[i]! * (1 - fx) + rough[i + 1]! * fx) * (1 - fz) + (rough[i + wide]! * (1 - fx) + rough[i + wide + 1]! * fx) * fz) * CORNER.step;
   }
 
   /** Small unevenness: lumpy lawns a little above or below the walks, heaved slabs, tired asphalt. */
@@ -351,112 +294,32 @@ export class Heights {
   snowAt(x: number, z: number, snow: number): number {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
+    if (!s) return 0;
     return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)), 0);
   }
 
-  /** One 32 m square of the map, made when first needed. */
-  tile(col: number, row: number): Int16Array {
+  /** One 32 m square of the map, if it is here. */
+  tile(col: number, row: number): Int16Array | undefined {
     const key = tileKey(col, row);
     const known = this.tiles.get(key);
-    if (known) return known;
-    if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value!);
-    const made = this.paint(col, row, key);
-    this.tiles.set(key, made);
+    if (known || !this.make) return known;
+    const made = this.make(col, row, this.size);
+    this.keep(col, row, made);
     return made;
   }
 
-  private paint(col: number, row: number, key: number): Int16Array {
-    const n = this.size;
-    const cell = TILE / n;
-    const x0 = col * TILE + cell / 2;
-    const z0 = row * TILE + cell / 2;
-    const low = this.distances(this.low, key, x0, z0, 4);
-    const clear = this.distances(this.clear, key, x0, z0, 1.6);
-    const built = this.distances(this.built, key, x0, z0, 1.6);
-    const sunk = this.distances(this.sunk, key, x0, z0, 0.5);
-    const inside = this.distances(this.inside, key, x0, z0, 0.5);
-    const share = new Float32Array(n * n);
-    const curbAway = nearest(this.curbs.near(key), n, cell, x0, z0, 4, share);
-    const rail = nearest(this.rails.near(key), n, cell, x0, z0, 3.2);
-    const data = new Int16Array(n * n * 4);
-    for (let i = 0; i < n * n; i++) {
-      data[i * 4] = low[i]! * UNITS;
-      data[i * 4 + 1] = clear[i]! * UNITS;
-      // Holes under steps, platforms and tracks share a channel with the distance to walls.
-      const hole = Math.max(clamp01(sunk[i]! / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * 0.3);
-      data[i * 4 + 2] = (inside[i]! > 0 ? GONE : hole > 0.004 ? hole : Math.min(built[i]!, 0)) * UNITS;
-      // Past the end of a curb line its effect fades out along the road edge.
-      const there = clamp01(1 - (curbAway[i]! - Math.abs(low[i]!) - 0.25) / 1.5) * (curbAway[i]! < 4 ? 1 : 0);
-      data[i * 4 + 3] = UNITS * there * (0.5 + 0.5 * share[i]!);
-    }
-    const holes = this.holes.get(key) ?? [];
-    for (let k = 0; k < holes.length; k += 3) {
-      const [x, z, radius] = [holes[k]!, holes[k + 1]!, holes[k + 2]!];
-      for (let r = Math.floor((z - radius - z0) / cell); r <= Math.ceil((z + radius - z0) / cell); r++) {
-        for (let c = Math.floor((x - radius - x0) / cell); c <= Math.ceil((x + radius - x0) / cell); c++) {
-          if (r < 0 || c < 0 || r >= n || c >= n) continue;
-          const i = r * n + c;
-          const d = Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / radius;
-          if (d < 1 && data[i * 4 + 2]! < -1.4 * UNITS && low[i]! > 0.6) data[i * 4 + 2] = 0.055 * Math.min((1 - d) * 2.5, 1) * UNITS;
-        }
-      }
-    }
-    return data;
-  }
-
-  /** Signed distances (positive inside) at every map point of a tile, up to `reach` metres. */
-  private distances(area: Area, key: number, x0: number, z0: number, reach: number): Float32Array {
-    const n = this.size;
-    const cell = TILE / n;
-    const out = nearest(area.edges.near(key), n, cell, x0, z0, reach);
-    for (let r = 0; r < n; r++) {
-      const cuts = area.crossings(z0 + r * cell);
-      let next = 0;
-      let inside = false;
-      for (let c = 0; c < n; c++) {
-        const x = x0 + c * cell;
-        while (next < cuts.length && cuts[next]! <= x) {
-          inside = !inside;
-          next++;
-        }
-        if (!inside) out[r * n + c]! *= -1;
-      }
-    }
-    return out;
+  keep(col: number, row: number, tile: Int16Array): void {
+    if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value!);
+    this.tiles.set(tileKey(col, row), tile);
+    this.lastKey = NaN;
   }
 }
 
-/** Distance from every map point of a tile to the nearest line piece, at most `reach`; `extra` takes the piece's own value. */
-function nearest(pieces: number[], n: number, cell: number, x0: number, z0: number, reach: number, extra?: Float32Array): Float32Array {
-  const best = new Float32Array(n * n).fill(reach * reach);
-  for (let k = 0; k < pieces.length; k += 6) {
-    const ax = pieces[k]!, az = pieces[k + 1]!, dx = pieces[k + 2]! - ax, dz = pieces[k + 3]! - az;
-    const e0 = pieces[k + 4]!, e1 = pieces[k + 5]!;
-    const c0 = Math.max(Math.ceil((ax + Math.min(dx, 0) - reach - x0) / cell), 0);
-    const c1 = Math.min(Math.floor((ax + Math.max(dx, 0) + reach - x0) / cell), n - 1);
-    const r0 = Math.max(Math.ceil((az + Math.min(dz, 0) - reach - z0) / cell), 0);
-    const r1 = Math.min(Math.floor((az + Math.max(dz, 0) + reach - z0) / cell), n - 1);
-    if (c1 < c0 || r1 < r0) continue;
-    const inverse = 1 / (dx * dx + dz * dz || 1);
-    for (let r = r0; r <= r1; r++) {
-      const pz = z0 + r * cell - az;
-      let i = r * n + c0;
-      for (let c = c0; c <= c1; c++, i++) {
-        const px = x0 + c * cell - ax;
-        let t = (px * dx + pz * dz) * inverse;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = px - dx * t;
-        const ez = pz - dz * t;
-        const square = ex * ex + ez * ez;
-        if (square < best[i]!) {
-          best[i] = square;
-          if (extra) extra[i] = e0 + (e1 - e0) * t;
-        }
-      }
-    }
-  }
-  for (let i = 0; i < best.length; i++) best[i] = Math.sqrt(best[i]!);
-  return best;
+/** Half-float bits for every whole number of the map, for the graphics card. */
+export function halves(): Uint16Array {
+  const out = new Uint16Array(65536);
+  for (let i = 0; i < 65536; i++) out[i] = DataUtils.toHalfFloat((i - 32768) / UNITS);
+  return out;
 }
 
 function weights(t: number): [number, number, number, number] {

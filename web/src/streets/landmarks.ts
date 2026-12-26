@@ -1,7 +1,6 @@
-import { Mesh } from "three/webgpu";
+import { block, type Block } from "./blocks";
 import type { Heights } from "./heights";
 import type { Shape } from "./shape";
-import { block } from "./steps";
 
 type P3 = [number, number, number];
 
@@ -40,7 +39,7 @@ export class Landmarks {
       for (let k = 0; k < (d ? 16 : 1); k++) {
         const [px, pz] = [x + Math.cos(k * 0.3927) * d, z + Math.sin(k * 0.3927) * d];
         const free = points.every(([dx, dz]) => {
-          const s = this.heights.sample(px + dx!, pz + dz!);
+          const s = this.heights.sample(px + dx!, pz + dz!)!;
           return s.low < -0.7 && s.clear < -0.3 && s.wall > 1;
         });
         if (free) return [px, this.heights.base(px, pz), pz];
@@ -49,7 +48,7 @@ export class Landmarks {
     return null;
   }
 
-  solids(): Mesh[] {
+  solids(): Block[] {
     const out = this.feet.map(([x, y, z]) => block(x - 1.5, z, x + 1.5, z, 2, y - 0.5, y + 1.5));
     if (this.wall) out.push(block(this.wall[0] - LONG / 2, this.wall[2], this.wall[0] + LONG / 2, this.wall[2], 0.4, this.wall[1] - 0.5, this.wall[1] + 1.7));
     return out;
