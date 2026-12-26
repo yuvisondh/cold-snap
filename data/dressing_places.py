@@ -10,7 +10,7 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
     (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (115, -77, 10),
-    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-171, -213, 14),
+    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-171, -213, 14), (-208, -66, 10),
 ]
 
 SWANN_MALL = [
@@ -59,7 +59,15 @@ ENGINEERING = [
     ("grit", -164.4, -219.4, 180, 4, {}),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING]
+STUDENT_CENTRE = [
+    # North door: long low benches by the road, a bollard at their end, boxes and an ash can by the round glass front.
+    ("quad_bench", -215.6, -71.0, 150, 3, {}), ("quad_bench", -210.4, -73.6, 150, 3, {}),
+    ("bollard", -208.6, -73.2, 0, 3, dict(c="dark")),
+    ("bins", -209.8, -62.6, 300, 4, dict(c="black")), ("bins", -198.9, -67.6, 330, 3, dict(c="black")),
+    ("ash", -216.9, -60.4, 0, 3, {}),
+]
+
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE]
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.
@@ -78,6 +86,8 @@ RUNS = [
     # Sides of the bridge to MacKimmie, along the City's parapets.
     ("bridge", [(78.4, 47.55), (91.7, 70.74)], 5, dict(y=[-0.22, 1.18])),
     ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[-0.22, 1.18])),
+    # Yellow rope behind the bicycles by the engineering doors.
+    ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, {}),
 ]
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
