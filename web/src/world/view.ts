@@ -12,8 +12,8 @@ export interface View {
 const PRESETS: Record<string, Partial<Weather>> = {
   clear: { cloudCover: 0.15, snowDepth: 0, wetness: 0, precipitation: "none" },
   cloudy: { cloudCover: 0.85, snowDepth: 0, wetness: 0, precipitation: "none" },
-  rain: { temperature: 9, feelsLike: 7, cloudCover: 1, precipitation: "rain", intensity: 0.6, wetness: 1 },
-  wet: { temperature: 9, feelsLike: 7, cloudCover: 0.5, precipitation: "none", wetness: 0.8 },
+  rain: { temperature: 9, feelsLike: 7, cloudCover: 1, precipitation: "rain", intensity: 0.6, snowDepth: 0, wetness: 1 },
+  wet: { temperature: 9, feelsLike: 7, cloudCover: 0.5, precipitation: "none", snowDepth: 0, wetness: 0.8 },
   snow: { temperature: -12, feelsLike: -19, cloudCover: 1, precipitation: "snow", intensity: 0.6, snowDepth: 0.18 },
   snowy: { temperature: -9, feelsLike: -14, cloudCover: 0.3, precipitation: "none", snowDepth: 0.2 },
   melt: { temperature: 4, feelsLike: 1, windSpeed: 11, cloudCover: 0.35, precipitation: "none", snowDepth: 0.06, wetness: 0.7 },

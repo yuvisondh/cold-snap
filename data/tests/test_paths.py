@@ -122,7 +122,7 @@ def test_hand_added_links_are_marked_and_stay_inside_buildings():
     inside = unary_union([footprint(b) for b in CITY.values()]).buffer(0.5)
     for e in hand:
         line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
-        assert e["kind"] == "indoor" and line.intersection(inside).length > 0.95 * line.length, e
+        assert e["kind"] == "indoor" and line.length - line.intersection(inside).length < 1.5, e
 
 
 def test_rail_has_the_station_platform_and_both_tracks():
