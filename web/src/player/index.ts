@@ -1,6 +1,286 @@
+import { Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
 import type { Module, World } from "../world/world";
+import { PersonCamera } from "./camera";
+import { Controls } from "./controls";
+import { Figure, type Pose } from "./figure";
+import { Flight } from "./flight";
+import { footingOf, soundUnder } from "./footing";
+import type { Obstacles } from "./obstacles";
+import { Roofs } from "./roofs";
+import { Follow } from "./route";
+import { STAND, TICK, Walker, type Input, type Limits } from "./walker";
+import type { Ways } from "./walls";
+import { waysFrom, type PathFile } from "./ways";
 
-/** Stand-in until the player module is built. */
-export async function create(_world: World): Promise<Module> {
-  return {};
+/*
+ * Player: physics, walking and camera. What other modules may import from here:
+ *   onTick(fn)          60 calls per simulated second with the exact position. For the game.
+ *   onStep(fn)          a foot landed: surface, strength 0 to 1.5, left foot or not. For sound.
+ *   limits              { speed 0..1, sprint }: the interface writes the game's warmth penalty here.
+ *   body                how to draw the person this frame. Set body.drawn = true to replace the stand-in figure.
+ *   walkTo(points), stopWalking(), walking()   walks by itself; any movement key takes over.
+ *   lockPointer()       hides the mouse to look around. Call it from a click.
+ *   routeProgress(route, x, z)   distance along a route, the next turn, and whether the person left it.
+ *
+ * Solid things: City walls (with doorways cut where the walking graph passes through), `world.solids`
+ * (see obstacles.ts for `userData.collider`) and `world.posts`. The feet stand on `world.heightAt` or on
+ * a solid mesh. Indoors there are no inner walls or upper floors yet: the ground is the floor.
+ * Interiors can add both through `world.solids`.
+ */
+export { routeProgress, type Progress } from "./route";
+export { PACE, TICK, TOP_SPEED, strideLength, type Input } from "./walker";
+
+export interface Tick {
+  /** Counts up from 0 while the page is open. */
+  n: number;
+  x: number; y: number; z: number;
+  heading: number;
+  speed: number;
+  indoors: boolean;
+  /** The person was put here instead of walking here. */
+  teleported: boolean;
+  input: Input;
+}
+
+type TickListener = (tick: Tick) => void;
+type StepListener = (surface: string, strength: number, left: boolean) => void;
+
+export const limits: Limits = { speed: 1, sprint: true };
+
+/** `distance` is metres covered, `sink` how deep the feet are in snow, `visible` false when the camera is in the way. */
+export const body: Pose & { distance: number; sink: number; visible: boolean; drawn: boolean } = {
+  x: 0, y: 0, z: 0, heading: 0, speed: 0, stride: 0, distance: 0, leanSide: 0, leanForward: 0, air: 0, stumble: 0, sink: 0,
+  visible: true, drawn: false,
+};
+
+const tickers = new Set<TickListener>();
+const steppers = new Set<StepListener>();
+let follow: Follow | null = null;
+let controls: Controls | null = null;
+
+/** Returns a function that stops the calls. */
+export function onTick(listener: TickListener): () => void {
+  tickers.add(listener);
+  return () => tickers.delete(listener);
+}
+
+/** Returns a function that stops the calls. */
+export function onStep(listener: StepListener): () => void {
+  steppers.add(listener);
+  return () => steppers.delete(listener);
+}
+
+/** Walks the person along a line of points at a jog. */
+export function walkTo(points: { x: number; z: number }[]): void {
+  follow = points.length > 1 ? new Follow(points) : null;
+}
+
+export function stopWalking(): void {
+  follow = null;
+}
+
+export function walking(): boolean {
+  return follow !== null;
+}
+
+export function lockPointer(): void {
+  controls?.lock();
+}
+
+/** The station house. The vehicles module builds a real one with its own solid parts. */
+const REPLACED = ["1371864"];
+
+export async function create(world: World): Promise<Module> {
+  const { camera } = world;
+  const input = (controls = new Controls(world.renderer.domElement, matchMedia("(any-pointer: coarse)").matches));
+  const roofs = new Roofs(world.buildings);
+  const footing = footingOf(world, roofs);
+  const figure = new Figure(world.material);
+  const marker = makeMarker();
+  const walk = new Walk(world);
+  const view = new PersonCamera(camera, () => walk.obstacles, (x, z) => world.heightAt(x, z));
+  let flight: Flight | null = null;
+  let flown: World["flyover"] = null;
+
+  const { x, z, heading } = world.player;
+  Object.assign(body, { x, y: world.heightAt(x, z), z, heading });
+  view.snap(body);
+
+  // The physics engine is a large download, so the first pictures do not wait for it.
+  Promise.all([import("./obstacles"), loadWays(world)])
+    .then(async ([{ Obstacles }, ways]) => {
+      const obstacles = await Obstacles.load(world, ways, REPLACED);
+      const walker = new Walker(obstacles, footing);
+      walker.onFoot = (strength, left) => {
+        const surface = soundUnder(world, footing, walker);
+        for (const listener of steppers) listener(surface, strength, left);
+      };
+      walk.begin(walker, obstacles);
+    })
+    .catch((error: unknown) => console.error("Walking could not start", error));
+
+  return {
+    objects: [figure.group, marker],
+    update(dt) {
+      const { settings } = world;
+      const look = input.readLook(dt);
+      look.turn *= settings.lookSpeed;
+      look.tilt *= settings.lookSpeed;
+      const tap = input.readTap();
+      if (input.readViewKey()) settings.camera = settings.camera === "first" ? "third" : "first";
+      const wish = input.read(view.yaw);
+
+      if (world.flyover !== flown) {
+        flown = world.flyover;
+        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: world.heightAt }, camera, settings.reducedMotion);
+        input.readTouched();
+      }
+
+      if (world.teleport && walk.move(world.teleport)) {
+        world.teleport = null;
+        view.snap(body);
+      }
+      if (!flight) {
+        if (wish.push) follow = null;
+        if (tap) walkToTap(tap);
+      }
+      walk.update(dt, flight ? STAND : wish);
+      world.player.heading = settings.camera === "first" ? degrees(view.yaw) : body.heading;
+
+      if (flight && (input.readTouched() || !flight.update(dt, camera))) {
+        flight = null;
+        flown = world.flyover = null;
+        view.snap(body);
+      }
+      if (!flight) view.update(dt, body, look, { firstPerson: settings.camera === "first", calm: settings.reducedMotion, guided: follow !== null });
+
+      body.visible = flight !== null || view.seesPerson;
+      figure.group.visible = body.visible && !body.drawn;
+      if (figure.group.visible) figure.update(body);
+      if (!follow) marker.userData.shown = Math.max(0, marker.userData.shown - dt * 4);
+      marker.visible = marker.userData.shown > 0;
+      marker.scale.setScalar(0.6 + 0.4 * marker.userData.shown);
+    },
+  };
+
+  /** Finds the ground under a tap and walks there. */
+  function walkToTap({ x, y }: { x: number; y: number }): void {
+    const from = camera.position;
+    const direction = new Vector3(x, y, 0.5).unproject(camera).sub(from).normalize();
+    const wall = walk.obstacles?.clearance(from.x, from.y, from.z, direction.x, direction.y, direction.z, 60) ?? 0;
+    const at = new Vector3();
+    for (let d = 1; d < 90; d += 0.25 + d * 0.01) {
+      at.copy(from).addScaledVector(direction, Math.min(d, wall));
+      if (d < wall && at.y > world.heightAt(at.x, at.z)) continue;
+      walkTo([{ x: body.x, z: body.z }, at]);
+      marker.position.set(at.x, world.heightAt(at.x, at.z) + 0.05 + footing.snowAt(at.x, at.z), at.z);
+      marker.userData.shown = 1;
+      return;
+    }
+  }
+}
+
+/** Runs the walker at a fixed 60 steps a second and fills in the frames between. */
+class Walk {
+  obstacles: Obstacles | null = null;
+  private walker: Walker | null = null;
+  private owed = 0;
+  private ticks = 0;
+  /** Hides curbs and stair steps: the drawn height glides while the real one jumps. */
+  private lift = 0;
+  private before = { x: 0, y: 0, z: 0 };
+  private now = { x: 0, y: 0, z: 0 };
+
+  constructor(private readonly world: World) {}
+
+  begin(walker: Walker, obstacles: Obstacles): void {
+    this.walker = walker;
+    this.obstacles = obstacles;
+    this.move(this.world.player);
+  }
+
+  /** Puts the person somewhere else. Returns false while the physics is still loading. */
+  move({ x, z, heading }: { x: number; z: number; heading: number }): boolean {
+    const { walker } = this;
+    if (!walker) return false;
+    follow = null;
+    walker.place(x, z, heading);
+    this.lift = this.owed = 0;
+    this.before = this.now = { x: walker.x, y: walker.y, z: walker.z };
+    this.report(STAND);
+    this.show();
+    return true;
+  }
+
+  update(dt: number, wish: Input): void {
+    const { walker } = this;
+    if (!walker) return;
+    if (this.world.paused) {
+      walker.halt();
+      this.owed = 0;
+    } else {
+      for (this.owed += dt; this.owed >= TICK; this.owed -= TICK) {
+        const guide = follow?.next(walker.x, walker.z);
+        if (!guide) follow = null;
+        this.tick(guide ?? wish);
+        // One press is one jump.
+        if (wish.jump) wish = { ...wish, jump: false };
+      }
+    }
+    this.show();
+    this.obstacles!.prepare();
+  }
+
+  private tick(wish: Input): void {
+    const walker = this.walker!;
+    const { y } = walker;
+    walker.step(wish, limits);
+    const rise = walker.y - y;
+    if (walker.grounded && Math.abs(rise) > 0.11) this.lift -= rise;
+    this.lift *= 0.84;
+    this.before = this.now;
+    this.now = { x: walker.x, y: walker.y + this.lift, z: walker.z };
+    this.report(wish);
+  }
+
+  private report(input: Input): void {
+    const { x, y, z, heading, speed, indoors, teleported } = this.walker!;
+    for (const listener of tickers) listener({ n: this.ticks, x, y, z, heading, speed, indoors, teleported, input });
+    this.ticks++;
+  }
+
+  /** Copies the person between the last two ticks to `body` and `world.player`. */
+  private show(): void {
+    const { before, now } = this;
+    const { heading, speed, stride, distance, leanSide, leanForward, air, stumble, sink, indoors } = this.walker!;
+    const t = this.owed / TICK;
+    const x = before.x + (now.x - before.x) * t;
+    const y = before.y + (now.y - before.y) * t;
+    const z = before.z + (now.z - before.z) * t;
+    Object.assign(body, { x, y, z, heading, speed, stride, distance, leanSide, leanForward, air, stumble, sink });
+    Object.assign(this.world.player, { x, y, z, heading, speed, indoors });
+  }
+}
+
+function degrees(radians: number): number {
+  return (((radians * 180) / Math.PI) % 360 + 360) % 360;
+}
+
+/** The ring shown where someone tapped to walk. */
+function makeMarker(): Mesh {
+  const ring = new Mesh(
+    new RingGeometry(0.34, 0.42, 40).rotateX(-Math.PI / 2),
+    new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
+  );
+  ring.userData.shown = 0;
+  ring.visible = false;
+  return ring;
+}
+
+/** The lines and doors that open City walls, from the walking graph. */
+async function loadWays({ places }: World): Promise<Ways> {
+  const [url] = Object.values(import.meta.glob<string>("../../../data/osm/paths.json", { query: "?url", import: "default", eager: true }));
+  if (!url) return { lines: [], doors: [] };
+  const file: PathFile = await fetch(url).then((r) => r.json());
+  return waysFrom(file, places);
 }
