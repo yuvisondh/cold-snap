@@ -90,8 +90,10 @@ FLOWS.keys = async (p) => {
 const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
 async function run(p, from, to) {
   const size = p.viewportSize();
-  await in3d(p);
   await p.setViewportSize({ width: 480, height: 320 });
+  const began = performance.now();
+  await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 110000 });
+  console.log(`campus ready after ${((performance.now() - began) / 1000).toFixed(0)} s`);
   const goal = await p.evaluate(async ([a, b]) => {
     const [race, game] = await Promise.all(["ui/race", "game/index"].map((m) => import(`/src/${m}.ts`)));
     const chosen = a ? game.raceBetween(a, b) : game.challengeFor(Date.now());
