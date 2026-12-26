@@ -4,6 +4,7 @@ import surfacesUrl from "../../../data/city/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
+import type { Report } from "../weather/live";
 import type { Building } from "./buildings";
 import { GroundMap, type Surface } from "./ground";
 import { Terrain, type Rect } from "./terrain";
@@ -28,10 +29,16 @@ export interface World {
   places: Place[];
   /** Surface looks by name, such as "brick" or "metal#c8102e". Owner: materials. */
   material: (name: string) => Material;
+  /** Height of the drawn ground, curbs, ramps and steps included, without snow. Plain terrain until streets loads. Owner: streets. */
+  heightAt: (x: number, z: number) => number;
+  /** Centres of marked parking stalls; heading is compass degrees of the car's nose. Owner: streets. */
+  stalls: { x: number; z: number; heading: number }[];
   /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
   time: number;
   /** Owner: weather. The interface asks for a change through `weatherWish`. */
   weather: Weather;
+  /** Where the real weather came from and how old it is, or null before the first answer. Owner: weather. */
+  weatherReport: Report | null;
   /** A weather the visitor picked, or null for Calgary's real weather. Owner: ui. */
   weatherWish: Weather | null;
   /** Where the person is standing (feet) and what they are doing. Owner: player. */
@@ -40,10 +47,28 @@ export interface World {
   teleport: { x: number; z: number; heading: number } | null;
   /** The route being shown, or null. Owner: ui. */
   route: Route | null;
+  /** What the visitor chose. Owner: ui; the player module may switch `camera`. */
+  settings: Settings;
+  /** Set by ui to preview a route or building from the air. Second writer: player sets it to null when the flight ends. */
+  flyover: Route | Place | null;
+  /** True while a full panel or a countdown needs the person to stand still. Owner: ui. */
+  paused: boolean;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
+  /** Lamp light sources. Colour is linear and includes strength: irradiance = colour / distance². Owner: streets. */
+  lamps: { x: number; y: number; z: number; colour: [number, number, number] }[];
+}
+
+export interface Settings {
+  quality: "auto" | "high" | "low";
+  camera: "third" | "first";
+  /** Volume, 0 to 1. */
+  sound: number;
+  reducedMotion: boolean;
+  /** 1 is normal. */
+  lookSpeed: number;
 }
 
 /** What every module folder's `create(world)` returns. */
@@ -75,13 +100,20 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     ground: new GroundMap(surfaces, buildings, CAMPUS),
     places: places as Place[],
     material: () => { throw new Error("The materials module has not loaded yet"); },
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },
+    weatherReport: null,
     weatherWish: null,
     player: { x: 60, y: terrain.heightAt(60, -20), z: -20, heading: 220, speed: 0, indoors: false },
     teleport: null,
     route: null,
+    settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
+    flyover: null,
+    paused: false,
     solids: [],
     posts: [],
+    lamps: [],
   };
 }

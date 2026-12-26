@@ -1,0 +1,310 @@
+import {
+  BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, NearestFilter, LinearFilter, RedFormat, RepeatWrapping, RGBAFormat, Sphere,
+  UnsignedByteType, Vector2, Vector3, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
+} from "three/webgpu";
+import {
+  abs, attribute, clamp, float, Fn, If, int, ivec2, max, min, mix, normalLocal, positionLocal, positionPrevious, select, smoothstep, sqrt, texture,
+  textureLoad, uniform, vec2, vec3, vec4, varying,
+} from "three/tsl";
+import { shared } from "../world/shared";
+import type { World } from "../world/world";
+import { DIP, DIP_REACH, Heights, LIP, NOISE, NOISE_CELL, PER_METRE, RAMP_REACH, RISE, RISE_REACH, SINK, TILE, WINDOW } from "./heights";
+
+type Float = Node<"float">;
+type V2 = Node<"vec2">;
+type V4 = Node<"vec4">;
+
+/** Rings of ever larger cells around the camera. Each ring is `CELLS` cells wide. */
+const CELLS = 128;
+
+/**
+ * The ground is one set of square rings centred on the camera, placed by the graphics card from
+ * the same numbers the processor uses (see heights.ts). Vertices near a curb slide onto the curb
+ * line, so the level changes exactly under the curb stones.
+ */
+export function createGround(world: World, heights: Heights, frame: { x: number; z: number; cell: number }) {
+  const phone = world.tier === "phone";
+  const cells = phone ? CELLS / 2 : CELLS;
+  const first = phone ? 0.25 : 0.125;
+  const rings = phone ? 8 : 9;
+
+  const grid = new DataTexture(heights.grid, heights.cols, heights.rows, RedFormat, FloatType);
+  grid.minFilter = grid.magFilter = NearestFilter;
+  grid.needsUpdate = true;
+  const noise = new DataTexture(heights.noise, NOISE, NOISE, RGBAFormat, UnsignedByteType);
+  noise.wrapS = noise.wrapT = RepeatWrapping;
+  noise.minFilter = noise.magFilter = LinearFilter;
+  noise.needsUpdate = true;
+  const across = (WINDOW / TILE) * heights.size;
+  const pixels = new Uint8Array(across * across * 4);
+  for (let i = 0; i < pixels.length; i += 4) pixels[i] = pixels[i + 1] = 0;
+  const near = new DataTexture(pixels, across, across, RGBAFormat, UnsignedByteType);
+  near.wrapS = near.wrapT = RepeatWrapping;
+  near.minFilter = near.magFilter = LinearFilter;
+
+  const centre = uniform(new Vector2());
+  const grow = uniform(1);
+  const eye = uniform(new Vector2());
+
+  /** B-spline height (x) and its slope along x and z (y, z). */
+  const base = Fn(([p]: [V2]) => {
+    const uv = p.sub(vec2(frame.x, frame.z)).div(frame.cell).toVar();
+    const corner = uv.floor().toVar();
+    const t = uv.sub(corner).toVar();
+    const s = t.oneMinus().toVar();
+    const w = [
+      s.mul(s).mul(s).div(6),
+      t.mul(t).mul(t.mul(3).sub(6)).add(4).div(6),
+      s.mul(s).mul(s.mul(3).sub(6)).add(4).div(6),
+      t.mul(t).mul(t).div(6),
+    ].map((v) => v.toVar());
+    const d = [
+      s.mul(s).mul(-0.5),
+      t.mul(t.mul(1.5).sub(2)),
+      s.mul(s.mul(-1.5).add(2)),
+      t.mul(t).mul(0.5),
+    ].map((v) => v.toVar());
+    const total = vec3(0).toVar();
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 4; i++) {
+        const at = ivec2(clamp(corner.add(vec2(i - 1, j - 1)), vec2(0), vec2(heights.cols - 1, heights.rows - 1)));
+        const h = textureLoad(grid, at, int(0)).x;
+        total.addAssign(vec3(w[i]!.x.mul(w[j]!.y), d[i]!.x.mul(w[j]!.y).div(frame.cell), w[i]!.x.mul(d[j]!.y).div(frame.cell)).mul(h));
+      }
+    }
+    return total;
+  });
+
+  /** How much of the detailed map to use: 1 near the person, 0 at the edge of the window. */
+  const within = (p: V2): Float => {
+    const away = abs(p.sub(eye));
+    return smoothstep(110, 94, max(away.x, away.y)) as unknown as Float;
+  };
+  /** low, clear, wall or hole, curb: raw map values from 0 to 1. */
+  const around = (p: V2): V4 => texture(near, p.div(WINDOW)).level(int(0)) as unknown as V4;
+  const metres = (v: Float): Float => v.mul(255).sub(128).div(PER_METRE) as unknown as Float;
+  const bumps = (p: V2): V4 => texture(noise, p.div(NOISE * NOISE_CELL)).level(int(0)).mul(2).sub(1) as unknown as V4;
+  const fade = (t: Float): Float => t.oneMinus().clamp(0, 1).pow(2) as unknown as Float;
+
+  /** The same sums as `kerb`, `uneven` and holes in heights.ts, for a fixed side of the curb. */
+  const added = (p: V2, m: V4, road: Node<"bool">): Float => {
+    const low = metres(m.x as unknown as Float);
+    const clear = metres(m.y as unknown as Float);
+    const wall = max(m.z.mul(-255).add(128), 0).div(PER_METRE);
+    const hole = max(m.z.mul(255).sub(128), 0).div(127).pow(2).mul(SINK);
+    const there = m.w.mul(2).min(1);
+    const full = m.w.mul(2).sub(1).max(0);
+    const dip = there.mul(fade(max(low, 0).div(DIP_REACH) as unknown as Float)).mul(-DIP);
+    const back = max(low.negate(), 0);
+    const raised = fade(back.div(RISE_REACH) as unknown as Float).mul(RISE);
+    const dropped = fade(back.div(RAMP_REACH) as unknown as Float).mul(LIP - DIP);
+    const level = select(road, dip, there.mul(mix(dropped, raised, full)));
+    const n = bumps(p);
+    const lawn = clear.negate().div(0.18).clamp(0, 1);
+    const tarmac = low.div(0.6).clamp(0, 1);
+    const uneven = lawn.mul(n.x.mul(0.022).add(n.y.mul(0.03)).add(0.004))
+      .add(lawn.oneMinus().mul(tarmac.oneMinus()).mul(n.z).mul(0.009))
+      .add(tarmac.mul(n.y).mul(0.012))
+      .mul(wall.div(1.5).clamp(0, 1));
+    return level.add(uneven).sub(hole) as unknown as Float;
+  };
+
+  /** Metres of snow; the same sums as `lying` in heights.ts. */
+  const snowOn = (p: V2, m: V4): Float => {
+    const snow = shared.snowDepth;
+    const n = bumps(p);
+    const ease = (t: Float) => smoothstep(0, 1, t) as unknown as Float;
+    const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
+    const low = metres(m.x as unknown as Float);
+    const clear = metres(m.y as unknown as Float);
+    const wall = max(m.z.mul(-255).add(128), 0).div(PER_METRE);
+    const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
+    const pushed = sqrt(snow).mul(1.15).min(0.75);
+    const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
+    const full = m.w.mul(2).sub(1).max(0);
+    const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float));
+    return max(lawn.add(walk), bank).sub(0.03) as unknown as Float;
+  };
+
+  /** Dirt and wear handed to the materials: openness, wear, dirt, extra low spot. */
+  const groundWear = varying(vec4(1, 0, 0, 0), "vGroundWear");
+  const snowWear = varying(vec4(1, 0, 0, 0), "vSnowWear");
+
+  const place = (snow: boolean) => Fn(() => {
+    const spot = attribute("position", "vec3");
+    const cell = spot.z.mul(grow).toVar();
+    const p = spot.xy.mul(grow).add(centre).toVar();
+    const keep = within(p as unknown as V2).toVar();
+    const m = around(p as unknown as V2).toVar();
+    const road = metres(m.x as unknown as Float).greaterThan(-0.075).toVar();
+    // Slide vertices beside a curb onto its line: road side to the face, walk side to the back.
+    If(keep.greaterThan(0.5).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
+      const low = metres(m.x as unknown as Float).toVar();
+      const e = 0.25;
+      const gx = around(p.add(vec2(e, 0)) as unknown as V2).x.sub(around(p.sub(vec2(e, 0)) as unknown as V2).x);
+      const gz = around(p.add(vec2(0, e)) as unknown as V2).x.sub(around(p.sub(vec2(0, e)) as unknown as V2).x);
+      const uphill = vec2(gx, gz).toVar();
+      const steep = uphill.length().toVar();
+      const slide = float(0).toVar();
+      If(road.and(low.lessThan(cell.mul(1.5).sub(0.12).max(cell.mul(0.5)))), () => { slide.assign(low.add(0.01)); });
+      If(road.not().and(low.greaterThan(cell.mul(-0.5).sub(0.14))), () => { slide.assign(low.add(0.14)); });
+      If(steep.greaterThan(0.02), () => {
+        p.subAssign(uphill.div(steep).mul(slide));
+        m.assign(around(p as unknown as V2));
+      });
+    });
+    const b = base(p as unknown as V2).toVar();
+    const here = (q: V2, mm: V4): Float => {
+      const h = added(q, mm, road as unknown as Node<"bool">);
+      return (snow ? h.add(max(snowOn(q, mm), -0.05)) : h) as unknown as Float;
+    };
+    const height = here(p as unknown as V2, m as unknown as V4).mul(keep).toVar();
+    // Slope of the small shapes, measured one cell away.
+    const e = max(cell, snow ? 0.18 : 0.25).toVar();
+    const px = p.add(vec2(e, 0)).toVar();
+    const pz = p.add(vec2(0, e)).toVar();
+    const sx = here(px as unknown as V2, around(px as unknown as V2)).mul(keep).sub(height).div(e);
+    const sz = here(pz as unknown as V2, around(pz as unknown as V2)).mul(keep).sub(height).div(e);
+    normalLocal.assign(vec3(b.y.add(sx).negate(), 1, b.z.add(sz).negate()).normalize());
+    if (snow) {
+      const low = metres(m.x as unknown as Float);
+      const clear = metres(m.y as unknown as Float);
+      const thick = snowOn(p as unknown as V2, m as unknown as V4);
+      const dirt = smoothstep(-1.6, 0.4, low).mul(smoothstep(0.02, 0.2, m.w)).mul(0.75);
+      snowWear.assign(vec4(1, smoothstep(0.9, 0.1, clear.negate()).mul(0.8), dirt.mul(keep), 0));
+      // Beyond the detailed map the ground itself turns white, so sink out of sight.
+      height.assign(select(keep.lessThan(0.02).or(thick.lessThan(-0.02)), height.sub(0.25), height));
+    } else {
+      const low = metres(m.x as unknown as Float);
+      const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).min(1)).mul(keep);
+      const hole = max(m.z.mul(255).sub(128), 0).div(24).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
+      groundWear.assign(vec4(1, 0, gutter.mul(0.8), max(gutter.mul(0.55), hole)));
+    }
+    const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
+    positionPrevious.assign(world3);
+    return world3;
+  })();
+
+  const materialFor = (name: string, snow: boolean): NodeMaterial => {
+    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
+    material.positionNode = place(snow) as never;
+    material.wearNode = snow ? snowWear : groundWear;
+    return material;
+  };
+
+  const ground = quadrants(cells, first, rings, materialFor("ground", false));
+  // Raised snow stops where the detailed map stops.
+  const snowRings = Math.min(rings, Math.round(Math.log2(128 / (first * cells / 2))) + 1);
+  const snow = quadrants(cells, first, snowRings, materialFor("snow", true));
+  for (const mesh of [...ground, ...snow]) mesh.receiveShadow = true;
+
+  // ---- moving along with the camera
+
+  const loaded = new Map<number, string>();
+  const tilesAcross = WINDOW / TILE;
+  const wanted: [number, number, number][] = [];
+  const at = new Vector3();
+
+  function load(col: number, row: number): boolean {
+    const slot = (((row % tilesAcross) + tilesAcross) % tilesAcross) * tilesAcross + (((col % tilesAcross) + tilesAcross) % tilesAcross);
+    const name = `${col},${row}`;
+    if (loaded.get(slot) === name) return false;
+    loaded.set(slot, name);
+    const tile = heights.tile(col, row);
+    const n = heights.size;
+    const left = (slot % tilesAcross) * n;
+    const top = Math.floor(slot / tilesAcross) * n;
+    for (let r = 0; r < n; r++) pixels.set(tile.subarray(r * n * 4, (r + 1) * n * 4), ((top + r) * across + left) * 4);
+    near.needsUpdate = true;
+    return true;
+  }
+
+  function update(): void {
+    world.camera.getWorldPosition(at);
+    const altitude = Math.max(at.y - heights.base(at.x, at.z), 0);
+    const step = 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altitude, 1) / 7)));
+    grow.value = Math.min(step, 16);
+    const snap = 2 * grow.value;
+    centre.value.set(Math.round(at.x / snap) * snap, Math.round(at.z / snap) * snap);
+    eye.value.set(at.x, at.z);
+
+    const c = Math.floor(at.x / TILE);
+    const r = Math.floor(at.z / TILE);
+    wanted.length = 0;
+    for (let j = -4; j < 4; j++) {
+      for (let i = -4; i < 4; i++) {
+        const col = Math.round(at.x / TILE) + i;
+        const row = Math.round(at.z / TILE) + j;
+        wanted.push([Math.max(Math.abs(col - c), Math.abs(row - r)), col, row]);
+      }
+    }
+    wanted.sort((a, b) => a[0] - b[0]);
+    // Close squares at once, the rest a couple per frame while they are still out of sight.
+    let budget = 2;
+    for (const [far, col, row] of wanted) {
+      if (far > 2 && budget <= 0) break;
+      if (load(col, row)) budget--;
+    }
+
+    const covered = shared.snowDepth.value > 0.004;
+    for (const mesh of snow) mesh.visible = covered && grow.value < 4;
+    for (const mesh of [...ground, ...snow]) {
+      const sphere = mesh.geometry.boundingSphere!;
+      const half = (mesh.userData.half as number) * grow.value;
+      sphere.center.set(centre.value.x + (mesh.userData.x as number) * half * 0.5, at.y, centre.value.y + (mesh.userData.z as number) * half * 0.5);
+      sphere.radius = half * 0.75;
+    }
+  }
+  update();
+  return { objects: [...ground, ...snow], update, noise, near, centre };
+}
+
+/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
+function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
+  const position: number[] = [];
+  const index: number[][] = [[], [], [], []];
+  const half = cells / 2;
+  for (let ring = 0; ring < rings; ring++) {
+    const h = first * 2 ** ring;
+    const start = position.length / 3;
+    const hole = ring === 0 ? 0 : half / 2;
+    for (let r = -half; r <= half; r++) {
+      for (let c = -half; c <= half; c++) {
+        // On the outer rim, in-between points fall onto the next ring's points and take its cell
+        // size, so both rings place them alike and no crack can open.
+        const rim = Math.max(Math.abs(r), Math.abs(c)) === half && ring < rings - 1;
+        const cc = rim && c % 2 ? c - Math.sign(c) : c;
+        const rr = rim && r % 2 ? r - Math.sign(r) : r;
+        position.push(cc * h, rr * h, rim ? h * 2 : h);
+      }
+    }
+    const wide = cells + 1;
+    for (let r = -half; r < half; r++) {
+      for (let c = -half; c < half; c++) {
+        if (hole && r >= -hole && r < hole && c >= -hole && c < hole) continue;
+        const a = start + (r + half) * wide + c + half;
+        const list = index[(r < 0 ? 0 : 2) + (c < 0 ? 0 : 1)]!;
+        // Alternate the diagonal so slopes look the same in every direction.
+        if ((r + c) & 1) list.push(a, a + wide, a + 1, a + 1, a + wide, a + wide + 1);
+        else list.push(a, a + wide, a + wide + 1, a, a + wide + 1, a + 1);
+      }
+    }
+  }
+  const shared = new BufferAttribute(new Float32Array(position), 3);
+  return index.map((list, i) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", shared);
+    geometry.setAttribute("normal", shared);
+    geometry.setIndex(list);
+    geometry.boundingSphere = new Sphere(new Vector3(), 1);
+    const mesh = new Mesh(geometry, material);
+    mesh.matrixAutoUpdate = false;
+    mesh.userData = { x: i & 1 ? 1 : -1, z: i & 2 ? 1 : -1, half: half * first * 2 ** (rings - 1) };
+    return mesh;
+  });
+}
+
+export { min };
+export type { Float, V2, V4 };
+void positionLocal;

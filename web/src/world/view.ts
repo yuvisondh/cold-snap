@@ -32,9 +32,9 @@ export function viewFromUrl(query: URLSearchParams): View | null {
 }
 
 export function applyView(world: World, { at, look, time, weather }: View): void {
-  const { camera, terrain } = world;
-  camera.position.set(at[0]!, terrain.heightAt(at[0]!, at[1]!) + (at[2] ?? 1.7), at[1]!);
-  camera.lookAt(look[0]!, terrain.heightAt(look[0]!, look[2]!) + look[1]!, look[2]!);
+  const { camera } = world;
+  camera.position.set(at[0]!, world.heightAt(at[0]!, at[1]!) + (at[2] ?? 1.7), at[1]!);
+  camera.lookAt(look[0]!, world.heightAt(look[0]!, look[2]!) + look[1]!, look[2]!);
   if (time !== null) world.time = time;
   if (weather) world.weatherWish = { ...world.weather, ...weather };
 }
