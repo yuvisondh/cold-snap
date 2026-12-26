@@ -209,7 +209,8 @@ export class Air {
         const spot = at.add(shared.sunDirection.mul(distance));
         open.mulAssign(select(this.roofAt(spot.xz).greaterThan(spot.y), 0, 1));
       }
-      const sum = mix(shared.groundLight, shared.skyLight, 0.62).add(shared.sunColour.mul(glow).mul(open)).toVar();
+      // Lit from every side, so a small thing gathers more sky than a flat one.
+      const sum = mix(shared.groundLight, shared.skyLight, 0.7).mul(1.45).add(shared.sunColour.mul(glow).mul(open)).toVar();
       Loop(LAMPS, ({ i }) => {
         const lamp = this.lampAt.element(i) as unknown as Node<"vec4">;
         const gap = lamp.xyz.sub(at);
@@ -238,6 +239,8 @@ export function cardMaterial(): NodeMaterial {
   material.depthWrite = false;
   material.fog = false;
   material.lights = false;
+  // Empty corners must not write motion over what is behind them.
+  material.alphaTest = 0.015;
   return material;
 }
 

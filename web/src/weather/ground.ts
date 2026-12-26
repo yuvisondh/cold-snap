@@ -36,7 +36,7 @@ export class Drift {
     const puff = air.noise.sample(flat.sub(air.travel.mul(0.8)).div(38)).level(float(0)).b;
     const band = smoothstep(0.15, 0.95, line).mul(0.85).add(0.15).mul(smoothstep(0.36, 0.62, puff));
 
-    const height = air.random(4).pow(2.2).mul(0.34).add(0.02);
+    const height = air.random(4).pow(2.4).mul(0.5).add(0.03);
     const ground = air.groundAt(flat);
     const at = vec3(flat.x, ground.add(height), flat.y).toVar() as unknown as V3;
     const speed = vec3(air.wind.x, 0, air.wind.y).mul(pace);
@@ -51,9 +51,9 @@ export class Drift {
     const size = vec2(air.random(5).mul(2.4).add(1.3).mul(air.speed.div(8).clamp(0.6, 1.6)), air.random(6).mul(0.2).add(0.1).add(far.mul(0.006)));
     const corner = positionGeometry.xy;
     const place = eye.add(forward.mul(corner.x.mul(size.x))).add(up.mul(corner.y.mul(size.y)));
-    const alpha = band.mul(open).mul(side).mul(this.strength).mul(far.smoothstep(1, 7)).mul(height.mul(-1.8).add(1)).mul(0.5);
+    const alpha = band.mul(open).mul(side).mul(this.strength).mul(far.smoothstep(1, 7)).mul(height.mul(-1.3).add(1)).mul(0.75);
     material.vertexNode = select(alpha.lessThan(0.004).or(eye.z.greaterThan(-0.1)), vec4(2, 2, 2, 1), cameraProjectionMatrix.mul(vec4(place, 1)));
-    material.colorNode = varying(air.lightAt(at).mul(0.95));
+    material.colorNode = varying(air.lightAt(at));
     material.mrtNode = motion(air, at, at.sub(speed.mul(air.step)) as unknown as V3);
     const shape = varying(corner.mul(2)) as unknown as V2;
     const streaks = air.noise.sample(varying(vec2(corner.x.mul(0.3).add(air.random(7)), corner.y.mul(0.16).add(air.random(8))))).g;
