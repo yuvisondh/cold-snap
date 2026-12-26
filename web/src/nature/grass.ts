@@ -1,0 +1,288 @@
+import {
+  BufferAttribute, DataTexture, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, RGBAFormat, Sphere,
+  Vector3, type Object3D,
+} from "three/webgpu";
+import {
+  attribute, cos, float, floor, Fn, fract, int, ivec2, length, max, min, mix, normalLocal, normalize, select, sin, smoothstep, textureLoad, time, varyingProperty, vec2, vec3,
+  vec4, vertexIndex,
+} from "three/tsl";
+import type { SurfaceMaterial } from "../materials";
+import { shared } from "../world/shared";
+import type { World } from "../world/world";
+import type { Plant } from "./place";
+import { settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
+
+/** Metres of one patch of blades, and of one cell of the map that says what grows where. */
+const PATCH = 2;
+const CELL = 0.5;
+
+const LIMITS = {
+  /** `blades` in a full patch; full near the viewer, thinner from `full` metres on, gone at `reach`. */
+  laptop: { blades: 4400, full: 3.2, bent: 5, reach: 30, map: 128, steps: 3 },
+  phone: { blades: 1500, full: 2, bent: 0, reach: 12, map: 64, steps: 2 },
+};
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return t * t * (3 - 2 * t);
+};
+const lattice = (i: number, j: number, seed: number) => {
+  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Smooth random value 0 to 1 that changes over about `size` metres. */
+export function patchy(x: number, z: number, size: number, seed: number): number {
+  const [u, v] = [x / size, z / size];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const [a, b] = [smooth(0, 1, u - i), smooth(0, 1, v - j)];
+  const top = lattice(i, j, seed) * (1 - a) + lattice(i + 1, j, seed) * a;
+  return top * (1 - b) + (lattice(i, j + 1, seed) * (1 - a) + lattice(i + 1, j + 1, seed) * a) * b;
+}
+
+const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const);
+
+/** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown to 1 left alone). */
+export function growth(world: Pick<World, "ground">, near: Plant[], x: number, z: number): { density: number; long: number; wild: number } {
+  const kind = world.ground.kindAt(x, z);
+  if (kind === "building" || kind === "road" || kind === "water") return { density: 0, long: 0, wild: 0 };
+  let edge = 4;
+  let wall = 4;
+  for (const r of [0.5, 1, 2]) {
+    for (const [cx, cz] of AROUND) {
+      const there = world.ground.kindAt(x + cx * r, z + cz * r);
+      if (there === "building") wall = Math.min(wall, r);
+      else if (there !== "grass") edge = Math.min(edge, r);
+    }
+  }
+  if (kind !== "grass") {
+    // Weeds find the crack where paving meets a wall, and now and then one in the open.
+    const lucky = patchy(x, z, 1.7, 3);
+    if (wall <= 0.5 && lucky > 0.58) return { density: 0.1, long: 0.13, wild: 0.6 };
+    return lucky > 0.9 && patchy(x, z, 9, 4) > 0.55 ? { density: 0.02, long: 0.07, wild: 0.4 } : { density: 0, long: 0, wild: 0 };
+  }
+  let wild = smooth(0.66, 0.8, patchy(x, z, 26, 1)) * smooth(1.5, 4, edge) * 0.85;
+  // Mowers do not reach walls and trunks.
+  if (wall <= 0.5) wild = Math.max(wild, 0.35 + 0.4 * patchy(x, z, 2.3, 2));
+  // People cut corners: thin, short grass beside paths.
+  let density = (edge <= 0.5 ? 0.5 : edge <= 1 ? 0.8 : 1) * (0.55 + 0.45 * smooth(0.25, 0.6, patchy(x, z, 3.1, 5)));
+  for (const p of near) {
+    const away = Math.hypot(x - p.x, z - p.z);
+    if (p.trunk > 0) {
+      // Little grows in the needles under a spruce.
+      if (p.evergreen && away < p.spread * 0.95) density *= 0.14 + 0.5 * smooth(0.6, 0.95, away / p.spread);
+      else if (away < p.trunk + 0.55) wild = Math.max(wild, 0.55);
+    } else if (away < p.spread + 0.25) {
+      density *= 0.45;
+      wild = Math.max(wild, 0.6);
+    }
+  }
+  return { density, long: (0.055 + 0.3 * wild ** 1.5) * (0.75 + 0.5 * patchy(x, z, 1.9, 6)), wild };
+}
+
+/** Blades of grass near the viewer, taken from a small map that moves along. */
+export class Grass {
+  readonly objects: Object3D[];
+  private readonly map: DataTexture;
+  private readonly data: Float32Array;
+  private readonly size: number;
+  private at = { i: NaN, j: NaN };
+  private readonly plants = new Map<string, Plant[]>();
+  private readonly layers: { blades: number; count: number; geometry: InstancedBufferGeometry; patches: InstancedBufferAttribute; mesh: Mesh }[] = [];
+  private readonly frustum = new Frustum();
+  private readonly matrix = new Matrix4();
+  private readonly ball = new Sphere(new Vector3(), 1.7);
+
+  constructor(private readonly world: World, plants: Plant[]) {
+    const { map, blades, steps, bent } = LIMITS[world.tier];
+    this.size = map;
+    this.data = new Float32Array(map * map * 4);
+    this.map = new DataTexture(this.data, map, map, RGBAFormat, FloatType);
+    this.map.minFilter = this.map.magFilter = NearestFilter;
+    for (const p of plants) {
+      const key = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
+      const list = this.plants.get(key);
+      if (list) list.push(p);
+      else this.plants.set(key, [p]);
+    }
+    const add = (count: number, room: number, corners: 3 | 5) => {
+      const geometry = new InstancedBufferGeometry();
+      const index = new Uint32Array(count * (corners === 5 ? 9 : 3));
+      const order = corners === 5 ? [0, 1, 2, 2, 1, 3, 2, 3, 4] : [0, 1, 2];
+      for (let b = 0; b < count; b++) index.set(order.map((c) => c + b * corners), b * order.length);
+      geometry.setIndex(new BufferAttribute(index, 1));
+      const blank = new BufferAttribute(new Float32Array(count * corners * 3), 3);
+      geometry.setAttribute("position", blank);
+      geometry.setAttribute("normal", blank);
+      const patches = new InstancedBufferAttribute(new Float32Array(room * 4), 4);
+      geometry.setAttribute("sod", patches);
+      geometry.instanceCount = 0;
+      const parts = bladeParts(this.map, map, blades, corners, LIMITS[world.tier].reach);
+      const material = (world.material("grass") as SurfaceMaterial).with(parts);
+      material.positionNode = parts.position;
+      const mesh = new Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      this.layers.push({ blades: count, count: 0, geometry, patches, mesh });
+    };
+    if (bent) add(blades, 24, 5);
+    for (let i = 0; i < steps; i++) add(Math.round(blades / 2.6 ** (i + (bent ? 0.7 : 0))), 60 * 3 ** i, 3);
+    this.objects = this.layers.map((l) => l.mesh);
+  }
+
+  update(): void {
+    const { camera, tier } = this.world;
+    const { blades, full, bent, reach } = LIMITS[tier];
+    const eye = viewer.value;
+    this.follow(eye.x, eye.z);
+    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    for (const layer of this.layers) layer.count = 0;
+    const height = this.look(eye.x, eye.z)[0]!;
+    const buried = shared.snowDepth.value;
+    if (eye.y - height < reach) {
+      const [ci, cj] = [Math.floor(eye.x / PATCH), Math.floor(eye.z / PATCH)];
+      const n = Math.ceil(reach / PATCH);
+      for (let i = -n; i <= n; i++) {
+        for (let j = -n; j <= n; j++) {
+          const [x, z] = [(ci + i) * PATCH, (cj + j) * PATCH];
+          const ground = this.look(x + PATCH / 2, z + PATCH / 2)[0]!;
+          const away = Math.hypot(x + PATCH / 2 - eye.x, z + PATCH / 2 - eye.z, eye.y - ground - 1.6);
+          if (away > reach + 1) continue;
+          this.ball.center.set(x + PATCH / 2, ground, z + PATCH / 2);
+          if (!this.frustum.intersectsSphere(this.ball)) continue;
+          let thick = 0;
+          let long = 0;
+          for (let a = 0; a < 4; a++) {
+            for (let b = 0; b < 4; b++) {
+              const cell = this.look(x + a * CELL + 0.01, z + b * CELL + 0.01);
+              thick = Math.max(thick, cell[1]!);
+              long = Math.max(long, cell[2]!);
+            }
+          }
+          if (thick === 0 || long * 2 < buried) continue;
+          const share = Math.min(1, (full / Math.max(away - 1, 0.1)) ** 1.45);
+          this.put(x, z, share, away < bent, blades);
+        }
+      }
+    }
+    for (const { geometry, patches, count, mesh } of this.layers) {
+      geometry.instanceCount = count;
+      mesh.visible = count > 0;
+      patches.clearUpdateRanges();
+      patches.addUpdateRange(0, count * 4);
+      patches.needsUpdate = count > 0;
+    }
+  }
+
+  private put(x: number, z: number, share: number, bend: boolean, blades: number): void {
+    const [first, ...rest] = this.layers;
+    let layer = bend ? first! : rest[0] ?? first!;
+    if (!bend) for (const l of LIMITS[this.world.tier].bent ? rest : this.layers) if (l.blades >= share * blades) layer = l;
+    if (layer.count === layer.patches.count) return;
+    layer.patches.setXYZW(layer.count++, x, z, Math.min(share, layer.blades / blades), share ** -0.62);
+  }
+
+  /** Height, density, length and wildness stored for a point inside the map. */
+  private look(x: number, z: number): Float32Array {
+    const mask = this.size - 1;
+    const at = ((Math.floor(z / CELL) & mask) * this.size + (Math.floor(x / CELL) & mask)) * 4;
+    return this.data.subarray(at, at + 4);
+  }
+
+  /** Fills in the cells that came into the map since the last look. The map wraps round, so the rest stays put. */
+  private follow(x: number, z: number): void {
+    const step = 4;
+    const [i, j] = [Math.floor(x / CELL / step) * step, Math.floor(z / CELL / step) * step];
+    if (i === this.at.i && j === this.at.j) return;
+    const half = this.size / 2;
+    const old = this.at;
+    this.at = { i, j };
+    for (let b = j - half; b < j + half; b++) {
+      for (let a = i - half; a < i + half; a++) {
+        if (a >= old.i - half && a < old.i + half && b >= old.j - half && b < old.j + half) continue;
+        const [px, pz] = [(a + 0.5) * CELL, (b + 0.5) * CELL];
+        const { density, long, wild } = growth(this.world, this.around(px, pz), px, pz);
+        const mask = this.size - 1;
+        this.data.set([this.world.heightAt(px, pz), density, long, wild], ((b & mask) * this.size + (a & mask)) * 4);
+      }
+    }
+    this.map.needsUpdate = true;
+  }
+
+  private nearKey = "";
+  private nearList: Plant[] = [];
+  /** Plants that may stand within a few metres. */
+  private around(x: number, z: number): Plant[] {
+    const [i, j] = [Math.floor(x / 8), Math.floor(z / 8)];
+    const key = `${i},${j}`;
+    if (key !== this.nearKey) {
+      this.nearKey = key;
+      this.nearList = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) this.nearList.push(...(this.plants.get(`${i + a},${j + b}`) ?? []));
+    }
+    return this.nearList;
+  }
+}
+
+const random = (p: V2): F => fract(sin(p.dot(vec2(12.9898, 78.233))).mul(43758.5453));
+
+function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 | 5, reach: number): { position: V3; uv: V2; wear: V4 } {
+  const patch = attribute<"vec4">("sod", "vec4");
+  const blade = int(vertexIndex).div(corners);
+  const corner = int(vertexIndex).mod(corners);
+  const uvOut = varyingProperty("vec2", "vBladeUv");
+  const wearOut = varyingProperty("vec4", "vBladeWear");
+  const position = Fn(() => {
+    const own = random(patch.xy.mul(0.37)).toVar();
+    // Evenly spread for any number of blades, turned and shifted per patch so no pattern repeats.
+    const spread = fract(vec2(float(blade).mul(0.7548777), float(blade).mul(0.569840291)).add(vec2(own, own.mul(7.3)))).toVar();
+    spread.assign(select(fract(own.mul(13.7)).greaterThan(0.5), spread, spread.yx));
+    const luck = fract(float(blade).mul(0.618034).add(own.mul(3.1))).toVar();
+    const root = patch.xy.add(spread.mul(PATCH)).toVar();
+    // Tufts: blades lean towards the nearest clump.
+    const clump = floor(root.div(0.19)).toVar();
+    const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(0.19);
+    root.assign(mix(root, heart, 0.42));
+    const lush = random(clump.add(9.1)).toVar();
+
+    const q = root.div(CELL).sub(0.5).toVar();
+    const [cell, part] = [floor(q).toVar(), fract(q).toVar()];
+    const load = (dx: number, dz: number) => textureLoad(map, ivec2(int(cell.x).add(dx).bitAnd(size - 1) as unknown as I, int(cell.y).add(dz).bitAnd(size - 1) as unknown as I)) as unknown as V4;
+    const here = mix(mix(load(0, 0), load(1, 0), part.x), mix(load(0, 1), load(1, 1), part.x), part.y).toVar();
+
+    const drawn = patch.z.mul(blades);
+    const index = float(blade);
+    const fade = drawn.sub(index).div(drawn.mul(0.3).add(1)).clamp(0, 1);
+    const from = vec3(root.x, here.x, root.y).toVar();
+    const away = length(viewer.sub(from)).toVar();
+    const grows = fract(luck.mul(7.77).add(lush.mul(0.6))).lessThan(here.y).and(index.lessThan(drawn));
+    const stalk = here.w.greaterThan(0.45).and(luck.greaterThan(0.86));
+    const tall = here.z.mul(luck.mul(0.7).add(0.55)).mul(lush.mul(0.7).add(0.65)).mul(select(stalk, float(1.75), float(1)))
+      .mul(shared.leaves.mul(0.22).add(0.78)).mul(smoothstep(reach, reach * 0.72, away)).mul(fade.mul(0.6).add(0.4)).toVar();
+
+    const turn = luck.mul(97.3).toVar();
+    const lean = vec3(cos(turn), 0, sin(turn));
+    const limp = fract(luck.mul(31.3)).mul(0.6).add(0.25).add(shared.leaves.oneMinus().mul(0.35)).toVar();
+    const eye = viewer.sub(from).toVar();
+    // Half turned to the eye, so thin blades never vanish edge on.
+    const flat = normalize(mix(vec2(sin(turn).negate(), cos(turn)).mul(select(sin(turn).negate().mul(eye.z.negate()).add(cos(turn).mul(eye.x)).lessThan(0), float(-1), float(1))), normalize(vec2(eye.z.negate(), eye.x).add(0.0001)), 0.6));
+    const side = vec3(flat.x, 0, flat.y);
+
+    // Along the blade; a stalk carries its seeds near the top.
+    const t = corners === 5 ? select(corner.lessThan(2), float(0), select(corner.lessThan(4), select(stalk, float(0.8), float(0.55)), float(1))) : select(corner.lessThan(2), float(0), float(1));
+    const edge = corners === 5 ? select(corner.equal(4), float(0), float(corner.bitAnd(1)).mul(2).sub(1)) : select(corner.equal(2), float(0), float(corner).mul(2).sub(1));
+    const wide = max(float(0.0032).mul(here.w.mul(0.6).add(1)).mul(patch.w), away.mul(0.0009)).mul(fade)
+      .mul(select(stalk, select(t.greaterThan(0.5), float(1.5), float(0.35)), select(t.greaterThan(0.5), float(0.8), float(1))));
+
+    const speed = min(length(shared.wind), 15);
+    const gust = sin(time.mul(1.9).sub(root.x.mul(shared.wind.x).add(root.y.mul(shared.wind.y)).mul(0.11)).add(luck.mul(1.3))).mul(0.5).add(0.6);
+    const blow = shared.wind.div(max(length(shared.wind), 0.01)).mul(speed).mul(gust).mul(0.035);
+    const p = from.add(vec3(0, tall.mul(t).mul(t.mul(limp).mul(-0.35).add(1)).sub(0.012), 0)).add(lean.mul(tall.mul(limp).mul(t).mul(t)))
+      .add(vec3(blow.x, 0, blow.y).mul(tall.mul(t).mul(t))).add(side.mul(edge.mul(wide)));
+    normalLocal.assign(normalize(vec3(0, 0.75, 0).add(normalize(eye).mul(0.45)).add(side.mul(edge.mul(0.5)))));
+    uvOut.assign(vec2(edge, t));
+    wearOut.assign(vec4(1, 0, 0, luck.mul(0.7).add(here.w.mul(0.3))));
+    return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)));
+  })();
+  return { position, uv: uvOut, wear: wearOut };
+}

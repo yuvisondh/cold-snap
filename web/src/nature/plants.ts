@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, DataTexture, DynamicDrawUsage, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, RGBAFormat, Sphere,
+  BufferAttribute, DataTexture, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, RGBAFormat, Sphere,
   Vector3, type Node, type NodeMaterial, type Object3D, type Texture,
 } from "three/webgpu";
 import {
@@ -10,7 +10,7 @@ import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { LIMB, SPRIG_HALF, type Shape } from "./grow";
-import { photograph } from "./pictures";
+import { photograph, twigAt } from "./pictures";
 import type { Plant } from "./place";
 import { CELL as SPRIG, type Kind } from "./species";
 
@@ -202,6 +202,9 @@ export interface Parts {
 
 const HIDDEN = vec3(0, -1e4, 0);
 
+/** Wood inside an evergreen crown stands in the shade of its needles all day. */
+const inside = (evergreen: F, y: F, height: F): F => mix(float(1), float(0.4), evergreen.mul(smoothstep(0.06, 0.16, y.div(height))));
+
 /** Every branch and twig as a strip that turns to the eye, shaded as if round. */
 export function woodParts(library: Library): Parts {
   const row = shapeOf(library, form.z, 0).toVar();
@@ -221,7 +224,9 @@ export function woodParts(library: Library): Parts {
     const p = scaled(here.xyz).toVar();
     const axis = normalize(scaled(b.xyz.sub(a.xyz)));
     const flare = exp(here.y.max(0).div(here.w.mul(2).add(0.02)).negate()).mul(0.55).add(1);
-    const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare).toVar();
+    const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare)
+      // Never much thinner than a pixel, or fine twigs break up into dots.
+      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00048).mul(smoothstep(0, 0.4, fade))).toVar();
     const root = place.xyz;
     p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.25), float(0)));
@@ -234,8 +239,9 @@ export function woodParts(library: Library): Parts {
     normalLocal.assign(normalize(side.mul(across).add(front.mul(0.4)).add(vec3(0, lift.mul(60), 0))));
     uvOut.assign(vec2(across.mul(r).mul(1.57), here.y.add(length(here.xz).mul(0.7)).mul(form.y)));
     const kind = int(form.w).mul(4);
-    tintOut.assign(mix(library.kind(kind.add(1)).rgb, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)));
-    wearOut.assign(vec4(1, 0, 0, detail.z));
+    const dark = inside(library.kind(kind.add(3)).w, here.y, shapeOf(library, form.z, 1).x);
+    tintOut.assign(mix(library.kind(kind.add(1)).rgb, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
+    wearOut.assign(vec4(dark, 0, 0, detail.z));
     return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))));
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
@@ -278,9 +284,10 @@ export function limbParts(library: Library): Parts {
     const round = exp(floor(a.w.log2()).mul(Math.LN2)).mul(1.4);
     uvOut.assign(vec2(angle.mul(round).mul(form.x), here.y.add(length(here.xz).mul(0.7)).mul(form.y)));
     const kind = int(form.w).mul(4);
-    tintOut.assign(library.kind(kind).rgb.mul(detail.z.mul(0.3).add(0.85)));
+    const dark = inside(library.kind(kind.add(3)).w, here.y, row.x);
+    tintOut.assign(library.kind(kind).rgb.mul(detail.z.mul(0.3).add(0.85)).mul(dark));
     // Dirt and shade gather at the foot.
-    wearOut.assign(vec4(float(1).sub(root.mul(0.45)), ridge.mul(root).mul(0.5), root.mul(0.6), detail.z));
+    wearOut.assign(vec4(float(1).sub(root.mul(0.45)).mul(dark), ridge.mul(root).mul(0.5), root.mul(0.6), detail.z));
     return settle(select(segment.greaterThanEqual(int(row.w)), HIDDEN, p.add(place.xyz)));
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
@@ -296,7 +303,7 @@ export const grain = (moving: boolean): F => interleavedGradientNoise(moving ? s
  * Sprigs of leaves or needles as cards that half turn to the eye, so none is ever seen edge on. With `sheet`, the
  * same for sprays: pictures of whole twigs, which stay on as bare wood when their leaves have fallen.
  */
-export function leafParts(library: Library, sheet: Texture | null, soft: "moving" | "still" | "sharp"): Parts & { leaf?: V4 } {
+export function leafParts(library: Library, sheet: Texture | null, soft: "moving" | "still" | "sharp"): Parts & { leaf?: V4; snow: F } {
   const row = shapeOf(library, form.z, sheet ? 2 : 0).toVar();
   const list = sheet ? library.sprays : library.leaves;
   const count = sheet ? row.y : row.w;
@@ -310,6 +317,7 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
   const autumnOut = varyingProperty("vec3", `${name}Autumn`);
   const wearOut = varyingProperty("vec4", `${name}Wear`);
   const luckOut = varyingProperty("float", `${name}Luck`);
+  const snowOut = varyingProperty("float", `${name}Snow`);
   const position = Fn(() => {
     const drawn = count.mul(detail.x);
     const index = float(quad);
@@ -317,7 +325,9 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const leaf = library.kind(kind.add(2)).toVar();
     const fall = library.kind(kind.add(3)).toVar();
     const alive = smoothstep(c.x.mul(0.85), c.x.mul(0.85).add(0.15), leafiness(fall.w, detail.z)).toVar();
-    const fade = drawn.sub(index).div(drawn.mul(0.25).add(1)).clamp(0, 1);
+    const left = drawn.sub(index).div(drawn.mul(0.25).add(1)).clamp(0, 1);
+    // The last bit of a shrinking card would hang in the air as a dot.
+    const fade = select(left.lessThan(0.2), float(0), left);
     const size = select(detail.x.lessThan(0.999), fade, float(1)).mul(detail.y).mul(form.x.add(form.y).mul(0.5)).toVar();
     if (!sheet) size.mulAssign(alive);
     const p = scaled(a.xyz).toVar();
@@ -333,15 +343,15 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
     const side = normalize(mix(own, best, 0.55));
     const flutter = sin(time.mul(5).add(c.x.mul(90)).add(p.x.mul(2))).mul(min(length(shared.wind), 15)).mul(sheet ? 0.006 : 0.012).mul(along).mul(fall.w.mul(-0.7).add(1));
-    // Bent back at the edges, so a card is lit like a round tuft and not like a sheet of paper.
-    normalLocal.assign(normalize(turned(unpack(c.zw)).add(side.mul(across.mul(sheet ? 0.55 : 0.3))).add(d.mul(along.sub(0.5).mul(sheet ? 0.7 : 0.3)))));
+    // Lit as part of the round crown, a little bent at the edges so a card is no sheet of paper.
+    normalLocal.assign(normalize(turned(unpack(c.zw)).add(side.mul(across.mul(0.28))).add(d.mul(along.sub(0.5).mul(0.3)))));
     const flip = select(fract(c.x.mul(57)).greaterThan(0.5), across, across.negate());
     const vary = fract(c.x.mul(31.7)).mul(0.35).add(0.8).mul(detail.z.mul(0.24).add(0.88));
     tintOut.assign(leaf.rgb.mul(vary));
     if (sheet) {
       const bare = alive.lessThan(0.5);
       const cell = select(bare, float(BARE), leaf.w);
-      uvOut.assign(vec2(cell.mod(4), floor(cell.div(4))).add(vec2(flip.mul(0.5 / 1.03).add(0.5), along.div(1.02).oneMinus())).mul(vec2(0.25, 0.5)));
+      uvOut.assign(twigAt(cell, flip, along));
       tintOut.assign(select(bare, library.kind(kind.add(1)).rgb.mul(detail.z.mul(0.3).add(0.85)), tintOut));
     } else {
       const cell = vec2(leaf.w.mod(4), select(leaf.w.lessThan(4), float(1), float(0)));
@@ -349,12 +359,17 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     }
     autumnOut.assign(fall.rgb.mul(vary));
     luckOut.assign(fract(c.x.mul(91.3).add(detail.z)));
-    wearOut.assign(vec4(c.y, 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
+    // Leaves shade each other, so none is quite open: that also keeps the sky from shining in whole cards.
+    wearOut.assign(vec4(c.y.mul(0.8), 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
     const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(b.w.mul(size).mul(across).add(flutter.mul(a.w))));
+    // Snow rests on the upper side of a bough and leaves its underside dark.
+    const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
+    snowOut.assign(above.mul(1.1).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
+    if (sheet) snowOut.mulAssign(select(alive.lessThan(0.5), float(0.75), float(1)));
     const gone = index.greaterThanEqual(drawn);
     return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
   })();
-  const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut };
+  const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut, snow: snowOut };
   if (!sheet) return parts;
   // The sheet is multiplied by coverage. Edges and fine twigs are shown at some pixels and not at others.
   const seen = texture(sheet, uvOut).toVar();
@@ -371,7 +386,7 @@ export function photographTwigs(world: World, library: Library): Texture {
 }
 
 /** A surface from the materials module that reads our parts instead of mesh attributes. */
-export function surface(world: World, name: string, parts: Parts & { leaf?: V4 }): NodeMaterial {
+export function surface(world: World, name: string, parts: Parts & { leaf?: V4; snow?: F }): NodeMaterial {
   const material = (world.material(name) as SurfaceMaterial).with(parts);
   material.positionNode = parts.position;
   return material;
@@ -386,7 +401,10 @@ export function cornerGeometry(parts: number): { index: BufferAttribute; blank: 
   return { index: new BufferAttribute(index, 1), blank: new BufferAttribute(new Float32Array(parts * 12), 3) };
 }
 
-/** Instances of any shape that need at most `parts` parts each: one draw. */
+/**
+ * Instances of any shape that need at most `parts` parts each: one draw. The buffers are not marked dynamic,
+ * because three.js uploads dynamic ones in full every frame, changed or not.
+ */
 class Batch {
   readonly mesh: Mesh;
   private readonly data: InstancedBufferAttribute[];
@@ -399,7 +417,6 @@ class Batch {
     this.geometry.setAttribute("normal", corners.blank);
     this.data = ["place", "form", "detail"].map((name) => {
       const attribute = new InstancedBufferAttribute(new Float32Array(room * 4), 4);
-      attribute.setUsage(DynamicDrawUsage);
       this.geometry.setAttribute(name, attribute);
       return attribute;
     });
@@ -452,8 +469,10 @@ export class PlantField {
   private readonly eye = new Vector3();
   /** Full detail reaches this far for a tall tree; shrinks when a thicket would cost too much. */
   private reach: number;
+  /** Set while `reach` still moves: the lists need another round although the view stands still. */
+  settling = true;
 
-  constructor(private readonly world: World, private readonly library: Library, plants: Plant[]) {
+  constructor(private readonly world: World, private readonly library: Library, plants: Plant[], sheet: Texture) {
     const budget = BUDGET[world.tier];
     this.reach = budget.full;
     this.impostorFrom = budget.impostor;
@@ -465,7 +484,6 @@ export class PlantField {
     }
     const { most } = library;
     const corners = cornerGeometry(Math.max(most.wood, most.leaves, most.limbs * SIDES));
-    const sheet = photographTwigs(world, library);
     const wood = surface(world, "bark", woodParts(library));
     const leaves = surface(world, "leaf", leafParts(library, null, "sharp"));
     const sprays = surface(world, "leaf", leafParts(library, sheet, world.tier === "laptop" ? "moving" : "sharp"));
@@ -488,7 +506,6 @@ export class PlantField {
   update(): void {
     const { camera, tier } = this.world;
     const budget = BUDGET[tier];
-    camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     viewer.value.copy(this.eye);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -539,7 +556,9 @@ export class PlantField {
     const cost = all.reduce((sum, b) => sum + b.triangles * (b.mesh.layers.mask === 2 ? 2 : 1), 0);
     // More detail where there are few trees, less in a thicket. Moves slowly, and detail is seamless, so nobody sees it.
     const wish = this.reach * Math.min(Math.max((budget.triangles / Math.max(cost, 1)) ** 0.5, 0.8), 1.25);
-    this.reach += (Math.min(Math.max(wish, budget.full * 0.6), budget.full * 4) - this.reach) * 0.15;
+    const change = (Math.min(Math.max(wish, budget.full * 0.6), budget.full * 4) - this.reach) * 0.15;
+    this.reach += change;
+    this.settling = Math.abs(change) > this.reach * 0.004;
   }
 
   /** `grow` is the size of the parts, or 0 for wood, which is thickened to make up for what is left out. */

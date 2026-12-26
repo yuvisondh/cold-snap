@@ -1,42 +1,39 @@
-"""Cuts the holes that people walk through out of a finished near model. The rooms behind them come from
-web/src/interiors, and data/build_interiors.py lists the holes in data/osm/openings.json."""
+"""Cuts the holes that people walk through out of a finished near model. web/src/interiors draws the frames, doors
+and rooms behind them, and data/build_interiors.py lists the holes in data/osm/openings.json."""
 import json
-import math
 
 import numpy as np
 
 from .city import ROOT
-from .wall import Frame
 
 FILE = ROOT / "data/osm/openings.json"
+INSIDE = 3.0  # Holes for public doors reach this far in, because many entrances are set back.
 HEAD = 2.1  # Whatever hangs higher than this over the way, such as a canopy, stays.
 
 
 def cut(building):
-    """Removes everything inside each opening and puts a frame around public doors. Returns how many it cut."""
+    """Removes everything inside each opening. Returns [x, z, depth] for each public door it cut, where depth is
+    how far the modelled wall stands behind the City wall."""
     rows = json.loads(FILE.read_text()) if FILE.exists() else []
     city = np.array([p for f in building.faces for p in f])
     lo, hi = city.min(0) - 1.5, city.max(0) + 1.5
-    done = 0
+    doors = []
     for o in rows:
         if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
             continue
-        faces, taken = [], []
+        faces, depths = [], {}
         for face in building.mesh.faces:
             kept = _outside(face, o)
-            if kept is None:
-                faces.append(face)
-            else:
-                faces += kept
-                taken.append(face)
-        if taken:
-            building.mesh.faces = faces
-            done += 1
-            if o["kind"] == "door":
-                _frame(building, o, taken)
-        elif o["kind"] == "door" and _on_wall(building, o):
-            building.warnings.append(f"no wall within 1 m of the public door at {o['x']:.1f}, {o['z']:.1f}; tell the interiors module how deep the entrance is")
-    return done
+            faces += [face] if kept is None else kept
+            if kept is not None:
+                across, out = zip(*(_local(o, p[0], p[2]) for p in face[1]))
+                if max(out) - min(out) < 0.02:
+                    size = (min(max(across), o["width"] / 2) - max(min(across), -o["width"] / 2)) * (max(p[1] for p in face[1]) - min(p[1] for p in face[1]))
+                    depths[round(-out[0], 1)] = depths.get(round(-out[0], 1), 0) + size
+        building.mesh.faces = faces
+        if depths and o["kind"] == "door":
+            doors.append([o["x"], o["z"], max(depths, key=depths.get)])
+    return doors
 
 
 def _local(o, x, z):
@@ -48,7 +45,7 @@ def _local(o, x, z):
 def _outside(face, o):
     """The pieces of a face outside the box, or None when they do not meet."""
     material, points, uvs, edge, dirt, rnd, normals, body = face
-    reach = o["width"] / 2 + o["depth"]
+    reach = o["width"] / 2 + INSIDE
     if all(abs(p[0] - o["x"]) > reach for p in points) and (min(p[0] for p in points) > o["x"] or max(p[0] for p in points) < o["x"]):
         return None
     if all(abs(p[2] - o["z"]) > reach for p in points) and (min(p[2] for p in points) > o["z"] or max(p[2] for p in points) < o["z"]):
@@ -66,7 +63,7 @@ def _outside(face, o):
     # Corner: across, out, height, then everything that is blended along a cut.
     ring = [np.array([*flat[i], points[i][1], *points[i], *uvs[i], edge[i], dirt[i], *(normals[i] if normals else ())], float) for i in range(n)]
     out = []
-    for axis, limit, sign in ((0, -o["width"] / 2, -1), (0, o["width"] / 2, 1), (1, -o["depth"] / 2, -1), (1, o["depth"] / 2, 1), (2, low, -1), (2, high, 1)):
+    for axis, limit, sign in ((0, -o["width"] / 2, -1), (0, o["width"] / 2, 1), (1, -max(o["depth"] / 2, INSIDE if o["kind"] == "door" else 0), -1), (1, o["depth"] / 2, 1), (2, low, -1), (2, high, 1)):
         beyond, ring = _split(ring, axis, limit, sign)
         if len(beyond) > 2:
             out.append(beyond)
@@ -100,46 +97,3 @@ def _split(ring, axis, limit, sign):
     if all(sign * (p[axis] - limit) > -1e-5 for p in rest):
         rest = []
     return beyond, rest
-
-
-def _frame(building, o, taken):
-    """A metal frame as deep as the wall that was cut."""
-    depths, colours = {}, {}
-    for material, points, *_ in taken:
-        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points[0], points[1], points[2]
-        n = np.cross((bx - ax, by - ay, bz - az), (cx - ax, cy - ay, cz - az))
-        size = np.linalg.norm(n)
-        if size < 1e-6:
-            continue
-        if material.startswith("metal"):
-            colours[material] = colours.get(material, 0) + size
-        if (n[0] * o["ax"] + n[2] * o["az"]) / size > 0.7:
-            d = round(np.mean([_local(o, p[0], p[2])[1] for p in points]), 2)
-            if abs(d) < 1:
-                depths[d] = depths.get(d, 0) + size
-    if not depths:
-        return
-    most = max(depths.values())
-    broad = [d for d, size in depths.items() if size > 0.15 * most]
-    front, back = max(broad) + 0.04, min(min(broad), max(broad) - 0.2) - 0.04
-    material = max(colours, key=colours.get) if colours else "metal#3b3f41"
-    w, h = o["width"], o["height"]
-    right = (o["az"], -o["ax"])
-    left = (o["x"] - right[0] * w / 2, o["z"] - right[1] * w / 2)
-    spot = Frame(building, [left, (left[0] + right[0] * w, left[1] + right[1] * w)], o["y"])
-    for u0, u1, v0, v1 in ((0, 0.07, -0.02, h), (w - 0.07, w, -0.02, h), (0.07, w - 0.07, h - 0.07, h)):
-        spot.box(u0 - 0.005, u1 + 0.005, v0, v1 + 0.005, back, front, material, bevel=0.01, back=True)
-
-
-def _on_wall(building, o):
-    """True when the City shape of this building has a wall right there."""
-    for face in building.faces:
-        xs = [p for p in face if p[1] < o["y"] + 2]
-        for a, c in zip(xs, xs[1:]):
-            length = math.hypot(c[0] - a[0], c[2] - a[2])
-            if length < 0.5:
-                continue
-            t = ((o["x"] - a[0]) * (c[0] - a[0]) + (o["z"] - a[2]) * (c[2] - a[2])) / length ** 2
-            if 0 <= t <= 1 and math.hypot(a[0] + (c[0] - a[0]) * t - o["x"], a[2] + (c[2] - a[2]) * t - o["z"]) < 0.3:
-                return True
-    return False
