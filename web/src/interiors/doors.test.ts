@@ -9,9 +9,8 @@ import type { Door, Plan } from "./plan";
 const MODELS = new URL("../../public/models/", import.meta.url);
 const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
 
-/** Doors that stand in no building's wall: in a corridor under the walk of Professional Faculties, which has its own walls,
-    and at the library, where the way to Hunter Student Commons still runs along the ground under its bridge. */
-const OWN_WALLS = [[92.87, 73.46], [-10.194, 27.306], [-13.031, 35.61], [-15.657, 32.87], [-33.3, 41.34]];
+/** A door in no building's wall: the corridor under the walk of Professional Faculties has its own walls. */
+const OWN_WALLS = [[92.87, 73.46]];
 
 /** Three corners of a wall as metres to the right of a door, above its sill and out from it. */
 type Face = [Vector3, Vector3, Vector3];

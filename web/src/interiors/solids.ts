@@ -32,7 +32,7 @@ export function solidsOf({ pieces, walls }: Plan, things: Iterable<Block> = []):
     }
   }
   for (const piece of pieces) {
-    for (const [a, b, c] of triangles(piece)) {
+    for (const [a, b, c] of triangles(piece.rings)) {
       add((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, ...[a, b, c].flatMap(([x, z]) => [x, heightOf(piece, x, z) + piece.h, z]));
     }
   }
@@ -59,7 +59,7 @@ export function solidsOf({ pieces, walls }: Plan, things: Iterable<Block> = []):
 type XZ = [number, number];
 
 /** A floor area as triangles, seen from above. */
-export function triangles({ rings }: Piece): [XZ, XZ, XZ][] {
+export function triangles(rings: Piece["rings"]): [XZ, XZ, XZ][] {
   const loops = rings.map((ring) => Array.from({ length: ring.length / 2 }, (_, i) => new Vector2(ring[i * 2], ring[i * 2 + 1])));
   const all = loops.flat();
   return ShapeUtils.triangulateShape(loops[0]!, loops.slice(1)).map((t) => t.map((i): XZ => [all[i]!.x, all[i]!.y]) as [XZ, XZ, XZ]);
