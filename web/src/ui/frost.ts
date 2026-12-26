@@ -1,5 +1,5 @@
 import { h } from "./dom";
-import { layers } from "./shell";
+import { under } from "./screen";
 import { saved } from "./state";
 
 /** One straight piece of a frost fern, in units of the shorter screen side. `at` is how cold it must be to show. */
@@ -57,7 +57,7 @@ function growFerns(w: number, h: number): Needle[] {
 const canvas = h("canvas", { class: "frost", "aria-hidden": "true", hidden: true });
 const chill = h("div", { class: "chill", "aria-hidden": "true" });
 const breath = h("div", { class: "breath", "aria-hidden": "true" });
-layers.under.append(chill, canvas, breath);
+under.append(chill, canvas, breath);
 
 let needles: Needle[] = [];
 let grownFor = "";

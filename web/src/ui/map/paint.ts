@@ -2,18 +2,18 @@ import { SPOTS } from "../search";
 import { font } from "../fonts";
 import type { MapState } from "./map";
 
-/** Blue is outside and orange is inside, here and everywhere else in the interface. */
+/** Ice is outside and ember is inside, here and everywhere else in the interface. */
 export const COLOURS = {
   day: {
-    ground: "#dce5ea", road: "#ffffff", parking: "#cdd8df", walk: "#f1f6f8", city: "#bfcbd3", campus: "#2b3d49", shadow: "#0b18202e",
-    code: "#ffffff", name: "#0b1820", halo: "#f1f6f8", outside: "#0a46bf", inside: "#d9480f", casing: "#ffffff", me: "#0b1820",
+    ground: "#ebe8e0", road: "#fbfaf6", parking: "#dedad0", walk: "#f5f2eb", city: "#d5d1c6", campus: "#5d6d64", shadow: "#14201b1f",
+    code: "#ffffff", name: "#1f2b27", halo: "#f5f2eb", outside: "#2f5d4c", inside: "#b45a2c", casing: "#fbfaf6", me: "#1f2b27", way: "#3c7694",
   },
   night: {
-    ground: "#15222b", road: "#384b56", parking: "#1d2d37", walk: "#273a45", city: "#2b3d48", campus: "#c5d3dc", shadow: "#00000070",
-    code: "#0b1820", name: "#ffffff", halo: "#0b1820", outside: "#5c9dff", inside: "#ff8a4c", casing: "#0b1820", me: "#ffffff",
+    ground: "#171d1b", road: "#35403b", parking: "#1f2724", walk: "#28322e", city: "#2e3833", campus: "#a7b3ab", shadow: "#00000060",
+    code: "#14201b", name: "#f0ede5", halo: "#14201b", outside: "#c9dfd2", inside: "#e59a68", casing: "#14201b", me: "#f0ede5", way: "#8fbdd6",
   },
 };
-export const LINE_RED = "#c8102e";
+export const LINE_RED = "#b32b36";
 
 export interface Painter {
   g: CanvasRenderingContext2D;
@@ -42,7 +42,7 @@ export function paintRoute({ g, c, mini, state: { route, step }, at }: Painter):
   g.lineWidth = width;
   route.steps.forEach((s, i) => {
     g.globalAlpha = i < step ? 0.35 : 1;
-    g.strokeStyle = s.kind === "indoor" ? c.inside : s.kind === "stairs" ? c.me : c.outside;
+    g.strokeStyle = s.kind === "indoor" ? c.inside : s.kind === "stairs" ? c.me : c.way;
     // Shape as well as colour: outside is solid, inside is dashed, stairs are short bars.
     g.lineCap = s.kind === "outdoor" ? "round" : "butt";
     g.setLineDash(s.kind === "indoor" ? [width * 1.7, width * 0.7] : s.kind === "stairs" ? [2.5, 2.5] : []);
@@ -103,12 +103,12 @@ export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): vo
       const half = g.measureText(spot.id).width / 2 + 2;
       if (!claim(x - half, y - size / 2, x + half, y + size / 2)) continue;
       g.lineWidth = 3;
-      write(spot.id, x, y + 1, chosen ? "#ffffff" : c.code, chosen ? c.outside : c.campus);
+      write(spot.id, x, y + 1, c.code, chosen ? c.outside : c.campus);
       if (state.found.has(spot.id) && !mini) g.fillRect(x - half + 2, y + size / 2 + 1, half * 2 - 4, 2);
     }
     if (!mini && (scale > 1.5 || chosen)) names.push([spot.name, x, y + size + 9, chosen]);
   }
-  g.font = font(13, "text");
+  g.font = font(13, 550);
   g.lineWidth = 4;
   for (const [name, x, y, chosen] of names) {
     const half = g.measureText(name).width / 2;
