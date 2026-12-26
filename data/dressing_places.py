@@ -67,7 +67,13 @@ STUDENT_CENTRE = [
     ("ash", -216.9, -60.4, 0, 3, {}),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE]
+SCIENCE = [
+    # Walk along Science A: two bicycle racks by the wall, low lights along the juniper bed on the other side.
+    ("rack", 60.0, -96.85, 152, 3, dict(n=4, c="black")), ("rack", 74.0, -104.2, 152, 3, dict(n=4, c="black")),
+    ("bollard_lit", 63.2, -92.2, 332, 3, {}), ("bollard_lit", 75.5, -99.2, 332, 3, {}), ("bollard_lit", 88.5, -107.0, 332, 3, {}), ("bollard_lit", 101.5, -114.4, 332, 3, {}),
+]
+
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE]
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.

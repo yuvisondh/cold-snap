@@ -246,8 +246,8 @@ def mapped_things(site, parts):
 
 
 def at_doors(site):
-    """Entrances: recycling, planters, a rack, a grit box, a door mat, a shovel."""
-    for entrances in site.entrances.values():
+    """Entrances: recycling, planters, a rack, a grit box, a shovel, an ash can."""
+    for building, entrances in site.entrances.items():
         for n, e in enumerate(entrances[:4]):
             (x, z), a = e["wall"], math.radians(e["facing"])
             ox, oz = math.sin(a), -math.cos(a)  # out of the door
@@ -261,9 +261,10 @@ def at_doors(site):
                 site.put("bins", *spot(1.1, side * 2.9), 1.2 if colour == "black" else 0.95, e["facing"], tries=2.8, c=colour)
             else:
                 site.put("bin", *spot(1.1, side * 2.4), 0.4, e["facing"], tries=2)
-            if random.random() < 0.45:
+            if building == "SB" or random.random() < 0.45:
                 for k in (1, -1):
-                    site.put("planter", *spot(2, k * 3.6), 0.6, e["facing"], tries=1.2)
+                    # Science B has square cast tubs in the photographs.
+                    site.put("tub" if building == "SB" else "planter", *spot(2, k * 3.6), 0.6, e["facing"], tries=1.2)
             if not site.near(("rack",), x, z, 34):
                 site.put("rack", *spot(3.2, -side * 5.5), 1.7, e["facing"], tries=5, n=random.randint(3, 6), c="black")
             if random.random() < 0.5 and site.put("grit", *spot(0.9, -side * 2.6), 0.55, e["facing"], tries=1.6):

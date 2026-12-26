@@ -65,7 +65,7 @@ function rack(s: Shape, { n = 5, c }: Thing): void {
 
 /** A steel box for one kind of waste, with a slanted hood, door, lock and label. */
 function wasteBox(s: Shape, x: number, w: number, high: number, body: string, tone: string, label: string): void {
-  s.use("tinted", body, { rough: 0.5, metal: 0.3, dirt: 0.14 }).at(x, 0.06, 0).box(w - 0.012, high - 0.2, 0.56, 0.012);
+  s.use("tinted", body, { rough: 0.68, metal: 0.1, dirt: 0.07 }).at(x, 0.06, 0).box(w - 0.012, high - 0.2, 0.56, 0.012);
   s.at(x, high - 0.16, -0.01).box(w - 0.004, 0.035, 0.6, 0.01);
   s.at(x, high - 0.125, -0.12).box(w - 0.02, 0.125, 0.32, 0.03);
   s.use("tinted", tone, { rough: 0.45, dirt: 0.05 }).at(x, high - 0.3, 0.2815).sheet(rect(-w / 2 + 0.04, 0, w - 0.08, 0.1), 0);
@@ -80,7 +80,7 @@ function wasteBox(s: Shape, x: number, w: number, high: number, body: string, to
 }
 
 const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][] }> = {
-  black: { body: "#202326", high: 1.22, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "BOTTLES"], ["#2b5b86", "PAPER"], ["#4b7a3f", "COMPOST"]] },
+  black: { body: "#17191c", high: 1.22, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "BOTTLES"], ["#2b5b86", "PAPER"], ["#4b7a3f", "COMPOST"]] },
   blue: { body: "#56636f", high: 1.2, boxes: [["#2d3033", "LANDFILL"], ["#2b5b86", "MIXED"], ["#4b7a3f", "COMPOST"]] },
 };
 
@@ -227,9 +227,9 @@ export const THINGS: Record<string, Kind> = {
   grit: {
     far: 150, box: ({ n = 0.95 }) => [n, 0.8, 0.68],
     make(s, { n = 0.95 }) {
-      s.use("tinted", "#c8930e", { rough: 0.55, dirt: 0.25 }).at(0, -0.02, 0).box(n - 0.08, 0.6, 0.6, 0.045);
+      s.use("tinted", "#dc9c00", { rough: 0.6, dirt: 0.16 }).at(0, -0.02, 0).box(n - 0.08, 0.6, 0.6, 0.045);
       if (s.near) for (const x of [-n / 4, 0, n / 4]) s.at(x, 0.04, 0.297).box(0.05, 0.46, 0.022, 0.01);
-      s.use("tinted", "#d3a01a", { rough: 0.5, dirt: 0.1 }).at(0, 0.585, 0.005, 0, 0.13).box(n, 0.05, 0.68, 0.02).at(0, 0.62, -0.02, 0, 0.13).box(n - 0.1, 0.08, 0.54, 0.04);
+      s.use("tinted", "#e6a900", { rough: 0.55, dirt: 0.06 }).at(0, 0.585, 0.005, 0, 0.13).box(n, 0.05, 0.68, 0.02).at(0, 0.62, -0.02, 0, 0.13).box(n - 0.1, 0.08, 0.54, 0.04);
       if (s.near) s.use("tinted", INK).at(0, 0.24, 0.31).text("SAND", 0.12, "centre", 0.18);
       cap(s, 0, 0.7, -0.02, n - 0.14, 0.5);
     },

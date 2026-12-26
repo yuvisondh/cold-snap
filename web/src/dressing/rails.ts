@@ -198,15 +198,20 @@ export const STYLES: Record<string, Style> = {
   },
   /** Posts and rope that keep people off steps closed for the winter. */
   rope: {
-    bay: 2.5, tall: 0.9, far: 110,
+    bay: 4.8, tall: 1.2, far: 110,
     build(s, spots) {
-      s.use("tinted", "#6e2f22", { rough: 0.6, dirt: 0.15 }).at();
-      for (const p of spots) s.at(p[0], p[1] - 0.1, p[2]).lathe([[0.045, 0], [0.045, 0.98], [0.03, 1.01], [0, 1.015]], 12);
-      s.use("tinted", "#d1a016", { rough: 0.8 }).at();
-      spots.slice(1).forEach((b, i) => {
-        const a = spots[i]!;
-        s.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => up(mix(a, b, t), 0.82 - 0.16 * (1 - (2 * t - 1) ** 2))), 0.009, 6);
-      });
+      // Tall stakes, driven in by hand, and a slack yellow rope tied round them.
+      const lean = spots.map((): [number, number] => [(s.chance() - 0.5) * 0.12, (s.chance() - 0.5) * 0.08]);
+      const on = (i: number, h: number): P3 => [spots[i]![0] + lean[i]![0] * h, spots[i]![1] + h, spots[i]![2] + lean[i]![1] * h];
+      s.use("tinted", "#7a2c1b", { rough: 0.7, dirt: 0.15 }).at();
+      spots.forEach((_p, i) => s.tube([on(i, -0.1), on(i, 1.95)], 0.022, s.near ? 8 : 4));
+      s.use("tinted", "#e8b400", { rough: 0.85, dirt: 0.04 }).at();
+      const steps = s.near ? 10 : 4;
+      spots.slice(1).forEach((_p, i) => s.tube(Array.from({ length: steps + 1 }, (_, k): P3 => {
+        const t = k / steps;
+        return up(mix(on(i, 1.5), on(i + 1, 1.5), t), -0.42 * (1 - (2 * t - 1) ** 2));
+      }), 0.011, s.near ? 6 : 3));
+      if (s.near) spots.forEach((_p, i) => s.tube([on(i, 1.46), on(i, 1.54)], 0.034, 8));
     },
   },
   /** Knee-high posts and chain round beds. */
