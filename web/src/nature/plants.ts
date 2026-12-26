@@ -560,10 +560,12 @@ export class PlantField {
           const sprigs = 1 - smooth(1, 1.9, near / reach);
           const thinned = Math.min(1, (3 * reach) / near);
           // Bare ones only where single twigs no longer show, or they look like nests in the crown.
-          const sprays = (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
-          const spread = Math.min(1.8, thinned ** -0.5);
           const hasSprays = shape.sprays.length > 0;
-          const wood = Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3)) * leaving;
+          // A bare shrub is all stems: they cost little, and twigs would only be a haze between them.
+          const stems = bare && !plant.evergreen && plant.trunk === 0 && hasSprays;
+          const sprays = stems ? 0 : (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
+          const spread = Math.min(1.8, thinned ** -0.5);
+          const wood = (stems ? 1 : Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3))) * leaving;
           const leafy = plant.evergreen || !bare;
           this.ball.center.set(plant.x, plant.y + plant.height * 0.5, plant.z);
           this.ball.radius = Math.hypot(plant.height * 0.5, plant.spread) * 1.05;
