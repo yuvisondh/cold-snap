@@ -531,7 +531,9 @@ def open_halls(pieces, inner):
         out.append(hall)
     done = []
     for p in out:
-        for part in parts(set_precision(p.shape, 0.001), 0.01):
+        # Cutting a hall out of a corridor can leave hairline scraps along its walls.
+        shape = p.shape.buffer(-0.03, join_style="mitre").buffer(0.03, join_style="mitre") if p.kind == "floor" and p.y1 is None else p.shape
+        for part in parts(set_precision(shape, 0.001), 0.01):
             done.append(Piece(p.place, p.kind, part, p.y0, p.y1, p.line, p.core, p.h))
             done[-1].use = getattr(p, "use", None)
     return done
@@ -637,6 +639,8 @@ def raise_walls(pieces, land, doors):
             shared = rest.intersection(q.shape.buffer(0.012, join_style="mitre"))
             for line in lines_of(shared):
                 for a, b in zip(line.coords, line.coords[1:]):
+                    if faces_in(p, a, b):
+                        a, b = b, a
                     count = max(1, math.ceil(math.dist(a, b) / 0.3)) if p.y1 is not None or q.y1 is not None else 1
                     for k in range(count):
                         u = [a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count]
@@ -655,13 +659,20 @@ def raise_walls(pieces, land, doors):
                 if m < 0.015:
                     continue
                 x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                if faces_in(p, a, b):
+                    a, b = b, a
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
-                if p.shape.contains(Point(x + nx * 0.02, z + nz * 0.02)):
-                    nx, nz, a, b = -nx, -nz, b, a
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
                 jamb = any(porches[d].covers(Point(x, z)) for d in open_air.query(Point(x, z)))
                 walls.append([i, *a, *b, 3 if jamb else int(outside)])
     return walls
+
+
+def faces_in(p, a, b):
+    """Whether the left side of the line from a to b, seen on the map, lies inside the piece."""
+    m = math.dist(a, b) or 1
+    x, z = (a[0] + b[0]) / 2 + (b[1] - a[1]) / m * 0.02, (a[1] + b[1]) / 2 - (b[0] - a[0]) / m * 0.02
+    return p.shape.contains(Point(x, z))
 
 
 def lines_of(shape):

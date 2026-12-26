@@ -1,5 +1,5 @@
 import type { Light, V3 } from "./build";
-import { Edge, heightOf, type Plan } from "./plan";
+import { contains, Edge, heightOf, type Piece, type Plan } from "./plan";
 
 export interface Lamp { x: number; y: number; z: number; colour: V3; /** Strength against one ceiling panel. */ power: number }
 /** An opening that lets daylight in: a window, a glass door or a glass roof. (nx, ny, nz) points into the room. */
@@ -37,8 +37,11 @@ export class RoomLight {
   private readonly lamps = new Grid<Lamp>();
   private readonly openings = new Grid<Opening>();
   private readonly walls = new Grid<Barrier>();
+  /** Sports halls: rows of floodlights light everything evenly. */
+  private readonly even: Piece[];
 
   constructor({ pieces, walls }: Plan) {
+    this.even = pieces.filter((p) => p.use === "ice");
     for (const [i, x1, z1, x2, z2, kind] of walls) {
       if (kind === Edge.Step || kind === Edge.Header) continue;
       const piece = pieces[i]!;
@@ -62,6 +65,10 @@ export class RoomLight {
     let [r, g, b, sky] = [0.05, 0.05, 0.05, 0];
     // Start a little off the surface, so a wall does not shade itself.
     const [px, pz] = [x + nx * 0.06, z + nz * 0.06];
+    if (this.even.some((p) => y > p.y! - 0.3 && contains(p.rings, px, pz))) {
+      const share = ny > 0.5 ? 1 : ny < -0.5 ? 0.62 : 0.8;
+      return [2.5 * share, 2.6 * share, 2.75 * share, 0.02];
+    }
     for (const lamp of this.lamps.near(x, z, REACH)) {
       const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
       // Ceilings above hanging lamps get their light from the floor.

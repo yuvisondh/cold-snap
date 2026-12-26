@@ -199,9 +199,9 @@ export function books(build: Builder, s: Spot, wide: number, tall: number, back:
   for (let up = 0.08; up + 0.34 < tall; up += 0.38) {
     s.box(build, ["wood", 0xc9a273], 0, wide, up - 0.02, up, back, back + 0.28, "ft");
     for (let u = 0.05, k = 0; u < wide - 0.1; k++) {
-      const w = Math.min(0.06 + chance(s.x + u, s.z, k) * 0.2, wide - 0.05 - u);
+      const w = Math.min(0.045 + chance(s.x + u, s.z, k) * 0.09, wide - 0.05 - u);
       const h = 0.2 + chance(s.x, s.z + u, k + up * 100) * 0.1;
-      if (chance(s.x + u, s.z + up, 5) > 0.12) s.box(build, ["fabric", spines[Math.floor(chance(s.x + u * 3, s.z + up * 7, k) * spines.length)]!], u, u + w - 0.006, up, up + h, back + 0.02, back + 0.22, "flrt");
+      if (chance(s.x + u, s.z + up, 5) > 0.12) s.box(build, ["fabric", spines[Math.floor(chance(s.x + u * 3, s.z + up * 7, k) * spines.length)]!], u, u + w - 0.006, up, up + h, back + 0.02, back + 0.22, "ft");
       u += w;
     }
   }

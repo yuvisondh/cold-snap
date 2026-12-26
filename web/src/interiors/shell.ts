@@ -4,6 +4,7 @@ import { furnish, REACH } from "./furnish";
 import { RoomLight } from "./light";
 import { lookOf, type Look } from "./looks";
 import { boxOf, Edge, heightOf, type Floors, type Piece, type Plan, type Wall } from "./plan";
+import { Rink } from "./rink";
 import type { Sheet } from "./sheet";
 import { triangles, type Block } from "./solids";
 
@@ -41,6 +42,7 @@ export class Shell {
   /** Windows and things of each wall, by wall number. */
   private readonly windows = new Map<number, Window[]>();
   private readonly things = new Map<number, { word: string; from: number }[]>();
+  private readonly rinks = new Map<Piece, Rink>();
 
   constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly options: Options) {
     const longest = new Map<string | null, number>();
@@ -63,6 +65,7 @@ export class Shell {
     plan.signs.forEach((s, i) => this.cell(s.x, s.z).signs.push(i));
     plan.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
     plan.walls.forEach((w, n) => this.arrange(w, n));
+    for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
 
     this.light = new RoomLight(plan);
     for (const piece of plan.pieces) {
@@ -122,6 +125,7 @@ export class Shell {
 
   /** Everything people bump into, as boxes. */
   *blocks(): Generator<Block> {
+    for (const rink of this.rinks.values()) yield* rink.blocks();
     for (const [n, list] of this.things) {
       const s = this.spot(this.plan.walls[n]!);
       for (const { word, from } of list) {
@@ -217,10 +221,11 @@ export class Shell {
       return;
     }
     const [y, high] = [piece.y!, piece.h > 5];
+    const rink = this.rinks.get(piece);
     if (piece.use) {
-      const ice = piece.use === "ice";
-      for (const { x, z } of this.points(piece, (ice ? 12 : high ? 5 : 6) * TILE, [TILE, TILE / 2])) {
-        yield { spot: new Spot(x, y + (ice ? 8 : high ? 3.4 : piece.h), z, ux, uz), power: ice ? 8 : high ? 1.5 : 1.9, kind: high ? "pendant" : "panel" };
+      for (const { x, z } of this.points(piece, (rink ? 10 : high ? 5 : 6) * TILE, [TILE, TILE / 2])) {
+        if (rink) yield { spot: new Spot(x, rink.roof(x, z) - 0.9, z, ux, uz), power: 0, kind: "round" };
+        else yield { spot: new Spot(x, y + (high ? 3.4 : piece.h), z, ux, uz), power: high ? 1.5 : 1.9, kind: high ? "pendant" : "panel" };
       }
       return;
     }
@@ -240,18 +245,19 @@ export class Shell {
     const look = lookOf(piece.place);
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
-    const floor: Surface = piece.use === "ice" ? ["ice", 0xe8f0f4] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
+    const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
     const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xdad9d3] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
     const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
     const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
     const dirt = this.dirt(piece);
-    const step = TILE * 2;
+    const rink = this.rinks.get(piece);
+    const step = TILE * (rink ? 8 : 2);
 
     for (const triangle of triangles(piece)) {
       let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
       if (area.length < 3) continue;
-      const top = (p: XZ): V3 => [p[0], heightOf(piece, p[0], p[1]) + piece.h, p[1]];
+      const top = (p: XZ): V3 => [p[0], rink?.roof(p[0], p[1]) ?? heightOf(piece, p[0], p[1]) + piece.h, p[1]];
       if (piece.kind === "stairs") {
         build.polygon(overhead, area.map(top), to);
         this.steps(build, piece, area, look);
@@ -274,6 +280,8 @@ export class Shell {
         }
       }
     }
+
+    rink?.draw(build, within);
 
     const roof = piece.slope ? 0 : piece.y! + piece.h;
     for (const [u, v] of glass) {

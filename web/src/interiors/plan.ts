@@ -136,7 +136,8 @@ export function boxOf(ring: number[]): [minX: number, maxX: number, minZ: number
   return [minX, maxX, minZ, maxZ];
 }
 
-function contains(rings: number[][], x: number, z: number): boolean {
+/** Whether a point lies in an area with holes. Rings are x, z, x, z, ... */
+export function contains(rings: number[][], x: number, z: number): boolean {
   let inside = false;
   for (const ring of rings) {
     for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
