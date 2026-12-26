@@ -83,7 +83,7 @@ def check(building, a):
     numbers["height_error"] = round(worst, 2)
 
     # Seen from all around and above, the first thing hit must face the viewer.
-    tree, owner = bvh(a)
+    tree, owner = bvh(a, with_ground=True)
     rng = np.random.default_rng(1)
     middle, size = (a["pos"].min(0) + a["pos"].max(0)) / 2, np.linalg.norm(np.ptp(a["pos"], axis=0))
     wrong, hits, places = 0, 0, []
@@ -95,11 +95,11 @@ def check(building, a):
         if start[1] < ground:
             continue
         place, normal, k, _ = tree.ray_cast(start.tolist(), (-away).tolist())
-        if k is None or place[1] < city.ground_at(place[0], place[2]):
-            continue
+        if k is None or k >= len(owner) or place[1] < city.ground_at(place[0], place[2]):
+            continue  # Nothing there, or the ground is in the way.
         hits += 1
         # Two faces may share a place, such as both sides of a thin edge: then any of them may face the viewer.
-        if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for _, _, i, _ in tree.find_nearest_range(place, 0.01)):
+        if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for _, _, i, _ in tree.find_nearest_range(place, 0.01) if i < len(owner)):
             wrong += 1
             places.append((a["names"][a["mat"][owner[k]]], [round(v, 1) for v in (place[0], place[1] - ground, place[2])]))
     numbers["wrong_side"] = round(wrong / max(hits, 1), 4)
