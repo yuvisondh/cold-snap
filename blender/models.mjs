@@ -9,13 +9,13 @@
  * Output: web/public/models/<ID>-0.glb.gz (near), -1 (middle), -2 (far) and index.json for the site.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { pack } from "./pack.mjs";
+import { stamps } from "./stamp.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "web/public/models");
@@ -35,22 +35,7 @@ const every = readdirSync(join(root, "blender/buildings")).filter((id) => exists
 for (const id of asked) if (!every.includes(id)) throw new Error(`blender/buildings/${id}/spec.json does not exist`);
 const names = asked.length ? asked : every;
 
-const shared = ["blender/kit", "blender", "blender/buildings"].flatMap((d) => readdirSync(join(root, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => join(root, d, f)));
-const city = readFileSync(join(root, "data/city/buildings.json"), "utf8");
-const shapes = new Map(JSON.parse(city).map((b) => [b.id, b.faces.flat()]));
-const holes = join(root, "data/osm/openings.json");
-const openings = existsSync(holes) ? JSON.parse(readFileSync(holes, "utf8")) : [];
-/** The doors and passages in or next to a place, so that a new door rebuilds only the buildings around it. */
-const openingsAt = (id) => {
-  const points = JSON.parse(readFileSync(join(folder(id), "spec.json"), "utf8")).shapes.flatMap((s) => shapes.get(s) ?? []);
-  const [x0, x1, z0, z1] = [0, 2].flatMap((k) => [Math.min, Math.max].map((f) => points.reduce((m, p) => f(m, p[k]), points[0][k])));
-  return openings.filter((o) => o.x > x0 - 2 && o.x < x1 + 2 && o.z > z0 - 2 && o.z < z1 + 2).map(({ id: _, ...o }) => o);
-};
-const stamp = (id) => {
-  const hash = createHash("sha1").update(city).update(JSON.stringify(openingsAt(id)));
-  for (const f of [...shared, join(folder(id), "build.py"), join(folder(id), "spec.json")]) hash.update(existsSync(f) ? readFileSync(f) : "none");
-  return hash.digest("hex").slice(0, 12);
-};
+const stamp = stamps(root);
 
 mkdirSync(out, { recursive: true });
 const read = (id) => (existsSync(join(out, `${id}.json`)) ? JSON.parse(readFileSync(join(out, `${id}.json`), "utf8")) : null);
