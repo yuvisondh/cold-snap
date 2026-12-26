@@ -3,7 +3,7 @@ import {
   cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
-import { lawnColour } from "./ground";
+import { lawnColour, STRAW } from "./ground";
 import type { Textures } from "./load";
 import {
   bump, connect, local, out, plainNormal, SNOW, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3,
@@ -171,8 +171,9 @@ export function grassMaterial(tex: Sampler): SurfaceMaterial {
     const material = builder.material as SurfaceMaterial;
     const height = surfaceUv().y.clamp(0, 1).toVar();
     const wear = surfaceWear().toVar();
-    const lawn = material.tintNode ? vec3(material.tintNode) : lawnColour(tex, positionWorld.xz);
-    const luck = fract(float(instanceIndex).mul(0.618034)).mul(0.5).add(wear.a.mul(0.5));
+    const lawn = (material.tintNode ? vec3(material.tintNode) : lawnColour(tex, positionWorld.xz)).toVar();
+    const luck = fract(float(instanceIndex).mul(0.618034)).mul(0.5).add(wear.a.mul(0.5)).toVar();
+    if (material.dryNode) lawn.assign(mix(lawn, STRAW.mul(luck.mul(0.7).add(0.85)), smoothstep(0, 0.4, material.dryNode.mul(1.4).sub(luck))));
     const colour = lawn.mul(mix(float(0.6), float(1.45), height)).mul(luck.mul(0.5).add(0.78)).toVar();
     colour.assign(mix(colour, vec3(0.3, 0.25, 0.14), smoothstep(0.7, 1, height).mul(smoothstep(0.6, 0.9, luck)).mul(0.7)));
     colour.assign(mix(colour, SNOW, local.frost.mul(height).mul(0.45).max(shared.snowCover.mul(smoothstep(0.75, 0.2, height)).mul(0.6))));

@@ -26,6 +26,8 @@ export interface Inputs {
   leaf?: V4;
   /** Leaves only: how much snow can lie here, 0 to 1. */
   snow?: F;
+  /** Grass only: from lawn colour (0) to straw (1). Blades turn one after the other. */
+  dry?: F;
 }
 
 /** Every material this folder returns. Clones share textures and shader programs. */
@@ -36,6 +38,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   wearNode: V4 | null = null;
   leafNode: V4 | null = null;
   snowNode: F | null = null;
+  dryNode: F | null = null;
   /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
   scatterNode: V4 | null = null;
   /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
@@ -57,6 +60,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
     copy.wearNode = inputs.wear ?? this.wearNode;
     copy.leafNode = inputs.leaf ?? this.leafNode;
     copy.snowNode = inputs.snow ?? this.snowNode;
+    copy.dryNode = inputs.dry ?? this.dryNode;
     if (this.maskFor) copy.maskNode = this.maskFor(copy);
     return copy;
   }

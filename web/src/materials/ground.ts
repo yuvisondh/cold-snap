@@ -13,7 +13,7 @@ import { LAYERS, type LayerName } from "./textures";
 // --- Lawn colour, shared by the ground and the grass blades that stand on it. ---
 
 const SUMMER = vec3(0.066, 0.12, 0.02);
-const STRAW = vec3(0.2, 0.165, 0.06);
+export const STRAW = vec3(0.2, 0.165, 0.06);
 const CLOVER = vec3(0.036, 0.088, 0.02);
 const WINTER = vec3(0.25, 0.2, 0.11);
 

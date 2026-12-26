@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { Color, DataArrayTexture, DataTexture } from "three/webgpu";
-import { texture, vec2, vec4 } from "three/tsl";
+import { float, texture, vec2, vec4 } from "three/tsl";
 import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
 import { Terrain } from "../world/terrain";
@@ -63,6 +63,9 @@ test("clones read their own nodes and keep the family's numbers", () => {
   expect(copy.wearNode).toBe(wear);
   expect(copy.maskNode).not.toBe(library("leaf").maskNode);
   expect(library("leaf").with({ leaf }).leafNode).toBe(leaf);
+  const dry = float(0.5);
+  expect(library("grass").with({ dry }).dryNode).toBe(dry);
+  expect(library("grass").dryNode).toBeNull();
   expect(library("brick").clone().a.toArray()).toEqual(library("brick").a.toArray());
 });
 
