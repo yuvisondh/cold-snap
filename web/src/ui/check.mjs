@@ -108,6 +108,24 @@ async function run(p, from, to) {
   await p.waitForSelector(".time", { timeout: 200000 });
   await p.setViewportSize(size);
 }
+/** Sends the finished run to the local leaderboard, which replays it. Fails with the page's own words when refused. */
+async function send(p) {
+  await p.fill("#nickname", "Test Runner");
+  await p.getByRole("button", { name: "Send my time" }).click();
+  await p.locator("#name-problem:not(:empty), .stack .note").first().waitFor({ timeout: 20000 });
+  const answer = await p.evaluate(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".stack .note")?.textContent);
+  const { from, to } = await p.evaluate(async () => (await import("/src/ui/race.ts")).last.challenge);
+  console.log(`${from.id} to ${to.id} in ${await p.locator(".time").innerText()}: ${answer}`);
+  if (!/^You are number \d+ today/.test(answer)) throw new Error(`the leaderboard did not take the run: ${answer}`);
+}
+/** Moves the clock of this program, and so of the local leaderboard, and later of the page. */
+function shiftClock(ms) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...parts) { parts.length ? super(...parts) : super(Real.now() + ms); }
+    static now() { return Real.now() + ms; }
+  };
+}
 const WORLD = {
   "3d-start": in3d,
   "3d-search": async (p) => { await in3d(p); await FLOWS.search(p); },
@@ -118,8 +136,9 @@ const WORLD = {
   // These run a whole race along the real route. They need the development server for its modules and leaderboard,
   // and a tiny window while running, because a slow frame rate also slows the race down.
   "dev-practice": (p) => run(p, "HNSC", "AD"),
-  "dev-ranked": (p) => run(p),
-  "dev-station": (p) => run(p, "STATION", "BI"),
+  "dev-ranked": async (p) => { await run(p); await send(p); },
+  // The same on the next day whose race starts at the station.
+  "dev-station": async (p) => { await run(p); await send(p); },
   "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
@@ -152,8 +171,15 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
+// All packages are found before the page opens. One found later would give the page a second copy of three.js.
+const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, optimizeDeps: { entries: ["src/**/*.ts", "!src/**/*.test.ts"] }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
+let ahead = 0;
+if (only === "dev-station") {
+  const { challengeFor } = await server.ssrLoadModule("/src/game/index.ts");
+  while (challengeFor(Date.now() + ahead).from.id !== "STATION") ahead += 86_400_000;
+  shiftClock(ahead);
+}
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
 try {
@@ -164,6 +190,7 @@ try {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: size === "phone", isMobile: size === "phone", timezoneId: "America/Edmonton", colorScheme: "light" });
+      if (ahead) await context.addInitScript(shiftClock, ahead);
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       const problems = [];
