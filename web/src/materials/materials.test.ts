@@ -3,7 +3,7 @@ import { Color, DataArrayTexture, DataTexture } from "three/webgpu";
 import { vec2, vec4 } from "three/tsl";
 import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
-import { box, groundMaterial } from "./ground";
+import { box, distanceInside, groundMaterial } from "./ground";
 import { sampler } from "./surface";
 import { coverageMips, LAYERS } from "./textures";
 
@@ -85,6 +85,14 @@ test("blurring keeps a flat field flat and spreads a point", () => {
   expect(point[27]).toBeCloseTo(1, 5);
   expect(point[18]).toBeCloseTo(1, 5);
   expect(point[0]).toBeCloseTo(0, 5);
+});
+
+test("road depth is measured from the nearest edge", () => {
+  const inside = (i: number) => i % 9 > 0 && i % 9 < 8 && i > 8 && i < 72;
+  const far = distanceInside(81, 9, inside, 0.5);
+  expect(far[0]).toBe(0);
+  expect(far[4 * 9 + 1]).toBeCloseTo(0.5, 5);
+  expect(far[4 * 9 + 4]).toBeCloseTo(2, 5);
 });
 
 test("texture files fit the download limits", () => {
