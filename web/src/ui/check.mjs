@@ -9,14 +9,14 @@ import { chromium } from "playwright-core";
 const [folder = ".", only, sizes] = process.argv.slice(2);
 const SIZES = { phone: [393, 852], tablet: [768, 1024], laptop: [1470, 840] };
 
-/** Each flow starts on a fresh page. `3d=off` keeps the check quick; flows ending in 3d load the campus. */
+/** Each flow starts on a fresh page. `3d=off` keeps the check quick; the 3d flows load the campus. */
 const FLOWS = {
   start: async () => {},
   search: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("libary"); },
   nothing: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("zzzz"); },
   quick: async (p) => { await p.locator("#where").click(); },
   route: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("ict 121"); await p.keyboard.press("Enter"); await p.waitForSelector(".steps li"); },
-  follow: async (p) => { await FLOWS.route(p); await p.getByRole("button", { name: "Start" }).click(); await p.getByRole("button", { name: "Next step" }).click(); },
+  follow: async (p) => { await FLOWS.route(p); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.getByRole("button", { name: "Next step" }).click(); },
   place: async (p) => { await p.evaluate(() => {}); await p.keyboard.press("p"); await p.waitForSelector(".stamps button"); await p.locator(".stamps button", { hasText: "TFDL" }).click(); await p.waitForSelector(".head .id"); },
   trains: async (p) => { await p.keyboard.press("t"); await p.waitForSelector(".times li"); },
   campus: async (p) => { await FLOWS.trains(p); await p.fill("#origin", "Chinook"); await p.getByRole("button", { name: "Show me" }).click(); await p.locator(".note b").first().scrollIntoViewIfNeeded(); },
@@ -24,6 +24,18 @@ const FLOWS = {
   passport: async (p) => { await p.keyboard.press("p"); await p.waitForSelector(".stamps li"); },
   weather: async (p) => { await p.locator(".now").click(); await p.waitForSelector(".sky .digits"); },
   settings: async (p) => { await p.getByRole("button", { name: "Settings and help" }).click(); await p.waitForSelector(".segments"); },
+};
+
+/** These load the 3D campus. Slow, so they only run when asked for by name. */
+const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
+const WORLD = {
+  "3d-start": in3d,
+  "3d-search": async (p) => { await in3d(p); await FLOWS.search(p); },
+  "3d-walk": async (p) => { await in3d(p); await p.evaluate(() => (location.hash = "")); await FLOWS.route(p); await p.locator(".steps").waitFor(); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(1500); await p.getByRole("button", { name: "Walk for me" }).click(); await p.waitForTimeout(6000); },
+  "3d-count": async (p) => { await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForSelector(".count:not([hidden])"); await p.waitForTimeout(900); },
+  "3d-race": async (p) => { await WORLD["3d-count"](p); await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 15000 }); await p.keyboard.down("w"); await p.waitForTimeout(5000); await p.keyboard.up("w"); },
+  "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.getByText("Blizzard").click(); await p.waitForTimeout(2500); },
+  "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
 
 /** Runs in the page: things a picture cannot show. */
@@ -57,8 +69,9 @@ const address = `http://localhost:${server.httpServer.address().port}`;
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
 try {
-  const jobs = Object.keys(SIZES).filter((s) => !sizes || sizes.split(",").includes(s)).flatMap((size) => Object.keys(FLOWS).filter((f) => !only || only.split(",").includes(f)).map((flow) => [size, flow]));
-  await Promise.all([0, 1, 2].map(async () => {
+  const jobs = Object.keys(SIZES).filter((s) => !sizes || sizes.split(",").includes(s)).flatMap((size) => Object.keys({ ...FLOWS, ...WORLD }).filter((f) => (only ? only.split(",").includes(f) : f in FLOWS)).map((flow) => [size, flow]));
+  // Three light pages at a time, or one that loads the campus.
+  await Promise.all((only?.includes("3d-") ? [0] : [0, 1, 2]).map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
@@ -70,10 +83,10 @@ try {
       page.on("console", (m) => m.type() === "error" && !m.location().url.includes("/api/") && problems.push(m.text().slice(0, 300)));
       await page.addInitScript(() => { if (!localStorage.getItem("cold-snap-ui")) localStorage.setItem("cold-snap-ui", JSON.stringify({ theme: new URLSearchParams(location.search).get("theme") ?? "day" })); });
       try {
-        await page.goto(`${address}/?3d=off${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
+        await page.goto(`${address}/?${flow in WORLD ? `tier=${size === "phone" ? "phone" : "laptop"}` : "3d=off"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
         await page.waitForSelector("#ui");
         await page.waitForTimeout(900);
-        await FLOWS[flow](page);
+        await { ...FLOWS, ...WORLD }[flow](page);
         await page.waitForTimeout(700);
         problems.push(...(await page.evaluate(audit)));
       } catch (error) { problems.push(String(error).slice(0, 400)); }

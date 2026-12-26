@@ -25,8 +25,8 @@ export interface MapState {
   found: Set<string>;
 }
 
-/** Everything the map can show, world metres. */
-const LIMITS = { minX: -1280, maxX: 610, minZ: -760, maxZ: 866 };
+/** Where the map has data, world metres. The view never leaves it, so no blank paper shows. */
+const LIMITS = { minX: -1248, maxX: 600, minZ: -744, maxZ: 848 };
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
 /** The 2D campus map: the whole page before 3D starts, a corner map afterwards. */
@@ -41,6 +41,8 @@ export class CampusMap {
   onPick: (spot: Spot) => void = () => {};
   /** Pixels covered by panels, so centring uses what is visible. */
   inset = { left: 0, right: 0, top: 0, bottom: 0 };
+  /** Pixels at the bottom hidden by a panel as wide as the screen. */
+  hidden = 0;
 
   private centre = { x: 40, z: -90 };
   /** Pixels per metre. */
@@ -120,8 +122,22 @@ export class CampusMap {
     this.fit([{ x: -480, z: -350 }, { x: 440, z: 340 }], still);
   }
 
-  private glide(to: { x: number; z: number; scale: number }, still: boolean): void {
+  /** The closest view that is filled by the map. */
+  private bound({ x, z, scale }: { x: number; z: number; scale: number }): { x: number; z: number; scale: number } {
+    const { w } = this.size;
+    const h = this.size.h - this.hidden;
+    const m = this.middle;
+    const s = clamp(scale, Math.max(w / (LIMITS.maxX - LIMITS.minX), h / (LIMITS.maxZ - LIMITS.minZ)), 6);
+    return {
+      scale: s,
+      x: clamp(x, LIMITS.minX + m.x / s, LIMITS.maxX - (w - m.x) / s),
+      z: clamp(z, LIMITS.minZ + m.y / s, LIMITS.maxZ - (h - m.y) / s),
+    };
+  }
+
+  private glide(aim: { x: number; z: number; scale: number }, still: boolean): void {
     cancelAnimationFrame(this.flight);
+    const to = this.bound(aim);
     const from = { ...this.centre, scale: this.scale };
     const start = performance.now();
     const step = (now: number) => {
@@ -139,14 +155,14 @@ export class CampusMap {
   zoom(by: number, px = this.middle.x, py = this.middle.y): void {
     cancelAnimationFrame(this.flight);
     const before = this.toWorld(px, py);
-    this.scale = clamp(this.scale * by, 0.28, 6);
+    this.scale = this.bound({ ...this.centre, scale: this.scale * by }).scale;
     const after = this.toWorld(px, py);
     this.pan(before.x - after.x, before.z - after.z);
   }
 
   private pan(dx: number, dz: number): void {
-    this.centre.x = clamp(this.centre.x + dx, LIMITS.minX, LIMITS.maxX);
-    this.centre.z = clamp(this.centre.z + dz, LIMITS.minZ, LIMITS.maxZ);
+    const { x, z } = this.bound({ x: this.centre.x + dx, z: this.centre.z + dz, scale: this.scale });
+    this.centre = { x, z };
     this.draw();
   }
 
