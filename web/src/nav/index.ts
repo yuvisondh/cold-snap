@@ -9,7 +9,7 @@
 import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
-import { hasReached } from "../game/places";
+import { hasReached } from "../game";
 import { IndoorMap, lineOf, project, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
 import { describe, type Context, type Leg } from "./words";
 
