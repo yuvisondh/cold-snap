@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.DS_Store
+.env*
+.vercel/
+# Large or restricted inputs never go in git
+data/raw/
+data/private/
+# Generated 3D files: rebuilt from scripts, hosted separately
+*.blend
+*.blend1
+*.glb
+*.ktx2
+.pytest_cache/
