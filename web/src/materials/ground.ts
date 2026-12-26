@@ -268,8 +268,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       };
     });
 
-    // Soil and pebbles kicked out of the lawn lie along its edge, thinner further out.
-    const strewn = smoothstep(0.02, 0.1, fine.a.mul(0.5).add(mid.a.mul(0.3)).add(mid.r.mul(0.25)).sub(0.62).add(smoothstep(-0.3, 0, shore).mul(0.24))).mul(hard).mul(smoothstep(-0.32, -0.2, shore)).toVar();
+    // Soil and pebbles kicked out of the lawn: a few along a clean edge, a whole strip where the edge frays.
+    const spill = mix(float(0.05), float(0.32), frayed);
+    const strewn = smoothstep(0.02, 0.1, fine.a.mul(0.5).add(mid.a.mul(0.3)).add(mid.r.mul(0.25)).sub(0.62).add(smoothstep(spill.negate(), 0, shore).mul(mix(float(0.08), float(0.24), frayed)))).mul(hard).mul(smoothstep(spill.negate(), spill.mul(-0.6), shore)).toVar();
     colour.assign(mix(colour, vec3(0.16, 0.13, 0.095).mul(fine.g.mul(0.9).add(0.55)), strewn.mul(0.85)));
     height.addAssign(strewn.mul(0.15));
 
