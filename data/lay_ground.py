@@ -7,12 +7,15 @@ entries win; its extra kind "grass" removes old paving.
 
 OpenStreetMap data is under the ODbL, see data/osm/LICENSE.md.
 """
+import heapq
 import json
+import math
 from pathlib import Path
 
+import numpy as np
 import shapely
 from shapely import STRtree, make_valid, union_all
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 HERE = Path(__file__).parent
 OUT = HERE / "osm" / "surfaces.json"
@@ -44,11 +47,11 @@ def outlines(area):
     return [[[[round(x, 2), round(z, 2)] for x, z in r.coords[:-1]] for r in (p.exterior, *p.interiors)] for p in pieces(area)]
 
 
-def kinds():
+def kinds(newest=None):
     """What lies on the ground, as a list of areas for each kind, with the newest survey on top."""
     layers = [{}, {}]
-    for layer, path in zip(layers, ("city/surfaces.json", "osm/surfaces.json")):
-        for s in read(path):
+    for layer, surfaces in zip(layers, (read("city/surfaces.json"), newest or read("osm/surfaces.json"))):
+        for s in surfaces:
             layer.setdefault(s["kind"], []).append(shape(s["rings"]))
     old, new = layers
     top = union_all([a for v in new.values() for a in v])
@@ -61,6 +64,113 @@ def kinds():
 def buildings():
     faces = [Polygon([(x, z) for x, _, z in f]) for b in read("city/buildings.json") for f in b["faces"] if len(f) > 2]
     return union_all([make_valid(f) for f in faces if f.area > 0.05]).buffer(0.05).buffer(-0.05)
+
+
+def outdoors():
+    """Ground inside the City's outlines that is open to the sky's side: porches, colonnades, below bridges."""
+    path = HERE / "city" / "porches.json"
+    rings = json.loads(path.read_text()) if path.exists() else []
+    return union_all([make_valid(Polygon(r)) for r in [*rings, *[ring for ring, _ in OVERHANGS]]])
+
+
+def public_doors():
+    return [d for d in read("osm/openings.json") if d["kind"] == "door"]
+
+
+def before(door, near, far, half):
+    """A rectangle in front of a door, from `near` to `far` metres out and `half` to both sides."""
+    x, z, ax, az = (door[k] for k in ("x", "z", "ax", "az"))
+    return Polygon([(x + ax * o - az * s, z + az * o + ax * s) for o, s in ((near, -half), (far, -half), (far, half), (near, half))])
+
+
+def way(start, goal, blocked, paved, reach):
+    """Shortest walk from a point to an area, half a metre at a time and rather on paving, or None. Corners are cut where nothing is in the way."""
+    n = int(reach * 4) + 1
+    xs, zs = np.meshgrid(start[0] + (np.arange(n) - n // 2) / 2, start[1] + (np.arange(n) - n // 2) / 2)
+    here = box(xs.min(), zs.min(), xs.max(), zs.max())
+    shut = blocked.intersection(here).difference(Point(start).buffer(1.6))
+    masks = []
+    for area in (shut, goal.intersection(here), paved.intersection(here)):
+        shapely.prepare(area)
+        masks.append(shapely.contains_xy(area, xs, zs))
+    wall, there, easy = masks
+    first = (n // 2, n // 2)
+    cost, came, queue = {first: 0.0}, {}, [(0.0, first)]
+    while queue:
+        so_far, at = heapq.heappop(queue)
+        if so_far > cost[at]:
+            continue
+        if there[at]:
+            line = [at]
+            while line[-1] in came:
+                line.append(came[line[-1]])
+            turns = [q for p, q, r in zip(line, line[1:], line[2:]) if (q[0] - p[0], q[1] - p[1]) != (r[0] - q[0], r[1] - q[1])]
+            points = [(float(xs[p]), float(zs[p])) for p in (first, *turns[::-1], at)]
+            out = [points[0]]
+            while out[-1] != points[-1]:
+                left = points[points.index(out[-1]) + 1:]
+                out.append(next((p for p in left[::-1] if not shut.intersects(LineString([out[-1], p]))), left[0]))
+            return LineString(out) if len(out) > 1 else None
+        for dj, di in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            to = (at[0] + dj, at[1] + di)
+            if not (0 <= to[0] < n and 0 <= to[1] < n) or wall[to]:
+                continue
+            total = so_far + math.hypot(dj, di) / 2 * (0.6 if easy[to] else 1)
+            if total < cost.get(to, math.inf):
+                cost[to], came[to] = total, at
+                heapq.heappush(queue, (total, to))
+    return None
+
+
+def under_roofs(ground):
+    """Paving of the open ground below roofs and bridges: at doors, where most of its rim is paved, and where a walk goes through."""
+    hard = [p for k in HARD for p in ground.get(k, [])]
+    tree = STRtree(hard)
+    doors = union_all([Point(d["x"] + d["ax"], d["z"] + d["az"]).buffer(9) for d in public_doors()])
+    known = union_all([Polygon(ring) for ring, _ in OVERHANGS])
+    deep = buildings().buffer(-0.7)
+    out = []
+    for p in pieces(outdoors()):
+        near = union_all([hard[i].intersection(box(*p.bounds).buffer(14)) for i in tree.query(p, "dwithin", 12)])
+        rim = p.exterior.difference(deep)
+        if p.intersects(known) or rim.intersection(near.buffer(0.8)).length > 0.5 * rim.length:
+            out.append(p)
+        else:
+            # The City's paving stops at its outlines, on both sides of a bridge.
+            out += [p.intersection(near.buffer(5.2).buffer(-5.2)).buffer(-0.6).buffer(0.6), p.intersection(doors)]
+    return union_all(out).buffer(0.3, join_style="mitre")
+
+
+def door_paving(ground):
+    """Paving 2.5 m deep before every public door and a way 2 m wide to the nearest walk, wherever one of them is missing."""
+    hard = union_all([p for k in HARD for p in ground.get(k, [])]).buffer(0.05).buffer(-0.05)
+    built = buildings().difference(outdoors())
+    trees = read("city/trees.json")
+    tall = [k not in ("dogwood", "rose", "hedge", "juniper", "lilac", "reed", "boulder") for k in trees["kinds"]]
+    stems = np.array([(x, z, trunk / 2 + 0.2) for x, z, kind, _, _, trunk in trees["rows"] if tall[kind]])
+    trunks = union_all(shapely.buffer(shapely.points(stems[:, :2]), stems[:, 2], quad_segs=2))
+    beds = union_all([shape(r) for r in read("osm/ground.json")["beds"]])
+    fences = union_all([LineString(t["points"]).buffer(0.2) for t in read("osm/street.json") if t["kind"].startswith("barrier=") and len(t["points"]) > 1 and t["kind"] != "barrier=kerb"])
+    shut = union_all([built, trunks, beds, fences, *ground.get("water", [])]).buffer(1.05, quad_segs=2)
+    # The City's narrowest walks are 1.2 m wide.
+    walks = max(pieces(hard.buffer(-0.6)), key=lambda p: p.area)
+    out, lonely = [], []
+    for door in public_doors():
+        if built.contains(Point(door["x"] + door["ax"] * 1.6, door["z"] + door["az"] * 1.6)):
+            continue  # Opens into the building next to it.
+        apron = before(door, -0.1, 2.5, door["width"] / 2 + 0.6).difference(built)
+        new = [apron] if apron.difference(hard).area > 0.03 * apron.area else []
+        start = (door["x"] + door["ax"] * 1.6, door["z"] + door["az"] * 1.6)
+        if walks.distance(Point(start)) > 0.5:
+            walk = way(start, walks, shut, hard, 40) or way(start, walks, shut, hard, 120)
+            if walk:
+                new.append(walk.buffer(1.05, cap_style="round", join_style="round", quad_segs=4))
+            else:
+                lonely.append(door)
+        out += new
+    laid = union_all(out).buffer(0.3).buffer(-0.3).difference(built).difference(hard)
+    # Slivers along old paving are gaps between two surveys, not walks.
+    return union_all([p for p in pieces(laid, 0.2) if p.buffer(-0.05).area > 0.1]).buffer(0.03), lonely
 
 
 def main():
@@ -111,9 +221,12 @@ def main():
     out = [{"kind": "grass", "rings": r} for r in outlines(new)]
     out += [{"kind": "concrete", "pavers": True, "rings": r} for r in outlines(pavers.simplify(0.03))]
     out += [{"kind": "concrete", "rings": r} for r in outlines(walks.difference(pavers).simplify(0.03)) + outlines(lines.simplify(0.05))]
-    out += [{"kind": "concrete", "rings": r} for ring, _ in OVERHANGS for r in outlines(Polygon(ring).buffer(0.4))]
     out += [{"kind": "water", "rings": r} for r in outlines(ponds)]
+    out += [{"kind": "concrete", "rings": r} for r in outlines(under_roofs(kinds(out)).simplify(0.05))]
+    doors, lonely = door_paving(kinds(out))
+    out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    print(f"before doors {doors.area:.0f} m2 in {len(pieces(doors))} pieces; no way found from {[(d['place'], d['x'], d['z']) for d in lonely]}")
     print(f"{OUT.name}: {OUT.stat().st_size / 1e3:.0f} kB, pavers {pavers.area:.0f} m2, walks {walks.area:.0f} m2, {lines.area:.0f} m2 more in lines, ponds {ponds.area:.0f} m2")
 
 
