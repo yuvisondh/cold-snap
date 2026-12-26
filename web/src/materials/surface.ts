@@ -3,8 +3,8 @@ import {
   type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
-  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, If, instanceIndex, int, materialColor, materialReference, mix,
-  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, uniform, uv, vec2, vec3, vec4,
+  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, If, instanceIndex, int, materialColor, materialReference, max, mix,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, textureSize, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Textures } from "./load";
@@ -224,6 +224,9 @@ export function sampler(layers: Textures["layers"]) {
     },
     /** Four soft patterns: broad, medium, vertical streaks, fine. `size` is the metres one repeat covers. */
     noise: (metres: V2, size: number): V4 => at(int(LAYERS.noise[0]), metres.div(size)),
+    /** The same patterns without anything finer than `least` metres, for shapes with smooth outlines. `pixel` is the width of a pixel in metres. */
+    soft: (metres: V2, size: number, least: number, pixel: F): V4 =>
+      layers.sample(metres.div(size)).depth(int(LAYERS.noise[0])).level(max(pixel, least).div(size).mul(float(textureSize(layers, 0).x)).log2()) as unknown as V4,
   };
 }
 
