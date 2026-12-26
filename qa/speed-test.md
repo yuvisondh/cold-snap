@@ -4,6 +4,10 @@
 
 **Scene:** the real block around Swann Mall, the Taylor library and MacKimmie Tower. 200 branching trees, volumetric clouds, two-step sun shadows, mirror puddles, haze. Laptop quality adds ambient occlusion and temporal anti-aliasing. The same code runs on both systems.
 
+![MacKimmie Tower in the test scene](pictures/phase-0-mackimmie.jpg)
+
+Building walls are placeholders. This scene measures speed, not the final look.
+
 ## MacBook Air M2, 8 GB, Chrome 159, 2026-12-25
 
 Runs alternate (A-B-B-A) at the normal 60 Hz screen rate.
