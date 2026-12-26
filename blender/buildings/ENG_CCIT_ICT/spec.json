@@ -102,7 +102,7 @@
         "glass": "glass#5b7f7c",
         "frame": "metal#c4c8cc"
       },
-      "rhythm": "Frameless-looking glass cube three big panes high over a lower glazed entrance. West face (18 m) is 5 panes wide, south face (10 m) is 3 to 4 panes wide.",
+      "rhythm": "Frameless-looking glass cube three big panes high over a lower glazed entrance. West face (18 m) is 7 panes wide, south face (10 m) is 4 panes wide with four pairs of silver doors below it.",
       "features": [
         "Thin black joints between panes, white slab edge at top and at the floor of the cube",
         "Large white slanting steel columns in X and V shapes show through the glass",
@@ -138,7 +138,7 @@
         "frame": "metal#c4c8cc",
         "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
       },
-      "rhythm": "Precast sheets about 2 m wide with rough brown exposed stones between narrow pale upright ribs; ribs shift sideways at each storey. Small upright windows in loose pairs.",
+      "rhythm": "Precast sheets with rough brown exposed stones between narrow pale upright ribs 3.3 m apart; ribs shift half a bay at each storey and overlap the storey below. Small upright windows in loose pairs.",
       "features": ["A darker plant storey of plain panels is set back on the roof"],
       "confidence": 4
     },
@@ -264,8 +264,8 @@
         "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
       },
       "rhythm": "In 2016 photos: brown stone panels with pale ribs, three rows of paired upright windows above the lawn. A 2019 aerial shows this wall stripped to blue membrane, ready for new cladding.",
-      "features": ["The finished new cladding was not found; keep it easy to change"],
-      "confidence": 2
+      "features": ["The finished new cladding was not found: the model shows smooth pale panels with regular pairs of windows, a guess"],
+      "confidence": 1
     },
     {
       "part": "ENE theatres",
@@ -366,7 +366,7 @@
       "sides": ["N", "E", "S", "W"],
       "wall": "metal#d9a93a",
       "window": {"type": "none"},
-      "rhythm": "Two long plain boxes of ribbed metal in warm yellow-gold, clearly visible from the south and east.",
+      "rhythm": "Two long plain boxes of ribbed metal: the south one warm yellow-gold, clearly visible from the south and east, the north one white.",
       "features": [],
       "confidence": 5
     },
@@ -510,7 +510,7 @@
     "parapet_m": 0.6,
     "edge": "thin metal; white on the 2016 building",
     "equipment": [
-      "ENG: two long gold metal plant boxes (36 x 15 m and 46 x 12 m) to 32-34 m and a long sloped glass atrium roof between them; solar panels",
+      "ENG: a long gold metal plant box (46 x 12 m) and a white one (36 x 15 m) to 32-34 m and a long sloped glass atrium roof between them; solar panels",
       "ICT: silver panel spine 58 x 9 m along the middle",
       "Older block roofs are tan gravel, the 2016 roofs white and ICT silver; one roof colour is given to stay within six materials",
       "CCIT: silver-blue curved metal roof over the plant, white ducts, two pale chimneys"
@@ -564,7 +564,20 @@
   ],
   "assumptions": [
     "Opening dates of Blocks A to E: a 2026 university article says 1964 for E and the next four years for the rest; the building page says 1968 for all.",
-    "ENG storeys: the published section shows five levels above ground."
+    "ENG storeys: the published section shows five levels above ground.",
+    "Rib spacing of the old blocks (3.3 m) is counted from the north side of Block B; which bays have windows is spread by chance in the same loose pairs.",
+    "Block E: new cladding guessed from the architects' note on the later Block F renewal (thin concrete panels that follow the earlier Block E work).",
+    "The section and the floor plan of the 2016 building that were looked at are architects' drawings, not photos.",
+    "CCIT: the south end of the west wing is given the panels of the entrance wall, its west and north sides the blue glass of the east side.",
+    "The upright slabs at both ends of ICT that rise above the roof are placed by eye; the City heights stop at the flat roofs."
   ],
-  "unseen": ["west side of the older blocks", "Block D", "Block E after its renovation", "Block F south and west"]
+  "unseen": [
+    "west side of the older blocks",
+    "Block D",
+    "Block E after its renovation",
+    "Block F south and west",
+    "CCIT west and north sides",
+    "north and west sides of the 2016 building",
+    "glass and block pattern of the ICT lecture halls"
+  ]
 }

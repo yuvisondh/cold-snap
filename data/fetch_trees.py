@@ -337,6 +337,11 @@ def write(path, head, rows):
     path.write_text(json.dumps(head)[:-1] + ', "rows": [\n' + lines + "\n]}\n")
 
 
+# Thin birches between the HNSC letters and the mall. Official photos show them, no map does: positions are by eye.
+BY_EYE = [[33.4, 4.6, KINDS.index("birch"), 7.6, 1.6, 0.075], [35.5, 6.1, KINDS.index("birch"), 8.3, 1.7, 0.08],
+          [32.1, 7.4, KINDS.index("birch"), 6.9, 1.5, 0.07]]
+
+
 def main():
     random = np.random.default_rng(1108)
     ground = Ground()
@@ -346,7 +351,7 @@ def main():
     known = public_trees(ground, box, random)
     filled = fill_canopy(ground, known, box, places, random)
     plants = beds(ground, known + filled, random)
-    write(OUT, {"kinds": KINDS, "columns": ["x", "z", "kind", "height", "spread", "trunk"]}, known + filled + plants)
+    write(OUT, {"kinds": KINDS, "columns": ["x", "z", "kind", "height", "spread", "trunk"]}, known + filled + plants + BY_EYE)
     print(f"{len(known)} known trees, {len(filled)} from canopy, {len(plants)} shrubs and rocks, {OUT.stat().st_size / 1e3:.0f} kB")
     mapped = osm_trees(box)
     write(OSM_OUT, {"licence": "ODbL 1.0, OpenStreetMap contributors", "columns": ["x", "z", "leaf"]}, mapped)

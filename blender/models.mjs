@@ -36,9 +36,19 @@ for (const id of asked) if (!every.includes(id)) throw new Error(`blender/buildi
 const names = asked.length ? asked : every;
 
 const shared = ["blender/kit", "blender"].flatMap((d) => readdirSync(join(root, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => join(root, d, f)));
+const city = readFileSync(join(root, "data/city/buildings.json"), "utf8");
+const shapes = new Map(JSON.parse(city).map((b) => [b.id, b.faces.flat()]));
+const holes = join(root, "data/osm/openings.json");
+const openings = existsSync(holes) ? JSON.parse(readFileSync(holes, "utf8")) : [];
+/** The doors and passages in or next to a place, so that a new door rebuilds only the buildings around it. */
+const openingsAt = (id) => {
+  const points = JSON.parse(readFileSync(join(folder(id), "spec.json"), "utf8")).shapes.flatMap((s) => shapes.get(s) ?? []);
+  const [x0, x1, z0, z1] = [0, 2].flatMap((k) => [Math.min, Math.max].map((f) => points.reduce((m, p) => f(m, p[k]), points[0][k])));
+  return openings.filter((o) => o.x > x0 - 2 && o.x < x1 + 2 && o.z > z0 - 2 && o.z < z1 + 2).map(({ id: _, ...o }) => o);
+};
 const stamp = (id) => {
-  const hash = createHash("sha1");
-  for (const f of [...shared, join(folder(id), "build.py"), join(folder(id), "spec.json"), join(root, "data/city/buildings.json")]) hash.update(existsSync(f) ? readFileSync(f) : "none");
+  const hash = createHash("sha1").update(city).update(JSON.stringify(openingsAt(id)));
+  for (const f of [...shared, join(folder(id), "build.py"), join(folder(id), "spec.json")]) hash.update(existsSync(f) ? readFileSync(f) : "none");
   return hash.digest("hex").slice(0, 12);
 };
 
@@ -73,7 +83,7 @@ while (stale.length) {
       if (bytes[0] > most) problems.push(`the near file is ${Math.round(bytes[0] / 1000)} KB (at most ${most / 1000})`);
       writeFileSync(join(out, `${id}.json`), JSON.stringify({ ...info, bytes, stamp: stamp(id), problems }));
       console.log(`${id}: ${info.triangles.join(" / ")} triangles, ${bytes.map((b) => Math.round(b / 1000)).join(" / ")} KB, ${seconds} s, ` +
-        `footprint ${numbers.footprint} (+${numbers.outside}), height error ${numbers.height_error} m, ${numbers.materials} families` +
+        `footprint ${numbers.footprint} (+${numbers.outside}), height error ${numbers.height_error} m, ${numbers.materials} families, ${info.doors.length} doors` +
         [...problems.map((p) => `\n  PROBLEM: ${p}`), ...warnings.slice(0, 6).map((w) => `\n  note: ${w}`), warnings.length > 6 ? `\n  and ${warnings.length - 6} more notes` : ""].join(""));
       failed ||= problems.length > 0;
     }

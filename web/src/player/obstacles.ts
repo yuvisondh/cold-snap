@@ -2,10 +2,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
 import type { Building } from "../world/buildings";
 import type { World } from "../world/world";
+import { PERSON } from "./walker";
 import { wallMesh, type Ways } from "./walls";
-
-/** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
-export const PERSON = { radius: 0.28, height: 1.75, step: 0.35 };
 
 /** Everything solid within this distance of the person is loaded; it is dropped again past `FAR`. */
 const NEAR = 24;
@@ -48,6 +46,8 @@ interface Light {
 }
 
 type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
+  /** For walls far from the person: `heightAt` draws a piece of detailed ground for every new place it is asked about. */
+  terrain: Pick<World["terrain"], "heightAt">;
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
 };
@@ -248,7 +248,7 @@ export class Obstacles {
     let shape: RAPIER.ColliderDesc | null | undefined;
     const prepare = () => {
       if (shape !== undefined) return;
-      const { vertices, indices } = wallMesh(building, nearby(box), this.source.heightAt);
+      const { vertices, indices } = wallMesh(building, nearby(box), (x, z) => this.source.terrain.heightAt(x, z));
       shape = indices.length ? RAPIER.ColliderDesc.trimesh(vertices, indices).setCollisionGroups(groups(WALL, LIGHT)) : null;
     };
     this.unprepared.push(prepare);

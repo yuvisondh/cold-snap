@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import places from "../../../data/campus/places.json";
+import { seeded } from "../world/random";
+import type { Figure } from "./figures";
+import { kindAt, nav } from "./ground.testkit";
+import { Motion } from "./motion";
+import { Crowd, type Scene } from "./sim";
+import { Ways } from "./ways";
+
+/** A crowd on the real campus map without a browser. For tests only. */
+const file = (name: string) => readFileSync(new URL(`../../public/people/${name}`, import.meta.url));
+const raw = file("motion.bin");
+export const motion = new Motion(JSON.parse(file("motion.json").toString()), new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
+
+const all = [...places.map(({ id, use, x, z }) => ({ id, use, x, z })), { id: "STATION", use: "station", x: 434, z: -226 }];
+let ways: Ways | null = null;
+
+export function stage(most: number, seed = 5): Crowd {
+  ways ??= new Ways(nav, kindAt, all.map((p) => p.id));
+  const figures = Array.from({ length: 64 }, (_, i) => ({ sex: i % 2 ? "f" : "m", person: `${i % 2 ? "f" : "m"}${i % 20}`, wears: [], jacket: null, bag: false, phone: i % 5 === 0, lists: [] }) as Figure);
+  return new Crowd(ways, all, { kindAt, heightAt: () => 0, posts: [] }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
+}
+
+export function sceneAt(when: string, x: number, z: number, most: number, more: Partial<Scene> = {}): Scene {
+  return {
+    time: Date.parse(when), x, z, reach: 130, most, hidden: () => true, player: null, traffic: [],
+    weather: { temperature: 8, feelsLike: 8, windSpeed: 2, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0 },
+    ...more,
+  };
+}

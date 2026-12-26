@@ -143,7 +143,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(1.1)).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
