@@ -1,0 +1,22 @@
+{
+  "note": "Indoor connections the university lists publicly (Indoor Routes) that OpenStreetMap does not draw. Added by hand, not verified on site. Lines are drawn inside the City building shapes; the real corridors, floors and steps are not known, so step-free routes never use them.",
+  "links": [
+    {"from": "SS", "to": "AD", "on": "bridge", "layer": 1, "level": 1, "points": [[159.41, -99.24], [164, -90], [160, -75], [157, -65], [148, -58.4]]},
+    {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
+    {"from": "BI", "to": "BI", "points": [[232, -196], [243.23, -180.47]]},
+    {"from": "MT", "to": "HNSC", "points": [[16.72, 47.35], [16, 36], [12, 28], [11.94, 15.85]]},
+    {"from": "HNSC", "to": "TFDL", "points": [[-8.56, 26.38], [-7.5, 31], [-32, 42.6], [-33.4, 41.37]]},
+    {"from": "ENA", "to": "ENB", "points": [[-158.3, -268.2], [-158, -302]]},
+    {"from": "ENB", "to": "ENB", "points": [[-158, -302], [-145.08, -304.89]]},
+    {"from": "ENB", "to": "ENC", "points": [[-158, -302], [-172, -306], [-172, -330]]},
+    {"from": "ENC", "to": "ENC", "points": [[-172, -330], [-161.99, -324.99]]},
+    {"from": "ENA", "to": "ENG", "points": [[-158.3, -268.2], [-200, -262]]},
+    {"from": "ENG", "to": "ENE", "points": [[-200, -262], [-236, -262]]},
+    {"from": "ENE", "to": "ENE", "points": [[-236, -262], [-243.19, -271.49]]},
+    {"from": "ENE", "to": "END", "points": [[-236, -262], [-246, -290]]},
+    {"from": "END", "to": "END", "points": [[-246, -290], [-256.39, -281.75]]},
+    {"from": "END", "to": "CCIT", "points": [[-246, -290], [-268, -285], [-300, -280], [-322, -271], [-329.67, -269.96]]},
+    {"from": "ENE", "to": "ENF", "points": [[-236, -262], [-232, -236], [-232, -180], [-225, -165]]},
+    {"from": "ENF", "to": "ENF", "points": [[-225, -165], [-208.81, -164.96]]}
+  ]
+}
