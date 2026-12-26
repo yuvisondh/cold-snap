@@ -7,7 +7,10 @@ import { LAYERS } from "./textures";
 import type { Delivery, Order } from "./worker";
 
 type Name = keyof Delivery;
-/** Read these with `.sample(uv)`. They show a flat colour first and change to the real picture once the graphics chip has it. */
+/**
+ * Read these with `.sample(uv)`. They show one pixel of flat colour first, and `value` changes only once the graphics
+ * chip has the real picture. Nature relies on both to know when the leaves have arrived.
+ */
 export type Textures = Record<Name, TextureNode<"vec4">>;
 
 const DEPTH = Object.keys(LAYERS).length;
@@ -16,7 +19,7 @@ const DEPTH = Object.keys(LAYERS).length;
 const RULES: Record<Name, { flat: number[]; format?: typeof RedFormat; smooth: "no" | "yes" | "far"; anisotropy?: number }> = {
   lanes: { flat: [128, 0, 128, 128], smooth: "yes" },
   across: { flat: [0], format: RedFormat, smooth: "no" },
-  around: { flat: [128, 0, 0, 0], smooth: "far" },
+  around: { flat: [128, 0, 0, 128], smooth: "far" },
   cover: { flat: [0, 0, 0, 0], smooth: "far" },
   leaves: { flat: [128, 255, 80, 0], smooth: "far", anisotropy: 2 },
   layers: { flat: Object.keys(LAYERS).flatMap((name) => (name === "masks" ? [0, 0, 0, 0] : [128, 128, 128, 160])), smooth: "far", anisotropy: 6 },

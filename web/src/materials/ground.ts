@@ -62,7 +62,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     // Beyond the maps there is only grass; without this their last row would smear to the horizon.
     const inside = smoothstep(0, 0.015, spot.x.min(spot.y).min(spot.x.oneMinus()).min(spot.y.oneMinus())).toVar();
     cover.mulAssign(inside);
-    around.assign(mix(vec4(0.5, 0, 0, 0), around, inside));
+    around.assign(mix(vec4(0.5, 0, 0, 0.5), around, inside));
     const plain = normalWorldGeometry.toVar();
     const away = positionView.length().toVar();
     const [dx, dy] = [dFdx(xz).toVar(), dFdy(xz).toVar()];
@@ -96,6 +96,10 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     isPaver.mulAssign(strip.y.oneMinus());
     const isGravel = cut(cover.a.sub(max(cover.r, cover.g, cover.b)).add(ragged)).toVar();
     const isRoad = smoothstep(0.55, 0.85, cover.r).toVar();
+    // Tall prairie grass and planted beds, both only where there is lawn otherwise.
+    const planted = around.a.sub(0.5).mul(2).add(ragged.mul(1.6)).toVar();
+    const isPrairie = smoothstep(0.42, 0.58, planted);
+    const isBed = smoothstep(-0.46, -0.54, planted).toVar();
     // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
     const [wheels, between] = [float(0).toVar(), float(0).toVar()];
     // The way water runs along the curb.
@@ -220,15 +224,31 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const blades = loose("turf", xz, mid.g, dx, dy).toVar();
       const earth = tex.layer("soil", xz, dx, dy).toVar();
       // Bare earth on shortcuts, at building walls and in odd patches; blades thin out towards it.
-      const thin = max(trodden, smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
+      // Prairie stands in clumps a hand wide with shade and earth between them.
+      const clump = tex.noise(xz.yx, 0.83).toVar();
+      const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
       const bare = smoothstep(-0.3, 0.3, thin.sub(0.56).add(earth.a.sub(blades.a).mul(0.7))).toVar();
-      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1));
+      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).toVar();
+      grass.mulAssign(mix(vec3(1), vec3(0.78, 0.74, 0.7).mul(smoothstep(0.25, 0.7, clump.r).mul(0.7).add(0.5)), isPrairie));
       const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
       return {
         colour: mix(grass, soil, bare),
         slopes: mix(blades.gb.sub(0.5).mul(1.1).add(0.5), earth.gb, bare),
         height: mix(blades.a.mul(0.7).add(0.3), earth.a.mul(0.5), bare),
         rough: float(0.95), porous: mix(float(0.45), float(0.9), bare),
+      };
+    });
+
+    lay(lawn.mul(isBed), () => {
+      // Bark mulch: red-brown chips, 3 to 8 cm long, lying every way, with dark gaps.
+      const [flat, across] = [vec2(0.55, 1.1), vec2(1.2, 0.5)];
+      const one = tex.layer("gravel", xz.mul(flat), dx.mul(flat), dy.mul(flat)).toVar();
+      const two = tex.layer("gravel", xz.yx.mul(across).add(0.37), dx.yx.mul(across), dy.yx.mul(across)).toVar();
+      const chip = mix(one, two, smoothstep(-0.12, 0.12, two.a.sub(one.a))).toVar();
+      const bark = mix(vec3(0.2, 0.088, 0.045), vec3(0.33, 0.2, 0.125), smoothstep(0.3, 0.7, chip.r.mul(0.7).add(fine.r.mul(0.3)))).mul(broad.r.mul(0.4).add(0.72));
+      return {
+        colour: mix(vec3(0.022, 0.015, 0.011), bark, smoothstep(0.22, 0.6, chip.a)),
+        slopes: chip.gb, height: chip.a.mul(0.6).add(0.3), rough: float(0.96), porous: float(0.95),
       };
     });
 
