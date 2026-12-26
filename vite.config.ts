@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
+import { apiFunctions } from "./web/src/transit/devServer";
 
 export default defineConfig({
+  plugins: [apiFunctions()],
   root: "web",
   // Per checkout, so parallel work never shares a cache.
   cacheDir: "../.vite",
@@ -11,6 +13,6 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2024",
     chunkSizeWarningLimit: 4000,
-    rolldownOptions: { input: { app: "web/index.html", speedTest: "web/speed-test/index.html" } },
+    rolldownOptions: { input: ["index.html", "speed-test/index.html"].map((page) => `${import.meta.dirname}/web/${page}`) },
   },
 });
