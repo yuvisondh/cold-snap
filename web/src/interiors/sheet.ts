@@ -64,7 +64,7 @@ export class Sheet {
     for (const back of ["#b3262e", "#20518a"]) this.vending.push(this.draw(pen, 260, 420, (p) => machine(p, back)));
     this.frog = this.draw(pen, 420, 420, frog);
     this.mural = this.draw(pen, 760, 300, mountains);
-    for (const [title, text] of [["Welcome back", "Warm route: follow the corridors"], ["Tonight", "Open mic, 7 pm"], ["-25", "Dress in layers"]]) {
+    for (const [title, text] of [["Welcome back", "Stay inside: follow the corridors"], ["Tonight", "Open mic, 7 pm"], ["Lost?", "Look for the signs above"]]) {
       this.screens.push(this.draw(pen, 320, 190, (p) => screen(p, title!, text!)));
     }
     this.arrows = {
