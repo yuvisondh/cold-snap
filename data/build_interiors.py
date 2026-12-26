@@ -792,14 +792,7 @@ def list_passages(buildings, pieces):
             shared = line.intersection(p.shape)
             if p.core is None or not p.core.intersects(line.buffer(0.05)) or shared.length < 0.8:
                 continue
-            for part in lines_of(shared):
-                if part.length > 4:
-                    # The corridor runs along this wall. Only where its middle goes through is a way.
-                    through = [part.project(Point(c)) for g in parts_of(p.core.intersection(part)) if g.geom_type == "Point" for c in g.coords]
-                    if not through:
-                        continue
-                    at = min(max(through[0], 1.8), part.length - 1.8)
-                    part = substring(part, at - 1.8, at + 1.8)
+            for part in (piece for whole in lines_of(shared) for piece in gaps(whole, p.core)):
                 spot = part.interpolate(0.5, normalized=True)
                 height = p.y(spot.x, spot.y)
                 if part.length < 0.8 or low > height + 2.5 or high < height + 0.4:
@@ -807,13 +800,28 @@ def list_passages(buildings, pieces):
                 (ax, az), (bx, bz) = part.coords[0], part.coords[-1]
                 m = math.hypot(bx - ax, bz - az)
                 spare = {"x": spot.x, "y": height, "z": spot.y, "ax": (bz - az) / m, "az": -(bx - ax) / m, "width": part.length + 0.1}
-                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 for o in out):
+                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
                     out.append({"place": p.place, **spare})
     return out
 
 
-def parts_of(shape):
-    return list(getattr(shape, "geoms", [shape]))
+def same_way(a, b):
+    """Two buildings' walls back to back, or one wall in two pieces: a single hole is enough."""
+    apart = math.dist((a["x"], a["y"], a["z"]), (b["x"], b["y"], b["z"]))
+    return apart < 0.9 and abs(a["ax"] * b["ax"] + a["az"] * b["az"]) > 0.97 and a["width"] > b["width"] - 0.2
+
+
+def gaps(part, core):
+    """The stretches of a wall that a corridor needs open: never wider than the corridor, also where it runs along the wall."""
+    if part.length <= 2 * WIDE:
+        return [part]
+    spots = []
+    for g in getattr(core.intersection(part), "geoms", [core.intersection(part)]):
+        if g.geom_type == "Point":
+            at = min(max(part.project(g), WIDE), part.length - WIDE)
+            if not spots or min(abs(at - s) for s in spots) > WIDE:
+                spots.append(at)
+    return [substring(part, at - WIDE, at + WIDE) for at in spots]
 
 
 def ends_of(face):
