@@ -14,7 +14,7 @@ export const walker = {
   progress: null as ((x: number, z: number) => { step: number; left: number; offRoute: boolean; arrived: boolean }) | null,
 };
 
-const loadNav = () => import("../nav").then((m) => m.loadNav());
+const loadNav = () => import("./standin-nav").then((m) => m.loadNav());
 let asked = 0;
 
 /** Finds the way to a place and shows it. */
