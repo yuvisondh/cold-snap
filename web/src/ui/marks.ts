@@ -17,12 +17,12 @@ import { saved, state } from "./state";
  * All of them use `overlayLight`, so they read in any weather and at night.
  */
 const colour = (hex: string) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
-const BLUE = colour("#0b57ff");
-const ORANGE = colour("#ff5a00");
-const WHITE = vec3(1, 1, 1);
-const INK = vec3(0.012, 0.016, 0.02);
+const ICE = colour("#3a6c84");
+const EMBER = colour("#b0592c");
+const SNOW = colour("#fbf9f4");
+const SPRUCE = colour("#22372f");
 
-const HALF = 0.5;
+const HALF = 0.36;
 /** Metres between points, so the line follows bumps and stairs. */
 const GRAIN = 0.7;
 const KINDS = { outdoor: 0, indoor: 1, stairs: 2 };
@@ -93,13 +93,13 @@ function routeMaterial(behindWalls: boolean): MeshBasicNodeMaterial {
   const stairs = step(1.5, data.z);
   // Arrow heads every five metres, sliding slowly the way to go.
   const arrow = fract(along.sub(flow).add(side.mul(0.75)).div(5));
-  const head = step(arrow, 0.085).mul(step(side, 0.6));
-  const edge = smoothstep(0.7, 0.78, side);
+  const head = step(arrow, 0.06).mul(step(side, 0.62));
+  const edge = smoothstep(0.82, 0.88, side);
   // Inside the line is broken, and stairs are bars, so the kinds differ without colour.
   const dash = step(fract(along.div(1.6)), 0.68);
   const bars = step(fract(along.div(0.5)), 0.55);
-  const paint = mix(mix(BLUE, ORANGE, inside), INK, stairs);
-  material.colorNode = mix(paint, WHITE, max(edge, head)).mul(overlayLight).mul(1.15);
+  const paint = mix(mix(ICE, EMBER, inside), SPRUCE, stairs);
+  material.colorNode = mix(paint, SNOW, max(edge, head)).mul(overlayLight).mul(1.15);
   const shape = min(mix(float(1), dash, inside), mix(float(1), bars, stairs));
   const ahead = smoothstep(-0.5, 1.5, along.sub(passed));
   const opacity = shape.mul(mix(float(0.12), 0.92, ahead));
@@ -152,7 +152,7 @@ function finishMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: 2 });
   const data = attribute<"vec3">("data", "vec3");
   const checks = mod(floor(data.x.div(0.6)).add(floor(data.y.mul(1.999))), 2);
-  material.colorNode = mix(INK, WHITE, checks).mul(overlayLight).mul(1.1);
+  material.colorNode = mix(SPRUCE, SNOW, checks).mul(overlayLight).mul(1.1);
   material.opacityNode = float(0.95);
   return material;
 }
@@ -184,22 +184,17 @@ class GoalSign {
     this.shown = key;
     const g = this.canvas.getContext("2d")!;
     g.clearRect(0, 0, 512, 256);
-    g.font = font(150);
+    g.font = font(118);
     const wide = Math.min(490, g.measureText(code).width + 96);
     const left = 256 - wide / 2;
-    g.fillStyle = race ? "#0a1217" : "#0a46bf";
+    g.fillStyle = race ? "#22372f" : "#f6f3ec";
     g.beginPath();
-    g.roundRect(left, 8, wide, 178, 22);
-    g.moveTo(226, 184); g.lineTo(256, 246); g.lineTo(286, 184);
+    g.roundRect(left, 8, wide, 172, 86);
+    g.moveTo(232, 178); g.lineTo(256, 238); g.lineTo(280, 178);
     g.fill();
-    g.strokeStyle = "#fff";
-    g.lineWidth = 6;
-    g.beginPath();
-    g.roundRect(left + 12, 20, wide - 24, 154, 13);
-    g.stroke();
-    g.fillStyle = "#fff";
+    g.fillStyle = race ? "#fbf9f4" : "#22372f";
     g.textAlign = "center";
-    g.fillText(code, 256, 149, wide - 60);
+    g.fillText(code, 256, 138, wide - 70);
     this.image.needsUpdate = true;
   }
 }
@@ -210,7 +205,7 @@ export class Marks {
   private readonly lineBehind = new Mesh(new BufferGeometry(), routeMaterial(true));
   private readonly finish = new Mesh(new BufferGeometry(), finishMaterial());
   private readonly sign = new GoalSign();
-  private readonly runners = ["#ffffff", "#a9d2ff", "#ffc9a3"].map((c) => new GhostRunner(c));
+  private readonly runners = ["#fbf9f4", "#b9d6e4", "#ecc9a8"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
   private goal: string | null = null;
   private roof = 0;

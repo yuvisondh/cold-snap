@@ -1,11 +1,13 @@
-import type { Point, Route } from "../contracts";
-import { placeById, startOf } from "../game";
-import { rideHere, type Ride } from "./heights";
-import { button, h, iconButton, setText } from "./dom";
+import type { Departure, Point, Route } from "../contracts";
+import { placeById, raceBetween, startOf, type Challenge } from "../game";
+import { cueOf } from "./cues";
+import { h, replace } from "./dom";
+import * as faces from "./faces";
 import { metres, minutes } from "./format";
-import { STATION, type Spot } from "./search";
-import { card, close, inWorld, layers, map, open, refresh, say, showRoute, view } from "./shell";
-import { here, saved, startPoint, state } from "./state";
+import { rideHere, type Ride } from "./heights";
+import { close, inWorld, map, open, refresh, say, sheet, showRoute, view, type Face } from "./screen";
+import { nearestSpot, STATION, type Spot } from "./search";
+import { awaySeconds, here, now, save, saved, startPoint, state } from "./state";
 
 /** Set by index.ts once 3D runs: things only the player module can do. */
 export const walker = {
@@ -14,39 +16,63 @@ export const walker = {
   walking: () => false,
   /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
   followFloor: (_route: Route, _start: number): Ride[] => [],
-  /** Where the person is along the route. `left` is metres to the end. */
-  progress: null as ((x: number, z: number) => { step: number; left: number; offRoute: boolean; arrived: boolean }) | null,
+  /** Where the person is along the route. */
+  progress: null as ((x: number, z: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
 };
 
 const loadNav = () => import("../nav").then((m) => m.loadNav());
+const ground = () => (state.world ? (x: number, z: number) => state.world!.heightAt(x, z) : undefined);
 let asked = 0;
 
-/** The shortest walk between two places, for the race card. */
-export const wayBetween = (from: string, to: string) => loadNav().then((nav) => nav.route(from, to, { preferIndoor: false, stepFree: false }));
-
-/** The way a visitor's own settings give, with the lifts on it, for a race. Null without 3D or a way. */
+/** The way a visitor's own settings give, with the elevators on it, for a race. Null without 3D or a way. */
 export async function wayWithRides(from: string, to: string): Promise<{ points: Point[]; rides: Ride[] } | null> {
-  const { world } = state;
-  const route = (await loadNav()).route(from, to, { ...saved.options }, world ? (x, z) => world.heightAt(x, z) : undefined);
-  if (!route?.steps.length || !world) return null;
+  const route = (await loadNav()).route(from, to, { ...saved.options }, ground());
+  if (!route?.steps.length || !state.world) return null;
   const place = placeById(from);
   const lifts = walker.followFloor(route, (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
   return { points: route.steps.flatMap((step) => step.points), rides: lifts };
 }
 
-/** The lifts on the route that is shown. */
+/** The elevators on the route that is shown. */
 let rides: Ride[] = [];
 
-/** Finds the way to a place and shows it. */
-export async function goTo(spot: Spot, room: string | null = null): Promise<void> {
+/** A race to a place from the building the person is closest to. */
+export function courseTo(spot: Spot): Challenge | null {
+  const { x, z } = startPoint();
+  const from = nearestSpot(x, z, 120) ?? STATION;
+  return raceBetween(from.id, spot.id) ?? raceBetween(STATION.id, spot.id);
+}
+
+/** A place somebody picked: its name, how long it takes, and Go. */
+export async function choose(spot: Spot, room: string | null = null): Promise<void> {
   endGuide();
   state.to = spot;
   state.room = room;
   if (state.from === spot) state.from = "here";
   map.state.selected = spot;
   history.replaceState(null, "", `#${spot.id}`);
-  const opened = open("directions");
-  await Promise.all([opened, plan()]);
+  open(placeFace(spot));
+  await plan();
+}
+
+function placeFace(spot: Spot): Face {
+  const body = h("div", {});
+  let trains: Departure[] | undefined;
+  const draw = () => {
+    // Drawing again would drop the keyboard's place, so it goes back to the same button.
+    const at = [...body.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    const { route, room, problem } = state;
+    const race = spot === STATION ? null : courseTo(spot);
+    const seconds = route?.seconds || awaySeconds(spot);
+    replace(body, problem ? faces.problem(problem) : faces.place({
+      spot, room, route: route?.steps.length ? route : null, seconds, trains, now: now(), go: seconds < 20 ? null : startGuide,
+      race: race && (() => void import("./race").then((m) => m.startRace(race, "practice"))), more: () => void sheet("place", spot),
+    }));
+    if (at >= 0) (body.querySelectorAll("button")[at] ?? body.querySelector("button"))?.focus({ preventScroll: true });
+  };
+  if (spot === STATION) void import("./ambient").then((m) => { trains = m.nextTrains(); draw(); });
+  draw();
+  return { name: "place", body, refresh: draw, closed: letGo };
 }
 
 export async function plan(): Promise<void> {
@@ -59,29 +85,28 @@ export async function plan(): Promise<void> {
   try {
     const nav = await loadNav();
     const { world } = state;
-    const route = nav.route(from, to.id, { ...saved.options }, world ? (x, z) => world.heightAt(x, z) : undefined);
+    const route = nav.route(from, to.id, { ...saved.options }, ground());
     if (id !== asked) return;
     if (route && world) {
-      const [start] = route.steps[0]!.points;
       const place = state.from === "here" ? undefined : placeById(state.from.id);
-      rides = walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? start!.y);
+      rides = walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
     }
     state.route = route;
     if (!route) {
       state.problem = saved.options.stepFree
-        ? "No step-free route is known for this trip. Turn off “No stairs”, or start from another building."
-        : "No path is on the map for this trip. Start from another building.";
+        ? { text: "No way without stairs is known.", fix: "Allow stairs", run: () => { save({ options: { ...saved.options, stepFree: false } }); void plan(); } }
+        : { text: "No path from here is known.", fix: "From station", run: () => { state.from = STATION; void plan(); } };
     }
   } catch (error) {
     if (id !== asked) return;
     console.error(error);
-    state.problem = "Directions did not load. Check your connection, then try again.";
+    state.problem = { text: "The way did not load.", fix: "Try again", run: () => void plan() };
   }
   publish();
   refresh();
   showRoute();
-  if (state.route) say(`${minutes(state.route.seconds)}, ${metres(state.route.metres)} to ${to.name}. ${state.route.steps.length} steps.`);
-  else say(state.problem ?? "");
+  if (state.route) say(`${to.name}. ${minutes(state.route.seconds)}, ${metres(state.route.metres)}.`);
+  else say(state.problem?.text ?? "");
 }
 
 function publish(): void {
@@ -101,37 +126,28 @@ export function clearRoute(): void {
   close();
 }
 
-function setStep(step: number): void {
+export function setStep(step: number): void {
   const { route } = state;
-  if (!route) return;
+  if (!route || step === state.step) return;
   state.step = Math.max(0, Math.min(step, route.steps.length - 1));
   map.state.step = state.step;
   map.draw();
-  drawSign();
   refresh();
+  if (!inWorld()) map.fit(route.steps[state.step]!.points, saved.reducedMotion);
 }
 
-/** Shows one step of the route on the map. */
-export function showStep(index: number): void {
-  const step = state.route?.steps[index];
-  if (!step) return;
-  setStep(index);
-  if (!inWorld()) map.fit(step.points, saved.reducedMotion);
+/** A place that was only looked at is not kept. */
+export function letGo(): void {
+  if (!state.following && !state.world?.flyover) clearRoute();
 }
 
-export function preview(): void {
-  if (!state.world || !state.route) return;
-  close();
-  view("world");
-  state.world.flyover = state.route;
-  say("Flying along the route. Press any key to stop.");
-}
-
-export function lookAt(spot: Spot): void {
+/** Flies along the way, or around a building. */
+export function flyTo(what: Route | Spot): void {
   if (!state.world) return;
+  state.world.flyover = "steps" in what ? what : { ...what, use: what.use === "transit" ? "services" : what.use, shapes: what.shapes ?? [] };
   close();
   view("world");
-  state.world.flyover = { ...spot, use: spot.use === "transit" ? "services" : spot.use, shapes: spot.shapes ?? [] };
+  say("Flying. Press any key to stop.");
 }
 
 /** Puts the person at the end of the route at once. */
@@ -149,104 +165,97 @@ export function jump(): void {
 export const bearing = (from: { x: number; z: number }, to: { x: number; z: number }): number =>
   ((Math.atan2(to.x - from.x, from.z - to.z) * 180) / Math.PI + 360) % 360;
 
-/* ---- The step sign while walking ---- */
+/** How far an arrow on screen has to turn to point at something in the world. */
+export function turnTo(target: { x: number; z: number }): number {
+  const { camera, player } = state.world!;
+  const e = camera.matrixWorld.elements;
+  return bearing(player, target) - (Math.atan2(-e[8]!, e[10]!) * 180) / Math.PI;
+}
 
-const text = h("b", {});
-const after = h("p", {});
-const back = button("Back", { onclick: () => setStep(state.step - 1) });
-const next = button("Next step", { onclick: () => (state.step >= (state.route?.steps.length ?? 1) - 1 ? arrive() : setStep(state.step + 1)) });
-const auto = button("Walk for me", { onclick: () => {
-  if (walker.walking()) walker.stopWalking();
-  else walker.walkTo?.(state.route!.steps.slice(state.step).flatMap((s) => s.points));
-  setTimeout(drawSign, 100);
-} });
-const sign = h("section", { class: "sign plate", hidden: true, "aria-label": "Current step" },
-  text, iconButton("Stop directions", "close", { onclick: () => clearRoute() }), after,
-  h("div", { class: "row" }, back, next, auto, button("All steps", { onclick: () => void open("directions") })));
-layers.hud.append(sign);
-let spoken = -1;
+/* ---- Being guided ---- */
 
 export function startGuide(): void {
   const { route, world, from } = state;
   if (!route) return;
   if (world && from !== "here") {
-    const [start, then] = route.steps.flatMap((s) => s.points);
+    const points = route.steps.flatMap((s) => s.points);
     // The way out of the station begins in its doors, so people start on the open deck in front of them.
     const place = placeById(from.id);
     const deck = place && startOf(place).y !== undefined ? startOf(place) : null;
-    const ahead = deck ? route.steps.flatMap((s) => s.points).find((p) => Math.hypot(p.x - deck.x, p.z - deck.z) > 6) : then;
-    const at = { x: start!.x, y: start!.y, z: start!.z, ...deck };
+    const ahead = deck ? points.find((p) => Math.hypot(p.x - deck.x, p.z - deck.z) > 6) : points[1];
+    const at = { ...points[0]!, ...deck };
     world.teleport = { ...at, heading: bearing(at, ahead ?? at) };
   }
   if (world) state.from = "here";
   state.following = true;
-  spoken = -1;
   close();
   if (world) view("world");
-  setStep(0);
+  else map.fit(route.steps[0]!.points, saved.reducedMotion);
+  say(route.steps[0]!.text);
 }
 
 function endGuide(): void {
   if (walker.walking()) walker.stopWalking();
   state.following = false;
-  sign.hidden = true;
+  strayed = 0;
 }
 
-const WHERE = { outdoor: "outside", indoor: "inside", stairs: "of stairs" };
-
-function drawSign(left?: number, ride?: Ride): void {
-  const step = state.route?.steps[state.step];
-  sign.hidden = !state.following || !step;
-  if (!step || !state.following) return;
-  const upcoming = state.route!.steps[state.step + 1];
-  const then = upcoming ? upcoming.text.charAt(0).toLowerCase() + upcoming.text.slice(1) : `you are at ${state.to?.name}`;
-  sign.dataset.kind = step.kind;
-  setText(text, step.text);
-  if (ride) setText(after, left! > 1.5 ? `${metres(left!)} ahead. Stand at the doors and wait` : "Wait here, the doors open by themselves");
-  else setText(after, `${metres(left ?? step.metres)} ${WHERE[step.kind]}, then ${then}${step.unsure ? ". Not checked on site" : ""}`);
-  // Before 3D runs, people tap through the steps themselves.
-  const manual = !state.world;
-  back.hidden = !manual || state.step === 0;
-  next.hidden = !manual;
-  setText(next.lastElementChild!, upcoming ? "Next step" : "I am here");
-  auto.hidden = manual || !walker.walkTo;
-  setText(auto.lastElementChild!, walker.walking() ? "Stop walking" : "Walk for me");
-  if (spoken === state.step) return;
-  spoken = state.step;
-  say(`${step.text}, ${metres(step.metres)}`);
-  if (manual) map.fit(step.points, saved.reducedMotion);
+export function walkForMe(): void {
+  if (walker.walking()) walker.stopWalking();
+  else walker.walkTo?.(state.route!.steps.slice(state.step).flatMap((s) => s.points));
 }
 
-function arrive(): void {
-  const { to, room } = state;
-  clearRoute();
-  if (to) card(to.use === "transit" ? "C" : to.id, "You have arrived", room ? `${to.name}. Look for room ${room}.` : to.name);
+/** What someone on the way needs to know now. */
+export interface Where {
+  /** An elevator close by that the way takes, and metres to its doors. */
+  ride: Ride | null;
+  reach: number;
+  lost: boolean;
+  /** The step whose turn, door or stair is close, and metres to it. */
+  cue: number | null;
+  metres: number;
+  secondsLeft: number;
+  /** The way ahead, for an arrow. */
+  ahead: Point;
 }
 
 let strayed = 0;
-/** Called a few times a second while 3D runs. */
-export function follow(seconds: number): void {
+/** Looks where the person is on the way. Called a few times a second while 3D runs. */
+export function follow(seconds: number): Where | "arrived" | null {
   const { route, following, world } = state;
-  if (!route || !following || !world || !walker.progress || world.teleport) return;
-  const { x, z } = world.player;
+  if (!route || !following || !world || !walker.progress || world.teleport) return null;
+  const { x, z, speed } = world.player;
   const at = walker.progress(x, z);
-  if (at.arrived) return arrive();
+  if (at.arrived) return "arrived";
   strayed = at.offRoute ? strayed + seconds : 0;
-  if (strayed > 4) {
+  if (strayed > 6) {
     strayed = 0;
-    spoken = -1;
     say("Finding a new way from here");
-    void plan().then(() => { state.following = state.route !== null; drawSign(); });
-    return;
+    void plan().then(() => { state.following = state.route !== null; });
+    return null;
   }
-  // The way on often doubles back at a lift, so being near it looks like being past it. Only the floor tells.
-  const ride = rideHere(rides, world.player);
+  // The way on often doubles back at an elevator, so being near it looks like being past it. Only the floor tells.
+  const ride = rideHere(rides, world.player) ?? null;
   const reach = ride ? Math.hypot(ride.x - x, ride.z - z) : Infinity;
-  if (ride && (at.step > ride.step || reach < 4)) {
-    if (state.step !== ride.step) setStep(ride.step);
-    return drawSign(reach, ride);
-  }
-  if (at.step !== state.step) setStep(at.step);
-  const later = route.steps.slice(state.step + 1).reduce((sum, s) => sum + s.metres, 0);
-  drawSign(Math.max(1, at.left - later));
+  setStep(ride && (at.step > ride.step || reach < 4) ? ride.step : at.step);
+  const left = at.next?.metres ?? at.left;
+  // Early enough for the pace, and a few steps longer than the turn itself.
+  const soon = at.next && left < Math.max(9, speed * 4);
+  const just = at.step > 0 && route.steps[at.step]!.metres - left < 3;
+  return {
+    ride, reach, lost: strayed > 1.2, secondsLeft: at.secondsLeft,
+    cue: soon ? at.step + 1 : just ? at.step : null, metres: soon ? left : 0,
+    ahead: pointAt(route, at.along + 8),
+  };
 }
+
+function pointAt(route: Route, along: number): Point {
+  const points = route.steps.flatMap((s) => s.points);
+  for (let i = 1; i < points.length; i++) {
+    along -= Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.z - points[i - 1]!.z);
+    if (along <= 0) return points[i]!;
+  }
+  return points.at(-1)!;
+}
+
+export const cueAt = (index: number, far = 0) => cueOf(state.route!, index, far);

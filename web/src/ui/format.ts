@@ -33,6 +33,11 @@ export function minutes(seconds: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** Walking time in as few letters as possible. */
+export const walk = (seconds: number): string => (seconds < 20 ? "Here" : minutes(Math.max(60, seconds)));
+/** 1st, 2nd, 3rd, 11th. */
+export const ordinal = (n: number): string => `${n}${(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? "th" : ["th", "st", "nd", "rd"][n % 10]}`;
+
 export function metres(m: number): string {
   if (m < 20) return `${Math.max(1, Math.round(m))} m`;
   return m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;

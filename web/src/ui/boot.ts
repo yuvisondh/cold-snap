@@ -1,64 +1,73 @@
 import "./style.css";
-import "./hud.css";
-import { liveWeather } from "../weather/live";
-import { h } from "./dom";
-import { goTo } from "./guide";
-import { directionsPanel } from "./panels/directions";
-import { enter, placePanel, searchPanel, showPlace } from "./panels/search";
-import { spotById } from "./search";
-import { layers, map, onQuery, refresh, register, say, showWeather, start, view } from "./shell";
-import { state } from "./state";
-import { words } from "./words";
+import * as faces from "./faces";
+import { choose } from "./guide";
+import { search, spotById } from "./search";
+import { bring, close, inWorld, loading, map, opened, query, say, sheet, start, trouble, view, type Face } from "./screen";
+import { awaySeconds, startPoint } from "./state";
 
 /*
  * The page works in two stages. This file draws search, the 2D map and everything built on them at once, then
  * fetches the 3D campus. If 3D never starts, all of that keeps working. index.ts joins the two when 3D is ready.
  */
 
-const query = new URLSearchParams(location.search);
+const address = new URLSearchParams(location.search);
 /** Pictures for checks show the campus only, unless ui=1 is in the address. */
-const picture = query.has("at") && !query.has("ui");
-const with3d = query.get("3d") !== "off";
+const picture = address.has("at") && !address.has("ui");
+const with3d = address.get("3d") !== "off";
 
-register("search", searchPanel);
-register("place", placePanel);
-register("directions", directionsPanel);
-register("race", () => import("./panels/race").then((m) => m.racePanel()));
-register("result", () => import("./panels/race").then((m) => m.resultPanel()));
-register("trains", () => import("./panels/trains").then((m) => m.trainsPanel()));
-register("passport", () => import("./panels/passport").then((m) => m.passportPanel()));
-register("weather", () => import("./panels/weather").then((m) => m.weatherPanel()));
-register("settings", () => import("./panels/settings").then((m) => m.settingsPanel()));
+/** Before a letter is typed: today's race and the next train. After that, the four best places. */
+function finder(): Face {
+  const body = document.createElement("div");
+  let announced = 0;
+  const refresh = () => {
+    const text = query().trim();
+    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) body.replaceChildren(m.openers()); });
+    const found = search(text, startPoint());
+    body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room), awaySeconds));
+    clearTimeout(announced);
+    announced = window.setTimeout(() => say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found"), 600);
+  };
+  refresh();
+  return { name: "search", pill: true, body, refresh };
+}
 
 /** The campus is a large download, so it waits until the map is on screen. */
 let shown = Promise.resolve();
 if (!picture) {
-  start(showPlace, enter);
-  onQuery(refresh);
+  const race = () => import("./race");
+  start({
+    search: finder,
+    enter: () => { const [hit] = search(query(), startPoint(), 1); if (hit) void choose(hit.spot, hit.room); },
+    pick: (spot) => void choose(spot),
+    escape: () => void race().then((m) => m.askToStop()),
+    keys: {
+      m: () => { close(); view(inWorld() ? "map" : "world"); }, p: () => void sheet("passport"), t: () => void sheet("trains"),
+      r: () => void race().then((m) => m.openToday()),
+    },
+  });
+  bring("arrive", () => ({ name: "arrive", pill: true, body: faces.arrive({ race: null, keys: false, open: () => {} }) }));
   shown = map.load().then(() => { map.home(); performance.mark("map"); }, () => say("The map did not load. Search and directions still work.", true));
   void document.fonts.ready.then(() => map.draw());
-  void liveWeather().then(({ weather }) => { if (!state.world) showWeather(weather.temperature, weather.feelsLike, words(weather)); });
   const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());
-  if (linked) void goTo(linked);
-  // Numbers on the tabs need the timetable and the save, which can wait until the page is up.
-  setTimeout(() => void import("./tabs").then((m) => m.startTabs()), 300);
+  if (linked) void choose(linked);
+  // The race and the trains need the timetable and the save, which can wait until the page is up.
+  setTimeout(() => void import("./ambient").then((m) => m.startAmbient()), 300);
 }
 if (with3d) void shown.then(load3d);
 
 async function load3d(): Promise<void> {
-  const note = h("div", { class: "load", role: "status" }, h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Building the 3D campus");
-  if (!picture) layers.hud.append(note);
+  if (!picture) loading(true);
   // Let the first drawing reach the screen before the heavy download starts.
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 60)));
-  const canvas = document.getElementById("view") as HTMLCanvasElement;
   try {
     const { start: startWorld } = await import("../world/app");
-    await startWorld(canvas);
-    note.remove();
+    await startWorld(document.getElementById("view") as HTMLCanvasElement);
   } catch (error) {
     console.error(error);
-    note.replaceChildren("3D did not start on this device. Search, directions and trains still work.",
-      h("button", { type: "button", onclick: () => location.reload() }, "Try again"));
+    if (picture) return;
     view("map");
+    if (!opened()) trouble("3D did not start. The map still works.", "Try again", () => location.reload());
+  } finally {
+    if (!picture) loading(false);
   }
 }

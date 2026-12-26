@@ -86,7 +86,7 @@ function fit(typed: string, word: string): number {
 const best = (typed: string, words: string[]): number => Math.max(0, ...words.map((w) => fit(typed, w)));
 
 /** Best matches first. Every typed word has to match something about the place. */
-export function search(query: string, near?: { x: number; z: number }, limit = 8): Hit[] {
+export function search(query: string, near?: { x: number; z: number }, limit = 4): Hit[] {
   const text = fold(query);
   if (!text) return [];
   const words = text.split(" ");
