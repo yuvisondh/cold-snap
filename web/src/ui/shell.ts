@@ -165,13 +165,21 @@ export function say(text: string, now = false): void {
 export function card(code: string, title: string, text: string, action?: { label: string; run: () => void }, source?: string): void {
   const element = h("div", { class: "card" }, h("span", { class: "code" }, code), h("div", {}, h("h3", {}, title), h("p", { class: "small mute" }, text, source && h("a", { href: source, target: "_blank", rel: "noreferrer" }, " Source"))),
     action ? button(action.label, { class: "plain", onclick: () => { element.remove(); action.run(); } }) : iconButton("Close", "close", { onclick: () => element.remove() }));
-  cards.append(element);
-  while (cards.children.length > 2) cards.firstElementChild!.remove();
-  say(`${title}. ${text}`);
-  // Stays while someone reads or reaches for it.
-  const leave = () => (element.matches(":hover, :focus-within") ? setTimeout(leave, 2000) : element.remove());
-  setTimeout(leave, 7000);
+  waiting.push(() => {
+    cards.append(element);
+    say(`${title}. ${text}`);
+    // Stays while someone reads or reaches for it.
+    const leave = () => (element.matches(":hover, :focus-within") ? setTimeout(leave, 2000) : element.remove());
+    setTimeout(leave, 7000);
+  });
+  nextCard();
 }
+/** Cards wait their turn: one at a time on a phone, two where there is room. */
+const waiting: (() => void)[] = [];
+function nextCard(): void {
+  if (waiting.length && cards.children.length < (innerWidth < 768 ? 1 : 2)) waiting.shift()!();
+}
+new MutationObserver(nextCard).observe(cards, { childList: true });
 
 /** Tells the map which part of the screen is free. */
 function inset(): void {

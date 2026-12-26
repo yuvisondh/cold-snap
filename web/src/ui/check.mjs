@@ -7,7 +7,8 @@ import { createServer, preview } from "vite";
 import { chromium } from "playwright-core";
 
 const [folder = ".", only, sizes] = process.argv.slice(2);
-const SIZES = { phone: [393, 852], tablet: [768, 1024], laptop: [1470, 840] };
+/** `zoom` is the laptop screen at 200%, `text` a tablet with text at twice the size. Both only run when named. */
+const SIZES = { phone: [393, 852], tablet: [768, 1024], laptop: [1470, 840], zoom: [735, 420], text: [768, 1024] };
 
 /** Each flow starts on a fresh page. `3d=off` keeps the check quick; the 3d flows load the campus. */
 const FLOWS = {
@@ -26,8 +27,75 @@ const FLOWS = {
   settings: async (p) => { await p.getByRole("button", { name: "Settings and help" }).click(); await p.waitForSelector(".segments"); },
 };
 
+/** What has the keyboard focus, as a screen reader would name it, and whether the focus can be seen. */
+const focused = (p) => p.evaluate(() => {
+  const e = document.activeElement;
+  const style = getComputedStyle(e.closest(".search") ?? e);
+  return { name: e.getAttribute("aria-label") ?? e.labels?.[0]?.textContent ?? e.textContent.trim(), ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2 };
+});
+/** Presses Tab until the named thing has focus. Every stop on the way must show its focus. */
+async function tabTo(p, name) {
+  const passed = [];
+  for (let i = 0; i < 60; i++) {
+    await p.keyboard.press("Tab");
+    const at = await focused(p);
+    passed.push(at.name.slice(0, 30));
+    if (!at.ring && !/^$|^Where to/.test(at.name) && at.name.length < 200) throw new Error(`focus cannot be seen on ${at.name}`);
+    if (at.name.startsWith(name)) return;
+  }
+  throw new Error(`Tab never reached ${name}. It passed: ${passed.join(" | ")}`);
+}
+/** A whole visit without a mouse. */
+FLOWS.keys = async (p) => {
+  await tabTo(p, "Where to?");
+  await p.keyboard.type("olympic");
+  await tabTo(p, "Take me there: Olympic Oval");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector(".steps li");
+  if (!(await focused(p)).name.startsWith("To Olympic Oval")) throw new Error("focus did not move to the directions");
+  await tabTo(p, "From");
+  await tabTo(p, "No stairs");
+  await p.keyboard.press("Space");
+  await p.waitForFunction(() => document.querySelector(".steps li, .note.warn"));
+  await p.keyboard.press("Escape");
+  if (await p.locator("#panel").isVisible()) throw new Error("Escape did not close the panel");
+  await tabTo(p, "Trains and buses");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector(".times li");
+  await tabTo(p, "Buses from");
+  await tabTo(p, "How do I get to campus?");
+  await p.keyboard.type("Tuscany");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector(".note b");
+  await p.keyboard.press("Escape");
+  if (!(await focused(p)).name.startsWith("Trains and buses")) throw new Error("focus did not return to the tab");
+  await tabTo(p, "Passport");
+  await p.keyboard.press("Enter");
+  await tabTo(p, "Administration");
+};
+
 /** These load the 3D campus. Slow, so they only run when asked for by name. */
 const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
+async function run(p, from, to) {
+  const size = p.viewportSize();
+  await in3d(p);
+  await p.setViewportSize({ width: 480, height: 320 });
+  const goal = await p.evaluate(async ([a, b]) => {
+    const [race, game] = await Promise.all(["ui/race", "game/index"].map((m) => import(`/src/${m}.ts`)));
+    const chosen = a ? game.raceBetween(a, b) : game.challengeFor(Date.now());
+    void race.startRace(chosen, a ? "practice" : "ranked");
+    return chosen.to.id;
+  }, [from, to]);
+  await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 30000 });
+  await p.evaluate(async (to) => {
+    const [player, nav] = await Promise.all(["player", "nav"].map((m) => import(`/src/${m}/index.ts`)));
+    const { x, z } = window.world.player;
+    const route = (await nav.loadNav()).route({ x, z }, to, { preferIndoor: false, stepFree: false });
+    player.walkTo([{ x, z }, ...route.steps.flatMap((s) => s.points)]);
+  }, goal);
+  await p.waitForSelector(".time", { timeout: 200000 });
+  await p.setViewportSize(size);
+}
 const WORLD = {
   "3d-start": in3d,
   "3d-search": async (p) => { await in3d(p); await FLOWS.search(p); },
@@ -35,20 +103,10 @@ const WORLD = {
   "3d-count": async (p) => { await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForSelector(".count:not([hidden])"); await p.waitForTimeout(900); },
   "3d-race": async (p) => { await WORLD["3d-count"](p); await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 15000 }); await p.keyboard.down("w"); await p.waitForTimeout(5000); await p.keyboard.up("w"); },
   "3d-cold": async (p) => { await in3d(p); await p.locator(".now").click(); await p.check("input[value=cold]"); await p.keyboard.press("Escape"); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForFunction(() => window.world.race?.warmth < 0.32, null, { timeout: 120000 }); },
-  // Runs today's ranked race to the end along the real route. Needs the development server for its modules and leaderboard.
-  "dev-finish": async (p) => {
-    await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Race", exact: true }).click();
-    await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 30000 });
-    await p.evaluate(async () => {
-      const [player, nav, game] = await Promise.all(["player", "nav", "game"].map((m) => import(`/src/${m}/index.ts`)));
-      const { from, to } = game.challengeFor(Date.now());
-      const route = (await nav.loadNav()).route(from.id, to.id, { preferIndoor: false, stepFree: false });
-      player.walkTo([window.world.player, ...route.steps.flatMap((s) => s.points)]);
-    });
-    await p.waitForTimeout(20000);
-    await p.screenshot({ path: `${folder}/dev-midrace-${p.viewportSize().width}.png` });
-    await p.waitForSelector(".time", { timeout: 200000 });
-  },
+  // These run a whole race along the real route. They need the development server for its modules and leaderboard,
+  // and a tiny window while running, because a slow frame rate also slows the race down.
+  "dev-practice": (p) => run(p, "HNSC", "AD"),
+  "dev-ranked": (p) => run(p),
   "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
@@ -81,12 +139,12 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-const server = dev ? await (await createServer({ server: { port: 0 }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
+const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
 try {
-  const jobs = Object.keys(SIZES).filter((s) => !sizes || sizes.split(",").includes(s)).flatMap((size) => Object.keys({ ...FLOWS, ...WORLD }).filter((f) => (only ? only.split(",").includes(f) : f in FLOWS)).map((flow) => [size, flow]));
+  const jobs = Object.keys(SIZES).filter((s) => (sizes ? sizes.split(",").includes(s) : s !== "zoom" && s !== "text")).flatMap((size) => Object.keys({ ...FLOWS, ...WORLD }).filter((f) => (only ? only.split(",").includes(f) : f in FLOWS)).map((flow) => [size, flow]));
   // Three light pages at a time, or one that loads the campus.
   await Promise.all((/3d-|dev-/.test(only ?? "") ? [0] : [0, 1, 2]).map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -102,6 +160,7 @@ try {
       try {
         await page.goto(`${address}/?${flow in WORLD ? `tier=${size === "phone" ? "phone" : "laptop"}` : "3d=off"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
         await page.waitForSelector("#ui");
+        if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         await page.waitForTimeout(900);
         await { ...FLOWS, ...WORLD }[flow](page);
         await page.waitForTimeout(700);
