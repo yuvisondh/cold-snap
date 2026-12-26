@@ -362,6 +362,7 @@ def main():
     at_doors(site)
     along_walks(site)
     digging(site)
+    site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK]
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",
         "things": [*rows(studied.MAPPED), *site.out], "runs": [*lines(studied.MAPPED_RUNS), *fences()],
