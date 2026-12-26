@@ -120,7 +120,9 @@ export const pause = ({ seconds, spot, walking, walk: walkOn, more, end }: {
 export const byHand = ({ cue: at, first, last, back, next, end }: { cue: Cue; first: boolean; last: boolean; back: Run; next: Run; end: Run }): HTMLElement =>
   h("div", { class: "stack" }, cue(at), row(!first && side("Back", back), !last && main("Next", next), last ? main("Done", end) : side("End", end)));
 
-export const lost = (): HTMLElement => h("p", { class: "quiet" }, "Off the way");
+/** Off the way: the arrow leads back to it, and the small map shows both. */
+export const lost = (far: number): HTMLElement =>
+  h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
 
 export const arrived = (spot: Spot, room: string | null): HTMLElement =>
   h("div", { class: "line new" }, code(spot.id), name(room ? `${spot.name}, ${room}` : spot.name), icon("done"));
