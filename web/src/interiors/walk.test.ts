@@ -5,7 +5,8 @@ import { lineOf } from "../nav/graph";
 import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
-import { Floors, type Plan } from "./plan";
+import { liftDoors, Lifts } from "./lifts";
+import { Floors, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import type { Sheet } from "./sheet";
 import { solidsOf } from "./solids";
@@ -29,7 +30,8 @@ function walk(points: { x: number; z: number }[], y: number, pace: 0 | 1 | 2) {
   let [ticks, inside, rescued] = [0, 0, 0];
   for (let input = follow.next(walker.x, walker.z); input && ticks < 60 * 600; input = follow.next(walker.x, walker.z), ticks++) {
     walker.step(input, FULL);
-    if (walker.indoors) inside++;
+    // A few mapped lines end one or two steps outside their door.
+    if (walker.indoors || plan.doors.some((d) => Math.hypot(d.x - walker.x, d.z - walker.z) < 2.3)) inside++;
     if (walker.teleported) rescued++;
   }
   const end = points.at(-1)!;
@@ -92,4 +94,53 @@ test("what the graph calls indoors is where the floor is", { timeout: 60000 }, (
   check(nav);
   if (wrong.length) console.log(wrong.join("\n"));
   expect(wrong.length).toBe(0);
+});
+
+test("no doorway has a wall across it", () => {
+  const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+  const crossed = plan.doors.filter((d) => [-0.6, 0, 0.6].some((s) => {
+    const [ax, az, bx, bz] = [-1.2, 2.6].flatMap((t) => [d.x + d.ax * t - d.az * s, d.z + d.az * t + d.ax * s]) as [number, number, number, number];
+    return plan.walls.some(([i, x1, z1, x2, z2, kind]) => {
+      const piece = plan.pieces[i]!;
+      if (kind === 2 || kind === 4 || Math.abs((piece.y ?? piece.slope![2]) - d.y) > 1.5) return false;
+      return side(ax, az, bx, bz, x1, z1) * side(ax, az, bx, bz, x2, z2) < 0 && side(x1, z1, x2, z2, ax, az) * side(x1, z1, x2, z2, bx, bz) < 0;
+    });
+  }));
+  expect(crossed).toEqual([]);
+});
+
+test("rooms are drawn for people inside and never out on the street", () => {
+  for (const e of nav.edges) {
+    if (e.on === "elevator") continue;
+    const line = lineOf(nav.nodes, e);
+    const [ax, az] = line[0]!;
+    const [bx, bz] = line[1]!;
+    const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+    const near = plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 17);
+    if (e.in === undefined && !near && !e.layer && e.kind !== "stairs") {
+      expect(sight(floors, plan.doors, { x, y: terrain.heightAt(x, z) + 1.65, z }, false, 16), `path at ${x}, ${z}`).toBe("street");
+    } else if (e.in !== undefined && heights.has(e.a) && line.length === 2 && e.kind !== "stairs" && !near) {
+      const y = (heights.get(e.a)! + heights.get(e.b)!) / 2;
+      if (floors.floorAt(x, z, y) !== null) expect(sight(floors, plan.doors, { x, y: y + 1.65, z }, false, 16)).toBe("room");
+    }
+  }
+});
+
+test("lifts take people to every floor and let them walk away", () => {
+  const doors = liftDoors(plan);
+  for (const door of doors) {
+    const lifts = new Lifts(doors);
+    let at: { x: number; y: number; z: number } = { x: door.x + door.ax * 0.4, y: door.y, z: door.z + door.az * 0.4 };
+    const seen = new Set<number>();
+    for (let n = 0; n < 4; n++) {
+      const out = lifts.update(1.1, { ...at, indoors: true });
+      if (!out) break;
+      expect(floors.floorAt(out.x, out.z, out.y), `lift ${door.lift} at ${out.x}, ${out.y}, ${out.z}`).toBeCloseTo(out.y, 1);
+      expect(lifts.update(1.1, { ...out, indoors: true })).toBeNull();
+      seen.add(out.y);
+      const back = doors.find((d) => d.lift === door.lift && d.y === out.y)!;
+      at = { x: back.x + back.ax * 0.4, y: back.y, z: back.z + back.az * 0.4 };
+    }
+    expect(seen.size).toBe(plan.lifts[door.lift]!.stops.length);
+  }
 });

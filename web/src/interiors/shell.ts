@@ -1,6 +1,7 @@
 import { Builder, chance, Spot, type Baked, type Surface, type UV, type V3, type XZ } from "./build";
 import { along, thing, THINGS } from "./dress";
 import { furnish, REACH } from "./furnish";
+import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
 import { lookOf, type Look } from "./looks";
 import { boxOf, Edge, heightOf, type Floors, type Piece, type Plan, type Wall } from "./plan";
@@ -36,6 +37,7 @@ export interface Options {
 /** Makes the rooms of one cell at a time: `shell` is floor, walls, ceiling and stairs, `things` all that stands or hangs in them. */
 export class Shell {
   readonly light: RoomLight;
+  readonly lifts: LiftDoor[];
   private readonly cells = new Map<string, Cell>();
   /** Where floor patterns begin and which way they run, one per building. */
   private readonly grids = new Map<string | null, Grid>();
@@ -63,7 +65,8 @@ export class Shell {
     });
     plan.doors.forEach((d, i) => this.cell(d.x, d.z).doors.push(i));
     plan.signs.forEach((s, i) => this.cell(s.x, s.z).signs.push(i));
-    plan.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
+    this.lifts = liftDoors(plan);
+    this.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
     plan.walls.forEach((w, n) => this.arrange(w, n));
     for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
 
@@ -171,7 +174,9 @@ export class Shell {
     if (piece.use === "food") words = ["stall"];
     if (piece.use === "library") words = ["shelf", "screen", "shelf"];
     if (piece.use === "ice") words = [];
-    if (words.length) this.things.set(n, along(words, m, x1, z1));
+    const lifts = this.lifts.filter((l) => l.wall === n);
+    const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1));
+    if (free.length) this.things.set(n, free);
   }
 
   private *furniture({ use, spots, way, y }: Piece): Generator<{ use: NonNullable<Piece["use"]>; spot: Spot }> {
@@ -445,17 +450,13 @@ export class Shell {
 
   // --- Doors, signs and lifts --------------------------------------------------------------------------------------
 
-  /** A deep frame around the way out, a mat, and the green sign above. The glass leaves move, so they are not here. */
+  /** The mat, the sill and the green sign above the way out. Frames and moving glass are in doors.ts. */
   private entrance(build: Builder, i: number): void {
     const { x, y, z, ax, az } = this.plan.doors[i]!;
     const s = new Spot(x, y, z, -az, ax);
-    const steel: Surface = ["metal", 0x7b8084];
-    const [w, d] = [1.25, 0.14];
-    s.box(build, steel, -w, -w + 0.09, 0, 2.5, -d, d, "fklr");
-    s.box(build, steel, w - 0.09, w, 0, 2.5, -d, d, "fklr");
-    s.box(build, steel, -w, w, 2.3, 2.5, -d, d, "fkb");
+    const [w, d] = [1.25, 0.15];
     s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, -d, d, "fkb");
-    s.box(build, steel, -w, w, 0, 0.012, -d, d, "fkt");
+    s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.options.sheet.exit);
   }
@@ -478,19 +479,18 @@ export class Shell {
     for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, 2.8, -0.01, 0.01, "fklr");
   }
 
-  /** Steel doors in a frame at every floor the lift stops at. */
+  /** Steel doors in a frame, a call button, and a light that shows the floor. */
   private lift(build: Builder, i: number): void {
-    const { x, z, ax, az, stops } = this.plan.lifts[i]!;
-    for (const y of stops) {
-      const s = new Spot(x + ax * 0.02, y, z + az * 0.02, az, -ax);
-      s.box(build, FRAME, -0.7, -0.55, 0, 2.25, -0.1, 0.05, "fklr");
-      s.box(build, FRAME, 0.55, 0.7, 0, 2.25, -0.1, 0.05, "fklr");
-      s.box(build, FRAME, -0.7, 0.7, 2.1, 2.25, -0.1, 0.05, "fktb");
-      s.box(build, ["metal", 0xb9bcbe], -0.55, 0, 0, 2.1, -0.03, 0, "fk");
-      s.box(build, ["metal", 0xb4b7b9], 0.004, 0.55, 0, 2.1, -0.03, 0, "fk");
-      s.box(build, RAIL, 0.8, 0.9, 1.0, 1.2, 0, 0.03, "flrtb");
-      s.sheet(build, ["light", 0xffb347], 0.835, 0.865, 1.08, 1.11, 0.033);
-    }
+    const { x, y, z, ax, az } = this.lifts[i]!;
+    const s = new Spot(x, y, z, az, -ax);
+    s.box(build, FRAME, -0.7, -0.55, 0, 2.25, 0, 0.06, "flr");
+    s.box(build, FRAME, 0.55, 0.7, 0, 2.25, 0, 0.06, "flr");
+    s.box(build, FRAME, -0.7, 0.7, 2.1, 2.25, 0, 0.06, "ftb");
+    s.sheet(build, ["metal", 0xb9bcbe], -0.55, -0.003, 0, 2.1, 0.012, undefined, 0.12);
+    s.sheet(build, ["metal", 0xb4b7b9], 0.003, 0.55, 0, 2.1, 0.012, undefined, 0.12);
+    s.box(build, RAIL, 0.8, 0.9, 1.0, 1.2, 0, 0.03, "flrtb");
+    s.sheet(build, ["light", 0xffb347], 0.835, 0.865, 1.08, 1.11, 0.033);
+    s.sheet(build, ["light", 0xffb347], -0.06, 0.06, 2.15, 2.2, 0.063);
   }
 }
 

@@ -5,7 +5,8 @@ import type { SurfaceMaterial, V3 } from "../materials/surface";
 import type { Module, World } from "../world/world";
 import { join, type Baked, type Light, type Part } from "./build";
 import { Leaves } from "./doors";
-import { Floors, type Plan } from "./plan";
+import { Lifts } from "./lifts";
+import { Floors, sight, type Plan } from "./plan";
 import { Sheet } from "./sheet";
 import { CELL, cellOf, Shell } from "./shell";
 import { solidsOf } from "./solids";
@@ -18,8 +19,9 @@ export interface Indoor {
   lightAt(x: number, y: number, z: number): Light;
 }
 
-/** Metres that rooms and the things in them are drawn, by tier; and from outside, near a door. */
-const REACH = { laptop: { shell: 72, details: 44 }, phone: { shell: 40, details: 18 } };
+/** Metres that rooms and the things in them are drawn, by tier. Doors are closed as far away as building models have holes. */
+const REACH = { laptop: { shell: 72, details: 44, doors: 75 }, phone: { shell: 40, details: 18, doors: 22 } };
+/** From outside, rooms show only this close to a door. */
 const DOORSTEP = 16;
 
 /**
@@ -47,7 +49,10 @@ export async function create(world: World): Promise<Module> {
   };
 
   const group = new Group();
-  const leaves = new Leaves(plan.doors, world.material("metal#83888c"));
+  // The dim box behind far doors glows a little, like a lit hall seen from the street.
+  const leaves = new Leaves(plan.doors, world.material("metal#83888c"), world.material("light#2b241b"));
+  setBack(leaves, plan);
+  const lifts = new Lifts(shell.lifts);
   const meshes = new Map<string, Mesh>();
   const made = { shell: new Map<string, Baked>(), details: new Map<string, Baked>() };
   let shown = "";
@@ -95,11 +100,15 @@ export async function create(world: World): Promise<Module> {
   return {
     objects: [group, ...leaves.objects],
     update(dt) {
-      const { x, y, z } = world.camera.position;
+      const { x, z } = world.camera.position;
       const { player, weather } = world;
-      const inside = player.indoors || floors.floorAt(x, z, y - 1.6) !== null;
-      const door = leaves.update(dt, player, world.camera.position, inside ? 45 : DOORSTEP);
-      group.visible = inside || door;
+      const reach = REACH[world.tier];
+      const where = sight(floors, plan.doors, world.camera.position, player.indoors, DOORSTEP);
+      const inside = where === "room";
+      leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
+      const ride = lifts.update(dt, player);
+      if (ride) world.teleport = ride;
+      group.visible = where !== "street";
       if (!group.visible) return;
 
       // Snow on the ground means salt and slush on the floors. Rooms are made again when that changes.
@@ -110,7 +119,6 @@ export async function create(world: World): Promise<Module> {
         shown = "";
       }
 
-      const reach = REACH[world.tier];
       const wanted = [
         ...around(x, z, inside ? reach.shell : DOORSTEP + CELL).map((name) => ["shell", name] as const),
         ...around(x, z, inside ? reach.details : DOORSTEP).map((name) => ["details", name] as const),
@@ -132,4 +140,18 @@ export async function create(world: World): Promise<Module> {
       show(wanted.map(([kind, name]) => made[kind].get(name)!));
     },
   };
+}
+
+/** Many entrances stand back from the City's wall. Each finished building model lists by how much. */
+async function setBack(leaves: Leaves, { doors }: Plan): Promise<void> {
+  const read = async (name: string) => {
+    const reply = await fetch(`${import.meta.env.BASE_URL}models/${name}.json`).catch(() => null);
+    return reply?.ok && reply.headers.get("content-type")?.includes("json") ? reply.json() : null;
+  };
+  const models: { id: string; low: number[]; high: number[] }[] = (await read("index")) ?? [];
+  const near = models.filter(({ low, high }) => doors.some((d) => d.x > low[0]! - 2 && d.x < high[0]! + 2 && d.z > low[2]! - 2 && d.z < high[2]! + 2));
+  for (const { id } of near) {
+    const model: { doors?: [number, number, number][] } | null = await read(id);
+    for (const [x, z, metres] of model?.doors ?? []) leaves.setBack(x, z, metres);
+  }
 }
