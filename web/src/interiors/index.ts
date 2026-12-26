@@ -6,6 +6,7 @@ import type { Module, World } from "../world/world";
 import { join, type Baked, type Light, type Part } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
+import { outside } from "./outside";
 import { Floors, sight, type Plan } from "./plan";
 import { Sheet } from "./sheet";
 import { CELL, cellOf, Shell } from "./shell";
@@ -60,6 +61,13 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   await breathe();
   world.solids.push(...solidsOf(plan, shell.blocks()));
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0) };
+
+  for (const [name, geometry] of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
+    const mesh = new Mesh(geometry, world.material(name));
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    world.solids.push(mesh);
+  }
 
   let picture: V3;
   const paint = () => {

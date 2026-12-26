@@ -13,6 +13,7 @@ const CORK: Surface = ["fabric", 0xb08a5c];
 /** Everything that can stand along a wall: metres of wall it needs, how far it reaches into the room, and how high it is in the way. */
 export const THINGS: Record<string, { wide: number; deep: number; tall: number }> = {
   door: { wide: 1.25, deep: 0.06, tall: 0 },
+  doors: { wide: 2, deep: 0.06, tall: 0 },
   arch: { wide: 2.5, deep: 0.08, tall: 0 },
   board: { wide: 2.6, deep: 0.05, tall: 0 },
   poster: { wide: 1.4, deep: 0.01, tall: 0 },
@@ -69,6 +70,18 @@ export function thing(build: Builder, word: string, s: Spot, look: Look, sheet: 
       if (roll(4) < 0.6) s.sheet(build, ["plastic", 0x1b2125], b - 0.27, b - 0.14, 1.1, 1.85, 0.016);
       s.box(build, STEEL, b - 0.12, b - 0.03, 1.0, 1.03, 0.012, 0.07, "fltb");
       s.sheet(build, PRINT, b + 0.12, b + 0.32, 1.5, 1.6, 0.012, pick(sheet.rooms, 5));
+      return;
+    }
+    case "doors": {
+      // Two closed steel doors with narrow panes and push bars.
+      for (const u of [0.05, wide - 0.11]) s.box(build, DARK, u, u + 0.06, 0, 2.24, 0, deep);
+      s.box(build, DARK, 0.05, wide - 0.05, 2.18, 2.24, 0, deep, "fbt");
+      for (const side of [0, 1]) {
+        const [a, b] = side ? [wide / 2 + 0.005, wide - 0.11] : [0.11, wide / 2 - 0.005];
+        s.sheet(build, ["metal", 0x8d9296], a, b, 0.01, 2.18, 0.012);
+        s.sheet(build, ["plastic", 0x1b2125], side ? a + 0.1 : b - 0.24, side ? a + 0.24 : b - 0.1, 1.15, 1.9, 0.016);
+        s.box(build, STEEL, a + 0.06, b - 0.06, 0.98, 1.04, 0.012, 0.09, "fltb");
+      }
       return;
     }
     case "arch": {
