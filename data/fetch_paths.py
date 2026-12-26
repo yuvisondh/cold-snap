@@ -433,6 +433,7 @@ def main():
     buildings = Buildings(places, city, outlines)
 
     known = json.loads((OUT / "links_by_hand.json").read_text())
+    at |= {d["node"]: tuple(d["to"]) for d in known["doors"]}
     graph, shut, keyed = build_graph(at, tags, ways, relations, walls, {w["id"]: w for w in known["enclosedWays"]})
     add_by_hand(graph, known["links"])
 

@@ -2,6 +2,7 @@
 import json
 import math
 import random
+from collections import Counter
 from pathlib import Path
 
 from . import city
@@ -164,6 +165,7 @@ class Building:
         self.spec = json.loads((folder / "spec.json").read_text())
         self.faces = [f for s in self.spec["shapes"] for f in city.shapes()[s]]
         self.mesh, self.walls, self.cells, self.blocks, self.slabs, self.warnings = Mesh(), [], [], [], [], []
+        self.frames = Counter()  # What windows and doors are framed with, so that a public door can match them.
         self.material = "concrete#b5ada0"
         self._closed = False
         big = max(city.masses(self.faces), key=lambda m: city.area(m[0]))[0]

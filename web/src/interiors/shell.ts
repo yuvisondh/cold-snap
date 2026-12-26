@@ -4,7 +4,7 @@ import { furnish, REACH } from "./furnish";
 import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
 import { BRIDGE, lookOf, type Look } from "./looks";
-import { boxOf, Edge, heightOf, type Floors, type Piece, type Plan, type Wall } from "./plan";
+import { boxOf, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
 import type { Sheet } from "./sheet";
 import { triangles, type Block } from "./solids";
@@ -183,7 +183,7 @@ export class Shell {
     const [i, x1, z1, x2, z2, kind] = wall;
     const piece = this.plan.pieces[i]!;
     const m = Math.hypot(x2 - x1, z2 - z1);
-    if (piece.kind === "stairs" || kind === Edge.Step || kind === Edge.Jamb || kind === Edge.Header) return;
+    if (piece.kind === "stairs" || kind === Edge.Step || kind === Edge.Header) return;
     const s = this.spot(wall);
     if (kind === Edge.Outer && m > 1.3) {
       const [x, , z] = s.at(m / 2, 0, -1.5);
@@ -289,6 +289,7 @@ export class Shell {
     const dirt = this.dirt(piece);
     const rink = this.rinks.get(piece);
     const step = TILE * (rink ? 8 : 2);
+    const doors = this.plan.doors.filter((d) => within(d.x, d.z) || within(d.x + d.ax, d.z + d.az));
 
     for (const triangle of triangles(piece)) {
       let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
@@ -312,7 +313,12 @@ export class Shell {
           area = square.map((p) => back(p[0], p[1]));
           const m = [square.reduce((s, p) => s + p[0], 0) / square.length, square.reduce((s, p) => s + p[1], 0) / square.length] as const;
           build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirt, 0.35 * chance(m[0], m[1], 3));
-          if (!open(m[0], m[1])) build.polygon(overhead, area.map(top), to, overhead[0] === "ceiling" ? stain : 0);
+          if (open(m[0], m[1])) continue;
+          // The floor reaches a step out of a door, the ceiling does not.
+          for (const d of doors) {
+            if (area.some(([x, z]) => beyond(d, x, z))) area = clip(area, -d.ax, -d.az, -d.x * d.ax - d.z * d.az);
+          }
+          if (area.length > 2) build.polygon(overhead, area.map(top), to, overhead[0] === "ceiling" ? stain : 0);
         }
       }
     }
@@ -520,7 +526,7 @@ export class Shell {
     const { x, y, z, ax, az } = this.plan.doors[i]!;
     const s = new Spot(x, y, z, -az, ax);
     const [w, d] = [1.25, 0.15];
-    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, -d, d, "fkb");
+    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "fb");
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
@@ -569,6 +575,12 @@ export class Shell {
     s.sheet(build, ["light", 0xffb347], 0.835, 0.865, 1.08, 1.11, 0.033);
     s.sheet(build, ["light", 0xffb347], -0.06, 0.06, 2.15, 2.2, 0.063);
   }
+}
+
+/** Whether a spot lies on the doorstep, just outside a door. */
+function beyond(d: Door, x: number, z: number): boolean {
+  const [across, out] = [(x - d.x) * d.az - (z - d.z) * d.ax, (x - d.x) * d.ax + (z - d.z) * d.az];
+  return out > 0.01 && out < 0.7 && Math.abs(across) < 1.4;
 }
 
 /** Keeps the part of a convex area where x * nx + z * nz is at least `least`. */

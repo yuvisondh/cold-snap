@@ -8,3 +8,13 @@ export function words({ precipitation, intensity, cloudCover, windSpeed, tempera
   if (windSpeed > 11) return "Windy";
   return cloudCover > 0.8 ? "Cloudy" : cloudCover > 0.35 ? "Some cloud" : "Clear";
 }
+
+/** The game's own comfortable range (warmth.ts) is 8 to 12 felt degrees. */
+export const isHot = ({ feelsLike }: Pick<Weather, "feelsLike">): boolean => feelsLike > 12;
+
+/** Why to go inside during a race. The weather drains people on both sides of a mild day, and rain does on any. */
+export function refuge(weather: Weather): string {
+  if (isHot(weather)) return "Cool off inside";
+  if (weather.feelsLike < 8) return "Warm up inside";
+  return weather.precipitation === "none" ? "Catch your breath inside" : "Dry off inside";
+}

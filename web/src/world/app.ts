@@ -32,7 +32,7 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
   await renderer.init();
   renderer.info.autoReset = false;
   const world = await createWorld(renderer, tier);
-  const view = viewFromUrl(query);
+  let view = viewFromUrl(query);
 
   const running: Module[] = [];
   for (const [name, create] of Object.entries(MODULES)) {
@@ -70,5 +70,17 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
     for (const module of running) module.render?.();
     if (++frames === 60) document.body.dataset.ready = "true";
   });
-  Object.assign(window, { world });
+  /** The next picture in the same page, for qa/shot.mjs. The season's own weather comes first, so nothing is left of the last one. */
+  const show = (options: string) => {
+    const next = viewFromUrl(new URLSearchParams(options))!;
+    next.time ??= Date.now();
+    view = { ...next, weather: null };
+    world.weatherWish = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      view = next;
+      frames = 0;
+    }));
+    delete document.body.dataset.ready;
+  };
+  Object.assign(window, { world, show });
 }

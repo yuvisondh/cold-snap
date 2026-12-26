@@ -10,8 +10,93 @@ const UP = new Vector3(0, 1, 0);
 /** Metres from the camera to where heaps get simple, and to where they are left out. */
 const [CLOSE, GONE] = [60, 600];
 
+/** Above 1, peaks are blunt and feet run out flat. */
+const HUMP = 1.25;
+
+/** x, z, metres across from the middle. */
+type Heap = [number, number, number];
+/** How deep the foot of a heap lies in the ground. */
+const SUNK = 0.15;
+/** Lumps reach this far beyond the smooth shape, which is one metre in radius. */
+const REACH = 1.25;
+
+const turnOf = (i: number) => i * 2.4;
+/** Half length, height and half width of a heap, or null when there is too little snow for one. */
+function sizeOf(radius: number, depth: number): [number, number, number] | null {
+  if (depth <= 0.03) return null;
+  const full = Math.min(Math.sqrt(depth / 0.3), 1.3);
+  return [radius * (0.6 + 0.4 * full), radius * 0.62 * full, radius * (0.5 + 0.35 * full)];
+}
+
+/** Where the drawn shape of a heap goes, or null when there is too little snow for one. */
+export function heapPlace([x, z, radius]: Heap, i: number, depth: number, base: (x: number, z: number) => number): Matrix4 | null {
+  const size = sizeOf(radius, depth);
+  return size && new Matrix4().compose(new Vector3(x, base(x, z) - SUNK, z), new Quaternion().setFromAxisAngle(UP, turnOf(i)), new Vector3(...size));
+}
+
+/** Metres of ploughed snow standing on `ground` at a point, for this depth of snow on the lawns. Heaps are placed by the ground without curbs, `base`. */
+export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => number, base = ground): (x: number, z: number, depth: number) => number {
+  const cell = 8;
+  const near = new Map<string, number[]>();
+  heaps.forEach(([x, z, radius], i) => {
+    const reach = radius * REACH * 1.13;
+    for (let cx = Math.floor((x - reach) / cell); cx <= Math.floor((x + reach) / cell); cx++) {
+      for (let cz = Math.floor((z - reach) / cell); cz <= Math.floor((z + reach) / cell); cz++) {
+        const name = `${cx},${cz}`;
+        near.set(name, [...(near.get(name) ?? []), i]);
+      }
+    }
+  });
+  let top: ReturnType<typeof topOf> | null = null;
+  return (x, z, depth) => {
+    let high = 0;
+    for (const i of near.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+      const [hx, hz, radius] = heaps[i]!;
+      const size = sizeOf(radius, depth);
+      if (!size) return 0;
+      const [c, s] = [Math.cos(turnOf(i)), Math.sin(turnOf(i))];
+      const [dx, dz] = [x - hx, z - hz];
+      top ??= topOf(mound(11));
+      const up = top((dx * c - dz * s) / size[0], (dx * s + dz * c) / size[2]);
+      if (up > 0) high = Math.max(high, base(hx, hz) - SUNK + size[1] * up - ground(x, z));
+    }
+    return high;
+  };
+}
+
+/** Height of the upper side of a mound at a point of its plan, 0 beside it. */
+function topOf(shape: BufferGeometry): (x: number, z: number) => number {
+  const n = 96;
+  const step = (REACH * 2) / (n - 1);
+  const high = new Float32Array(n * n);
+  const position = shape.getAttribute("position");
+  const corners = shape.index!.array;
+  for (let t = 0; t < corners.length; t += 3) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [0, 1, 2].flatMap((k) => { const i = corners[t + k]!; return [position.getX(i), position.getY(i), position.getZ(i)]; }) as [number, number, number, number, number, number, number, number, number];
+    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(area) < 1e-9) continue;
+    const from = (v: number) => Math.max(Math.ceil((v + REACH) / step), 0);
+    const to = (v: number) => Math.min(Math.floor((v + REACH) / step), n - 1);
+    for (let j = from(Math.min(az, bz, cz)); j <= to(Math.max(az, bz, cz)); j++) {
+      for (let i = from(Math.min(ax, bx, cx)); i <= to(Math.max(ax, bx, cx)); i++) {
+        const [x, z] = [i * step - REACH, j * step - REACH];
+        const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
+        const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+        if (b >= -1e-6 && c >= -1e-6 && b + c <= 1 + 1e-6) high[j * n + i] = Math.max(high[j * n + i]!, ay + (by - ay) * b + (cy - ay) * c);
+      }
+    }
+  }
+  return (x, z) => {
+    const [u, v] = [(x + REACH) / step, (z + REACH) / step];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 0;
+    const at = (a: number, b: number) => high[(j + b) * n + i + a]!;
+    return (at(0, 0) * (1 - u + i) + at(1, 0) * (u - i)) * (1 - v + j) + (at(0, 1) * (1 - u + i) + at(1, 1) * (u - i)) * (v - j);
+  };
+}
+
 /** Loads of snow ploughs leave at the corners of parking lots: lumpy, dirty, and as high as the winter was snowy. */
-export function createHeaps(world: World, heaps: [number, number, number][], heights: Heights) {
+export function createHeaps(world: World, heaps: Heap[], heights: Heights) {
   const phone = world.tier === "phone";
   const [close, away] = [phone ? 5 : 11, phone ? 2 : 5].map((detail) => {
     const mesh = new InstancedMesh(mound(detail), world.material("snow"), heaps.length);
@@ -20,8 +105,6 @@ export function createHeaps(world: World, heaps: [number, number, number][], hei
     mesh.count = 0;
     return mesh;
   }) as [InstancedMesh, InstancedMesh];
-  const place = new Matrix4();
-  const turn = new Quaternion();
   const eye = new Vector3();
   const from = new Vector3(Infinity, 0, 0);
   let shown = -1;
@@ -33,13 +116,12 @@ export function createHeaps(world: World, heaps: [number, number, number][], hei
       if (Math.abs(depth - shown) < 0.004 && eye.distanceTo(from) < 8) return;
       shown = depth;
       from.copy(eye);
-      const full = Math.min(Math.sqrt(depth / 0.3), 1.3);
       close.count = away.count = 0;
-      heaps.forEach(([x, z, radius], i) => {
+      heaps.forEach((heap, i) => {
+        const [x, z] = heap;
         const far = Math.hypot(x - eye.x, z - eye.z);
-        if (depth <= 0.03 || far > GONE) return;
-        turn.setFromAxisAngle(UP, i * 2.4);
-        place.compose(new Vector3(x, heights.base(x, z) - 0.15, z), turn, new Vector3(radius * (0.6 + 0.4 * full), radius * 0.62 * full, radius * (0.5 + 0.35 * full)));
+        const place = far > GONE ? null : heapPlace(heap, i, depth, (x, z) => heights.base(x, z));
+        if (!place) return;
         const mesh = far < CLOSE ? close : away;
         mesh.setMatrixAt(mesh.count++, place);
       });
@@ -53,7 +135,7 @@ export function createHeaps(world: World, heaps: [number, number, number][], hei
 }
 
 /** Upper half of a ball with blocks and lumps, one metre in radius, dirt in its colour attribute. */
-function mound(detail: number): BufferGeometry {
+export function mound(detail: number): BufferGeometry {
   const ball = new IcosahedronGeometry(1, detail);
   // Shared corners give a smooth surface.
   ball.deleteAttribute("normal");
@@ -74,8 +156,7 @@ function mound(detail: number): BufferGeometry {
     for (const { at, size, high } of lumps) push = Math.max(push, high * Math.max(1 - v.distanceTo(at) / size, 0) ** 0.7);
     const flat = Math.max(v.y, -0.12);
     colour.set([255 - 130 * Math.max(0.4 - flat, 0), 0, 70 + 110 * Math.max(0.55 - flat, 0) + 60 * push * 4 * random(), 128], i * 4);
-    // Peaks are blunt and feet run out flat.
-    position.setXYZ(i, v.x * (1 + push), Math.max(flat, 0) ** 1.25 * (1 + push) - (flat < 0 ? 0.12 : 0), v.z * (1 + push));
+    position.setXYZ(i, v.x * (1 + push), Math.max(flat, 0) ** HUMP * (1 + push) - (flat < 0 ? 0.12 : 0), v.z * (1 + push));
   }
   geometry.setAttribute("color", new BufferAttribute(colour, 4, true));
   // The underside lies in the ground.

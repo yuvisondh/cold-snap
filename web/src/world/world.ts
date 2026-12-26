@@ -35,6 +35,8 @@ export interface World {
   heightAt: (x: number, z: number) => number;
   /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
   snowAt: (x: number, z: number) => number;
+  /** Metres of ploughed snow standing on the ground at a point right now, 0 where there is no heap. Owner: streets. */
+  heapAt: (x: number, z: number) => number;
   /** Centres of marked parking stalls; heading is compass degrees of the car's nose. Owner: streets. */
   stalls: { x: number; z: number; heading: number }[];
   /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
@@ -69,6 +71,8 @@ export interface World {
   posts: [number, number, number][];
   /** Buses and cars on the roads right now, refilled every frame. Heading is compass degrees. Owner: vehicles. */
   traffic: { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }[];
+  /** Trains right now, refilled every frame: the middle of the train on the rails, doors 0 shut to 1 open. Owner: vehicles. */
+  trains: { id: string; x: number; y: number; z: number; heading: number; length: number; speed: number; doors: number }[];
   /** Vehicle doors that are open right now: outer edge of the threshold, heading when stepping out. Owner: vehicles. */
   doors: { id: string; vehicle: string; x: number; y: number; z: number; heading: number }[];
   /** University station's platform, or null before it loads. Owner: vehicles. */
@@ -136,6 +140,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     material: () => { throw new Error("The materials module has not loaded yet"); },
     heightAt: (x, z) => terrain.heightAt(x, z),
     snowAt: () => 0,
+    heapAt: () => 0,
     stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },
@@ -153,6 +158,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     seats: [],
     posts: [],
     traffic: [],
+    trains: [],
     doors: [],
     platform: null,
     walkers: [],

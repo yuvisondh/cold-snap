@@ -1,4 +1,4 @@
-import { LinearFilter, RedFormat, Vector2, type WebGPURenderer } from "three/webgpu";
+import { LinearFilter, RedFormat, Vector2, Vector3, type WebGPURenderer } from "three/webgpu";
 import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uv, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import { aside, fall, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
@@ -47,6 +47,10 @@ export class Clouds {
   private readonly shadowPass: Pass;
   private readonly shadowTarget = target("cloud shadows", 128, 128, { format: RedFormat, magFilter: LinearFilter });
   private readonly shadowMap = texture(this.shadowTarget.texture);
+  /** The high ice cloud of the day: how much of it, its angle to the wind, and how drawn out it is. */
+  private readonly ice = perFrame(new Vector3());
+  /** How far the wind has carried the clouds since the start, in metres. */
+  private readonly blown = new Vector2();
   private tile = 0;
   private writing = 0;
   private turn = 0;
@@ -149,13 +153,15 @@ export class Clouds {
       const sheetAt = reach(up, mix(float(HIGH), float(4600), light.arch)).toVar();
       const place = d.xz.mul(sheetAt).toVar();
       const q = place.sub(light.drift.mul(1.6)).toVar();
-      const wind = shared.wind.add(vec2(0.01, 0)).normalize();
-      // Streaks follow the wind loosely: bent, broken up and gathered in patches.
+      const [cos, sin] = [this.ice.y.cos().toVar(), this.ice.y.sin().toVar()];
+      const breeze = shared.wind.add(vec2(0.01, 0)).normalize().toVar();
+      const wind = vec2(breeze.x.mul(cos).sub(breeze.y.mul(sin)), breeze.x.mul(sin).add(breeze.y.mul(cos))).toVar();
+      // On some days streaks along the wind, bent, broken up and gathered in patches, on others soft veils, on many nothing.
       const bend = texture3D(this.noise, vec3(q.x.div(61000), 0.9, q.y.div(61000))).level(BASE).r.sub(0.5).toVar();
-      const streak = vec2(q.dot(wind).div(24000), q.dot(vec2(wind.y.negate(), wind.x)).div(11000).add(bend.mul(0.45)));
+      const streak = vec2(q.dot(wind).div(mix(float(15000), float(26000), this.ice.z)), q.dot(vec2(wind.y.negate(), wind.x)).div(13000).add(bend.mul(0.7))).toVar();
       const coarse = texture3D(this.noise, vec3(streak.x, streak.y, 0.2)).level(BASE).r;
       const fine = texture3D(this.noise, vec3(streak.x.mul(2.3), streak.y.mul(2.6), 0.7)).level(BASE);
-      const ice = smoothstep(float(0.62).sub(light.cover.mul(0.4)), 1.2, coarse.mul(0.55).add(fine.r.mul(0.25)).add(fine.g.mul(0.2)).add(bend.mul(0.35))).mul(light.cover.mul(0.45).add(0.22));
+      const ice = smoothstep(float(0.55).sub(light.cover.mul(0.35)), 1.3, coarse.mul(0.66).add(fine.r.mul(0.2)).add(fine.g.mul(0.14)).add(bend.mul(0.5))).mul(mix(this.ice.x.mul(0.36), float(0.6), light.cover.mul(light.cover)));
       const edge = texture3D(this.noise, vec3(place.y.div(52000), 0.61, light.drift.x.div(90000))).level(BASE).r.sub(0.5).mul(9000);
       const sheet = smoothstep(-19500, -14500, place.x.add(edge)).mul(fine.g.mul(0.35).add(coarse.mul(0.25)).add(0.55)).mul(0.97);
       const cover = mix(ice, sheet, light.arch).mul(near.div(90000).negate().exp()).toVar();
@@ -206,10 +212,16 @@ export class Clouds {
     this.blend.value = (this.tile + 1) / this.tiles;
   }
 
-  /** Moves the clouds with the wind at their height, which is stronger than at the ground. */
-  drift(dt: number): void {
-    const { x, y } = shared.wind.value as Vector2;
-    light.drift.value.x += x * 3 * dt;
-    light.drift.value.y += y * 3 * dt;
+  /** Moves the clouds with the wind at their height, which is stronger than at the ground. Every day has its own sky. */
+  drift(dt: number, time: number): void {
+    this.blown.addScaledVector(shared.wind.value as Vector2, 3 * dt);
+    // One day turns into the next without a jump: at most 60 km in 24 hours, slower than any wind.
+    const days = time / 86_400_000;
+    const luck = (row: number) => {
+      const on = (day: number) => { const v = Math.sin(day * 12.9898 + row * 78.233) * 43758.5453; return v - Math.floor(v); };
+      return on(Math.floor(days)) + (on(Math.floor(days) + 1) - on(Math.floor(days))) * (days % 1);
+    };
+    light.drift.value.set(this.blown.x + luck(0) * 60_000, this.blown.y + luck(1) * 60_000);
+    this.ice.value.set(Math.min(Math.max((luck(2) - 0.3) * 1.8, 0), 1), (luck(3) - 0.5) * 1.6, luck(4));
   }
 }

@@ -739,6 +739,7 @@ class Cell:
         if not self._ready():
             return
         self._use()
+        self.wall.b.frames[frame] += 1
         level, blind, room = self.wall.b.level, blind or {}, room or (self.u0, self.chance)
         if level and not blind:
             inner = self._child(self.u0, self.u1, self.v0, self.v1)
@@ -779,6 +780,7 @@ class Cell:
         self._use()
         if self.hidden:
             return
+        self.wall.b.frames[frame] += 1
         wall, b, level = self.wall, self.wall.b, self.wall.b.level
         if isinstance(cols, (int, float)):
             cols = [self.w / max(1, round(self.w / cols))] * max(1, round(self.w / cols))
@@ -901,6 +903,7 @@ class Cell:
             return
         if self.wall.b.level:
             return self.glass(glass)
+        self.wall.b.frames[frame] += 1
         door = self
         if self.h > height + 0.3:
             door, above = self.rows(height, None)
@@ -928,6 +931,7 @@ class Cell:
         if self.wall.b.level:
             return self.fill(material)
         wall, frame = self.wall, frame or material
+        wall.b.frames[frame] += 1
         door, head = self.recess(0.06, frame).rows(None, 0.05)
         left, door, right = door.cols(0.05, None, 0.05)
         for part in (head, left, right):
