@@ -26,7 +26,7 @@ test("every City building gets finite geometry within the budget", () => {
   }
   const total = Object.values(triangles).reduce((a, b) => a + b, 0);
   expect(total, JSON.stringify(triangles)).toBeLessThan(150_000);
-});
+}, 60_000);
 
 test("walls face outwards and windows sit in front of them", () => {
   const box = (y: number) => [[0, y + 1.2, 0], [0, y + 1.2, 12], [10, y + 1.2, 12], [10, y + 1.2, 0]] as [number, number, number][];

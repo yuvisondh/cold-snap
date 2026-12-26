@@ -152,7 +152,7 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
     const heights = sheet.map((p) => p[1]);
     const middle = (Math.min(...heights) + Math.max(...heights)) / 2;
     const [e, t] = look.eaves;
-    if (width > 3) {
+    if (width > 4) {
       sheet.forEach((p, i) => {
         const j = (i + 1) % sheet.length;
         const q = sheet[j]!;

@@ -360,6 +360,8 @@ class Cell:
     def rows(self, *sizes):
         """Bottom to top, in metres. None takes the rest; "2x" takes twice the share of None."""
         self._use()
+        if self.hidden:
+            return [self._none() for _ in sizes]
         out, v = [], self.v0
         for i, s in enumerate(self._sizes(self.h, sizes)):
             end = self.v1 if i == len(sizes) - 1 else v + s
@@ -370,6 +372,8 @@ class Cell:
     def cols(self, *sizes):
         """Left to right, in metres; None and "2x" as in rows()."""
         self._use()
+        if self.hidden:
+            return [self._none() for _ in sizes]
         out, u = [], self.u0
         for i, s in enumerate(self._sizes(self.w, sizes)):
             end = self.u1 if i == len(sizes) - 1 else u + s
@@ -391,6 +395,8 @@ class Cell:
         usually the parapet band. Below 0 is filled as plain wall. To let piers or slots run past all floors,
         split the wall with `wall.cell.cols(...)` first and call this on the columns between them."""
         self._use()
+        if self.hidden:
+            return [], self._none()
         floors, v = [], max(0.0, self.v0)
         if self.v0 < 0:
             self._child(self.u0, self.u1, self.v0, 0.0).fill()
