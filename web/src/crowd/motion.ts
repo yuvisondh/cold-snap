@@ -71,6 +71,8 @@ export class Motion {
   private readonly data: Float32Array;
   private readonly now = new Float32Array(BONES * 7);
   private readonly other = new Float32Array(BONES * 7);
+  /** For every walking clip, the phase at which the left foot lands, so clips can change over in step. */
+  private readonly landing = new Map<Clip, number>();
 
   constructor(file: MotionFile, raw: Int16Array) {
     this.clips = file.clips;
@@ -104,7 +106,20 @@ export class Motion {
           raw[at + 6]! / 8192 + jz + w * tz + x * ty - y * tx,
         ], at);
       }
+      if (!clip.stride) continue;
+      // A foot lands about when it is furthest ahead of the hips.
+      let [best, furthest] = [0, -Infinity];
+      for (let f = 0; f < clip.frames; f++) {
+        const row = (clip.row + f) * BONES * 7;
+        const ahead = this.data[row + NAMES.leftFoot * 7 + 6]! - this.data[row + 6]!;
+        if (ahead > furthest) [furthest, best] = [ahead, f];
+      }
+      this.landing.set(clip, best / clip.frames);
     }
+  }
+
+  landingOf(clip: Clip): number {
+    return this.landing.get(clip) ?? 0;
   }
 
   static async load(base: string): Promise<Motion> {
