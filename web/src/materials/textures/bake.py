@@ -443,26 +443,48 @@ def broadleaf(seed, outline, size, ratio, serrate, count, spread, stalk=0.1, opp
 
 
 def spruce(seed):
+    """The end of a bough in real size: a twig 25 cm long, side twigs with gaps between them, needles 1 to 1.6 cm all round.
+    Cards are narrower than the cell, so everything is drawn stretched sideways by 1.6."""
     s = Sprig(seed)
     rng = s.rng
-    stem, _ = s.twig((CELL / 2, 0), 1.57, CELL * 0.88, 17, 0.1, 16)
-    shoots = [(stem, 1.0)]
-    for k in range(2, 14):
+    tall, wide = CELL / 0.274, CELL / 0.17  # pixels per metre along and across
+    at = lambda p: (CELL / 2 + p[0] * wide, p[1] * tall)
+
+    def twig(start, angle, length, curve, shake=0.03):
+        points, p, a, steps = [np.array(start, float)], np.array(start, float), angle, max(4, round(length / 0.012))
+        for _ in range(steps):
+            a += curve / steps + rng.normal() * shake
+            p = p + np.array([np.cos(a), np.sin(a)]) * length / steps
+            points.append(p)
+        return points
+
+    stem = twig((0, 0), 1.57, 0.243, rng.normal() * 0.1, 0.012)
+    shoots = [(stem, 0.0032)]
+    for k, up in enumerate((0.03, 0.052, 0.082, 0.106, 0.138, 0.162, 0.192)):
         side = 1 if k % 2 else -1
-        points, _ = s.twig(stem[k], 1.57 + side * rng.uniform(0.7, 0.95), CELL * (0.44 - 0.024 * k), 10, -side * 0.25, 9)
-        shoots.append((points, 0.9))
-    for layer in (0.7, 1.0):
-        for points, scale in shoots:
+        base = stem[round(up / 0.243 * (len(stem) - 1))]
+        length = (0.074 - 0.21 * up) * rng.uniform(0.8, 1.12)
+        shoots.append((twig(base, 1.57 + side * rng.uniform(0.72, 0.95), length, -side * 0.3), 0.0022))
+    for points, thick in shoots:
+        for a, b in zip(points, points[1:]):
+            s.line(at(a), at(b), thick * tall, (105 + rng.normal() * 12, 10, 235))
+    for layer in (0.72, 1.0):
+        for points, _ in shoots:
             for i in range(1, len(points)):
                 along = points[i] - points[i - 1]
                 a0 = np.arctan2(along[1], along[0])
-                for _ in range(17):
+                # Needles stand all round the twig: some seen from the side, some pointing at the viewer and so shorter.
+                for _ in range(rng.integers(9, 15)):
                     p = points[i - 1] + along * rng.random()
-                    a = a0 + rng.choice([-1, 1]) * rng.uniform(0.35, 1.15)
-                    length = rng.uniform(34, 56) * scale
-                    q = p + np.array([np.cos(a), np.sin(a)]) * length
-                    self_tone = (92 + 62 * rng.random()) * layer + 14
-                    s.line(p, q, 5.2, (self_tone, 120 + 110 * rng.random(), 150))
+                    a = a0 + rng.choice([-1, 1]) * rng.uniform(0.3, 1.05)
+                    q = p + np.array([np.cos(a), np.sin(a)]) * rng.uniform(0.010, 0.016) * rng.choice([1, 1, 0.65])
+                    s.line(at(p), at(q), 4.2, ((96 + 66 * rng.random()) * layer + 14, 120 + 110 * rng.random(), 150))
+        for points, _ in shoots:  # the bud at the end carries a tuft that points forward
+            along = points[-1] - points[-2]
+            a0 = np.arctan2(along[1], along[0])
+            for _ in range(9):
+                a = a0 + rng.normal() * 0.35
+                s.line(at(points[-1]), at(points[-1] + np.array([np.cos(a), np.sin(a)]) * rng.uniform(0.008, 0.014)), 4.2, ((100 + 66 * rng.random()) * layer + 14, 120 + 110 * rng.random(), 150))
     return s.planes_out()
 
 
