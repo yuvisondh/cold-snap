@@ -42,12 +42,14 @@ export async function create(world: World): Promise<Module> {
       ? { radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 5, taps: 6 }
       : { radii: [25, 110], size: 1024, every: [2, 6], search: 0, taps: 0 },
     map,
+    renderer.reversedDepthBuffer,
   );
   const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps });
   if (!off.has("haze")) scene.fogNode = airLight(view, map, rich ? clouds.noise : null);
 
   const temporal = rich && !off.has("temporal");
   const image = new Image({
+    reversed: renderer.reversedDepthBuffer,
     temporal,
     occlusion: rich && !off.has("occlusion"),
     bloom: !off.has("bloom"),
