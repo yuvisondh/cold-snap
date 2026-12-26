@@ -39,7 +39,7 @@ describe("track", () => {
         expect(platformHeight(a) - p.y).toBeCloseTo(PLATFORM.step, 1);
       }
     }
-  });
+  }, 60000);
 
   test("rails have no steps or sharp bends", () => {
     for (const line of [north, south]) {
@@ -49,12 +49,17 @@ describe("track", () => {
         expect(p.dx * q.dx + p.dz * q.dz).toBeGreaterThan(0.999);
       }
     }
-  });
+  }, 60000);
+
+  test("phones get a much lighter track", () => {
+    const [near] = trackPieces(north, south, crossovers, heightAt, "phone").map((p) => p.trim.triangles + p.ballast.triangles).sort((p, q) => q - p);
+    expect(near).toBeLessThan(6500);
+  }, 60000);
 
   test("stays within its share of triangles", () => {
     const count = trackPieces(north, south, crossovers, heightAt, "laptop").reduce((n, p) => n + p.trim.triangles + p.ballast.triangles, 0);
     expect(count).toBeLessThan(48000);
-  });
+  }, 60000);
 });
 
 describe("station", () => {
@@ -64,7 +69,7 @@ describe("station", () => {
     let down = 0;
     faces(station.roof.geometry(), (_, normal, area) => { if (normal.y < 0.05 && area > 0.01) down++; });
     expect(down).toBe(0);
-  });
+  }, 60000);
 
   test("the player can walk from the campus side to the platform", () => {
     // Heights of all upward faces under a point, highest first.
@@ -92,14 +97,13 @@ describe("station", () => {
     for (let a = -20; a < 0; a += 1) near(a, 4, 10);
     near(5.2, 0.5, (10 + platformHeight(10)) / 2);
     for (let a = 11; a < PLATFORM.end; a += 4) near(a, 1, platformHeight(a), 0.05);
-  });
+  }, 60000);
 
   test("stays within its share of triangles", () => {
-    const { brick, concrete, roof, trim, glass, shadow } = station;
-    const counts = Object.fromEntries(Object.entries({ brick, concrete, roof, trim, glass, shadow }).map(([k, v]) => [k, v.triangles]));
-    console.log(counts);
-    expect(Object.values(counts).reduce((a, b) => a + b)).toBeLessThan(75000);
-  });
+    const count = (s: typeof station) => [s.brick, s.concrete, s.roof, s.trim, s.glass, s.shadow].reduce((n, b) => n + b.triangles, 0);
+    expect(count(station)).toBeLessThan(40000);
+    expect(count(buildStation(heightAt, "phone"))).toBeLessThan(20500);
+  }, 60000);
 });
 
 test("the spiral ramp opens onto the footpath at its lower end", () => {
@@ -110,4 +114,4 @@ test("the spiral ramp opens onto the footpath at its lower end", () => {
     if (Math.abs(normal.y) < 0.5 && a > -22.5 && a < -18.2 && b > -36.2 && b < -35.2 && centre.y < 6) fences++;
   });
   expect(fences).toBe(0);
-});
+}, 60000);

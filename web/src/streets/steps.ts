@@ -1,4 +1,4 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial } from "three/webgpu";
+import { block, type Block } from "./blocks";
 import type { Heights, MappedStreets } from "./heights";
 import { Line } from "./lines";
 import type { Shape } from "./shape";
@@ -159,8 +159,8 @@ export class Steps {
   }
 
   /** Simple blocks for walking into: one per side and straight piece. */
-  solids(): Mesh[] {
-    const out: Mesh[] = [];
+  solids(): Block[] {
+    const out: Block[] = [];
     for (const { line, half, treads, bottom } of this.stairs) {
       line.corners.slice(1).forEach((to, i) => {
         const from = line.corners[i]!;
@@ -174,16 +174,4 @@ export class Steps {
     }
     return out;
   }
-}
-
-const unseen = new MeshBasicMaterial({ visible: false });
-
-/** An invisible upright block between two points on the ground. */
-export function block(ax: number, az: number, bx: number, bz: number, wide: number, low: number, high: number): Mesh {
-  const mesh = new Mesh(new BoxGeometry(Math.hypot(bx - ax, bz - az), high - low, wide), unseen);
-  mesh.position.set((ax + bx) / 2, (low + high) / 2, (az + bz) / 2);
-  mesh.rotation.y = Math.atan2(-(bz - az), bx - ax);
-  mesh.updateMatrixWorld();
-  mesh.userData.collider = "box";
-  return mesh;
 }

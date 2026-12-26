@@ -6,7 +6,7 @@ import {
 import { shared } from "../world/shared";
 import {
   connect, instanceShift, local, look, luminance, out, plainNormal, snowMask, SNOW, soak, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear,
-  tangents, upward, type Sampler, type V2, type V3, type V4,
+  tangents, upward, type F, type Sampler, type V2, type V3, type V4,
 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
 
@@ -143,7 +143,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(1.1)).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
@@ -261,7 +261,18 @@ export function fenceMask(coord: V2): Node<"bool"> {
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  const share = mix(solid, float(0.16), smoothstep(0.012, 0.035, pixel));
+  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel));
+}
+
+/** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
+export function meshMask(coord: V2): Node<"bool"> {
+  const row = coord.y.div(0.01);
+  const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
+  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()));
+}
+
+/** Shows the pattern near by, and further away a steady share of the pixels. */
+function cover(pattern: F, share: number, far: F): Node<"bool"> {
   const dither = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-  return share.greaterThan(mix(float(0.5), dither, smoothstep(0.012, 0.035, pixel)));
+  return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
 }

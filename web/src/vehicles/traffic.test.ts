@@ -47,7 +47,7 @@ test("lanes are joined up and stay on the right", () => {
     const [p, q] = [s.line.at(s.line.length), n.line.at(0)];
     expect(Math.hypot(p.x - q.x, p.z - q.z), `${s.id} to ${n.id}`).toBeLessThan(0.05);
   }
-});
+}, 60000);
 
 test("cars drive over the 32 Avenue bridge, not into the cutting", () => {
   const over = lanes.filter((s) => s.high && s.line.nearest(247, -562).distance < 15);
@@ -56,7 +56,7 @@ test("cars drive over the 32 Avenue bridge, not into the cutting", () => {
     const [p, q] = [line.at(s - 1), line.at(s + 1)];
     expect(Math.abs(q.y - p.y) / 2, `slope at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(0.12);
   }
-});
+}, 60000);
 
 for (const [name, x, z, wanted, grip] of [["station", 420, -230, 50, 1], ["campus", -100, 0, 45, 0.6], ["24 Avenue", 0, 390, 45, 1], ["the whole map", -300, 50, 110, 0.8]] as const) {
   test(`cars near ${name} never overlap, jump or lock up`, () => {

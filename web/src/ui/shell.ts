@@ -187,7 +187,7 @@ function inset(): void {
   const box = panel.getBoundingClientRect();
   map.inset = wide
     ? { left: 1.25 * 16 + searchBar.getBoundingClientRect().width, right: 0, top: 0, bottom: 0 }
-    : { left: 0, right: 0, top: 60, bottom: panel.hidden ? 90 : innerHeight - box.top };
+    : { left: 0, right: panel.hidden ? 0 : 56, top: 60, bottom: panel.hidden ? 90 : innerHeight - box.top };
   map.hidden = wide || panel.hidden ? 0 : map.inset.bottom;
   // The player module's thumb controls make room for a panel on a phone.
   document.body.dataset.covered = String(!wide && !panel.hidden);

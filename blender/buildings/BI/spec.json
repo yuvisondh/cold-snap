@@ -24,7 +24,7 @@
         "frame": "metal#4f4b42",
         "note": "one wide dark strip per bay; narrow 2.5 m strips between paired piers"
       },
-      "rhythm": "All four sides alike, about 60 m long: pinkish-beige concrete bands and dark window strips on six storeys, cut by smooth full-height piers about 1.5 m wide standing 1 m proud. From one end: corner tower, bay, pier, wide bay, pier, narrow bay, pier, wide bay, pier, narrow bay, pier, wide bay, pier, bay, corner tower.",
+      "rhythm": "Pinkish-beige concrete bands and dark window strips on six storeys, cut by smooth full-height piers about 1.7 m wide standing 1 m proud. North-east and south-west: the middle stands 3.4 m in front of the end bays, six piers, the inner four in two pairs with a narrow bay between them. North-west and south-east: flat, five single piers with equal bays.",
       "features": [
         "Piers rise about 1 m above the roof edge and end in a small box",
         "Four blank corner towers about 7 m wide with cut corners rise to 30 m, each with two round white fans on top",
@@ -65,6 +65,16 @@
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/biological-sciences",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Six rows of windows counted; the lowest row is partly hidden by trees."],
-  "unseen": ["north-east side", "ground floor"]
+  "assumptions": [
+    "Six rows of windows counted; the lowest row is partly hidden by trees.",
+    "Doors stand where OpenStreetMap has them, in the end bays of the north-east and south-east sides; their thin canopies are guesses.",
+    "On the north-east and north-west sides the ground is higher and hides the lowest row of windows.",
+    "The ducts on the roof follow two aerial photos; their size and height are estimated."
+  ],
+  "unseen": [
+    "north-east side",
+    "ground floor",
+    "doors",
+    "corner towers close up"
+  ]
 }

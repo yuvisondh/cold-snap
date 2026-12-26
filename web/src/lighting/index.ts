@@ -39,21 +39,23 @@ export async function create(world: World): Promise<Module> {
   const bounce = off.has("bounce") ? null : new Bounce(map, view, lamps);
   const shadows = new Shadows(
     rich
-      ? { radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 6, taps: 8 }
+      ? { radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 5, taps: 6 }
       : { radii: [25, 110], size: 1024, every: [2, 6], search: 0, taps: 0 },
     map,
+    renderer.reversedDepthBuffer,
   );
   const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps });
   if (!off.has("haze")) scene.fogNode = airLight(view, map, rich ? clouds.noise : null);
 
   const temporal = rich && !off.has("temporal");
   const image = new Image({
+    reversed: renderer.reversedDepthBuffer,
     temporal,
     occlusion: rich && !off.has("occlusion"),
     bloom: !off.has("bloom"),
     beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
   });
-  const pace = new Pace(query.has("at") || query.has("view"));
+  const pace = new Pace(query.has("at") || query.has("view"), temporal ? 1 : 0);
 
   let day: Daylight | null = null;
   let work: Generator<void, Daylight> | null = null;
@@ -126,7 +128,7 @@ export async function create(world: World): Promise<Module> {
       light.arch.value += ((isChinook(world) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
       // Walking in or out of a building, the eye needs about a second to adapt.
       const { indoors, x, y, z } = world.player;
-      const room = indoors ? (world as Partial<Rooms>).indoor?.lightAt(x, y, z) : undefined;
+      const room = indoors ? world.indoor?.lightAt(x, y, z) : undefined;
       light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
       const wanted = room ? indoorExposure(room, next) : next.exposure;
       exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
@@ -138,19 +140,18 @@ export async function create(world: World): Promise<Module> {
 
     render() {
       const now = rush > 0;
+      // Places of things are worked out once for the shadows and the picture together.
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       clouds.update(renderer, now && frame < 12, now ? 3 : 1);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
       if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
       image.setScale(pace.scale(world.settings.quality));
       image.render(renderer, scene, camera, exposure, pace.dt, now);
+      scene.matrixWorldAutoUpdate = true;
     },
   };
-}
-
-/** What the interiors module adds to the world: light in rooms (rgb), and the share of sky light that gets in. */
-interface Rooms {
-  indoor: { lightAt(x: number, y: number, z: number): readonly [number, number, number, number] };
 }
 
 /** Exposure for a room: mostly set by its own light, held back a little so that daylight outside keeps its shape. */
