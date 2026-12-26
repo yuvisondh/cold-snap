@@ -59,6 +59,27 @@ export class Builder {
     return i;
   }
 
+  /**
+   * A gently bent pane: at(0, 0) is its lower left corner seen from outside, columns run right and rows up. `clean` gives how far
+   * a point lies outside what the wipers sweep, in metres; the look's `dirt` carries it, 0.5 on the edge and 1 where no wiper comes.
+   */
+  screen(columns: number, rows: number, at: (u: number, v: number) => V3, look: Look, clean: (p: V3) => number): void {
+    const shades = Array.from({ length: 9 }, (_, i): Look => ({ ...look, dirt: i / 8 }));
+    const points = Array.from({ length: (columns + 1) * (rows + 1) }, (_, i) => at((i % (columns + 1)) / columns, Math.floor(i / (columns + 1)) / rows));
+    const shade = points.map((p) => shades[Math.round(Math.min(Math.max(0.5 + clean(p) * 2, 0), 1) * 8)]!);
+    const point = (k: number, j: number) => points[Math.min(Math.max(j, 0), rows) * (columns + 1) + Math.min(Math.max(k, 0), columns)]!;
+    const normals = points.map((_, i) => {
+      const [k, j] = [i % (columns + 1), Math.floor(i / (columns + 1))];
+      const [l, r, d, u] = [point(k - 1, j), point(k + 1, j), point(k, j - 1), point(k, j + 1)];
+      return faceNormal([0, 0, 0], [r[0] - l[0], r[1] - l[1], r[2] - l[2]], [u[0] - d[0], u[1] - d[1], u[2] - d[2]])!;
+    });
+    const corner = (i: number) => this.vertex(points[i]!, normals[i]!, shade[i]!);
+    for (let j = 0; j < rows; j++) for (let k = 0; k < columns; k++) {
+      const [a, b, c, d] = [0, 1, columns + 2, columns + 1].map((n) => corner(j * (columns + 1) + k + n)) as [number, number, number, number];
+      this.index.push(a, b, c, a, c, d);
+    }
+  }
+
   triangle(a: V3, b: V3, c: V3, look: Look, normals?: [V3, V3, V3]): void {
     const flat = faceNormal(a, b, c);
     if (!flat) return;
@@ -108,10 +129,10 @@ export class Builder {
   }
 
   /**
-   * A curved sheet of cells between grid points. Neighbouring faces that bend less than about 40 degrees
-   * are shaded as one smooth surface. `look` returns null for openings. `mirror` adds the other side (x to -x).
+   * A curved sheet of cells between grid points. Neighbouring faces that bend less than about 40 degrees (`crease` is
+   * the cosine) are shaded as one smooth surface. `look` returns null for openings. `mirror` adds the other side (x to -x).
    */
-  sheet(columns: number, rows: number, at: (k: number, j: number) => V3, look: (k: number, j: number, mirrored: boolean) => Look | null, mirror = false): void {
+  sheet(columns: number, rows: number, at: (k: number, j: number) => V3, look: (k: number, j: number, mirrored: boolean) => Look | null, mirror = false, crease = 0.76): void {
     const points = Array.from({ length: columns * rows }, (_, i) => at(i % columns, Math.floor(i / columns)));
     const point = (k: number, j: number) => points[j * columns + k]!;
     const normals = Array.from({ length: (columns - 1) * (rows - 1) }, (_, i) => {
@@ -124,7 +145,7 @@ export class Builder {
     const smooth = (own: V3, k: number, j: number): V3 => {
       const sum: V3 = [0, 0, 0];
       for (const n of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
-        if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > 0.76) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
+        if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > crease) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
       }
       const length = Math.hypot(...sum) || 1;
       return [sum[0] / length, sum[1] / length, sum[2] / length];
@@ -191,6 +212,18 @@ export class Builder {
     geometry.setAttribute("color", new BufferAttribute(colour, 4, true));
     return geometry;
   }
+}
+
+/** A wiper on a pane: its pivot, `x` to the right and `up` the pane, how far it reaches, and the angle it swings to from lying flat. */
+export interface Wiper { x: number; up: number; reach: number; swing: number }
+
+/** Metres from a point on the pane to the nearest place a wiper sweeps, negative inside. */
+export function unswept(wipers: Wiper[], x: number, up: number): number {
+  return Math.min(...wipers.map((w) => {
+    const [dx, dy] = [x - w.x, up - w.up];
+    const r = Math.hypot(dx, dy);
+    return Math.max(r - w.reach, w.reach * 0.22 - r, -dy, dy * Math.cos(w.swing) - dx * Math.sin(w.swing));
+  }));
 }
 
 const keys = new WeakMap<Look, number>();
