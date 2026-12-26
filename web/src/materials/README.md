@@ -15,7 +15,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Worn grass and shortcuts | Lawn corners where paths meet, `view=tower` |
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
 | Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red |
-| Rooms | Vertex red of 0.2 or less means indoors: no frost, snow, rain or run-off marks; `paint` and `ceiling` also lose most blotches and grain (`tidy`) |
+| Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Mirror puddles with moving ripples | `view=student-centre&weather=wet`; phones use the sky reflection only |
