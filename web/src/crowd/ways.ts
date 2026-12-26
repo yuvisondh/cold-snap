@@ -76,7 +76,7 @@ export class Ways {
         const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 3);
         for (let k = 0; k < steps; k++, all++) if (kindAt(ax + ((bx - ax) * (k + 0.5)) / steps, az + ((bz - az) * (k + 0.5)) / steps) === "grass") soft++;
       }
-      return 1 + (all ? (soft / all) * 1.8 : 0);
+      return 1 + (all ? (soft / all) * 3 : 0);
     });
   }
 
@@ -244,9 +244,10 @@ export class Ways {
         const kind = UNDERFOOT[this.kindAt(track.x[i]! + rx * o, track.z[i]! + rz * o)];
         under[k] = kind === ROAD ? (crossing[i] ? HARD : BAD) : kind;
       }
-      const hard = room(under, false, 1.6, found);
+      // On a narrow walk people step onto the grass beside it to let others by.
+      const hard = room(under, false, 1.6, found) && found[1] - found[0] > 0.8;
       if (hard || room(under, true, 0.8, found)) {
-        const limit = hard ? REACH : 0.35;
+        const limit = hard ? REACH : 0.6;
         low[i] = Math.max(found[0], Math.min(-limit, found[1]));
         high[i] = Math.min(found[1], Math.max(limit, found[0]));
       } else if (i >= 4 && i <= n - 5) blocked++;

@@ -172,7 +172,7 @@ export class Crowd {
       const { x, z } = p.pose;
       const off = Math.hypot(x - scene.x, z - scene.z);
       const home = p.track && p.then === "vanish" && p.s >= p.track.length - 0.05;
-      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || surplus > 0 || p.stuck > 12) && scene.hidden(x, z)) || (jumped && surplus > 0);
+      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || surplus > 4 || p.stuck > 12) && scene.hidden(x, z)) || (jumped && surplus > 0);
       if (!home && !gone) continue;
       surplus--;
       this.remove(i);
@@ -271,7 +271,9 @@ export class Crowd {
       const p = this.add(start.x, start.z, group);
       p.home = home;
       p.pace = running ? 2.5 + this.random() * 0.3 : pace;
-      this.send(p, track, Math.max(s - Math.floor(rank / 2) - rank * 0.12, 0), "vanish");
+      this.send(p, track, s, "vanish");
+      // Side by side where there is room, else one after the other: through a door, for example.
+      p.s = s - (this.tight(p) ? rank * 0.95 : Math.floor(rank / 2) + rank * 0.12);
       p.lane = this.laneFor(p);
       p.v = p.pace;
       pointOn(track, p.s, p.lane, this.at);
@@ -401,6 +403,16 @@ export class Crowd {
     return [track.low[i]!, track.high[i]!];
   }
 
+  /** True where friends have to walk one after the other, here or in a few steps. */
+  private tight(p: Person): boolean {
+    const track = p.track!;
+    for (let ahead = 0; ahead < 5.5; ahead += 1) {
+      const i = clamp(Math.round((p.s + ahead) / STEP), 0, track.x.length - 1);
+      if (track.high[i]! - track.low[i]! < 2 * HALF_PAIR) return true;
+    }
+    return false;
+  }
+
   /** The lane a person would like: right of the middle, friends side by side where there is room. */
   private laneFor(p: Person): number {
     const [low, high] = this.room(p);
@@ -424,12 +436,11 @@ export class Crowd {
     const friends = p.group?.members;
     const leader = friends?.[0];
     if (friends && leader && leader.track === track) {
-      const [low, high] = this.room(p);
       if (leader === p) {
         const lag = Math.max(...friends.map((m) => (m.track === track ? p.s - m.s - Math.floor(m.rank / 2) : 0)));
         if (lag > 1.2) speed *= 0.7;
       } else {
-        const behind = high - low < 2 * HALF_PAIR ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * 0.08;
+        const behind = this.tight(p) ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * 0.08;
         speed = clamp(leader.v + (leader.s - behind - p.s) * 0.9, 0, p.pace + 0.55);
       }
     }
@@ -439,12 +450,22 @@ export class Crowd {
     const [rx, rz] = [-fz, fx];
     let push = 0;
     let urgent = 0;
-    const meet = (x: number, z: number, vx: number, vz: number, radius: number) => {
+    let [low, high] = this.room(p);
+    // After a moment in a crush people turn their shoulders and slip through.
+    const squeeze = p.stuck > 1.5;
+    const meet = (x: number, z: number, vx: number, vz: number, radius: number, friend = false) => {
       const [dx, dz] = [x - pose.x, z - pose.z];
       const ahead = dx * fx + dz * fz;
-      if (ahead < 0.05 || ahead > 6) return;
+      if (ahead < -0.5 || ahead > 6) return;
       const side = dx * rx + dz * rz;
       const along = vx * fx + vz * fz;
+      // Shoulder to shoulder: no closer, and whoever is a little behind lets the other go first.
+      if (!squeeze && Math.abs(ahead) < 0.5 && Math.abs(side) < radius + 0.3) {
+        if (side > 0) high = Math.min(high, p.lane - Math.max(radius + 0.25 - side, 0));
+        else low = Math.max(low, p.lane + Math.max(radius + 0.25 + side, 0));
+        if (ahead > (friend ? 0.2 : 0.02) && along > 0) speed = Math.min(speed, along * 0.75);
+      }
+      if (friend || ahead < 0.05) return;
       const closing = Math.max(p.v, 0.4) - along;
       if (closing < 0.06) return;
       const when = Math.max(ahead - radius - 0.25, 0) / closing;
@@ -457,20 +478,23 @@ export class Crowd {
         const weight = 1 - when / 3.4;
         if (weight > urgent) urgent = weight, push = goRight ? then + need : then - need;
       }
-      if (when < 0.75 && Math.abs(side) < radius + 0.12) speed = Math.min(speed, Math.max(along, 0) * 0.95 + (p.stuck > 1.2 ? 0.45 : 0));
+      // Somebody crossing from the right goes first.
+      const drift = vx * rx + vz * rz;
+      if (!squeeze && side > radius && drift < -0.3 && when < 1.6 && Math.abs(then) < need) speed = Math.min(speed, p.pace * 0.4);
+      if (when < 0.75 && Math.abs(side) < radius + 0.12) speed = Math.min(speed, squeeze ? 0.55 : Math.max(along, 0) * 0.95);
     };
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const cell = cellOf(pose.x + i * CELL, pose.z + j * CELL);
-      for (const q of this.grid.get(cell) ?? []) if (q !== p && !(q.group && q.group === p.group)) meet(q.pose.x, q.pose.z, q.vx, q.vz, 0.3);
+      for (const q of this.grid.get(cell) ?? []) if (q !== p) meet(q.pose.x, q.pose.z, q.vx, q.vz, 0.3, !!q.group && q.group === p.group);
       for (const [x, z, r] of this.posts.get(cell) ?? []) meet(x, z, 0, 0, r + 0.05);
     }
     if (scene.player) {
       const a = scene.player.heading * RAD;
       meet(scene.player.x, scene.player.z, Math.sin(a) * scene.player.speed, -Math.cos(a) * scene.player.speed, 0.42);
     }
-    const [low, high] = this.room(p);
-    const lane = urgent > 0 ? clamp(p.lane + push, low, high) : this.laneFor(p);
-    p.lane = clamp(p.lane + clamp(lane - p.lane, -dt * (0.35 + urgent), dt * (0.35 + urgent)), low - 0.1, high + 0.1);
+    if (low > high) low = high = p.lane;
+    const lane = clamp(urgent > 0 ? p.lane + push : this.laneFor(p), low, high);
+    p.lane += clamp(lane - p.lane, -dt * (0.35 + urgent), dt * (0.35 + urgent));
 
     // Look before stepping off the curb.
     if (!(flagAt(p.s) & CROSSING) && flagAt(p.s + 1.6) & CROSSING && p.stuck < 6) {
@@ -490,7 +514,7 @@ export class Crowd {
     if (p.then !== "vanish") speed = Math.min(speed, Math.max((track.length - p.s) * 1.6, 0.35));
     p.v += clamp(speed - p.v, -2.6 * dt, 1.3 * dt);
     if (p.v < 0.12 && speed < 0.12) p.v = 0;
-    p.stuck = p.v < 0.2 ? p.stuck + dt : 0;
+    p.stuck = p.v < 0.2 ? p.stuck + dt : Math.max(p.stuck - dt * 0.5, 0);
 
     // Walk towards a point a little ahead, so corners are rounded and feet always follow the body.
     pointOn(track, p.s + 0.75 + p.v * 0.45, p.lane, this.at);

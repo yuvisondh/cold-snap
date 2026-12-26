@@ -119,6 +119,12 @@ export class Wardrobe {
     this.corners.needsUpdate = true;
   }
 
+  /** The points of a figure's far shape, three for each triangle. */
+  outline(figure: Figure): Uint32Array {
+    const [start, length] = figure.lists[4]!;
+    return this.data.slice(start, start + length);
+  }
+
   private put(list: number[]): [number, number] {
     if (this.used + list.length > this.data.length) throw new Error("The people do not fit their texture");
     this.data.set(list, this.used);

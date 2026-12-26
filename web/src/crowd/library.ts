@@ -151,6 +151,22 @@ export class Library {
     return SLOTS[this.slotOf[point]!]!;
   }
 
+  /** Point and normal as modelled, and its four bones with their weights, for bending a shape on the processor. */
+  read(point: number): { at: [number, number, number]; normal: [number, number, number]; bones: { bone: number; share: number }[] } {
+    const data = this.points.image.data as unknown as Uint32Array;
+    const weight = (this.weights.image.data as unknown as Uint32Array)[point]!;
+    const [a, b, , d] = data.subarray(point * 4, point * 4 + 4) as unknown as [number, number, number, number];
+    const place = (v: number) => ((v & 0xffff) * this.manifest.span) / 65535 + LOWEST;
+    const [ox, oy] = [((b >>> 16) & 255) / 127.5 - 1, (b >>> 24) / 127.5 - 1];
+    const nz = 1 - Math.abs(ox) - Math.abs(oy);
+    const fold = Math.max(-nz, 0);
+    return {
+      at: [place(a), place(a >>> 16), place(b)],
+      normal: [ox - fold * Math.sign(ox), oy - fold * Math.sign(oy), nz],
+      bones: [0, 1, 2, 3].map((k) => ({ bone: (d >>> (10 + k * 5)) & 31, share: (weight >>> (k * 8)) & 255 })).filter((w) => w.share),
+    };
+  }
+
   /**
    * points: x|y, z|normal, u|v, slot (4 bits) | picture (6) | four bones (5 each); weights: four of 8 bits.
    * Positions are 16 bits over `span` metres from -1.2.
