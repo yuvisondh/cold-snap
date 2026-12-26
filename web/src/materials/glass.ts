@@ -109,6 +109,8 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     glow.mulAssign(see);
     glow.addAssign(cloth.mul(warm).mul(power).mul(sheet).mul(0.22).mul(slat));
 
+    // Panes between rooms (red 0.2 or less) get no frost, no mist and no dried rain.
+    const outside = smoothstep(0.2, 0.3, wear.r).toVar();
     const dust = tex.noise(coord, 2.3).toVar();
     const smear = tex.noise(coord.mul(vec2(1, 0.5)), 5.1).toVar();
     const near2 = tex.noise(coord, 0.61).toVar();
@@ -119,7 +121,7 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     // --- Dirt: a thin film, more along the frame where no rain rinses, and runs that dry on the way down. ---
     const runs = smoothstep(0.56, 0.9, dust.b.mul(0.7).add(tex.noise(coord.mul(vec2(1, 0.22)), 1.3).b.mul(0.35))).mul(spot.y.mul(0.6).add(0.4));
     const settled = smoothstep(0.16, 0, frameGap.add(near2.g.sub(0.5).mul(0.12))).mul(smear.g.mul(0.8).add(0.3)).add(smoothstep(0.3, 0, foot).mul(0.35));
-    const film = runs.mul(0.05).add(settled.mul(0.09)).add(smoothstep(0.45, 0.9, smear.g).mul(0.025)).add(0.008).toVar();
+    const film = runs.mul(outside).mul(0.05).add(settled.mul(0.09)).add(smoothstep(0.45, 0.9, smear.g).mul(0.025)).add(0.008).toVar();
 
     // --- Coating: the colour in the name is what the building's glass mirrors; dark glass also swallows more. ---
     const most = tint.r.max(tint.g).max(tint.b).max(0.02).toVar();
@@ -170,8 +172,9 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const vein = (n: F) => n.sub(0.5).abs().mul(-5).add(1).max(0);
     const feather = vein(near2.r).mul(0.5).add(vein(tex.noise(coord.yx, 0.27).g).mul(0.35).mul(fine)).add(dust.g.mul(0.35));
     const corner = smoothstep(0.42, 0, aside).mul(0.45).add(smoothstep(0.75, 0, foot).mul(0.75)).add(own.y.mul(0.12));
-    const frost = local.frost.mul(smoothstep(0.62, 1.05, corner.add(feather.mul(0.6)))).mul(0.8).toVar();
-    const mist = local.frost.mul(smoothstep(0.55, 0.05, foot.add(smear.r.sub(0.5).mul(0.5)))).mul(0.35).toVar();
+    const cold = local.frost.mul(outside).toVar();
+    const frost = cold.mul(smoothstep(0.62, 1.05, corner.add(feather.mul(0.6)))).mul(0.8).toVar();
+    const mist = cold.mul(smoothstep(0.55, 0.05, foot.add(smear.r.sub(0.5).mul(0.5)))).mul(0.35).toVar();
     glow.assign(mix(glow, glow.mul(0.6).add(vec3(0.02).mul(daylight)), mist));
     colour.addAssign(vec3(0.3).mul(mist).mul(0.35));
     const up = upward(plain).toVar();
