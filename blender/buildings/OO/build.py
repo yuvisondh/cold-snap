@@ -4,9 +4,9 @@ import math
 
 from kit import city
 
-CONCRETE, WORN, STAIN = "concrete#aea692", "concrete#8f887a", "concrete#6d675b"
+CONCRETE, WORN, STAIN, LIME = "concrete#aea692", "concrete#8f887a", "concrete#6d675b", "concrete#c2bba9"
 ROOF, SEAM, FOLD, GUTTER, EDGE = "metal#c9cdd6", "metal#aeb3bf", "metal#858c9b", "metal#c3c6cb", "metal#8b8784"
-GLASS, FRAME, BLUE, DARK = "glass#5b6d77", "metal#d6dadb", "paint#34508c", "metal#3a3835"
+GLASS, FRAME, BLUE, DARK, RUST = "glass#5b6d77", "metal#d6dadb", "paint#34508c", "metal#3a3835", "metal#5d4438"
 BUFF, WHITE, ROOFLIGHT, GRAVEL = "concrete#c9c0a6", "metal#dfe1e0", "glass#7d94a3", "gravel#a9a8a3"
 
 # The hall has its own directions: s runs along it to the south-east, t across it to the north-east.
@@ -108,7 +108,14 @@ def roof(b):
     for (p, q), normals in folds.items():
         if len(normals) < 2:
             continue  # The edge above the gutter.
-        bar(b, p, q, unit(add(normals[0], normals[1])), 0.42, 0.09, FOLD)
+        up = unit(add(normals[0], normals[1]))
+        bar(b, p, q, up, 0.42, 0.12, FOLD)
+        if b.level == 0:  # Its two sides, and the groove along the middle.
+            side = add((0, 0, 0), unit(cross(up, sub(q, p))), 0.21)
+            for e, a, z in ((side, p, q), (sub((0, 0, 0), side), q, p)):
+                a, z = add(a, e), add(z, e)
+                b.mesh.face(FOLD, (z, a, add(a, up, 0.12), add(z, up, 0.12)), ((0, 0), (1, 0), (1, 0.12), (0, 0.12)), 0.0, 0.5)
+            bar(b, p, q, up, 0.05, 0.135, DARK)
 
 
 def seams(b, world, normal, flat, axis, step):
@@ -135,18 +142,52 @@ def between(b, outer, inner, low, high, material, body=False, dirt=0.2):
         b.mesh.face(material, points, ((0, 0), (wide, 0), (wide, deep), (0, deep)), 0.1, dirt, 0.5, None, body)
 
 
+def panel(b, cell):
+    """Two precast slabs with an open joint between them, marked by water from the ledge."""
+    for i, part in enumerate(cell.cols(None, 0.025, None)):
+        if i == 1:
+            part.recess(0.03).fill(STAIN)
+        else:
+            low, high = part.rows(None, 0.55)
+            low.fill(dirt=(0.45, 0.12 + 0.15 * b.chance(part.u0)), step=1.2)
+            high.fill(dirt=(0.12 + 0.15 * b.chance(part.u0), 0.6), step=1.2)
+
+
 def base(b, cell):
-    """Precast panels in pairs with dark tapering brackets between them that carry the ledge."""
+    """Precast panels in pairs. Between them stand slim brackets that spread out below the ledge and carry it."""
     if b.level:
         return cell.fill()
-    parts = cell.cols(None, 0.16, None, 0.16, None, 0.16, None)
-    for panel in parts[::2]:
-        one, joint, two = panel.cols(None, 0.025, None)
-        one.fill(dirt=(0.3, 0.15))
-        two.fill(dirt=(0.3, 0.15))
-        joint.recess(0.03).fill(STAIN)
+    wall = cell.wall
+    gap, *parts, last = cell.cols(0.05, None, 0.05, None, 0.05, None, 0.05, None, 0.05)
+    for slot in (gap, *parts[1::2], last):
+        slot.recess(0.06, STAIN).fill(STAIN, dirt=(0.7, 0.9))
+    for part in parts[::2]:
+        panel(b, part)
     for slot in parts[1::2]:
-        slot.recess(0.12, STAIN).fill(STAIN, dirt=(0.7, 0.9))
+        bracket(wall, (slot.u0 + slot.u1) / 2, min(wall.ground(slot.u0), 1.2) - 0.1)
+
+
+def bracket(wall, u, foot, half=0.09):
+    line = [(foot, 0.1), (1.9, 0.12), (2.4, 0.19), (2.75, 0.34), (LEDGE - 0.2, 0.6)]
+    side = [(foot, 0.0), *line, (LEDGE - 0.2, 0.0)]
+    wall.plate([(u + half, v, d) for v, d in side[::-1]], WORN, dirt=0.75)
+    wall.plate([(u - half, v, d) for v, d in side], WORN, dirt=0.75)
+    wall.run(u - half, u + half, line, WORN, dirt=0.6, edge=0.3)
+
+
+def streaks(b, cell, material=None, least=0.5, most=1.5):
+    """Bare concrete in upright strips, each a little different, with pale lines where water has run down."""
+    if b.level:
+        return cell.fill(material, dirt=(0.35, 0.2))
+    widths, left = [], cell.w
+    while left > most + 0.2:
+        i = len(widths)
+        widths.append((least + (most - least) * b.chance(cell.u0, cell.wall.points[0][0], i), None))
+        if b.chance(cell.u0, i, 7) < 0.3:
+            widths.append((0.05 + 0.06 * b.chance(i, 3), LIME))
+        left = cell.w - sum(w for w, _ in widths)
+    for i, (part, (_, pale)) in enumerate(zip(cell.cols(*[w for w, _ in widths], None), widths + [(None, None)])):
+        part.fill(pale or material, dirt=(0.05, 0.05) if pale else (0.15 + 0.35 * b.chance(cell.u0, i, 5), 0.45), step=50)
 
 
 def bay(b, cell, door=None):
@@ -164,31 +205,46 @@ def bay(b, cell, door=None):
         before, opening, after = low.cols(door, 2.0, None)
         foot = wall.ground((opening.u0 + opening.u1) / 2) + 0.05 - wall.bottom
         sill, leaves, over = opening.rows(foot, min(2.2, opening.h - foot - 0.4), None)
-        for part in (before, after, sill, over):
-            part.fill()
+        for part in (before, after):
+            streaks(b, part, least=1.9, most=2.2)
+        sill.fill()
+        over.fill()
         inner = leaves.recess(0.18)
         inner.panels(BLUE, 1.0, 3.0, gap=0.012)
         if b.level == 0:
             for side in (-0.12, 0.12):
                 u, v = (inner.u0 + inner.u1) / 2 + side, inner.v0 + 1.0
                 wall.tube([(u, v, inner.d), (u, v, inner.d + 0.07), (u, v + 0.18, inner.d + 0.07), (u, v + 0.18, inner.d)], 0.014, FRAME, 5)
+            for u in (inner.u0 + 0.03, inner.u1 - 0.03):  # Hinges.
+                for v in (0.25, 1.1, 1.95):
+                    wall.box(u - 0.025, u + 0.025, inner.v0 + v - 0.06, inner.v0 + v + 0.06, inner.d, inner.d + 0.025, DARK)
         wall.wall_light((inner.u0 + inner.u1) / 2, inner.v1 + 0.22, 0.32, 0.18, 0.2, DARK)
-    # The ledge: a sloping underside and a thin lip.
+    # The ledge: a sloping underside and a thin lip, in lengths that meet over the brackets.
     lip = WINDOW + 0.16
-    wall.run(u0, u1, [(LEDGE - 0.32, 0.0), (LEDGE, lip - 0.02), (LEDGE, lip), (LEDGE + 0.1, lip), (LEDGE + 0.12, 0.0)][:4 if b.level == 2 else 5],
-             CONCRETE, dirt=0.45, caps=b.level == 0, body=False)
+    line = [(LEDGE - 0.32, 0.0), (LEDGE, lip - 0.02), (LEDGE, lip), (LEDGE + 0.1, lip), (LEDGE + 0.12, 0.0)][:4 if b.level == 2 else 5]
+    count = 4 if b.level == 0 else 1
+    for i in range(count):
+        a, e = u0 + (u1 - u0) * i / count, u0 + (u1 - u0) * (i + 1) / count
+        wall.run(a + (0.012 if i else 0), e - (0.012 if i < count - 1 else 0), line, CONCRETE, dirt=0.3 + 0.4 * b.chance(a, wall.points[0][0]), rnd=b.chance(a, 2),
+                 caps=b.level == 0, body=False)
+        if i:
+            wall.box(a - 0.02, a + 0.02, LEDGE - 0.02, LEDGE + 0.09, lip - 0.2, lip - 0.04, STAIN)
     if b.level == 0:
         wall.run(u0, u1, [(LEDGE + 0.1, lip), (LEDGE + 0.1, lip + 0.02), (LEDGE + 0.135, lip + 0.02), (LEDGE + 0.135, WINDOW)], EDGE)
     width = ribbon.w / 8
     ribbon.raised(WINDOW).curtain(GLASS, FRAME, cols=[width] * 8, rows=[ribbon.h * k / 4 for k in (1, 2, 3)], cap=0.075, out=0.08)
-    frieze.raised(WINDOW - 0.12).fill(dirt=(0.35, 0.2))
+    streaks(b, frieze.raised(WINDOW - 0.12))
 
 
-def leg(b, x, z, out):
-    """A slanting leg from the metal edge to a foot in the lawn, with the pier behind it."""
+def leg(b, x, z, out, screen=False):
+    """A slanting leg from the metal edge to a foot in the lawn, with the pier behind it. Loose slabs lie along its
+    upper side and end just over the ground."""
     turn = math.degrees(math.atan2(out[0], -out[1]))
     f = b.place(x, z, turn, y=0.0)
-    f.box(-PIER, PIER, min(f.ground(u, -BASE) for u in (-1, 0, 1)) - 0.5, EAVES, -BASE - 0.4, -0.3, CONCRETE, bevel=0.04)
+    low = min(f.ground(u, -BASE) for u in (-1, 0, 1)) - 0.5
+    f.box(-PIER, PIER, low, LEDGE - 0.012, -BASE - 0.4, -0.3, CONCRETE, bevel=0.04)
+    f.box(-PIER, PIER, LEDGE + 0.012, EAVES, -BASE - 0.4, -0.3, CONCRETE, bevel=0.04)
+    f.box(-PIER + 0.05, PIER - 0.05, LEDGE - 0.02, LEDGE + 0.02, -BASE - 0.4, -0.34, STAIN)
     half, thick, cut, reach = 0.62, 1.2, 0.27, 7.6
     foot = f.ground(0, reach)
     top, end = (-0.35, 8.25), (reach + 0.45, foot - 0.4)
@@ -200,21 +256,76 @@ def leg(b, x, z, out):
     under = lambda d: at(0, thick)[1] + (d - at(0, thick)[0]) * way[1] / way[0]
     heel = at(0, thick)[0] + (end[1] - at(0, thick)[1]) * way[0] / way[1]
     line = [(d, v) for d, v in ((heel, end[1]), (1.75, under(1.75)), (0.75, under(1.75) + 1.45), (-0.3, under(1.75) + 1.55))]
-    outline = [at(long, cut), *line, (-0.35, EAVES), at(0, cut)]
-    for u, way_out in ((half, 1), (-half, -1)):
-        flat = [(u, v, d) for d, v in outline]
-        f.plate(flat if way_out > 0 else flat[::-1], CONCRETE, dirt=0.3, rnd=b.chance(x, u))
     for (d0, v0), (d1, v1) in zip(line, line[1:]):
         f.plate([(-half, v0, d0), (-half, v1, d1), (half, v1, d1), (half, v0, d0)], CONCRETE, dirt=0.35)
-    steps = 5 if b.level == 0 else 1
-    for i in range(steps):
-        a, e = long * i / steps + (0.012 if i else 0), long * (i + 1) / steps
-        rows = [(-half, cut), (-half + cut, 0.0), (half - cut, 0.0), (half, cut)]
+    rows = [(-half, cut), (-half + cut, 0.0), (half - cut, 0.0), (half, cut)]
+    if b.level:
+        outline = [at(long, cut), *line, (-0.35, EAVES), at(0, cut)]
+        for u, way_out in ((half, 1), (-half, -1)):
+            flat = [(u, v, d) for d, v in outline]
+            f.plate(flat if way_out > 0 else flat[::-1], CONCRETE, dirt=0.3, rnd=b.chance(x, u))
         for (ua, da), (ub, db) in zip(rows, rows[1:]):
+            (d0, v0), (d1, v1), (d2, v2), (d3, v3) = at(long, da), at(long, db), at(0, db), at(0, da)
+            f.plate([(ua, v0, d0), (ub, v1, d1), (ub, v2, d2), (ua, v3, d3)], WORN, dirt=0.5)
+        if b.level == 1:
+            f.box(-0.95, 0.95, foot - 0.4, foot + 0.07, reach - 2.0, reach + 0.75, WORN)
+        return
+    # The slabs stop a hand above the ground and stand out over the end of the leg.
+    stop = long * (top[1] - foot - 0.3) / (top[1] - end[1])
+    core = stop - 0.32 / way[0]
+    face = at(core, 0)[0]
+    above = lambda d: at(0, cut)[1] + (d - at(0, cut)[0]) * way[1] / way[0]
+    below = lambda d: next((va + (vb - va) * (d - da) / (db - da) for (da, va), (db, vb) in zip(line[::-1], line[-2::-1]) if da <= d <= db), end[1])
+    cuts = sorted({round(d, 3) for d, _ in line if d < face} | {round(-0.3 + 0.31 * i, 3) for i in range(1, int((face + 0.2) / 0.31))} | {round(face, 3)})
+    for u, side in ((half, 1), (-half, -1)):
+        for i, (a, e) in enumerate(zip(cuts, cuts[1:])):  # Upright marks of the boards, and lime.
+            pale = b.chance(x, u, i, 9) < 0.12
+            strip = [(u, below(e), e), (u, below(a), a), (u, above(a), a), (u, above(e), e)]
+            f.plate(strip if side > 0 else strip[::-1], LIME if pale else CONCRETE, dirt=0.1 if pale else 0.12 + 0.4 * b.chance(x, u, i), rnd=b.chance(x, u, i, 2))
+        a, e = at(0.3, cut + 0.035), at(core, cut + 0.035)  # The strip of rusty steel below the slabs.
+        c, g = at(core, cut + 0.075), at(0.3, cut + 0.075)
+        strip = [(u + 0.014 * side, v, d) for d, v in (g, a, e, c)]
+        f.plate(strip if side > 0 else strip[::-1], RUST, dirt=0.6)
+    for (ua, da), (ub, db) in zip(rows, rows[1:]):  # What shows in the joints.
+        (d0, v0), (d1, v1), (d2, v2), (d3, v3) = at(core, da), at(core, db), at(0, db), at(0, da)
+        f.plate([(ua, v0, d0), (ub, v1, d1), (ub, v2, d2), (ua, v3, d3)], STAIN, dirt=1.0)
+    f.plate([(-half, foot - 0.2, face), (half, foot - 0.2, face), (half, above(face), face), (half - cut, at(core, 0)[1], face), (-half + cut, at(core, 0)[1], face), (-half, above(face), face)], STAIN, dirt=1.0)
+    slab = [(-half - 0.035, cut + 0.035), (-half - 0.035, cut - 0.04), (-half + cut - 0.02, -0.07), (half - cut + 0.02, -0.07), (half + 0.035, cut - 0.04), (half + 0.035, cut + 0.035)]
+    ends = [0.0, *(stop * (i + b.chance(x, i) * 0.12) / 5 for i in range(1, 5)), stop]
+    for i, (a, e) in enumerate(zip(ends, ends[1:])):
+        a, rnd, dirt = a + (0.03 if i else 0), b.chance(x, i, 3), 0.3 + 0.35 * b.chance(x, i)
+        for (ua, da), (ub, db) in zip(slab, slab[1:]):
             (d0, v0), (d1, v1), (d2, v2), (d3, v3) = at(e, da), at(e, db), at(a, db), at(a, da)
-            f.plate([(ua, v0, d0), (ub, v1, d1), (ub, v2, d2), (ua, v3, d3)], WORN, dirt=0.35 + 0.3 * b.chance(x, i), edge=0.3, rnd=b.chance(x, i, 3))
-    if b.level < 2:
-        f.box(-0.95, 0.95, foot - 0.4, foot + 0.07, reach - 2.0, reach + 0.75, WORN, bevel=0.02)
+            f.plate([(ua, v0, d0), (ub, v1, d1), (ub, v2, d2), (ua, v3, d3)], WORN, dirt=dirt, edge=0.35, rnd=rnd)
+        for along, turned in ((a, 1), (e, -1)):
+            cap = [(u, at(along, deep)[1], at(along, deep)[0]) for u, deep in slab]
+            f.plate(cap[::turned], WORN, dirt=0.7)
+        (d0, v0), (d1, v1) = at(max(a, core) if i == 4 else a, cut + 0.035), at(e, cut + 0.035)
+        for ua, ub in ((-half - 0.035, -half), (half, half + 0.035)) if i < 4 else ((-half - 0.035, half + 0.035),):
+            f.plate([(ua, v0, d0), (ub, v0, d0), (ub, v1, d1), (ua, v1, d1)], RUST if i == 4 else STAIN, dirt=0.8)
+    for along in (0.45 * long, stop - 0.55):  # Steel clips on the edge of the slabs.
+        d, v = at(along, cut + 0.02)
+        f.box(half + 0.035, half + 0.075, v - 0.07, v + 0.07, d - 0.03, d + 0.03, FRAME, back=True)
+    # The footing just shows in the grass: an uneven slab.
+    tip = at(stop, 0)[0]
+    pad = [(-0.95, tip - 1.1), (-0.85, tip - 1.9), (0.85, tip - 1.9), (0.95, tip - 1.1), (1.05, tip + 0.2), (0.5, tip + 0.6), (-0.4, tip + 0.5), (-1.0, tip + 0.25)]
+    pad = [(u + 0.25 * (b.chance(x, i, 11) - 0.5), d + 0.25 * (b.chance(x, i, 12) - 0.5)) for i, (u, d) in enumerate(pad)][::-1]
+    level = max(foot, f.ground(0, tip)) + 0.05
+    f.plate([(u, level, d) for u, d in pad], WORN, dirt=0.6)
+    for (ua, da), (ub, db) in zip(pad, pad[1:] + pad[:1]):
+        f.plate([(ua * 1.06, level - 0.5, da), (ub * 1.06, level - 0.5, db), (ub, level, db), (ua, level, da)], WORN, dirt=0.7)
+    if screen:
+        # A glazed screen with white bars fills the corner between the leg, the wall and the lawn.
+        d0, v0 = -0.3, f.ground(-half, 1.0) - 0.05
+        head = LEDGE - 0.35
+        reach_of = lambda v: at(0, thick)[0] + (v - at(0, thick)[1]) * way[0] / way[1]  # Where the leg's underside is this high.
+        far = reach_of(v0 + 0.2)
+        shape = [(d0, v0), (far, v0), (far, v0 + 0.2), (reach_of(head), head), (d0, head)]
+        for u, flat in ((-0.32, shape), (-0.28, shape[::-1])):
+            f.plate([(u, v, d) for d, v in flat], GLASS)
+        bars = [*zip(shape, shape[1:] + shape[:1]), ((d0, v0 + 2.1), (reach_of(v0 + 2.1), v0 + 2.1)), *(((d, v0), (d, min(head, under(d)))) for d in (0.8, 1.8, 2.8))]
+        for p, q in bars:
+            f.tube([(-0.3, p[1], p[0]), (-0.3, q[1], q[0])], 0.05, FRAME, 4)
 
 
 def hall(b):
@@ -229,9 +340,12 @@ def dress_hall(b, edge, shell):
         long = wall.width > 60
         bays = wall.cell.bays(BAY) if long else [wall.cell]
         for i, cell in enumerate(bays):
-            # The lawn is low beside the first leg of the long side and the last one before the south end.
-            blue = 0.9 if long and wall.facing in ("SW", "W") and i == 0 else 13.2 if wall.facing in ("S", "SW") and not long and wall.points[-1][0] < -455 else None
-            bay(b, cell, blue)
+            # Blue doors where the lawn is low: on both sides of the last leg of the long lawn side, and on the east side.
+            x = wall.points[0][0]
+            last = long and wall.facing == "SW" and i == len(bays) - 1
+            first = not long and wall.facing == "SW" and x < -470
+            east = wall.facing == "E" and x > -392 and wall.points[-1][1] < 140
+            bay(b, cell, cell.w - 2 * PIER - 2.5 if last else 0.4 if first else 8.0 if east else None)
     # The metal edge: panels, a flashing above them, and a pale gutter that slopes up to the roof.
     for p, q in zip(edge, edge[1:] + edge[:1]):
         face = b.wall([p, q], EAVES - 0.03, RIM, EDGE)
@@ -246,7 +360,7 @@ def dress_hall(b, edge, shell):
         before, here, after = edge[i - 1], edge[i], edge[(i + 1) % n]
         (ax, az), (bx, bz) = [(-(q[1] - p[1]) / math.dist(p, q), (q[0] - p[0]) / math.dist(p, q)) for p, q in ((before, here), (here, after))]
         k = math.hypot(ax + bx, az + bz)
-        leg(b, *here, ((ax + bx) / k, (az + bz) / k))
+        leg(b, *here, ((ax + bx) / k, (az + bz) / k), screen=math.dist(here, (-427.9, 197.1)) < 1)
     for side in (-1, 1):
         for k in range(-2, 3):
             if side < 0 or k:
@@ -345,9 +459,11 @@ def build(b):
     stone = b.place(-406.5, 48.5, 332, y=0.0)
     low = stone.ground(0) - 0.2
     stone.box(-0.9, 0.9, low, low + 1.35, -0.25, 0.25, CONCRETE, bevel=0.03, back=True)
-    stone.box(-0.75, 0.75, low + 0.45, low + 1.2, 0.25, 0.29, "metal#5a3029")
-    stone.sign("Olympic Oval", -0.66, low + 0.98, 0.12, WHITE, d=0.29, depth=0.03)
-    stone.sign("Anneau Olympique", -0.66, low + 0.78, 0.12, WHITE, d=0.29, depth=0.03)
+    stone.box(-0.75, 0.75, low + 0.42, low + 1.22, 0.25, 0.29, "metal#5a3029")
+    stone.sign("Olympic Oval", -0.66, low + 1.02, 0.12, WHITE, d=0.29, depth=0.03)
+    stone.sign("Anneau Olympique", -0.66, low + 0.83, 0.12, WHITE, d=0.29, depth=0.03)
+    stone.box(-0.72, 0.72, low + 0.715, low + 0.73, 0.29, 0.305, WHITE)
+    stone.sign("188 University Gate", -0.66, low + 0.52, 0.08, WHITE, d=0.29, depth=0.03)
 
 
 # Pictures from where people stand: the lawn, the lane, the link, and high above.
@@ -355,6 +471,10 @@ VIEWS = {
     "lawn": ((-512, 1.7, 165), (-478, 5, 120)),
     "corner": ((-400, 1.7, 215), (-425, 6, 175)),
     "leg": ((-440, 1.7, 215), (-446, 5, 196)),
+    "foot": ((-466, 1.7, 209), (-466, 3.2, 192)),
+    "south": ((-487, 1.7, 243), (-452, 5, 190)),
+    "east": ((-352, 1.7, 157), (-392, 4, 155)),
+    "screen": ((-441, 1.7, 209), (-427, 2.5, 198)),
     "link": ((-405, 1.7, 30), (-398, 4, 60)),
     "lane": ((-396, 1.7, 96), (-428, 5, 68)),
     "air": ((-600, 90, 230), (-463, 5, 104)),
