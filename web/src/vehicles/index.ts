@@ -38,7 +38,7 @@ export async function create(world: World): Promise<Module> {
   };
 
   // --- Station, bridge, track. They never move. ---
-  // They stand on the City terrain: `world.heightAt` is far too slow to ask while the page loads.
+  // They stand on the City terrain: the drawn ground is only exact around the camera, and later than this.
   const ground = new Ground(world);
   const land = ground.rough;
   const tinted = look(world, "tinted");
