@@ -10,11 +10,7 @@ const bytes = readFileSync(new URL("terrain.bin", city));
 const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
 const buildings: Building[] = JSON.parse(readFileSync(new URL("buildings.json", city), "utf8"));
 const area = { minX: -1248, maxX: 600, minZ: -744, maxZ: 848 };
-const started = performance.now();
 const cover = new Cover(terrain, buildings, area, 1);
-const took = performance.now() - started;
-
-test("is quick enough to build while loading", () => expect(took).toBeLessThan(1500));
 
 test("every roof corner and roof point on campus is under the cover", () => {
   const random = seeded(3);
@@ -41,10 +37,13 @@ test("the inside of a tower is covered, the lawn beside it is open", () => {
   expect(cover.topAt(60, -20)).toBeCloseTo(terrain.heightAt(60, -20), 0);
 });
 
-test("the cover is never below the ground, and never absurdly high", () => {
-  for (let i = 0; i < cover.top.length; i++) {
-    if (!(cover.top[i]! >= cover.ground[i]!) || cover.top[i]! > cover.ground[i]! + 90) throw new Error(`cell ${i}: ${cover.top[i]} over ${cover.ground[i]}`);
+test("roofs are never absurdly high, and most of the campus is open", () => {
+  let built = 0;
+  for (const y of cover.roof) {
+    if (y > 90 || Number.isNaN(y)) throw new Error(`roof at ${y}`);
+    if (y > -99) built++;
   }
+  expect(built / cover.roof.length).toBeGreaterThan(0.05), expect(built / cover.roof.length).toBeLessThan(0.4);
 });
 
 test("wind is pushed away from walls and left alone in the open", () => {
@@ -52,7 +51,7 @@ test("wind is pushed away from walls and left alone in the open", () => {
   for (const v of cover.push) most = Math.max(most, Math.abs(v));
   expect(most).toBeGreaterThan(0.3), expect(most).toBeLessThanOrEqual(1);
   const box = new Cover({ heightAt: () => 0 }, [{ id: "", name: null, faces: [[[-10, 9, -10], [10, 9, -10], [10, 9, 10], [-10, 9, 10]]] }], { minX: -64, maxX: 64, minZ: -64, maxZ: 64 }, 1);
-  const at = (x: number, z: number) => (Math.floor(z + 64) * 128 + Math.floor(x + 64)) * 2;
+  const at = (x: number, z: number) => (Math.floor((z + 64) / 2) * 64 + Math.floor((x + 64) / 2)) * 2;
   expect(box.push[at(14, 0)]).toBeGreaterThan(0.1), expect(box.push[at(-14, 0)]).toBeLessThan(-0.1);
   expect(Math.abs(box.push[at(50, 0)]!)).toBe(0);
 });

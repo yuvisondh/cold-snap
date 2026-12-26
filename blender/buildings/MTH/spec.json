@@ -1,0 +1,178 @@
+{
+  "id": "MTH",
+  "name": "Mathison Hall",
+  "shapes": ["19279"],
+  "year": 2022,
+  "architect": "Gibbs Gage with Diamond Schmitt",
+  "height_note": "23 to 24 m are roof plant screens; the main roof is 19 m.",
+  "parts": [
+    {"name": "main", "roof_m": 19.5, "storeys": 4, "floor_m": 4.6, "ground_floor_m": 5.4},
+    {
+      "name": "plant",
+      "roof_m": 24.0,
+      "storeys": 1,
+      "floor_m": 4.0,
+      "ground_floor_m": 4.0,
+      "height_note": "Plant room standing on the 19.5 m roof."
+    },
+    {"name": "link", "roof_m": 10.0, "storeys": 2, "floor_m": 4.8, "ground_floor_m": 5.0}
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["NE"],
+      "azimuth": 60,
+      "wall": "metal#3f4a50",
+      "trim": "wood#c08a4e",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.45,
+        "per_bay": 1,
+        "w_m": 1.45,
+        "h_m": 4.2,
+        "sill_m": 0.3,
+        "recess_m": 0.15,
+        "glass": "glass#5b7484",
+        "frame": "metal#3f4a50",
+        "note": "upright panels alternate irregularly between blue-grey glass and dark ribbed metal; each is turned a few degrees so the wall has a fine saw-tooth edge"
+      },
+      "rhythm": "Upper two storeys are a long box (9 m high) floating over a two-storey clear glass ground floor. The glass below is set back about 4 m behind round pale concrete columns 0.75 m thick every 7.5 m.",
+      "features": [
+        "Dark upright fins 0.25 m deep between panels",
+        "Underside of the box is warm wood boards with small lights",
+        "Behind the columns: clear glass with thin dark bars every 1.2 m, and dark blocks of brick 6 m wide in between"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["SW"],
+      "azimuth": 241,
+      "wall": "metal#8a7650",
+      "trim": "brick#2f2b2a",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.45,
+        "per_bay": 1,
+        "w_m": 1.45,
+        "h_m": 4.4,
+        "sill_m": 0.2,
+        "recess_m": 0.2,
+        "glass": "glass#5b7484",
+        "frame": "metal#3f4a50",
+        "note": "panels alternate between glass and fine-ribbed pale bronze metal; about one in three is metal"
+      },
+      "rhythm": "Three upper storeys in one flat curtain of narrow upright glass and ribbed bronze metal strips with dark fins 0.25 m deep; ground storey set back in clear glass.",
+      "features": [
+        "A blank near-black brick end about 5 m wide at the north-west corner",
+        "Fins run unbroken from the first floor to the roof"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["SE"],
+      "azimuth": 150,
+      "wall": "metal#3f4a50",
+      "trim": "brick#2f2b2a",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.45,
+        "per_bay": 1,
+        "w_m": 1.45,
+        "h_m": 4.2,
+        "sill_m": 0.3,
+        "recess_m": 0.15,
+        "glass": "glass#5b7484",
+        "frame": "metal#3f4a50"
+      },
+      "rhythm": "End wall, from left to right: near-black brick block 10 m wide and the full height, a four-storey clear glass wall with some tilted panes, then the end of the floating box on its columns.",
+      "features": ["Outer steps and ramp with steel rails lead to doors under the box"],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["NW"],
+      "azimuth": 330,
+      "wall": "brick#2f2b2a",
+      "trim": "metal#3f4a50",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.45,
+        "per_bay": 1,
+        "w_m": 1.45,
+        "h_m": 4.2,
+        "sill_m": 0.3,
+        "recess_m": 0.15,
+        "glass": "glass#5b7484",
+        "frame": "metal#3f4a50"
+      },
+      "rhythm": "Dark brick with a glass part beside the link to Scurfield Hall.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "plant",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "metal#8a7650",
+      "window": {"type": "none"},
+      "rhythm": "Pale ribbed metal screen, set far back.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "link",
+      "sides": ["NW", "SE", "NE"],
+      "wall": "glass#5b7484",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.4,
+        "sill_m": 0.1,
+        "recess_m": 0.1,
+        "glass": "glass#5b7484",
+        "frame": "metal#3f4a50"
+      },
+      "rhythm": "Glazed two-storey link to Scurfield Hall with a wide bank of doors.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "metal#8a7650",
+    "parapet_m": 0.5,
+    "edge": "dark metal cap; the roof edge follows the saw-tooth",
+    "equipment": ["Plant room 32 x 11 m behind a pale metal screen", "Solar panels not seen"]
+  },
+  "entrances": [
+    {
+      "side": "SE",
+      "type": "glass doors under the floating box",
+      "canopy": "the box itself, wood underside 9 m up",
+      "note": "Main door from the plaza"
+    },
+    {"side": "NE", "type": "doors in the link", "canopy": "", "note": "Towards Scurfield Hall"},
+    {"side": "SW", "type": "glass doors in the set-back ground storey", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Clear glass and black brick set back under the box; warm wood ceiling.",
+  "surroundings": [
+    "Two-tone grey pavers in diagonal light and dark stripes, steel posts in a row, long wooden benches",
+    "Young aspen, ornamental grasses in long beds, low black bollard lamps, tall black lamps"
+  ],
+  "signs": [
+    "\"Mathison Hall / Haskayne School of Business\" in small white letters high on the black brick block, plain lettering",
+    "White standing sign"
+  ],
+  "night": "The clear lower floors glow warm under the wood ceiling.",
+  "notes": ["Replace the ribbed bronze by the same kit part as the grey one with another colour."],
+  "sources": [
+    "https://dsai.ca/projects/mathison-hall-haskayne-school-of-business",
+    "https://haskayne.ucalgary.ca/mathison-hall/features",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/mathison-hall"
+  ],
+  "assumptions": ["The roof material is not visible; the plant screen colour is used."],
+  "unseen": ["roof", "north-west wall"]
+}

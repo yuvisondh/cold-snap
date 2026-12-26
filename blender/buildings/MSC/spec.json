@@ -1,0 +1,157 @@
+{
+  "id": "MSC",
+  "name": "MacEwan Student Centre",
+  "shapes": ["1557090"],
+  "year": 1987,
+  "architect": "Maurice Sunderland Architecture",
+  "height_note": "22 m is the long rounded skylight on the roof; the main roof is 19 m.",
+  "parts": [
+    {"name": "core", "roof_m": 19.0, "storeys": 4, "floor_m": 4.7, "ground_floor_m": 4.9},
+    {"name": "wings", "roof_m": 14.0, "storeys": 3, "floor_m": 4.6, "ground_floor_m": 4.8},
+    {"name": "low wing", "roof_m": 10.0, "storeys": 2, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {
+      "name": "link",
+      "roof_m": 6.0,
+      "storeys": 1,
+      "floor_m": 4.5,
+      "ground_floor_m": 4.5,
+      "height_note": "Enclosed walkway to Kinesiology: roof at about 6 m."
+    }
+  ],
+  "facades": [
+    {
+      "part": "wings",
+      "sides": ["NE", "SE"],
+      "wall": "concrete#c9bca8",
+      "trim": "metal#3a2f2a",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.4,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#5f7078",
+        "frame": "metal#3a2f2a"
+      },
+      "rhythm": "The Swann Mall entrance: a glass drum about 8 m wide standing in front of a taller flat glass wall, next to a blank concrete cylinder. All glass is mirrored bronze-grey in thin dark bronze frames.",
+      "features": [
+        "Drum: 9 upright panes round the visible half, 4 panes high (3.4 m each, the bottom one about 2.6 m), flat top with a small rail; full height about 13 m",
+        "Concrete cylinder: smooth pale beige, about 5 m wide and 13 m high, no windows, rounded top edge, faint pour lines; a tall narrow plain banner hangs on it",
+        "Dark glazed slot with double doors between cylinder and drum",
+        "City shows four pairs of these round-ended fins, on the north-west, north-east and south-east sides; build them all alike"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "wings",
+      "sides": ["NW", "SW"],
+      "wall": "concrete#c9bca8",
+      "trim": "metal#3a2f2a",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.4,
+        "h_m": 1.5,
+        "sill_m": 1.2,
+        "recess_m": 0.35,
+        "glass": "glass#5f7078",
+        "frame": "metal#3a2f2a"
+      },
+      "rhythm": "Assumed like the low wing: smooth beige concrete with long window strips, plus the round-ended concrete fins shown by the City shape.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "low wing",
+      "sides": ["NE", "SE", "SW", "NW", "N", "S", "E", "W"],
+      "wall": "concrete#c9bca8",
+      "trim": "metal#3a2f2a",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.4,
+        "h_m": 1.5,
+        "sill_m": 1.2,
+        "recess_m": 0.35,
+        "glass": "glass#5f7078",
+        "frame": "metal#3a2f2a"
+      },
+      "rhythm": "Smooth beige concrete bands with recessed dark ribbon windows on each storey.",
+      "features": ["Upper storey steps back about 1 m", "Two small glass pyramids stand on the roof beside MacEwan Hall"],
+      "confidence": 3
+    },
+    {
+      "part": "core",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "concrete#c9bca8",
+      "window": {"type": "none"},
+      "rhythm": "Plain beige set-back top storey; hardly seen from the ground.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "link",
+      "sides": ["NW", "SE"],
+      "wall": "metal#3a2f2a",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.6,
+        "sill_m": 0.4,
+        "recess_m": 0.05,
+        "glass": "glass#5f7078",
+        "frame": "metal#3a2f2a"
+      },
+      "rhythm": "Assumed plain glazed corridor.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b9ab97",
+    "parapet_m": 0.8,
+    "edge": "concrete, no overhang",
+    "equipment": [
+      "Long rounded glass skylight on the core, about 38 x 8 m and 3 m high, running north-west to south-east",
+      "Two glass pyramids about 6 m wide and 4 m high on the 10 m roof",
+      "A few low metal plant boxes"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SE",
+      "type": "dark bronze double doors on both sides of the glass drum",
+      "canopy": "none",
+      "note": "Main door from the plaza"
+    },
+    {"side": "NW", "type": "glass doors", "canopy": "", "note": "Position assumed"}
+  ],
+  "ground_floor": "Mirrored glass down to the paving at the entrance; blank concrete elsewhere.",
+  "surroundings": [
+    "Plaza of light and dark grey pavers in alternating bands about 1.5 m wide",
+    "Two round concrete planters about 5 m wide and 0.9 m high beside the doors, one with a wooden seat ring",
+    "Long wood-topped concrete benches, stone bollards, a pair of blue-and-black recycling bins",
+    "Low spreading juniper bed with a young willow; silver-leaved shrubs along the wing"
+  ],
+  "signs": ["Small red-and-white door posters; no large sign seen"],
+  "night": "The drum glows from inside, showing floor edges and people; the concrete cylinder stays dark with one wall light.",
+  "notes": [
+    "Inside: a tall sky-lit hall with curved cream balconies edged in dark red, glass railings and a mirrored ceiling. Useful to interiors."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-student-centre",
+    "https://commons.wikimedia.org/wiki/File:MacEwan_Hall_mall,_U_of_C_(8393674154).jpg"
+  ],
+  "assumptions": [
+    "Storeys: City height divided by about 4.7 m; the entrance drum shows three upper levels.",
+    "Pane sizes read against people and doors, about 15 percent uncertain."
+  ],
+  "unseen": ["north-west side", "south-west side", "link"]
+}

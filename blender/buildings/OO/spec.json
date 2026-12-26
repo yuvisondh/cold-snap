@@ -1,0 +1,98 @@
+{
+  "id": "OO",
+  "name": "Olympic Oval",
+  "shapes": ["1557099"],
+  "year": 1987,
+  "architect": "Graham McCourt",
+  "parts": [
+    {
+      "name": "shell",
+      "roof_m": 24.0,
+      "storeys": 1,
+      "floor_m": 24.0,
+      "ground_floor_m": 24.0,
+      "height_note": "One open hall: walls 12 to 13 m, then a shallow vaulted roof to 24 m."
+    },
+    {"name": "entrance side", "roof_m": 11.5, "storeys": 2, "floor_m": 5.6, "ground_floor_m": 5.8}
+  ],
+  "facades": [
+    {
+      "part": "shell",
+      "sides": ["SW", "S", "SE", "E", "NE", "N", "NW", "W"],
+      "wall": "concrete#b5ab98",
+      "trim": "metal#c9ccce",
+      "window": {
+        "type": "strip",
+        "bay_m": 4.0,
+        "per_bay": 1,
+        "w_m": 3.8,
+        "h_m": 3.0,
+        "sill_m": 3.2,
+        "recess_m": 0.8,
+        "glass": "glass#5b6d77",
+        "frame": "metal#c9ccce",
+        "note": "continuous ribbon of blue-grey glass, four rows of small panes, between the buttresses"
+      },
+      "rhythm": "Straight long sides of 112 m and rounded ends made of 17 to 18 m straight pieces. From the ground: beige concrete wall 3 m, glass ribbon 3 m, concrete edge beam, then the roof. Slanting concrete buttress legs about 1.2 m wide lean outward from the edge beam to the ground every 18.5 m.",
+      "features": [
+        "Buttress feet land about 6 m out from the wall",
+        "The roof edge is a plain concrete and metal gutter about 1 m high"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "entrance side",
+      "sides": ["NE", "N", "E", "SE", "SW", "NW"],
+      "wall": "concrete#b5ab98",
+      "trim": "metal#55595c",
+      "window": {
+        "type": "strip",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 3.6,
+        "h_m": 2.4,
+        "sill_m": 0.6,
+        "recess_m": 0.4,
+        "glass": "glass#5b6d77",
+        "frame": "metal#55595c"
+      },
+      "rhythm": "Lower two-storey strip along the north-east side with offices, doors and the link to Kinesiology.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "shallow faceted vault",
+    "material": "roof#c4c6cb",
+    "parapet_m": 0.0,
+    "edge": "metal gutter on a concrete edge beam",
+    "equipment": [
+      "Large triangles of silver-white standing-seam metal divided by dark blue-grey joint lines: along each long side a row of about 10 diamonds, each about 18.5 m wide",
+      "Each diamond is lightly folded, giving soft shading"
+    ]
+  },
+  "entrances": [
+    {"side": "NE", "type": "glass doors in the lower strip", "canopy": "", "note": "By the Spire sculpture"},
+    {"side": "SE", "type": "doors in the rounded end", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Concrete with a ribbon window above head height.",
+  "surroundings": [
+    "Wide lawn on the south-west side, a row of poplars and dense spruces",
+    "The Spire: a sculpture of bright red steel beams nearly 20 m tall at the north-east entrance",
+    "Brown sign on a concrete block"
+  ],
+  "signs": ["Brown and white sign block \"Olympic Oval\""],
+  "night": "The ribbon window glows white all around; training often runs late.",
+  "notes": [
+    "Inside: 400 m white ice track with two rinks inside it, blue pads and rails, concrete lattice roof arches, a long purple air duct ring, dark red lighting trusses, provincial flags, blue running track around the ice.",
+    "About 200 m long and 90 m wide."
+  ],
+  "sources": [
+    "https://oval.ucalgary.ca/about/35",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/olympic-oval",
+    "https://commons.wikimedia.org/wiki/File:Olympic_Oval_8.jpg",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Buttress spacing taken from the City outline and one aerial."],
+  "unseen": ["south-east end at ground level"]
+}
