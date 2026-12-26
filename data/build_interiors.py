@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, unary_union, substring
 
 HERE = Path(__file__).parent
 STOREY = 4.2
@@ -182,8 +182,13 @@ def door_line(node, door):
     return points, out
 
 
-MOVED = [("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2)]
-"""Doors that photos show elsewhere than the map's wall: place, spot on the map, real spot, compass direction out."""
+MOVED = [
+    ("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2),
+    ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
+    # No photo shows this one. The building model has its east doors here.
+    ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
+]
+"""Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
 
 
 @functools.cache
@@ -788,6 +793,13 @@ def list_passages(buildings, pieces):
             if p.core is None or not p.core.intersects(line.buffer(0.05)) or shared.length < 0.8:
                 continue
             for part in lines_of(shared):
+                if part.length > 4:
+                    # The corridor runs along this wall. Only where its middle goes through is a way.
+                    through = [part.project(Point(c)) for g in parts_of(p.core.intersection(part)) if g.geom_type == "Point" for c in g.coords]
+                    if not through:
+                        continue
+                    at = min(max(through[0], 1.8), part.length - 1.8)
+                    part = substring(part, at - 1.8, at + 1.8)
                 spot = part.interpolate(0.5, normalized=True)
                 height = p.y(spot.x, spot.y)
                 if part.length < 0.8 or low > height + 2.5 or high < height + 0.4:
@@ -798,6 +810,10 @@ def list_passages(buildings, pieces):
                 if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 for o in out):
                     out.append({"place": p.place, **spare})
     return out
+
+
+def parts_of(shape):
+    return list(getattr(shape, "geoms", [shape]))
 
 
 def ends_of(face):
