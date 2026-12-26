@@ -3,6 +3,7 @@ import groundUrl from "../../../data/osm/ground.json?url";
 import plantingUrl from "../../../data/osm/planting.json?url";
 import osmUrl from "../../../data/osm/trees.json?url";
 import treesUrl from "../../../data/city/trees.json?url";
+import gardensUrl from "../../../data/distance/trees.json?url";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Planted, type GroundFile } from "./areas";
@@ -10,7 +11,7 @@ import { Grass } from "./grass";
 import { Impostors } from "./impostors";
 import { Litter } from "./litter";
 import { sprigSheet } from "./pictures";
-import { plantCampus, type OsmFile, type PlantingFile, type TreeFile } from "./place";
+import { plantCampus, type GardenFile, type OsmFile, type PlantingFile, type TreeFile } from "./place";
 import { cost, Library, photographTwigs, PlantField } from "./plants";
 import { Rocks } from "./rocks";
 import { straw } from "./season";
@@ -20,17 +21,19 @@ const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
 
 /** Trees, shrubs, grass, rocks and leaves. */
 export async function create(world: World): Promise<Module> {
-  const [all, osm, planting, outlines] = await Promise.all([
-    load<TreeFile>(treesUrl), load<OsmFile>(osmUrl), load<PlantingFile>(plantingUrl), load<GroundFile>(groundUrl),
+  const [all, osm, planting, outlines, beyond] = await Promise.all([
+    load<TreeFile>(treesUrl), load<OsmFile>(osmUrl), load<PlantingFile>(plantingUrl), load<GroundFile>(groundUrl), load<GardenFile>(gardensUrl),
   ]);
   const planted = new Planted(outlines, planting.rounds);
   const library = new Library(growAll(), growSprays());
   // Plain terrain: streets' `heightAt` builds a detailed map tile per call, 11 s for every plant, and differs by 1 cm on lawns.
-  const { city, plants } = plantCampus(library, all, osm, planting, (x, z) => world.ground.kindAt(x, z) === "grass", (x, z) => world.terrain.heightAt(x, z));
+  const { city, plants, gardens } = plantCampus(library, all, osm, planting, beyond, (x, z) => world.ground.kindAt(x, z) === "grass", (x, z) => world.terrain.heightAt(x, z));
   for (const p of plants) if (p.trunk > 0) world.posts.push([p.x, p.z, p.trunk]);
   const twigs = photographTwigs(world, library);
-  const field = new PlantField(world, library, plants, twigs.target.texture);
-  const far = new Impostors(world, library, plants, twigs.target.texture);
+  // Beyond campus there is no lawn and nobody walks: those trees need neither grass, leaves nor posts.
+  const everywhere = [...plants, ...gardens];
+  const field = new PlantField(world, library, everywhere, twigs.target.texture);
+  const far = new Impostors(world, library, everywhere, twigs.target.texture);
   const rocks = new Rocks(world, city);
   const grass = new Grass(world, [...plants, ...rocks.stones], planted);
   const litter = new Litter(world, library, plants, planted);

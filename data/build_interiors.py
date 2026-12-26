@@ -16,9 +16,9 @@ from pathlib import Path
 
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
-from shapely.ops import linemerge, unary_union, substring
+from shapely.ops import linemerge, nearest_points, substring, unary_union
 
 HERE = Path(__file__).parent
 STOREY = 4.2
@@ -663,6 +663,11 @@ def open_halls(pieces, inner):
         for part in parts(set_precision(p.shape, 0.001), 0.01):
             done.append(Piece(p.place, p.kind, part, p.y0, p.y1, p.line, p.core, p.h))
             done[-1].use = getattr(p, "use", None)
+    # Hairline scraps join the floor beside them.
+    for scrap in [p for p in done if p.shape.buffer(-0.05).is_empty]:
+        done.remove(scrap)
+        beside = max(done, key=lambda p: p.shape.intersection(scrap.shape.buffer(0.01)).area if p.y1 == scrap.y1 is None and abs(p.y0 - scrap.y0) < 0.02 else 0)
+        beside.shape = set_precision(max(parts(unary_union([beside.shape, scrap.shape.buffer(0.002, join_style="mitre")])), key=lambda g: g.area), 0.001)
     return done
 
 
@@ -791,7 +796,43 @@ def raise_walls(pieces, land, doors):
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
                 walls.append([i, *a, *b, int(outside)])
-    return walls
+    return close_corners(walls, pieces, doors)
+
+
+def close_corners(walls, pieces, doors):
+    """Lets walls that end within 3 cm of each other meet in one point, or daylight shows through the joint."""
+    vertices = [MultiPoint([c for r in (p.shape.exterior, *p.shape.interiors) for c in r.coords]) for p in pieces]
+    corners = {}
+
+    def corner(i, x, z):
+        y, column, row = pieces[i].y(x, z), math.floor(x), math.floor(z)
+        around = [c for a in (-1, 0, 1) for b in (-1, 0, 1) for c in corners.get((column + a, row + b), [])]
+        near = [c for c in around if math.dist(c[:2], (x, z)) < 0.03 and abs(c[2] - y) < 0.5]
+        if near:
+            return min(near, key=lambda c: math.dist(c[:2], (x, z)))[:2]
+        own = nearest_points(vertices[i], Point(x, z))[0]
+        if math.dist((own.x, own.y), (x, z)) < 0.02:
+            x, z = own.x, own.y
+        corners.setdefault((column, row), []).append((x, z, y))
+        return x, z
+
+    met = [[w[0], *corner(w[0], *w[1:3]), *corner(w[0], *w[3:5]), w[5]] for w in walls]
+    met = [w for w in met if math.dist(w[1:3], w[3:5]) > 0.001]
+    # Where two floors touch at a slant, a stretch of wall can be missing between two ends. Only at public doors a wall ends for good.
+    for here, there in ((3, 1), (1, 3)):
+        upright = [w for w in met if w[5] < 2]
+        lines, spots = (STRtree([LineString([w[1:3], w[3:5]]) if whole else Point(w[there:there + 2]) for w in upright]) for whole in (True, False))
+        level = lambda k, x, z: abs(pieces[upright[k][0]].y(x, z) - pieces[w[0]].y(x, z)) < 1.5
+        for n, w in enumerate(upright):
+            end = tuple(w[here:here + 2])
+            joined = any(k != n and level(k, *end) for k in lines.query(Point(end).buffer(0.002), predicate="intersects"))
+            if joined or any(math.dist((d["x"], d["z"]), end) < 2 for d in doors):
+                continue
+            near = [upright[k][there:there + 2] for k in spots.query(Point(end).buffer(1.5), predicate="intersects") if k != n and level(k, *end)]
+            if near:
+                other = min(near, key=lambda q: math.dist(q, end))
+                met.append([w[0], *(end + tuple(other) if here == 3 else tuple(other) + end), w[5]])
+    return met
 
 
 def faces_in(p, a, b):

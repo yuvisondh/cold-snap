@@ -1,13 +1,16 @@
-import type { Material, Node, Texture } from "three/webgpu";
+import { DoubleSide, type Material, type Node, type Texture } from "three/webgpu";
 import {
-  abs, attribute, cameraPosition, dFdx, dFdy, float, floor, Fn, fract, hash, max, min, mix, positionGeometry, positionLocal, smoothstep, texture, uv, varying, vec2, vec3, vec4,
+  abs, attribute, cameraPosition, dFdx, dFdy, float, floor, Fn, fract, frontFacing, hash, mat3, max, min, mix, positionGeometry, positionLocal, select, smoothstep, texture, uv, varying, vec2, vec3, vec4,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
+import { LOOK, LOOK_STEP } from "./near";
 import { meta } from "./shape";
 
+type F = Node<"float">;
 type V2 = Node<"vec2">;
+type V3 = Node<"vec3">;
 type Look = Parameters<SurfaceMaterial["with"]>[0];
 
 /** Up to this distance everything stands where it really is. Beyond, only one metre in `SQUEEZE` is left. */
@@ -15,6 +18,7 @@ const TRUE = 10_200;
 const SQUEEZE = 60;
 
 const [cx, cz] = meta.middle as [number, number];
+const [hx, hz] = meta.half as [number, number];
 
 /**
  * The Rockies are 60 to 110 km away, too far for one picture with things at arm's length. They are pulled in along
@@ -28,13 +32,20 @@ const squeezed = Fn(() => {
 
 const summer = shared.leaves;
 
-/** Ground of town, prairie and mountains, by the land cover picture. */
-export function landLook(world: World, map: Texture): Material {
+/** Ground of town, prairie and mountains, by the land cover picture; close to campus by a finer one of the real paving. */
+export function landLook(world: World, map: Texture, first: Texture): Material {
   const base = world.material("stucco") as SurfaceMaterial;
   const place = varying(positionGeometry.xz, "vLandPlace");
   const height = varying(positionGeometry.y, "vLandHeight");
   const wild = varying(attribute("wild", "float"), "vLandWild");
   const spot = place.sub(vec2(cx, cz)).div(2 * meta.map).add(0.5);
+
+  /** The first blocks: concrete, asphalt and gravel, and how much this picture counts here. */
+  const close = Fn(() => {
+    const at = place.sub(vec2(cx, cz)).div(vec2(hx + meta.margin, hz + meta.margin)).mul(0.5).toVar();
+    const out = abs(at);
+    return vec4(texture(first, at.add(0.5)).rgb, smoothstep(0.5, 0.485, max(out.x, out.y)));
+  })().toVar("landClose");
 
   /** Shares of roof, paving, trees and water. Outside the picture there is an even mix. */
   const cover = Fn(() => {
@@ -44,7 +55,11 @@ export function landLook(world: World, map: Texture): Material {
     const out = abs(spot.sub(0.5));
     const inside = smoothstep(0.498, 0.47, max(out.x, out.y));
     const usual = vec3(0.1, 0.16, 0.18).mul(wild.oneMinus());
-    return vec4(mix(usual, seen, inside), water.mul(inside));
+    const wide = vec4(mix(usual, seen, inside), water.mul(inside));
+    const pond = smoothstep(0.55, 0.92, min(min(close.r, close.g), close.b)).toVar();
+    // Real houses and trees stand there, so the ground under them is lawn.
+    const near = vec4(0, max(close.r, max(close.g, close.b.mul(0.6))).mul(pond.oneMinus()), wide.b.mul(0.25), pond);
+    return mix(wide, near, close.a);
   })().toVar("landCover");
 
   const tint = Fn(() => {
@@ -62,6 +77,9 @@ export function landLook(world: World, map: Texture): Material {
     colour.assign(mix(colour, mix(bare, green, summer), c.b));
     colour.assign(mix(colour, vec3(0.115, 0.11, 0.104), c.g));
     colour.assign(mix(colour, vec3(0.12, 0.105, 0.094).mul(spots.mul(0.9).add(0.55)), c.r));
+    const dry = close.a.mul(c.a.oneMinus()).toVar();
+    colour.assign(mix(colour, vec3(0.27, 0.262, 0.245), close.r.mul(dry)));
+    colour.assign(mix(colour, vec3(0.2, 0.18, 0.15), close.b.mul(close.g.oneMinus()).mul(close.r.oneMinus()).mul(dry)));
     return mix(colour, vec3(0.035, 0.055, 0.055), c.a);
   })();
 
@@ -135,6 +153,144 @@ export function roofLook(world: World): Material {
   material.polygonOffset = true;
   material.polygonOffsetFactor = 0;
   material.polygonOffsetUnits = -3;
+  return material;
+}
+
+/** The first blocks: shingles, siding, brick, framed windows, doors and board fences, all drawn in metres. */
+export function nearLook(world: World): Material {
+  const base = world.material("stucco") as SurfaceMaterial;
+  const packed = varying(attribute("tint", "vec4"), "vNearTint");
+  const more = varying(attribute("more", "vec4"), "vNearMore");
+  const at = uv();
+  /** 1 between two borders, softened to the size of a pixel. */
+  const band = (v: F, from: number | F, to: number | F, soft: F) => {
+    const [a, b] = [float(from as number), float(to as number)];
+    return smoothstep(a.sub(soft), a.add(soft), v).mul(smoothstep(b.add(soft), b.sub(soft), v)) as F;
+  };
+
+  /** Three columns: the colour; glass, lamp light and openness to the sky; nothing. */
+  const paint = Fn(() => {
+    const look = floor(packed.a.mul(255 / LOOK_STEP).add(0.5)).toVar();
+    const is = (...looks: number[]) => looks.map((l) => select(look.equal(l), float(1), float(0)) as F).reduce((a, b) => a.add(b) as F);
+    const colour = packed.rgb.mul(packed.rgb).toVar();
+    const [x, y, eaves, luck] = [at.x, at.y, more.y, more.w];
+    const soft = at.fwidth().max(1e-4).toVar();
+    /** Fine lines fade out before they are thinner than a pixel. */
+    const fine = (size: number, w: F) => smoothstep(size * 0.55, size * 0.18, w) as F;
+    const rows = (size: number, line: number) => band(fract(y.div(size)) as F, -1, line, soft.y.div(size) as F).mul(fine(size, soft.y as F)) as F;
+    const roof = is(LOOK.roof).toVar();
+    const house = is(LOOK.stucco, LOOK.siding, LOOK.brick).toVar();
+    const large = is(LOOK.flats, LOOK.hall, LOOK.teal, LOOK.redframes).toVar();
+    const hospital = is(LOOK.teal, LOOK.redframes).toVar();
+
+    // Shingles: every tab its own shade, and a shadow under each row.
+    const tab = floor(vec2(x.div(0.32).add(floor(y.div(0.14)).mul(0.5)), y.div(0.14))).toVar();
+    const shade = hash(tab.x.add(tab.y.mul(541)).add(500_000)).sub(0.5).mul(0.5).mul(fine(0.3, max(soft.x, soft.y) as F));
+    colour.mulAssign(shade.sub(rows(0.14, 0.16).mul(0.25)).mul(roof).add(1));
+
+    // Siding boards, brick courses.
+    colour.mulAssign(rows(0.2, 0.1).mul(is(LOOK.siding)).mul(-0.35).add(1));
+    const course = floor(y.div(0.075)).toVar();
+    const stone = hash(floor(x.div(0.225).add(course.mul(0.5))).add(course.mul(733)).add(600_000)).sub(0.5).mul(0.35);
+    const bricks = max(is(LOOK.brick, LOOK.redframes), is(LOOK.flats).mul(0.6)).toVar();
+    colour.mulAssign(stone.mul(fine(0.12, max(soft.x, soft.y) as F)).add(rows(0.075, 0.13).mul(0.2)).mul(bricks).add(1));
+
+    // Sheet metal in a loose chequer, as on the hospital's roof.
+    const plate = floor(vec2(x.div(4.2), y.div(3.1)));
+    colour.mulAssign(select(fract(plate.x.add(plate.y).mul(0.5)).greaterThan(0.25), float(1), float(0.42)).sub(1).mul(is(LOOK.checks)).add(1));
+
+    // Fence boards: gaps, and a shade for each board.
+    const fence = is(LOOK.fence).toVar();
+    const board = x.div(0.15).toVar();
+    const gap = band(fract(board) as F, -1, 0.1, soft.x.div(0.15) as F).mul(fine(0.15, soft.x as F));
+    colour.mulAssign(hash(floor(board).add(800_000)).sub(0.5).mul(0.35).mul(fine(0.15, soft.x as F)).sub(gap.mul(0.6)).mul(fence).add(1));
+
+    // Windows. A storey, and how the opening lies in it, by kind of building.
+    const storey = mix(mix(float(2.75), float(3), is(LOOK.flats)), float(3.9), max(is(LOOK.hall), hospital)).toVar();
+    const above = y.sub(house.mul(0.45)).toVar();
+    const level = floor(above.div(storey)).toVar();
+    const h = above.sub(level.mul(storey)).toVar();
+    const bay = floor(more.x).toVar();
+    const across = fract(more.x).toVar();
+    const softX = more.x.fwidth().max(1e-4).toVar();
+    const chance = hash(bay.add(level.mul(57)).add(floor(luck.mul(997)).mul(31)).add(100_000)).toVar();
+    // Ribbons of glass on offices and the hospital's teal walls, single windows elsewhere.
+    const ribbon = max(is(LOOK.teal), is(LOOK.hall).mul(select(luck.greaterThan(0.45), float(1), float(0)))).toVar();
+    const half = mix(mix(chance.mul(0.1).add(0.16), float(0.27), large), float(0.485), ribbon).toVar();
+    const sill = mix(mix(float(0.9), float(0.75), large), float(1.15), ribbon).toVar();
+    const head = mix(mix(float(2.1), float(2.35), large), float(2.75), ribbon).toVar();
+    const fits = level.mul(storey).add(head).add(house.mul(0.45)).lessThan(eaves.sub(0.12)).and(above.greaterThan(0));
+    // Some bays of houses and plain halls are blank.
+    const blank = select(chance.lessThan(mix(float(0.2), float(0), large)), float(0), float(1));
+    const there = select(fits, float(1), float(0)).mul(blank).mul(house.add(large).min(1)).toVar();
+    const hole = band(across, float(0.5).sub(half), float(0.5).add(half), softX).mul(band(h, sill, head, soft.y as F)).mul(there).toVar();
+    const rim = mix(mix(float(0.022), float(0.03), large), float(0.012), ribbon);
+    const around = band(across, float(0.5).sub(half).sub(rim), float(0.5).add(half).add(rim), softX).mul(band(h, sill.sub(0.09), head.add(0.09), soft.y as F)).mul(there).toVar();
+    // A bar in the middle; in ribbons one every quarter of a bay.
+    const bars = mix(abs(across.sub(0.5)), abs(fract(across.mul(6)).sub(0.5)).div(6), ribbon);
+    const bar = smoothstep(softX.add(0.012), 0.004, bars).mul(smoothstep(0.12, 0.03, softX));
+    const frame = mix(vec3(0.62, 0.6, 0.56), vec3(0.09, 0.09, 0.095), max(is(LOOK.flats), is(LOOK.hall))).toVar();
+    frame.assign(mix(frame, vec3(0.42, 0.03, 0.035), is(LOOK.redframes)));
+
+    // The hospital's coloured panels, each around a window of four squares.
+    const block = vec2(more.x.div(1), above.div(7.8)).toVar();
+    const toy = hash(floor(block.x).add(floor(block.y).mul(19)).add(300_000)).toVar();
+    const inBlock = fract(block).toVar();
+    const panel = band(inBlock.x, 0.16, 0.84, softX).mul(band(inBlock.y, 0.12, 0.88, soft.y.div(7.8) as F)).mul(is(LOOK.teal)).mul(select(toy.greaterThan(0.45).and(y.greaterThan(4)).and(floor(block.y).add(1).mul(7.8).lessThan(eaves.add(0.6))), float(1), float(0))).toVar();
+    const hue = select(toy.greaterThan(0.86), vec3(0.42, 0.03, 0.035), select(toy.greaterThan(0.72), vec3(0.72, 0.42, 0.02), select(toy.greaterThan(0.6), vec3(0.62, 0.62, 0.6), vec3(0.17, 0.2, 0.46))));
+    colour.assign(mix(colour, hue, panel));
+    const quarter = fract(inBlock.sub(vec2(0.26, 0.24)).div(vec2(0.24, 0.26))).toVar();
+    const four = band(inBlock.x, 0.26, 0.74, softX).mul(band(inBlock.y, 0.24, 0.76, soft.y.div(7.8) as F)).mul(panel).toVar();
+    const square = band(quarter.x, 0.12, 0.88, softX.div(0.24) as F).mul(band(quarter.y, 0.12, 0.88, soft.y.div(2) as F)).mul(four).toVar();
+    around.assign(mix(around, float(0), panel));
+    hole.assign(mix(hole, square, panel));
+
+    colour.assign(mix(colour, frame, around));
+    colour.assign(mix(colour, vec3(0.6, 0.38, 0.03), four.mul(0.9)));
+
+    // Balconies on blocks of flats: a pale slab and a rail across every third bay.
+    const balcony = is(LOOK.flats).mul(select(fract(bay.add(floor(luck.mul(3))).div(3)).lessThan(0.2), float(1), float(0))).mul(there).toVar();
+    colour.assign(mix(colour, vec3(0.34, 0.33, 0.31), balcony.mul(band(h, 0, 1.05, soft.y as F)).mul(band(across, 0.08, 0.92, softX)).mul(0.85)));
+    hole.mulAssign(balcony.mul(band(h, 0, 1.05, soft.y as F)).oneMinus());
+
+    // Doors: panels on garage doors, a plain leaf on houses, glass on the rest.
+    const way = abs(more.z).toVar();
+    const softZ = more.z.fwidth().max(1e-4);
+    const door = smoothstep(float(1).add(softZ), float(1).sub(softZ), way).mul(smoothstep(soft.y.add(2.16), float(2.16).sub(soft.y), y)).mul(house.add(large).min(1)).toVar();
+    const casing = smoothstep(softZ.add(1.12), float(1.12).sub(softZ), way).mul(smoothstep(soft.y.add(2.28), float(2.28).sub(soft.y), y)).mul(house.add(large).min(1));
+    colour.assign(mix(colour, vec3(0.6, 0.58, 0.54), casing));
+    const wood = hash(floor(luck.mul(9973)).add(200_000)).toVar();
+    const leaf = mix(select(wood.greaterThan(0.6), vec3(0.5, 0.48, 0.44), select(wood.greaterThan(0.3), vec3(0.16, 0.035, 0.028), vec3(0.05, 0.07, 0.09))), vec3(0.03), large);
+    colour.assign(mix(colour, leaf.mul(rows(0.53, 0.07).mul(-0.3).add(1)), door));
+    hole.assign(max(hole.mul(casing.oneMinus()), door.mul(large).mul(0.9)));
+
+    // The parkade is open between its decks.
+    const deck = band(fract(y.div(3)) as F, 0.4, 0.92, soft.y.div(3) as F).mul(is(LOOK.parkade)).mul(select(y.lessThan(eaves.sub(0.4)), float(1), float(0)));
+    colour.mulAssign(deck.mul(-0.88).add(1));
+
+    // Concrete foot of houses, shade below the eaves, boards on the underside of the roof.
+    colour.assign(mix(colour, vec3(0.25, 0.245, 0.235), house.mul(door.oneMinus()).mul(smoothstep(soft.y.add(0.3), float(0.3).sub(soft.y), y))));
+    const shadow = smoothstep(0.75, 0.05, eaves.sub(y)).mul(house);
+    colour.mulAssign(shadow.mul(-0.5).add(1));
+    const under = select(frontFacing, float(0), roof).toVar();
+    colour.assign(mix(colour, vec3(0.3, 0.29, 0.27), under));
+
+    const pane = hole.mul(bar.mul(0.9).oneMinus()).toVar();
+    // Curtains and blinds behind some windows.
+    const cloth = select(fract(chance.mul(37.7)).greaterThan(0.55), float(1), float(0)).mul(house);
+    const glass = mix(vec3(0.022, 0.027, 0.031), vec3(0.2, 0.19, 0.17), cloth.mul(0.6).mul(smoothstep(0.2, 0.5, abs(across.sub(0.5)).div(half))).add(cloth.mul(0.2)));
+    colour.assign(mix(colour, mix(frame, glass, pane.div(hole.max(1e-3)).clamp(0, 1)), hole));
+    const lit = select(fract(chance.mul(91.3)).greaterThan(mix(float(0.6), float(0.45), hospital)), float(1), float(0));
+    return mat3(colour, vec3(pane, pane.mul(lit).mul(select(door.greaterThan(0.5), float(0.4), float(1))), under.mul(-0.9).add(1).mul(shadow.mul(-0.6).add(1))), vec3(0));
+  })().toVar("nearPaint");
+
+  // The library has `element`; its types do not list it for matrices yet.
+  const [colour, light] = [0, 1].map((i) => (paint as unknown as { element(i: number): V3 }).element(i)) as [V3, V3];
+  const material = base.with({ uv: at, tint: colour, wear: vec4(light.z, 0, 0, 0.5) });
+  material.side = DoubleSide;
+  material.roughnessNode = mix(material.roughnessNode as never, float(0.07), light.x) as never;
+  const warm = mix(vec3(1, 0.68, 0.38), vec3(0.95, 0.95, 0.9), smoothstep(0.55, 0.6, packed.a.mul(255 / LOOK_STEP).div(10)));
+  material.emissiveNode = warm.mul(light.y).mul(shared.night).mul(0.55) as never;
   return material;
 }
 

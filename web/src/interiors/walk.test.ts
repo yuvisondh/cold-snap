@@ -11,7 +11,7 @@ import { Follow } from "../player/route";
 import { STAND, type Walker } from "../player/walker";
 import { liftDoors, Lifts, rideTime } from "./lifts";
 import { Builder, join } from "./build";
-import { Floors, sight, type Plan } from "./plan";
+import { Edge, Floors, heightOf, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import { solidsOf } from "./solids";
 
@@ -123,6 +123,19 @@ test.each(BRIDGES)("the bridge from %s can be crossed both ways, stairs included
     expect(walker.y).toBeCloseTo(end, 0);
     expect(top).toBeCloseTo(floor, 1);
   }
+});
+
+test("walls meet at every corner, or daylight shows through", () => {
+  const walls = plan.walls.filter(([, , , , , kind]) => kind === Edge.Inner || kind === Edge.Outer);
+  const height = ([i]: (typeof walls)[number], x: number, z: number) => heightOf(plan.pieces[i]!, x, z);
+  const open = walls.flatMap((wall) => ([[wall[1], wall[2]], [wall[3], wall[4]]] as const).filter(([x, z]) =>
+    !plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 2) && !walls.some((other) => {
+      if (other === wall) return false;
+      const [, ax, az, bx, bz] = other;
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < 0.0011 && Math.abs(height(other, x, z) - height(wall, x, z)) < 1.5;
+    })));
+  expect(open).toEqual([]);
 });
 
 test("no doorway has a wall across it", () => {
