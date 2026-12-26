@@ -21,10 +21,11 @@ const TRIM = M(0x17191c, 0.55);
 const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.5 });
 const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.8 });
 const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.5 });
-const FLOOR = M(0x3b3d40, 0.8, 0, { open: 0.4 });
-const LINING = M(0xd2d0c8, 0.6, 0, { open: 0.45 });
-const SEAT = M(0x26395c, 0.95, 0, { open: 0.4 });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5 });
+/** Inside surfaces carry a little of the ceiling light themselves, because no lamp in the game lights a moving cabin. */
+const FLOOR = M(0x3b3d40, 0.8, 0, { open: 0.4, lamp: [2, 0.25] });
+const LINING = M(0xd2d0c8, 0.6, 0, { open: 0.45, lamp: [2, 0.3] });
+const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.4] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.3] });
 const STEEL = M(0x9b9fa2, 0.35, 0.8);
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.2, 0, { lamp: [0, 1] });
@@ -305,17 +306,17 @@ export function trainJoint(): Builder {
   }
   b.quad([-1.1, FLOOR_Y, 0.4], [1.1, FLOOR_Y, 0.4], [1.1, FLOOR_Y, -0.4], [-1.1, FLOOR_Y, -0.4], FLOOR);
   truck(b, 0);
-  // Single-arm collector: base, lower arm, upper arm, and the carbon strip that touches the wire at 4.7 m.
+  // Single-arm collector: base, lower arm, upper arm, and the carbon strip that touches the wire (WIRE_HEIGHT in track.ts).
   const base = 3.7;
   b.box([-0.55, 3.5, 0.75], [0.55, base, 2.1], STEEL);
   for (const x of [-0.35, 0.35]) b.tube([x, 3.4, 0.9], [x, base, 0.9], 0.06, 6, TRIM);
   b.tube([0, base, 1.9], [0, base + 0.5, 0.75], 0.045, 6, RED);
-  for (const x of [-1, 1]) b.tube([x * 0.05, base + 0.5, 0.75], [x * 0.42, 4.6, 1.75], 0.022, 5, STEEL);
+  for (const x of [-1, 1]) b.tube([x * 0.05, base + 0.5, 0.75], [x * 0.42, 4.53, 1.75], 0.022, 5, STEEL);
   for (const z of [1.62, 1.88]) {
-    b.tube([-0.55, 4.67, z], [0.55, 4.67, z], 0.022, 5, TRIM);
-    for (const x of [-1, 1]) b.tube([x * 0.55, 4.67, z], [x * 0.82, 4.5, z], 0.018, 5, STEEL);
+    b.tube([-0.55, 4.59, z], [0.55, 4.59, z], 0.022, 5, TRIM);
+    for (const x of [-1, 1]) b.tube([x * 0.55, 4.59, z], [x * 0.82, 4.43, z], 0.018, 5, STEEL);
   }
-  for (const x of [-0.42, 0.42]) b.tube([x, 4.6, 1.6], [x, 4.6, 1.9], 0.018, 5, STEEL);
+  for (const x of [-0.42, 0.42]) b.tube([x, 4.53, 1.6], [x, 4.53, 1.9], 0.018, 5, STEEL);
   return b;
 }
 

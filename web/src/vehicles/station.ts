@@ -633,7 +633,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     strip([[A, UPPER, -33.2], [A, UPPER, doors[0]]], DECK, DECK_THICK, DECK_BEAM);
     strip([[A, UPPER, doors[0]], [A, UPPER, doors[1]]], DECK, DECK_THICK, DECK_BEAM, { left: true, right: false });
     strip([[A, UPPER, doors[1]], [A, UPPER, 32.7]], DECK, DECK_THICK, DECK_BEAM);
-    for (const a of [A - 1.1, A + 1.1]) box(s.concrete, a - 0.22, a + 0.22, UPPER - 1, UPPER - DECK_THICK, -33.2, 32.7, UNDERSIDE, "zZY");
+    for (const a of [A - 1.1, A + 1.1]) box(s.concrete, a - 0.22, a + 0.22, UPPER - 0.92, UPPER - DECK_THICK, -33.2, 32.7, UNDERSIDE, "zZY");
 
     // East end: landing, a straight ramp south and a stair north.
     const thick = DECK_THICK + DECK_BEAM;

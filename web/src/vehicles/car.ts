@@ -5,7 +5,7 @@ import { Builder, type Look, type V3 } from "./mesh";
  * z = 0 is the rear axle, +z the front, y = 0 the road, -x the right side.
  */
 
-export type CarKind = "sedan" | "suv" | "pickup" | "van";
+export type CarKind = "sedan" | "suv" | "pickup" | "van" | "plow";
 
 interface Shape {
   wheelbase: number;
@@ -22,9 +22,18 @@ interface Shape {
   roof: [number, number][];
   /** Which roof points begin and end the side windows' solid roof part. */
   pillars: number[];
+  /** Snow blade in front of the bumper, metres. */
+  blade?: number;
 }
 
 /** Outlines are measured from the front end backwards. */
+const PICKUP: Shape = {
+  wheelbase: 3.68, front: 0.98, back: 1.2, half: 1.0, wheel: 0.4, sill: 0.42,
+  deck: [[0, 0.8], [0.04, 1.0], [0.2, 1.12], [0.9, 1.19], [1.45, 1.22], [2.5, 1.24], [3.72, 1.25], [3.76, 1.3], [5.78, 1.3], [5.83, 1.27], [5.86, 0.75]],
+  roof: [[1.4, 1.22], [2.05, 1.8], [2.55, 1.92], [3.45, 1.92], [3.66, 1.86], [3.74, 1.26]],
+  pillars: [2.75],
+};
+
 const SHAPES: Record<CarKind, Shape> = {
   sedan: {
     wheelbase: 2.75, front: 0.92, back: 1.05, half: 0.92, wheel: 0.33, sill: 0.24,
@@ -38,12 +47,9 @@ const SHAPES: Record<CarKind, Shape> = {
     roof: [[1.2, 1.08], [1.95, 1.58], [2.5, 1.68], [3.4, 1.68], [4.1, 1.62], [4.5, 1.12]],
     pillars: [2.55, 3.45],
   },
-  pickup: {
-    wheelbase: 3.68, front: 0.98, back: 1.2, half: 1.0, wheel: 0.4, sill: 0.42,
-    deck: [[0, 0.8], [0.04, 1.0], [0.2, 1.12], [0.9, 1.19], [1.45, 1.22], [2.5, 1.24], [3.72, 1.25], [3.76, 1.3], [5.78, 1.3], [5.83, 1.27], [5.86, 0.75]],
-    roof: [[1.4, 1.22], [2.05, 1.8], [2.55, 1.92], [3.45, 1.92], [3.66, 1.86], [3.74, 1.26]],
-    pillars: [2.75],
-  },
+  pickup: PICKUP,
+  /** Campus service truck: pickup with a blade, a salt spreader and an amber light. */
+  plow: { ...PICKUP, blade: 0.7 },
   van: {
     wheelbase: 3.3, front: 0.95, back: 1.05, half: 0.99, wheel: 0.35, sill: 0.34,
     deck: [[0, 0.72], [0.05, 0.92], [0.4, 1.08], [0.85, 1.2], [2.2, 1.24], [5.1, 1.24], [5.27, 1.22], [5.3, 0.7]],
@@ -67,7 +73,7 @@ const PLATE = M(0xe6e6e2, 0.5);
 /** Length, width, wheelbase and tail length, for placing and spacing cars. */
 export function carSize(kind: CarKind): { length: number; width: number; height: number; wheelbase: number; back: number } {
   const s = SHAPES[kind];
-  return { length: s.front + s.wheelbase + s.back, width: s.half * 2, height: Math.max(...s.roof.map(([, y]) => y)), wheelbase: s.wheelbase, back: s.back };
+  return { length: s.front + s.wheelbase + s.back + (s.blade ?? 0), width: s.half * 2, height: Math.max(...s.roof.map(([, y]) => y)), wheelbase: s.wheelbase, back: s.back };
 }
 
 function along(line: [number, number][], at: number): number {
@@ -81,6 +87,7 @@ function along(line: [number, number][], at: number): number {
 
 export function car(kind: CarKind, coarse = false): Builder {
   const shape = SHAPES[kind];
+  const truck = kind === "pickup" || kind === "plow";
   const b = new Builder();
   const { half, wheel, sill, deck, roof } = shape;
   const length = shape.front + shape.wheelbase + shape.back;
@@ -124,8 +131,8 @@ export function car(kind: CarKind, coarse = false): Builder {
   const solidTo = roof.at(-2)![0];
   const look = (k: number, j: number): Look | null => {
     const s = (at[k]! + at[k + 1]!) / 2;
-    if (j === 0) return kind === "suv" || kind === "pickup" ? TRIM : PAINT;
-    if (!inCab(s)) return kind === "pickup" && s > 3.78 && j >= 5 ? null : PAINT;
+    if (j === 0) return kind === "suv" || truck ? TRIM : PAINT;
+    if (!inCab(s)) return truck && s > 3.78 && j >= 5 ? null : PAINT;
     const pillar = shape.pillars.some((p) => Math.abs(s - p) < 0.045);
     if (j === 5) return pillar || (kind === "van" && s > 2.2) ? (kind === "van" ? PAINT : TRIM) : GLASS;
     if (j >= 7) {
@@ -151,7 +158,7 @@ export function car(kind: CarKind, coarse = false): Builder {
   }
   // Dark filling, so nobody sees through the wheel arches.
   b.box([-half * 0.62, sill - 0.06, zAt(length - 0.15)], [half * 0.62, along(deck, 1) - 0.12, zAt(0.15)], UNDER);
-  if (kind === "pickup") {
+  if (truck) {
     const [z0, z1, y, floor] = [zAt(5.8), zAt(3.8), 1.3, 0.85];
     const w = half * 0.86;
     b.quad([-w, floor, z1], [w, floor, z1], [w, floor, z0], [-w, floor, z0], TRIM);
@@ -186,6 +193,7 @@ export function car(kind: CarKind, coarse = false): Builder {
     }
   }
   if (!coarse) details(b, kind, shape, at, sections, zAt);
+  if (shape.blade) plough(b, shape, zAt);
   return b;
 }
 
@@ -220,7 +228,7 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
 function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections: [number, number][][], zAt: (s: number) => number): void {
   const near = (s: number) => sections[at.reduce((best, v, k) => (Math.abs(v - s) < Math.abs(at[best]! - s) ? k : best), 0)]!;
   const mid = shape.pillars[0]!;
-  const gaps = [shape.roof[0]![0] + 0.18, mid, ...(kind === "van" ? [3.5] : [kind === "pickup" ? 3.7 : shape.pillars.at(-1)! - 0.1])];
+  const gaps = [shape.roof[0]![0] + 0.18, mid, ...(kind === "van" ? [3.5] : [kind === "pickup" || kind === "plow" ? 3.7 : shape.pillars.at(-1)! - 0.1])];
   for (const s of gaps) {
     const section = near(s);
     for (const side of [-1, 1]) {
@@ -235,16 +243,38 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
   for (const side of [-1, 1]) {
     for (const s of gaps.slice(1)) {
       const x = side * (belt[0] + 0.012);
-      b.box([Math.min(x, x + side * 0.02), belt[1] - 0.1, zAt(s - 0.07)], [Math.max(x, x + side * 0.02), belt[1] - 0.07, zAt(s - 0.23)], kind === "pickup" ? CHROME : PAINT);
+      b.box([Math.min(x, x + side * 0.02), belt[1] - 0.1, zAt(s - 0.07)], [Math.max(x, x + side * 0.02), belt[1] - 0.07, zAt(s - 0.23)], kind === "pickup" ? CHROME : kind === "plow" ? TRIM : PAINT);
     }
     const s = shape.roof[0]![0] + 0.42;
     const y = along(shape.deck, s) + 0.04;
     const [x0, x1] = [side * shape.half * 0.92, side * (shape.half + 0.2)];
-    b.box([Math.min(x0, x1), y, zAt(s) - 0.05], [Math.max(x0, x1), y + (kind === "sedan" ? 0.12 : 0.18), zAt(s) + 0.07], kind === "pickup" || kind === "van" ? TRIM : PAINT);
+    b.box([Math.min(x0, x1), y, zAt(s) - 0.05], [Math.max(x0, x1), y + (kind === "sedan" ? 0.12 : 0.18), zAt(s) + 0.07], kind !== "sedan" && kind !== "suv" ? TRIM : PAINT);
     b.quad(...(side > 0 ? [[x1 - 0.02, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.1, zAt(s) - 0.052], [x1 - 0.02, y + 0.1, zAt(s) - 0.052]] : [[x0 - 0.05, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.1, zAt(s) - 0.052], [x0 - 0.05, y + 0.1, zAt(s) - 0.052]]) as [V3, V3, V3, V3], GLASS);
   }
   const cowl = shape.roof[0]!;
   for (const x of [-0.35, 0.25]) b.tube([x, cowl[1] + 0.05, zAt(cowl[0] + 0.03)], [x + 0.3, cowl[1] + 0.16, zAt(cowl[0] + 0.17)], 0.009, 4, TRIM);
   b.tube([-0.5, shape.sill - 0.02, zAt(sections.length ? at.at(-1)! - 0.2 : 0)], [-0.5, shape.sill - 0.02, zAt(at.at(-1)! + 0.02)], 0.03, 7, CHROME, true);
   if (kind === "suv") for (const x of [-0.58, 0.58]) b.tube([x, 1.71, zAt(2.3)], [x, 1.69, zAt(4)], 0.018, 5, TRIM);
+}
+
+/** Yellow blade on arms, a salt spreader in the bed and a flashing amber bar (lamp group 3) on the roof. */
+function plough(b: Builder, shape: Shape, zAt: (s: number) => number): void {
+  const yellow = M(0xd8a012, 0.55, 0.1, { dirt: 0.4 });
+  const front = zAt(-0.7);
+  // The blade is hollow towards the front and stands a little askew.
+  const at = (k: number, j: number): V3 => {
+    const x = -1.2 + (k / 4) * 2.4;
+    const t = j / 5;
+    return [x, 0.12 + t * 0.72, front - 0.12 - 0.12 * Math.sin(t * Math.PI) - (x + 1.2) * 0.09];
+  };
+  b.sheet(5, 6, at, () => yellow);
+  b.sheet(5, 6, (k, j) => at(4 - k, j).map((v, i) => (i === 2 ? v - 0.02 : v)) as V3, () => TRIM);
+  for (const x of [-0.4, 0.4]) b.box([x - 0.05, 0.3, zAt(0) - 0.1], [x + 0.05, 0.42, front - 0.25], TRIM);
+  const bed = zAt(4.9);
+  b.box([-0.62, 0.95, bed - 0.55], [0.62, 1.62, bed + 0.6], yellow, "y");
+  b.box([-0.7, 1.62, bed - 0.62], [0.7, 1.68, bed + 0.68], TRIM);
+  b.tube([0, 0.62, zAt(5.95)], [0, 0.72, zAt(5.95)], 0.22, 10, TRIM, true);
+  const roof = Math.max(...shape.roof.map(([, y]) => y));
+  b.box([-0.45, roof, zAt(2.9)], [0.45, roof + 0.05, zAt(2.7)], TRIM);
+  b.box([-0.42, roof + 0.05, zAt(2.88)], [0.42, roof + 0.15, zAt(2.72)], M(0xe08a10, 0.2, 0, { lamp: [3, 1] }));
 }
