@@ -206,7 +206,7 @@ test("the page side: submits once, retries after a failure, and survives a missi
   expect(await loadScores(save, broken)).toBeNull();
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 test("the memory board runs in development only: anywhere else it refuses, and says so", async () => {
   const ask = () => GET(new Request("https://test/api/scores"));
@@ -217,7 +217,11 @@ test("the memory board runs in development only: anywhere else it refuses, and s
     expect((await POST(new Request("https://test/api/scores", { method: "POST", body: "{}" }))).status).toBe(503);
   }
   vi.stubEnv("NODE_ENV", "development");
+  // No network in tests: the weather module then answers with a typical day for the date.
+  const offline = vi.fn(async () => { throw new TypeError("offline"); });
+  vi.stubGlobal("fetch", offline);
   const board = await ask();
   expect(board.status).toBe(200);
-  expect(await board.json()).toMatchObject({ top: [], weather: { precipitation: "none" } });
+  expect(await board.json()).toMatchObject({ top: [], weather: { feelsLike: expect.any(Number) } });
+  expect(offline).toHaveBeenCalled();
 });
