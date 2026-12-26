@@ -193,6 +193,13 @@ function inset(): void {
   document.body.dataset.covered = String(!wide && !panel.hidden);
   if (current !== "search") showRoute();
 }
+/** A panel grows when its content arrives, such as a route, and then covers more of the map. */
+let tall = 0;
+new ResizeObserver(() => {
+  const { height } = panel.getBoundingClientRect();
+  if (height && Math.abs(height - tall) > 40) inset();
+  tall = height;
+}).observe(panel);
 
 export function theme(): void {
   const hour = calgary(now()).getUTCHours();
