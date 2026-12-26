@@ -352,22 +352,13 @@ export class Heights {
     const cell = TILE / n;
     const x0 = col * TILE + cell / 2;
     const z0 = row * TILE + cell / 2;
-    const low = this.distances(this.low, key, x0, z0);
-    const clear = this.distances(this.clear, key, x0, z0);
-    const built = this.distances(this.built, key, x0, z0);
-    const sunk = this.distances(this.sunk, key, x0, z0);
-    const curbAway = new Float32Array(n * n).fill(4);
+    const low = this.distances(this.low, key, x0, z0, 4);
+    const clear = this.distances(this.clear, key, x0, z0, 1.6);
+    const built = this.distances(this.built, key, x0, z0, 1.6);
+    const sunk = this.distances(this.sunk, key, x0, z0, 0.5);
     const share = new Float32Array(n * n);
-    each(this.curbs.near(key), n, cell, x0, z0, (i, distance, extra) => {
-      if (distance < curbAway[i]!) {
-        curbAway[i] = distance;
-        share[i] = extra;
-      }
-    });
-    const rail = new Float32Array(n * n).fill(4);
-    each(this.rails.near(key), n, cell, x0, z0, (i, distance) => {
-      if (distance < rail[i]!) rail[i] = distance;
-    });
+    const curbAway = nearest(this.curbs.near(key), n, cell, x0, z0, 4, share);
+    const rail = nearest(this.rails.near(key), n, cell, x0, z0, 3.2);
     const data = new Uint8Array(n * n * 4);
     const pack = (d: number) => Math.min(Math.max(Math.round(128 + d * PER_METRE), 0), 255);
     for (let i = 0; i < n * n; i++) {
@@ -395,14 +386,11 @@ export class Heights {
     return data;
   }
 
-  /** Signed distances (positive inside) at every map point of a tile, up to 4 m. */
-  private distances(area: Area, key: number, x0: number, z0: number): Float32Array {
+  /** Signed distances (positive inside) at every map point of a tile, up to `reach` metres. */
+  private distances(area: Area, key: number, x0: number, z0: number, reach: number): Float32Array {
     const n = this.size;
     const cell = TILE / n;
-    const out = new Float32Array(n * n).fill(4);
-    each(area.edges.near(key), n, cell, x0, z0, (i, distance) => {
-      if (distance < out[i]!) out[i] = distance;
-    });
+    const out = nearest(area.edges.near(key), n, cell, x0, z0, reach);
     for (let r = 0; r < n; r++) {
       const cuts = area.crossings(z0 + r * cell);
       let next = 0;
@@ -420,29 +408,37 @@ export class Heights {
   }
 }
 
-/** Calls back with the distance from each line piece to the map points within 4 m of it. */
-function each(pieces: number[], n: number, cell: number, x0: number, z0: number, found: (index: number, distance: number, extra: number) => void): void {
+/** Distance from every map point of a tile to the nearest line piece, at most `reach`; `extra` takes the piece's own value. */
+function nearest(pieces: number[], n: number, cell: number, x0: number, z0: number, reach: number, extra?: Float32Array): Float32Array {
+  const best = new Float32Array(n * n).fill(reach * reach);
   for (let k = 0; k < pieces.length; k += 6) {
-    const ax = pieces[k]!, az = pieces[k + 1]!, bx = pieces[k + 2]!, bz = pieces[k + 3]!;
-    const c0 = Math.max(Math.ceil((Math.min(ax, bx) - 4 - x0) / cell), 0);
-    const c1 = Math.min(Math.floor((Math.max(ax, bx) + 4 - x0) / cell), n - 1);
-    const r0 = Math.max(Math.ceil((Math.min(az, bz) - 4 - z0) / cell), 0);
-    const r1 = Math.min(Math.floor((Math.max(az, bz) + 4 - z0) / cell), n - 1);
-    const dx = bx - ax;
-    const dz = bz - az;
+    const ax = pieces[k]!, az = pieces[k + 1]!, dx = pieces[k + 2]! - ax, dz = pieces[k + 3]! - az;
+    const e0 = pieces[k + 4]!, e1 = pieces[k + 5]!;
+    const c0 = Math.max(Math.ceil((ax + Math.min(dx, 0) - reach - x0) / cell), 0);
+    const c1 = Math.min(Math.floor((ax + Math.max(dx, 0) + reach - x0) / cell), n - 1);
+    const r0 = Math.max(Math.ceil((az + Math.min(dz, 0) - reach - z0) / cell), 0);
+    const r1 = Math.min(Math.floor((az + Math.max(dz, 0) + reach - z0) / cell), n - 1);
+    if (c1 < c0 || r1 < r0) continue;
     const inverse = 1 / (dx * dx + dz * dz || 1);
     for (let r = r0; r <= r1; r++) {
       const pz = z0 + r * cell - az;
-      for (let c = c0; c <= c1; c++) {
+      let i = r * n + c0;
+      for (let c = c0; c <= c1; c++, i++) {
         const px = x0 + c * cell - ax;
-        const t = Math.min(Math.max((px * dx + pz * dz) * inverse, 0), 1);
+        let t = (px * dx + pz * dz) * inverse;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
         const ex = px - dx * t;
         const ez = pz - dz * t;
         const square = ex * ex + ez * ez;
-        if (square < 16) found(r * n + c, Math.sqrt(square), pieces[k + 4]! + (pieces[k + 5]! - pieces[k + 4]!) * t);
+        if (square < best[i]!) {
+          best[i] = square;
+          if (extra) extra[i] = e0 + (e1 - e0) * t;
+        }
       }
     }
   }
+  for (let i = 0; i < best.length; i++) best[i] = Math.sqrt(best[i]!);
+  return best;
 }
 
 /** Depths use a square root so that shallow potholes keep detail. 129 to 255 are holes. */
