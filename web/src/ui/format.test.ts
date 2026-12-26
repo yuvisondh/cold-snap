@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ago, calgaryAt, clock, compass, day, degrees, due, gap, metres, minutes, raceTime } from "./format";
+import { ago, calgaryAt, clock, compass, day, degrees, due, gap, metres, minutes, raceTime, thenDue } from "./format";
 
 const noon = Date.parse("2026-12-25T12:00:00-06:00");
 
@@ -46,4 +46,12 @@ test("departures and ages", () => {
   expect(ago(noon - 5 * 3_600_000, noon)).toBe("5 h ago");
   expect(compass(292)).toBe("west");
   expect(compass(-10)).toBe("north");
+});
+
+test("later departures read as one phrase", () => {
+  const at = (m: number) => noon + m * 60_000 + 1000;
+  expect(thenDue([], noon)).toBe("");
+  expect(thenDue([at(25)], noon)).toBe("then 25 min");
+  expect(thenDue([at(25), at(40)], noon)).toBe("then 25 and 40 min");
+  expect(thenDue([at(38), at(75)], noon)).toMatch(/^then 38 min and \d+:\d\d [ap]m$/);
 });
