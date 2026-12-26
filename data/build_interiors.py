@@ -32,9 +32,6 @@ CORE = 0.75
 """Room each walking line keeps to both sides, whatever else wants to be there."""
 CLEAR = 4.1
 """Air between a road and a bridge over it."""
-HUNG = {"2675945": 6.15}
-"""City shapes with walls down to the street although only a bridge hangs there, and the floor of that bridge.
-The library's is the second storey of both its buildings, as in their models."""
 SKIN = 0.22
 """From the inside of a wall to its outside, where no building stands around a passage."""
 PORCH = 0.6
@@ -385,7 +382,7 @@ def heights(graph, buildings, ground):
         extra += len(chain) - 2
         line = [tuple(nodes[n][:2]) for n in chain]
         middle = LineString(line).interpolate(0.5, normalized=True)
-        hung = next((HUNG[b["id"]] for b in buildings if b["id"] in HUNG and footprint(b).contains(middle)), None)
+        hung = next((b["over"] for b in buildings if "over" in b and footprint(b).contains(middle)), None)
         deck = (hung or deck_floor(roofs, line) or road_floor(graph, roofs, line, ground)) if e["on"] == "bridge" else None
         for n in chain if deck else []:
             # Where the ground comes up to the deck, the bridge has already landed.
@@ -1019,7 +1016,7 @@ def build(graph, buildings, ground):
     pieces = lay_floors(graph, nodes, edges, y, inner, through) + halls
     # Below a hanging bridge nothing but the doorsteps of its buildings reaches out.
     steps = unary_union([strip(door_line(nodes[d["node"]], d)[0], DOOR) for _, d in open_doors(graph, nodes)])
-    for area, deck in [(footprint(b).buffer(0.25, join_style="mitre").difference(steps), HUNG[b["id"]]) for b in buildings if b["id"] in HUNG]:
+    for area, deck in [(footprint(b).buffer(0.25, join_style="mitre").difference(steps), b["over"]) for b in buildings if "over" in b]:
         for p in pieces:
             if max(p.y0, p.y1 or p.y0) < deck - 2 and p.shape.intersects(area):
                 p.shape = max(parts(p.shape.difference(area)), key=lambda g: g.area)
