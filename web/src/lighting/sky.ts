@@ -23,7 +23,8 @@ export const sphereUv = Fn(([d]: [Vec3]): Vec2 => {
   return p.y.lessThan(0).select(folded, p.xz).mul(0.5).add(0.5);
 }) as unknown as (d: Vec3) => Vec2;
 
-const sphereDirection = (place: Vec2): Vec3 => {
+/** The direction at a place on that square. */
+export const sphereDirection = (place: Vec2): Vec3 => {
   const f = place.mul(2).sub(1).toVar();
   const y = float(1).sub(f.x.abs()).sub(f.y.abs()).toVar();
   const under = y.negate().max(0);
