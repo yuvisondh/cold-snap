@@ -1,6 +1,6 @@
 import type { DepthTexture, Texture } from "three/webgpu";
 import {
-  acos, cross, float, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
+  acos, cross, dFdx, float, floor, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
   vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -24,24 +24,26 @@ export class Occlusion {
   private readonly find: Pass;
   private readonly blur: Pass;
 
-  constructor(depth: DepthTexture, eye: Eye, parts: Texture) {
+  private readonly viewAt: (place: Vec2) => Vec3;
+
+  constructor(depth: DepthTexture, private readonly eye: Eye, parts: Texture) {
     const depths = texture(depth);
-    const viewAt = (place: Vec2): Vec3 => (getViewPosition as unknown as (place: Vec2, depth: Float, back: unknown) => Vec3)(place, depths.sample(place).level(BASE).r as unknown as Float, eye.unproject);
+    const viewAt = (this.viewAt = (place: Vec2): Vec3 => {
+      // The middle of a pixel, where its depth was measured. Between two pixels, level ground would come out bent.
+      const middle = floor(place.mul(eye.size)).add(0.5).div(eye.size) as unknown as Vec2;
+      return (getViewPosition as unknown as (place: Vec2, depth: Float, back: unknown) => Vec3)(middle, depths.sample(middle).level(BASE).r as unknown as Float, eye.unproject);
+    });
 
     const occlusion = Fn(() => {
-      const place = uv();
+      // One of the four pixels here, not the corner between them, which would fall to either side by chance.
+      const place = uv().sub(eye.size.reciprocal().mul(0.5)) as unknown as Vec2;
       const p = viewAt(place).toVar();
       const distance = p.z.negate().toVar();
       const shade = float(1).toVar();
       const contact = float(1).toVar();
       If(distance.lessThan(400), () => {
-        // Surface direction from the closer neighbour on each side, so edges do not smear.
         const dot = eye.size.reciprocal();
-        const [l, r] = [viewAt(place.sub(vec2(dot.x, 0))).toVar(), viewAt(place.add(vec2(dot.x, 0))).toVar()];
-        const [t, b] = [viewAt(place.sub(vec2(0, dot.y))).toVar(), viewAt(place.add(vec2(0, dot.y))).toVar()];
-        const across = select(l.z.sub(p.z).abs().lessThan(r.z.sub(p.z).abs()), p.sub(l), r.sub(p));
-        const down = select(t.z.sub(p.z).abs().lessThan(b.z.sub(p.z).abs()), p.sub(t), b.sub(p));
-        const n = normalize(cross(down, across)).toVar();
+        const n = this.facing(place, p as unknown as Vec3).toVar();
         const v = normalize(p.negate()).toVar();
         const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
         const step = interleavedGradientNoise(screenCoordinate.yx.add(light.frame.mul(3.7193)).add(37)).toVar();
@@ -75,31 +77,6 @@ export class Occlusion {
           }
         }
         shade.assign(mix(total.div(2).saturate(), 1, distance.div(400).pow(2)));
-
-        // Slices miss thin things. Two short rays into the open side find feet, bench legs and curbs just above the ground,
-        // which is all that ties them to it when no sun does.
-        If(distance.lessThan(70), () => {
-          const from = p.add(n.mul(distance.mul(0.0015).add(0.004))).toVar();
-          const hits = float(0).toVar();
-          for (let ray = 0; ray < 2; ray++) {
-            const turn = noise.add(ray * 0.5).mul(Math.PI * 2);
-            const height = fract(step.add(ray * 0.618)).mul(1.8).sub(0.9).toVar();
-            const flat = height.mul(height).oneMinus().sqrt();
-            const way = normalize(n.add(vec3(cos(turn).mul(flat), sin(turn).mul(flat), height))).toVar();
-            const found = float(0).toVar();
-            Loop(5, ({ i }) => {
-              const along = float(i).add(noise).add(0.15).div(5).toVar();
-              const q = from.add(way.mul(along.mul(along).mul(CLOSE))).toVar();
-              const ahead = viewAt(getScreenPosition(q, eye.project) as unknown as Vec2).z.sub(q.z).toVar();
-              // Nearer hits count for more, so the shade is darkest where things touch.
-              If(ahead.greaterThan(distance.mul(0.0012).add(0.003)).and(ahead.lessThan(0.4)), () => {
-                found.assign(found.max(along.mul(along).oneMinus().mul(0.5).add(0.5)));
-              });
-            });
-            hits.addAssign(found);
-          }
-          shade.mulAssign(hits.mul(0.5 * 0.85).mul(distance.div(70).pow(2).oneMinus()).oneMinus());
-        });
 
         // A short walk towards the sun over what is on the screen.
         const share = texture(parts).sample(place).level(BASE).a;
@@ -150,6 +127,55 @@ export class Occlusion {
   run(renderer: Parameters<Pass["run"]>[0]): void {
     this.find.run(renderer, this.raw);
     this.blur.run(renderer, this.smooth);
+  }
+
+  /** Direction of the surface, from the closer neighbour on each side, so that edges do not smear. */
+  private facing(place: Vec2, p: Vec3): Vec3 {
+    const { viewAt } = this;
+    const dot = this.eye.size.reciprocal();
+    const [l, r] = [viewAt(place.sub(vec2(dot.x, 0)) as unknown as Vec2).toVar(), viewAt(place.add(vec2(dot.x, 0)) as unknown as Vec2).toVar()];
+    const [t, b] = [viewAt(place.sub(vec2(0, dot.y)) as unknown as Vec2).toVar(), viewAt(place.add(vec2(0, dot.y)) as unknown as Vec2).toVar()];
+    const across = select(l.z.sub(p.z).abs().lessThan(r.z.sub(p.z).abs()), p.sub(l), r.sub(p));
+    const down = select(t.z.sub(p.z).abs().lessThan(b.z.sub(p.z).abs()), p.sub(t), b.sub(p));
+    return normalize(cross(down, across)) as unknown as Vec3;
+  }
+
+  /**
+   * The fine shade where feet, bench legs, curbs and snowbanks meet the ground, 0 dark to 1 clear. It is all that ties
+   * them to it when no sun does, and only one or two pixels wide, so it is worked out at full size: two short rays into
+   * the open side of the surface.
+   */
+  touch(place: Vec2, p: Vec3, distance: Float): Float {
+    return Fn(() => {
+      const hits = float(0).toVar();
+      If(distance.lessThan(60), () => {
+        const n = this.facing(place, p).toVar();
+        const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
+        const step = interleavedGradientNoise(screenCoordinate.yx.add(light.frame.mul(3.7193)).add(37)).toVar();
+        const from = p.add(n.mul(distance.mul(0.0015).add(0.004))).toVar();
+        for (let ray = 0; ray < 2; ray++) {
+          const turn = noise.add(ray * 0.25).mul(Math.PI * 2);
+          const height = fract(step.add(ray * 0.618)).mul(1.8).sub(0.9).toVar();
+          const flat = height.mul(height).oneMinus().sqrt();
+          const way = normalize(n.add(vec3(cos(turn).mul(flat), sin(turn).mul(flat), height))).toVar();
+          const found = float(0).toVar();
+          Loop(4, ({ i }) => {
+            const along = float(i).add(noise).add(0.2).div(4).toVar();
+            const q = from.add(way.mul(along.mul(along).mul(CLOSE))).toVar();
+            const ahead = this.viewAt(getScreenPosition(q, this.eye.project) as unknown as Vec2).z.sub(q.z).toVar();
+            // Nearer hits count for more, so the shade is darkest where things touch.
+            If(ahead.greaterThan(distance.mul(0.0012).add(0.003)).and(ahead.lessThan(0.5)), () => {
+              found.assign(found.max(along.mul(along).oneMinus().mul(0.5).add(0.5)));
+            });
+          });
+          hits.addAssign(found);
+        }
+        hits.mulAssign(distance.div(60).pow(2).oneMinus().mul(0.5));
+      });
+      // Shared with the pixel beside it, whose rays go the other two ways. Otherwise the pattern shows as fine hatching.
+      const beside = floor(screenCoordinate.x).mod(2).mul(2).oneMinus();
+      return hits.add(dFdx(hits).mul(beside).mul(0.5)).saturate().oneMinus();
+    })() as unknown as Float;
   }
 
   /** Openness and contact light (0 dark to 1 clear) for a full-size pixel at a known distance. */
