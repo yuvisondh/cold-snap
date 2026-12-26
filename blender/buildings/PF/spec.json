@@ -1,0 +1,207 @@
+{
+  "id": "PF",
+  "name": "Professional Faculties",
+  "shapes": ["1557106", "21875"],
+  "year": 1993,
+  "architect": "Graham Edmunds",
+  "height_note": "26 m is a sloped glass roof light; the main roof is 21 m.",
+  "parts": [
+    {"name": "bar", "roof_m": 21.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.8},
+    {"name": "step 15", "roof_m": 15.0, "storeys": 3, "floor_m": 4.7, "ground_floor_m": 5.5},
+    {"name": "step 11", "roof_m": 11.0, "storeys": 2, "floor_m": 5.5, "ground_floor_m": 5.5},
+    {"name": "north glass", "roof_m": 10.0, "storeys": 2, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {"name": "low", "roof_m": 4.0, "storeys": 1, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {
+      "name": "roof lights",
+      "roof_m": 26.0,
+      "storeys": 1,
+      "floor_m": 4.5,
+      "ground_floor_m": 4.5,
+      "height_note": "Sloped glass roof lights standing on the 20 m roof."
+    },
+    {
+      "name": "link",
+      "roof_m": 10.0,
+      "storeys": 1,
+      "floor_m": 4.0,
+      "ground_floor_m": 4.0,
+      "shape": "21875",
+      "height_note": "Bridge: floor about 5 m up, roof at 10 m, open below."
+    }
+  ],
+  "facades": [
+    {
+      "part": "bar",
+      "sides": ["NE", "SW", "NW", "SE"],
+      "wall": "brick#b98672",
+      "trim": "precast#d3c8b8",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 2.4,
+        "h_m": 2.4,
+        "sill_m": 0.9,
+        "recess_m": 0.15,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2",
+        "note": "pale frame; bottom two thirds is one pane, top third is a paler strip"
+      },
+      "rhythm": "A long bar set at 15 degrees to the rest. Two upper storeys of red-brown brick with evenly spaced near-square windows, two lower storeys behind a pale precast frame with 7 m high openings.",
+      "features": [
+        "Brick is divided into panels by thin joints at each floor and every second window",
+        "South-west end is 8 windows wide; the frame there is four big openings with green glass set 1.5 m back",
+        "Plain flat brick top, thin metal cap"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "step 15",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "brick#b98672",
+      "trim": "precast#d3c8b8",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 2.4,
+        "h_m": 2.4,
+        "sill_m": 0.9,
+        "recess_m": 0.15,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2",
+        "note": "pale frame; bottom two thirds is one pane, top third is a paler strip"
+      },
+      "rhythm": "Lower wings stepping along the bar: a row of the same windows, pale precast frame on the ground storeys.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "step 11",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "brick#b98672",
+      "trim": "precast#d3c8b8",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 2.4,
+        "h_m": 2.4,
+        "sill_m": 0.9,
+        "recess_m": 0.15,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2",
+        "note": "pale frame; bottom two thirds is one pane, top third is a paler strip"
+      },
+      "rhythm": "Same brick and window rhythm, two storeys.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "north glass",
+      "sides": ["NW", "NE", "SW"],
+      "wall": "glass#4f8f94",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.4,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2"
+      },
+      "rhythm": "Wedge of teal-green glass with a sloping glass roof at the north end.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "low",
+      "sides": ["NE", "SW", "SE"],
+      "wall": "precast#d3c8b8",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5,
+        "h_m": 2.4,
+        "sill_m": 0.4,
+        "recess_m": 0.4,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2"
+      },
+      "rhythm": "Low pale precast wing with deep openings.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "roof lights",
+      "sides": ["NW", "SE", "SW", "NE"],
+      "wall": "glass#4f8f94",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3,
+        "sill_m": 0,
+        "recess_m": 0.05,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2"
+      },
+      "rhythm": "Blue-green sloped glass.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "link",
+      "sides": ["NE", "SW"],
+      "wall": "precast#d3c8b8",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.2,
+        "h_m": 1.8,
+        "sill_m": 1.0,
+        "recess_m": 0.1,
+        "glass": "glass#4f8f94",
+        "frame": "metal#c9d2d2"
+      },
+      "rhythm": "Assumed enclosed bridge to the Education block.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat, stepped",
+    "material": "roof#b9bab8",
+    "parapet_m": 0.5,
+    "edge": "pale metal cap",
+    "equipment": ["Two long sloped blue-green glass roof lights beside the bar", "Red-brown brick plant box near the middle"]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "glass doors deep inside the precast frame",
+      "canopy": "the frame",
+      "note": "Two storeys high"
+    },
+    {"side": "NE", "type": "doors in the lower wing", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Pale precast piers with green glass set back.",
+  "surroundings": [
+    "Ramp with silver rails at the south-west, weeping birch, spruces, leafless shrubs in front",
+    "Black disc-top path lamp by the corner"
+  ],
+  "signs": ["Brown and white sign block \"Professional Faculties / 2800 University Way NW\""],
+  "night": "Even rows of lit square windows; glass wedge glows.",
+  "notes": ["Share brick, frame and window parts with MFH."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/professional-faculties",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Brick looks more brown than MFH in photos; both may be the same brick in different light."],
+  "unseen": ["link"]
+}

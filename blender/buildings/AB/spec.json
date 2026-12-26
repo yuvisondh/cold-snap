@@ -1,0 +1,157 @@
+{
+  "id": "AB",
+  "name": "Arts Building and Parkade",
+  "shapes": ["1383018"],
+  "year": 1987,
+  "architect": "Clark James Coupland; engineers Read Jones Christoffersen",
+  "parts": [
+    {"name": "parkade", "roof_m": 17.0, "storeys": 5, "floor_m": 3.3, "ground_floor_m": 3.8},
+    {"name": "step", "roof_m": 21.5, "storeys": 6, "floor_m": 3.6, "ground_floor_m": 4.0},
+    {"name": "studios", "roof_m": 26.0, "storeys": 7, "floor_m": 3.7, "ground_floor_m": 4.0},
+    {"name": "low west", "roof_m": 7.0, "storeys": 2, "floor_m": 3.4, "ground_floor_m": 3.6},
+    {"name": "low east", "roof_m": 10.0, "storeys": 3, "floor_m": 3.3, "ground_floor_m": 3.5}
+  ],
+  "facades": [
+    {
+      "part": "parkade",
+      "sides": ["SE", "NW", "NE", "SW"],
+      "wall": "concrete#b9a893",
+      "trim": "metal#6f5a4b",
+      "window": {
+        "type": "strip",
+        "bay_m": 9.0,
+        "per_bay": 1,
+        "w_m": 8.2,
+        "h_m": 1.5,
+        "sill_m": 1.1,
+        "recess_m": 1.2,
+        "glass": "metal#3b3a38",
+        "frame": "metal#3b3a38",
+        "note": "open parkade decks: dark gaps, no glass; use a dark material behind"
+      },
+      "rhythm": "Four open parking decks: beige-brown concrete bands about 1.8 m high with dark open strips between. Walls step back by about 8 m at each level towards the top.",
+      "features": [
+        "A dark brown stair shaft about 4 m wide cuts the south-west and north-west sides",
+        "Bands are plain with fine upright joints every 3 m"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "step",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "concrete#b9a893",
+      "trim": "metal#6f5a4b",
+      "window": {
+        "type": "strip",
+        "bay_m": 9,
+        "per_bay": 1,
+        "w_m": 8.2,
+        "h_m": 1.4,
+        "sill_m": 1.0,
+        "recess_m": 0.5,
+        "glass": "glass#454d51",
+        "frame": "metal#6f5a4b"
+      },
+      "rhythm": "Set-back studio storey with a dark brown window strip.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "studios",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "metal#6f5a4b",
+      "trim": "concrete#b9a893",
+      "window": {
+        "type": "strip",
+        "bay_m": 9,
+        "per_bay": 1,
+        "w_m": 8.0,
+        "h_m": 1.8,
+        "sill_m": 0.9,
+        "recess_m": 0.4,
+        "glass": "glass#454d51",
+        "frame": "metal#6f5a4b"
+      },
+      "rhythm": "Top storeys in dark brown metal with long dark window strips under a beige roof band.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "low west",
+      "sides": ["SW", "NE", "SE", "NW"],
+      "wall": "concrete#b9a893",
+      "trim": "metal#6f5a4b",
+      "window": {
+        "type": "strip",
+        "bay_m": 9,
+        "per_bay": 1,
+        "w_m": 8.2,
+        "h_m": 1.5,
+        "sill_m": 1.1,
+        "recess_m": 1.0,
+        "glass": "metal#3b3a38",
+        "frame": "metal#3b3a38"
+      },
+      "rhythm": "Lowest open deck along the south-west side.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "low east",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "concrete#b9a893",
+      "trim": "metal#6f5a4b",
+      "window": {
+        "type": "strip",
+        "bay_m": 9,
+        "per_bay": 1,
+        "w_m": 8.2,
+        "h_m": 1.5,
+        "sill_m": 1.1,
+        "recess_m": 1.0,
+        "glass": "metal#3b3a38",
+        "frame": "metal#3b3a38"
+      },
+      "rhythm": "Lower open decks along the north-east side.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "flat, stepped",
+    "material": "roof#b9ac97",
+    "parapet_m": 1.0,
+    "edge": "beige concrete",
+    "equipment": [
+      "Four long north-light roof lights of brown metal and glass, each about 20 x 5 m, in a group on the main roof",
+      "Dark solar panels in rows (seen in a 2010s aerial)",
+      "Vents and small plant"
+    ]
+  },
+  "entrances": [
+    {"side": "NW", "type": "glass doors from the footbridge to Craigie Hall", "canopy": "", "note": "Upper level"},
+    {"side": "SE", "type": "car ramp", "canopy": "concrete deck above", "note": ""},
+    {"side": "NE", "type": "stair doors", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Open parking deck behind a concrete band.",
+  "surroundings": [
+    "Dense spruces on all sides; birch and poplar",
+    "The red entrance arch over University Drive is just east; beside it a long black wall sign"
+  ],
+  "signs": ["None on the building seen"],
+  "night": "Parking decks glow evenly in cool white between dark bands.",
+  "notes": [
+    "Arts studios sit on top of a parkade that opened a few months before them.",
+    "Bridge to Craigie Hall Block D on the north-west side."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/art",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Arch_1.jpg",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "The page lists engineers and architects without naming roles.",
+    "Studio storey heights are guessed; the City roofs are 17, 21 to 22 and 26 m."
+  ],
+  "unseen": ["south-west side at ground level"]
+}
