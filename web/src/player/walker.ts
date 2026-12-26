@@ -1,5 +1,9 @@
 import { CAMPUS } from "../world/world";
-import { PERSON, type Obstacles } from "./obstacles";
+import type { Obstacles } from "./obstacles";
+
+/** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
+// Kept out of obstacles.ts, which brings the large physics engine with it and is loaded later.
+export const PERSON = { radius: 0.28, height: 1.75, step: 0.35 };
 
 /** Seconds per step of the simulation. */
 export const TICK = 1 / 60;
