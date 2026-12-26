@@ -4,6 +4,7 @@ import {
   type Board, type Challenge, type Result, type Run,
 } from "../game";
 import { weatherOfTheDay } from "../weather/live";
+import { drawn } from "../world/drawn";
 import { h, replace } from "./dom";
 import * as faces from "./faces";
 import { raceTime } from "./format";
@@ -118,6 +119,7 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   const count = faces.count(challenge);
   countFace = { name: "count", body: count.body, set: count.set };
   clock.begin(weather);
+  held = 0;
   say(`${challenge.from.name} to ${challenge.to.name}. Starting in 3.`, true);
 
   const mine = save.bestOf(challenge)?.recording;
@@ -164,6 +166,8 @@ export const goalId = (): string | null => active?.challenge.to.id ?? null;
 const LEVELS = [[0.5, "Half your warmth is gone"], [0.25, "You are freezing. Get inside"], [0.02, "Frozen. You can only shuffle"]] as const;
 const MILD_LEVELS = [[0.5, "Half your strength is gone"], [0.25, "You are worn out. Get inside"], [0.02, "Exhausted. You can only shuffle"]] as const;
 const HOT_LEVELS = [[0.5, "You are heating up"], [0.25, "Too hot. Get inside"], [0.02, "Overheated. You can only shuffle"]] as const;
+/** Seconds that the countdown has waited for the campus. */
+let held = 0;
 let warned = 0, sinceSlow = 0, gapUntil = 0;
 let leading: boolean | null = null;
 let riding: Ride | undefined;
@@ -208,8 +212,8 @@ export function raceFrame(dt: number): void {
 
 function countdown(dt: number): void {
   const { world } = state;
-  // Time stands still until the person is at the start.
-  if (!active || !world?.race || world.teleport) return;
+  // Time stands still until the person is at the start and can see it.
+  if (!active || !world?.race || world.teleport || (!drawn() && (held += dt) < 8)) return;
   const before = Math.ceil(world.race.count);
   world.race.count = Math.max(0, world.race.count - dt);
   const left = Math.ceil(world.race.count);

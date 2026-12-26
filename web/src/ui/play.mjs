@@ -216,7 +216,7 @@ async function drive(points, over, seen) {
 
 try {
   await page.goto(`http://localhost:${server.httpServer.address().port}/?tier=${phone ? "phone" : "laptop"}${flags.extra ? `&${flags.extra}` : ""}${from === "STATION" ? `#${to}` : ""}`);
-  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await page.waitForSelector('body[data-ready][data-drawn="true"]', { state: "attached", timeout: 90000 });
   await setScene(page, flags.scene);
   log("campus ready");
   if (from !== "STATION") {
@@ -313,7 +313,7 @@ try {
       // The same race again: the best run so far sets off alone while this one stays at the start.
       await press("Again");
       await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-      await page.waitForTimeout(1200);
+      await page.waitForFunction(() => parseFloat(document.querySelector(".clock b")?.textContent.split(":")[1]) > 4.5, null, { timeout: 60000 });
       await shoot("own-ghost");
     }
   }

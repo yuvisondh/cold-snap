@@ -1,4 +1,5 @@
 import * as player from "../player";
+import { drawn, drawnBeat, watchShaders } from "../world/drawn";
 import type { Module, World } from "../world/world";
 import { tellStamp } from "./ambient";
 import { plan, walker } from "./guide";
@@ -6,9 +7,12 @@ import { followFloor } from "./heights";
 import { Marks } from "./marks";
 import { raceFrame, resumeWaiting, runner } from "./race";
 import { passport } from "./saves";
-import { map, opened, refresh, sheet, view } from "./screen";
+import { inWorld, loading, map, opened, refresh, sheet, view } from "./screen";
 import { spotById, STATION } from "./search";
 import { applySettings, save, saved, state } from "./state";
+
+/** After this many seconds the campus is shown even if something is still missing. */
+const PATIENCE = 15;
 
 /** Joins the page (boot.ts) to the 3D campus once that runs. */
 export async function create(world: World): Promise<Module> {
@@ -31,14 +35,21 @@ export async function create(world: World): Promise<Module> {
   if (state.to) await plan();
 
   const marks = new Marks(world);
-  // Someone who is reading the map or a panel is not pulled away. "Campus" appears in the search field instead.
-  view(map.touched || opened() || state.following ? "map" : "world");
-  resumeWaiting();
+  watchShaders(world.renderer);
+  /** Changes from the map to the campus once that can be seen whole. */
+  const arrive = () => {
+    loading(false);
+    // Someone who is reading the map or a panel is not pulled away. "Campus" is in the search field for them.
+    if (!inWorld()) view(map.touched || opened() || state.following ? "map" : "world");
+    resumeWaiting();
+  };
 
-  let slow = 0, second = 0, camera = saved.camera, flying = false;
+  let waited = 0, slow = 0, second = 0, camera = saved.camera, flying = false;
   return {
     objects: marks.objects,
     update(dt) {
+      drawnBeat(dt);
+      if (waited < PATIENCE && (drawn() || (waited += dt) >= PATIENCE)) waited = PATIENCE, arrive();
       slow += dt;
       second += dt;
       raceFrame(dt);
