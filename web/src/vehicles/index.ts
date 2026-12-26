@@ -9,6 +9,7 @@ import { BUS, busDoors } from "./bus";
 import { ahead, busAt, Buses, BusRoads, busLength, busPoses, discs, type Bus } from "./buses";
 import { carSize } from "./car";
 import { dress, Fleet, type Parked } from "./fleet";
+import { Ground } from "./ground";
 import { buildLanes, drapeLanes, type Road } from "./lanes";
 import { compass, type Pose, type XZ } from "./line";
 import { look, surface, thinWires } from "./looks";
@@ -29,18 +30,22 @@ export async function create(world: World): Promise<Module> {
   const phone = world.tier === "phone";
   const random = seeded(2026);
   const objects: (Mesh | InstancedMesh)[] = [];
+  /** Meshes carry the name of their part, so look.mjs can tell what each part costs. */
+  let part = "station";
   const add = (geometry: BufferGeometry, material: Material) => {
     const mesh = new Mesh(geometry, material);
+    mesh.name = part;
     mesh.receiveShadow = true;
     objects.push(mesh);
     return mesh;
   };
 
   // --- Station, bridge, track. They never move. ---
-  const heightAt = world.heightAt;
-  const deck = onDeck(heightAt);
+  // They stand on the City terrain: the drawn ground is only exact around the camera, and later than this.
+  const ground = new Ground(world);
+  const land = ground.rough;
   const tinted = look(world, "tinted");
-  const station = buildStation(heightAt, world.tier);
+  const station = buildStation(land, world.tier);
   add(station.brick.surfaceGeometry(), surface(world, "brick#8a4a35"));
   add(station.concrete.surfaceGeometry(), surface(world, "concrete#b0aa9e"));
   add(station.roof.surfaceGeometry(), surface(world, "metal#46759e"));
@@ -53,28 +58,31 @@ export async function create(world: World): Promise<Module> {
   };
   world.solids.push(new Mesh(station.solid.surfaceGeometry()));
   // From far away the station's railings and window bars are too fine to see; the simple model stands in.
-  const plain = phone ? null : add(buildStation(heightAt, "phone").trim.geometry(), tinted);
+  const plain = phone ? null : add(buildStation(land, "phone").trim.geometry(), tinted);
 
   // Tracks follow the City terrain: the drawn ground has a trench under them, which the bed of stones hides.
-  const land = (x: number, z: number) => world.terrain.heightAt(x, z);
   const { north, south, crossovers } = redLine(land);
   const wires = thinWires(tinted);
+  part = "tracks";
   for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
     add(piece.trim.geometry(), wires);
     world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
   }
+  part = "shadows";
   const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
   shadow.layers.set(1);
   shadow.castShadow = true;
-  add(buildOverpass(heightAt).geometry(), tinted);
+  part = "overpass";
+  add(buildOverpass(land).geometry(), tinted);
 
   // --- Things that move. ---
   const crossings = (crossingsAndMore as { kind: string; points: XZ[] }[]).filter((s) => s.kind === "highway=crossing").map((s) => s.points[0]!);
   const lanes = buildLanes(roads as unknown as Road[], CAMPUS, crossings);
-  drapeLanes(lanes, heightAt, deck);
+  const bridge = { rough: onDeck(land), exact: onDeck(land, ground.exact) };
+  drapeLanes(lanes, ground, bridge);
   const [stopNorth, stopSouth] = [stopOf("6816")!, stopOf("8566")!];
   const trains = new Trains(north, south, { north: [stopNorth.x, stopNorth.z], south: [stopSouth.x, stopSouth.z] });
-  const buses = new Buses(new BusRoads(lanes, heightAt, deck), (id) => shapeOf(id) ?? []);
+  const buses = new Buses(new BusRoads(lanes, ground, bridge), (id) => shapeOf(id) ?? []);
   const traffic = new Traffic(lanes, random, dress);
   const fleet = new Fleet(world, random);
   objects.push(...fleet.meshes);
@@ -87,18 +95,15 @@ export async function create(world: World): Promise<Module> {
   let parked: Parked[] = [];
   let parkedFrom = 0;
   let parkedAt = { x: Infinity, z: 0 };
-  let measuredAt = { x: Infinity, z: 0 };
+  /** Parked cars that already stand on the exact ground. */
+  const settled = new Map<string, Parked>();
 
   const update = (dt: number) => {
     clock += dt;
     const { camera, player } = world;
     const at = camera.position;
     const vehicles = vehiclesAt(world.time);
-    if (Math.hypot(at.x - measuredAt.x, at.z - measuredAt.z) > 40) {
-      measuredAt = { x: at.x, z: at.z };
-      for (const { line } of lanes) line.remeasure();
-      for (const { line } of buses.all.values()) line.remeasure();
-    }
+    ground.begin(at.x, at.z);
     trains.update(vehicles, dt);
 
     const cars: Disc[] = traffic.cars.flatMap((car) => [0.9, car.length / 2, car.length - 0.9].map((back) => ({ ...traffic.at(car, back, pose()), radius: 0.95 })));
@@ -122,8 +127,9 @@ export async function create(world: World): Promise<Module> {
     if (world.stalls.length !== parkedFrom || Math.hypot(at.x - parkedAt.x, at.z - parkedAt.z) > 8) {
       parkedFrom = world.stalls.length;
       parkedAt = { x: at.x, z: at.z };
-      parked = nearestParked(world, phone ? 40 : 150, phone ? 90 : 220);
+      parked = nearestParked(world, phone ? 40 : 150, phone ? 90 : 220).map((car) => settled.get(car.key) ?? car);
     }
+    for (const car of parked) if (!settled.has(car.key) && settle(car, ground)) settled.set(car.key, car);
 
     fleet.begin();
     for (const train of trains.all.values()) fleet.drawTrain(train, clock);
@@ -184,8 +190,8 @@ export async function create(world: World): Promise<Module> {
   };
 
   // For look.mjs, which takes the check pictures.
-  const show = (on: boolean) => {
-    for (const mesh of objects) mesh.layers.mask = on ? layers.get(mesh)! : 0;
+  const show = (on: boolean, name?: string) => {
+    for (const mesh of objects) if (!name || mesh.name === name) mesh.layers.mask = on ? layers.get(mesh)! : 0;
   };
   const layers = new Map(objects.map((mesh) => [mesh, mesh.layers.mask]));
   Object.assign(window, { vehicles: { trains, buses, traffic, lanes, show, parked: () => parked } });
@@ -286,6 +292,18 @@ function parkedCar(world: World, stall: World["stalls"][number], i: number): Par
   const shift = back - length / 2 + (random() - 0.5) * 0.4;
   const aside = (random() - 0.5) * 0.24;
   const [bx, bz] = [stall.x + dx * shift - dz * aside, stall.z + dz * shift + dx * aside];
-  const y = world.heightAt(bx, bz);
-  return { key: `p${i}`, kind, paint, back: { x: bx, y, z: bz, dx, dz }, rise: (world.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
+  const y = world.terrain.heightAt(bx, bz);
+  return { key: `p${i}`, kind, paint, back: { x: bx, y, z: bz, dx, dz }, rise: (world.terrain.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
+}
+
+/** Puts a parked car on the exact ground. False while that is not known. */
+function settle(car: Parked, ground: Ground): boolean {
+  const { back } = car;
+  const { wheelbase } = carSize(car.kind);
+  const y = ground.exact(back.x, back.z);
+  const front = ground.exact(back.x + back.dx * wheelbase, back.z + back.dz * wheelbase);
+  if (y === null || front === null) return false;
+  back.y = y;
+  car.rise = (front - y) / wheelbase;
+  return true;
 }

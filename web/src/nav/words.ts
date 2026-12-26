@@ -274,7 +274,7 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
       const name = piece.place ? context.nameOf(piece.place) : "the building";
       const outside = before ? !isInside(before.how) && before.how !== "stairs" : !context.fromId;
       const seen = pieces.slice(0, i).some((p) => p.how === "room" && p.place === piece.place);
-      if (!after && piece.place && piece.place === context.toId && before) return outside ? `Go into ${name}` : `Continue into ${name}`;
+      if (!after && piece.place && piece.place === context.toId) return outside ? `Go into ${name}` : `Continue into ${name}`;
       // The last corridor often belongs to the building before the one people want.
       if (seen) return `Keep going through ${name}${arriving}`;
       return (outside && before ? `Enter ${name} and go through it` : `Go through ${name}`) + arriving;

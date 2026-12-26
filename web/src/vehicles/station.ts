@@ -508,6 +508,9 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     for (const [b, side, a] of [[well.west - 0.06, "E", well.foot + 1.6], [well.east + 0.06, "W", well.from]] as const) {
       s.trim.within(facing(side, a, low - 0.05, b), () => s.trim.quad([0, 0, 0], [deep, 0, 0], [deep, UPPER - low, 0], [0, UPPER - low, 0], WALL_IN));
     }
+    // The space under the stairs is closed.
+    box(s.trim, well.from + 0.1, well.from + 0.2, low - 0.1, UPPER - 0.3, well.west - 0.06, well.east + 0.06, WALL_IN, "yY");
+    wall(well.from + 0.1, well.from + 0.2, low - 0.1, UPPER - 0.4, well.west, well.east);
     fence(well.from, well.west, 4.1, well.west, UPPER, UPPER, 1.05, STEEL);
     fence(well.from, well.east, 4.1, well.east, UPPER, UPPER, 1.05, STEEL);
     // Lift, ticket machines and benches upstairs.
@@ -760,19 +763,21 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
 
   /** Concrete safety barrier. The west one is in the City's surface map; the east one is a guess. */
   function barriers(): void {
-    const profile: [number, number][] = [[-0.3, 0], [-0.3, 0.08], [-0.13, 0.33], [-0.08, 0.85], [0.08, 0.85], [0.13, 0.33], [0.3, 0.08], [0.3, 0]];
+    const phone = detail === "phone";
+    const profile: [number, number][] = phone ? [[-0.3, 0], [-0.13, 0.33], [-0.08, 0.85], [0.08, 0.85], [0.13, 0.33], [0.3, 0]] : [[-0.3, 0], [-0.3, 0.08], [-0.13, 0.33], [-0.08, 0.85], [0.08, 0.85], [0.13, 0.33], [0.3, 0.08], [0.3, 0]];
+    const piece = phone ? 8 : 4;
     for (const b of [-7.15, 13.2]) {
-      for (let a = -66; a < 96; a += 4) {
-        const [y0, y1] = [groundAt(a, b) - 0.03, groundAt(a + 3.97, b) - 0.03];
+      for (let a = -66; a < 96; a += piece) {
+        const [y0, y1] = [groundAt(a, b) - 0.03, groundAt(a + piece - 0.03, b) - 0.03];
         const look = M(0xa8a296, 0.92, 0, { dirt: 0.55 + 0.35 * Math.abs(Math.sin(a)) });
         for (let i = 0; i < profile.length - 1; i++) {
           const [[p, h0], [q, h1]] = [profile[i]!, profile[i + 1]!];
-          s.concrete.quad([a, y0 + h1, -(b + q)], [a, y0 + h0, -(b + p)], [a + 3.97, y1 + h0, -(b + p)], [a + 3.97, y1 + h1, -(b + q)], look);
+          s.concrete.quad([a, y0 + h1, -(b + q)], [a, y0 + h0, -(b + p)], [a + piece - 0.03, y1 + h0, -(b + p)], [a + piece - 0.03, y1 + h1, -(b + q)], look);
         }
       }
       for (let a = -66; a < 96; a += 8) {
         const [y0, y1] = [groundAt(a, b), groundAt(Math.min(a + 8, 96), b)];
-        for (const side of [-0.1, 0.1]) {
+        for (const side of [-0.05, 0.05]) {
           const quad: [V3, V3, V3, V3] = [[a, y0, -(b + side)], [a + 8, y1, -(b + side)], [a + 8, y1 + 0.82, -(b + side)], [a, y0 + 0.82, -(b + side)]];
           if (side < 0) s.shadow.quad(...quad, CONCRETE); else s.shadow.quad(quad[1], quad[0], quad[3], quad[2], CONCRETE);
         }

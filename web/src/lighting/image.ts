@@ -54,7 +54,8 @@ export class Image {
   private readonly wider = swappable(this.lit.texture);
   private readonly meterPast = swappable(this.meters[0].texture);
   private readonly meterNow = swappable(this.meters[1].texture);
-  private readonly outputs = mrt({ output, velocity: vec4(velocity as unknown as Vec2, shares()) });
+  /** What the scene pass writes besides colour. */
+  readonly outputs = mrt({ output, velocity: vec4(velocity as unknown as Vec2, shares()) });
   private readonly jitter = perFrame(new Vector2());
   private readonly exposure = perFrame(1);
   private readonly fresh = perFrame(1);
@@ -99,7 +100,7 @@ export class Image {
           const shade = this.occlusion.at(place, distance).toVar();
           const clear = light.haze.mul(distance).negate().exp();
           // Creases keep a little light, because light also bounces around inside them.
-          const ambient = shade.x.mul(0.9).add(0.1);
+          const ambient = shade.x.mul(this.occlusion.touch(place, p as unknown as Vec3, distance).pow(1.5)).mul(0.9).add(0.1);
           colour.mulAssign(float(1).sub(share.x.mul(ambient.oneMinus()).mul(clear)).sub(share.y.mul(shade.y.oneMinus())).max(0));
         }
         if (this.beams) colour.addAssign(this.beams.at(place, distance));
@@ -219,6 +220,9 @@ export class Image {
       const colour = open(crisp as unknown as Vec3).toVar();
       if (bloom) colour.assign(mix(colour, this.source.sample(place).level(BASE).rgb, 0.045));
       colour.mulAssign(this.meterNow.sample(vec2(0.5)).level(BASE).r.exp2());
+      // A lens passes a little less light towards its corners.
+      const aside = place.sub(0.5).toVar();
+      colour.mulAssign(aside.dot(aside).mul(0.36).oneMinus());
       const film = develop(colour as unknown as Vec3);
       const grain = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(2.3))).sub(0.5).div(255);
       return vec4((sRGBTransferOETF(film) as unknown as Vec3).add(grain), 1);

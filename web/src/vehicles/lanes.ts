@@ -1,4 +1,4 @@
-import { Line, type XZ } from "./line";
+import { Line, type Heights, type XZ } from "./line";
 
 /** A row of data/osm/roads.json. */
 export interface Road {
@@ -109,8 +109,8 @@ export function buildLanes(roads: Road[], area: Rect, crossings: XZ[]): Segment[
 }
 
 /** Gives every lane the height of the road under it. */
-export function drapeLanes(segments: Segment[], heightAt: (x: number, z: number) => number, onBridge: (x: number, z: number) => number): void {
-  for (const { line, high } of segments) line.drapeLater(high ? onBridge : heightAt);
+export function drapeLanes(segments: Segment[], ground: Heights, bridge: Heights): void {
+  for (const { line, high } of segments) line.drapeLater(high ? bridge : ground);
 }
 
 /** Cuts roads to the area and at every shared point. */

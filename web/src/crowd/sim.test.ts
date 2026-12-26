@@ -56,11 +56,11 @@ describe("people on campus", () => {
     expect(share.friends).toBeGreaterThan(0.4);
   }, 120_000);
 
-  it("plants feet: nobody slides while walking the paths", () => {
+  it.each([["bare ground", 0, 1.25, 1.65], ["snow", 0.1, 0.95, 1.25]] as const)("plants feet on %s, with steps of a natural length", (_, snowDepth, shortest, longest) => {
     const crowd = stage(80);
     const bones = new Float32Array(POSE);
     const paths = new Map<string, [number, number, number][]>();
-    run(crowd, sceneAt("2026-10-07T10:51:00-06:00", 60, -20, 80), 40, () => {}, () => {
+    run(crowd, sceneAt("2026-10-07T10:51:00-06:00", 60, -20, 80, { weather: { temperature: -6, feelsLike: -6, windSpeed: 2, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth, wetness: 0 } }), 40, () => {}, () => {
       for (const p of crowd.people) {
         const { clip } = p.pose;
         if (!clip.stride || p.pose.before || p.slip > 0) continue;
@@ -72,20 +72,25 @@ describe("people on campus", () => {
         }
       }
     });
-    const slides: number[] = [];
+    const slides: number[] = [], strides: number[] = [];
     for (const path of paths.values()) {
       const lowest = Math.min(...path.map((p) => p[1]));
       let from: [number, number, number] | null = null;
       let worst = 0;
+      let before: [number, number, number] | null = null;
       for (const p of path) {
         if (p[1] < lowest + 0.006 && (!from || Math.hypot(p[0] - from[0], p[2] - from[2]) < 0.3)) {
           from ??= p;
           worst = Math.max(worst, Math.hypot(p[0] - from[0], p[2] - from[2]));
-        } else if (from) slides.push(worst), from = null, worst = 0;
+        } else if (from) slides.push(worst), before && strides.push(Math.hypot(from[0] - before[0], from[2] - before[2])), before = from, from = null, worst = 0;
       }
     }
     slides.sort((a, b) => a - b);
-    console.log(`${slides.length} steps, middle ${slides[slides.length >> 1]!.toFixed(4)}, 95% ${slides[Math.floor(slides.length * 0.95)]!.toFixed(4)}, 99% ${slides[Math.floor(slides.length * 0.99)]!.toFixed(4)}`);
+    strides.sort((a, b) => a - b);
+    const stride = strides[strides.length >> 1]!;
+    console.log(`${slides.length} steps, middle ${slides[slides.length >> 1]!.toFixed(4)}, 95% ${slides[Math.floor(slides.length * 0.95)]!.toFixed(4)}, 99% ${slides[Math.floor(slides.length * 0.99)]!.toFixed(4)}, stride ${stride.toFixed(2)}`);
+    expect(stride).toBeGreaterThan(shortest);
+    expect(stride).toBeLessThan(longest);
     expect(slides.length).toBeGreaterThan(1500);
     expect(slides[Math.floor(slides.length * 0.95)]).toBeLessThan(0.03);
   }, 60_000);

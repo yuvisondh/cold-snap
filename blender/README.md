@@ -18,7 +18,7 @@ On the shared machine put `python3 <team folder>/heavy.py` in front. Files land 
 
 1. Read `spec.json` and look at the photos in `data/private/photos/` and `data/private/look/` (main checkout). Look only: never trace, crop or commit them.
 2. Build with `--pictures` before you write anything. The facts alone already give walls, windows, roof edges and vents.
-3. Write a `build.py` for what makes the place recognisable: usually one or two sides, the entrance and the roof. End it with `b.rest()`, which finishes everything you did not touch from the facts.
+3. Write a `build.py` for what makes the place recognisable: usually one or two sides, the entrance and the roof. End it with `b.rest()`, which finishes everything you did not touch from the facts. It never draws City roofs over a building whose blocks you made; if some of its roofs slope or curve, call `b.slopes("roof#6b645c")` before it.
 4. Fix every PROBLEM line. Read the notes: they name walls you split but did not fill.
 5. Compare with the photo again. Look at it in the site: `node qa/shot.mjs out.jpg "at=x,z&look=x,y,z&only=buildings"`.
 
@@ -65,15 +65,29 @@ def build(b):
 | `fill(material)` | plain; without a name it uses the wall's own material |
 | `openings(bay, w, h, sill, glass, frame, per_bay=, recess=, slope=, shift=)` | a row of equal windows. **Use this for repeated windows**: it is far cheaper than separate holes |
 | `window(glass, frame, cols=, rows=)` | one framed window |
-| `curtain(glass, frame, cols=1.5, rows=(2.4,), spandrel=, band=)` | curtain wall with real mullions |
+| `curtain(glass, frame, cols=1.5, rows=(2.4,), spandrel=, band=, cap=, out=, plate=)` | curtain wall with real mullions; deep ones have `out=0.15` and `plate=True` |
 | `panels(material, w, h, gap=, depth=, bevel=)` | cladding with open joints; `material` may be a function of `(column, row)` |
 | `fins(material, spacing, width, depth, back=)`, `louvres(material)` | blades |
 | `brick(material, soldiers=(2.4,), joint=8)` | brick with soldier courses and movement joints |
-| `doors(frame, glass, leaves=2)` | glazed doors with a light above |
+| `doors(frame, glass, leaves=2, bar=0.1, steel=)` | glazed doors with a light above, kick plate, push bar, handle, closer and threshold |
 
 Things that stand on a wall, or on a spot from `b.place(x, z, facing)`: `box`, `column`, `tube`, `railing`, `steps`, `ladder`, `sign`, `light`, `plate`. For anything else, `run` extrudes a `(v, d)` section along the wall and `post` extrudes a `(u, d)` section upwards.
 
-Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.soffit(material)`, `b.unit()` (rooftop machine), `b.stack()`, `b.slab()` (canopies, overhangs), `b.city_faces()` (keeps sloping City roofs as they are).
+| Finer parts, on a wall or a spot | |
+|---|---|
+| `pillar(u, d, v0, v1, size, material, square=, base=(0.03, 0.4), head=, joints=(1.7, 3.4))` | round or square column with collars and joint lines. `wall.ground(u, d)` gives the `v0` of one that stands in the ground |
+| `canopy(u0, u1, v, depth, thick, material, soffit=, boards=0.14, lights=3.0)` | roof over an entrance: drip line, soffit boards, round lights. Put `pillar`s under it |
+| `downlights(u0, u1, d0, d1, v, spacing=3.0, size=0.2)` | the lights alone, under a ceiling you already have |
+| `steps(u0, u1, top, count, d0, material, nosing=, rails=)` | entrance stairs with a strip on every edge and handrails |
+| `wall_light(u, v, w, h, out, disc=)` | box that shines down, or a round one that shines forward |
+| `downpipe(u, v0, v1, material)` | pipe with head, brackets and shoe |
+| `wall.plinth(height, material, out=0.03)` | base course round the foot of a finished wall |
+
+All of them have a plain middle level and vanish far away, so use them freely where people walk and leave them out above the second floor.
+
+Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.soffit(material)`, `b.unit()` (rooftop machine), `b.stack()`, `b.slab()` (canopies, overhangs), `b.slopes(material)` (sloping and curved City roofs that no block stands for, with the walls under them), `b.city_faces()` (picks single City faces).
+
+**Lettering** uses Overpass only (`web/src/ui/fonts/overpass.woff2`, listed in `ASSETS.md`): signs ship inside the models, so never load another font. The usual weight fits most campus signs; pass `bold=False` where the real letters are thin, such as SCHULICH.
 
 **Slots and piers that run past all floors:** split the wall into columns first, then call `storeys` on the columns between them.
 
@@ -83,11 +97,19 @@ Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.
 
 **Curved walls:** set `block.bend = 20` before using `walls`. Edges that turn less than that become one smooth wall.
 
+## Doors and passages
+
+`data/osm/openings.json` lists every public door and every place where an indoor route passes a wall. After your script has run, the build cuts those holes through whatever you modelled there, so do not make them yourself. The interiors module draws the frame, the moving leaves, the floor and the room behind. For you this means:
+
+- Model the wall, glass or doors as if nobody could enter. Things above 2.1 m that stick out, such as a canopy, stay.
+- A public door is cut from 1 m outside to 3 m inside the point in the list. A deeper vestibule needs its door moved in the list: ask **interiors**.
+- `doors()` is for all the others.
+
 ## Materials
 
-`family#rrggbb`, with the colour as the surface looks in even daylight. Families: `brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint asphalt paving rubber plastic fabric fence lamp`.
+`family#rrggbb`, with the colour as the surface looks in even daylight. Families: `brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint asphalt paving rubber plastic fabric fence mesh lamp`.
 
-- Flat roofs are `gravel`. Opaque cladding panels are `metal` or `paint`. Perforated screens are `fence`. Lights are `lamp`.
+- Flat roofs are `gravel`. Opaque cladding panels are `metal` or `paint`. Open screens are `fence`, dense woven ones `mesh`. Lights are `lamp`.
 - `brick`, `tile` and `stone` draw their own joints. `concrete`, `precast` and `metal` do not: model those joints with `panels`.
 - `glass` shows a room behind it. The kit lines rooms up for you when you use `window`, `openings` or `curtain`.
 - Leave `curtainwall` alone: it is for plain City walls far away.
@@ -107,8 +129,10 @@ Every build is checked against the City shape. All must pass:
 | Roof heights | within 0.5 m or 3 % |
 | Triangles near | 40,000; landmarks 150,000 (`LANDMARKS` in `check.py`) |
 | Download near | 400 KB; landmarks 2 MB |
-| Middle level | at most 30 % of near, aim for 15 % |
+| Middle level | 6,000 triangles, or 30 % of near if that is more; aim for 15 % |
 | Back faces | seen from outside, almost none: a hole or a flipped face |
+| Doubled faces | two surfaces less than 1 cm apart that face the same way flicker |
+| Shade | no face takes its shade from a surface in front of or behind it: a fault in the kit, not in your script |
 
 ## When something looks wrong
 
@@ -118,4 +142,13 @@ Every build is checked against the City shape. All must pass:
 - *The middle level is too big*: almost always separate holes instead of `openings`.
 - *A side stays plain*: it is under 1.2 m wide, or partly behind another block.
 - *The place is under 95 % of the footprint*: `print(b.blocks)` and call `b.city_blocks(least=5)` to keep smaller pieces.
-- *Back faces*: a recess through the parapet or around a corner (above), a sloping roof (use `b.city_faces`), or a `plate` or `run` drawn in the wrong direction. `run` goes bottom to top, `post` goes left to right.
+- *Back faces*: a recess through the parapet or around a corner (above), a sloping roof (use `b.slopes`), or a `plate` or `run` drawn in the wrong direction. `run` goes bottom to top, `post` goes left to right.
+
+## Learned from Earth Sciences and Science A
+
+- **Put the entrance where the door is mapped, not where the photo seems to show it.** On Science A the photo put it 3 m off, and the moving door stood in the wrong bay. `data/osm/openings.json` has the place; measure along the wall and fit the rhythm to it.
+- **Glaze an entrance on the wall line or a little behind it.** The moving door brings its own frame and sits between your side panes.
+- **Count bays on the photo, then check them against the City's wall length.** What is left over at the ends tells whether a bay is missing.
+- **Look at a photo for what is dark.** Slots, canopy edges and gaps make a building recognisable from afar more than its windows do.
+- **Blender's preview has flat colours.** Board joints, dirt and glass only show in the site: `node qa/shot.mjs`.
+- **A roof you draw yourself** needs `block.roofed = True`, and only one surface: a deck and a slab 5 mm apart flicker.

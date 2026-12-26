@@ -1,0 +1,320 @@
+import { Color, IcosahedronGeometry, Vector3 } from "three";
+import type { Shape } from "../streets/shape";
+import { brushed, cast, iron, TAU, type Kind, type P3 } from "./parts";
+import { cap, roundCap } from "./snow";
+
+/*
+ * Stand-ins for sculptures: same place, same size, same general shape, simplified on purpose.
+ * They are not copies of the works. The real ones belong to their artists and to the university.
+ */
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Point on a smooth curve through four guide points. */
+const curve = (p: P3, q: P3, r: P3, e: P3, t: number): P3 => {
+  const u = 1 - t;
+  return [0, 1, 2].map((i) => u * u * u * p[i]! + 3 * u * u * t * q[i]! + 3 * u * t * t * r[i]! + t * t * t * e[i]!) as P3;
+};
+
+/** A thin strip of sheet metal along a curve, `wide(t)` across in the direction `side`, seen from both sides. */
+function blade(s: Shape, at: (t: number) => P3, wide: (t: number) => number, side: (t: number) => P3, steps: number): void {
+  const n = s.near ? steps : Math.max(Math.round(steps / 3), 3);
+  const rings: P3[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const [p, d, w] = [at(t), side(t), wide(t) / 2];
+    const l = Math.hypot(...d) || 1;
+    rings.push([[p[0] - (d[0] / l) * w, p[1] - (d[1] / l) * w, p[2] - (d[2] / l) * w], [p[0] + (d[0] / l) * w, p[1] + (d[1] / l) * w, p[2] + (d[2] / l) * w]]);
+  }
+  const along = rings.map((_, i) => i / n);
+  s.sweep(rings, along).sweep(rings.map(([a, b]) => [b!, a!]), along);
+}
+
+/** Bright metal bird on the mound of Swann Mall: a crown of curved blades on three legs that run out into the grass. */
+function bird(s: Shape): void {
+  const shine = () => s.use("tinted", "#b9bcbd", { rough: 0.24, metal: 0.95, dirt: 0.03 }).at();
+  shine();
+  const ring = (y: number, r: number): P3[] => Array.from({ length: 20 }, (_, i) => [Math.cos((i / 20) * TAU) * r, y, Math.sin((i / 20) * TAU) * r]);
+  s.tube(ring(2.82, 0.88), 0.045, 8, true).tube(ring(2.62, 0.8), 0.025, 6, true);
+  // Legs: three pairs of sheets meeting at a keel, wide at the ground.
+  for (const a of [0.35, 0.35 + TAU / 3, 0.35 + (2 * TAU) / 3]) {
+    const [c, q] = [Math.cos(a), Math.sin(a)];
+    const out = (t: number) => 0.62 + 0.22 * t + 2.0 * Math.max(t - 0.25, 0) ** 2.6 * 1.6;
+    const half = (t: number) => 0.13 + 0.1 * t + 0.62 * t ** 3;
+    const n = s.near ? 12 : 4;
+    const rings: P3[][] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const y = lerp(2.86, -0.25, t);
+      const [r, w] = [out(t), half(t)];
+      const inner = r - 0.16 - w * 0.75;
+      const p = (rr: number, ww: number): P3 => [c * rr - q * ww, y, q * rr + c * ww];
+      rings.push([p(inner, -w), p(r, 0), p(inner, w), p(inner + 0.12, 0), p(inner, -w)]);
+    }
+    const along = rings.map((_, i) => i / n);
+    s.sweep(rings.map((r) => [...r].reverse()), along);
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU;
+    s.tube([[Math.cos(a) * 0.62, 2.2, Math.sin(a) * 0.62], [Math.cos(a) * 0.36, 3.1, Math.sin(a) * 0.36], [Math.cos(a) * 0.2, 3.7, Math.sin(a) * 0.2]], 0.022, 5);
+  }
+  // Two leaning hoops with blades curling out to them.
+  const hoop = (x: number, y: number, r: number, lean: number, turn: number) => (a: number, k = 1): P3 => {
+    const [u, v] = [Math.cos(a) * r * k, Math.sin(a) * r * k];
+    const z = v * Math.sin(lean);
+    return [x + u * Math.cos(turn) + z * Math.sin(turn), y + v * Math.cos(lean), z * Math.cos(turn) - u * Math.sin(turn)];
+  };
+  const [big, small] = [hoop(-0.05, 3.88, 1.62, 0.32, 0.25), hoop(1.75, 3.62, 1.15, -0.5, -0.35)];
+  s.tube(Array.from({ length: 34 }, (_, i) => big(-0.5 + (i / 33) * 4.6)), 0.032, 7);
+  s.tube(Array.from({ length: 28 }, (_, i) => small(-0.9 + (i / 27) * 4.0)), 0.028, 7);
+  const leaf = (from: P3, to: P3, curl: number, wide: number) => {
+    const mid = (t: number): P3 => [lerp(from[0], to[0], t), lerp(from[1], to[1], t), lerp(from[2], to[2], t)];
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    const bow = (t: number): P3 => {
+      const p = mid(t);
+      const o = Math.sin(t * Math.PI) * curl;
+      return [p[0] - dy * o, p[1] + dx * o, p[2]];
+    };
+    blade(s, bow, (t) => wide * Math.sin(Math.min(t * 1.08 + 0.12, 1) * Math.PI) ** 0.8 + 0.01, (t) => [dy * 0.35 * Math.cos(t * 2.2), -dx * 0.35 * Math.cos(t * 2.2), 0.5 + 0.8 * t], 9);
+  };
+  for (let i = 0; i < 10; i++) leaf([0.1 - i * 0.02, 3.2 + 0.04 * i, 0.12 * Math.sin(i * 2)], big(-0.35 + i * 0.42), -0.32, 0.3);
+  for (let i = 0; i < 7; i++) leaf([0.75, 3.05 + i * 0.03, 0.1 * Math.cos(i * 3)], small(-0.6 + i * 0.5), -0.28, 0.24);
+  // Long feathers sweeping out and up to one side.
+  for (let i = 0; i < 6; i++) {
+    const f = i / 5;
+    const tip: P3 = [lerp(-3.75, -2.75, f), lerp(3.65, 4.45, f), lerp(-0.7, 0.75, f)];
+    const start: P3 = [-0.4, 3.35 - 0.1 * f, lerp(-0.35, 0.35, f)];
+    blade(s, (t) => curve(start, [-1.4, lerp(2.0, 3.0, f), start[2] * 2], [lerp(-2.8, -2.2, f), lerp(2.3, 3.4, f), tip[2]], tip, t), (t) => 0.34 * Math.sin(Math.min(t + 0.16, 1) * Math.PI) ** 0.7 + 0.01, () => [0.12, 0.45, 0.9], 12);
+  }
+  // Pointed plates on the other side.
+  for (let i = 0; i < 3; i++) {
+    const tip = ([[2.05, 4.35, -0.35], [2.5, 3.72, 0.05], [3.1, 3.12, 0.4]] as P3[])[i]!;
+    const [root, low] = [[0.85, 2.82, -0.3 + i * 0.3], [1.9 + i * 0.35, 2.42 + i * 0.12, -0.15 + i * 0.3]] as [P3, P3];
+    s.face([root, low, tip]).face([root, tip, low]);
+  }
+}
+
+/** A lump of rock. `paint` lays patches of colour over it, coat over coat. */
+function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: string[] = []): void {
+  const ball = new IcosahedronGeometry(1, s.near ? 7 : 2);
+  const position = ball.getAttribute("position");
+  s.use("tinted", base, { rough: paint.length ? 0.62 : 0.88, dirt: 0.12 }).at();
+  const part = s.parts.get("tinted")!;
+  const p = new Vector3();
+  const q = new Vector3();
+  const rand = (i: number) => {
+    const v = Math.sin(seed * 91.7 + i * 47.3) * 43758.5;
+    return v - Math.floor(v);
+  };
+  // Flat faces cut off a ball make a broken boulder.
+  const cuts = Array.from({ length: 13 }, (_, i) => {
+    const [a, y] = [rand(i) * TAU, rand(i + 40) * 1.7 - 0.7];
+    const r = Math.sqrt(Math.max(1 - y * y, 0.05));
+    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize(), d: 0.72 + rand(i + 80) * 0.24 };
+  });
+  const push = (v: Vector3): P3 => {
+    let k = 1;
+    for (const { n, d } of cuts) {
+      const f = n.dot(v);
+      if (f > d) k = Math.min(k, lerp(d / f, 1, 0.12));
+    }
+    const rough = 1 + 0.022 * Math.sin(v.x * 11 + seed) * Math.sin(v.y * 13) + 0.016 * Math.sin(v.z * 23 + v.x * 17);
+    return [at[0] + v.x * k * rough * size[0], at[1] + v.y * k * rough * size[1], at[2] + v.z * k * rough * size[2]];
+  };
+  const patches = paint.map((hex, i) => {
+    const [a, y] = [rand(i + 200) * TAU, rand(i + 240) * 1.3 - 0.35];
+    const r = Math.sqrt(Math.max(1 - y * y, 0.05));
+    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize(), reach: 0.62 + rand(i + 280) * 0.3, colour: new Color(hex) };
+  });
+  const first = part.position.length / 3;
+  const e = 0.03;
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).normalize();
+    const here = push(p);
+    // Slope from two neighbours on the ball.
+    const side = Math.abs(p.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+    const u = new Vector3().crossVectors(side, p).normalize();
+    const w = new Vector3().crossVectors(p, u);
+    const [a, b] = [push(q.copy(p).addScaledVector(u, e).normalize()), push(q.copy(p).addScaledVector(w, e).normalize())];
+    const n = new Vector3(a[0] - here[0], a[1] - here[1], a[2] - here[2]).cross(new Vector3(b[0] - here[0], b[1] - here[1], b[2] - here[2])).normalize();
+    let hue: Color | null = null;
+    for (const c of patches) if (p.dot(c.n) + 0.13 * Math.sin(p.x * 9 + c.reach * 40) * Math.sin(p.z * 11) > c.reach) hue = c.colour;
+    part.position.push(...here);
+    part.normal.push(n.x, n.y, n.z);
+    part.uv.push(p.x, p.z);
+    const mixed = hue ?? new Color(base);
+    const shade = 0.85 + 0.3 * rand(i % 97);
+    part.tint.push(...[mixed.r, mixed.g, mixed.b].map((v) => Math.min(Math.round(v * shade * 255), 255)), 255);
+    part.wear.push(hue ? 140 : 225, 0, 255, hue ? 12 : 60);
+    part.glow.push(0, 0, 0, 0);
+  }
+  for (let i = 0; i < position.count; i++) part.index.push(first + i);
+}
+
+/** White memorial with five square columns on a gentle curve, a beam in two parts and a glass disc between them. */
+function colonnade(s: Shape): void {
+  const white = "#d9d6cd";
+  // Along the curve, in metres from the middle of the gap under the disc.
+  const columns = [-2.75, -1.25, 1.25, 2.85, 4.45];
+  const bend = 11;
+  const spot = (t: number): { x: number; z: number; turn: number } => ({ x: Math.sin(t / bend) * bend - 0.85, z: (1 - Math.cos(t / bend)) * bend - 0.3, turn: -t / bend });
+  for (const t of columns) {
+    const { x, z, turn } = spot(t);
+    s.use("concrete", white, { dirt: 0.1 }).at(x, -0.15, z, turn).box(0.62, 0.17, 0.62, 0.015).at(x, 0.02, z, turn).box(0.44, 2.83, 0.44, 0.02);
+    s.at(x, 2.85, z, turn).box(0.34, 0.05, 0.34, 0.01);
+    s.at(x, 3.02, z).lathe([[0, -0.13], [0.09, -0.095], [0.13, 0], [0.09, 0.095], [0, 0.13]], 14);
+  }
+  for (const [from, to, tip] of [[-3.35, -0.62, -1], [0.62, 5.15, 1]] as const) {
+    const cuts = Array.from({ length: s.near ? 9 : 3 }, (_, i, { length } = { length: s.near ? 9 : 3 }) => lerp(from, to, i / (length - 1)));
+    const rings = cuts.map((t): P3[] => {
+      const { x, z, turn } = spot(t);
+      // The outer ends rise a little; the ends at the disc are scooped out.
+      const rise = 0.1 * Math.max(t * tip, 0) / 3;
+      const near = Math.max(1 - Math.abs(t - (tip > 0 ? from : to)) / 0.6, 0);
+      const [low, high] = [3.14 + rise, 3.68 + rise * 1.4 - 0.34 * near ** 1.6];
+      const p = (o: number, y: number): P3 => [x + Math.sin(turn) * o, y, z + Math.cos(turn) * o];
+      return [p(0.2, low), p(0.2, low + 0.1), p(0.26, high - 0.1), p(0.26, high), p(-0.26, high), p(-0.26, high - 0.1), p(-0.2, low + 0.1), p(-0.2, low), p(0.2, low)];
+    });
+    s.use("concrete", white, { dirt: 0.12 }).at().sweep(rings.map((r) => [...r].reverse()), cuts);
+    s.face([...rings[0]!.slice(0, 8)].reverse()).face(rings.at(-1)!.slice(0, 8));
+    const m = spot((from + to) / 2);
+    cap(s, m.x, 3.7, m.z, to - from - 0.5, 0.44, m.turn, 0.8);
+  }
+  for (const [a, b] of [[0, 1], [2, 3], [3, 4]] as const) {
+    const [p, q] = [spot(columns[a]!), spot(columns[b]!)];
+    const wide = columns[b]! - columns[a]! - 0.42;
+    s.use("tinted", "#111214", { rough: 0.12, metal: 0.1 }).at((p.x + q.x) / 2, 0.62, (p.z + q.z) / 2 - 0.02, (p.turn + q.turn) / 2).box(wide, 1.32, 0.09, 0.01);
+    if (!s.near) continue;
+    // Rows of small engraved lines, too fine to read.
+    s.use("tinted", "#54575a", { rough: 0.6 });
+    for (let c = 0; c < 3; c++) for (let l = 0; l < 22; l++) s.at((p.x + q.x) / 2, 0.72 + l * 0.05, (p.z + q.z) / 2 + 0.026, (p.turn + q.turn) / 2).sheet(row(-wide / 2 + 0.08 + (c * (wide - 0.12)) / 3, 0, ((wide - 0.2) / 3) * (0.55 + 0.4 * s.chance()), 0.014), 0);
+  }
+  const m = spot(0);
+  brushed(s).at(m.x, 4.02, m.z).tube(Array.from({ length: 32 }, (_, i): P3 => [Math.cos((i / 32) * TAU) * 0.83, Math.sin((i / 32) * TAU) * 0.83, 0]), 0.022, 8, true);
+  s.tube(Array.from({ length: 32 }, (_, i): P3 => [Math.cos((i / 32) * TAU) * 0.67, Math.sin((i / 32) * TAU) * 0.67, 0]), 0.028, 8, true);
+  for (let i = 0; i < 8; i++) s.tube([[Math.cos((i / 8) * TAU) * 0.67, Math.sin((i / 8) * TAU) * 0.67, 0], [Math.cos((i / 8) * TAU) * 0.83, Math.sin((i / 8) * TAU) * 0.83, 0]], 0.014, 5);
+  s.use("tinted", "#4f93ad", { rough: 0.08, metal: 0.25 }).at(m.x, 4.02, m.z - 0.008, 0, Math.PI / 2).lathe([[0, 0], [0.66, 0], [0.66, 0.016], [0, 0.016]], 32);
+  if (s.near) {
+    s.use("tinted", "#bfe0ea", { rough: 0.3 });
+    for (let i = 0; i < 16; i++) for (const f of [1, -1]) s.at(m.x, 4.02, m.z + 0.0095 * f, f > 0 ? 0 : Math.PI, 0, (i / 16) * TAU).sheet([[-0.02, 0.2], [0.02, 0.2], [0.045, 0.52], [0, 0.6], [-0.045, 0.52]], 0);
+  }
+  iron(s, "#8d9194").at(m.x - 0.6, 3.4, m.z).tube([[0, 0, 0], [0.18, 0.2, 0]], 0.03, 6).at(m.x + 0.6, 3.4, m.z).tube([[0, 0, 0], [-0.18, 0.2, 0]], 0.03, 6);
+}
+const row = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+/** White concrete ring in the lawn with a dark surface inside. */
+function gardenRing(s: Shape): void {
+  const n = s.near ? 72 : 24;
+  const [inner, outer, high] = [4.0, 5.0, 0.42];
+  const rings: P3[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * TAU;
+    const [c, q] = [Math.cos(a), Math.sin(a)];
+    const p = (r: number, y: number): P3 => [c * r, y, q * r];
+    rings.push([p(inner, -0.2), p(inner, high - 0.015), p(inner + 0.015, high), p(outer - 0.015, high), p(outer, high - 0.015), p(outer, -0.3)]);
+  }
+  const along = rings.map((_, i) => (i / n) * TAU * 4.5);
+  s.use("concrete", "#d6d3ca", { dirt: 0.1 }).at().sweep(rings, along, (i, lane) => [lane === 1 || lane === 3 ? 0.4 : 0.05, lane === 0 || lane === 4 ? 0.3 : 0.12, i % 9 === 0 ? 0.86 : 1]);
+  s.use("tinted", "#17181a", { rough: 0.35, dirt: 0.12 }).at(0, 0.12, 0).lathe([[4.02, 0], [0, 0.02]], 40);
+  if (s.near) {
+    s.use("concrete", "#8d8a82", { dirt: 0.5 });
+    for (let i = 0; i < 24; i++) s.at(Math.cos((i / 24) * TAU) * 4.5, high + 0.0015, Math.sin((i / 24) * TAU) * 4.5, -(i / 24) * TAU).face([[-0.5, 0, 0.007], [0.5, 0, 0.007], [0.5, 0, -0.007], [-0.5, 0, -0.007]]);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.5) / 12) * TAU;
+    cap(s, Math.cos(a) * 4.5, high, Math.sin(a) * 4.5, 2.3, 0.92, -a + Math.PI / 2);
+  }
+}
+
+/** Rust-brown arch over the path west of the library quad, two figures pushing at either foot. */
+function olympicArch(s: Shape): void {
+  const n = s.near ? 30 : 12;
+  const rings: P3[][] = [];
+  const along: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const a = Math.PI * (1 - t);
+    // Taller than half a circle, narrower at its feet than at the crown.
+    const [x, y] = [Math.cos(a) * 3.35, Math.sin(a) ** 0.92 * 5.55];
+    const [nx, ny] = [Math.cos(a), Math.sin(a) * 1.15];
+    const l = Math.hypot(nx, ny);
+    const [half, thick] = [lerp(0.62, 1.2, Math.sin(a)), 0.32];
+    const p = (o: number, z: number): P3 => [x + (nx / l) * o, y + (ny / l) * o + 0.05, z];
+    rings.push([p(0, -half), p(thick, -half * 0.92), p(thick * 0.7, -half * 0.3), p(thick * 0.7, half * 0.3), p(thick, half * 0.92), p(0, half), p(-0.1, 0), p(0, -half)]);
+    along.push(t * 13);
+  }
+  s.use("tinted", "#4a2a1f", { rough: 0.55, metal: 0.45, dirt: 0.2 }).at().sweep(rings.map((r) => [...r].reverse()), along);
+  for (const side of [1, -1]) {
+    s.use("concrete", "#c9c5bb", { dirt: 0.2 }).at(side * 3.9, -0.16, 0).box(2.4, 0.2, 3.2, 0.02);
+    for (const z of [0.55, -0.55]) figure(s, side * 4.25, z, side);
+  }
+}
+
+/** A person leaning hard against something towards the middle: rounded limbs, no face. */
+function figure(s: Shape, x: number, z: number, side: number): void {
+  const dir = -side;
+  s.use("tinted", "#262a28", { rough: 0.42, metal: 0.6, dirt: 0.15 }).at();
+  const p = (f: number, y: number, o = 0): P3 => [x + dir * f, y, z + o];
+  const limb = (points: P3[], r: number) => {
+    s.tube(points, r, 8);
+    if (!s.near) return;
+    for (const q of [points[0]!, points.at(-1)!]) s.at(...q).lathe([[0, -r], [r * 0.75, -r * 0.65], [r, 0], [r * 0.75, r * 0.65], [0, r]], 8).at();
+  };
+  limb([p(-0.15, 0.92), p(0.12, 1.12), p(0.36, 1.26)], 0.135);
+  limb([p(0.36, 1.26), p(0.46, 1.3)], 0.15);
+  limb([p(-0.15, 0.9, 0.09), p(0.12, 0.52, 0.1), p(-0.2, 0.1, 0.1)], 0.075);
+  limb([p(-0.18, 0.9, -0.09), p(-0.5, 0.52, -0.1), p(-0.92, 0.1, -0.1)], 0.075);
+  limb([p(-0.2, 0.09, 0.1), p(-0.02, 0.07, 0.1)], 0.05);
+  limb([p(-0.92, 0.09, -0.1), p(-0.76, 0.07, -0.1)], 0.05);
+  for (const o of [0.17, -0.17]) limb([p(0.42, 1.3, o), p(0.62, 1.12, o * 1.2), p(0.86, 1.18, o)], 0.05);
+  s.at(...p(0.6, 1.42)).lathe([[0, -0.13], [0.085, -0.09], [0.105, 0.01], [0.08, 0.1], [0, 0.135]], 12);
+}
+
+export const ART: Record<string, Kind> = {
+  bird: { far: 900, box: () => [3.2, 3, 3.2], make: bird },
+  /** The Rock: painted again and again; colours made up, no words. */
+  painted_rock: {
+    far: 260, box: () => [1.9, 1.6, 1.4],
+    make(s) {
+      rock(s, [0, 0.62, 0], [1.05, 1.0, 0.8], 3, "#7d5a40", ["#c9432e", "#e6e2d6", "#2c5c8f", "#d8b32a", "#1d1e20", "#e4ddca", "#c7b51f", "#1f4f3c", "#d9d13c"]);
+      rock(s, [1.75, 0.22, 0.15], [0.58, 0.52, 0.42], 8, "#8a5f42", ["#b03226", "#d9b52c"]);
+      roundCap(s, 0, 1.5, 0, 0.55, 0.9);
+    },
+  },
+  /** Natural stone; n is its width. */
+  stone: {
+    far: 200, post: ({ n = 1 }) => n * 0.45,
+    make(s, { n = 1, x = 0, c = "#9a8d78" }) {
+      rock(s, [0, n * 0.2, 0], [n * 0.52, n * 0.42, n * 0.42], Math.abs(x) % 17, c);
+      roundCap(s, 0, n * 0.53, 0, n * 0.26, 0.9);
+    },
+  },
+  colonnade: { far: 500, box: () => [8, 3, 0.7], make: colonnade },
+  garden_ring: { far: 420, make: gardenRing },
+  olympic_arch: { far: 700, make: olympicArch },
+  /** Round vent of a tunnel: cast ring with a grating. n is its width. */
+  vent: {
+    far: 260, post: ({ n = 2.6 }) => n / 2,
+    make(s, { n = 2.6 }) {
+      const r = n / 2;
+      s.use("concrete", "#aca598", { dirt: 0.2 }).at().lathe([[r, -0.1], [r, 0.88], [r - 0.02, 0.9], [r - 0.18, 0.9], [r - 0.2, 0.88], [r - 0.2, 0.7]], 36);
+      s.use("tinted", "#4d3a2c", { rough: 0.7, metal: 0.35, dirt: 0.25 }).at(0, 0.8, 0).lathe([[r - 0.19, 0], [0, 0.002]], 30);
+      if (s.near) {
+        const bars = Math.round(n / 0.14);
+        for (let i = 1; i < bars; i++) {
+          const o = -r + 0.2 + ((n - 0.4) * i) / bars;
+          const half = Math.sqrt(Math.max((r - 0.2) ** 2 - o * o, 0));
+          s.at(0, 0.803, o).box(half * 2, 0.03, 0.02, 0.002);
+        }
+      }
+      roundCap(s, 0, 0.84, 0, r - 0.2, 0.7);
+    },
+  },
+  /** Low cast wall that ends a bed or a stair; n long, w high. */
+  low_wall: {
+    far: 260, box: ({ n = 3, w = 0.5 }) => [n, w, 0.35],
+    make(s, { n = 3, w = 0.5 }) {
+      cast(s, n, w + 0.25, 0.35, 0, "#b3ada1", -0.25);
+      cap(s, 0, w, 0, n - 0.02, 0.33);
+    },
+  },
+};

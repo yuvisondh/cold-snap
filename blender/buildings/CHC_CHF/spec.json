@@ -174,7 +174,14 @@
   ],
   "assumptions": [
     "Block letters were matched to shapes by position; C and F could be swapped.",
-    "Fin spacing is scaled from window size in one photo."
+    "Fin spacing is scaled from window size in one photo.",
+    "Every second bay between the fins has a window, in straight columns; counted on the official photo.",
+    "The courtyard sides repeat the pattern of the photographed south-east side.",
+    "The north storey of block C is drawn as one glazed storey."
   ],
-  "unseen": ["north-west side of D", "Block C and F at ground level"]
+  "unseen": [
+    "north-west side of D",
+    "Block C and F at ground level",
+    "courtyard side of blocks E and F"
+  ]
 }

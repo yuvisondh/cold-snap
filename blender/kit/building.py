@@ -8,6 +8,9 @@ from . import city
 from .mesh import FAMILIES, Mesh
 from .wall import Frame, Wall
 
+# Signs ship as shapes inside the models, so they use a font whose licence is listed in ASSETS.md.
+LETTERS = city.ROOT / "web/src/ui/fonts/overpass.woff2"
+CAPITAL, BOLD = 0.458, 0.012  # Height of its capitals at size 1, and what makes its thin strokes a sign's.
 COMPASS = {"N": 0, "NE": 45, "E": 90, "SE": 135, "S": 180, "SW": 225, "W": 270, "NW": 315}
 
 
@@ -45,8 +48,9 @@ class Block:
         """Walls that face any of these compass directions: side("N", "NE")."""
         return [w for w in self.walls if w.facing in facing]
 
-    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.03, drop=0.12):
-        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof."""
+    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.025, drop=0.12):
+        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof.
+        Keep `lip` off 0.03: the wall's shade is sampled there and would come out black under the coping."""
         b, o, n, level = self.b, self.outline, len(self.outline), self.b.level
         self.roofed = True
         high = self.top + self.parapet
@@ -56,16 +60,21 @@ class Block:
             if self.parapet < 0.05:
                 return
         else:
-            deck = city.offset(o, -thick * 0.5)
-            ring = city.offset(o, -min(2.0, thick + 1.2))
-            if level == 0 and 0.3 * city.area(deck) < city.area(ring) < city.area(deck) and all(city.inside(deck, *p) for p in ring):
+            # Without small notches, which would cross each other.
+            ring = city.offset(city.simplify(o, 1.0), -min(2.0, thick + 1.2))
+            both, strip = [*o, *ring], []
+            if level == 0 and 0.3 * city.area(o) < city.area(ring) < city.area(o) and all(city.inside(o, *p) for p in ring):
+                strip = b.triangulate([(x, -z) for x, z in o], hole=[(x, -z) for x, z in ring])
+            # Where the roof is narrow the ring crosses itself and the strip would lie on top of it.
+            drawn = sum(city.area([both[i] for i in t]) for t in strip)
+            if strip and abs(drawn + city.area(ring) - city.area(o)) < 0.01 * city.area(o):
                 # A border strip, so that the shade beside the parapet does not spread over the whole roof.
-                for i in range(n):
-                    a, c, d, e = deck[i], deck[(i + 1) % n], ring[(i + 1) % n], ring[i]
-                    b.mesh.face(surface, [(p[0], b.ground + self.top, p[1]) for p in (a, c, d, e)], (a, c, d, e), 0, (0.6, 0.6, 0.1, 0.1), 0.5, None, True)
+                for t in strip:
+                    b.mesh.face(surface, [(both[i][0], b.ground + self.top, both[i][1]) for i in t], [both[i] for i in t], 0,
+                                [0.6 if i < n else 0.1 for i in t], 0.5, None, True)
                 b.flat(ring, self.top, surface, body=True)
             else:
-                b.flat(deck, self.top, surface, body=True)
+                b.flat(o, self.top, surface, body=True)
         if level == 2:
             return
         # Parapet, as (offset from the wall, height, material) from the wall's face, over the top and down inside.
@@ -154,7 +163,7 @@ class Building:
         self.id, self.level = folder.name, level
         self.spec = json.loads((folder / "spec.json").read_text())
         self.faces = [f for s in self.spec["shapes"] for f in city.shapes()[s]]
-        self.mesh, self.walls, self.cells, self.blocks, self.warnings = Mesh(), [], [], [], []
+        self.mesh, self.walls, self.cells, self.blocks, self.slabs, self.warnings = Mesh(), [], [], [], [], []
         self.material = "concrete#b5ada0"
         self._closed = False
         big = max(city.masses(self.faces), key=lambda m: city.area(m[0]))[0]
@@ -214,11 +223,12 @@ class Building:
 
     def rest(self):
         """Finishes everything you have not touched the way the spec describes it: walls, roofs and small roof
-        things. On its own it already makes a decent building, so write only what the spec cannot say."""
+        things. On its own it already makes a decent building, so write only what the spec cannot say. If you made
+        the blocks, call `slopes` too when the City has sloping roofs that none of them stands for."""
         roof, parts, facades = self.spec["roof"], self.spec["parts"], self.spec["facades"]
         if not self.blocks:
             self.city_blocks(parapet=max(roof.get("parapet_m") or 0.0, 0.0), level=True)
-        self.slopes(roof.get("material") or "roof#6b645c")
+            self.slopes(roof.get("material") or "roof#6b645c")
         # The spec counts from the City's lowest point, blocks from the main floor.
         main = max(self.blocks, key=lambda k: city.area(k.outline), default=None)
         lift = min((p["roof_m"] - main.top for p in parts), key=abs) if main else 0.0
@@ -244,12 +254,14 @@ class Building:
 
     def slopes(self, surface):
         """Draws the sloping and curved City roofs that no block stands for, and dresses the walls under them the
-        way the spec describes. Make your blocks first."""
+        way the spec describes. Make your blocks and slabs first: what they already stand for is left out."""
         parts, facades = self.spec["parts"], self.spec["facades"]
-        bare = []
-        for r in city.roofs(self.faces):
+        bare, roofs = [], city.roofs(self.faces, 0.05)
+        for r in roofs:
             spots = _spots(r["plan"]) or [tuple(sum(p[k] for p in r["plan"]) / len(r["plan"]) for k in (0, 1))]
-            if sum(any(city.inside(b.outline, *s) for b in self.blocks) for s in spots) < 0.5 * len(spots):
+            stand = [city.offset(b.outline, 0.3) for b in self.blocks if b.top + b.parapet + self.ground > (r["low"] + r["top"]) / 2 - 1.0]
+            stand += [o for o, top in self.slabs if abs(top + self.ground - r["y"]) < 0.5]
+            if sum(any(city.inside(o, *s) for o in stand) for s in spots) < 0.5 * len(spots):
                 bare.append(r["plan"])
                 self._raw(r["face"], r["normal"], surface)
         for face in self.faces if bare else ():
@@ -259,12 +271,20 @@ class Building:
             k = math.hypot(n[0], n[2])
             nx, nz = n[0] / k, n[2] / k
             along = sorted(face, key=lambda p: p[0] * nz - p[2] * nx)
-            (ax, _, az), (cx, _, cz) = along[0], along[-1]
-            if not any(city.inside(plan, (ax + cx) / 2 - nx * 0.2, (az + cz) / 2 - nz * 0.2) for plan in bare):
+            mx, mz = (along[0][0] + along[-1][0]) / 2, (along[0][2] + along[-1][2]) / 2
+            if -math.inf < city.height_at(roofs, mx - nx * 0.2, mz - nz * 0.2) < city.height_at(roofs, mx + nx * 0.2, mz + nz * 0.2) - 0.3:
+                # The City drew it facing the higher roof.
+                nx, nz, n, face, along = -nx, -nz, tuple(-v for v in n), face[::-1], along[::-1]
+            # The roof may stop a little behind its wall.
+            if not any(city.inside(plan, mx - nx * d, mz - nz * d) for plan in bare for d in (0.2, 0.7, 1.2)):
                 continue
+            (ax, _, az), (cx, _, cz) = along[0], along[-1]
             # Outer walls get windows up to the eaves. Steps between two roofs stay as the City measured them.
             ends = [[p[1] for p in face if math.hypot(p[0] - x, p[2] - z) < 0.1] for x, z in ((ax, az), (cx, cz))]
             eaves, foot = min(max(e) for e in ends), max(min(e) for e in ends)
+            tall = [b.outline for b in self.blocks if b.top + b.parapet + self.ground > eaves - 0.3]
+            if any(city.inside(city.offset(o, 0.3), mx, mz) and not city.inside(city.offset(o, -0.3), mx, mz) for o in tall):
+                continue  # A block's own wall stands here.
             part = min(parts, key=lambda p: abs(p["roof_m"] - eaves + city.ground_at(ax, az)))
             wall = self.wall([(ax, az), (cx, cz)], None, eaves - self.ground)
             mine = [f for f in facades if f["part"] == part["name"]] or facades
@@ -404,6 +424,7 @@ class Building:
     def slab(self, outline, bottom, top, material, soffit=None, upper=None):
         """A solid plate over an outline: roof overhangs, canopies, plinths."""
         outline = outline if city.area(outline) > 0 else outline[::-1]
+        self.slabs.append((outline, top))
         self.flat(outline, top, upper or material)
         self.flat(outline, bottom, soffit or material, down=True)
         along = 0.0
@@ -450,10 +471,13 @@ class Building:
                 arc = 2 * math.pi * radius / sides
                 self.mesh.face(material, points4, ((0, arc * i), (0, arc * (i + 1)), (length, arc * (i + 1)), (length, arc * i)), 0.3, 0.2, 0.5, (m, n, n, m))
 
-    def lettering(self, frame, text, u, v, height, material, d, depth, align):
+    def lettering(self, frame, text, u, v, height, material, d, depth, align, bold):
         import bpy
         curve = bpy.data.curves.new("sign", "FONT")
-        curve.body, curve.align_x, curve.size, curve.resolution_u, curve.extrude = text, align, height / 0.72, 2, depth / 2
+        curve.font = bpy.data.fonts.load(str(LETTERS), check_existing=True)
+        size = height / (CAPITAL + 2 * bold * BOLD)
+        curve.body, curve.align_x, curve.size, curve.resolution_u, curve.extrude = text, align, size, 1, depth / 2
+        curve.offset = bold * BOLD * size
         thing = bpy.data.objects.new("sign", curve)
         mesh = thing.to_mesh()
         points = [frame.at(u + p.co.x, v + p.co.y, d + p.co.z + depth / 2) for p in mesh.vertices]
@@ -469,20 +493,20 @@ class Building:
         bpy.data.curves.remove(curve)
 
     @staticmethod
-    def triangulate(points, keep_order=False):
-        """Index triples covering a flat outline of 2D points, all anticlockwise."""
+    def triangulate(points, keep_order=False, hole=()):
+        """Index triples covering a flat outline of 2D points, all anticlockwise. Points of `hole` count on."""
         from mathutils import Vector
         from mathutils.geometry import tessellate_polygon
-        if len(points) == 3:
+        if len(points) == 3 and not hole:
             tris = [(0, 1, 2)]
         else:
-            tris = tessellate_polygon([[Vector((x, y, 0)) for x, y in points]])
+            tris = tessellate_polygon([[Vector((x, y, 0)) for x, y in ring] for ring in (points, hole) if ring])
         want = 1.0
         if keep_order:
             want = sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]))
-        out = []
+        every, out = [*points, *hole], []
         for a, b, c in tris:
-            (ax, ay), (bx, by), (cx, cy) = points[a], points[b], points[c]
+            (ax, ay), (bx, by), (cx, cy) = every[a], every[b], every[c]
             size = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
             if abs(size) > 1e-9:
                 out.append((a, b, c) if size * want > 0 else (a, c, b))

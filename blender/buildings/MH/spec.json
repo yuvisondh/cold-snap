@@ -167,7 +167,12 @@
     "https://commons.wikimedia.org/wiki/File:MacEwan_Hall_-_University_of_Calgary_-_DSC00132.JPG"
   ],
   "assumptions": [
-    "The university gives 1967 as completion; the event hall was expanded and rebuilt by CANA with Gibbs Gage, finished in January 2002. What is visible today is mostly that work."
+    "The university gives 1967 as completion; the event hall was expanded and rebuilt by CANA with Gibbs Gage, finished in January 2002. What is visible today is mostly that work.",
+    "The two fins at the corners of the stage end are drawn 1.25 m higher than the City model, because a photo shows one of them above the hall roof.",
+    "The west block is drawn with a dark ribbed metal top storey and concrete piers on every outer side; photos show only its north and east sides.",
+    "Split-face blocks are drawn 0.4 x 0.2 m.",
+    "The low block walls that hold the mound at the stage end are placed by eye from one photo.",
+    "The raised terrace on the south side is taken from the City shape; no photo shows it."
   ],
   "unseen": ["south sides", "west block"]
 }

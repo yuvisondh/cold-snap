@@ -29,6 +29,34 @@ export interface TreeFile {
   rows: [number, number, number, number, number, number][];
 }
 
+/** data/osm/planting.json: what photos show instead. The seventh number is how far below the bank a reed stands. */
+export interface PlantingFile {
+  gone: number[];
+  rounds: [number, number, number][];
+  /** Lines of clipped hedge, x and z of every bend. */
+  hedges: [number, number][][];
+  rows: [...TreeFile["rows"][number], number?][];
+}
+
+/** Clipped shrubs, so close along each line that they grow into one another. */
+export function hedges(lines: PlantingFile["hedges"], kind: number): PlantingFile["rows"] {
+  return lines.flatMap((line) => line.slice(1).flatMap(([x, z], i) => {
+    const [fromX, fromZ] = line[i]!;
+    const count = Math.max(1, Math.round(Math.hypot(x - fromX, z - fromZ) / 0.55));
+    return Array.from({ length: count }, (_, k): PlantingFile["rows"][number] => {
+      const t = (k + 0.5) / count;
+      return [fromX + (x - fromX) * t, fromZ + (z - fromZ) * t, kind, 1 + 0.03 * Math.sin(k * 2.4), 0.5, 0];
+    });
+  }));
+}
+
+/** The City rows without what is not there. They keep their place in the list, so every other plant keeps its looks. */
+export function without(city: TreeFile, gone: number[]): TreeFile {
+  const rows = [...city.rows];
+  for (const i of gone) rows[i] = [rows[i]![0], rows[i]![1], -1, 0, 0, 0];
+  return { ...city, rows };
+}
+
 /** data/osm/trees.json: x, z, and 1 for broad leaves, 2 for needles, 0 when nobody wrote it down. */
 export interface OsmFile {
   rows: [number, number, number][];
@@ -61,23 +89,25 @@ export function withMapped(city: TreeFile, osm: OsmFile, open: (x: number, z: nu
 
 /** Turns rows into plants that stand on the ground. `sizes` gives the natural size of the shape chosen for a plant. */
 export function plant(
-  rows: TreeFile["rows"],
+  rows: PlantingFile["rows"],
   ground: (x: number, z: number) => number,
   choose: (kind: number, height: number, luck: number) => { shape: number; height: number; spread: number; evergreen: boolean } | null,
 ): Plant[] {
   const random = seeded(2026);
   const plants: Plant[] = [];
-  for (const [x, z, kind, height, spread, trunk] of rows) {
+  for (const [x, z, kind, height, spread, trunk, below = 0] of rows) {
     const luck = random();
     const turn = random() * Math.PI * 2;
     const chosen = choose(kind, height, luck);
     if (!chosen) continue;
     const tall = height / chosen.height;
     // Keep crowns within a third of the shape's own proportions, or branches look stretched.
-    const wide = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    const crown = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    // Among conifers of one height some are slim and some broad; the City's rule makes them all alike.
+    const wide = crown * (chosen.evergreen ? 0.86 + 0.34 * ((luck * 7.3) % 1) : 1);
     plants.push({
       // Sunk a little, so no trunk hovers where the drawn ground dips below the City's heights.
-      x, y: ground(x, z) - 0.06, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
+      x, y: ground(x, z) - 0.06 - below, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
       shape: chosen.shape, evergreen: chosen.evergreen, importance: Math.min(1.15, Math.max(0.2, (height / 13) ** 0.62)),
     });
   }

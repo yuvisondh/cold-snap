@@ -4,11 +4,12 @@ import math
 import numpy as np
 
 from kit import city
-from kit.mesh import bvh, triangles
+from kit.mesh import bvh, samples, triangles
 
 # Large or famous places may use more. Everything else keeps to the small budget.
 LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "RC", "OO", "CHC_CHF", "KNA", "KNB", "AB", "SS"}
 CELL = 0.5
+TWIN = 0.009
 
 
 def budget(name):
@@ -82,11 +83,11 @@ def check(building, a):
             problems.append(f"the roof near {x:.0f},{z:.0f} is {error:+.1f} m from the City height (at most {allowed:.1f})")
     numbers["height_error"] = round(worst, 2)
 
-    # Seen from all around and above, the first thing hit must face the viewer.
+    # Seen from all around and above, the first thing hit must face the viewer and have no twin right behind it.
     tree, owner = bvh(a, with_ground=True)
     rng = np.random.default_rng(1)
     middle, size = (a["pos"].min(0) + a["pos"].max(0)) / 2, np.linalg.norm(np.ptp(a["pos"], axis=0))
-    wrong, hits, places = 0, 0, []
+    wrong, hits, places, twins = 0, 0, [], {}
     targets = a["pos"][rng.integers(0, len(a["pos"]), 6000)] + rng.normal(0, 0.4, (6000, 3))
     for target in targets:
         angle, height = rng.uniform(0, 2 * math.pi), rng.uniform(-0.02, 1.2)
@@ -99,13 +100,27 @@ def check(building, a):
             continue  # Nothing there, or the ground is in the way.
         hits += 1
         # Two faces may share a place, such as both sides of a thin edge: then any of them may face the viewer.
-        there = [k] + [i for _, _, i, _ in tree.find_nearest_range(place, 0.01) if i < len(owner)]
+        near = [(np.array(p - place), i) for p, _, i, _ in tree.find_nearest_range(place, TWIN) if i < len(owner)]
+        there = [k] + [i for p, i in near if np.linalg.norm(p) < 0.01]
+        out = a["flat"][owner[k]]
+        for p, i in near:
+            if owner[i] != owner[k] and np.dot(a["flat"][owner[i]], out) > 0.99 and np.linalg.norm(p - np.dot(p, out) * out) < 1e-4:
+                pair = tuple(sorted(a["names"][a["mat"][owner[j]]] for j in (k, i)))
+                twins.setdefault(pair, []).append([round(v, 1) for v in (place[0], place[1] - ground, place[2])])
+                break
         if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for i in there):
             wrong += 1
             places.append((a["names"][a["mat"][owner[k]]], [round(v, 1) for v in (place[0], place[1] - ground, place[2])]))
     numbers["wrong_side"] = round(wrong / max(hits, 1), 4)
     if wrong > 0.004 * hits:
         problems.append(f"{wrong} of {hits} views hit the back of a face (a hole or a flipped face), such as {places[:4]}")
+
+    double = sum(map(len, twins.values()))
+    numbers["double"] = round(double / max(hits, 1), 4)
+    if double > 0.004 * hits:
+        worst_pairs = sorted(twins.items(), key=lambda t: -len(t[1]))[:3]
+        problems.append(f"{double} of {hits} views show two surfaces less than 1 cm apart, which flicker: "
+                        + "; ".join(f"{' on '.join(pair)} at {spots[:2]}" for pair, spots in worst_pairs))
 
     high = max((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
     if high > 0:
@@ -114,6 +129,12 @@ def check(building, a):
     numbers["materials"] = len(families)
     if len(families) > 6:
         problems.append(f"uses {len(families)} material families (at most 6): {sorted(families)}")
+    # A panel that takes the shade of the sheet behind it comes out nearly black.
+    _, first, back = samples(a, 0)
+    deep = (a["pos"] * a["nor"]).sum(1)
+    mixed = len(np.unique(a["each"][np.abs(deep - deep[first][back]) > 0.012]))
+    if mixed:
+        problems.append(f"{mixed} faces take their shade from a surface more than 1 cm in front of or behind them (samples in kit/mesh.py)")
     numbers["triangles"] = len(index)
     if len(index) > budget(building.id)[0]:
         problems.append(f"{len(index)} triangles at the near level (at most {budget(building.id)[0]})")

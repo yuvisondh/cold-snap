@@ -7,7 +7,7 @@ import {
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
-import type { World } from "../world/world";
+import { CAMPUS, type World } from "../world/world";
 import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, WINDOW } from "./heights";
 import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
@@ -142,7 +142,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
     const cell = spot.z.mul(grow).toVar();
-    const p = spot.xy.mul(grow).add(centre).toVar();
+    // Points past the edge gather on it: the land beyond has its own mesh.
+    const p = spot.xy.mul(grow).add(centre).clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
     const keep = within(p as unknown as V2).toVar();
     const m = around(p as unknown as V2).toVar();
     const road = m.x.greaterThan(-0.075).toVar();

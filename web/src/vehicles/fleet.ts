@@ -36,7 +36,7 @@ export class Fleet {
   private readonly carShadow: Batch;
   private readonly boxShadow: Batch;
   private readonly beams: Beams;
-  private readonly near: { train: number; bus: number; car: number };
+  private readonly near: { train: number; bus: number; car: number; parked: number };
   private readonly frustum = new Frustum();
   private readonly sphere = new Sphere();
   private readonly matrix = new Matrix4();
@@ -44,33 +44,34 @@ export class Fleet {
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
-    this.near = phone ? { train: 17, bus: 20, car: 16 } : { train: 75, bus: 70, car: 48 };
+    this.near = phone ? { train: 17, bus: 20, car: 16, parked: 12 } : { train: 62, bus: 62, car: 32, parked: 22 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
     const glass = withDoors(look(world, "vehicleglass"));
-    const add = (builder: Builder, material = solid, capacity = 8) => {
+    const add = (name: string, builder: Builder, material = solid, capacity = 8) => {
       const batch = new Batch(builder.geometry(), material, capacity);
+      batch.mesh.name = name;
       this.batches.push(batch);
       this.meshes.push(batch.mesh);
       return batch;
     };
     for (const kind of TRAINS) {
       const half = trainHalf(kind);
-      this.train[kind] = { body: add(half.body, sliding, 24), glass: add(half.glass, glass, 24), far: add(half.far, solid, 40) };
+      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40) };
     }
-    this.joint = add(trainJoint(), solid, 24);
+    this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
       const model = bus(part);
-      this.bus[part] = { body: add(model.body, sliding, 12), glass: add(model.glass, glass, 12) };
+      this.bus[part] = { body: add("buses", model.body, sliding, 12), glass: add("buses", model.glass, glass, 12) };
     }
-    this.busFar = add(farBus(), solid, 40);
+    this.busFar = add("buses", farBus(), solid, 40);
     // On phones all distant cars share one shape, which saves four draws.
-    const anyCar = phone ? add(car("suv", true), solid, 60) : null;
-    for (const kind of CARS) this.car[kind] = { near: add(car(kind), solid, phone ? 8 : 48), far: anyCar ?? add(car(kind, true), solid, 160) };
+    const anyCar = phone ? add("cars", car("suv", true), solid, 60) : null;
+    for (const kind of CARS) this.car[kind] = { near: add("cars", car(kind), solid, phone ? 8 : 48), far: anyCar ?? add("cars", car(kind, true), solid, 160) };
 
     const shade = new MeshBasicNodeMaterial();
-    this.carShadow = add(carShape(), shade, 220);
-    this.boxShadow = add(boxShape(), shade, 60);
+    this.carShadow = add("shadows", carShape(), shade, 220);
+    this.boxShadow = add("shadows", boxShape(), shade, 60);
     for (const { mesh } of [this.carShadow, this.boxShadow]) {
       // Layer 1 is only seen by the sun's shadow camera.
       mesh.layers.set(1);
@@ -127,7 +128,7 @@ export class Fleet {
         const left = train.platformLeft === ahead;
         const doors = near ? ([left ? 0 : train.doors * TRAIN_DOOR, left ? train.doors * TRAIN_DOOR : 0] as const) : undefined;
         const lamps = [first ? 5 + 18 * night : 0, last ? (train.braking ? 5 : 1.4) + 2 * night : 0] as const;
-        const paint = [1, 1, 1, 0.18 + (Number(train.id.slice(-1)) || 0) * 0.03] as const;
+        const paint = [1, 1, 1, (0.18 + (Number(train.id.slice(-1)) || 0) * 0.03) * this.grime()] as const;
         const model = this.train[train.kind];
         if (near) {
           model.body.put(key, this.matrix, { paint, power: [...lamps, 0.5 + 0.9 * night, 1], doors });
@@ -158,7 +159,7 @@ export class Fleet {
       if (!this.seen(x, back.y + 1.5, z, 7)) continue;
       const doors = [vehicle.doors * BUS_DOOR, 0] as const;
       const brake = (vehicle.braking ? 5 : 1) + night;
-      const paint = [1, 1, 1, 0.35 + 0.3 * shared.wetness.value] as const;
+      const paint = [1, 1, 1, 0.35 * this.grime() + 0.3 * shared.wetness.value] as const;
       if (away < this.near.bus) {
         const model = this.bus[part];
         model.body.put(key, this.matrix, { paint, power: [4 + 18 * night, brake, 0.4 + night, 1], doors });
@@ -179,7 +180,7 @@ export class Fleet {
     const night = shared.night.value;
     // The amber light of service trucks blinks.
     const power = [1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0] as const;
-    this.placeCar(`c${vehicle.id}`, vehicle.kind, { paint: vehicle.paint, power }, b);
+    this.placeCar(`c${vehicle.id}`, vehicle.kind, { paint: vehicle.paint, power }, b, this.near.car);
     if (night > 0.05 && this.away(f.x, f.z) < 150) this.beam(traffic.at(vehicle, 0.1, pose()));
   }
 
@@ -188,15 +189,21 @@ export class Fleet {
     const { wheelbase } = carSize(kind);
     const front = { ...back, x: back.x + back.dx * wheelbase, y: back.y + rise * wheelbase, z: back.z + back.dz * wheelbase };
     this.stand(back, front, 0);
-    this.placeCar(parked.key, kind, { paint: parked.paint, power: [0, 0, 0, 0] }, back);
+    this.placeCar(parked.key, kind, { paint: parked.paint, power: [0, 0, 0, 0] }, back, this.near.parked);
   }
 
-  private placeCar(key: string, kind: CarKind, trim: Trim, at: Pose): void {
+  private placeCar(key: string, kind: CarKind, trim: Trim, at: Pose, near: number): void {
     const away = this.away(at.x, at.z);
     const { length, back, width, height } = carSize(kind);
     if (away < 110) this.shade(key, this.matrix, length, width, height, length / 2 - back, true);
     if (!this.seen(at.x, at.y + 0.8, at.z, 5)) return;
-    this.car[kind][away < this.near.car ? "near" : "far"].put(key, this.matrix, trim);
+    const [r, g, b, dirt] = trim.paint;
+    this.car[kind][away < near ? "near" : "far"].put(key, this.matrix, { ...trim, paint: [r, g, b, dirt * this.grime()] });
+  }
+
+  /** Share of the winter's dirt on a vehicle: little in summer, all of it once the leaves are down. */
+  private grime(): number {
+    return 1 - 0.75 * shared.leaves.value;
   }
 
   private beam(front: Pose): void {
@@ -235,12 +242,12 @@ const PLAIN = { tint: 0xffffff, rough: 1, metal: 0 };
 /** Outline of a car in a box of 1 x 1 x 1 around z = 0, standing on y = 0. */
 function carShape(): Builder {
   const b = new Builder();
-  const side: [number, number][] = [[-0.5, 0.15], [0.5, 0.15], [0.5, 0.5], [0.22, 0.62], [0.05, 0.99], [-0.3, 0.99], [-0.42, 0.66], [-0.5, 0.62]];
+  const side: [number, number][] = [[-0.48, 0.17], [0.48, 0.17], [0.47, 0.42], [0.2, 0.53], [0.03, 0.95], [-0.28, 0.95], [-0.4, 0.58], [-0.48, 0.54]];
   for (let i = 0; i < side.length; i++) {
     const [[z0, y0], [z1, y1]] = [side[i]!, side[(i + 1) % side.length]!];
-    b.quad([-0.47, y0, z0], [0.47, y0, z0], [0.47, y1, z1], [-0.47, y1, z1], PLAIN);
+    b.quad([-0.44, y0, z0], [0.44, y0, z0], [0.44, y1, z1], [-0.44, y1, z1], PLAIN);
   }
-  for (const x of [-0.47, 0.47]) for (let i = 1; i < side.length - 1; i++) {
+  for (const x of [-0.44, 0.44]) for (let i = 1; i < side.length - 1; i++) {
     const [p, q, r] = [side[0]!, side[i]!, side[i + 1]!].map(([z, y]): [number, number, number] => [x, y, z]) as [[number, number, number], [number, number, number], [number, number, number]];
     if (x < 0) b.triangle(p, q, r, PLAIN); else b.triangle(p, r, q, PLAIN);
   }
@@ -275,5 +282,5 @@ export function dress(random: () => number, service = 0.03): { kind: CarKind; pa
   const kind = random() < service ? "plow" : pickOne(SHARES, random);
   const [r, g, b] = linear(kind === "plow" ? 0xe9e9e6 : pickOne(PAINTS, random));
   const shade = 0.88 + random() * 0.24;
-  return { kind, paint: [r * shade, g * shade, b * shade, 0.08 + random() ** 1.6 * 0.5] };
+  return { kind, paint: [r * shade, g * shade, b * shade, 0.05 + random() ** 2 * 0.4] };
 }

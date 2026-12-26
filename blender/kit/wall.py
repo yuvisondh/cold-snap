@@ -12,6 +12,8 @@ import math
 
 from .city import ground_at
 
+PANE = (0.0, 1.0)
+
 
 class Frame:
     """A line on the ground that parts stand on: a wall, or any spot such as a roof."""
@@ -131,13 +133,18 @@ class Frame:
                 self.b.mesh.face(material, [world[i] for i in back], [flat[i] for i in back], edge, dirt, rnd, None, body)
 
     def sheet(self, u0, u1, v0, v1, d, material, edge=0.0, dirt=(0.12, 0.12), rnd=0.5, body=True, uv=(0.0, 0.0), step=None):
-        """A flat rectangle facing out. Large ones are divided so that wear can vary across them."""
+        """A flat rectangle facing out. Large ones are divided so that wear can vary across them. `edge` and `dirt`
+        may be pairs: from left to right, and from bottom to top."""
+        if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
+            return
+        worn = edge if isinstance(edge, tuple) else (edge, edge)
         us, vs = [u0, u1], [v0, v1]
         if step:
             n, m = max(1, math.ceil((u1 - u0) / step)), max(1, math.ceil((v1 - v0) / step))
             us, vs = [u0 + (u1 - u0) * i / n for i in range(n + 1)], [v0 + (v1 - v0) * i / m for i in range(m + 1)]
         for ua, ub in zip(us, us[1:]):
             for a, b, s in self._cuts(ua, ub):
+                left, right = (worn[0] + (worn[1] - worn[0]) * (u - u0) / (u1 - u0) for u in (a, b))
                 normals = None
                 if self.smooth:
                     (ax, az), (bx, bz) = self.normal(a, s), self.normal(b, s)
@@ -146,7 +153,7 @@ class Frame:
                     low, high = (dirt[0] + (dirt[1] - dirt[0]) * (v - v0) / (v1 - v0) for v in (va, vb))
                     self.b.mesh.face(material, (self.at(a, va, d, s), self.at(b, va, d, s), self.at(b, vb, d, s), self.at(a, vb, d, s)),
                                      ((a - uv[0], va - uv[1]), (b - uv[0], va - uv[1]), (b - uv[0], vb - uv[1]), (a - uv[0], vb - uv[1])),
-                                     edge, (low, low, high, high), rnd, normals, body)
+                                     (left, right, right, left), (low, low, high, high), rnd, normals, body)
 
     # --- free-standing parts ---
 
@@ -183,6 +190,116 @@ class Frame:
                 self.b.mesh.face(material, ((x, y1, z), (x + bx * top, y1, z + bz * top), (x + ax * top, y1, z + az * top)),
                                  ((0, 0), (bx * top, bz * top), (ax * top, az * top)), 0, 0.2, rnd)
 
+    def _skin(self, u, d, profile, material, square):
+        """Closed skin round an upright axis through (height, width) steps, from bottom to top."""
+        level, wide = self.b.level, max(w for _, w in profile)
+        n = 4 if square or level == 2 else 8 if level else max(12, min(28, round(wide * 26)))
+        c = 0.03 if square and not level and wide > 0.12 else 0.0
+        if square:
+            # From the back left corner to the front, as `post` goes; close up the corners are chamfered.
+            ring = [(-1, -1 + c), (-1, 1 - c), (-1 + c, 1), (1 - c, 1), (1, 1 - c), (1, -1 + c), (1 - c, -1), (-1 + c, -1)] if c else [(-1, -1), (-1, 1), (1, 1), (1, -1)]
+        else:
+            ring = [(-math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
+        nx, nz = self.normal(u)
+        rnd, up = self.b.chance(u, d), profile[0][0]
+        for (va, wa), (vb, wb) in zip(profile, profile[1:]):
+            step, around = math.hypot(vb - va, (wb - wa) / 2), 0.0
+            dirt = 1.0 if vb > va and wa != wb else 0.15  # Joint lines hold dirt.
+            for (pu, pd), (qu, qd) in zip(ring, ring[1:] + ring[:1]):
+                length = math.hypot(qu - pu, qd - pd) * max(wa, wb) / 2
+                normals = None
+                if not square and vb > va:
+                    p, q = ((nz * a + nx * e, 0, -nx * a + nz * e) for a, e in ((pu, pd), (qu, qd)))
+                    normals = (p, q, q, p)
+                self.b.mesh.face(material, [self.at(u + a * w / 2, v, d + e * w / 2) for a, e, v, w in ((pu, pd, va, wa), (qu, qd, va, wa), (qu, qd, vb, wb), (pu, pd, vb, wb))],
+                                 ((around, up), (around + length, up), (around + length, up + step), (around, up + step)), 0.0, dirt, rnd, normals)
+                around += length
+            up += step
+
+    def pillar(self, u, d, v0, v1, size, material, square=False, base=None, head=None, joints=()):
+        """A column that carries something, `size` across, round or square. `base` and `head` are (height, width)
+        collars: (0.03, 0.4) is a steel plate, (0.3, 0.9) a concrete foot. `joints` are heights above `v0` where
+        the column was cast in stages. Collars and joints are only drawn close up."""
+        if self.b.level == 2 and size < 0.3:
+            return
+        profile = [(v0, size), (v1, size)]
+        if self.b.level == 0:
+            low = [(v0, base[1]), (v0 + base[0], base[1]), (v0 + base[0], size)] if base else [(v0, size)]
+            high = [(v1 - head[0], size), (v1 - head[0], head[1]), (v1, head[1])] if head else [(v1, size)]
+            profile = low + [p for j in joints for p in ((v0 + j - 0.012, size), (v0 + j, size - 0.05), (v0 + j + 0.012, size))] + high
+        self._skin(u, d, profile, material, square)
+
+    def downlights(self, u0, u1, d0, d1, v, spacing=3.0, size=0.2, material="lamp#fff1d6"):
+        """Round lights under a ceiling at height `v`, in even rows about `spacing` metres apart."""
+        level, n, m = self.b.level, max(1, round((u1 - u0) / spacing)), max(1, round((d1 - d0) / spacing))
+        for i in range(n if level < 2 else 0):
+            for j in range(m):
+                u, d, r = u0 + (u1 - u0) * (i + 0.5) / n, d0 + (d1 - d0) * (j + 0.5) / m, size / 2
+                if level:
+                    self.run(u - r, u + r, [(v - 0.03, d - r), (v - 0.03, d + r)], material)
+                    continue
+                self._skin(u, d, [(v - 0.022, size), (v - 0.022, size + 0.04), (v, size + 0.04)], "metal#c9cbcb", False)
+                self.plate([(u + r * math.cos(t), v - 0.022, d + r * math.sin(t)) for t in (2 * math.pi * k / 12 for k in range(12))], material)
+
+    def canopy(self, u0, u1, v, depth, thick, material, soffit=None, boards=0.0, lights=3.0, size=0.2, start=0.0, roof=None):
+        """A flat roof standing out from the wall, from `start` to `depth`, with its underside at `v`: an edge with
+        a drip line, `soffit` below with board joints every `boards` metres, and round lights every `lights` metres
+        (0 for none). Put `pillar`s under it if it needs them."""
+        near, soffit = self.b.level == 0, soffit or material
+        end = depth - 0.06 if near else depth
+        n = max(1, round((end - start) / boards)) if near and boards else 1
+        gap = 0.008 if n > 1 else 0.0
+        for i in range(n):
+            a, e = start + (end - start) * i / n, start + (end - start) * (i + 1) / n
+            self.run(u0, u1, [(v, a), (v, e - gap)], soffit, dirt=0.15, rnd=self.b.chance(u0, i))
+            if gap:
+                self.run(u0, u1, [(v, e - gap), (v, e)], soffit, dirt=1.0)
+        if near:
+            self.run(u0, u1, [(v, end), (v + 0.02, end), (v + 0.02, end + 0.02), (v, end + 0.02), (v, depth)], material, dirt=0.4)
+        self.run(u0, u1, [(v, depth), (v + thick, depth)], material, dirt=0.25)
+        self.run(u0, u1, [(v + thick, depth), (v + thick, start)], roof or material, dirt=0.3)
+        ring = [(v, start), (v, depth), (v + thick, depth), (v + thick, start)]
+        self.end(u0, ring, material, -1)
+        self.end(u1, ring, material, 1)
+        if start:
+            self.run(u0, u1, [(v + thick, start), (v, start)], material)
+        if lights:
+            self.downlights(u0, u1, start, depth, v, lights, size)
+
+    def wall_light(self, u, v, w=0.16, h=0.16, out=0.3, material="metal#4a3f35", lamp="lamp#fff1d6", disc=False, d=0.0):
+        """A light on the wall with its underside at `v`: a box that shines down, or with `disc` a round one of width
+        `w` that shines forward."""
+        level = self.b.level
+        if level == 2:
+            return
+        if disc:
+            n, r, m = (14, w / 2, v + w / 2) if not level else (4, w / 2.4, v + w / 2)
+            ring = [(u + r * math.cos(t), m + r * math.sin(t)) for t in (2 * math.pi * (k + 0.5) / n for k in range(n))]
+            self.plate([(a, b, d + out) for a, b in ring], lamp)
+            for (a, b), (c, e) in zip(ring, ring[1:] + ring[:1]) if not level else ():
+                self.plate([(a, b, d), (c, e, d), (c, e, d + out), (a, b, d + out)], material)
+            return
+        a, e = u - w / 2, u + w / 2
+        self.run(a, e, [(v, d + 0.02), (v, d + out - 0.02)], lamp)
+        if level:
+            return self.run(a, e, [(v, d + out), (v + h, d + out)], material)
+        for part in ([(v, d), (v, d + 0.02)], [(v, d + out - 0.02), (v, d + out), (v + h, d + out), (v + h, d)]):
+            self.run(a, e, part, material)
+        ring = [(v, d), (v, d + out), (v + h, d + out), (v + h, d)]
+        self.end(a, ring, material, -1)
+        self.end(e, ring, material, 1)
+
+    def downpipe(self, u, v0, v1, material, size=0.1, d=0.09, brackets=2.0):
+        """A rainwater pipe with a head box, brackets every so many metres and a shoe that throws the water out."""
+        if self.b.level:
+            return self.tube([(u, v0, d), (u, v1, d)], size / 2, material)
+        r = size / 2
+        self.tube([(u, v1 - 0.25, d), (u, v0 + 0.18, d), (u, v0 + 0.06, d + 0.14)], r, material, 8)
+        self.box(u - r - 0.06, u + r + 0.06, v1 - 0.27, v1, 0.0, d + r + 0.06, material, bevel=0.01)
+        for i in range(int((v1 - v0 - 0.8) / brackets) + 1):
+            v = v0 + 0.5 + i * brackets
+            self.box(u - r - 0.015, u + r + 0.015, v, v + 0.035, 0.0, d + r + 0.012, material)
+
     def tube(self, points, radius, material, sides=6):
         """A round bar through (u, v, d) points: rails, downpipes, conduits. Not drawn far away."""
         if self.b.level < 2:
@@ -213,8 +330,10 @@ class Frame:
                 for h in rails:
                     self.tube([lift(a, h), lift(b, h)], radius * 0.7, material, 5)
 
-    def steps(self, u0, u1, top, count, d0, material, rise=0.165, tread=0.32):
-        """Stairs coming out from the wall. The top step is level with `top` and its landing ends at d0."""
+    def steps(self, u0, u1, top, count, d0, material, rise=0.165, tread=0.32, nosing=None, rails=None):
+        """Stairs coming out from the wall. The top step is level with `top` and its landing ends at d0. `nosing`
+        is the material of a strip on every edge, `rails` that of handrails on both sides, and in the middle of
+        stairs wider than 5 m."""
         bottom = top - rise * count - 0.3
         profile = [(bottom, d0 + tread * count)]
         for i in range(count, 0, -1):
@@ -222,9 +341,16 @@ class Frame:
         profile[-1] = (top, min(d0, 0.0))
         if self.b.level == 2:
             profile = [profile[0], profile[1], profile[-1]]
-        self.run(u0, u1, profile, material, dirt=0.3)
+        for (va, da), (vb, db) in zip(profile, profile[1:]):
+            strip = 0.05 if nosing and self.b.level == 0 and va == vb else 0.0
+            if strip:
+                self.run(u0, u1, [(va, da), (va, da - strip)], nosing, dirt=0.3)
+            self.run(u0, u1, [(va, da - strip), (vb, db)], material, dirt=0.3)
         for u, side in ((u0, -1), (u1, 1)):
             self.end(u, profile + [(bottom, profile[-1][1])], material, side)
+        for u in (u0 + 0.12, u1 - 0.12, *([(u0 + u1) / 2] if u1 - u0 > 5 else [])) if rails else ():
+            foot, out = top - rise * count, d0 + tread * count
+            self.railing([(u, foot, out + 0.3), (u, foot, out), (u, top, d0), (u, top, d0 - 0.3)], rails)
 
     def ladder(self, u, v0, v1, material, d=0.18):
         """Fixed steel ladder with stringers and rungs."""
@@ -235,10 +361,10 @@ class Frame:
         for i in range(int((v1 - v0) / 0.3)):
             self.tube([(u - 0.22, v0 + 0.3 * (i + 1), d), (u + 0.22, v0 + 0.3 * (i + 1), d)], 0.012, material, 4)
 
-    def sign(self, text, u, v, height, material, d=0.02, depth=0.03, align="LEFT"):
-        """Raised plain lettering, `height` metres tall. Close and middle levels only."""
+    def sign(self, text, u, v, height, material, d=0.02, depth=0.03, align="LEFT", bold=True):
+        """Raised plain lettering, `height` metres tall, or thin with `bold=False`. Close and middle levels only."""
         if self.b.level < 2:
-            self.b.lettering(self, text, u, v, height, material, d, depth if self.b.level == 0 else 0, align)
+            self.b.lettering(self, text, u, v, height, material, d, depth if self.b.level == 0 else 0, align, bold)
 
     def light(self, u, v, d, w, h, material="lamp#fff1d6", down=True):
         """A glowing panel facing down (under canopies) or out from the wall."""
@@ -283,6 +409,25 @@ class Wall(Frame):
     def storeys(self, *heights, count=None):
         """Splits the whole wall into floors: see Cell.storeys."""
         return self.cell.storeys(*heights, count=count)
+
+    def plinth(self, height, material, out=0.03, gaps=()):
+        """A base course standing `out` in front of the finished wall, up to `height`. `gaps` are (u0, u1) stretches
+        without it, such as doors that are not in the list of openings."""
+        if self.b.level == 2 or self.b.level and out < 0.1:
+            return
+        if self.showing is None:
+            self.b._show(self)
+        for u0, u1, v0, v1 in self.showing:
+            parts = [(u0, u1)] if v0 < height - 0.01 else []
+            for a, e in gaps:
+                parts = [p for s, t in parts for p in ((s, min(t, a)), (max(s, e), t)) if p[1] - p[0] > 0.01]
+            for a, e in parts:
+                profile = [(v0, out), (min(height, v1), out), (min(height, v1) + out * 0.5, 0.0)]
+                # At the ends of the wall it meets the next wall's plinth.
+                self.run(a - (out if a < 0.01 else 0), e + (out if e > self.width - 0.01 else 0), profile, material, [0.0, 0.6], 0.45)
+                for u, side in ((a, -1), (e, 1)):
+                    if 0.01 < u < self.width - 0.01:
+                        self.end(u, [(v0, 0.0), *profile], material, side)
 
     def flush(self):
         """Middle and far levels: joins plain rectangles that touch, then draws them."""
@@ -436,7 +581,7 @@ class Cell:
             # Far away: panes just in front of a plain wall.
             self.fill()
             for u, (left, rnd) in zip(lefts, rooms):
-                wall.sheet(u, u + w, v0, v1, self.d + 0.06, glass, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
+                wall.sheet(u, u + w, v0, v1, self.d + 0.06, glass, edge=PANE, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
             return None
         low, row, high = self.rows(sill, h, None)
         low.fill(dirt=(0.15, 0.4))
@@ -556,12 +701,13 @@ class Cell:
         return inner
 
     def glass(self, material, room=None):
-        """One pane. `room` is (left edge in u, random number) when several panes share a room."""
+        """One pane. `room` is (left edge in u, random number) when several panes share a room. The wear values tell
+        the glass where it is in the pane: the edge value runs from left to right, dirt from bottom to top."""
         if not self._ready():
             return
         self._use()
         left, rnd = room or (self.u0, self.chance)
-        self.wall.sheet(self.u0, self.u1, self.v0, self.v1, self.d, material, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
+        self.wall.sheet(self.u0, self.u1, self.v0, self.v1, self.d, material, edge=PANE, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
 
     def window(self, glass, frame, cols=1, rows=1, bar=0.05, inset=0.05, bold=False, blind=None, room=None):
         """A framed window that fills the cell. `cols` and `rows` are counts or lists of shares (bottom to top).
@@ -601,9 +747,11 @@ class Cell:
                      material, [0, 0.5, 0.2], 0.4, caps=wall.b.level == 0)
         return self
 
-    def curtain(self, glass, frame, cols=1.5, rows=(), cap=0.06, out=0.1, spandrel=None, band=0.9, room=3):
+    def curtain(self, glass, frame, cols=1.5, rows=(), cap=0.06, out=0.1, spandrel=None, band=0.9, room=3, plate=False):
         """Curtain wall. `cols` is a mullion spacing or a list of widths. `rows` lists transom heights above the
-        bottom of the cell. `spandrel` fills the lowest `band` metres with an opaque material. `room` groups panes."""
+        bottom of the cell. `spandrel` fills the lowest `band` metres with an opaque material. `room` groups panes.
+        `cap` and `out` are the width and depth of the mullions, 0.12 to 0.2 for deep ones; transoms stand out 60 %
+        of that. `plate` adds the wider pressure plate at the glass, close up."""
         self._use()
         if self.hidden:
             return
@@ -638,7 +786,8 @@ class Cell:
             if here:
                 a, e = max(u - half, 0), min(u + half, wall.width)
                 front = [(a, d + out), (e, d + out)]
-                wall.post(vs[min(here)], vs[max(here) + 1], front if level else [(a, d), *front, (e, d)], frame)
+                foot = ([(a - 0.012, d), (a - 0.012, d + 0.021), (a, d + 0.021)], [(e, d + 0.021), (e + 0.012, d + 0.021), (e + 0.012, d)]) if plate else ([(a, d)], [(e, d)])
+                wall.post(vs[min(here)], vs[max(here) + 1], front if level else [*foot[0], *front, *foot[1]], frame)
         for i in range(n if not level else 0):
             for j, v in enumerate(vs):
                 if (i, j) in seen or (i, j - 1) in seen:
@@ -669,11 +818,17 @@ class Cell:
         """Upright blades in front of the cell, which is filled with `back` (default: the wall)."""
         if not self._ready():
             return
-        self.fill(back)
         wall, level = self.wall, self.wall.b.level
         n = max(1, round(self.w / spacing))
-        for i in range(n + 1 if level < 2 else 0):
-            u = min(max(self.u0 + self.w * i / n, self.u0 + width / 2), self.u1 - width / 2)
+        middles = [min(max(self.u0 + self.w * i / n, self.u0 + width / 2), self.u1 - width / 2) for i in range(n + 1)]
+        if level == 0 and width > 0.15:
+            # Only between the fins: a sheet that runs on behind wide ones would take its shade from inside them.
+            self._use()
+            for a, e in zip(middles, middles[1:]):
+                self._child(a + width / 2, e - width / 2, self.v0, self.v1).fill(back)
+        else:
+            self.fill(back)
+        for u in middles if level < 2 else ():
             wall.post(self.v0, self.v1, [(u - width / 2, self.d), (u - width / 2, self.d + depth), (u + width / 2, self.d + depth), (u + width / 2, self.d)],
                       material, 0.0, 0.2, wall.b.chance(u), top=level == 0, bottom=level == 0)
 
@@ -715,8 +870,9 @@ class Cell:
             if i < n - 1:
                 wall.post(self.v0, self.v1, [(u1, d), (u1, d - 0.012), (u1 + 0.012, d - 0.012), (u1 + 0.012, d)], material, 0, 0.9)
 
-    def doors(self, frame, glass, leaves=2, height=2.25, bar=0.07):
-        """Glazed entrance doors with a light above, filling the cell."""
+    def doors(self, frame, glass, leaves=2, height=2.25, bar=0.1, steel="metal#b4b6b6"):
+        """Glazed entrance doors with a light above, filling the cell: a kick plate, push bar, pull handle and closer
+        on every leaf, and a threshold, in `steel`."""
         if not self._ready():
             return
         if self.wall.b.level:
@@ -726,7 +882,17 @@ class Cell:
             door, above = self.rows(height, None)
             above.window(glass, frame, cols=max(1, leaves // 2))
         for i, leaf in enumerate(door.bays(door.w / leaves)):
-            leaf.hole(leaf.w - 2 * bar, leaf.h - 0.34, sill=0.25, material=frame).recess(0.02, frame).glass(glass)
-            u = leaf.u1 - 0.13 if i % 2 == 0 else leaf.u0 + 0.13
-            v, d = leaf.v0, leaf.d
-            self.wall.tube([(u, v + 0.85, d), (u, v + 0.85, d + 0.07), (u, v + 1.35, d + 0.07), (u, v + 1.35, d)], 0.014, frame, 5)
+            wall, u0, u1, v, d, hinge = self.wall, leaf.u0, leaf.u1, leaf.v0, leaf.d, i % 2 == 0
+            kick, middle, head = leaf.rows(0.25, None, 0.09)
+            kick.fill(steel, dirt=(0.4, 0.2))
+            head.fill(frame)
+            left, pane, right = middle.cols(bar, None, bar)
+            left.fill(frame)
+            right.fill(frame)
+            pane.recess(0.02, frame).glass(glass)
+            u = u1 - bar / 2 if hinge else u0 + bar / 2
+            wall.tube([(u, v + 0.85, d), (u, v + 0.85, d + 0.07), (u, v + 1.35, d + 0.07), (u, v + 1.35, d)], 0.015, steel, 5)
+            wall.box(u0 + bar, u1 - bar, v + 0.98, v + 1.03, d - 0.02, d + 0.022, steel)
+            u = u0 + 0.04 if hinge else u1 - 0.34
+            wall.box(u, u + 0.3, kick.v0 + leaf.h - 0.08, kick.v0 + leaf.h - 0.02, d, d + 0.06, steel)
+        self.wall.run(self.u0, self.u1, [(self.v0, self.d + 0.1), (self.v0 + 0.022, self.d + 0.09), (self.v0 + 0.022, self.d)], steel, 0.4, 0.4)

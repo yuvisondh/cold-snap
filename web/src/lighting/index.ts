@@ -5,12 +5,14 @@ import { Bounce } from "./bounce";
 import { CampusLight } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
+import { Cover } from "./cover";
 import { Sky, type Daylight } from "./daylight";
 import { aside } from "./gpu";
 import { airLight, Beams, thickness } from "./haze";
 import { Image } from "./image";
 import { Lamps } from "./lamps";
 import { light } from "./light";
+import { Mirror } from "./mirror";
 import { Pace } from "./pace";
 import { Shadows } from "./shadows";
 import { SkyView } from "./sky";
@@ -22,7 +24,7 @@ const OWN = ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const;
 
 /**
  * Sun, sky, clouds, shadows, bounce light, lamps, haze and the finished picture.
- * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze` switches parts off, to see and time what each one does.
+ * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze,mirror` switches parts off, to see and time what each one does.
  */
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
@@ -36,15 +38,19 @@ export async function create(world: World): Promise<Module> {
   const view = new SkyView(clouds, rich ? 512 : 256);
   const map = new CampusMap(world);
   const lamps = new Lamps(map, rich);
-  const bounce = off.has("bounce") ? null : new Bounce(map, view, lamps);
+  const cover = new Cover(map);
+  const bounce = off.has("bounce") ? null : new Bounce(map, cover, view, lamps);
   const shadows = new Shadows(
     rich
-      ? { radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 5, taps: 6 }
-      : { radii: [25, 110], size: 1024, every: [2, 6], search: 0, taps: 0 },
+      ? { radii: [14, 60, 260], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
+      : { radii: [25, 110], size: 1024, order: [0, -1, 0, 1, 0, -1], search: 0, taps: 0 },
     map,
     renderer.reversedDepthBuffer,
   );
-  const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps });
+  const mirror = rich && !off.has("mirror") && !off.has("temporal") ? new Mirror(view, 512, renderer.reversedDepthBuffer) : null;
+  // Surfaces are flat colours until their pictures have loaded.
+  void (world.material("ground") as { ready?: Promise<void> }).ready?.then(() => mirror?.renew());
+  const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps, mirror });
   if (!off.has("haze")) scene.fogNode = airLight(view, map, rich ? clouds.noise : null);
 
   const temporal = rich && !off.has("temporal");
@@ -55,7 +61,7 @@ export async function create(world: World): Promise<Module> {
     bloom: !off.has("bloom"),
     beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
   });
-  const pace = new Pace(query.has("at") || query.has("view"), temporal ? 1 : 0);
+  const pace = new Pace(query.has("at") || query.has("view"), temporal ? 2 : 0);
 
   let day: Daylight | null = null;
   let work: Generator<void, Daylight> | null = null;
@@ -64,6 +70,8 @@ export async function create(world: World): Promise<Module> {
   /** Frames left in which everything is brought up to date at once: the start, or a jump in time. */
   let rush = 0;
   let frame = 0;
+  /** When sun, moon and stars were last put in their places. */
+  let placed = 0;
   let exposure = 1;
 
   const begin = () => {
@@ -76,6 +84,7 @@ export async function create(world: World): Promise<Module> {
     view.setVeil(next.skyLight.map((c) => (c / Math.PI) * 0.92));
     aside(renderer, () => map.shine(renderer, next.source.direction));
     bounce?.refresh(atOnce);
+    mirror?.renew();
   };
 
   return {
@@ -102,7 +111,7 @@ export async function create(world: World): Promise<Module> {
       }
       if (rush > 0) rush--;
 
-      // Colours glide to the newest sky. Directions are exact in every frame.
+      // Colours glide to the newest sky.
       const ease = rush ? 1 : 1 - Math.exp(-dt / 0.6);
       const next = day!;
       const blend = (value: { r: number; g: number; b: number }, to: readonly number[]) => {
@@ -114,12 +123,16 @@ export async function create(world: World): Promise<Module> {
       for (const name of OWN) blend(light[name].value, next[name]);
       shared.night.value += (next.night - shared.night.value) * ease;
       light.opening.value += (next.opening - light.opening.value) * ease;
-      const [sunNow, moonNow] = [sunAt(time), moonAt(time)];
-      light.sun.value.fromArray(sunNow.direction);
-      light.moon.value.fromArray(moonNow.direction);
-      light.moonLit.value = moonNow.lit;
-      light.starTurn.value = starTurn(time);
-      shared.sunDirection.value.fromArray((next.source === next.sun ? sunNow : moonNow).direction);
+      // Half a second moves the sun by less than anyone can see, and working out the moon leaves a lot to clean up.
+      if (rush || Math.abs(time - placed) > 500) {
+        placed = time;
+        const [sunNow, moonNow] = [sunAt(time), moonAt(time)];
+        light.sun.value.fromArray(sunNow.direction);
+        light.moon.value.fromArray(moonNow.direction);
+        light.moonLit.value = moonNow.lit;
+        light.starTurn.value = starTurn(time);
+      }
+      shared.sunDirection.value.copy(next.source === next.sun ? light.sun.value : light.moon.value);
 
       const air = thickness(weather);
       light.haze.value = air.air;
@@ -143,12 +156,14 @@ export async function create(world: World): Promise<Module> {
       // Places of things are worked out once for the shadows and the picture together.
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
-      clouds.update(renderer, now && frame < 12, now ? 3 : 1);
+      if (frame === 1 && bounce) cover.draw(renderer, scene);
+      clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
       if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
       image.setScale(pace.scale(world.settings.quality));
       image.render(renderer, scene, camera, exposure, pace.dt, now);
+      if (!now) mirror?.update(renderer, scene, image.outputs, eye);
       scene.matrixWorldAutoUpdate = true;
     },
   };

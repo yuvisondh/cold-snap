@@ -9,11 +9,11 @@ import { MeshoptSimplifier } from "meshoptimizer";
 
 const RAW = "data/raw/people/";
 const OUT = "web/public/people/";
-/** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,500 and 260. */
+/** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,300 and 230. */
 const WANT = {
-  body: [4400, 900, 170], head: [2600, 460, 100], toque: [2700, 500, 120], pompom: [2800, 540, 130], legs: [1100, 280, 84], hands: [800, 110, 16],
-  gloves: [640, 100, 16], jacket: [1900, 420, 84], hood: [400, 90, 18], hooded: [620, 130, 28], scarf: [500, 90, 14], gaiter: [220, 50, 12],
-  boots: [640, 130, 32], pack: [700, 120, 26], phone: [32, 12, 12],
+  body: [4400, 800, 120], head: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
+  gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
+  boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2],
 };
 const SPAN = 3.4; // metres covered by 16 bits, from -1.2
 

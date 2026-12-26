@@ -52,11 +52,16 @@ const scenes = {
     await shoot(page, "stand");
     const before = await here(page);
     await page.keyboard.down("KeyW");
-    await page.waitForTimeout(2500);
+    // By distance, because a busy machine draws few frames and then less time passes on the page.
+    const moved = await page
+      .waitForFunction(({ x, z }) => {
+        const { player } = window.world;
+        return Math.hypot(player.x - x, player.z - z) > 4;
+      }, before, { timeout: 12000 })
+      .then(() => true, () => false);
     await shoot(page, "jog");
-    const after = await here(page);
-    const moved = Math.hypot(after.x - before.x, after.z - before.z);
-    expect("W walks forward", moved > 4, `${moved.toFixed(1)} m`);
+    const { speed } = await here(page);
+    expect("W walks forward", moved && speed > 2, `${speed.toFixed(1)} m/s`);
     await page.keyboard.down("ShiftLeft");
     await page.waitForTimeout(1500);
     await shoot(page, "sprint");

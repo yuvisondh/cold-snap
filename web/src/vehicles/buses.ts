@@ -2,7 +2,7 @@ import type { Vehicle } from "../contracts";
 import type { Path } from "../transit";
 import { BUS } from "./bus";
 import type { Segment } from "./lanes";
-import { Line, type Pose, type XZ } from "./line";
+import { Line, type Heights, type Pose, type XZ } from "./line";
 import type { Disc } from "./traffic";
 
 export interface Bus {
@@ -52,7 +52,7 @@ const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
 export class BusRoads {
   private readonly cells = new Map<string, { x: number; z: number; dx: number; dz: number; motorway: boolean }[]>();
 
-  constructor(lanes: Segment[], private readonly heightAt: (x: number, z: number) => number, private readonly onBridge: (x: number, z: number) => number) {
+  constructor(lanes: Segment[], private readonly ground: Heights, private readonly bridge: Heights) {
     for (const { line, turn, rank } of lanes) {
       if (turn) continue;
       for (let s = 0; s <= line.length; s += 3) {
@@ -106,7 +106,7 @@ export class BusRoads {
       return [x - ((b.z - a.z) / length) * side[i]!, z + ((b.x - a.x) / length) * side[i]!];
     });
     roundOff(points);
-    return new Line(points, 2).drapeLater(motorway ? this.heightAt : this.onBridge);
+    return new Line(points, 2).drapeLater(motorway ? this.ground : this.bridge);
   }
 }
 

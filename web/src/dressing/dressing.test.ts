@@ -1,0 +1,185 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import frame from "../../../data/city/terrain.json";
+import { gridOf, type MappedStreets } from "../streets/heights";
+import { Line } from "../streets/lines";
+import { pack, Shape } from "../streets/shape";
+import { seeded } from "../world/random";
+import { Terrain } from "../world/terrain";
+import { CHUNK, KINDS, Maker, REACH, turnOf, type Dressing, type Level } from "./maker";
+import type { Thing } from "./parts";
+import { handrail, pieces, RAIL, stairRails, STYLES } from "./rails";
+
+const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, import.meta.url));
+const json = <T>(path: string) => JSON.parse(read(path).toString()) as T;
+
+const files = [json<Dressing>("city/dressing.json"), json<Dressing>("osm/dressing.json")];
+const mapped = json<MappedStreets>("osm/streets.json");
+const city = json<{ low: number[][][]; built: number[][][] }>("city/streets.json");
+const paths = json<{
+  nodes: { x: number; z: number }[];
+  edges: { a: number; b: number; kind: string; pts?: [number, number][] }[];
+  places: Record<string, { entrances: { wall: [number, number]; facing: number; kind: string }[] }>;
+}>("osm/paths.json");
+const bytes = read("city/terrain.bin");
+const terrain = new Terrain(new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
+const make = () => new Maker(files, mapped, frame, gridOf(terrain, frame));
+const maker = make();
+const plan = maker.plan();
+
+/** Is a point inside a ring of x, z, x, z, ...? */
+function inside(x: number, z: number, ring: number[]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const [ax, az, bx, bz] = [ring[i]!, ring[i + 1]!, ring[j]!, ring[j + 1]!];
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
+  }
+  return hit;
+}
+const within = (x: number, z: number, areas: number[][][]) => areas.some(([outline, ...holes]) => inside(x, z, outline!) && !holes.some((h) => inside(x, z, h)));
+
+/** Corners and middle of what a thing takes up on the ground, a little inside its outline. */
+function footprint(thing: Thing): [number, number][] {
+  const kind = KINDS[thing.k]!;
+  const [w, , d] = kind.box?.(thing) ?? [2 * (kind.post?.(thing) ?? 0.1), 0, 2 * (kind.post?.(thing) ?? 0.1)];
+  const turn = turnOf(thing.h);
+  return ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => {
+    const [a, b] = [u * (w / 2 - 0.05), v * (d / 2 - 0.05)];
+    return [thing.x + a * Math.cos(turn) + b * Math.sin(turn), thing.z - a * Math.sin(turn) + b * Math.cos(turn)];
+  });
+}
+
+describe("things", () => {
+  const solid = maker.things.filter((t) => KINDS[t.k]!.box || KINDS[t.k]!.post);
+  const bollards = new Set(["bollard", "bollard_lit"]);
+
+  it("stand outside buildings and off the roads", () => {
+    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, city.low))));
+    expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
+  });
+
+  it("leave every route line clear", () => {
+    const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => new Line([paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z])));
+    const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined && footprint(t).some(([x, z]) => lines.some((l) => l.near(x, z).away < 0.45)));
+    expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
+  });
+
+  it("keep doorways free", () => {
+    const doors = Object.values(paths.places).flatMap((p) => p.entrances).flatMap((e) => {
+      const a = (e.facing * Math.PI) / 180;
+      return [0.5, 1.5, 2.5].map((d): [number, number] => [e.wall[0] + Math.sin(a) * d, e.wall[1] - Math.cos(a) * d]);
+    });
+    const bad = solid.filter((t) => !bollards.has(t.k) && footprint(t).some(([x, z]) => doors.some(([a, b]) => Math.hypot(a - x, b - z) < 0.7)));
+    expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
+  });
+
+  it("do not stand in each other", () => {
+    const allowed = new Set(["platform flagpole"]);
+    const bad: string[] = [];
+    solid.forEach((a, i) => {
+      for (const b of solid.slice(i + 1)) {
+        if (Math.hypot(a.x - b.x, a.z - b.z) > 9 || allowed.has([a.k, b.k].sort().reverse().join(" "))) continue;
+        const kind = KINDS[a.k]!;
+        const [w, , d] = kind.box?.(a) ?? [2 * kind.post!(a), 0, 2 * kind.post!(a)];
+        const turn = turnOf(a.h);
+        const hit = footprint(b).some(([x, z]) => {
+          const [ex, ez] = [x - a.x, z - a.z];
+          return Math.abs(ex * Math.cos(turn) - ez * Math.sin(turn)) < w / 2 - 0.04 && Math.abs(ex * Math.sin(turn) + ez * Math.cos(turn)) < d / 2 - 0.04;
+        });
+        if (hit) bad.push(`${a.k} ${a.x},${a.z} and ${b.k} ${b.x},${b.z}`);
+      }
+    });
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("models", () => {
+  const samples = new Map<string, Thing>();
+  for (const thing of maker.things) samples.set(`${thing.k} ${thing.c ?? ""}`, thing);
+  for (const k of Object.keys(KINDS)) if (![...samples.keys()].some((name) => name.startsWith(`${k} `))) samples.set(`${k} `, { k, x: 0, z: 0, h: 0 });
+
+  it.each([...samples])("%s is sound and stands on the ground", (_, thing) => {
+    for (const near of [true, false]) {
+      const shape = new Shape(near, seeded(5));
+      KINDS[thing.k]!.make(shape, thing);
+      let [lowest, corners] = [Infinity, 0];
+      for (const [look, part] of pack(shape)) {
+        corners += part.index.length;
+        expect(part.position.every(Number.isFinite)).toBe(true);
+        expect(Math.max(...part.index)).toBeLessThan(part.position.length / 3);
+        for (let i = 0; i < part.normal.length; i += 3) expect(Math.abs(Math.hypot(part.normal[i]!, part.normal[i + 1]!, part.normal[i + 2]!) - 1)).toBeLessThan(0.02);
+        if (look !== "snow") for (let i = 1; i < part.position.length; i += 3) lowest = Math.min(lowest, part.position[i]!);
+      }
+      if (KINDS[thing.k]!.box || KINDS[thing.k]!.post) expect(lowest).toBeLessThan(0.02);
+      expect(corners / 3).toBeLessThan(near ? 14000 : 1600);
+    }
+  });
+});
+
+describe("rails", () => {
+  it("follow their steps within 5 cm", () => {
+    for (const stair of maker.steps.stairs) {
+      const line = handrail(stair);
+      const at = (s: number) => {
+        const i = Math.max(line.findIndex(([q]) => q >= s - 1e-6), 1);
+        const [[s0, y0], [s1, y1]] = [line[i - 1]!, line[i]!];
+        return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0);
+      };
+      // Over the front edge of every step, and at the end of every landing.
+      for (const [from, , y] of stair.treads) expect(Math.abs(at(from) - y - RAIL)).toBeLessThan(0.05);
+      const shape = new Shape(true, seeded(1));
+      stairRails(stair, shape);
+      const { position } = shape.parts.get("tinted")!;
+      for (let i = 1; i < position.length; i += 3) {
+        expect(position[i]!).toBeGreaterThan(stair.bottom - 0.05);
+        expect(position[i]!).toBeLessThan(stair.treads.at(-1)![2] + RAIL + 0.03);
+      }
+    }
+  });
+
+  it("stand on the ground at every post and end where they should", () => {
+    for (const run of files.flatMap((f) => f.runs)) {
+      const cut = pieces(run, maker.floor);
+      expect(cut.length, `${run.k} ${run.p.slice(0, 2)}`).toBeGreaterThan(0);
+      expect(cut[0]!.first && cut.at(-1)!.last).toBe(true);
+      cut.slice(1).forEach((piece, i) => expect(piece.spots[0]).toEqual(cut[i]!.spots.at(-1)));
+      if (run.y || STYLES[run.k]!.smooth) continue;
+      for (const [x, y, z] of cut.flatMap((c) => c.spots)) expect(Math.abs(y - maker.floor(x, z))).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe("the whole layer", () => {
+  const triangles = (m: Maker, name: string, level: Level) => m.chunk(name, level).reduce((sum, [, p]) => sum + p.index.length / 3, 0);
+
+  it("comes out the same every time", () => {
+    const again = make();
+    expect(again.plan()).toEqual(plan);
+    for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3)).toEqual(maker.chunk(name, 3));
+  });
+
+  // In the worst frame every shadow map is drawn at once: three on a laptop, two on a phone.
+  it.each([["laptop", 3, 200_000], ["phone", 2, 67_000]] as const)("stays inside its budget on a %s", (tier, maps, most) => {
+    const [near, shaded, middle, far] = REACH[tier];
+    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100]] as const) {
+      let [drawn, again] = [0, 0];
+      for (const name of plan.chunks) {
+        const [c, r] = name.split(",").map(Number) as [number, number];
+        const away = Math.hypot(Math.max(c * CHUNK - x, 0, x - c * CHUNK - CHUNK), Math.max(r * CHUNK - z, 0, z - r * CHUNK - CHUNK));
+        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && plan.tall.includes(name) ? 0 : null;
+        if (level === null) continue;
+        const count = triangles(maker, name, level);
+        drawn += count;
+        if (level > 1) again += count;
+      }
+      expect(drawn + again * maps, `${x},${z}: ${drawn} drawn, ${again} with shadows`).toBeLessThan(most);
+    }
+  });
+
+  it("offers seats that face the right way", () => {
+    expect(plan.seats.length).toBeGreaterThan(300);
+    const seat = plan.seats.find((s) => Math.hypot(s.x - 81.4, s.z - 30.35) < 2.4)!;
+    expect(Math.abs(seat.heading - 199)).toBeLessThan(1);
+    for (const s of plan.seats) expect(s.y - maker.floor(s.x, s.z)).toBeGreaterThan(0.2);
+  });
+});

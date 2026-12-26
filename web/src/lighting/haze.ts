@@ -72,8 +72,10 @@ export class Beams {
         const d = eye.world.mul(vec4(p.div(distance), 0)).xyz.toVar();
         const far = distance.min(260).toVar();
         const sum = float(0).toVar();
-        // A little frost always hangs in winter air. Enough for a hint of beams, not for fog.
-        const thick = light.haze.mul(0.8).min(0.006).add(0.00013).toVar();
+        // A little frost or dust always hangs in the air, most of it while the sun is low and the air near the ground is
+        // still. Enough for beams between trees and buildings, not for fog.
+        const still = fall(0.12, 0.42, shared.sunDirection.y);
+        const thick = light.haze.mul(0.8).min(0.006).add(0.00013).add(still.mul(0.0005)).toVar();
         const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
         const steps = 14;
         const before = float(0).toVar();
