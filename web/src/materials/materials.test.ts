@@ -1,17 +1,19 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { Color, DataArrayTexture, DataTexture } from "three/webgpu";
-import { vec2, vec4 } from "three/tsl";
+import { float, texture, vec2, vec4 } from "three/tsl";
 import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
-import { box, groundMaterial, laneMap } from "./ground";
-import { sampler } from "./surface";
+import { Terrain } from "../world/terrain";
+import { groundMaterial } from "./ground";
+import { box, half, heightReader, laneMap } from "./maps";
 import { coverageMips, LAYERS } from "./textures";
 
-const picture = () => new DataTexture(new Uint8Array(4), 1, 1);
-const layers = new DataArrayTexture(new Uint8Array(4 * Object.keys(LAYERS).length), 1, 1, Object.keys(LAYERS).length);
+const picture = () => texture(new DataTexture(new Uint8Array(4), 1, 1));
+const depth = Object.keys(LAYERS).length;
+const layers = texture(new DataArrayTexture(new Uint8Array(4 * depth), 1, 1, depth));
+const textures = { layers, leaves: picture(), cover: picture(), around: picture(), across: picture(), lanes: picture() };
 const rect = { minX: 0, maxX: 8, minZ: 0, maxZ: 8 };
-const library = createLibrary({ layers, leaves: picture() }, true, () =>
-  groundMaterial(sampler(layers), { cover: picture(), around: picture(), across: picture(), lanes: picture() }, rect, true).material);
+const library = createLibrary(textures, true, (tex) => groundMaterial(tex, textures, rect, true).material);
 
 const rules = readFileSync(new URL("../../../CLAUDE.md", import.meta.url), "utf8");
 const promised = rules.match(/Families: `([^`]+)`/)![1]!.split(" ");
@@ -61,6 +63,9 @@ test("clones read their own nodes and keep the family's numbers", () => {
   expect(copy.wearNode).toBe(wear);
   expect(copy.maskNode).not.toBe(library("leaf").maskNode);
   expect(library("leaf").with({ leaf }).leafNode).toBe(leaf);
+  const dry = float(0.5);
+  expect(library("grass").with({ dry }).dryNode).toBe(dry);
+  expect(library("grass").dryNode).toBeNull();
   expect(library("brick").clone().a.toArray()).toEqual(library("brick").a.toArray());
 });
 
@@ -109,4 +114,19 @@ test("texture files fit the download limits", () => {
     for (const name of [...Object.keys(LAYERS), "leaves"]) expect(files).toContain(`${name}.webp`);
     expect(files.reduce((sum, file) => sum + statSync(new URL(file, folder)).size, 0)).toBeLessThan(limit);
   }
+});
+
+test("the worker reads the same heights as the terrain", () => {
+  const { buffer, byteOffset, byteLength } = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.url));
+  const samples = new Uint16Array(buffer.slice(byteOffset, byteOffset + byteLength) as ArrayBuffer);
+  const [terrain, heightAt] = [new Terrain(samples), heightReader(samples)];
+  for (const [x, z] of [[0, 0], [-1249.3, -749.9], [59.7, -22.1], [-2000, 900], [599, 847.5]] as const) expect(heightAt(x, z)).toBeCloseTo(terrain.heightAt(x, z), 9);
+});
+
+test("halving a picture keeps its mean", () => {
+  const data = Uint8Array.from({ length: 4 * 4 * 4 }, (_, i) => (i % 4 === 0 ? (i >> 2) * 4 : 40));
+  const small = half(data, 4, 4);
+  expect([small.width, small.height, small.data.length]).toEqual([2, 2, 16]);
+  expect([...small.data.filter((_, i) => i % 4 === 0)]).toEqual([10, 18, 42, 50]);
+  expect(small.data[1]).toBe(40);
 });

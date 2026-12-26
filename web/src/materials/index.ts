@@ -1,14 +1,13 @@
 import { type Color, type Node } from "three/webgpu";
 import { attribute, float, Fn, uv, vec3 } from "three/tsl";
-import roadsUrl from "../../../data/osm/roads.json?url";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, paintMaps, type Mirror, type RoadLine } from "./ground";
+import { groundMaterial, type Mirror } from "./ground";
+import { loadTextures, type Textures } from "./load";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, meshMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
-import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type V4 } from "./surface";
-import { loadTextures, type Textures } from "./textures";
+import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type Sampler, type V4 } from "./surface";
 
 export type { Inputs } from "./surface";
 export type { SurfaceMaterial };
@@ -46,7 +45,7 @@ export const FAMILIES = [
 ];
 
 /** Makes and remembers materials by name: "family", "family#rrggbb" or "family#vertex" (colour from the mesh's `tint`). */
-export function createLibrary(textures: Textures, laptop: boolean, ground: () => SurfaceMaterial): (name: string) => SurfaceMaterial {
+export function createLibrary(textures: Textures, laptop: boolean, ground: (tex: Sampler) => SurfaceMaterial): (name: string) => SurfaceMaterial {
   const tex = sampler(textures.layers);
   const graphs = new Map<Kind, Node<"vec3">>();
   const basics = new Map<string, SurfaceMaterial>();
@@ -70,7 +69,7 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: () =>
     }
     const [tint, finish, glow, paint, power] = ["tint", "finish", "glow", "paint", "power"].map((name) => attribute<"vec4">(name, "vec4")) as unknown as [V4, V4, V4, V4, V4];
     switch (family) {
-      case "ground": return ground();
+      case "ground": return ground(tex);
       case "glass": return tinted(glassMaterial(tex, false), 0x1f2a30);
       case "curtainwall": return tinted(glassMaterial(tex, true), 0x2a3a44);
       case "snow": return snowMaterial(tex);
@@ -122,10 +121,10 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const [textures, roads] = await Promise.all([loadTextures(world.tier), fetch(roadsUrl).then((r) => r.json() as Promise<RoadLine[]>)]);
+  const textures = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
   let mirror: Mirror | undefined;
-  world.material = createLibrary(textures, laptop, () => {
-    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, roads, CAMPUS), CAMPUS, laptop);
+  world.material = createLibrary(textures, laptop, (tex) => {
+    const made = groundMaterial(tex, textures, CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });

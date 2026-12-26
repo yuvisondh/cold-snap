@@ -18,6 +18,7 @@ export interface Plan {
   noise: Uint8Array<ArrayBuffer>;
   rough: Int8Array<ArrayBuffer>;
   steps: MappedStreets["steps"];
+  tracks: Tiles["tracks"];
   stalls: CityStreets["stalls"];
   heaps: CityStreets["heaps"];
   lamps: World["lamps"];
@@ -38,7 +39,7 @@ export class Maker {
   private readonly landmarks: Landmarks;
   private readonly flights = new Map<string, Steps["stairs"]>();
 
-  constructor(private readonly city: CityStreets, private readonly mapped: MappedStreets, tiles: Tiles, frame: Frame, grid: Float32Array<ArrayBuffer>, perMetre: number) {
+  constructor(private readonly city: CityStreets, private readonly mapped: MappedStreets, private readonly tiles: Tiles, frame: Frame, grid: Float32Array<ArrayBuffer>, perMetre: number) {
     const heights = new Heights(frame, grid, noiseTile(), perMetre, (col, row, n) => tiles.make(col, row, n));
     this.heights = heights;
     this.steps = new Steps(mapped.steps, heights);
@@ -72,7 +73,7 @@ export class Maker {
   plan(rough: Int8Array<ArrayBuffer>): Plan {
     const { lamps, posts, blocks, loose } = this.props.plan();
     return {
-      noise: this.heights.noise, rough, steps: this.mapped.steps, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts, loose,
+      noise: this.heights.noise, rough, steps: this.mapped.steps, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts, loose,
       blocks: [...blocks, ...this.steps.solids(), ...this.barriers.solids(), ...this.landmarks.solids()],
     };
   }

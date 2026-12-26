@@ -125,7 +125,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
   return {
     renderer, tier, terrain, buildings, surfaces,
     scene: new Scene(),
-    camera: new PerspectiveCamera(60, 1, 0.1, 4000),
+    camera: new PerspectiveCamera(60, 1, 0.1, 20_000),
     ground: new GroundMap(surfaces, buildings, CAMPUS),
     places: places as Place[],
     material: () => { throw new Error("The materials module has not loaded yet"); },
