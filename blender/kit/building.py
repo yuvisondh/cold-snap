@@ -19,7 +19,7 @@ class Block:
         self.b, self.outline, self.top, self.foot = building, outline, top, foot
         self.parapet, self.material = parapet, material or building.material
         self.bend = 0  # Edges that turn less than this many degrees become one curved wall.
-        self._walls = None
+        self._walls, self.roofed = None, False
 
     def __repr__(self):
         return f"block of {city.area(self.outline):.0f} m2, roof at {self.top:.1f} m, {len(self.outline)} sides"
@@ -48,6 +48,7 @@ class Block:
     def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.03, drop=0.12):
         """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof."""
         b, o, n, level = self.b, self.outline, len(self.outline), self.b.level
+        self.roofed = True
         high = self.top + self.parapet
         inside, coping = inside or self.material, coping or self.material
         if level == 2 or self.parapet < 0.05:
@@ -61,7 +62,7 @@ class Block:
                 # A border strip, so that the shade beside the parapet does not spread over the whole roof.
                 for i in range(n):
                     a, c, d, e = deck[i], deck[(i + 1) % n], ring[(i + 1) % n], ring[i]
-                    b.mesh.face(surface, [(p[0], self.top, p[1]) for p in (a, c, d, e)], (a, c, d, e), 0, (0.6, 0.6, 0.1, 0.1), 0.5, None, True)
+                    b.mesh.face(surface, [(p[0], b.ground + self.top, p[1]) for p in (a, c, d, e)], (a, c, d, e), 0, (0.6, 0.6, 0.1, 0.1), 0.5, None, True)
                 b.flat(ring, self.top, surface, body=True)
             else:
                 b.flat(deck, self.top, surface, body=True)
@@ -87,7 +88,7 @@ class Block:
                 for (d, y, _), offset in zip(path, rings):
                     p = offset[i] if joined0 else (ax + dx * u0 - dz * d, az + dz * u0 + dx * d)
                     q = offset[(i + 1) % n] if joined1 else (ax + dx * u1 - dz * d, az + dz * u1 + dx * d)
-                    ends.append(((p[0], y, p[1]), (q[0], y, q[1])))
+                    ends.append(((p[0], b.ground + y, p[1]), (q[0], b.ground + y, q[1])))
                 along = 0.0
                 for k in range(len(path) - 1):
                     (p, q), (r, s) = ends[k], ends[k + 1]
@@ -209,6 +210,35 @@ class Building:
                 push.append(0.5 if hits == 5 else 0.0)
             kept.append(self.block(city.offset(outline, push) if any(push) else outline, top - self.ground, parapet=parapet))
         return kept
+
+    def rest(self):
+        """Finishes everything you have not touched the way the spec describes it: walls, roofs and small roof
+        things. On its own it already makes a decent building, so write only what the spec cannot say."""
+        roof, parts, facades = self.spec["roof"], self.spec["parts"], self.spec["facades"]
+        if not self.blocks:
+            self.city_blocks(parapet=max(roof.get("parapet_m") or 0.0, 0.0))
+        # The spec counts from the City's lowest point, blocks from the main floor.
+        main = max(self.blocks, key=lambda k: city.area(k.outline))
+        lift = min((p["roof_m"] - main.top for p in parts), key=abs)
+        dressing = []
+        for block in self.blocks:
+            part = min(parts, key=lambda p: abs(p["roof_m"] - lift - block.top))
+            if block.top + lift > max(p["roof_m"] for p in parts) + 1.5:
+                part = None  # Plant rooms and lift heads.
+            mine = [f for f in facades if part and f["part"] == part["name"]] or facades
+            if not any(w.cell.used for w in block.walls):
+                block.material = mine[0]["wall"]
+            dressing.append((block, part, mine))
+        for block, part, mine in dressing:
+            for wall in block.walls:
+                if not wall.cell.used:
+                    wall.dress(next((f for f in mine if wall.facing in f["sides"]), mine[0]), part) if part else wall.cell.fill()
+        surface = roof.get("material") or "gravel#8b8983"
+        surface = surface.replace("roof#", "gravel#") if surface.split("#")[0] in ("roof", "gravel") else "gravel#8b8983"
+        for i, (block, _, mine) in enumerate(dressing):
+            if not block.roofed:
+                block.roof(surface, coping=mine[0].get("trim") if (mine[0].get("trim") or "").startswith("metal") else None)
+                block.clutter(seed=i, count=round(min(14, city.area(block.outline) / 150)))
 
     def block_at(self, x, z):
         """The tallest block over a plan point."""

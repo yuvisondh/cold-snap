@@ -267,23 +267,22 @@ class Wall(Frame):
     def __repr__(self):
         return f"{self.facing} wall, {self.width:.1f} m wide, {self.bottom:.1f} to {self.top:.1f} m"
 
+    def dress(self, facade, part):
+        """Fills the whole wall the way the spec describes it."""
+        self.material, window = facade["wall"], facade.get("window") or {}
+        if window.get("type", "none") == "none" or self.width < 1.2:
+            return self.cell.fill()
+        if window["type"] == "slot":
+            floors, top = self.storeys(max(self.top - self.block.parapet, 1.0), count=1)
+        else:
+            floors, top = self.storeys(part["ground_floor_m"], part["floor_m"])
+        top.fill()
+        for floor in floors:
+            floor.dress(window)
+
     def storeys(self, *heights, count=None):
-        """Splits the wall into floors from the ground up. The last height repeats: `storeys(5.2, 3.9)`
-        is a 5.2 m ground floor and as many 3.9 m floors as fit; `count` limits them.
-        Returns (floors, top): what is left above, usually the parapet band. Below 0 is filled as plain wall."""
-        self.cell._use()
-        floors, v = [], max(0.0, self.bottom)
-        if self.bottom < 0:
-            Cell(self, 0, self.width, self.bottom, 0.0).fill()
-        while len(floors) < (count or 999):
-            h = heights[min(len(floors), len(heights) - 1)]
-            if v + h > self.top + 0.05:
-                break
-            floor = Cell(self, 0, self.width, v, min(v + h, self.top))
-            floor.floor, floor.level = v, len(floors)
-            floors.append(floor)
-            v += h
-        return floors, Cell(self, 0, self.width, min(v, self.top), self.top)
+        """Splits the whole wall into floors: see Cell.storeys."""
+        return self.cell.storeys(*heights, count=count)
 
     def flush(self):
         """Middle and far levels: joins plain rectangles that touch, then draws them."""
@@ -386,7 +385,92 @@ class Cell:
         """Equal rows, as close to `height` as fits."""
         return self.rows(*["1x"] * max(1, round(self.h / height)))
 
+    def storeys(self, *heights, count=None):
+        """Splits into floors from the ground up. The last height repeats: `storeys(5.2, 3.9)` is a 5.2 m ground
+        floor and as many 3.9 m floors as fit; `count` limits them. Returns (floors, top): what is left above,
+        usually the parapet band. Below 0 is filled as plain wall. To let piers or slots run past all floors,
+        split the wall with `wall.cell.cols(...)` first and call this on the columns between them."""
+        self._use()
+        floors, v = [], max(0.0, self.v0)
+        if self.v0 < 0:
+            self._child(self.u0, self.u1, self.v0, 0.0).fill()
+        while len(floors) < (count or 999):
+            h = heights[min(len(floors), len(heights) - 1)]
+            if v + h > self.v1 + 0.05:
+                break
+            floor = self._child(self.u0, self.u1, v, min(v + h, self.v1))
+            floor.floor, floor.level = v, len(floors)
+            floors.append(floor)
+            v += h
+        return floors, self._child(self.u0, self.u1, min(v, self.v1), self.v1)
+
     # --- filling ---
+
+    def openings(self, bay, w, h, sill, glass, frame, per_bay=1, recess=0.2, slope=0.0, shift=0.0, **window):
+        """A row of equal windows in one floor: `per_bay` of them in each `bay` metres, `w` by `h`, `sill` above the
+        bottom of the cell. Windows of one bay share a room. `shift` moves the row sideways by that share of a bay,
+        for checkerboards. Other arguments go to window(). Hidden or too narrow stretches become plain wall."""
+        wall, level = self.wall, self.wall.b.level
+        # Keep clear of corners, where the recess would come out of the next wall.
+        clear = recess + 0.2
+        start, end = (clear if self.u0 < 0.01 else 0.0), (clear if self.u1 > wall.width - 0.01 else 0.0)
+        across = self.w - abs(shift) * bay
+        n, h = max(1, round(across / bay)), min(h, self.h - sill - 0.05)
+        step = across / (n * per_bay)
+        first, last = max((step - w) / 2, start) + max(0.0, shift) * bay, max((step - w) / 2, end) + max(0.0, -shift) * bay
+        count = n * per_bay
+        gap = (self.w - first - last - count * w) / max(1, count - 1) if count > 1 else 0.0
+        if h < 0.3 or gap < -1e-6 or self.w < first + w + last - 1e-6:
+            return self.fill()
+        lefts = [self.u0 + first + i * (w + gap) for i in range(count)] if count > 1 else [self.u0 + (self.w - w + first - last) / 2]
+        rooms = [(lefts[i - i % per_bay] - min(gap, step - w) / 2, wall.b.chance(wall.points[0][0], lefts[i - i % per_bay], self.v0)) for i in range(count)]
+        v0, v1 = self.v0 + sill, self.v0 + sill + h
+        whole = wall.b.share(self) > 0.995
+        if level == 2 and whole:
+            # Far away: panes just in front of a plain wall.
+            self.fill()
+            for u, (left, rnd) in zip(lefts, rooms):
+                wall.sheet(u, u + w, v0, v1, self.d + 0.06, glass, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
+            return None
+        low, row, high = self.rows(sill, h, None)
+        low.fill(dirt=(0.15, 0.4))
+        high.fill(dirt=(0.1, 0.15))
+        parts = row.cols(first, *[x for i in range(count - 1) for x in (w, max(gap, 0.0))], w, None)
+        piers, bays = parts[::2], parts[1::2]
+        for pier in piers:
+            pier.fill(dirt=(0.1, 0.15))
+        if level == 0 or not whole or w > 2 or gap < 0.05:
+            for opening, room in zip(bays, rooms):
+                opening.recess(recess, slope=slope).window(glass, frame, room=room, **window)
+            return None
+        # Middle level: one long recess behind flat piers costs a third of separate openings.
+        u0, u1, d, deep = bays[0].u0, bays[-1].u1, row.d, row.d - recess
+        wall.run(u0, u1, [(v0, d), (v0 + slope, deep)], wall.material, dirt=0.45, body=True)
+        wall.run(u0, u1, [(v1, deep), (v1, d)], wall.material, dirt=0.05, body=True)
+        wall.post(v0, v1, [(u0, d), (u0, deep)], wall.material, dirt=0.1, body=True)
+        wall.post(v0, v1, [(u1, deep), (u1, d)], wall.material, dirt=0.1, body=True)
+        for opening in bays:
+            opening.used = True
+        for i in range(0, count, per_bay):
+            a = u0 if i == 0 else lefts[i] - gap / 2
+            e = u1 if i + per_bay >= count else lefts[i + per_bay] - gap / 2
+            wall.sheet(a, e, v0 + slope, v1, deep, glass, dirt=(0.35, 0.1), rnd=rooms[i][1], uv=(rooms[i][0], self.floor))
+
+    def dress(self, window):
+        """Fills one floor from the `window` part of a spec facade."""
+        w = window
+        kind = w.get("type", "none")
+        if kind == "none":
+            return self.fill()
+        if kind == "curtainwall":
+            sill, high = (w["sill_m"] if w["sill_m"] > 0.15 else 0.0), min(w["h_m"], self.h)
+            rows = self.rows(*([sill] if sill else []), None, *([self.h - sill - high] if self.h - sill - high > 0.25 else []))
+            glazed = rows.pop(1 if sill else 0)
+            for band in rows:
+                band.fill()
+            return glazed.curtain(w["glass"], w["frame"], cols=w["w_m"], rows=(2.4,) if glazed.h > 3.2 else ())
+        return self.openings(w["bay_m"], w["w_m"], w["h_m"], w["sill_m"], w["glass"], w["frame"], per_bay=w["per_bay"],
+                             recess=max(w["recess_m"], 0.06), cols=max(1, round(w["w_m"] / 1.6)), bar=0.05, inset=0.04)
 
     def fill(self, material=None, dirt=(0.1, 0.2), step=4.0):
         """Plain surface. The default material is the wall's own."""
@@ -432,7 +516,7 @@ class Cell:
         self._use()
         wall, b, material = self.wall, self.wall.b, material or self.wall.material
         u0, u1, v0, v1, d0, d1 = self.u0, self.u1, self.v0, self.v1, self.d, self.d + by
-        if b.level < 2:
+        if b.level == 0 or (b.level == 1 and abs(by) > 0.12):
             c, rnd = bevel if b.level == 0 else 0.0, self.chance
             if c and by < 0:
                 # The chamfer sits at the outer edge of the opening.
@@ -498,7 +582,7 @@ class Cell:
         for i in range(len(cols)):
             for j in range(len(rows)):
                 pane = self._child(us[i] + b, us[i + 1], vs[j] + b, vs[j + 1])
-                if not level:
+                if not level and inset:
                     pane = pane.recess(inset, frame)
                 pane.fill(blind[i, j]) if (i, j) in blind else pane.glass(glass, room)
 

@@ -42,13 +42,18 @@ def write(building, arrays, out):
 
 def build(name, out, pictures):
     folder = HERE / "buildings" / name
-    spec = importlib.util.spec_from_file_location(f"building_{name}", folder / "build.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    script, module = folder / "build.py", None
+    if script.exists():
+        spec = importlib.util.spec_from_file_location(f"building_{name}", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
     result = {"id": name, "triangles": []}
     for level in (0, 1, 2):
         building = Building(folder, level)
-        module.build(building)
+        if module:
+            module.build(building)
+        else:
+            building.rest()
         arrays = building.finish().arrays()
         if level == 0:
             result["numbers"], result["problems"] = check(building, arrays)

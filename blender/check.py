@@ -98,14 +98,14 @@ def check(building, a):
         if k is None or place[1] < city.ground_at(place[0], place[2]):
             continue
         hits += 1
-        if float(np.dot(a["flat"][owner[k]], away)) < -0.02:
+        # Two faces may share a place, such as both sides of a thin edge: then any of them may face the viewer.
+        if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for _, _, i, _ in tree.find_nearest_range(place, 0.01)):
             wrong += 1
             places.append((a["names"][a["mat"][owner[k]]], [round(v, 1) for v in (place[0], place[1] - ground, place[2])]))
     numbers["wrong_side"] = round(wrong / max(hits, 1), 4)
     if wrong > 0.004 * hits:
         problems.append(f"{wrong} of {hits} views hit the back of a face (a hole or a flipped face), such as {places[:4]}")
 
-    low = min((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
     high = max((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
     if high > 0:
         problems.append("a wall ends above the ground")

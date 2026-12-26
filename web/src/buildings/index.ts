@@ -1,9 +1,8 @@
 import { BufferGeometry, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
-import { buildingGeometry } from "../world/buildings";
 import type { Module, World } from "../world/world";
 import { cityParts } from "./city";
 import { listModels, loadModel, type Model } from "./models";
-import { geometryOf, type Part } from "./parts";
+import { geometryOf, join, type Part } from "./parts";
 import { Pool } from "./pool";
 
 /** University station: drawn by the vehicles module, inside and out. */
@@ -44,18 +43,12 @@ export async function create(world: World): Promise<Module> {
   const far = new Pool(owners, material);
   for (const mesh of far.meshes) mesh.receiveShadow = true;
 
-  // Plain shapes that throw the shadows of everything in the pool.
-  const shape = (ids: Set<string>): Part[] => {
-    const position = buildingGeometry(world.buildings.filter((b) => ids.has(b.id))).getAttribute("position").array as Float32Array;
-    const count = position.length / 3;
-    return [{
-      family: "caster", position, normal: new Int8Array(count * 4), uv: new Float32Array(count * 2),
-      colour: new Uint8Array(count * 4), tint: new Uint8Array(count * 4), index: Uint32Array.from({ length: count }, (_, i) => i),
-    }];
-  };
+  // One mesh that throws the shadows of everything in the pool. It has to follow the drawn walls exactly,
+  // or they would shade themselves, so models use their own far level and not the City shape.
+  const together = (parts: Part[]): Part[] => join(parts.map((p) => ({ ...p, family: "caster" })));
+  const shapes = new Map(models.map((m) => [m.id, together(owners.get(m.id)!)]));
+  shapes.set("city", together(plain.flatMap((b) => owners.get(b.id)!)));
   const caster = new MeshBasicNodeMaterial();
-  const shapes = new Map(models.map((m) => [m.id, shape(new Set(m.shapes))]));
-  shapes.set("city", shape(new Set(plain.map((b) => b.id))));
   const shadows = new Pool(shapes, () => caster);
   for (const mesh of shadows.meshes) shadowOnly(mesh);
 
@@ -87,11 +80,13 @@ export async function create(world: World): Promise<Module> {
   const load = async (id: string, level: number) => {
     loading.add(id);
     try {
-      const parts = await loadModel(id, level);
+      // The near level throws its shadow with the middle level's shape: the same walls and reveals, far fewer triangles.
+      const [parts, simple] = await Promise.all([loadModel(id, level), level === 0 ? loadModel(id, 1) : null]);
       const geometry = geometryOf(parts);
+      const shade = simple ? geometryOf(simple) : geometry;
       const seen = new Mesh(geometry, parts.map((p) => material(p.family)));
       seen.receiveShadow = true;
-      const bare = new BufferGeometry().setAttribute("position", geometry.getAttribute("position")).setIndex(geometry.index);
+      const bare = new BufferGeometry().setAttribute("position", shade.getAttribute("position")).setIndex(shade.index);
       place(id, { level, seen, caster: shadowOnly(new Mesh(bare, caster)) });
     } catch (error) {
       console.warn(error);

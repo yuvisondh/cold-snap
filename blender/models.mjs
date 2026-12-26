@@ -5,6 +5,7 @@
  *   npm run models -- ES --force        even if nothing changed
  *   npm run models -- ES --pictures <folder>   also draws quick pictures (always rebuilds)
  *   npm run models -- --copy <folder>   also copies the finished files there
+ * A folder without build.py gets a plain building made from its spec.json alone.
  * Output: web/public/models/<ID>-0.glb.gz (near), -1 (middle), -2 (far) and index.json for the site.
  */
 import { spawnSync } from "node:child_process";
@@ -30,27 +31,30 @@ const force = args.includes("--force") || pictures !== null;
 const asked = args.filter((a) => !a.startsWith("--"));
 
 const folder = (id) => join(root, "blender/buildings", id);
-const every = readdirSync(join(root, "blender/buildings")).filter((id) => existsSync(join(folder(id), "build.py")));
-for (const id of asked) if (!every.includes(id)) throw new Error(`blender/buildings/${id}/build.py does not exist`);
+const every = readdirSync(join(root, "blender/buildings")).filter((id) => existsSync(join(folder(id), "spec.json")));
+for (const id of asked) if (!every.includes(id)) throw new Error(`blender/buildings/${id}/spec.json does not exist`);
 const names = asked.length ? asked : every;
 
 const shared = ["blender/kit", "blender"].flatMap((d) => readdirSync(join(root, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => join(root, d, f)));
 const stamp = (id) => {
   const hash = createHash("sha1");
-  for (const f of [...shared, join(folder(id), "build.py"), join(folder(id), "spec.json"), join(root, "data/city/buildings.json")]) hash.update(readFileSync(f));
+  for (const f of [...shared, join(folder(id), "build.py"), join(folder(id), "spec.json"), join(root, "data/city/buildings.json")]) hash.update(existsSync(f) ? readFileSync(f) : "none");
   return hash.digest("hex").slice(0, 12);
 };
 
 mkdirSync(out, { recursive: true });
 const read = (id) => (existsSync(join(out, `${id}.json`)) ? JSON.parse(readFileSync(join(out, `${id}.json`), "utf8")) : null);
 const stale = names.filter((id) => force || read(id)?.stamp !== stamp(id));
+const changed = stale.length;
 let failed = false;
 
-if (stale.length) {
+// A few at a time, so that a stopped run keeps what was finished.
+while (stale.length) {
+  const batch = stale.splice(0, 6);
   const work = mkdtempSync(join(tmpdir(), "models-"));
   try {
-    const run = spawnSync(blender, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", join(root, "blender/build.py"), "--", work, ...(pictures ? ["--pictures", resolve(pictures)] : []), ...stale], { encoding: "utf8" });
-    for (const id of stale) {
+    const run = spawnSync(blender, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", join(root, "blender/build.py"), "--", work, ...(pictures ? ["--pictures", resolve(pictures)] : []), ...batch], { encoding: "utf8" });
+    for (const id of batch) {
       const file = join(work, `${id}.result.json`);
       const result = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { error: `${run.stdout}\n${run.stderr}`.slice(-3000) };
       if (result.error) {
@@ -85,5 +89,5 @@ if (copy) {
   mkdirSync(copy, { recursive: true });
   for (const id of names) for (const f of [`${id}-0.glb.gz`, `${id}-1.glb.gz`, `${id}-2.glb.gz`, `${id}.json`]) if (existsSync(join(out, f))) copyFileSync(join(out, f), join(copy, f));
 }
-console.log(`${stale.length ? "" : "Nothing changed. "}${list.length} models in web/public/models`);
+console.log(`${changed ? "" : "Nothing changed. "}${list.length} models in web/public/models`);
 process.exit(failed ? 1 : 0);

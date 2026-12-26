@@ -3,7 +3,7 @@
   "name": "MacEwan Hall",
   "shapes": ["1557088"],
   "year": 1967,
-  "architect": "Stevenson Raines Barrett and partners",
+  "architect": "Stevenson Raines Barrett and partners; hall rebuilt by Gibbs Gage, finished January 2002",
   "height_note": "16 m is a small roof cap by the student centre; most roofs are 9 to 12 m.",
   "parts": [
     {
@@ -162,9 +162,12 @@
   "night": "Glass bays glow warm between dark walls; small wall lights on the fins.",
   "notes": ["Joined to the student centre at its south-west; the two read as one building inside."],
   "sources": [
+    "https://cana.ca/project-details/University-of-Calgary-MacEwan-Hall-Expansion-and-Renovation",
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-hall",
     "https://commons.wikimedia.org/wiki/File:MacEwan_Hall_-_University_of_Calgary_-_DSC00132.JPG"
   ],
-  "assumptions": ["The university gives 1967 as completion; the hall was clearly rebuilt later, date not found."],
+  "assumptions": [
+    "The university gives 1967 as completion; the event hall was expanded and rebuilt by CANA with Gibbs Gage, finished in January 2002. What is visible today is mostly that work."
+  ],
   "unseen": ["south sides", "west block"]
 }
