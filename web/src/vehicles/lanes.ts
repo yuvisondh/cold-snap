@@ -94,8 +94,13 @@ export function buildLanes(roads: Road[], area: Rect, crossings: XZ[]): Segment[
   const byNode = new Map<string, Segment[]>();
   for (const [node, list] of arms) byNode.set(node, turnsAt(list, lanesIn, lanesOut, add));
   cluster(edges, byNode, lanesOut, arms);
+  const reach = segments.map(({ line }) => {
+    const p = line.at(line.length / 2);
+    return { x: p.x, z: p.z, r: line.length / 2 + 6 };
+  });
   for (const [x, z] of crossings) {
-    for (const segment of segments) {
+    for (const [i, segment] of segments.entries()) {
+      if (Math.hypot(reach[i]!.x - x, reach[i]!.z - z) > reach[i]!.r) continue;
       const { s, distance } = segment.line.nearest(x, z);
       if (distance < 5 && s > 0.5 && s < segment.line.length - 0.5) segment.crossings.push({ s, x, z });
     }
@@ -105,7 +110,7 @@ export function buildLanes(roads: Road[], area: Rect, crossings: XZ[]): Segment[
 
 /** Gives every lane the height of the road under it. */
 export function drapeLanes(segments: Segment[], heightAt: (x: number, z: number) => number, onBridge: (x: number, z: number) => number): void {
-  for (const { line, high } of segments) line.drape(high ? onBridge : heightAt, 2, 0);
+  for (const { line, high } of segments) line.drapeLater(high ? onBridge : heightAt);
 }
 
 /** Cuts roads to the area and at every shared point. */

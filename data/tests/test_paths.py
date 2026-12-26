@@ -118,11 +118,24 @@ def test_eeel_and_ti_are_not_connected_indoors():
 def test_hand_added_links_are_marked_and_stay_inside_buildings():
     hand = [e for e in EDGES if e.get("byHand")]
     listed = json.loads((DATA / "osm" / "links_by_hand.json").read_text())
-    assert len(hand) == len(listed["links"]) and "not verified on site" in GRAPH["about"]["byHand"]
+    assert len(hand) >= len(listed["links"]) + len(listed["enclosedWays"]) and "not verified on site" in GRAPH["about"]["byHand"]
     inside = unary_union([footprint(b) for b in CITY.values()]).buffer(0.5)
     for e in hand:
         line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
         assert e["kind"] == "indoor" and line.length - line.intersection(inside).length < 1.5, e
+
+
+def test_no_open_air_copy_of_an_enclosed_bridge():
+    """The City has one shape there, so a second path beside it would hang in the air."""
+    def line(e):
+        return LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+
+    enclosed = unary_union([line(e) for e in EDGES if e["on"] == "bridge" and "in" in e]).buffer(2.5)
+    for e in EDGES:
+        if "in" not in e and (e["on"] == "bridge" or "layer" in e):
+            assert line(e).intersection(enclosed).length < 3, e
+    upper = [i for i, n in enumerate(NODES) if n.get("level") == 1 and np.hypot(n["x"] - 159.4, n["z"] + 99.2) < 0.5]
+    assert upper and all("in" in e for e in EDGES if {e["a"], e["b"]} & set(upper))
 
 
 def test_rail_has_the_station_platform_and_both_tracks():

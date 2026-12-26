@@ -1,5 +1,5 @@
 import { MeshStandardNodeMaterial, type Material, type Node } from "three/webgpu";
-import { attribute, cameraPosition, dot, max, mix, normalLocal, positionLocal, vec4 } from "three/tsl";
+import { attribute, cameraPosition, cameraProjectionMatrix, dot, max, mix, normalLocal, positionLocal, screenSize, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 
@@ -57,10 +57,12 @@ export function withDoors(material: Material): Material {
   return copy;
 }
 
-/** A copy of the "tinted" look that swells far wires (`slide` = 1) to about a pixel, so they do not break into dots. */
+/** A copy of the "tinted" look that swells far wires (`slide` = 1) to a pixel, so they do not break into dots. */
 export function thinWires(material: Material): Material {
   const copy = material.clone() as MeshStandardNodeMaterial;
-  const swell = max(cameraPosition.distance(positionLocal).mul(0.00045).sub(0.007), 0);
+  // Half a pixel at this distance, in metres.
+  const half = cameraPosition.distance(positionLocal).div((cameraProjectionMatrix as unknown as { element(i: number): Node<"vec4"> }).element(1).y.mul(screenSize.y));
+  const swell = max(half.sub(0.007), 0);
   copy.positionNode = positionLocal.add(normalLocal.mul(attribute<"vec4">("slide", "vec4").x.mul(swell))) as Node<"vec3">;
   return copy;
 }
