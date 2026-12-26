@@ -16,6 +16,8 @@ const TILE = 0.61;
 const RISER = 0.165;
 const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
+/** Things a phone does without. */
+const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
 type Window = { from: number; to: number; sill: number; head: number };
@@ -113,7 +115,7 @@ export class Shell {
 
   details(name: string): Baked {
     const { pieces, walls, signs, lifts } = this.cells.get(name)!;
-    const build = new Builder(this.light.at, this.options.simple);
+    const build = new Builder(this.light.at, this.options.simple, 2.5);
     for (const n of walls) {
       const s = this.spot(this.plan.walls[n]!);
       const look = lookOf(this.plan.pieces[this.plan.walls[n]![0]]!.place);
@@ -122,6 +124,7 @@ export class Shell {
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
       if (cellOf(spot.x, spot.z) === name) furnish(build, use, spot, this.options.simple);
     }
+    if (!this.options.simple) for (const i of pieces) this.overhead(build, this.plan.pieces[i]!, name);
     for (const i of signs) this.sign(build, i);
     for (const i of lifts) this.lift(build, i);
     return build.done();
@@ -166,17 +169,21 @@ export class Shell {
         const count = Math.max(1, Math.round((m - 0.3) / 2.3));
         const bay = (m - 0.3) / count;
         this.windows.set(n, Array.from({ length: count }, (_, k) => ({ from: 0.15 + bay * k + 0.13, to: 0.15 + bay * (k + 1) - 0.13, sill: piece.use ? 0.45 : 0.85, head })));
-        return;
+        if (piece.use) return;
       }
     }
-    // Slopes and sills stay free, and so do walls close to a public door.
+    // Slopes stay free, and so do walls close to a public door.
     if (piece.slope || m < 1.6 || this.plan.doors.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) return;
-    let words = lookOf(piece.place).walls.split(" ").filter(Boolean);
+    const { walls, sills } = lookOf(piece.place);
+    let words = (this.windows.has(n) ? sills : walls).split(" ").filter(Boolean);
     if (piece.use === "food") words = ["stall"];
-    if (piece.use === "library") words = ["shelf", "screen", "shelf"];
+    if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
     if (piece.use === "ice") words = [];
+    if (this.options.simple) words = words.filter((word) => !SMALL.has(word));
     const lifts = this.lifts.filter((l) => l.wall === n);
-    const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1));
+    const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1))
+      // A clock fits on every short wall, but one in sight is enough.
+      .filter(({ word, from }) => word !== "clock" || chance(x1 + from, z1, 44) < 0.25);
     if (free.length) this.things.set(n, free);
   }
 
@@ -316,6 +323,31 @@ export class Shell {
         s.box(build, ["metal", look.accent], -0.24, 0.24, 0, 0.22, -0.24, 0.24, "fklrt");
         s.box(build, lamp, -0.22, 0.22, -0.01, 0, -0.22, 0.22, "b");
         s.box(build, FRAME, -0.008, 0.008, 0.22, roof - s.y, -0.008, 0.008, "fklr");
+      }
+    }
+  }
+
+  /** Air vents, sprinklers and speakers between the lamps, and club banners in high halls. */
+  private overhead(build: Builder, piece: Piece, name: string): void {
+    if (piece.slope || piece.use === "ice") return;
+    const roof = piece.y! + piece.h;
+    const mine = ({ x, z }: Spot) => cellOf(x, z) === name && this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
+    for (const { spot, kind } of this.lamps(piece)) {
+      if (kind === "panel") {
+        const [vent, sprinkler] = [spot.moved(3 * TILE), spot.moved(1.5 * TILE, 0, 0.5 * TILE)];
+        if (mine(vent)) {
+          if (chance(vent.x, vent.z, 31) < 0.55) for (const [k, r] of [0.29, 0.22, 0.15, 0.08].entries()) vent.box(build, ["paint", k % 2 ? 0x77756f : 0xeceae4], -r, r, -0.006 - k * 0.003, 0, -r, r, "b");
+          else vent.box(build, ["paint", 0x8d8b85], -0.12, 0.12, -0.008, 0, -0.12, 0.12, "b");
+        }
+        if (mine(sprinkler)) sprinkler.box(build, RAIL, -0.018, 0.018, -0.06, 0, -0.018, 0.018, "fklrb");
+      } else if (kind === "pendant" && chance(spot.x, spot.z, 32) < 0.25) {
+        const s = spot.moved(2 * TILE, roof - spot.y);
+        if (!mine(s) || piece.h < 5) continue;
+        const poster = this.sheet!.posters[Math.floor(chance(s.x, s.z, 33) * this.sheet!.posters.length)];
+        const low = 3 - piece.h;
+        for (const side of [s, s.turned(180)]) side.sheet(build, ["print", 0xffffff], -0.55, 0.55, low, low + 1.5, 0.004, poster);
+        for (const u of [-0.5, 0.48]) s.box(build, FRAME, u, u + 0.02, low + 1.5, 0, -0.005, 0.005, "fk");
+        s.box(build, ["wood", 0x6e4a30], -0.58, 0.58, low + 1.5, low + 1.53, -0.012, 0.012, "fkb");
       }
     }
   }
@@ -460,6 +492,18 @@ export class Shell {
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
+    // In snow the caretakers put out a yellow sign: two boards that lean together.
+    if (this.options.slush() < 0.5 || chance(x, z, 41) > 0.6) return;
+    const sign = s.moved(chance(x, z, 42) < 0.5 ? -0.95 : 0.95, 0, 2.5).turned((chance(x, z, 43) - 0.5) * 50);
+    for (const side of [sign, sign.turned(180)]) {
+      const board = (w0: number, w1: number, low: number, high: number, out: number) => {
+        const lean = (up: number) => 0.15 - up * 0.22 + out;
+        return [side.at(-w0, low, lean(low)), side.at(w0, low, lean(low)), side.at(w1, high, lean(high)), side.at(-w1, high, lean(high))];
+      };
+      build.polygon(["paint", 0xf2c21c], board(0.15, 0.11, 0, 0.62, 0), (p) => [p[0], p[1]], 0.1);
+      build.polygon(["paint", 0x1d1d1d], board(0.09, 0.082, 0.2, 0.3, 0.003), (p) => [p[0], p[1]]);
+      build.polygon(["paint", 0x1d1d1d], board(0.05, 0.05, 0.36, 0.5, 0.003), (p) => [p[0], p[1]]);
+    }
   }
 
   /** A hanging sign that tells people walking towards it where the ways lead. */

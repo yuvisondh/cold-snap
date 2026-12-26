@@ -5,7 +5,7 @@ import { lineOf } from "../nav/graph";
 import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
-import { liftDoors, Lifts } from "./lifts";
+import { liftDoors, Lifts, rideTime } from "./lifts";
 import { Floors, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import { solidsOf } from "./solids";
@@ -141,4 +141,25 @@ test("lifts take people to every floor and let them walk away", () => {
     }
     expect(seen.size).toBe(plan.lifts[door.lift]!.stops.length);
   }
+});
+
+test("no lift ride moves anyone further aside than a race allows", () => {
+  const doors = liftDoors(plan);
+  const wrong: string[] = [];
+  for (const door of doors) for (const side of [-0.7, 0, 0.7]) for (const front of [0.35, 0.45, 0.8]) {
+    if (Math.hypot(side, front) >= 0.85) continue;
+    const from = { x: door.x + door.ax * front - door.az * side, y: door.y, z: door.z + door.az * front + door.ax * side, indoors: true };
+    const out = new Lifts(plan, floors, doors).update(60, from, [], true)!;
+    walker.place(out.x, out.z, out.heading, out.y);
+    const aside = Math.hypot(walker.x - from.x, walker.z - from.z);
+    if (aside > 1.6 || Math.abs(walker.y - out.y) > 0.3 || !walker.indoors) wrong.push(`lift ${door.lift} from ${door.y} to ${out.y}: ${aside.toFixed(2)} m aside, at height ${walker.y.toFixed(2)}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("in a race a ride takes longer than the stairs", () => {
+  // One floor is about 4 m: stairs take some 8 s at a jog.
+  expect(rideTime(0, 4, false)).toBe(1);
+  expect(rideTime(0, 4, true)).toBe(7);
+  expect(rideTime(8.9, 0, true)).toBe(10);
 });
