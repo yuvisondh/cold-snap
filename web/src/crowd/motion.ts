@@ -77,12 +77,12 @@ export class Motion {
   private readonly data: Float32Array;
   private readonly now = new Float32Array(BONES * 7);
   private readonly other = new Float32Array(BONES * 7);
-  /** Everybody's plain standing pose: steps are shortened towards it. */
   private readonly spare = new Float32Array(BONES * 7);
+  /** Everybody's plain standing pose: steps are shortened towards it. */
   private readonly standing = {} as Record<Sex, Float32Array>;
-  /** For every walking clip, the phase at which the left foot lands, so clips can change over in step. */
   /** The recorded sitting clip made to fit each of `SEATS`. */
   private readonly sitting = { f: [], m: [] } as Record<Sex, Clip[]>;
+  /** For every walking clip, the phase at which the left foot lands, so clips can change over in step. */
   private readonly landing = new Map<Clip, number>();
 
   constructor(file: MotionFile, raw: Int16Array) {
@@ -141,7 +141,6 @@ export class Motion {
         this.clips.push({ name, sex, row, frames, seconds, stride: 0 });
         row += frames;
       }
-    }
       const sit = this.clip(sex, "sit");
       const frames = Math.floor(sit.frames / SLOW);
       for (const seat of SEATS) {
@@ -154,6 +153,7 @@ export class Motion {
         this.sitting[sex].push({ ...sit, row, frames });
         row += frames;
       }
+    }
   }
 
   landingOf(clip: Clip): number {
@@ -182,9 +182,6 @@ export class Motion {
     mix(this.data, a, this.data, b, at - f, into);
   }
 
-  /** Writes 22 bones as rows of a 3 by 4 matrix, in world metres, that carry a modelled point to where it is now. */
-  write(p: Pose, out: Float32Array, at: number): void {
-    const { now, other } = this;
   /** Sits on a seat as high as `p.seat`, with the feet on the floor. */
   private settle(p: Pose, phase: number, pose: Float32Array): void {
     const at = Math.min(Math.max((p.seat / p.height - SEATS[0]) / (SEATS[1] - SEATS[0]), 0), SEATS.length - 1.001);
@@ -194,15 +191,18 @@ export class Motion {
     mix(pose, 0, this.spare, 0, at - i, pose);
   }
 
+  /** Writes 22 bones as rows of a 3 by 4 matrix, in world metres, that carry a modelled point to where it is now. */
+  write(p: Pose, out: Float32Array, at: number): void {
+    const { now, other } = this;
     this.sample(p.clip, p.phase, now);
+    if (p.seat && p.clip.name === "sit") this.settle(p, p.phase, now);
     if (p.short && p.clip.stride) mix(now, 0, this.standing[p.sex], 0, p.short, now);
     if (p.before && p.fade > 0.001) {
       this.sample(p.before, p.beforePhase, other);
-    if (p.seat && p.clip.name === "sit") this.settle(p, p.phase, now);
+      if (p.seat && p.before.name === "sit") this.settle(p, p.beforePhase, other);
       if (p.short && p.before.stride) mix(other, 0, this.standing[p.sex], 0, p.short, other);
       mix(now, 0, other, 0, p.fade, now);
     }
-      if (p.seat && p.before.name === "sit") this.settle(p, p.beforePhase, other);
     if (p.upper && p.upperShare > 0.001) {
       this.sample(p.upper, p.upperPhase, other);
       // Hands in pockets leave the shoulders free to swing.
@@ -307,16 +307,15 @@ function graft(onto: Float32Array, from: Float32Array, arms: number, back: numbe
   }
 }
 
+const NECK_UP = [NAMES.neck, NAMES.head] as const;
+
 /** Turns some bones about one joint: left and right about the upright, then up and down. */
-function turnAbout(pose: Float32Array, joint: number, yaw: number, pitch: number, bones: number[]): void {
+function turnAbout(pose: Float32Array, joint: number, yaw: number, pitch: number, bones: readonly number[]): void {
   const [cy, sy, cp, sp] = [Math.cos(yaw / 2), Math.sin(yaw / 2), Math.cos(pitch / 2), Math.sin(pitch / 2)];
   const [x, y, z, w] = [cy * sp, sy * cp, -sy * sp, cy * cp];
   const o = joint * 7 + 4;
   const [ox, oy, oz] = [pose[o]!, pose[o + 1]!, pose[o + 2]!];
   for (const b of bones) {
-const NECK_UP = [NAMES.neck, NAMES.head] as const;
-const HEAD_ONLY = [NAMES.head] as const;
-
     const i = b * 7;
     const [px, py, pz, pw] = [pose[i]!, pose[i + 1]!, pose[i + 2]!, pose[i + 3]!];
     pose[i] = w * px + x * pw + y * pz - z * py;
@@ -450,11 +449,11 @@ const ARMS: { name: ClipName; frames: number; seconds: number; pose: (pose: Floa
     reach(pose, 1, [0.2, hip - 0.16, 0.16], [0.9, 0, -0.5], [0, -0.8, 0.3]);
   } },
 ];
-/** Frames all of them take for one body. */
-const MADE = ARMS.reduce((n, a) => n + a.frames, 0);
 /** Metres from the seat up to the hip joints. */
 export const FLESH = 0.11;
 /** Seats a sitting pose is made for, metres, evenly spaced. Between two of them bodies are blended, which is exact to a few millimetres. */
 const SEATS = [0.28, 0.35, 0.42, 0.49, 0.56, 0.63, 0.7] as const;
 /** Somebody who sits hardly moves, so every fourth recorded frame is enough. */
 const SLOW = 4;
+/** Frames all of them take for one body. */
+const MADE = ARMS.reduce((n, a) => n + a.frames, 0);
