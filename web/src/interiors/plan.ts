@@ -22,7 +22,7 @@ export interface Piece {
 }
 
 /** What stands on the edge of a floor. */
-export const enum Edge { Inner, Outer, Step, Jamb, Header }
+export const enum Edge { Inner, Outer, Step, Header = 4 }
 
 /** Piece index, x1, z1, x2, z2, kind of edge. The room is on the left when looking from 1 to 2 with +z towards you. */
 export type Wall = [piece: number, x1: number, z1: number, x2: number, z2: number, kind: Edge];
