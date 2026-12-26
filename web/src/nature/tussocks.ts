@@ -7,7 +7,7 @@ import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import type { Planted } from "./areas";
-import { settle, viewer, type F, type V2, type V3, type V4 } from "./plants";
+import { airy, settle, viewer, type F, type V2, type V3, type V4 } from "./plants";
 
 const CELL = 8;
 /** `from`: where the single blades of grass.ts begin to shrink. Beyond `full` fewer and wider tussocks stand in. */
@@ -34,7 +34,7 @@ export class Tussocks {
     this.geometry.setAttribute("spot", this.spots);
     this.geometry.instanceCount = 0;
     const parts = fan(LIMITS[world.tier]);
-    const material = (world.material("grass") as SurfaceMaterial).with(parts);
+    const material = airy(world, (world.material("grass") as SurfaceMaterial).with(parts), 0.4);
     material.positionNode = parts.position;
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;

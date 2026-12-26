@@ -51,7 +51,7 @@ export function pack([x, y, z]: V): [number, number] {
 export const SPRIG_HALF = 0.38;
 
 /** How slim a needle-covered twig is compared with its picture. */
-const FINGER = 0.42;
+const FINGER = 0.62;
 
 /** The same for the pictures of whole twigs. */
 export const SPRAY_HALF = 0.46;
@@ -354,6 +354,8 @@ export interface Conifer {
   sprig: number;
   leaves: number;
   spray: number;
+  /** 0 for a full, even crown, 1 for one with bare gaps between its layers and boughs lost on some sides. */
+  ragged: number;
   /** Needles only in tufts at the bough ends, as on pines. */
   tufts: boolean;
 }
@@ -382,19 +384,24 @@ export function conifer(seed: number, form: Conifer): Shape {
   spine.slice(1).forEach((p, i) => plant.piece(spine[i]!, thickness(spine[i]![1]), p, thickness(p[1]), 1, way[i], way[i + 1]));
 
   let turn = random() * 6;
-  for (let y = height * form.clear; y < height * 0.985; y += form.ring * (0.75 + random() * 0.5) * (1 - 0.45 * (y / height))) {
+  // Sides where a neighbour, wind or snow has taken boughs: a direction, a height and how much is left there.
+  const scars = Array.from({ length: Math.round(form.ragged * 7) }, () => ({ spin: random() * 6.283, y: height * (0.1 + 0.7 * random()), tall: height * (0.05 + 0.09 * random()), left: 0.3 + 0.4 * random() }));
+  const scarred = (spin: number, y: number) => scars.reduce((left, s) => (Math.abs(y - s.y) < s.tall && Math.cos(spin - s.spin) > 0.35 ? Math.min(left, s.left) : left), 1);
+  for (let y = height * form.clear; y < height * 0.985; y += form.ring * (0.75 + random() * (0.5 + form.ragged * 0.7)) * (1 - 0.45 * (y / height))) {
     const t = y / height;
+    // Good and bad years: whole layers reach further out than others.
+    const year = 1 - form.ragged * 0.42 * random();
     const count = Math.max(3, Math.round(form.boughs * (0.8 + random() * 0.4) * (1 - 0.3 * t)));
     turn += 0.9 + random();
     for (let b = 0; b < count; b++) {
-      const long = spread * form.crown(t) * (0.68 + random() * 0.42);
-      if (long < 0.08 || (form.tufts && random() < 0.3)) continue;
       const spin = turn + ((b + (random() - 0.5) * 0.6) / count) * Math.PI * 2;
+      const long = spread * form.crown(t) * (0.68 - form.ragged * 0.12 + random() * 0.42) * year * scarred(spin, y);
+      if (long < 0.08 || (form.tufts && random() < 0.3)) continue;
       const slope = form.low + (form.high - form.low) * t ** 0.8 + (random() - 0.5) * 0.22;
       const from = spineAt(y + (random() - 0.5) * form.ring * 0.5);
       bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.006 + long * 0.009));
       // Short boughs between the long ones close the view of the trunk.
-      if (!form.tufts && long > 0.7) bough(plant, form, spineAt(y + random() * form.ring), spin + 0.5 + random() * 0.4, slope + 0.1, long * (0.35 + random() * 0.2), 0.008);
+      if (!form.tufts && long > 0.7 && random() > form.ragged * 0.6) bough(plant, form, spineAt(y + random() * form.ring), spin + 0.5 + random() * 0.4, slope + 0.1, long * (0.35 + random() * 0.2), 0.008);
       // Twigs that hang close to the trunk, in front of it from every side.
       if (!form.tufts && y > 1 && b % 2) {
         const hang: V = [Math.cos(spin + 0.5), 0, Math.sin(spin + 0.5)];
@@ -642,7 +649,7 @@ export function fan(seed: number, length: number, sprig: number): Shape {
   const plant = new Plant(random);
   const { points } = plant.shoot([0, 0, 0], [0, 1, 0], length - sprig * 0.8, 0.007, 5, 0, 1, 0.05);
   const at = (t: number) => mix(points[Math.min(Math.floor(t * 5), 4)]!, points[Math.min(Math.floor(t * 5) + 1, 5)]!, t >= 1 ? 1 : (t * 5) % 1);
-  const count = Math.round(length / 0.034);
+  const count = Math.round(length / 0.042);
   for (let i = 0; i < count; i++) {
     const t = (i + random() * 0.7) / count;
     const side = i % 2 ? 1 : -1;

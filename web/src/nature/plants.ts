@@ -3,8 +3,8 @@ import {
   Vector3, type InstancedMesh, type Node, type NodeMaterial, type Object3D, type Texture,
 } from "three/webgpu";
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, normalLocal,
-  normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, mrt, normalLocal,
+  normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, velocity, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
@@ -108,10 +108,10 @@ export class Library {
   /** The shape whose natural height is closest to a plant's. */
   shapeFor(kind: number, height: number, luck: number): number {
     const shapes = this.kinds[this.names[kind]!]!.shapes;
-    let best = 0;
-    if (shapes[0]!.height === shapes.at(-1)!.height || Math.abs(shapes[0]!.height - shapes.at(-1)!.height) < 0.6) best = Math.floor(luck * shapes.length);
-    else shapes.forEach((s, i) => Math.abs(Math.log(s.height / height)) < Math.abs(Math.log(shapes[best]!.height / height)) && (best = i));
-    return this.first[kind]! + best;
+    const off = shapes.map((s) => Math.abs(Math.log(s.height / height)));
+    // Shapes of about the same size take turns.
+    const best = off.flatMap((o, i) => (o < Math.min(...off) + 0.13 ? [i] : []));
+    return this.first[kind]! + best[Math.floor(luck * best.length)]!;
   }
 }
 
@@ -158,7 +158,15 @@ export const turned = (p: V3): V3 => {
   const [s, c] = [sin(place.w), cos(place.w)];
   return vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s)));
 };
-const scaled = (p: V3): V3 => turned(p.mul(vec3(form.x, form.y, form.x)));
+/** No tree stands quite upright: how far one leans over for each metre up, by its own random number. */
+export const leaning = (luck: F): V3 => {
+  const turn = luck.mul(83.7);
+  return vec3(cos(turn), 0, sin(turn)).mul(fract(luck.mul(29.3)).pow(2).mul(0.06));
+};
+const scaled = (p: V3): V3 => {
+  const q = turned(p.mul(vec3(form.x, form.y, form.x)));
+  return q.add(leaning(detail.z).mul(q.y));
+};
 
 export const column = (matrix: unknown, i: number) => (matrix as { element(i: I): V4 }).element(int(i));
 
@@ -390,11 +398,20 @@ export function photographTwigs(world: World, library: Library): Pictures {
   return photograph(world, library, shots, 4, 2, size, size, "leaf");
 }
 
+/**
+ * Limits how much the lighting module's search for corners may darken a plant. It takes every gap between blades and
+ * needles for a deep hole, and left black specks; blades and leaves let light through. `most` is the share it may take.
+ */
+export function airy<M extends NodeMaterial>(world: World, material: M, most: number): M {
+  if (world.tier === "laptop") material.mrtNode = mrt({ velocity: vec4(velocity.xy, most * 0.7, most * 0.3) });
+  return material;
+}
+
 /** A surface from the materials module that reads our parts instead of mesh attributes. */
 export function surface(world: World, name: string, parts: Parts & { leaf?: V4; snow?: F }): NodeMaterial {
   const material = (world.material(name) as SurfaceMaterial).with(parts);
   material.positionNode = parts.position;
-  return material;
+  return name === "leaf" ? airy(world, material, 0.6) : material;
 }
 
 // --- Drawing. ---
@@ -542,7 +559,8 @@ export class PlantField {
           // Close up every sprig is there; further away sprays of the same leaves take their place.
           const sprigs = 1 - smooth(1, 1.9, near / reach);
           const thinned = Math.min(1, (3 * reach) / near);
-          const sprays = smooth(0.8, 1.6, near / reach) * thinned * leaving;
+          // Bare ones only where single twigs no longer show, or they look like nests in the crown.
+          const sprays = (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
           const spread = Math.min(1.8, thinned ** -0.5);
           const hasSprays = shape.sprays.length > 0;
           const wood = Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3)) * leaving;

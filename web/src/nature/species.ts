@@ -36,10 +36,10 @@ const CRAB: typeof ELM = {
   clear: 0.2, crown: (t) => Math.sqrt(Math.max(0, 1 - (1.7 * t - 0.75) ** 2)), leader: false, limbs: 5, splay: 0.85, gnarl: 1, twig: 0.3, pull: 0.2, sprig: 0.25, leaves: 4600, spray: 0.8,
 };
 const SPRUCE: Omit<Conifer, "height" | "spread" | "trunk"> = {
-  clear: 0.035, crown: (t) => (1 - t) ** 0.82 * Math.min(1, 0.72 + t * 3.2) + 0.05, ring: 0.42, boughs: 6, low: -0.14, high: 0.6, sprig: 0.27, leaves: 14000, spray: 1.25, tufts: false,
+  clear: 0.035, crown: (t) => (1 - t) ** 0.82 * Math.min(1, 0.72 + t * 3.2) + 0.05, ring: 0.42, boughs: 6, low: -0.14, high: 0.6, sprig: 0.27, leaves: 14000, spray: 1.25, ragged: 0.35, tufts: false,
 };
 const PINE: typeof SPRUCE = {
-  clear: 0.42, crown: (t) => Math.sin(Math.PI * Math.min(1, 0.1 + (t - 0.4) * 1.45)) ** 0.7 * 0.95 + 0.08, ring: 0.42, boughs: 4, low: 0, high: 0.7, sprig: 0.3, leaves: 4600, spray: 0.75, tufts: true,
+  clear: 0.42, crown: (t) => Math.sin(Math.PI * Math.min(1, 0.1 + (t - 0.4) * 1.45)) ** 0.7 * 0.95 + 0.08, ring: 0.42, boughs: 4, low: 0, high: 0.7, sprig: 0.3, leaves: 4600, spray: 0.75, ragged: 0, tufts: true,
 };
 
 const broad = (form: typeof ELM, sizes: [height: number, spread: number, trunk: number, buds: number, stems?: number][], seed: number) =>
@@ -50,7 +50,12 @@ const bush = (form: Shrub, seeds: number[]) => seeds.map((seed) => shrub(seed, f
 
 /** Grows every kind of plant on campus. Names match `kinds` in data/city/trees.json. */
 export function growAll(): Record<string, Kind> {
-  const spruces = needle(SPRUCE, [[6, 1.7, 0.085], [11.5, 2.8, 0.16], [17.5, 3.9, 0.25]], 60);
+  // Open ground grows them full, a crowd grows them narrow and ragged: two of each size.
+  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.78 + 0.22 * Math.sin(t * 9 + 1)), ring: 0.52, high: 0.45, ragged: 0.9 };
+  const spruces = [
+    ...needle(SPRUCE, [[6, 1.7, 0.085], [11.5, 2.8, 0.16], [17.5, 3.9, 0.25]], 60),
+    ...needle(thin, [[6.6, 1.45, 0.08], [12.4, 2.5, 0.155], [18.6, 3.4, 0.24]], 63),
+  ];
   const wood = { bark: rgb(0x6f655b), twig: rgb(0x5a4a40) };
   return {
     elm: { shapes: broad(ELM, [[6.5, 2.7, 0.13, 420], [11, 4.6, 0.27, 620], [14.5, 6, 0.4, 760]], 10), evergreen: false, ...wood, leaf: rgb(0x55702a), autumn: rgb(0xd9a21c), cell: CELL.elm },

@@ -50,7 +50,7 @@ function build(step: number): BufferGeometry {
   const soil = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++) {
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
-    soil.set([stone(x, y, z)[1], 1 - smooth(0, 0.26, y - SOIL), smooth(0.6, 0.86, Math.hypot(x, z))], i * 3);
+    soil.set([stone(x, y, z)[1], 1 - smooth(0, 0.26, y - SOIL), smooth(0.5, 0.74, Math.hypot(x, z))], i * 3);
   }
   geometry.setAttribute("soil", new BufferAttribute(soil, 3));
   return geometry;
@@ -84,23 +84,25 @@ export class Rocks {
     const at = positionWorld;
     const uv = select(n.y.greaterThan(n.x.max(n.z)), at.xz, select(n.x.greaterThan(n.z), at.zy, at.xy));
     const luck = fract(float(instanceIndex).mul(0.618));
-    const rock = mix(vec3(0.27, 0.255, 0.24), vec3(0.36, 0.31, 0.27), luck);
     const fine = mx_noise_float(at.mul(47)).toVar();
     const spots = mx_noise_float(at.mul(19)).mul(0.5).add(fine.mul(0.35)).toVar();
+    // Speckled grain, and darker where rain has run down the sides for a few thousand years.
+    const runs = mx_noise_float(vec3(at.x.mul(7), at.y.mul(1.3), at.z.mul(7))).mul(n.y.oneMinus());
+    const rock = mix(vec3(0.23, 0.215, 0.2), vec3(0.32, 0.27, 0.23), luck).mul(spots.mul(0.7).add(1)).mul(runs.mul(0.7).add(0.95).clamp(0.5, 1.2)).toVar();
     const where = mx_noise_float(at.mul(2.3).add(luck.mul(40))).add(normalWorldGeometry.y.mul(0.35)).toVar();
     const lichen = smoothstep(0.12, 0.2, spots).mul(smoothstep(0.05, 0.4, where));
     const crust = mix(vec3(0.42, 0.42, 0.33), vec3(0.5, 0.27, 0.07), smoothstep(0.1, 0.3, mx_noise_float(at.mul(3.1).add(17))));
     // From the stone down: bare rock, moss where it stays damp, then earth with gravel washed off the stone.
     const foot = attribute<"vec3">("soil", "vec3");
     const soil = foot.x.add(spots.mul(0.35)).toVar();
-    const moss = smoothstep(0.35, 0.75, foot.y.add(spots.mul(0.9))).mul(smoothstep(-0.3, 0.15, where));
-    const gravel = smoothstep(0.16, 0.24, fine.add(spots.mul(0.4)));
-    const earth = mix(vec3(0.1, 0.075, 0.05).mul(spots.add(1)), rock.mul(fine.mul(0.5).add(0.9)), gravel);
+    const moss = smoothstep(0.35, 0.75, foot.y.add(spots.mul(0.9))).mul(smoothstep(-0.55, 0, where));
+    const gravel = smoothstep(0.22, 0.3, fine.add(spots.mul(0.4)));
+    const earth = mix(vec3(0.1, 0.075, 0.05).mul(spots.add(1)), rock.mul(where.mul(0.6).add(0.75)), gravel);
     const tint = mix(mix(mix(rock, crust, lichen.mul(0.8)), vec3(0.06, 0.085, 0.02).mul(spots.add(1)), moss.mul(0.85)), earth, smoothstep(0.4, 0.6, soil));
     // The stone family is cut into blocks; stucco is the same grain without joints.
     const material = (world.material("stucco#8d877c") as SurfaceMaterial).with({ uv, tint, wear: vec4(1, 0, 0, luck) });
     // Further out only single stones of the gravel are left, so the bank has no rim.
-    material.maskNode = fine.mul(0.8).add(0.5).greaterThan(foot.z);
+    material.maskNode = fine.mul(0.9).add(spots.mul(0.4)).add(0.5).greaterThan(foot.z);
     const make = () => {
       const mesh = new InstancedMesh(new BufferGeometry(), material, this.matrices.length);
       mesh.count = 0;

@@ -11,7 +11,7 @@ import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import type { Planted } from "./areas";
 import type { Plant } from "./place";
-import { settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
+import { airy, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
 
 /** Metres of one patch of blades, and of one cell of the map that says what grows where. */
 const PATCH = 2;
@@ -132,7 +132,7 @@ export class Grass {
       geometry.setAttribute("sod", patches);
       geometry.instanceCount = 0;
       const parts = bladeParts(this.map, map, blades, corners, LIMITS[world.tier].reach);
-      const material = (world.material("grass") as SurfaceMaterial).with(parts);
+      const material = airy(world, (world.material("grass") as SurfaceMaterial).with(parts), 0.4);
       material.positionNode = parts.position;
       const mesh = new Mesh(geometry, material);
       mesh.frustumCulled = false;
