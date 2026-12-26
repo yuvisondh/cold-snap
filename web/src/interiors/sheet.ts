@@ -12,7 +12,7 @@ const CLUBS: [title: string, text: string, back: string, ink: string][] = [
   ["Night Sky Club", "Telescopes on the roof\nThursday 9 pm", "#16213e", "#f6e7b4"],
   ["Board Game\nTuesdays", "Bring a friend\nor find one", "#f2c14e", "#2b2118"],
   ["Chess & Chai", "Every Wednesday\nFree tea", "#e9dfc9", "#7a2e1d"],
-  ["Winter Bikes", "Studded tyre\nworkshop", "#d7e6ea", "#1f4e5f"],
+  ["Bike Kitchen", "Fix it yourself,\ntools are here", "#d7e6ea", "#1f4e5f"],
   ["Open Mic", "Friday 7 pm\nAll voices", "#b3262e", "#fff3df"],
   ["Knit Night", "Learn to make\nyour own toque", "#c9d6c3", "#3c5a40"],
   ["Robot League", "Build it. Break it.\nBuild it again.", "#2d3a45", "#6fd3c7"],
@@ -24,7 +24,7 @@ const CLUBS: [title: string, text: string, back: string, ink: string][] = [
   ["Swing Dance", "Lesson at 6\nBand at 8", "#efc6b2", "#6b1f3a"],
   ["Debate Night", "Should snow days\nexist?", "#f7f3e8", "#b3262e"],
   ["Plant Swap", "Take a cutting,\nleave a cutting", "#e6efd9", "#2f6b3a"],
-  ["Lost: one\nblue mitten", "It misses\nthe other one", "#fdfdfb", "#2f5fa8"],
+  ["Lost: one\nblue thermos", "Dented, but\nmuch loved", "#fdfdfb", "#2f5fa8"],
 ];
 const FOOD: [name: string, dishes: string, back: string, ink: string][] = [
   ["Prairie Bowl", "Rice bowls   Noodles   Dumplings", "#7a2e1d", "#ffe9c4"],

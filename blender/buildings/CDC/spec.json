@@ -150,7 +150,18 @@
     "https://www.bdcnetwork.com/home/article/55146011/panels-help-make-childrens-center-sustainable"
   ],
   "assumptions": [
-    "Which end wall carries the handprint: the solar side must face south, so it is the east or west end; west is used."
+    "The handprint is on the east end of the south wing: in the photo the solar panels hang to the left of it, and the second checkered wall stands back to the right, which fits only there. The City outline agrees.",
+    "The other three checkered walls follow the photographed one; their windows are placed by chance on the same grid.",
+    "The colours of single panels are by chance in the photographed shares.",
+    "The hand is our own plain shape made of ovals.",
+    "North and south sides: window bands on every storey between zinc strips; three rows of solar panels on every south wall.",
+    "The low front is glass between white panels with a red canopy round the corner where the map has its two doors."
   ],
-  "unseen": ["north side", "windows on the south side", "low front"]
+  "unseen": [
+    "north side",
+    "windows on the south side",
+    "low front",
+    "west end",
+    "roof"
+  ]
 }

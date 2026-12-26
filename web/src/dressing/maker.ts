@@ -8,7 +8,9 @@ import type { World } from "../world/world";
 import { ART } from "./art";
 import type { Hanging } from "./cloth";
 import type { Kind, Thing } from "./parts";
+import { PATIO } from "./patio";
 import { pieces, railBlocks, stairRails, type Floor, type Piece, type Run } from "./rails";
+import { isOut, type Season, type When } from "./season";
 import { SEATS } from "./seats";
 import { THINGS } from "./things";
 
@@ -16,7 +18,7 @@ import { THINGS } from "./things";
 export const CHUNK = 24;
 export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
-export const KINDS: Record<string, Kind> = { ...SEATS, ...THINGS, ...ART };
+export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...ART };
 
 /** What data/fetch_dressing.py writes. */
 export interface Dressing {
@@ -30,18 +32,27 @@ export interface Dressing {
 export type Level = 3 | 2 | 1 | 0;
 /** What a level leaves out: kinds that disappear nearer than this many metres. */
 const LEAVES_OUT = [200, 80, 50, 0] as const;
+/** Metres from the camera up to which squares have level 3, 2, 1 and 0. */
+export const REACH = { laptop: [14, 42, 88, 330], phone: [6, 0, 45, 130] } as const;
 
-export interface Plan {
-  posts: World["posts"];
+/** What people bump into, sit on and knock over. */
+export interface Stock {
   blocks: Block[];
-  lamps: World["lamps"];
-  seats: { x: number; y: number; z: number; heading: number; table: boolean }[];
+  seats: World["seats"];
   /** Light things that can be knocked over: one model and where its copies stand, [x, y, z, turn]. */
   loose: { part: Packed; mass: number; places: [number, number, number, number][] }[];
+}
+
+export interface Plan extends Stock {
+  posts: World["posts"];
+  lamps: World["lamps"];
   hangings: Hanging[];
-  /** Squares with anything in them, and with anything tall. */
+  /** What is only out for a part of the year. */
+  out: Record<When, Stock>;
+  /** Squares with anything in them, with anything tall, and those that change with the seasons. */
   chunks: string[];
   tall: string[];
+  changing: string[];
 }
 
 /** Compass degrees to a turn around y for models that face +z. */
@@ -58,7 +69,9 @@ export class Maker {
   private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
   private readonly rails = new Map<Steps["stairs"][number], string | undefined>();
 
-  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps">, frame: Frame, grid: Float32Array<ArrayBuffer>) {
+  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, frame: Frame, grid: Float32Array<ArrayBuffer>) {
+    // Where the City measured a roof or missed a pond.
+    for (const [i, y] of mapped.lift) grid[i] = y;
     this.heights = new Heights(frame, grid, new Uint8Array(0), 4);
     this.steps = new Steps(mapped.steps, this.heights);
     this.floor = (x, z) => this.steps.heightAt(x, z) ?? this.heights.base(x, z);
@@ -93,7 +106,7 @@ export class Maker {
   }
 
   /** All parts of one square, one per look. */
-  chunk(name: string, level: Level): [Look, Packed][] {
+  chunk(name: string, level: Level, season: Season): [Look, Packed][] {
     const here = this.squares.get(name);
     if (!here) return [];
     const made = new Map<Look, Packed[]>();
@@ -108,28 +121,31 @@ export class Maker {
     };
     const near = level === 3;
     const shape = new Shape(near, seeded(name.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
-    for (const { style, spots, first, last, run } of here.pieces) if (style.far > LEAVES_OUT[level]) style.build(shape, spots, { first, last }, run);
+    for (const { style, spots, first, last, run } of here.pieces) if (style.far > LEAVES_OUT[level] && isOut(run.s, season)) style.build(shape, spots, { first, last }, run);
     if (level) for (const stair of here.stairs) stairRails(stair, shape, this.rails.get(stair));
     add(pack(shape));
     const place = new Matrix4();
     for (const thing of here.things) {
       const kind = KINDS[thing.k]!;
-      if (kind.push || kind.far <= LEAVES_OUT[level]) continue;
-      place.makeRotationY(turnOf(thing.h)).setPosition(thing.x, this.foot(thing), thing.z);
-      add(pack(this.model(thing, near), place));
+      if (kind.push || kind.far <= LEAVES_OUT[level] || !isOut(thing.s, season)) continue;
+      const foot = this.foot(thing);
+      place.makeRotationY(turnOf(thing.h)).setPosition(thing.x, foot, thing.z);
+      const parts = pack(this.model(thing, near, season), place);
+      if (kind.flat) for (const { position } of parts.values()) for (let i = 0; i < position.length; i += 3) position[i + 1]! += this.floor(position[i]!, position[i + 2]!) - foot;
+      add(parts);
     }
     return [...made].map(([look, list]) => [look, joinParts(list)]);
   }
 
   /** Things that look alike share one model; a few versions of each keep rows from looking copied. */
-  private model(thing: Thing, near: boolean): Shape {
+  private model(thing: Thing, near: boolean, season: Season): Shape {
     const version = Math.abs(Math.floor(thing.x * 7.3 + thing.z * 3.1)) % 7;
-    const name = [thing.k, near, version, thing.n, thing.w, thing.t, thing.c].join("|");
+    const name = [thing.k, near, version, thing.n, thing.w, thing.t, thing.c, KINDS[thing.k]!.turns && season].join("|");
     let shape = this.models.get(name);
     if (!shape) {
       if (this.models.size > 300) this.models.clear();
       shape = new Shape(near, seeded(version * 977 + thing.k.length * 31 + (thing.t?.length ?? 0)));
-      KINDS[thing.k]!.make(shape, thing);
+      KINDS[thing.k]!.make(shape, thing, season);
       this.models.set(name, shape);
     }
     return shape;
@@ -137,37 +153,47 @@ export class Maker {
 
   /** What the other modules need to know. */
   plan(): Plan {
-    const plan: Plan = { posts: [], blocks: [], lamps: [], seats: [], loose: [], hangings: [], chunks: [...this.squares.keys()], tall: [] };
-    const loose = new Map<string, Plan["loose"][number]>();
+    const stock = (): Stock => ({ blocks: [], seats: [], loose: [] });
+    const plan: Plan = { ...stock(), posts: [], lamps: [], hangings: [], out: { winter: stock(), warm: stock() }, chunks: [...this.squares.keys()], tall: [], changing: [] };
+    const loose = new Map<string, Stock["loose"][number]>();
     const at = new Vector3();
     const spin = new Matrix4();
     for (const thing of this.things) {
       const kind = KINDS[thing.k]!;
+      const own = thing.s ? plan.out[thing.s] : plan;
       const y = this.foot(thing);
       const turn = turnOf(thing.h);
       spin.makeRotationY(turn).setPosition(thing.x, y, thing.z);
-      if (kind.post) plan.posts.push([thing.x, thing.z, kind.post(thing)]);
+      // Posts stay for good, so a post that comes and goes is a block.
+      const round = kind.post?.(thing) ?? 0;
+      if (round && thing.s) own.blocks.push([thing.x, y + 0.5, thing.z, round * 2, 1, round * 2, turn]);
+      else if (round) plan.posts.push([thing.x, thing.z, round]);
       if (kind.light) {
         at.set(0, kind.light.y, kind.light.z).applyMatrix4(spin);
         plan.lamps.push({ x: at.x, y: at.y, z: at.z, colour: kind.light.colour });
       }
       for (const [sx, sy, sz, face, table] of kind.seats?.(thing) ?? []) {
         at.set(sx, sy, sz).applyMatrix4(spin);
-        plan.seats.push({ x: at.x, y: at.y, z: at.z, heading: (((thing.h - (face * 180) / Math.PI) % 360) + 360) % 360, table });
+        own.seats.push({ x: at.x, y: at.y, z: at.z, heading: (((thing.h - (face * 180) / Math.PI) % 360) + 360) % 360, table });
       }
       if (kind.push) {
-        const known = loose.get(thing.k) ?? { part: pack(this.model(thing, true), new Matrix4()).get("tinted")!, mass: kind.push, places: [] };
-        loose.set(thing.k, known);
+        const name = `${thing.k} ${thing.s ?? ""}`;
+        let known = loose.get(name);
+        if (!known) {
+          known = { part: pack(this.model(thing, true, "summer"), new Matrix4()).get("tinted")!, mass: kind.push, places: [] };
+          loose.set(name, known);
+          own.loose.push(known);
+        }
         known.places.push([thing.x, y, thing.z, turn]);
       } else if (kind.box) {
         const [w, h, d] = kind.box(thing);
-        plan.blocks.push([thing.x, y + h / 2, thing.z, w, h, d, turn]);
+        own.blocks.push([thing.x, y + h / 2, thing.z, w, h, d, turn]);
       }
       const { k, x, z, n, c } = thing;
       if (k === "banner" || k === "flagpole") plan.hangings.push({ k: k === "banner" ? "banner" : "flag", x, y, z, turn, n: n ?? (k === "banner" ? 4.5 : 10), c: c ?? "" });
     }
-    for (const piece of this.pieces) plan.blocks.push(...railBlocks(piece));
-    plan.loose = [...loose.values()];
+    for (const piece of this.pieces) (piece.run.s ? plan.out[piece.run.s] : plan).blocks.push(...railBlocks(piece));
+    plan.changing = [...this.squares].filter(([, here]) => here.things.some((t) => t.s || KINDS[t.k]!.turns) || here.pieces.some((p) => p.run.s)).map(([name]) => name);
     plan.tall = [...this.squares].filter(([, here]) => here.things.some((t) => KINDS[t.k]!.far > LEAVES_OUT[0]) || here.pieces.some((p) => p.style.far > LEAVES_OUT[0])).map(([name]) => name);
     return plan;
   }

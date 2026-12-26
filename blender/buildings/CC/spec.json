@@ -76,6 +76,15 @@
   "night": "Dark after closing, one lamp at the door.",
   "notes": ["Never show children in close-up here: keep the play yard empty."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-care-centre"],
-  "assumptions": ["Roof colour is read from an aerial at small size; it looks pink-beige with teal edges."],
-  "unseen": ["north side", "entrance"]
+  "assumptions": [
+    "Roofs, caps, beams, barrel vaults and the arched porch are read from the aerial photo GS.jpg, which shows the building from the north-east at small size.",
+    "Which corners are open under their beams was judged from that aerial and the heights in the City outline.",
+    "Rooms have one window per bay of about 2.75 m, after the one ground photo (CC.gif).",
+    "The garden end of the south vault is glazed, with a pair of doors."
+  ],
+  "unseen": [
+    "entrance at ground level",
+    "west side",
+    "inside of the open corners"
+  ]
 }

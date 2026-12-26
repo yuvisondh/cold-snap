@@ -3,8 +3,8 @@ import {
   type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
-  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, If, instanceIndex, int, materialColor, materialReference, mix,
-  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, uniform, uv, vec2, vec3, vec4,
+  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, If, instanceIndex, int, materialColor, materialReference, max, mix,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, textureSize, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Textures } from "./load";
@@ -41,8 +41,11 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   leafNode: V4 | null = null;
   snowNode: F | null = null;
   dryNode: F | null = null;
-  /** Ground only, from streets: x charcoal instead of pale pavers, y the flush concrete strip around them. Both 0 to 1. */
-  layNode: V2 | null = null;
+  /**
+   * Ground only, from streets: x charcoal instead of pale pavers, y the flush concrete strip around them, both 0 to 1.
+   * z metres to the edge of the paving, negative in the lawn; w how far to trust z, which is only known near the camera.
+   */
+  layNode: V4 | null = null;
   /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
   scatterNode: V4 | null = null;
   /** Double glazing: the normal of the pane behind, in view space. It mirrors the surroundings a second time. */
@@ -178,9 +181,9 @@ export const surfaceTint = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 => {
   return packed.mul(packed);
 });
 
-export const surfaceLay = /*@__PURE__*/ Fn((builder: NodeBuilder): V2 => {
+export const surfaceLay = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
   const given = surfaceOf(builder).layNode;
-  return given ? vec2(given) : vec2(0);
+  return given ? vec4(given) : vec4(0);
 });
 
 export const surfaceWear = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
@@ -224,6 +227,9 @@ export function sampler(layers: Textures["layers"]) {
     },
     /** Four soft patterns: broad, medium, vertical streaks, fine. `size` is the metres one repeat covers. */
     noise: (metres: V2, size: number): V4 => at(int(LAYERS.noise[0]), metres.div(size)),
+    /** The same patterns without anything finer than `least` metres, for shapes with smooth outlines. `pixel` is the width of a pixel in metres. */
+    soft: (metres: V2, size: number, least: number, pixel: F): V4 =>
+      layers.sample(metres.div(size)).depth(int(LAYERS.noise[0])).level(max(pixel, least).div(size).mul(float(textureSize(layers, 0).x)).log2()) as unknown as V4,
   };
 }
 
@@ -265,6 +271,8 @@ export const local = {
 };
 
 export const SNOW = vec3(0.79, 0.81, 0.84);
+/** What wheels throw up: `dust` in summer, dried road salt while snow lies about. */
+export const spray = (dust: V3): V3 => mix(dust, vec3(0.42, 0.42, 0.41), smoothstep(0.02, 0.4, shared.snowCover)) as V3;
 
 /** Snow lying on things: thick on open tops, thin at edges and under cover, caught on ledges of rough walls. */
 export function snowMask(up: F, ledge: F, open: F, noise: F, height: F): F {

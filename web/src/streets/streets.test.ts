@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
-import { Matrix4, PerspectiveCamera, Ray, Vector3, Vector4 } from "three";
+import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { Decks } from "./decks";
 import { KINDS } from "./furniture";
+import { heapHeights, heapPlace, mound } from "./heaps";
 import { ringGrid } from "./ground";
-import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
 import { sectorsSeen, SECTORS } from "./sectors";
@@ -52,6 +53,48 @@ describe("ground grid", () => {
       expect(Math.max(Math.abs(p[0]), Math.abs(p[1])), name).toBe(edge);
       expect(Math.max(Math.abs(q[0]), Math.abs(q[1])), name).toBe(edge);
     }
+  });
+});
+
+describe("ploughed heaps", () => {
+  const { heaps } = read<CityStreets>("city/streets.json");
+  const base = (x: number, z: number) => heights.base(x, z);
+  const heapAt = heapHeights(heaps, base);
+
+  test("are as high for feet as they are drawn", () => {
+    const random = seeded(8);
+    const mesh = new Mesh(mound(11), new MeshBasicMaterial({ side: DoubleSide }));
+    mesh.matrixAutoUpdate = false;
+    const down = new Raycaster();
+    for (const depth of [0.05, 0.2, 0.5]) {
+      let [sum, count] = [0, 0];
+      heaps.forEach((heap, i) => {
+        const [x, z, radius] = heap;
+        mesh.matrixWorld.copy(heapPlace(heap, i, depth, base)!);
+        for (let k = 0; k < 12; k++) {
+          const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * radius];
+          const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
+          // Another heap beside it may be higher here.
+          if (heaps.some((h) => h !== heap && Math.hypot(h[0] - px, h[1] - pz) < h[2] * 1.4)) continue;
+          down.set(new Vector3(px, base(x, z) + 9, pz), new Vector3(0, -1, 0));
+          const drawn = Math.max((down.intersectObject(mesh)[0]?.point.y ?? -99) - base(px, pz), 0);
+          const off = Math.abs(drawn - heapAt(px, pz, depth));
+          expect(off, `${heap} at ${px}, ${pz}`).toBeLessThan(0.3 * radius);
+          sum += off;
+          count++;
+        }
+      });
+      expect(count).toBeGreaterThan(500);
+      expect(sum / count, `depth ${depth}`).toBeLessThan(0.03);
+    }
+  });
+
+  test("are gone without snow", () => {
+    for (const [x, z] of heaps) {
+      expect(heapAt(x, z, 0)).toBe(0);
+      expect(heapAt(x, z, 0.2)).toBeGreaterThan(0.4);
+    }
+    expect(heapAt(60, -20, 0.2)).toBe(0);
   });
 });
 
@@ -135,6 +178,24 @@ describe("heights", () => {
     expect(off.at(-1)).toBeLessThan(0.16);
   });
 
+  test("a pond is level water between upright banks", () => {
+    expect(mapped.pools.length).toBeGreaterThan(0);
+    for (const { p, y } of mapped.pools) {
+      const n = p.length / 2;
+      const [cx, cz] = [0, 1].map((k) => p.reduce((sum, v, i) => sum + (i % 2 === k ? v : 0), 0) / n) as [number, number];
+      expect(heights.heightAt(cx, cz)).toBe(y);
+      expect(heights.sample(cx, cz)!.clear).toBeGreaterThan(HIDE);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = [p[i * 2]!, p[i * 2 + 1]!];
+        const away = Math.hypot(x - cx, z - cz);
+        const [ox, oz] = [x + ((x - cx) / away) * 0.7, z + ((z - cz) / away) * 0.7];
+        if (heights.heightAt(ox, oz) === y) continue;
+        expect(heights.sample(ox, oz)!.clear).toBeLessThan(HIDE);
+        expect(heights.heightAt(ox, oz) - y).toBeGreaterThan(0.2);
+      }
+    }
+  });
+
   test("snow lies on lawns, not on cleared walks, and banks along full curbs", () => {
     const lawn = { low: -4, clear: -1.6, wall: 1.6, curb: 0 };
     expect(lying(lawn, 0.2, 0, 0, 0)).toBeGreaterThan(0.15);
@@ -145,6 +206,33 @@ describe("heights", () => {
 });
 
 describe("stairs", () => {
+  test("carry snow in their corners, trodden thin in the middle, never through the step", () => {
+    for (const stair of steps.stairs) {
+      for (const near of [true, false]) {
+        const shape = new Shape(near, seeded(4));
+        steps.build(stair, shape);
+        const { position, index } = shape.parts.get("snow")!;
+        const highest = { middle: 0, side: 0 };
+        for (let i = 0; i < index.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+          expect(b.clone().sub(a).cross(c.clone().sub(a)).y).toBeGreaterThan(0);
+          for (const q of [a, b, c]) {
+            const { s, left } = stair.line.near(q.x, q.z);
+            // The back edge reaches 2 mm into the riser.
+            const tread = stair.treads.find(([, to]) => s < to + 0.004)!;
+            const over = q.y - tread[2];
+            expect(over).toBeGreaterThan(0);
+            expect(over).toBeLessThan(0.14);
+            const part = Math.abs(left) < stair.half * 0.4 ? "middle" : Math.abs(left) > stair.half * 0.97 ? "side" : null;
+            if (part) highest[part] = Math.max(highest[part], over);
+          }
+        }
+        expect(highest.middle).toBeLessThan(0.02);
+        expect(highest.side).toBeGreaterThan(0.05);
+      }
+    }
+  });
+
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {

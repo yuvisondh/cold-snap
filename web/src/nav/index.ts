@@ -9,7 +9,7 @@
 import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
-import { hasReached } from "../game/places";
+import { hasReached } from "../game";
 import { IndoorMap, lineOf, project, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
 import { describe, type Context, type Leg } from "./words";
 
@@ -87,15 +87,17 @@ export class Nav {
   route(from: Spot, to: Spot, options: RouteOptions, heightAt?: (x: number, z: number) => number): Route | null {
     if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
     const starts = this.ends(from, options, 1.2);
-    const all = this.ends(to, options, 0.7);
+    const all = this.arrivals(to, this.ends(to, options, 0.7));
     // Joined buildings share a node at their common wall; standing on it is not yet a walk.
     const begun = new Set(starts.map((s) => s.node));
     const further = typeof from === "string" ? all.filter((g) => !begun.has(g.node)) : all;
     const goals = further.length ? further : all;
-    const inside = this.arrivals(to, goals);
-    // Some Engineering doors count as the next block in a race. A way to such a door is still better than none.
-    const legs = this.search(starts, inside, this.middle(to), options) ??
-      (inside.length < goals.length ? this.search(starts, goals, this.middle(to), options) : null);
+    let legs = this.search(starts, goals, this.middle(to), options);
+    if (!legs && further.length < all.length) {
+      // The common wall is the only way in: begin deeper inside and walk up to it.
+      const joints = new Set(all.map((g) => g.node));
+      legs = this.search(starts.filter((s) => !joints.has(s.node)), all, this.middle(to), options);
+    }
     const direct = typeof from === "object" && typeof to === "object" ? this.sameEdge(from, to, options) : null;
     const time = (list: Leg[]) => list.reduce((sum, l) => sum + l.seconds, 0);
     const best = direct && (!legs || time(direct) <= time(legs)) ? direct : legs;

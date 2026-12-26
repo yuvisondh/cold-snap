@@ -102,6 +102,7 @@ export async function create(world: World): Promise<Module> {
       if (!day || away > 4 * 60_000 || changed > 0.5) {
         rush = RUSH;
         work = null;
+        mirror?.restart();
         const steps = begin();
         for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
       } else {

@@ -2,6 +2,7 @@ import { block, type Block } from "../streets/blocks";
 import { Line } from "../streets/lines";
 import type { Shape } from "../streets/shape";
 import type { Steps } from "../streets/steps";
+import type { When } from "./season";
 import { BLACK, board, brushed, iron, type P3 } from "./parts";
 import { cap } from "./snow";
 
@@ -16,6 +17,8 @@ export interface Run {
   c?: string;
   /** Width in metres, for decks: they lie to the right of the line. */
   w?: number;
+  /** When it stands; without it, all year. */
+  s?: When;
 }
 
 /** Height of the ground or the steps at a point. */

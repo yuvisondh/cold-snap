@@ -1,0 +1,64 @@
+import type { Route } from "../../contracts";
+import { button, h, icon, replace, toggle } from "../dom";
+import { factOf, servicesOf } from "../facts";
+import { cueAt, flyTo, jump, letGo, plan, setStep, startGuide } from "../guide";
+import { metres, percent, walk } from "../format";
+import { stampOf } from "../saves";
+import type { Face } from "../screen";
+import { SPOTS, STATION, spotById, type Spot } from "../search";
+import { here, save, saved, startPoint, state } from "../state";
+import { strip } from "../faces";
+
+const out = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
+
+function startMenu(): HTMLElement {
+  const places = SPOTS.filter((s) => s !== STATION && s !== state.to).sort((a, b) => a.name.localeCompare(b.name));
+  const menu = h("select", { class: "field", id: "from", onchange: () => {
+    state.from = spotById(menu.value) ?? "here";
+    void plan();
+  } },
+    here() && h("option", { value: "here" }, "Here"),
+    state.to !== STATION && h("option", { value: "STATION" }, STATION.name),
+    ...places.map((s) => h("option", { value: s.id }, `${s.name} (${s.id})`)));
+  menu.value = state.from === "here" ? (here() ? "here" : "STATION") : state.from.id;
+  return h("div", { class: "actions" }, h("label", { htmlFor: "from" }, "From"), menu);
+}
+
+const steps = (route: Route) => h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
+  h("li", { "aria-current": state.following && i === state.step ? "step" : null },
+    h("button", { type: "button", onclick: () => setStep(i) }, icon(cueAt(i).glyph),
+      h("span", {}, step.text, step.unsure && h("small", { class: "quiet" }, " Not checked on site")), h("span", { class: "figure" }, metres(step.metres))))));
+
+/** Everything about a place and the way to it. */
+export async function placeSheet(spot: Spot): Promise<Face> {
+  const [fact, services] = await Promise.all([factOf(spot.id), servicesOf(spot.id)]);
+  const stamp = stampOf(spot.id);
+  const { x, z } = startPoint();
+  const there = Math.hypot(spot.x - x, spot.z - z) < 25;
+  const story = h("div", { class: "stack" },
+    fact && h("p", {}, fact.text, " ", out(fact.source, "Source")),
+    services.length > 0 && h("p", {}, h("b", {}, "Inside: "), services.map((s) => s.name).join(", ")),
+    spot.also.length > 0 && h("p", { class: "quiet" }, `Also called ${spot.also.join(", ")}.`),
+    stamp && h("p", { class: "quiet" }, `In your passport since ${stamp}.`),
+    state.world && !there && h("div", { class: "actions" }, button("See from above", { class: "side", onclick: () => flyTo(spot) })));
+  if (state.to !== spot) return { name: "story", title: spot.name, body: story };
+
+  const answer = h("div", { class: "stack" });
+  const refresh = () => {
+    const { route, problem } = state;
+    const at = [...answer.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, button(problem.fix, { class: "main", onclick: problem.run })),
+      route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds)), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
+      route && strip(route),
+      route && h("div", { class: "actions" }, !state.following && button("Go", { class: "main", onclick: startGuide }),
+        state.world && button("Fly there", { class: "side", onclick: () => flyTo(route) }), state.world && button("Jump there", { class: "side", onclick: jump })),
+      route && steps(route));
+    if (at >= 0) [...answer.querySelectorAll("button")][at]?.focus({ preventScroll: true });
+  };
+  refresh();
+  const option = (label: string, key: "preferIndoor" | "stepFree") =>
+    toggle(label, saved.options[key], (on) => { save({ options: { ...saved.options, [key]: on } }); void plan(); });
+  return { name: "way", title: spot.name, refresh, closed: letGo, body: h("div", { class: "stack" }, startMenu(),
+    h("div", { class: "actions" }, option("Indoors", "preferIndoor"), option("No stairs", "stepFree")), answer, story,
+    h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), ".")) };
+}

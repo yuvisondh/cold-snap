@@ -3,7 +3,7 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, Fn, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, step, texture,
+  abs, attribute, clamp, float, floor, Fn, hash, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, step, texture,
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -14,6 +14,9 @@ import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
 type V4 = Node<"vec4">;
+
+/** Direction of all bands of dark pavers, from +x towards +z. */
+const BANDS = (150.2 * Math.PI) / 180;
 
 /** Rings of ever larger cells around the camera. Each ring is `CELLS` cells wide. */
 const CELLS = 128;
@@ -184,7 +187,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const low = m.x;
       const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).min(1)).mul(keep);
       const hole = max(m.z, 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
-      groundWear.assign(vec4(1, 0, gutter.mul(0.8), max(gutter.mul(0.55), hole)));
+      // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
+      const n = bumps(p as unknown as V2);
+      const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
+      groundWear.assign(vec4(1, track.mul(1.1), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
     positionPrevious.assign(world3);
@@ -200,7 +206,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
     const m = around(p).toVar();
-    return snowOn(p, m as unknown as V4).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
+    // Grass is covered right up to the edge of a walk, where the bank is still too low to count.
+    const film = shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03));
+    return snowOn(p, m as unknown as V4).max(film).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
   });
 
   /**
@@ -231,11 +239,47 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return yes.greaterThan(0.5);
   });
 
+  /**
+   * Paved courts: x is dark instead of pale stone, y the flush concrete strip where paving meets a
+   * lawn. For all ground: z is metres from the edge of the paving, negative in the lawn, and w how far
+   * that is known, fading out with the detailed map. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide, up to 12 m
+   * long, and end row by row at whole pavers.
+   */
+  const lay = Fn(() => {
+    const p = positionWorld.xz as unknown as V2;
+    const [c, s] = [Math.cos(BANDS), Math.sin(BANDS)];
+    const u = p.x.mul(c).add(p.y.mul(s));
+    const v = p.y.mul(c).sub(p.x.mul(s)).toVar();
+    const pixel = p.fwidth().length().mul(0.6).max(0.004).toVar();
+    const edge = (d: Float): Float => smoothstep(pixel.mul(-0.5), pixel.mul(0.5), d) as unknown as Float;
+    const chance = (seed: Float): Float => hash(seed) as unknown as Float;
+    const row = floor(v.div(0.3)).toVar();
+    const band = floor(row.div(6)).toVar();
+    const seed = band.add(4000).toVar();
+    const inside = v.sub(band.mul(6).add(floor(chance(seed).mul(3))).mul(0.3));
+    const wide = floor(chance(seed.add(9000)).mul(3)).add(2).mul(0.3);
+    const stone = floor(u.div(0.6).add(row.mul(0.5))).add(0.5).sub(row.mul(0.5)).mul(0.6);
+    const t = stone.div(12).add(chance(seed.add(18000))).add(chance(row.add(30000)).mul(0.12)).toVar();
+    const own = chance(floor(t).mul(61).add(seed.mul(7)).add(60000)).toVar();
+    const long = step(own.mul(0.3), fract(t)).mul(step(fract(t), fract(own.mul(7.3)).mul(-0.3).add(1)));
+    const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(long);
+    const m = around(p).toVar();
+    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(within(p));
+    // Finer than a pixel, bands become their average.
+    const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
+    // Beside a wall the map already leads into the building.
+    const known = smoothstep(94, 74, max(sx, sz)).mul(smoothstep(0.25, 0.45, m.z.negate()));
+    return vec4(mix(dark, 0.36, smoothstep(0.7, 2, pixel)), strip, m.y.clamp(-2, 2), known);
+  });
+
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
-    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
+    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown; layNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
-    if (!snow) material.maskNode = there() as never;
+    if (!snow) {
+      material.maskNode = there() as never;
+      material.layNode = lay();
+    }
     else {
       material.maskNode = lies() as never;
       material.polygonOffset = true;

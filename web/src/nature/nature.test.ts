@@ -7,18 +7,20 @@ import { Area, Planted } from "./areas";
 import { growth } from "./grass";
 import { lying } from "./litter";
 import { sprigSheet } from "./pictures";
-import { hedges, plant, withMapped, without, type Plant, type TreeFile } from "./place";
+import { hedges, plant, plantCampus, withMapped, without, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
+import { Library } from "./plants";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
 
-const city = JSON.parse(readFileSync(new URL("../../../data/city/trees.json", import.meta.url), "utf8")) as TreeFile;
+const read = <T>(file: string) => JSON.parse(readFileSync(new URL(`../../../data/${file}`, import.meta.url), "utf8")) as T;
+const city = read<TreeFile>("city/trees.json");
 const kinds = growAll();
-const place = () => plant(city.rows.slice(0, 400), () => 3, (kind) => ({ shape: kind, height: 10, spread: 3, evergreen: false }));
+const place = () => plant(city.rows.slice(0, 400), () => 3, (kind) => ({ kind, shape: kind, height: 10, spread: 3, evergreen: false }));
 
 describe("shapes", () => {
   it("exist for every kind in the data, in the same order", () => {
-    expect([...Object.keys(kinds), "boulder"]).toEqual(city.kinds);
+    expect([...Object.keys(kinds).filter((name) => name !== "clipped"), "boulder"]).toEqual(city.kinds);
   });
 
   it("come in at least three sizes per tree", () => {
@@ -43,7 +45,7 @@ describe("shapes", () => {
 
   it("stay within 60,000 triangles for a whole tree", () => {
     for (const [name, { shapes }] of Object.entries(kinds)) {
-      for (const { wood, leaves, limbs } of shapes) expect((wood.length / 8 + leaves.length / 12 + (limbs.length / 12) * 12) * 2, name).toBeLessThan(60_000);
+      for (const { wood, leaves, limbs, sprays } of shapes) expect((wood.length / 8 + leaves.length / 12 + sprays.length / 12 + (limbs.length / 12) * 12) * 2, name).toBeLessThan(60_000);
     }
   });
 
@@ -128,12 +130,29 @@ describe("prairie and beds", () => {
   });
 });
 
+describe("the whole campus", () => {
+  it("finds a shape of the right kind and a sound size for every plant in the data", () => {
+    const library = new Library(kinds, growSprays());
+    const planting = read<PlantingFile>("osm/planting.json");
+    const { plants } = plantCampus(library, city, read<OsmFile>("osm/trees.json"), planting, () => true, () => 0);
+    const real = city.rows.filter(([, , kind]) => city.kinds[kind] !== "boulder").length;
+    expect(plants.length).toBeGreaterThan(real - planting.gone.length + planting.rows.length);
+    const { names } = library;
+    const wrong = plants.filter((p) => {
+      const shape = library.shapes[p.shape];
+      return !shape || !kinds[names[p.kind]!]!.shapes.includes(shape) || ![p.x, p.y, p.z, p.wide, p.tall].every(Number.isFinite) || p.tall <= 0 || p.wide <= 0;
+    });
+    expect(wrong).toEqual([]);
+    expect(plants.filter((p) => names[p.kind] === "clipped").length).toBeGreaterThan(100);
+  });
+});
+
 describe("hedges", () => {
   it("stand close enough on their line to grow together", () => {
     const row = hedges([[[0, 0], [10, 0], [10, 4]]], 10);
     expect(row.every(([x, z]) => z === 0 || x === 10)).toBe(true);
     for (let i = 1; i < row.length; i++) expect(Math.hypot(row[i]![0] - row[i - 1]![0], row[i]![1] - row[i - 1]![1])).toBeLessThan(0.8);
-    const { height, spread } = kinds["hedge"]!.shapes[0]!;
+    const { height, spread } = kinds["clipped"]!.shapes[0]!;
     expect(spread / height).toBeGreaterThan(0.45);
   });
 });

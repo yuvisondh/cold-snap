@@ -61,25 +61,30 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
 
     // --- Which surface is where. Slopes about 2 m wide are cut into sharp, ragged edges. ---
     const ragged = mid.g.sub(0.5).mul(0.045).add(fine.g.sub(0.5).mul(0.05)).toVar();
-    const cut = (x: F, softness = 0.02): F => { const e = max(x.fwidth().mul(0.75), softness); return smoothstep(e.negate(), e, x); };
+    const cut = (x: F, softness = 0.02, slope: F = x): F => { const e = max(slope.fwidth().mul(0.75), softness); return smoothstep(e.negate(), e, x); };
     // Slabs and pavers turn with their path.
     const angle = maps.across.sample(spot).level(int(0)).r.mul(255 / 256 * Math.PI).toVar();
     const turn = (v: V2): V2 => vec2(v.x.mul(angle.cos()).add(v.y.mul(angle.sin())), v.y.mul(angle.cos()).sub(v.x.mul(angle.sin())));
     const [laid, lx, ly] = [turn(xz).toVar(), turn(dx).toVar(), turn(dy).toVar()];
     const paved = cover.r.add(cover.g).add(cover.b).add(cover.a);
-    // Feet cut corners: where two paths meet, bare earth reaches further into the lawn.
-    const trodden = smoothstep(0.42, 0.95, around.g.mul(0.95).add(mid.r.sub(0.5).mul(0.8)).add(broad.g.sub(0.5).mul(0.7)).add(wear.g.mul(0.9))).toVar();
-    const shore = float(0.5).sub(paved).toVar();
+    // Feet cut corners: where two paths meet, bare earth reaches into the lawn. Along a straight edge `around.g` is about 0.8.
+    const trodden = smoothstep(0.76, 1.12, around.g.mul(0.95).add(mid.r.sub(0.5).mul(0.5)).add(broad.g.sub(0.5).mul(0.4)).add(wear.g.mul(0.9))).toVar();
+    const strip = surfaceLay().toVar();
+    // How far into the lawn, in steps of about 2 m, below 0 on paving. Near the camera streets knows the exact edge.
+    const shore = mix(float(0.5).sub(paved), strip.z.mul(-0.5), strip.w).toVar();
+    const slope = shore.toVar();
+    // Poured concrete, pavers and curbs end in a clean line. Gravel frays into the lawn, and so do corners that feet have cut.
+    const frayed = max(smoothstep(0.35, 0.1, max(cover.r, cover.g, cover.b)), smoothstep(0.3, 0.9, trodden), 0.08).toVar();
     If(shore.abs().lessThan(0.2), () => {
       // Tufts hang over the edge and gaps show between them.
       const tuft = tex.layer("turf", xz.mul(0.8), dx.mul(0.8), dy.mul(0.8)).a;
-      shore.addAssign(tuft.sub(0.5).mul(0.13).add(fine.r.sub(0.5).mul(0.09)).mul(cover.r.mul(-0.5).add(1)));
+      shore.addAssign(tuft.sub(0.5).mul(0.13).add(fine.r.sub(0.5).mul(0.09)).mul(frayed));
     });
-    const lawn = cut(shore.add(ragged.mul(float(1).sub(cover.r.mul(0.6)))), 0.018).toVar();
+    shore.addAssign(ragged.mul(frayed));
+    const lawn = cut(shore, 0.006, slope).toVar();
     const isConcrete = cut(cover.g.sub(cover.r)).toVar();
     const isPaver = cut(cover.b.sub(max(cover.r, cover.g))).toVar();
     // Paved courts end in a flush strip of plain concrete.
-    const strip = surfaceLay().toVar();
     isConcrete.assign(isConcrete.max(isPaver.mul(strip.y)));
     isPaver.mulAssign(strip.y.oneMinus());
     const isGravel = cut(cover.a.sub(max(cover.r, cover.g, cover.b)).add(ragged)).toVar();
@@ -107,6 +112,8 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const height = float(0.5).toVar();
     const rough = float(0.9).toVar();
     const porous = float(0.7).toVar();
+    // How far a slab has sunk at this point; rain stands there.
+    const sunk = float(0).toVar();
 
     const loose = (name: LayerName, at: V2, drift: F, gx: V2, gy: V2) => {
       const [index, size] = LAYERS[name];
@@ -164,15 +171,27 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const slab = laid.div(1.5);
       const lot = hash(floor(slab.x).add(floor(slab.y).mul(311)).add(40000)).toVar();
       const from = fract(slab).sub(0.5).abs().mul(-1).add(0.5).mul(1.5);
+      const lean = fract(lot.mul(29)).mul(Math.PI * 2);
+      sunk.assign(smoothstep(0.72, 0.9, fract(lot.mul(53))).mul(fract(slab).sub(0.5).dot(vec2(lean.cos(), lean.sin())).sub(0.1).max(0)).mul(isConcrete));
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.004));
-      const joint = seam(gap, 0.012).toVar();
+      // Tooled joints: a groove with a smooth, slightly paler border on both sides.
+      const joint = seam(gap, 0.022).toVar();
+      const trowelled = smoothstep(0.075, 0.055, gap).mul(joint.oneMinus()).toVar();
       const chip = smoothstep(0.035, 0.012, gap.add(mid.g.mul(0.03))).mul(smoothstep(0.6, 0.75, fine.r));
       const crack = cracks.a.mul(step(0.87, lot)).toVar();
-      const base = vec3(0.325, 0.308, 0.278).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
+      // A few slabs were poured again later: paler when new, greyer when old.
+      const again = fract(lot.mul(97)).toVar();
+      const age = step(0.95, again).mul(0.14).sub(step(again, 0.04).mul(0.2)).add(1);
+      // Old gum: dark flat spots the size of a coin, seen from near by.
+      const tread = xz.div(0.42);
+      const luck = hash(floor(tread.x).add(floor(tread.y).mul(419)).add(80000)).toVar();
+      const off = fract(tread).sub(vec2(fract(luck.mul(57)), fract(luck.mul(91))).mul(0.8).add(0.1)).length();
+      const gum = smoothstep(0.034, 0.024, off.add(fine.g.sub(0.5).mul(0.02))).mul(step(0.86, luck)).mul(smoothstep(0.008, 0.003, pixel));
+      const base = vec3(0.325, 0.308, 0.278).mul(age).mul(lot.mul(0.16).add(0.92)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
-        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)).mul(broom.mul(0.16).add(1)),
-        slopes: grain.gb.add(vec2(0, broom.mul(0.2))).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
+        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.68).add(1)).mul(trowelled.mul(0.07).add(1)).mul(gum.mul(-0.4).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)).mul(broom.mul(trowelled.oneMinus()).mul(0.16).add(1)),
+        slopes: grain.gb.add(vec2(0, broom.mul(trowelled.oneMinus()).mul(0.2))).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
         height: grain.a.mul(0.35).add(0.5).sub(joint.mul(0.5)).sub(chip.mul(0.25)),
         rough: float(0.86), porous: float(0.75),
       };
@@ -222,7 +241,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const clump = tex.noise(xz.yx, 0.83).toVar();
       const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
       const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).toVar();
-      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).toVar();
+      // Mowers miss the last hand's width, so the grass is longer and darker along an edge.
+      const rim = smoothstep(0.075, 0.01, shore.add(fine.g.sub(0.5).mul(0.05))).mul(thin.oneMinus()).toVar();
+      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).mul(rim.mul(-0.35).add(1)).toVar();
       grass.mulAssign(mix(vec3(1), vec3(0.78, 0.74, 0.7).mul(smoothstep(0.25, 0.7, clump.r).mul(0.7).add(0.5)), isPrairie));
       grass.assign(mix(grass, STRAW.mul(clump.g.mul(0.7).add(0.7)).mul(blades.r.mul(1.2).add(0.4)), smoothstep(0, 0.4, shared.straw.mul(1.4).sub(clump.r)).mul(isPrairie)));
       const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
@@ -252,6 +273,10 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     colour.assign(mix(colour, vec3(0.16, 0.13, 0.095).mul(fine.g.mul(0.9).add(0.55)), strewn.mul(0.85)));
     height.addAssign(strewn.mul(0.15));
 
+    // A finger's width of dark earth where the lawn meets the slab.
+    const crevice = smoothstep(0.014, 0.004, shore.abs()).mul(frayed.oneMinus()).mul(float(0.02).div(pixel.add(0.02)));
+    colour.assign(mix(colour, vec3(0.045, 0.037, 0.027), crevice.mul(0.75)));
+
     // Grit and salt left by winter, along gutters and road edges.
     const grit = wear.b.max(isRoad.mul(around.g).mul(0.35)).mul(smoothstep(0.35, 0.75, fine.r.mul(0.6).add(mid.g.mul(0.5)))).toVar();
     colour.assign(mix(colour, vec3(0.24, 0.215, 0.18).mul(fine.a.mul(0.5).add(0.75)), grit.mul(hard).mul(0.7)));
@@ -259,18 +284,20 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const bend = vec2(slopes.sub(0.5).mul(2)).toVar();
 
     // --- Water: fills low spots first, soaks a ring around itself, freezes in the cold. ---
-    // Pools are few and wide: they need a real dip. A finer edge would break them into chips.
-    const basin = around.r.sub(0.5).clamp(-0.3, 0.25).mul(0.8).add(broad.r.mul(0.62)).add(vast.g.mul(0.24)).add(mid.r.mul(0.09)).add(wear.a.mul(0.5)).add(isRoad.mul(0.03)).toVar();
-    const waterline = basin.add(shared.wetness.mul(0.2)).sub(0.785).add(height.sub(0.5).mul(-0.022)).sub(lawn.mul(0.24)).sub(isGravel.mul(0.06)).toVar();
+    // Pools are mostly 0.3 to 3 m wide: in dips, in slabs that sank, along curbs (streets gives those in `wear.a`) and at drains.
+    const pits = tex.soft(xz, 13, 0.4, pixel).toVar();
+    const basin = around.r.sub(0.5).mul(0.8).add(pits.r.mul(0.5)).add(pits.g.mul(0.16)).add(broad.r.mul(0.34)).add(fine.r.sub(0.5).mul(0.05)).add(sunk.mul(0.42)).add(wear.a.mul(0.26)).toVar();
+    const waterline = basin.add(shared.wetness.mul(0.1)).sub(0.79).add(height.sub(0.5).mul(-0.022)).sub(lawn.mul(0.2)).sub(isGravel.mul(0.06)).toVar();
     // Meltwater and rain run along the gutter: a strip half a metre wide that swells and narrows.
     const gutter = smoothstep(0.51, 0.56, cover.r).mul(smoothstep(0.84, 0.66, cover.r.add(mid.g.sub(0.5).mul(0.16)))).mul(smoothstep(0.1, 0.3, run.length())).mul(smoothstep(0.02, 0.35, local.stream)).toVar();
     waterline.assign(waterline.max(gutter.sub(0.5).mul(0.09).add(height.sub(0.5).mul(-0.02))));
-    const puddle = smoothstep(0, 0.012, waterline).mul(smoothstep(0.03, 0.2, shared.wetness)).toVar();
+    // The last few centimetres are a film that thins out into wet paving.
+    const puddle = smoothstep(0, 0.035, waterline).mul(smoothstep(0.03, 0.2, shared.wetness)).toVar();
     // Drying starts on high grains far from the pools; joints, cracks and shores stay dark longest.
     const shoreline = smoothstep(-0.1, -0.012, waterline.add(fine.g.sub(0.5).mul(0.05))).toVar();
     const dryness = shared.wetness.mul(1.5).sub(0.35).add(basin.sub(0.55).mul(1.1)).add(float(0.55).sub(height).mul(0.5)).add(mid.g.sub(0.5).mul(0.5));
-    const damp = smoothstep(0, 0.45, dryness).mul(0.82).max(shoreline.mul(smoothstep(0.02, 0.2, shared.wetness))).mul(wear.r).toVar();
-    colour.mulAssign(mix(float(1), mix(float(0.82), float(0.38), porous), damp));
+    const damp = smoothstep(0, 0.45, dryness).max(shoreline.mul(smoothstep(0.02, 0.2, shared.wetness))).mul(wear.r).toVar();
+    colour.mulAssign(mix(float(1), mix(float(0.8), float(0.3), porous), damp));
     rough.assign(mix(rough, mix(float(0.35), float(0.5), porous), damp.mul(0.8)));
 
     // --- Snow: whole on lawns, packed grey on paths, tracks down to the asphalt on roads. ---
@@ -309,16 +336,18 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const w2 = tex.layer("snow", xz.yx.mul(2.7).sub(flow.yx.mul(p2).mul(4.4)).add(3.3), dx.yx.mul(2.7), dy.yx.mul(2.7)).gb;
       const breeze = smoothstep(0.5, 9, shared.wind.length()).mul(0.34).add(0.03).max(gutter.mul(0.42));
       const ripple = mix(w1, w2, p1.sub(0.5).abs().mul(2)).sub(0.5).mul(breeze).toVar();
-      ripple.addAssign(raindrops(xz, dx, dy).mul(local.rain));
+      // Rings from drops break the mirror; where they are finer than a pixel they blur it instead.
+      const clear = smoothstep(0.03, 0.008, dx.length().max(dy.length())).toVar();
+      ripple.addAssign(raindrops(xz).mul(clear).mul(local.rain.sqrt()));
       const frozenBend = slopes.sub(0.5).mul(0.25).add(wide.gb.sub(0.5).mul(0.3));
       const surface = mix(ripple, frozenBend, ice).toVar();
       const fractures = tex.layer("masks", xz.mul(1.9), dx.mul(1.9), dy.mul(1.9)).b;
       // Shallow water shows the ground through it; deeper water is brown with silt.
-      const deep = smoothstep(0, 0.16, waterline).toVar();
+      const deep = smoothstep(0, 0.1, waterline).toVar();
       const under = mix(colour.mul(0.72), vec3(0.036, 0.034, 0.028), deep.mul(0.75));
       const sheet = mix(vec3(0.2, 0.235, 0.26), vec3(0.45, 0.49, 0.52), smoothstep(0.35, 0.8, mid.g)).mul(fractures.mul(0.5).add(0.85));
       colour.assign(mix(colour, mix(under, mix(under, sheet, 0.55), ice), open));
-      rough.assign(mix(rough, mix(float(0.05), mid.r.mul(0.25).add(0.1), ice), open));
+      rough.assign(mix(rough, mix(clear.oneMinus().mul(local.rain).mul(0.3).add(0.05), mid.r.mul(0.25).add(0.1), ice), open));
       bend.assign(mix(bend, surface, open));
     });
 
@@ -357,9 +386,8 @@ function relief(tex: Sampler, coord: V2, dx: V2, dy: V2, away: F, depth: number)
 }
 
 /** Rings spreading from falling drops, as surface slopes. */
-function raindrops(xz: V2, dx: V2, dy: V2): V2 {
+function raindrops(xz: V2): V2 {
   const total = vec2(0).toVar();
-  const reach = smoothstep(0.03, 0.008, dx.length().max(dy.length()));
   for (const [size, shift] of [[0.21, 0], [0.33, 11.7]] as const) {
     const p = xz.div(size).add(shift);
     const id = floor(p);
@@ -369,7 +397,7 @@ function raindrops(xz: V2, dx: V2, dy: V2): V2 {
     const d = fract(p).sub(centre);
     const r = d.length();
     const ring = sin(r.sub(beat.mul(0.45)).mul(62)).mul(smoothstep(0.07, 0, r.sub(beat.mul(0.45)).abs())).mul(beat.oneMinus());
-    total.addAssign(d.div(r.max(0.01)).mul(ring).mul(0.35));
+    total.addAssign(d.div(r.max(0.01)).mul(ring).mul(0.6));
   }
-  return total.mul(reach);
+  return total;
 }

@@ -101,6 +101,8 @@ export async function create(world: World): Promise<Module> {
   };
   const scene: Scene = { time: 0, weather: world.weather, x: 0, z: 0, reach, most, hidden, player: null, traffic: world.traffic };
   const animals = await Animals.load(world, random);
+  /** Where people are that an animal may notice. */
+  const near: { x: number; z: number }[] = [];
   const breath = new Breath(world);
   const marks = new Marks(world, motion);
   Object.assign(window, { crowd: { renderer, crowd, animals, marks } });
@@ -139,7 +141,8 @@ export async function create(world: World): Promise<Module> {
       self.shown = body.visible;
       body.drawn = true;
       everybody.length = 0;
-      everybody.push(self, ...crowd.people);
+      everybody.push(self);
+      for (const p of crowd.people) everybody.push(p);
       renderer.update(everybody);
       marks.update(dt, renderer);
       // Weather draws the visitor's own breath.
@@ -147,8 +150,10 @@ export async function create(world: World): Promise<Module> {
 
       const { x, z } = height < 30 ? world.player : camera.position;
       const { temperature, snowDepth, precipitation } = world.weather;
-      const near = crowd.people.filter((p) => Math.abs(p.pose.x - x) < 90 && Math.abs(p.pose.z - z) < 90).map((p) => p.pose);
-      animals.update(dt, { x, z, hidden, people: [world.player, ...near], month: calgary(world.time).month, day: shared.night.value < 0.5, temperature, snowDepth, rain: precipitation === "rain" });
+      near.length = 0;
+      near.push(world.player);
+      for (const { pose } of crowd.people) if (Math.abs(pose.x - x) < 90 && Math.abs(pose.z - z) < 90) near.push(pose);
+      animals.update(dt, { x, z, hidden, people: near, month: calgary(world.time).month, day: shared.night.value < 0.5, temperature, snowDepth, rain: precipitation === "rain" });
     },
   };
 }

@@ -1,16 +1,19 @@
 import type { Point, Weather } from "../contracts";
-import { finishRun, ghostAt, loadGhost, loadScores, startRun, type Board, type Challenge, type Result, type Run } from "../game";
+import {
+  challengeFor, cleanNickname, finishRun, ghostAt, loadGhost, loadScores, NICKNAME_MAX, nicknameProblem, startRun, submitRun,
+  type Board, type Challenge, type Result, type Run,
+} from "../game";
 import { weatherOfTheDay } from "../weather/live";
-import { h, icon, iconButton, setText } from "./dom";
-import { gap, metres, percent, raceTime } from "./format";
+import * as faces from "./faces";
+import { raceTime } from "./format";
 import { breathe, frost } from "./frost";
-import { bearing, clearRoute, wayWithRides } from "./guide";
+import { bearing, clearRoute, turnTo, wayWithRides } from "./guide";
 import { rideHere, rideWords, type Ride } from "./heights";
 import { save } from "./saves";
+import { close, lock, map, open, say, sheet, trouble, view, type Face } from "./screen";
 import { spotById } from "./search";
-import { card, layers, map, open, racing, say, view } from "./shell";
-import { saved, state } from "./state";
-import { update as updateTabs } from "./tabs";
+import { shareImage } from "./share";
+import { state } from "./state";
 
 type Tick = Parameters<Run["tick"]>[0];
 /** Set by index.ts once 3D runs: the player's fixed step and speed limit. */
@@ -19,15 +22,14 @@ export const runner = {
   limits: { speed: 1 } as { speed: number },
 };
 
-export interface Rival { name: string; recording: string }
 interface Active {
   challenge: Challenge;
   mode: "ranked" | "practice";
   weather: Weather;
   /** Null during the countdown. */
   run: Run | null;
-  rivals: Rival[];
-  /** Lifts on the usual way there. */
+  rivals: { name: string; recording: string }[];
+  /** Elevators on the usual way there. */
   rides: Ride[];
   /** Milliseconds: where the first rival was closest to here. */
   rivalMs: number;
@@ -38,8 +40,8 @@ interface Active {
 let active: Active | null = null;
 /** A race asked for before 3D was ready. */
 let waiting: (() => void) | null = null;
-/** The last finished race, for the result panel. */
-export let last: { challenge: Challenge; result: Result; mode: "ranked" | "practice"; before: number | null; weather: Weather } | null = null;
+/** The race just finished. */
+let last: { challenge: Challenge; result: Result; mode: "ranked" | "practice"; before: number | null; weather: Weather; rank: number | null } | null = null;
 
 /** Today's leaderboard, asked for once a minute at most. */
 let board: { at: number; answer: Promise<Board | null> } | null = null;
@@ -48,58 +50,58 @@ export function scores(fresh = false): Promise<Board | null> {
   return board.answer;
 }
 
+/** Today's race, open to everyone. */
+export function openToday(): void {
+  const race = challengeFor(Date.now());
+  const ranked = !save.hasRacedToday();
+  open({ name: "today", body: faces.today({
+    race, ranked, first: save.daysPlayed === 0, start: () => void startRace(race, "ranked"), practise: () => void startRace({ ...race }, "practice"), board: () => void sheet("board"),
+  }) });
+}
+
 /* ---- What is on screen during a race ---- */
 
-const clock = h("span", { class: "digits" }, "0:00.0");
-const behind = h("span", { class: "digits gap" });
-const arrow = icon("arrow");
-const goal = h("span", {});
-const away = h("span", { class: "away" });
-const bar = h("i", {});
-const heat = h("div", { class: "heat", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Warmth" }, bar);
-const boardBox = h("section", { class: "board", hidden: true, "aria-label": "Race" }, h("p", { class: "to" }, arrow, goal, away), clock, behind, heat);
-const stopButton = iconButton("Stop the race", "close", { class: "square stop", hidden: true, onclick: () => stopRace("Race stopped") });
-const number = h("span", { class: "digits" }, "3");
-const lamps = h("div", { class: "lamps", "aria-hidden": "true" }, h("i"), h("i"), h("i"));
-const where = h("p", {});
-const count = h("div", { class: "count", hidden: true }, lamps, number, where);
-layers.hud.append(boardBox, count, stopButton);
+const clock = faces.clock(askToStop);
+const clockFace: Face = { name: "race", body: clock.body };
+let countFace: (Face & { set(text: string): void }) | null = null;
+/** Counting down, then time and warmth. Null when nobody races. */
+export const raceFace = (): Face | null => (active ? countFace ?? clockFace : null);
+export const isRacing = (): boolean => active !== null;
+
+/** Escape, or a tap on the clock. The clock runs on meanwhile. */
+export function askToStop(): void {
+  if (active) open({ name: "halt", body: faces.stop({ stop: () => { close(); endRace(); }, stay: close }) });
+}
 
 /** Starts a race, or as soon as 3D is ready. */
 export async function startRace(challenge: Challenge, mode: "ranked" | "practice"): Promise<void> {
   const { world } = state;
   if (!world || !runner.onTick) {
     waiting = () => void startRace(challenge, mode);
-    card("GO", "The race needs 3D", "It starts by itself as soon as the campus has loaded.");
-    return;
+    return trouble("The race starts once the campus is here.", "Not now", () => { waiting = null; });
   }
   // The server checks a ranked run against its own weather, so that one comes first.
   const today = mode === "ranked" ? await scores() : null;
   const report = mode === "ranked" && !today?.weather ? await weatherOfTheDay() : null;
-  if (report?.state === "typical") {
-    // Nobody else would race in this weather, so it must not use up the one ranked run.
-    mode = "practice";
-    card("OFF", "This one is practice", "Today's weather could not be reached, so your ranked run is kept for later.");
-  }
+  // Nobody else would race in guessed weather, so it must not use up the one ranked run.
+  if (report?.state === "typical") return trouble("Today's weather is missing. This one only counts as practice.", "Practise", () => void startRace(challenge, "practice"));
   const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? report!.weather;
   // Facing the way out, because the goal itself is often behind a wall.
   const way = await wayWithRides(challenge.from.id, challenge.to.id).catch(() => null);
   const facing = way?.points.find((p) => Math.hypot(p.x - challenge.from.x, p.z - challenge.from.z) > 6) ?? challenge.to;
   clearRoute();
   view("world");
-  racing(true);
+  lock(true);
   active = { challenge, mode, weather, run: null, rivals: [], rides: way?.rides ?? [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
   world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, facing) };
   world.paused = true;
   world.race = { phase: "countdown", count: 3, warmth: 1 };
-  setText(goal, challenge.to.name);
-  setText(away, metres(challenge.metres));
-  setText(where, `${challenge.from.name} to ${challenge.to.name}`);
   map.state.selected = spotById(challenge.to.id) ?? null;
-  heat.setAttribute("aria-label", weather.feelsLike > 12 ? "Coolness" : "Warmth");
-  boardBox.hidden = stopButton.hidden = count.hidden = false;
-  stopButton.focus({ preventScroll: true });
+  const count = faces.count(challenge);
+  countFace = { name: "count", body: count.body, set: count.set };
+  clock.warmth(1);
+  clock.gap(null);
   say(`${challenge.from.name} to ${challenge.to.name}. Starting in 3.`, true);
 
   const mine = save.bestOf(challenge)?.recording;
@@ -112,14 +114,9 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
 }
 
 export function resumeWaiting(): void {
+  if (waiting) close();
   waiting?.();
   waiting = null;
-}
-
-function stopRace(why: string, words = "You can start again whenever you like."): void {
-  endRace();
-  card("OUT", why, words);
-  void open("race");
 }
 
 function endRace(): void {
@@ -130,13 +127,11 @@ function endRace(): void {
   world.paused = false;
   world.race = null;
   runner.limits.speed = 1;
-  active = null;
+  active = countFace = null;
   map.state.ghosts = [];
   map.state.selected = null;
-  boardBox.hidden = stopButton.hidden = count.hidden = true;
   frost(0);
-  racing(false);
-  updateTabs();
+  lock(false);
 }
 
 /** Where each rival is now, for the figures in 3D. */
@@ -149,12 +144,12 @@ export function ghosts(): (Point & { heading: number; name: string })[] {
   });
 }
 export const goalId = (): string | null => active?.challenge.to.id ?? null;
-export const isRacing = (): boolean => active !== null;
 
 const LEVELS = [[0.5, "Half your warmth is gone"], [0.25, "You are freezing. Get inside"], [0.02, "Frozen. You can only shuffle"]] as const;
 const HOT_LEVELS = [[0.5, "You are heating up"], [0.25, "Too hot. Get inside"], [0.02, "Overheated. You can only shuffle"]] as const;
-let warned = 0;
-let sinceSlow = 0;
+let warned = 0, sinceSlow = 0, gapUntil = 0;
+let leading: boolean | null = null;
+let riding: Ride | undefined;
 
 /** Called every frame while 3D runs. */
 export function raceFrame(dt: number): void {
@@ -165,28 +160,21 @@ export function raceFrame(dt: number): void {
   const hot = weather.feelsLike > 12;
   runner.limits.speed = run.speedFactor;
   world.race.warmth = run.warmth;
-  setText(clock, raceTime(run.elapsedMs));
   const cold = Math.max(0, (0.82 - run.warmth) / 0.82);
   frost(cold, hot);
   breathe(dt, world.player.speed, !hot && cold > 0.3 && !world.player.indoors);
 
-  // The arrow points to the goal from the camera's point of view, or to the lift that leads there.
+  // The arrow points to the goal from the camera's point of view, or tells where the elevator goes.
   const ride = rideHere(active.rides, world.player);
-  const target = ride ?? challenge.to;
-  const e = world.camera.matrixWorld.elements;
-  const facing = (Math.atan2(-e[8]!, e[10]!) * 180) / Math.PI;
-  arrow.style.rotate = `${bearing(world.player, target) - facing}deg`;
+  if (ride && ride !== riding) say(`Take the elevator ${rideWords(ride.from, ride.to)}`, true);
+  riding = ride;
+  const near = ride && Math.hypot(ride.x - world.player.x, ride.z - world.player.z) < 4;
+  clock.set(run.elapsedMs, turnTo(ride ?? challenge.to), near ? Math.round((ride.to - ride.from) / 4) || 1 : null);
 
   sinceSlow += dt;
   if (sinceSlow > 0.2) {
     sinceSlow = 0;
-    bar.style.setProperty("--warmth", String(run.warmth));
-    heat.setAttribute("aria-valuenow", String(Math.round(run.warmth * 10) * 10));
-    heat.setAttribute("aria-valuetext", percent(Math.round(run.warmth * 10) / 10));
-    const said = ride ? `Elevator ${rideWords(world.player.y, ride.to)}` : challenge.to.name;
-    if (ride && goal.textContent !== said) say(said, true);
-    setText(goal, said);
-    setText(away, metres(Math.hypot(target.x - world.player.x, target.z - world.player.z)));
+    clock.warmth(run.warmth);
     showGap(run.elapsedMs, world.player);
     map.state.ghosts = ghosts();
     const levels = hot ? HOT_LEVELS : LEVELS;
@@ -195,40 +183,41 @@ export function raceFrame(dt: number): void {
 
   if (run.state === "finished") return finish();
   if (run.state === "stopped") {
-    const why = { start: ["You left the start line", "Wait for the green lights before you move."], jump: ["The race stopped", "You jumped to another place."], time: ["Time is up", "Ten minutes have passed."] }[run.stoppedBy ?? "jump"];
-    stopRace(why[0]!, why[1]);
+    const { mode } = active;
+    const why = { start: "You left before the start.", jump: "You jumped to another place.", time: "Ten minutes are over." }[run.stoppedBy ?? "jump"];
+    endRace();
+    trouble(why, "Again", () => void startRace(challenge, mode));
   }
 }
 
 function countdown(dt: number): void {
   const { world } = state;
-  if (!active || !world?.race) return;
   // Time stands still until the person is at the start.
-  if (world.teleport) return;
+  if (!active || !world?.race || world.teleport) return;
   const before = Math.ceil(world.race.count);
   world.race.count = Math.max(0, world.race.count - dt);
   const left = Math.ceil(world.race.count);
-  setText(number, left ? String(left) : "Go");
-  [...lamps.children].forEach((lamp, i) => lamp.classList.toggle("on", i < 4 - left));
-  if (left && left !== before) say(String(left), true);
-  if (left) return;
-
+  if (left) {
+    if (left !== before) { countFace?.set(String(left)); say(String(left), true); }
+    return;
+  }
   const run = startRun(active.challenge, active.weather, active.mode, save);
   active.run = run;
   active.mode = run.mode;
   active.endTicks = runner.onTick!((tick) => run.tick(tick));
-  warned = 0;
+  warned = gapUntil = 0;
+  leading = null;
+  countFace = null;
   world.paused = false;
   world.race.phase = "running";
   say("Go", true);
-  setTimeout(() => { count.hidden = true; }, saved.reducedMotion ? 0 : 450);
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
-/** Compares with the first rival at the same spot on the course, not at the same moment. */
+/** Compares with the first rival at the same spot on the course. Shows for a moment, when the lead changes. */
 function showGap(ms: number, me: { x: number; z: number }): void {
   const rival = active!.rivals[0];
-  if (!rival) return setText(behind, "");
+  if (!rival) return;
   let closest = Infinity;
   let at = active!.rivalMs;
   for (let t = Math.max(0, active!.rivalMs - 4000); t < active!.rivalMs + 20_000; t += 200) {
@@ -237,20 +226,72 @@ function showGap(ms: number, me: { x: number; z: number }): void {
     if (d < closest - 0.05) [closest, at] = [d, t];
   }
   // On different paths there is nothing fair to compare.
-  if (closest > 12) return setText(behind, "");
+  if (closest > 12) return clock.gap(null);
   active!.rivalMs = at;
-  setText(behind, gap(ms - at));
-  behind.dataset.ahead = String(ms <= at);
+  if ((ms <= at) !== leading) { leading = ms <= at; gapUntil = ms + 4000; }
+  clock.gap(ms < gapUntil ? ms - at : null);
 }
 
 function finish(): void {
   const { challenge, run, weather } = active!;
   const before = save.bestOf(challenge)?.ms ?? null;
-  const result = finishRun(run!, save)!;
-  last = { challenge, result, mode: run!.mode, before, weather };
+  last = { challenge, result: finishRun(run!, save)!, mode: run!.mode, before, weather, rank: null };
   endRace();
   state.world!.race = { phase: "finished", count: 0, warmth: run!.warmth };
   setTimeout(() => { if (state.world?.race?.phase === "finished") state.world.race = null; }, 6000);
-  say(`Finished in ${raceTime(result.ms)}`, true);
-  void open("result");
+  say(`Finished in ${raceTime(last.result.ms)}`, true);
+  showFinish();
+}
+
+/* ---- After a race ---- */
+
+function showFinish(): void {
+  const { challenge, result, mode, before, rank, weather } = last!;
+  // Made early, because a browser only shares right after a press.
+  const picture = shareImage(challenge, result, weather);
+  open({ name: "finish", body: faces.finish({
+    time: result.ms, before, blocks: result.blocks, inside: result.indoorShare, rank,
+    send: mode === "ranked" && rank === null ? () => void post() : null,
+    share: () => void share(result, picture), again: () => void startRace({ ...challenge }, "practice"), board: () => void sheet("board"),
+  }) });
+}
+
+/** Sends today's time. Nothing leaves the browser before this is pressed. The name is asked for once. */
+export async function post(): Promise<void> {
+  const send = async (name: string): Promise<string | null> => {
+    const wrong = nicknameProblem(name);
+    if (wrong) return wrong;
+    save.setNickname(cleanNickname(name));
+    const answer = await submitRun(save);
+    if (!answer.ok) return answer.reason;
+    void scores(true);
+    say(`You are number ${answer.rank} today`);
+    if (last?.mode === "ranked") { last.rank = answer.rank; showFinish(); } else void sheet("board");
+    return null;
+  };
+  const wrong = save.nickname ? await send(save.nickname) : null;
+  if (save.nickname && !wrong) return;
+  const form = faces.nickname({ value: save.nickname, max: NICKNAME_MAX, send, wrong });
+  open({ name: "nickname", body: form.body, focus: form.input });
+}
+
+async function share(result: Result, picture: Promise<Blob | null>): Promise<void> {
+  const image = await picture;
+  const file = image && new File([image], "cold-snap.png", { type: "image/png" });
+  if ("share" in navigator) {
+    const data: ShareData = file && navigator.canShare?.({ files: [file] }) ? { text: result.shareText, files: [file] } : { text: result.shareText };
+    try { return await navigator.share(data); } catch (error) { if ((error as Error).name === "AbortError") return; }
+  }
+  const done = (text: string) => { say(text); showFinish(); };
+  open({ name: "keep", body: faces.keep({
+    copy: () => void navigator.clipboard.writeText(result.shareText).then(() => done("Copied"), () => trouble("Copying is not allowed here.", "Save picture", () => download(file))),
+    save: () => { download(file); done("Saved to your downloads"); },
+  }) });
+}
+
+function download(file: File | null): void {
+  if (!file) return;
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }

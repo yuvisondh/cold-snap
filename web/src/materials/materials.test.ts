@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
 import { Terrain } from "../world/terrain";
 import { groundMaterial } from "./ground";
-import { box, half, heightReader, laneMap } from "./maps";
+import { box, half, heightReader, laneMap, sink } from "./maps";
 import { coverageMips, LAYERS } from "./textures";
 
 const picture = () => texture(new DataTexture(new Uint8Array(4), 1, 1));
@@ -120,6 +120,15 @@ test("water runs down along the road, whichever way it was drawn", () => {
     expect(z).toBeGreaterThan(0.6);
   }
   expect(flow([[16, 4], [16, 28]], () => 5)).toEqual([0, 0]);
+});
+
+test("the ground dips only next to a drain", () => {
+  const plane = new Float32Array(25);
+  sink(plane, 5, 5, [[2, 1.5], [0, 4], [-9, 40]]);
+  expect(plane[1 * 5 + 2]).toBeCloseTo(30);
+  expect(plane[2 * 5 + 2]).toBeCloseTo(30);
+  expect(plane[4 * 5]).toBeCloseTo(60);
+  expect(plane.reduce((sum, v) => sum + v)).toBeCloseTo(120);
 });
 
 test("texture files fit the download limits", () => {

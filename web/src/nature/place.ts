@@ -1,11 +1,12 @@
 import { seeded } from "../world/random";
+import type { Library } from "./plants";
 
 /** A plant or boulder standing on campus. */
 export interface Plant {
   x: number;
   y: number;
   z: number;
-  /** Position in `kinds` of data/city/trees.json. */
+  /** Position in the library's `names`, which start like `kinds` of data/city/trees.json. */
   kind: number;
   shape: number;
   /** Metres. */
@@ -91,7 +92,7 @@ export function withMapped(city: TreeFile, osm: OsmFile, open: (x: number, z: nu
 export function plant(
   rows: PlantingFile["rows"],
   ground: (x: number, z: number) => number,
-  choose: (kind: number, height: number, luck: number) => { shape: number; height: number; spread: number; evergreen: boolean } | null,
+  choose: (kind: number, height: number, luck: number) => { kind: number; shape: number; height: number; spread: number; evergreen: boolean } | null,
 ): Plant[] {
   const random = seeded(2026);
   const plants: Plant[] = [];
@@ -102,12 +103,30 @@ export function plant(
     if (!chosen) continue;
     const tall = height / chosen.height;
     // Keep crowns within a third of the shape's own proportions, or branches look stretched.
-    const wide = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    const crown = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    // Among conifers of one height some are slim and some broad; the City's rule makes them all alike.
+    const wide = crown * (chosen.evergreen ? 0.86 + 0.34 * ((luck * 7.3) % 1) : 1);
     plants.push({
       // Sunk a little, so no trunk hovers where the drawn ground dips below the City's heights.
-      x, y: ground(x, z) - 0.06 - below, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
+      x, y: ground(x, z) - 0.06 - below, z, kind: chosen.kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
       shape: chosen.shape, evergreen: chosen.evergreen, importance: Math.min(1.15, Math.max(0.2, (height / 13) ** 0.62)),
     });
   }
   return plants;
+}
+
+/** Every plant on campus with its shape. `city` are the City rows without what photos show is not there. */
+export function plantCampus(library: Library, all: TreeFile, osm: OsmFile, planting: PlantingFile, open: (x: number, z: number) => boolean, ground: (x: number, z: number) => number): { city: TreeFile; plants: Plant[] } {
+  const city = without(all, planting.gone);
+  // Kinds as the rows number them. Rows that were taken out have the number -1, and boulders have no shape here.
+  const names = [...city.kinds, "clipped"];
+  const rows = [...withMapped(city, osm, open), ...planting.rows, ...hedges(planting.hedges, names.indexOf("clipped"))];
+  const plants = plant(rows, ground, (kind, height, luck) => {
+    const known = library.names.indexOf(names[kind]!);
+    if (known < 0) return null;
+    const shape = library.shapeFor(known, height, luck);
+    const { height: tall, spread } = library.shapes[shape]!;
+    return { kind: known, shape, height: tall, spread, evergreen: library.kinds[library.names[known]!]!.evergreen };
+  });
+  return { city, plants };
 }

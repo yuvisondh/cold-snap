@@ -9,6 +9,7 @@ import type { Thing } from "./furniture";
 import { Heights, noiseTile, type CityStreets, type Frame, type LampRow, type MappedStreets } from "./heights";
 import { Landmarks } from "./landmarks";
 import { Marks } from "./marks";
+import { Pools } from "./pools";
 import { Props } from "./props";
 import { chunkOf, joinParts, pack, Shape, type Look, type Packed } from "./shape";
 import { Steps } from "./steps";
@@ -19,7 +20,9 @@ export interface Plan {
   noise: Uint8Array<ArrayBuffer>;
   rough: Int8Array<ArrayBuffer>;
   steps: MappedStreets["steps"];
+  pools: MappedStreets["pools"];
   decks: MappedStreets["decks"];
+  lift: MappedStreets["lift"];
   tracks: Tiles["tracks"];
   stalls: CityStreets["stalls"];
   heaps: CityStreets["heaps"];
@@ -32,6 +35,7 @@ export interface Plan {
 export class Maker {
   readonly heights: Heights;
   readonly steps: Steps;
+  private readonly pools: Pools;
   private readonly decks: Decks;
   private readonly props: Props;
   private readonly curbs: Curbs;
@@ -41,12 +45,14 @@ export class Maker {
   private readonly flights = new Map<string, Steps["stairs"]>();
 
   constructor(private readonly city: CityStreets, private readonly mapped: MappedStreets, private readonly tiles: Tiles, frame: Frame, grid: Float32Array<ArrayBuffer>, perMetre: number) {
+    for (const [i, y] of mapped.lift) grid[i] = y;
     const heights = new Heights(frame, grid, noiseTile(), perMetre, (col, row, n) => tiles.make(col, row, n));
     this.heights = heights;
     this.steps = new Steps(mapped.steps, heights);
     tiles.sink(this.steps.holes);
+    this.pools = new Pools(mapped.pools, heights, chunkOf);
     this.decks = new Decks(mapped.decks, heights, chunkOf);
-    heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z);
+    heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z) ?? this.pools.heightAt(x, z);
     this.landmarks = new Landmarks(heights, chunkOf);
     this.props = new Props(this.things(), heights);
     this.curbs = new Curbs(mapped.curbs, heights, chunkOf);
@@ -73,7 +79,7 @@ export class Maker {
   plan(rough: Int8Array<ArrayBuffer>): Plan {
     const { lamps, posts, blocks } = this.props.plan();
     return {
-      noise: this.heights.noise, rough, steps: this.mapped.steps, decks: this.mapped.decks, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts,
+      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts,
       blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.landmarks.solids()],
     };
   }
@@ -85,6 +91,7 @@ export class Maker {
     this.walls.build(chunk, shape);
     this.marks.build(chunk, shape);
     this.landmarks.build(chunk, shape);
+    this.pools.build(chunk, shape);
     this.decks.build(chunk, shape);
     for (const stair of this.flights.get(chunk) ?? []) this.steps.build(stair, shape);
     const made = new Map<Look, Packed[]>();

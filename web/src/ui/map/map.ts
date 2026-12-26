@@ -38,11 +38,10 @@ export class CampusMap {
   touched = false;
   /** A small map follows the person and cannot be dragged. */
   mini = false;
-  onPick: (spot: Spot) => void = () => {};
-  /** Pixels covered by panels, so centring uses what is visible. */
+  /** A tap: on a building, or beside one. */
+  onPick: (spot: Spot | null) => void = () => {};
+  /** Pixels covered by the surface, so that what is shown fits beside it. */
   inset = { left: 0, right: 0, top: 0, bottom: 0 };
-  /** Pixels at the bottom hidden by a panel as wide as the screen. */
-  hidden = 0;
 
   private centre = { x: 40, z: -90 };
   /** Pixels per metre. */
@@ -92,8 +91,7 @@ export class CampusMap {
   }
 
   private get middle() {
-    const { left, right, top, bottom } = this.mini ? { left: 0, right: 0, top: 0, bottom: 0 } : this.inset;
-    return { x: left + (this.size.w - left - right) / 2, y: top + (this.size.h - top - bottom) / 2 };
+    return { x: this.size.w / 2, y: this.size.h / 2 };
   }
   private toScreen(x: number, z: number): [number, number] {
     const m = this.middle;
@@ -115,7 +113,7 @@ export class CampusMap {
     const wide = Math.max(80, this.size.w - left - right - 80);
     const tall = Math.max(80, this.size.h - top - bottom - 80);
     const scale = clamp(Math.min(wide / Math.max(east - west, 60), tall / Math.max(south - north, 60)), 0.3, 2.2);
-    this.glide({ x: (west + east) / 2, z: (north + south) / 2, scale }, still);
+    this.glide({ x: (west + east) / 2 - (left - right) / 2 / scale, z: (north + south) / 2 - (top - bottom) / 2 / scale, scale }, still);
   }
 
   /** The heart of campus, for the first look. */
@@ -127,14 +125,12 @@ export class CampusMap {
 
   /** The closest view that is filled by the map. */
   private bound({ x, z, scale }: { x: number; z: number; scale: number }): { x: number; z: number; scale: number } {
-    const { w } = this.size;
-    const h = this.size.h - this.hidden;
-    const m = this.middle;
+    const { w, h } = this.size;
     const s = clamp(scale, Math.max(w / (LIMITS.maxX - LIMITS.minX), h / (LIMITS.maxZ - LIMITS.minZ)), 6);
     return {
       scale: s,
-      x: clamp(x, LIMITS.minX + m.x / s, LIMITS.maxX - (w - m.x) / s),
-      z: clamp(z, LIMITS.minZ + m.y / s, LIMITS.maxZ - (h - m.y) / s),
+      x: clamp(x, LIMITS.minX + w / 2 / s, LIMITS.maxX - w / 2 / s),
+      z: clamp(z, LIMITS.minZ + h / 2 / s, LIMITS.maxZ - h / 2 / s),
     };
   }
 
@@ -208,9 +204,10 @@ export class CampusMap {
     });
     const lift = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId) || fingers.size || moved > 8 || e.type !== "pointerup") return;
-      const spot = this.spotAt(e.offsetX, e.offsetY);
-      if (spot) this.onPick(spot);
+      this.onPick(this.spotAt(e.offsetX, e.offsetY));
     };
+    // One finger can zoom too: twice closer, and from the closest view back to all of campus.
+    this.canvas.addEventListener("dblclick", (e) => (this.scale > 3 ? this.home(false) : this.zoom(2, e.offsetX, e.offsetY)));
     this.canvas.addEventListener("pointerup", lift);
     this.canvas.addEventListener("pointercancel", lift);
   }
