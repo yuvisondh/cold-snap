@@ -10,7 +10,7 @@ import { Grass } from "./grass";
 import { Impostors } from "./impostors";
 import { Litter } from "./litter";
 import { sprigSheet } from "./pictures";
-import { hedges, plant, withMapped, without, type OsmFile, type PlantingFile, type TreeFile } from "./place";
+import { plantCampus, type OsmFile, type PlantingFile, type TreeFile } from "./place";
 import { cost, Library, photographTwigs, PlantField } from "./plants";
 import { Rocks } from "./rocks";
 import { straw } from "./season";
@@ -24,18 +24,10 @@ export async function create(world: World): Promise<Module> {
   const [all, osm, planting, outlines] = await Promise.all([
     load<TreeFile>(treesUrl), load<OsmFile>(osmUrl), load<PlantingFile>(plantingUrl), load<GroundFile>(groundUrl),
   ]);
-  const city = without(all, planting.gone);
   const planted = new Planted(outlines, planting.rounds);
   const library = new Library(growAll(), growSprays());
-  const rows = [...withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass"), ...planting.rows, ...hedges(planting.hedges, city.kinds.indexOf("hedge"))];
   // Plain terrain: streets' `heightAt` builds a detailed map tile per call, 11 s for every plant, and differs by 1 cm on lawns.
-  const plants = plant(rows, (x, z) => world.terrain.heightAt(x, z), (kind, height, luck) => {
-    const known = library.names.indexOf(city.kinds[kind]!);
-    if (known < 0) return null;
-    const shape = library.shapeFor(known, height, luck);
-    const { height: tall, spread } = library.shapes[shape]!;
-    return { shape, height: tall, spread, evergreen: library.kinds[library.names[known]!]!.evergreen };
-  });
+  const { city, plants } = plantCampus(library, all, osm, planting, (x, z) => world.ground.kindAt(x, z) === "grass", (x, z) => world.terrain.heightAt(x, z));
   for (const p of plants) if (p.trunk > 0) world.posts.push([p.x, p.z, p.trunk]);
   const twigs = photographTwigs(world, library);
   const field = new PlantField(world, library, plants, twigs.target.texture);

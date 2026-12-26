@@ -414,31 +414,47 @@ class Sprig:
         return [np.asarray(p.resize((CELL // 2, CELL // 2), Image.BOX), np.float32) / 255 for p in self.planes]
 
 
-def broadleaf(seed, outline, size, ratio, serrate, count, spread, stalk=0.1, opposite=False):
+def broadleaf(seed, outline, tall, size, ratio, serrate, stalk=0.1, twigs=7, gap=0.034, spread=0.9, opposite=False):
+    """The end of a branch in real size. `tall` is the height of the cell, `size` a leaf and `gap` the way from leaf to leaf, in metres.
+    Leaves cover about a fifth of the cell and reach its edges in places only: closed twigs look like one large leaf from 8 m on."""
     s = Sprig(seed)
     rng = s.rng
+    scale = CELL / tall
+    stem, _ = s.twig((CELL / 2, 0), 1.57 + rng.normal() * 0.05, CELL * 0.8, 9, rng.normal() * 0.35, 24)
+    lines = [(stem, 7)]
+    for k in range(twigs):
+        t = 0.1 + 0.78 * (k + rng.uniform(0.2, 0.8)) / twigs
+        side = 1 if k % 2 else -1
+        # Longest below the middle, so the outline is an uneven oval.
+        length = CELL * (0.17 + 0.25 * np.sin(np.pi * min(1, t * 0.8 + 0.3))) * rng.uniform(0.75, 1.15)
+        points, _ = s.twig(stem[round(t * 24)], 1.57 + side * rng.uniform(0.7, 1.15), length, 5, -side * rng.uniform(0.1, 0.6), max(4, round(length / 40)))
+        lines.append((points, 1))
     leaves = []
-    stem, tip = s.twig((CELL / 2, 0), 1.57, CELL * 0.8, 15, rng.normal() * 0.3)
-    twigs = [(stem, 1.0)]
-    for k, side in ((3, 1), (5, -1), (7, 1), (9, -1)):
-        points, _ = s.twig(stem[k], 1.57 + side * rng.uniform(0.55, 0.95), CELL * (0.46 - 0.028 * k), 8, -side * 0.35, 9)
-        twigs.append((points, 0.8))
-    for points, scale in twigs:
-        for i in range(2, len(points)):
-            for side in ((1, -1) if opposite else ((1,) if i % 2 else (-1,))):
-                direction = points[i] - points[i - 1]
-                a = np.arctan2(direction[1], direction[0]) + side * rng.uniform(0.5, 1.15) * spread
-                leaves.append((points[i], a, scale))
-        leaves.append((points[-1], np.arctan2(*(points[-1] - points[-2])[::-1]), scale))
+    for points, first in lines:
+        way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+        at = way[min(first, len(way) - 2)] * 0.6 + gap * scale * rng.random()
+        side = 1
+        while at < way[-1]:
+            i = min(np.searchsorted(way, at), len(points) - 1)
+            along = points[i] - points[i - 1]
+            base = points[i - 1] + along * (at - way[i - 1]) / max(way[i] - way[i - 1], 1)
+            for turn in (1, -1) if opposite else (side,):
+                if rng.random() < 0.93:
+                    leaves.append((base, np.arctan2(along[1], along[0]) + turn * rng.uniform(0.5, 1.2) * spread))
+            side = -side
+            at += gap * scale * rng.uniform(0.7, 1.35) * (1.6 if opposite else 1)
+        leaves.append((points[-1], np.arctan2(*(points[-1] - points[-2])[::-1])))
     rng.shuffle(leaves)
-    for n, (base, a, scale) in enumerate(leaves[: count] if len(leaves) > count else leaves):
-        length = size * scale * rng.uniform(0.75, 1.12)
+    for n, (base, a) in enumerate(leaves):
+        length = size * scale * rng.uniform(0.7, 1.15)
+        a -= 0.25 * np.cos(a) * rng.random()  # leaves hang a little
         foot = np.array(base) + np.array([np.cos(a), np.sin(a)]) * length * stalk
-        s.line(base, foot, 3, (150, 70, 180))
         reach = foot + np.array([np.cos(a), np.sin(a)]) * length
-        if not (18 < reach[0] < CELL - 18 and 0 < reach[1] < CELL - 18):
-            length *= 0.55
-        s.leaf(foot, a, length, length * ratio / 2, outline, serrate, 0.72 + 0.36 * n / len(leaves))
+        if not (0.13 * CELL < reach[0] < 0.87 * CELL and 0 < reach[1] < CELL - 14):
+            length *= 0.6
+        s.line(base, foot, 2.4, (150, 70, 180))
+        # Some leaves face the sun and shine, others are turned away: seen from afar this is what keeps a crown from looking painted.
+        s.leaf(foot, a, length, length * ratio / 2, outline, serrate, (0.62 + 0.4 * n / len(leaves)) * rng.choice([0.8, 1, 1, 1.35]))
     return s.planes_out()
 
 
@@ -530,12 +546,12 @@ def leaves():
     delta = lambda t: max(0.0, (1 - t) ** 0.8 * min(1, t * 7) ** 0.5) * 1.15
     oval = lambda t: np.sin(np.pi * t**0.9) ** 0.8
     top = [
-        broadleaf(201, ovate, 210, 0.52, 0.10, 46, 0.9),
-        broadleaf(202, heart, 165, 0.92, 0.04, 44, 1.1, stalk=0.45),
-        broadleaf(203, delta, 150, 0.76, 0.12, 52, 1.0, stalk=0.25),
-        broadleaf(204, oval, 165, 0.56, 0.05, 54, 1.0, stalk=0.2),
+        broadleaf(201, ovate, 0.52, 0.078, 0.52, 0.10, twigs=8, gap=0.036),
+        broadleaf(202, heart, 0.46, 0.052, 0.95, 0.04, stalk=0.75, gap=0.036, spread=1.1),
+        broadleaf(203, delta, 0.46, 0.052, 0.76, 0.12, stalk=0.35, twigs=9, gap=0.030, spread=1.0),
+        broadleaf(204, oval, 0.40, 0.060, 0.56, 0.05, stalk=0.25, gap=0.030),
     ]
-    bottom = [spruce(205), pine(206), broadleaf(207, oval, 230, 0.55, 0.0, 40, 0.9, opposite=True), bare(208)]
+    bottom = [spruce(205), pine(206), broadleaf(207, oval, 0.30, 0.050, 0.55, 0.0, twigs=6, gap=0.030, opposite=True), bare(208)]
     # Image rows run downwards and v runs upwards, so the first row of the file is the bottom of the atlas.
     grid = lambda plane: np.r_[np.hstack([c[plane][::-1] for c in bottom]), np.hstack([c[plane][::-1] for c in top])]
     planes = [grid(i) for i in range(4)]

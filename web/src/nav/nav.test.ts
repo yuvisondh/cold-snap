@@ -55,11 +55,7 @@ test("every route goes on until a race to that place would finish", { timeout: 1
       short.set(to, [...(short.get(to) ?? []), `${from} ${name} ${end.x},${end.z}`]);
     });
   }
-  // The race gives the step-free doors of these two to the block next door, whose name lies closer.
-  const isKnown = ([to, all]: [string, string[]]) => /^EN[CG]$/.test(to) && all.every((s) => s.includes(" wheels "));
-  const known = [...short].filter(isKnown);
-  console.log(`Step-free walks that end at a door of the next block: ${known.map(([to, all]) => `${to} ${all.length}`).join(", ")}`);
-  const list = [...short].filter((s) => !isKnown(s)).map(([to, all]) => `${to}: ${all.length}, such as ${all.slice(0, 3).join("; ")}`);
+  const list = [...short].map(([to, all]) => `${to}: ${all.length}, such as ${all.slice(0, 3).join("; ")}`);
   expect(list, list.join("\n")).toEqual([]);
 });
 
@@ -102,7 +98,7 @@ test("preferring indoors never means more time outside", { timeout: 60_000 }, ()
 
 test("step-free routes have no stairs, and say so when there is none", { timeout: 60_000 }, () => {
   const none = new Set<string>();
-  eachPair(wheels, 5, (route, from, to) => {
+  eachPair(wheels, 1, (route, from, to) => {
     if (route) expect(route.steps.some((s) => s.kind === "stairs" || /stairs/.test(s.text)), `${from} to ${to}`).toBe(false);
     else none.add(`${from}-${to}`);
   });

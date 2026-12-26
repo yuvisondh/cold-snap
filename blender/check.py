@@ -9,6 +9,7 @@ from kit.mesh import bvh, samples, triangles
 # Large or famous places may use more. Everything else keeps to the small budget.
 LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "RC", "OO", "CHC_CHF", "KNA", "KNB", "AB", "SS"}
 CELL = 0.5
+VIEWS = 20000  # How many looks from outside. With fewer, buildings near a limit pass or fail by luck.
 TWIN = 0.009
 
 
@@ -88,7 +89,7 @@ def check(building, a):
     rng = np.random.default_rng(1)
     middle, size = (a["pos"].min(0) + a["pos"].max(0)) / 2, np.linalg.norm(np.ptp(a["pos"], axis=0))
     wrong, hits, places, twins = 0, 0, [], {}
-    targets = a["pos"][rng.integers(0, len(a["pos"]), 6000)] + rng.normal(0, 0.4, (6000, 3))
+    targets = a["pos"][rng.integers(0, len(a["pos"]), VIEWS)] + rng.normal(0, 0.4, (VIEWS, 3))
     for target in targets:
         angle, height = rng.uniform(0, 2 * math.pi), rng.uniform(-0.02, 1.2)
         away = np.array([math.cos(angle) * math.cos(height), math.sin(height), math.sin(angle) * math.cos(height)])

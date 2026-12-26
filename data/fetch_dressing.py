@@ -124,7 +124,7 @@ class Site:
     def __init__(self):
         city, mapped, paths = read("city/streets.json"), read("osm/streets.json"), read("osm/paths.json")
         ground = read("osm/ground.json")
-        self.road, self.clear, self.built = merged(city["low"]).buffer(0.25), merged(city["clear"]), merged(city["built"])
+        self.road, self.clear, self.built = merged(mapped["low"]).buffer(0.25), merged(mapped["clear"]), merged(city["built"])
         self.water = unary_union([make_valid(Polygon(r[0])) for r in ground["ponds"]])
         for shape in (self.road, self.clear, self.built, self.water):
             shapely.prepare(shape)

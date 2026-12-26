@@ -126,8 +126,8 @@ def old_blocks(b, at):
         if other is not wall:
             other.cell.fill(PALE)
     blank(wall.cell, 2.8, 5.0)
-    wall.sign("SCHULICH", 5.2, 17.6, 0.75, DARK, d=0.02)
-    wall.sign("School of Engineering", 5.2, 16.8, 0.42, DARK, d=0.02)
+    wall.sign("SCHULICH", 5.2, 17.6, 0.75, DARK, d=0.02, bold=False)
+    wall.sign("School of Engineering", 5.2, 16.8, 0.37, DARK, d=0.02, bold=False)
     vent(wall, 4.3, 5.5, 6.2, 7.5)
     # Block B: ribs on a concrete base to the north, one row of four small windows to the east.
     for wall in [w for w in bb.side("N") if w.width > 30]:
@@ -142,8 +142,8 @@ def old_blocks(b, at):
         four.openings(1.4, 0.75, 1.8, 0.0, TEAL, DARK, recess=0.18, bar=0.06)
         blank(right)
         blank(high, h=2.4)
-        wall.sign("SCHULICH", wall.width - 7.0, 14.6, 0.7, DARK, d=0.02)
-        wall.sign("School of Engineering", wall.width - 7.0, 13.9, 0.36, DARK, d=0.02)
+        wall.sign("SCHULICH", wall.width - 7.0, 14.6, 0.7, DARK, d=0.02, bold=False)
+        wall.sign("School of Engineering", wall.width - 7.0, 13.9, 0.345, DARK, d=0.02, bold=False)
     # Block D and the long Block E share one shape.
     for wall in de.walls:
         x, z = wall.points[0]

@@ -8,6 +8,9 @@ import { SPRIG_HALF } from "./grow";
 import { CELL } from "./species";
 import { across, along, cornerGeometry, quad, shapeOf, type F, type Library, type V2, type V3, type V4 } from "./plants";
 
+/** Plants lower than this many metres are photographed as shrubs. */
+const SHRUB = 3;
+
 /** One picture: a shape seen from `angle` round and `pitch` above level, at a column and row of the sheet, with one kind of sprig. */
 export interface Shot {
   shape: number;
@@ -59,8 +62,9 @@ export interface Pictures {
  * smaller versions of the sheet average correctly. A `leaf` sheet can stand in for the leaf surface's own picture:
  * red brightness, green 0 for wood to 1 for leaf, blue thickness, alpha coverage. A `parts` sheet keeps wood and
  * leaves apart, so one picture serves summer and winter: red and green are wood and its tone, blue and alpha
- * leaves and their shade. With `twigs`, the pictures of whole twigs, they are made of those: single sprigs are
- * smaller than a pixel of a far tree and would get lost.
+ * leaves and their shade. With `twigs`, the pictures of whole twigs, trees are made of those: single sprigs are
+ * smaller than a pixel of a far tree and would get lost. On shrubs the sprigs are large enough to see, so they lie in
+ * front of the twigs. A pine carries its needles in tufts with sky between them, which whole twigs would fill.
  */
 export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts", twigs?: Texture): Pictures {
   const target = new RenderTarget(columns * wide, rows * tall, {
@@ -134,6 +138,13 @@ function draw(world: World, library: Library, shots: Shot[], target: RenderTarge
       shade.assign(c.y.mul(fract(c.x.mul(31.7)).mul(0.25).add(0.85)));
       // Sprigs at the back of a twig lie in the shade of those in front.
       if (sheet === "leaf") shade.mulAssign(smoothstep(size.x.mul(-0.14), size.x.mul(0.12), p.dot(eye.eye)).mul(0.6).add(0.5));
+      else {
+        // All leaves of a shrub are close to its outside and equally light. Clumps, depth and height give it light and dark.
+        const clump = sin(p.x.mul(11).add(1)).mul(sin(p.y.mul(13).add(2))).mul(sin(p.z.mul(11).add(3))).mul(0.45).add(1);
+        const front = smoothstep(size.y.mul(-0.6), size.y.mul(0.7), p.dot(eye.eye)).mul(0.45).add(0.62);
+        const top = smoothstep(0, size.x.mul(0.8), p.y).mul(0.3).add(0.75);
+        shade.mulAssign(select(size.x.lessThan(SHRUB), clump.mul(front).mul(top).mul(whole ? 0.75 : 1), float(1)));
+      }
       return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
     })();
     const picture = whole ? twigs! : sprigs;
@@ -141,7 +152,7 @@ function draw(world: World, library: Library, shots: Shot[], target: RenderTarge
       const sprig = texture(picture, at).toVar();
       sprig.a.lessThan(whole ? 0.35 : 0.5).discard();
       if (whole) return vec4(0, 0, 1, shade.mul(sprig.r.div(sprig.a).mul(2).clamp(0.45, 1)));
-      return sheet === "leaf" ? vec4(sprig.r.mul(shade), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade);
+      return sheet === "leaf" ? vec4(sprig.r.mul(shade), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade.mul(sprig.r.mul(1.4).add(0.45).clamp(0.5, 1.1)));
     })();
     return Object.assign(leaves, { side: DoubleSide, transparent: true, forceSinglePass: true, blending: NoBlending });
   };
@@ -152,8 +163,9 @@ function draw(world: World, library: Library, shots: Shot[], target: RenderTarge
   renderer.setClearColor(0x000000, 0);
   renderer.setRenderTarget(target);
   const scene = new Scene();
-  const whole = (s: Shot) => !!twigs && s.shape < library.shapes.length && library.shapes[s.shape]!.sprays.length > 0;
-  for (const [list, material, shown] of [["wood", wood, shots], ["leaves", cards("leaves"), shots.filter((s) => !whole(s))], ["sprays", twigs && cards("sprays"), shots.filter(whole)]] as const) {
+  const twiggy = ({ shape, cell }: Shot) => !!twigs && shape < library.shapes.length && library.shapes[shape]!.sprays.length > 0 && cell !== CELL.pine;
+  const leafy = (s: Shot) => !twiggy(s) || (library.shapes[s.shape]!.height < SHRUB && s.cell !== CELL.spruce);
+  for (const [list, material, shown] of [["wood", wood, shots], ["leaves", cards("leaves"), shots.filter(leafy)], ["sprays", twigs && cards("sprays"), shots.filter(twiggy)]] as const) {
     if (!material || !shown.length) continue;
     const tiles = new InstancedBufferAttribute(Float32Array.from(shown.flatMap((s) => [s.shape, s.column, s.row, s.cell])), 4);
     const aims = new InstancedBufferAttribute(Float32Array.from(shown.flatMap((s) => [s.angle, s.pitch])), 2);

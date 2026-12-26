@@ -8,7 +8,7 @@ export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Mat
  * Material families things here are made of. "tinted" covers metal, painted and plastic parts in
  * one draw: every vertex carries its own colour, roughness and glow.
  */
-export type Look = "tinted" | "concrete" | "kerb" | "wood" | "fence" | "paint" | "asphalt" | "snow" | "glass" | "lamp";
+export type Look = "tinted" | "concrete" | "kerb" | "wood" | "fence" | "paint" | "asphalt" | "snow" | "glass" | "lamp" | "water";
 
 /** Plain number lists; turned into typed arrays by `pack`. */
 export class Part {

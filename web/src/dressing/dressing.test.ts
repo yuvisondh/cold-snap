@@ -14,8 +14,8 @@ const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, imp
 const json = <T>(path: string) => JSON.parse(read(path).toString()) as T;
 
 const files = [json<Dressing>("city/dressing.json"), json<Dressing>("osm/dressing.json")];
-const mapped = json<MappedStreets>("osm/streets.json");
-const city = json<{ low: number[][][]; built: number[][][] }>("city/streets.json");
+const mapped = json<MappedStreets & { low: number[][][] }>("osm/streets.json");
+const city = json<{ built: number[][][] }>("city/streets.json");
 const paths = json<{
   nodes: { x: number; z: number }[];
   edges: { a: number; b: number; kind: string; pts?: [number, number][] }[];
@@ -54,7 +54,7 @@ describe("things", () => {
   const bollards = new Set(["bollard", "bollard_lit"]);
 
   it("stand outside buildings and off the roads", () => {
-    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, city.low))));
+    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 

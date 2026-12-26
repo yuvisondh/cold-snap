@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Scene, type Material, type Mesh, type Object3D, type WebGPURenderer } from "three/webgpu";
 import buildingsUrl from "../../../data/city/buildings.json?url";
 import surfacesUrl from "../../../data/city/surfaces.json?url";
+import newerUrl from "../../../data/osm/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
@@ -34,6 +35,8 @@ export interface World {
   heightAt: (x: number, z: number) => number;
   /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
   snowAt: (x: number, z: number) => number;
+  /** Metres of ploughed snow standing on the ground at a point right now, 0 where there is no heap. Owner: streets. */
+  heapAt: (x: number, z: number) => number;
   /** Centres of marked parking stalls; heading is compass degrees of the car's nose. Owner: streets. */
   stalls: { x: number; z: number; heading: number }[];
   /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
@@ -118,11 +121,13 @@ const CLEAR_WINTER: Weather = {
 };
 
 export async function createWorld(renderer: WebGPURenderer, tier: World["tier"]): Promise<World> {
-  const [heights, buildings, surfaces] = await Promise.all([
+  const [heights, buildings, ...surveys] = await Promise.all([
     fetch(terrainUrl).then((r) => r.arrayBuffer()),
     fetch(buildingsUrl).then((r) => r.json() as Promise<Building[]>),
     fetch(surfacesUrl).then((r) => r.json() as Promise<Surface[]>),
+    fetch(newerUrl).then((r) => r.json() as Promise<Surface[]>),
   ]);
+  const surfaces = surveys.flat();
   const terrain = new Terrain(new Uint16Array(heights));
   return {
     renderer, tier, terrain, buildings, surfaces,
@@ -133,6 +138,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     material: () => { throw new Error("The materials module has not loaded yet"); },
     heightAt: (x, z) => terrain.heightAt(x, z),
     snowAt: () => 0,
+    heapAt: () => 0,
     stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },

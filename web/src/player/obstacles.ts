@@ -29,6 +29,8 @@ const HALF = (PERSON.height - PERSON.step) / 2 - PERSON.radius;
 
 interface Item {
   minX: number; maxX: number; minZ: number; maxZ: number;
+  /** The mesh in `world.solids` it belongs to. */
+  mesh?: Mesh;
   load(): Loaded;
 }
 interface Loaded { colliders: RAPIER.Collider[]; light?: Light }
@@ -64,6 +66,7 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
  *   "wall" its triangles, but like City walls ignored while the person is in a modelled interior,
  *   "room" its triangles, only while the person is in a modelled interior, so tunnel walls do not stop anybody on the lawn,
  *   "push" a light object that can be knocked over, with `userData.mass` in kg (InstancedMesh only).
+ * `userData.away = true` takes the whole mesh out, such as benches in winter. It may change at any time.
  */
 export class Obstacles {
   static async load(source: Source, ways: Ways, skip: string[] = []): Promise<Obstacles> {
@@ -87,7 +90,8 @@ export class Obstacles {
   /** Things to load soon, nearest first. */
   private waiting: Item[] = [];
   private readonly unprepared: (() => void)[] = [];
-  private seenSolids = 0;
+  /** Every mesh of `world.solids` known here, and whether it was away when last looked at. */
+  private readonly away: boolean[] = [];
   private seenPosts = 0;
   private cellX = NaN;
   private cellZ = NaN;
@@ -109,9 +113,10 @@ export class Obstacles {
   /** Loads what is near a point and drops what is far. Call before moving. Cheap while staying within a few metres. */
   settle(x: number, z: number): void {
     const grew = this.indexNew();
+    const season = this.lookForAway();
     const cellX = Math.floor(x / CELL);
     const cellZ = Math.floor(z / CELL);
-    if (grew || cellX !== this.cellX || cellZ !== this.cellZ) {
+    if (grew || season || cellX !== this.cellX || cellZ !== this.cellZ) {
       this.cellX = cellX;
       this.cellZ = cellZ;
       this.choose((cellX + 0.5) * CELL, (cellZ + 0.5) * CELL);
@@ -198,7 +203,7 @@ export class Obstacles {
     for (const [item, entry] of this.loaded) if (distance(item, x, z) > FAR) this.unload(item, entry);
     const found = new Set<Item>();
     for (const cell of cellsIn([x - NEAR, x + NEAR, z - NEAR, z + NEAR])) {
-      for (const item of this.cells.get(cell) ?? []) if (!this.loaded.has(item) && distance(item, x, z) <= NEAR) found.add(item);
+      for (const item of this.cells.get(cell) ?? []) if (!this.loaded.has(item) && !item.mesh?.userData.away && distance(item, x, z) <= NEAR) found.add(item);
     }
     this.waiting = [...found].sort((a, b) => distance(a, x, z) - distance(b, x, z));
   }
@@ -224,7 +229,7 @@ export class Obstacles {
   /** Other modules add to `world.solids` and `world.posts` whenever they finish loading. */
   private indexNew(): boolean {
     const { solids, posts } = this.source;
-    if (this.seenSolids === solids.length && this.seenPosts === posts.length) return false;
+    if (this.away.length === solids.length && this.seenPosts === posts.length) return false;
     for (; this.seenPosts < posts.length; this.seenPosts++) {
       const [x, z, radius] = posts[this.seenPosts]!;
       this.add({
@@ -236,10 +241,25 @@ export class Obstacles {
         }),
       });
     }
-    for (; this.seenSolids < solids.length; this.seenSolids++) {
-      for (const item of this.solidItems(solids[this.seenSolids]!)) this.add(item);
+    while (this.away.length < solids.length) {
+      const mesh = solids[this.away.length]!;
+      for (const item of this.solidItems(mesh)) this.add(item);
+      this.away.push(!!mesh.userData.away);
     }
     return true;
+  }
+
+  /** Notices meshes that went away or came back, and drops the loaded parts of those that went. */
+  private lookForAway(): boolean {
+    let changed = false;
+    for (let i = 0; i < this.away.length; i++) {
+      const now = !!this.source.solids[i]!.userData.away;
+      if (now === this.away[i]) continue;
+      this.away[i] = now;
+      changed = true;
+    }
+    if (changed) for (const [item, entry] of this.loaded) if (item.mesh?.userData.away) this.unload(item, entry);
+    return changed;
   }
 
   private buildingItem(building: Building, nearby: (box: Box) => Ways): Item {
@@ -277,7 +297,7 @@ export class Obstacles {
       matrix.premultiply(mesh.matrixWorld);
       const outer = geometry.boundingBox!.clone().applyMatrix4(matrix);
       items.push({
-        minX: outer.min.x, maxX: outer.max.x, minZ: outer.min.z, maxZ: outer.max.z,
+        minX: outer.min.x, maxX: outer.max.x, minZ: outer.min.z, maxZ: outer.max.z, mesh,
         load: () => kind === "push" && instanced
           ? this.loadLight(mesh, i)
           : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(kind === "wall" ? WALL : kind === "room" ? ROOM : THING, LIGHT)))] },
