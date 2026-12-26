@@ -8,6 +8,9 @@ from . import city
 from .mesh import FAMILIES, Mesh
 from .wall import Frame, Wall
 
+# Signs ship as shapes inside the models, so they use a font whose licence is listed in ASSETS.md.
+LETTERS = city.ROOT / "web/src/ui/fonts/overpass.woff2"
+CAPITAL, BOLD = 0.458, 0.012  # Height of its capitals at size 1, and what makes its thin strokes a sign's.
 COMPASS = {"N": 0, "NE": 45, "E": 90, "SE": 135, "S": 180, "SW": 225, "W": 270, "NW": 315}
 
 
@@ -468,10 +471,13 @@ class Building:
                 arc = 2 * math.pi * radius / sides
                 self.mesh.face(material, points4, ((0, arc * i), (0, arc * (i + 1)), (length, arc * (i + 1)), (length, arc * i)), 0.3, 0.2, 0.5, (m, n, n, m))
 
-    def lettering(self, frame, text, u, v, height, material, d, depth, align):
+    def lettering(self, frame, text, u, v, height, material, d, depth, align, bold):
         import bpy
         curve = bpy.data.curves.new("sign", "FONT")
-        curve.body, curve.align_x, curve.size, curve.resolution_u, curve.extrude = text, align, height / 0.72, 2, depth / 2
+        curve.font = bpy.data.fonts.load(str(LETTERS), check_existing=True)
+        size = height / (CAPITAL + 2 * bold * BOLD)
+        curve.body, curve.align_x, curve.size, curve.resolution_u, curve.extrude = text, align, size, 1, depth / 2
+        curve.offset = bold * BOLD * size
         thing = bpy.data.objects.new("sign", curve)
         mesh = thing.to_mesh()
         points = [frame.at(u + p.co.x, v + p.co.y, d + p.co.z + depth / 2) for p in mesh.vertices]

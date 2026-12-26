@@ -361,10 +361,10 @@ class Frame:
         for i in range(int((v1 - v0) / 0.3)):
             self.tube([(u - 0.22, v0 + 0.3 * (i + 1), d), (u + 0.22, v0 + 0.3 * (i + 1), d)], 0.012, material, 4)
 
-    def sign(self, text, u, v, height, material, d=0.02, depth=0.03, align="LEFT"):
-        """Raised plain lettering, `height` metres tall. Close and middle levels only."""
+    def sign(self, text, u, v, height, material, d=0.02, depth=0.03, align="LEFT", bold=True):
+        """Raised plain lettering, `height` metres tall, or thin with `bold=False`. Close and middle levels only."""
         if self.b.level < 2:
-            self.b.lettering(self, text, u, v, height, material, d, depth if self.b.level == 0 else 0, align)
+            self.b.lettering(self, text, u, v, height, material, d, depth if self.b.level == 0 else 0, align, bold)
 
     def light(self, u, v, d, w, h, material="lamp#fff1d6", down=True):
         """A glowing panel facing down (under canopies) or out from the wall."""
