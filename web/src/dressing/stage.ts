@@ -5,7 +5,7 @@ import { FIELDS, WIDTH, type Look, type Packed } from "../streets/shape";
 import { Runs, slot } from "../streets/stage";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import { CHUNK, type Level } from "./maker";
+import { CHUNK, REACH, type Level } from "./maker";
 
 /** Room for vertices and corners in one mesh, near and far. A look opens another mesh when its last one is full. */
 const ROOM: Partial<Record<Look, [number, number]>> = { tinted: [60000, 160000], concrete: [24000, 60000], wood: [24000, 60000] };
@@ -106,7 +106,7 @@ export class Stage {
   private readonly arrived: Built[] = [];
   private readonly wanted = new Map<string, Level>();
   private readonly eye = new Vector3();
-  private readonly reach: [near: number, shaded: number, middle: number, far: number];
+  private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
   private readonly snow: Mesh[] = [];
   private readonly own = new Map<Look, Material>();
 
@@ -115,7 +115,7 @@ export class Stage {
   private tall: ReadonlySet<string> = new Set();
 
   constructor(private readonly world: World, private readonly show: (mesh: Mesh) => void) {
-    this.reach = world.tier === "phone" ? [6, 0, 45, 130] : [14, 42, 88, 330];
+    this.reach = REACH[world.tier];
     // Opened later, a page would stop the picture for as long as its shaders take.
     for (const look of ["tinted", "concrete", "wood"] as const) for (const shadow of [true, false]) this.open(look, shadow);
     this.open("snow", true);

@@ -1,4 +1,5 @@
 import rows from "../../../data/campus/places.json";
+import doors from "../../../data/osm/doors.json";
 import type { Place } from "../contracts";
 import city from "./outlines.json";
 
@@ -69,9 +70,12 @@ export function outlineOf(place: Place): Ring[] {
   return place.shapes.flatMap((shape) => outlines[shape] ?? []);
 }
 
-/** The Engineering blocks and Craigie Hall are one shape in the City data: each part belongs to the closest name. */
+/** The middle of a place and, where it shares a shape with others, its doors. */
+const spots = new Map(PLACES.map((p) => [p.id, [[p.x, p.z], ...((doors as Record<string, number[][]>)[p.id] ?? [])]]));
+
+/** The Engineering blocks and Craigie Hall are one shape in the City data: each part belongs to the closest name or door. */
 function nearestOwner(owners: Place[], x: number, z: number): Place {
-  const away = (p: Place) => (p.x - x) ** 2 + (p.z - z) ** 2;
+  const away = (p: Place) => Math.min(...spots.get(p.id)!.map(([px, pz]) => (px! - x) ** 2 + (pz! - z) ** 2));
   return owners.reduce((a, b) => (away(b) < away(a) ? b : a));
 }
 

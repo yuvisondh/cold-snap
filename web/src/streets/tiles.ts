@@ -109,10 +109,10 @@ export class Tiles {
   readonly tracks: [number, number, number, number][];
 
   constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks) {
-    this.low = new Area(city.low);
-    this.clear = new Area(city.clear);
+    this.low = new Area(mapped.low);
+    this.clear = new Area(mapped.clear);
     this.built = new Area(city.built);
-    this.inside = new Area(city.inside);
+    this.inside = new Area([...city.inside, ...mapped.pools.map((pool) => [pool.p])]);
     this.sunk = new Area(tracks.platforms.map((p) => [p.ring.flat()]));
     for (const curb of mapped.curbs) {
       for (let i = 0; i + 5 < curb.length; i += 3) {

@@ -13,7 +13,7 @@ const depth = Object.keys(LAYERS).length;
 const layers = texture(new DataArrayTexture(new Uint8Array(4 * depth), 1, 1, depth));
 const textures = { layers, leaves: picture(), cover: picture(), around: picture(), across: picture(), lanes: picture() };
 const rect = { minX: 0, maxX: 8, minZ: 0, maxZ: 8 };
-const library = createLibrary(textures, true, (tex) => groundMaterial(tex, textures, rect, true).material);
+const library = createLibrary(textures, true, (tex) => groundMaterial(tex, textures, rect, true));
 
 const rules = readFileSync(new URL("../../../CLAUDE.md", import.meta.url), "utf8");
 const promised = rules.match(/Families: `([^`]+)`/)![1]!.split(" ");

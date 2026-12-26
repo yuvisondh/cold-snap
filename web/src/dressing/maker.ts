@@ -30,6 +30,8 @@ export interface Dressing {
 export type Level = 3 | 2 | 1 | 0;
 /** What a level leaves out: kinds that disappear nearer than this many metres. */
 const LEAVES_OUT = [200, 80, 50, 0] as const;
+/** Metres from the camera up to which squares have level 3, 2, 1 and 0. */
+export const REACH = { laptop: [14, 42, 88, 330], phone: [6, 0, 45, 130] } as const;
 
 export interface Plan {
   posts: World["posts"];
@@ -58,7 +60,9 @@ export class Maker {
   private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
   private readonly rails = new Map<Steps["stairs"][number], string | undefined>();
 
-  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps">, frame: Frame, grid: Float32Array<ArrayBuffer>) {
+  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, frame: Frame, grid: Float32Array<ArrayBuffer>) {
+    // Where the City measured a roof or missed a pond.
+    for (const [i, y] of mapped.lift) grid[i] = y;
     this.heights = new Heights(frame, grid, new Uint8Array(0), 4);
     this.steps = new Steps(mapped.steps, this.heights);
     this.floor = (x, z) => this.steps.heightAt(x, z) ?? this.heights.base(x, z);

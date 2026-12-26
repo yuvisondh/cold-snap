@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import doors from "../../../data/osm/doors.json";
 import { openPassport } from "./passport";
 import { hasReached, outlineOf, placeAt, placeById, PLACES, startOf } from "./places";
 import { openSave } from "./save";
@@ -33,4 +34,8 @@ test("every building can be reached, starts lie outside, and shared buildings ke
   }
   expect(hasReached("ICT", -306, -267)).toBe(false);
   expect(placeAt(-306, -267)?.id).toBe("CCIT");
+  for (const [id, spots] of Object.entries(doors)) for (const [x, z] of spots as [number, number][]) {
+    expect(hasReached(id, x, z), `door of ${id} at ${x}, ${z}`).toBe(true);
+    expect(placeAt(x, z)?.id).toBe(id);
+  }
 });

@@ -87,6 +87,8 @@ All of them have a plain middle level and vanish far away, so use them freely wh
 
 Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.soffit(material)`, `b.unit()` (rooftop machine), `b.stack()`, `b.slab()` (canopies, overhangs), `b.slopes(material)` (sloping and curved City roofs that no block stands for, with the walls under them), `b.city_faces()` (picks single City faces).
 
+**Lettering** uses Overpass only (`web/src/ui/fonts/overpass.woff2`, listed in `ASSETS.md`): signs ship inside the models, so never load another font. The usual weight fits most campus signs; pass `bold=False` where the real letters are thin, such as SCHULICH.
+
 **Slots and piers that run past all floors:** split the wall into columns first, then call `storeys` on the columns between them.
 
 **Windows near corners:** `openings` keeps its windows clear of the ends of a wall, so a deep window never pokes out of the side next to it. Do the same when you place holes by hand: at least the recess depth plus 0.2 m.

@@ -1,9 +1,8 @@
 """Street layout and street furniture -> data/city/streets.json, in world metres.
 
 Built from City of Calgary open data (surfaces, street centrelines, streetlight poles, hydrants,
-signs, signals, crosswalks, park seating) plus placement rules where no data exists. Where people
-cross curbs and which way routes run comes from data/osm/ (OpenStreetMap) when it is present; no
-OpenStreetMap shapes are copied into this file, only kerb ramps cut into the City's curb lines.
+signs, signals, crosswalks, park seating) plus placement rules where no data exists. Everything that
+follows OpenStreetMap shapes (newer paving, ponds, steps, walks) goes to data/osm/streets.json.
 
 Everything random uses a fixed seed, so the same inputs always give the same campus.
 """
@@ -21,6 +20,7 @@ from shapely import STRtree, make_valid
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import linemerge
 
+import lay_ground
 from geo import campus_lonlat_bounds, lonlat_to_world
 
 HERE = Path(__file__).parent
@@ -33,12 +33,15 @@ WORLD = box(-1246, -742, 598, 846)
 # 32 Avenue NW crosses Crowchild Trail on a bridge that the vehicles module draws. The ground there is the
 # cutting below, so it gets no curbs, paint or street things.
 DECK = shapely.union_all([LineString([(218.2, -530.8), (277.2, -595.0)]), LineString([(267.4, -603.4), (210.0, -541.5)])]).buffer(9, cap_style="flat")
+# Strips other modules build on: the free-standing letters in front of HNSC.
+RESERVED = [LineString([(45, -5), (35, 1)])]
+# Path lamps on the mall and a guidepost that no survey lists, placed from two photographs that agree to about 1 m.
+SEEN_LAMPS = [(74.8, 35.8), (63.2, 17.4), (67.8, -6.8), (88.0, 32.0)]
+SEEN_GUIDE = (81.4, 37.3)
 # Raised walks the City counts as part of a building: middle line from the low end, width, height of the high end.
 # This one leads from Swann Mall up to the terrace of the Professional Faculties building. The door leads from the
 # lower court under it: x, z, floor, width and height as in data/osm/openings.json.
 DECKS = [{"p": [81.75, 45.7, 97.25, 72.7], "w": 8.6, "y": 1.42, "doors": [[92.87, 73.46, -2.12, 2.4, 2.5]]}]
-# Strips other modules build on: the free-standing letters in front of HNSC.
-RESERVED = [LineString([(45, -5), (35, 1)])]
 GUTTER = 0.28  # concrete pan between asphalt and curb face
 CURB = 0.15  # curb width and height
 
@@ -78,13 +81,6 @@ def osm(name):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def surfaces():
-    kinds = {}
-    for s in json.loads((HERE / "city" / "surfaces.json").read_text()):
-        kinds.setdefault(s["kind"], []).append(make_valid(Polygon(s["rings"][0], s["rings"][1:])))
-    return kinds
-
-
 def footprints():
     """(every building outline, the part of them that stands on the ground, well inside the walls)."""
     height = terrain()
@@ -111,7 +107,8 @@ def footprints():
         if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
-    return walls, walls.intersection(grounded).buffer(-0.5, join_style="mitre")
+    open_ground = shapely.union_all([Polygon(ring) for ring, _ in lay_ground.OVERHANGS])
+    return walls, walls.intersection(grounded).difference(open_ground).buffer(-0.5, join_style="mitre")
 
 
 def terrain():
@@ -127,6 +124,49 @@ def terrain():
 
 
 # ---------------------------------------------------------------- small helpers
+
+def pools(ponds, height):
+    """Ponds as outline and water level, and grid points to lift: the City's 2 m heights slope into the water, real banks are walls."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    out, lift = [], []
+    for group in polygons(shapely.union_all(ponds).buffer(3)):
+        inside = [p for p in ponds if group.contains(p)]
+        water = shapely.union_all(inside)
+        x0, z0, x1, z1 = group.buffer(4).bounds
+        spots = [(c, r) for c in range(round((x0 - meta["x"]) / meta["cell"]), round((x1 - meta["x"]) / meta["cell"]) + 1)
+                 for r in range(round((z0 - meta["z"]) / meta["cell"]), round((z1 - meta["z"]) / meta["cell"]) + 1)]
+        at = {s: Point(meta["x"] + s[0] * meta["cell"], meta["z"] + s[1] * meta["cell"]) for s in spots}
+        level = min(height(p.x, p.y) for p in at.values() if water.contains(p))
+        # Points clear of the water give the height of the bank; the others take the mean of what is near.
+        bank = [(p.x, p.y, height(p.x, p.y)) for p in at.values() if water.distance(p) > 2.2]
+        for (c, r), p in at.items():
+            if water.distance(p) <= 2.2:
+                near = [(h, ((x - p.x) ** 2 + (z - p.y) ** 2) ** -1.5) for x, z, h in bank]
+                lift.append([r * meta["cols"] + c, round(float(sum(h * w for h, w in near) / sum(w for _, w in near)), 3)])
+        out += [{"p": flat(p.exterior.coords[:-1]), "y": round(float(level), 2)} for p in inside]
+    return out, lift
+
+
+def doorsteps(height):
+    """Grid points to lift below overhangs: level with the door, then sloping out to the ground in front."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    lift = []
+    for ring, floor in lay_ground.OVERHANGS:
+        a, b, c, d = np.array(ring)
+        out = (c + d - a - b) / 2
+        long = np.hypot(*out)
+        out /= long
+        front = np.mean([height(*(p + out * 2)) for p in (c, (c + d) / 2, d)])
+        near = Polygon(ring).buffer(2)
+        x0, z0, x1, z1 = near.bounds
+        for col in range(int((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 2):
+            for row in range(int((z0 - meta["z"]) / meta["cell"]), int((z1 - meta["z"]) / meta["cell"]) + 2):
+                p = np.array([meta["x"] + col * meta["cell"], meta["z"] + row * meta["cell"]])
+                if near.contains(Point(p)):
+                    t = min(max(np.dot(p - a, out) / long, 0), 1)
+                    lift.append([row * meta["cols"] + col, round(float((floor - 0.01) * (1 - t) + front * t), 3)])
+    return lift
+
 
 def polygons(g):
     return [p for p in getattr(g, "geoms", [g]) if isinstance(p, Polygon) and p.area > 0.3]
@@ -760,7 +800,7 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
 
 
 def path_lamps(known, edges, clear, free_test, mapped):
-    """Path lamps: OpenStreetMap positions, then every 27 m along the main walks where none is known."""
+    """Path lamps: those seen in photographs, OpenStreetMap positions, then every 27 m along the main walks where none is known."""
     out, spots = [], [(l["x"], l["z"]) for l in known]
     kerb = Edge(clear)
 
@@ -768,9 +808,11 @@ def path_lamps(known, edges, clear, free_test, mapped):
         spots.append((x, z))
         out.append({"x": round(x, 2), "z": round(z, 2), "heading": heading, "height": height, "kind": kind, "green": False})
 
+    for x, z in SEEN_LAMPS:
+        add(x, z, 4.5)
     for t in mapped:
         x, z = t["points"][0]
-        if min((math.dist((x, z), s) for s in spots), default=99) > 5:
+        if min((math.dist((x, z), s) for s in spots), default=99) > 8:
             tags = t["tags"]
             height = float(tags["height"]) if tags.get("height", "").replace(".", "").isdigit() else 4.5
             if free_test(x, z, 0.1, 0.3):
@@ -822,7 +864,7 @@ def stairs(things, rail, clear, built):
 
 
 def main():
-    kinds = surfaces()
+    kinds = lay_ground.kinds()
     built, inside = footprints()
     things = osm("street.json") or []
     rail = osm("rail.json")
@@ -832,6 +874,8 @@ def main():
     area, curbs = road_level(kinds, tracks.buffer(14))
     clear = shapely.union_all([p for k in ("road", "paved", "sidewalk", "concrete", "path") for p in kinds[k]]).buffer(0.06).buffer(-0.06)
 
+    ponds, lift = pools(kinds.get("water", []), terrain())
+    lift += doorsteps(terrain())
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
     for e in paths["edges"] if paths else []:
@@ -872,8 +916,11 @@ def main():
         taken += [(*strip.interpolate(d).coords[0], 1.6) for d in np.arange(0, strip.length + 1, 0.8)]
     names = {p["id"]: p["name"] for p in json.loads((HERE / "campus" / "places.json").read_text())}
     places = {k: (names.get(k, k), v["entrances"]) for k, v in (paths["places"] if paths else {}).items() if v["entrances"]}
-    items, free = furniture(area, clear, built, taken, route_lines, places, things, roads, stalls)
+    taken += [(x, z, 1) for x, z in (*SEEN_LAMPS, SEEN_GUIDE)]
+    ground_taken = shapely.union_all([built, *[p.buffer(0.6) for p in kinds.get("water", [])]])
+    items, free = furniture(area, clear, ground_taken, taken, route_lines, places, things, roads, stalls)
     walkable = [w for w, e in walks if e["kind"] == "outdoor" and e["on"] in ("path", "sidewalk", "plaza") and clear.contains(w.interpolate(0.5, normalized=True))]
+    items.append({"k": "guide", "x": SEEN_GUIDE[0], "z": SEEN_GUIDE[1], "h": 60, "t": ""})
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
     walls = [{"p": flat(LineString(t["points"]).simplify(0.1).coords), "k": "wall"} for t in things
@@ -882,7 +929,7 @@ def main():
     credit = "Contains information licensed under the Open Government Licence - City of Calgary"
     write(OUT, {
         "source": credit,
-        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4).simplify(0.1)),
+        "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4).simplify(0.1)),
         "paint": paint, "stalls": [[round(x, 2), round(z, 2), h] for x, z, h in stalls],
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
         "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
@@ -891,7 +938,8 @@ def main():
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
-        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "decks": DECKS,
+        "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": lift,
+        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls,
         "lamps": [pack_lamp(l) for l in extra], "things": items,
     })
     kinds_count = {}
