@@ -2,7 +2,7 @@ import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Object3D,
 import { atan, attribute, cameraProjectionMatrix, float, floor, Fn, fract, int, length, max, mix, normalLocal, normalize, select, smoothstep, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
-import { frame, photograph, view } from "./pictures";
+import { frame, photograph, view, type Pictures } from "./pictures";
 import type { Plant } from "./place";
 import { across, along, BUDGET, column, cornerGeometry, facing, grain, leafiness, settle, shapeOf, viewer, type F, type Library, type V2, type V3, type V4 } from "./plants";
 
@@ -11,11 +11,12 @@ const PITCH = [0.06, 0.74];
 const TALL = 1.6;
 
 /**
- * Far plants are pictures of the near ones, taken when the site loads: bare wood in one, leaves in the other, so
+ * Far plants are pictures of the near ones, taken once the leaves are painted: bare wood in one, leaves in the other, so
  * one set of pictures serves every season. All far plants together are a single draw.
  */
 export class Impostors {
   readonly objects: Object3D[];
+  readonly pictures: Pictures;
   private readonly geometry = new InstancedBufferGeometry();
   private readonly shadowGeometry = new InstancedBufferGeometry();
   private readonly data: InstancedBufferAttribute[];
@@ -29,7 +30,7 @@ export class Impostors {
     const columns = turns * PITCH.length;
     const shots = library.shapes.flatMap((_, row) => Array.from({ length: columns }, (_, column) => (
       { shape: row, column, row, cell: library.cells[row]!, angle: ((column % turns) * Math.PI * 2) / turns, pitch: PITCH[Math.floor(column / turns)]! })));
-    const pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.round(wide * TALL), "parts", twigs).texture;
+    this.pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.round(wide * TALL), "parts", twigs);
 
     const corners = cornerGeometry(1);
     this.data = ["place", "form", "detail"].map((name) => {
@@ -45,7 +46,7 @@ export class Impostors {
     }
 
     const make = (shadow: boolean) => {
-      const parts = pictureParts(library, pictures, turns, shadow, world.tier);
+      const parts = pictureParts(library, this.pictures.target.texture, turns, shadow, world.tier);
       const material = (world.material("leaf") as SurfaceMaterial).with(parts);
       material.positionNode = parts.position;
       const mesh = new Mesh(shadow ? this.shadowGeometry : this.geometry, material);
@@ -56,6 +57,8 @@ export class Impostors {
       return mesh;
     };
     this.objects = [make(false), make(true)];
+    // For qa/trees.mjs, which counts the leaves in every row.
+    Object.assign(this.objects[0]!, { name: "far plants", userData: { target: this.pictures.target, rows: library.shapes.length, names: library.names, first: library.first } });
 
     const size = 48;
     const cells = new Map<string, Plant[]>();

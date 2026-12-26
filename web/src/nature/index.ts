@@ -5,6 +5,7 @@ import type { Module, World } from "../world/world";
 import { Grass } from "./grass";
 import { Impostors } from "./impostors";
 import { Litter } from "./litter";
+import { sprigSheet } from "./pictures";
 import { plant, withMapped, type OsmFile, type TreeFile } from "./place";
 import { Library, photographTwigs, PlantField } from "./plants";
 import { Rocks } from "./rocks";
@@ -27,8 +28,8 @@ export async function create(world: World): Promise<Module> {
   });
   for (const p of plants) if (p.trunk > 0) world.posts.push([p.x, p.z, p.trunk]);
   const twigs = photographTwigs(world, library);
-  const field = new PlantField(world, library, plants, twigs);
-  const far = new Impostors(world, library, plants, twigs);
+  const field = new PlantField(world, library, plants, twigs.target.texture);
+  const far = new Impostors(world, library, plants, twigs.target.texture);
   const grass = new Grass(world, plants);
   const litter = new Litter(world, library, plants);
   const rocks = new Rocks(world, city);
@@ -42,9 +43,17 @@ export async function create(world: World): Promise<Module> {
     seen.set(now);
     return true;
   };
+  let pictured = false;
   return {
     objects: [...field.objects, ...far.objects, ...grass.objects, litter.mesh, ...rocks.objects],
     update() {
+      if (!pictured) {
+        const sprigs = sprigSheet(world);
+        if (!sprigs) return;
+        // The far plants are made of whole twigs, so those come first.
+        for (const pictures of [twigs, far.pictures]) pictures.take(sprigs);
+        pictured = true;
+      }
       const moved = changed();
       // The field first: it tells the others where the viewer is.
       if (moved || field.settling) field.update();
