@@ -16,6 +16,8 @@ export class Line {
   private readonly x: Float32Array;
   private readonly z: Float32Array;
   readonly y: Float32Array;
+  /** Fills in one height when it is first needed; see `drapeLater`. */
+  private measure: ((i: number) => number) | null = null;
 
   /** `points` are joined by a smooth curve that passes through every one of them. */
   constructor(points: readonly XZ[], readonly step = 2, curved = true) {
@@ -54,6 +56,24 @@ export class Line {
     return this;
   }
 
+  /** Like `drape` over the nearest samples, but looks each height up only when something drives there. */
+  drapeLater(heightAt: (x: number, z: number) => number): this {
+    this.y.fill(NaN);
+    this.measure = (i) => {
+      const at = (k: number) => {
+        const j = Math.min(Math.max(k, 0), this.count - 1);
+        return heightAt(this.x[j]!, this.z[j]!);
+      };
+      return (this.y[i] = (at(i - 1) + 2 * at(i) + at(i + 1)) / 4);
+    };
+    return this;
+  }
+
+  private height(i: number): number {
+    const y = this.y[i]!;
+    return y === y || !this.measure ? y : this.measure(i);
+  }
+
   /** Position at `s` metres. Beyond either end the line goes straight on. */
   at(s: number, out: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }): Pose {
     const f = s / this.step;
@@ -65,7 +85,8 @@ export class Line {
     const length = Math.hypot(dx, dz) || 1;
     out.x = this.x[i]! + dx * t;
     out.z = this.z[i]! + dz * t;
-    out.y = this.y[i]! + (this.y[i + 1]! - this.y[i]!) * flat;
+    const low = this.height(i);
+    out.y = low + (this.height(i + 1) - low) * flat;
     out.dx = dx / length;
     out.dz = dz / length;
     return out;

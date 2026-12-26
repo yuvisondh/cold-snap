@@ -17,8 +17,8 @@ const file = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.
 const terrain = new Terrain(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
 const ground = (x: number, z: number) => terrain.heightAt(x, z);
 drapeLanes(lanes, ground, onDeck(ground));
-const KINDS: CarKind[] = ["sedan", "suv", "suv", "pickup", "van"];
-const dress = (random: () => number) => ({ kind: KINDS[Math.floor(random() * KINDS.length)]!, paint: [1, 1, 1, 0] as const, beacon: false });
+const KINDS: CarKind[] = ["sedan", "suv", "suv", "pickup", "van", "plow"];
+const dress = (random: () => number) => ({ kind: KINDS[Math.floor(random() * KINDS.length)]!, paint: [1, 1, 1, 0] as const });
 const pose = () => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
 
 /** Rectangle of a car on the map as drawn: straight between its two axles. */

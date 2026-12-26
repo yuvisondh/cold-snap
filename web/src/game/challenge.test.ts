@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { challengeFor, dayOf, FIRST_DAY, MAX_METRES, MIN_METRES, NO_REPEAT_DAYS, raceBetween, racePairs } from "./challenge";
 
@@ -52,4 +53,14 @@ test("any two places make a practice race, unknown ones do not", () => {
   expect(raceBetween("STATION", "ICT")).toMatchObject({ number: 0, from: { id: "STATION" }, to: { id: "ICT" } });
   expect(raceBetween("ICT", "ICT")).toBeNull();
   expect(raceBetween("ICT", "NOPE")).toBeNull();
+});
+
+test("station races start on the bridge deck, at the doors where every route from the station begins", () => {
+  const { nodes, places } = JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8"));
+  const doors = nodes[places.STATION.entrances[0].node];
+  const { from } = raceBetween("STATION", "ICT")!;
+  expect(Math.hypot(from.x - doors.x, from.z - doors.z)).toBeLessThan(1);
+  expect(from.y).toBe(10);
+  // Everywhere else the ground decides the height.
+  expect(raceBetween("ICT", "STATION")!.from.y).toBeUndefined();
 });

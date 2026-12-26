@@ -9,7 +9,6 @@ export interface Car {
   id: number;
   kind: CarKind;
   paint: readonly [number, number, number, number];
-  beacon: boolean;
   length: number;
   /** Front bumper, metres along `path`, and speed. */
   s: number;
@@ -57,7 +56,7 @@ export class Traffic {
   private readonly pose: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 };
   private started = false;
 
-  constructor(segments: Segment[], private readonly random: () => number, private readonly dress: (random: () => number) => Pick<Car, "kind" | "paint" | "beacon">) {
+  constructor(segments: Segment[], private readonly random: () => number, private readonly dress: (random: () => number) => Pick<Car, "kind" | "paint">) {
     this.spawnable = segments.filter((s) => !s.turn && !s.junction && s.line.length > 14);
   }
 

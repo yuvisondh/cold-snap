@@ -6,6 +6,7 @@ import { gap, metres, percent, raceTime } from "./format";
 import { breathe, frost } from "./frost";
 import { bearing, clearRoute } from "./guide";
 import { save } from "./saves";
+import { spotById } from "./search";
 import { card, layers, map, open, racing, say, view } from "./shell";
 import { saved, state } from "./state";
 import { update as updateTabs } from "./tabs";
@@ -71,18 +72,25 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   }
   // The server checks a ranked run against its own weather, so that one comes first.
   const today = mode === "ranked" ? await scores() : null;
-  const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? (await weatherOfTheDay()).weather;
+  const report = mode === "ranked" && !today?.weather ? await weatherOfTheDay() : null;
+  if (report?.state === "typical") {
+    // Nobody else would race in this weather, so it must not use up the one ranked run.
+    mode = "practice";
+    card("OFF", "This one is practice", "Today's weather could not be reached, so your ranked run is kept for later.");
+  }
+  const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? report!.weather;
   clearRoute();
   view("world");
   racing(true);
   active = { challenge, mode, weather, run: null, rivals: [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
-  world.teleport = { x: challenge.from.x, z: challenge.from.z, heading: bearing(challenge.from, challenge.to) };
+  world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, challenge.to) };
   world.paused = true;
   world.race = { phase: "countdown", count: 3, warmth: 1 };
   setText(goal, challenge.to.name);
   setText(away, metres(challenge.metres));
   setText(where, `${challenge.from.name} to ${challenge.to.name}`);
+  map.state.selected = spotById(challenge.to.id) ?? null;
   heat.setAttribute("aria-label", weather.feelsLike > 12 ? "Coolness" : "Warmth");
   boardBox.hidden = stopButton.hidden = count.hidden = false;
   stopButton.focus({ preventScroll: true });
@@ -118,6 +126,7 @@ function endRace(): void {
   runner.limits.speed = 1;
   active = null;
   map.state.ghosts = [];
+  map.state.selected = null;
   boardBox.hidden = stopButton.hidden = count.hidden = true;
   frost(0);
   racing(false);

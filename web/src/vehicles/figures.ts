@@ -1,10 +1,12 @@
 import { Matrix4 } from "three/webgpu";
 import type { Builder, Look } from "./mesh";
 
-const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: 0.5 });
+/** Cabin light falls on people too; see FLOOR in train.ts. */
+const LIT: Look["lamp"] = [2, 0.4];
+const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: 0.5, lamp: LIT });
 const COATS = [0x1d2230, 0x3b2c26, 0x55606a, 0x6e1f24, 0x23402f, 0x8a7a5c, 0x2a3f68, 0x111214, 0x9c9a94].map(cloth);
 const TROUSERS = [0x1a1d24, 0x2c3850, 0x3a3631, 0x14151a].map(cloth);
-const SKIN = [0xe0b394, 0xc58c68, 0x8d5a3c, 0x5c3a28, 0xefcab0].map((tint): Look => ({ tint, rough: 0.6, metal: 0, open: 0.5 }));
+const SKIN = [0xe0b394, 0xc58c68, 0x8d5a3c, 0x5c3a28, 0xefcab0].map((tint): Look => ({ tint, rough: 0.6, metal: 0, open: 0.5, lamp: LIT }));
 const HAIR = [0x1c1512, 0x3b2618, 0x6e4c2a, 0x0f0e0e, 0x7d1f28, 0x2b4a63, 0x8b8b88].map(cloth);
 
 /** A simple passenger, seated or standing, seen through a window from a few metres away. The floor is y = 0, facing +z. */
