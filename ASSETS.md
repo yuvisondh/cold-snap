@@ -17,6 +17,7 @@ Every file shipped with the project that is not original code is listed here.
 | `web/src/ui/map/campus.json` | City of Calgary, 3D Buildings and Impervious Surface (as above), simplified by `web/src/ui/map/build.py` | Open Government Licence - City of Calgary | Campus map |
 | `web/src/ui/fonts/overpass.woff2` | Overpass by Delve Fonts and Red Hat, from the Google Fonts repository | SIL Open Font License 1.1, see `overpass-OFL.txt` | Text |
 | `web/src/ui/fonts/sofia-sans-extra-condensed.woff2` | Sofia Sans Extra Condensed by Lettersoup, from the Google Fonts repository | SIL Open Font License 1.1, see `sofia-sans-extra-condensed-OFL.txt` | Figures |
+| `data/campus/facts.json`, `services.json` | Written for this project; public facts in our own words, each with its source link | MIT | Passport facts, food places, libraries and services |
 
 Contains information licensed under the Open Government Licence - City of Calgary.
 
