@@ -290,7 +290,7 @@ def build(b):
                 near.fill()
                 far.fill()
                 x = wall.points[0][0]
-                bay(glass, floor, 0.8 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
+                bay(glass, floor, 1.84 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
             else:
                 wall.cell.fill()
     for tooth in teeth:
@@ -374,7 +374,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.5, None, 0.5)
                 start.fill()
                 end.fill()
-                bay(glass, floor, (glass.w - 2.4) / 2)
+                bay(glass, floor, (glass.w - 2.4) / 2 + 0.16)
             else:
                 wall.cell.fill()
 
@@ -427,7 +427,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.9, None, 0.9)
                 floor = highest(wall) + 0.05
                 low, high = glass.rows(4.9 - FLOOR - glass.v0, None)
-                bay(low, floor, (low.w - 2.4) / 2)
+                bay(low, floor, (low.w - 2.4) / 2 - 0.43)
                 reader(wall, glass.u1 + 0.25, floor + 1.05)
                 high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
                 start.fill(PINK)
@@ -473,7 +473,7 @@ def build(b):
         b.unit(x, z, w, l, h, y=hall.top)
 
     # Small bronze lights on the fins beside the glass.
-    for x, z, facing, y in ((-27.1, -73.4, 150, 5.4), (-29.2, -75.9, 150, 5.4), (-28.7, -87.6, 30, 5.4), (-26.6, -90.6, 30, 5.4), (-95.0, -108.8, 90, 8.0), (-101.4, -105.2, 90, 8.0), (-62.4, -57.3, 150, 4.4), (-52.4, -57.4, 150, 4.6), (-42.4, -57.4, 150, 4.6), (-71.8, -57.9, 150, 4.4)):
+    for x, z, facing, y in ((-27.03, -73.27, 330, 5.4), (-29.11, -75.75, 330, 5.4), (-28.64, -87.7, 210, 5.4), (-26.49, -90.79, 210, 5.4), (-95.03, -108.8, 90, 8.0), (-101.43, -105.2, 90, 8.0), (-62.48, -57.43, 150, 4.4), (-52.48, -57.54, 150, 4.6), (-42.48, -57.53, 150, 4.6), (-71.88, -58.03, 150, 4.4)):
         lamp = b.place(x, z, facing, y=y - FLOOR)
         lamp.box(-0.13, 0.13, 0, 0.16, 0, 0.32, BROWN)
         lamp.light(0, -0.005, 0.16, 0.2, 0.2)

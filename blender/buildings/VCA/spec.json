@@ -20,8 +20,8 @@
     {
       "part": "houses",
       "sides": ["N", "E", "S", "W"],
-      "wall": "wood#46503f",
-      "trim": "brick#8b5a45",
+      "wall": "wood#474a31",
+      "trim": "brick#8f5b3e",
       "window": {
         "type": "punched",
         "bay_m": 3.4,
@@ -44,7 +44,7 @@
     {
       "part": "low parts",
       "sides": ["N", "E", "S", "W"],
-      "wall": "brick#8b5a45",
+      "wall": "brick#8f5b3e",
       "trim": "wood#8a6f55",
       "window": {
         "type": "punched",

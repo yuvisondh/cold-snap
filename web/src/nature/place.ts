@@ -115,18 +115,25 @@ export function plant(
   return plants;
 }
 
-/** Every plant on campus with its shape. `city` are the City rows without what photos show is not there. */
-export function plantCampus(library: Library, all: TreeFile, osm: OsmFile, planting: PlantingFile, open: (x: number, z: number) => boolean, ground: (x: number, z: number) => number): { city: TreeFile; plants: Plant[] } {
+/** data/distance/trees.json: trees of the first blocks beyond campus, like the City rows, and the height of the ground there. */
+export interface GardenFile {
+  rows: [...TreeFile["rows"][number], number][];
+}
+
+/** Every plant on campus with its shape, and the trees beyond it. `city` are the City rows without what photos show is not there. */
+export function plantCampus(library: Library, all: TreeFile, osm: OsmFile, planting: PlantingFile, beyond: GardenFile, open: (x: number, z: number) => boolean, ground: (x: number, z: number) => number): { city: TreeFile; plants: Plant[]; gardens: Plant[] } {
   const city = without(all, planting.gone);
   // Kinds as the rows number them. Rows that were taken out have the number -1, and boulders have no shape here.
   const names = [...city.kinds, "clipped"];
   const rows = [...withMapped(city, osm, open), ...planting.rows, ...hedges(planting.hedges, names.indexOf("clipped"))];
-  const plants = plant(rows, ground, (kind, height, luck) => {
+  const choose = (kind: number, height: number, luck: number) => {
     const known = library.names.indexOf(names[kind]!);
     if (known < 0) return null;
     const shape = library.shapeFor(known, height, luck);
     const { height: tall, spread } = library.shapes[shape]!;
     return { kind: known, shape, height: tall, spread, evergreen: library.kinds[library.names[known]!]!.evergreen };
-  });
-  return { city, plants };
+  };
+  // The campus terrain ends at the edge, so the outer rows bring their own ground.
+  const gardens = plant(beyond.rows.map(([x, z, kind, height, spread, trunk, y]) => [x, z, kind, height, spread, trunk, -y]), () => 0, choose);
+  return { city, plants: plant(rows, ground, choose), gardens };
 }

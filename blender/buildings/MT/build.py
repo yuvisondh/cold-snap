@@ -252,7 +252,7 @@ def doorway(wall, bay, glass):
         for n in range(leaves):  # The broad middle rail of each leaf.
             u = cell.u0 + cell.w / leaves * n
             wall.box(u + 0.13, u + cell.w / leaves - 0.13, cell.v0 + 0.9, cell.v0 + 1.1, cell.d - 0.03, cell.d + 0.026, WHITE)
-    wall.box(bay.u1 - 0.42, bay.u1 - 0.3, 1.5, 1.68, 0.0, 0.03, DARK)  # Card reader.
+    wall.box(bay.u1 - 0.42, bay.u1 - 0.3, 1.5, 1.68, -0.06, 0.03, DARK)  # Card reader.
 
 
 def solar(b, deck):
