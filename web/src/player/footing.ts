@@ -10,7 +10,9 @@ const HARD: GroundKind[] = ["road", "paved", "sidewalk", "concrete", "path"];
 /** What the ground is like underfoot, from the weather and the map. */
 export function footingOf(world: World, roofs: Roofs): Footing {
   return {
-    heightAt: (x, z) => world.heightAt(x, z),
+    // Ploughed heaps carry a person and stop the camera like the ground does.
+    heightAt: (x, z) => world.heightAt(x, z) + world.heapAt(x, z),
+    heapAt: (x, z) => world.heapAt(x, z),
     snowAt: (x, z) => world.snowAt(x, z),
     slipAt(x, z) {
       const { temperature, wetness, snowDepth } = world.weather;
@@ -56,6 +58,7 @@ const SOUNDS: Record<GroundKind, string> = {
 /** What a footstep sounds like here: one of SOUNDS, or snow, ice, deck. */
 export function soundUnder(world: World, footing: Footing, { x, y, z, indoors }: Walker): string {
   if (indoors) return "tile";
+  if (world.heapAt(x, z) > 0.05) return "snow";
   if (y > world.heightAt(x, z) + 0.3) return "deck";
   if (footing.snowAt(x, z) > 0.015) return "snow";
   if (footing.slipAt(x, z) > 0.5) return "ice";
