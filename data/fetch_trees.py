@@ -100,7 +100,7 @@ class Ground:
     @staticmethod
     def distance(tree, points, limit=30.0):
         """Metres from each point to the nearest shape, at most `limit`."""
-        out = np.full(len(points), limit)
+        out = np.full(len(points), float(limit))
         if len(points):
             index, found = tree.query_nearest(points, max_distance=limit, return_distance=True, all_matches=False)
             out[index[0]] = found
@@ -212,9 +212,7 @@ def fill_canopy(ground, known, box, places, random):
             grid, points = grid[keep], points[keep]
             if not len(grid):
                 continue
-            edge = part.boundary
-            shapely.prepare(edge)
-            room = shapely.distance(points, edge)
+            room = ground.distance(STRtree(pieces([part.boundary], 12)), points, 12)
 
             def crowd(x, z, crown):
                 away = np.hypot(grid[:, 0] - x, grid[:, 1] - z)
