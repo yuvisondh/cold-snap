@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial } from "three/webgpu";
 import { expect, test, vi } from "vitest";
 import { seeded } from "../world/random";
@@ -187,6 +188,15 @@ test("a standing bus is solid and a moving car makes room for itself", async () 
   }
   expect(Math.abs(other.walker.z - car.z)).toBeGreaterThan(1.1);
   expect(Math.abs(other.walker.x)).toBeLessThan(0.5);
+});
+
+test("the physics engine stays out of the files that load first", () => {
+  const folder = new URL("./", import.meta.url);
+  for (const file of readdirSync(folder)) {
+    if (!file.endsWith(".ts") || file.includes(".test") || file === "obstacles.ts") continue;
+    const text = readFileSync(new URL(file, folder), "utf8");
+    expect(text, file).not.toMatch(/^import (?!type )[^;]*"(\.\/obstacles|@dimforge\/rapier3d-compat)"/m);
+  }
 });
 
 test("jumps onto a low wall but not over a tall one", async () => {

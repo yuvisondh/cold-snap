@@ -59,7 +59,7 @@ export function directionsPanel(): Panel {
             h("span", {}, step.text, h("span", { class: "reader" }, step.kind === "indoor" ? ", inside" : step.kind === "outdoor" ? ", outside" : ""),
               step.unsure && h("small", { class: "unsure" }, "Not checked on site")),
             h("span", { class: "mute" }, metres(step.metres)))))),
-      h("p", { class: "small mute" }, "Doors can be locked in the evening and on weekends. Paths come from OpenStreetMap and may be out of date."));
+      h("p", { class: "small mute" }, "Doors can be locked in the evening and on weekends, and paths may be out of date. Paths ", h("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noreferrer" }, "© OpenStreetMap contributors"), "."));
     if (focused >= 0) [...answer.querySelectorAll("button")][focused]?.focus({ preventScroll: true });
   };
   refresh();

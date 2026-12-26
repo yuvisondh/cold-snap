@@ -171,6 +171,14 @@
     "https://ucalgary.ca/hunter-student-commons/renewable-energy",
     "https://www.bird.ca/projects/project-list/mackimmie-tower-and-block-redevelopment"
   ],
-  "assumptions": ["Four storeys is published by the builder; heights are the City height divided evenly."],
+  "assumptions": [
+    "Four storeys is published by the builder; heights are the City height divided evenly.",
+    "Floor lines at 5.7, 10.7 and 15.7 m, the vent row and the 3.4 m glass ground floor are measured by eye from two photos against the 1.5 m panes.",
+    "Which panes carry solar cells is drawn by chance: dense at the east corner, none near the inner corner, as in the photos.",
+    "The roof frame is seen on the two mall sides only; its height of about 24 m and 3 m reach are judged by eye.",
+    "The cut corner is taken as 7.6 m along both walls and 9.7 m high, with its glass 1.25 m behind the edges.",
+    "The veil on the back of the link and the lift housing cladding are guesses.",
+    "The wall sign in the photos carries a small red crest, left out on purpose."
+  ],
   "unseen": ["NW", "SW"]
 }
