@@ -70,6 +70,7 @@ def build(b):
 | `fins(material, spacing, width, depth, back=)`, `louvres(material)` | blades |
 | `brick(material, soldiers=(2.4,), joint=8)` | brick with soldier courses and movement joints |
 | `doors(frame, glass, leaves=2, bar=0.1, steel=)` | glazed doors with a light above, kick plate, push bar, handle, closer and threshold |
+| `steel_doors(material, leaves=1, frame=, steel=)` | plain service doors in a pressed frame: lever, hinges and threshold |
 
 Things that stand on a wall, or on a spot from `b.place(x, z, facing)`: `box`, `column`, `tube`, `railing`, `steps`, `ladder`, `sign`, `light`, `plate`. For anything else, `run` extrudes a `(v, d)` section along the wall and `post` extrudes a `(u, d)` section upwards.
 
@@ -103,7 +104,7 @@ Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.
 
 - Model the wall, glass or doors as if nobody could enter. Things above 2.1 m that stick out, such as a canopy, stay.
 - A public door is cut from 1 m outside to 3 m inside the point in the list. A deeper vestibule needs its door moved in the list: ask **interiors**.
-- `doors()` is for all the others.
+- `doors()` and `steel_doors()` are for all the others.
 
 ## Materials
 

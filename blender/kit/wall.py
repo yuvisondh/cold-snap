@@ -896,3 +896,28 @@ class Cell:
             u = u0 + 0.04 if hinge else u1 - 0.34
             wall.box(u, u + 0.3, kick.v0 + leaf.h - 0.08, kick.v0 + leaf.h - 0.02, d, d + 0.06, steel)
         self.wall.run(self.u0, self.u1, [(self.v0, self.d + 0.1), (self.v0 + 0.022, self.d + 0.09), (self.v0 + 0.022, self.d)], steel, 0.4, 0.4)
+
+    def steel_doors(self, material, leaves=1, frame=None, steel="metal#b4b6b6"):
+        """Plain steel doors in a pressed frame, filling the cell: a lever and hinges on every leaf, and a threshold."""
+        if not self._ready():
+            return
+        if self.wall.b.level:
+            return self.fill(material)
+        wall, frame = self.wall, frame or material
+        door, head = self.recess(0.06, frame).rows(None, 0.05)
+        left, door, right = door.cols(0.05, None, 0.05)
+        for part in (head, left, right):
+            part.fill(frame)
+        parts = door.recess(0.025, frame).cols(*["1x", 0.008] * (leaves - 1), "1x")
+        for gap in parts[1::2]:
+            gap.fill("metal#1d1e1f")
+        for i, leaf in enumerate(parts[::2]):
+            leaf.fill(material)
+            left, d = i % 2 == 0, leaf.d
+            u, v = leaf.u1 - 0.09 if left else leaf.u0 + 0.09, leaf.v0 + 1.03
+            wall.box(u - 0.025, u + 0.025, v - 0.1, v + 0.1, d, d + 0.012, steel)
+            wall.tube([(u, v, d), (u, v, d + 0.06), (u + (-0.12 if left else 0.12), v, d + 0.06)], 0.011, steel, 5)
+            hinge = leaf.u0 if left else leaf.u1 - 0.025
+            for v in (0.2, leaf.h / 2, leaf.h - 0.3):
+                wall.box(hinge, hinge + 0.025, leaf.v0 + v, leaf.v0 + v + 0.1, d, d + 0.03, frame)
+        wall.run(self.u0, self.u1, [(self.v0, self.d + 0.05), (self.v0 + 0.02, self.d + 0.04), (self.v0 + 0.02, door.d - 0.025)], steel, 0.4, 0.4)
