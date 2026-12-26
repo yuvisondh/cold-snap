@@ -139,7 +139,13 @@
   ],
   "assumptions": [
     "Wall material read as concrete panels from an aerial.",
-    "Which walls hold the window strips was judged from two aerials."
+    "Which walls hold the window strips was judged from two aerials; their heights follow storeys of about 4.3 m.",
+    "The two long roof beams are dark ribbed metal with white tops, and the glass pyramids stand on their ends, as the aerials show.",
+    "The glazed lobbies towards Block A and the entrance yard are guesses.",
+    "The curved lean-to on the north-west side follows the City faces; its metal is a guess."
   ],
-  "unseen": ["ground level on all sides"]
+  "unseen": [
+    "ground level on all sides",
+    "the lean-to on the north-west side"
+  ]
 }
