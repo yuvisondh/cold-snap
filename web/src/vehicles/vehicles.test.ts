@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Vector3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
 import { Terrain } from "../world/terrain";
+import { bus } from "./bus";
 import { car, carSize, type CarKind } from "./car";
 import { Builder } from "./mesh";
 import { across, PLATFORM } from "./place";
@@ -169,7 +170,7 @@ describe("road vehicles close up", () => {
       car(kind, "near", glass);
       return [kind, glass, 0.6] as const;
     });
-    for (const [name, glass, ahead] of panes) {
+    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const]) {
       const geometry = glass.geometry();
       const [position, finish] = [geometry.getAttribute("position"), geometry.getAttribute("finish")];
       let swept = 0;

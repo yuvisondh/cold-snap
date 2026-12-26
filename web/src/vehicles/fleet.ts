@@ -58,6 +58,7 @@ export class Fleet {
   private readonly trim = { paint: [1, 1, 1, 0] as [number, number, number, number], power: [0, 0, 0, 0] as [number, number, number, number], doors: [0, 0] as [number, number] };
   private readonly poses: CarPoses = { joint: pose(), front: pose(), rear: pose() };
   private readonly back = pose();
+  private warm = isWarm();
   private readonly front = pose();
 
   constructor(private readonly world: World, random: () => number) {
@@ -74,12 +75,12 @@ export class Fleet {
       return batch;
     };
     for (const kind of TRAINS) {
-      const half = trainHalf(kind);
+      const half = trainHalf(kind, this.warm);
       this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
-      const model = bus(part);
+      const model = bus(part, this.warm);
       this.bus[part] = { body: add("buses", model.body, sliding, 12), glass: add("buses", model.glass, glass, 12) };
     }
     this.busFar = add("buses", farBus(), solid, 40);
@@ -110,9 +111,17 @@ export class Fleet {
 
   begin(): void {
     const { camera } = this.world;
+    if (isWarm() !== this.warm) this.dress();
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     this.beams.begin();
+  }
+
+  /** The season has changed, so the people on board change their clothes. */
+  private dress(): void {
+    this.warm = isWarm();
+    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm).body.geometry());
+    for (const part of PARTS) this.bus[part].body.replace(bus(part, this.warm).body.geometry());
   }
 
   end(): void {
@@ -233,7 +242,8 @@ export class Fleet {
     if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
     this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away, away < this.near.car);
     if (this.driver && away < this.near.car && this.seen(back.x, back.y + 0.8, back.z, 5)) {
-      const coat = COATS[vehicle.id % COATS.length]!;
+      const wear = this.warm ? SHIRTS : COATS;
+      const coat = wear[vehicle.id % wear.length]!;
       set(this.trim.paint, coat[0], coat[1], coat[2], 0);
       this.driver.put(vehicle.key, this.part.multiplyMatrices(this.matrix, this.car[vehicle.kind].seat), this.trim);
     }
@@ -361,6 +371,9 @@ const linear = (hex: number): [number, number, number] => {
   const c = new Color(hex);
   return [c.r, c.g, c.b];
 };
+/** T-shirts instead of coats. */
+const isWarm = () => shared.leaves.value > 0.6;
+const SHIRTS = [0xe4e2dc, 0x9fb4c8, 0xb5483c, 0x24262c, 0x5f7f6a, 0x33507e, 0xd9c07a].map(linear);
 const COATS = [0x1d2230, 0x3b2c26, 0x6e1f24, 0x55606a, 0x23402f, 0x111214, 0x8a7a5c].map(linear);
 /** Paint colours by how common they are in Canada: white, black, greys, then blue, red and a few others. */
 const PAINTS: [number, number][] = [
