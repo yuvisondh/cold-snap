@@ -39,7 +39,7 @@
         "The upper wall rises above the front roof slope as a blank green strip with small square white vents and pairs of metal flues",
         "White board edges on the gables"
       ],
-      "confidence": 4
+      "confidence": 3
     },
     {
       "part": "low parts",
@@ -59,7 +59,7 @@
       },
       "rhythm": "One-storey brick ends with shingle roofs and square wooden posts at the porch.",
       "features": [],
-      "confidence": 4
+      "confidence": 3
     }
   ],
   "roof": {
@@ -86,9 +86,13 @@
   "night": "Dark: the houses are expected to be empty.",
   "notes": [
     "Seven blocks of the same house type: build one 6.5 m house module and repeat it along each outline.",
-    "The university announced in 2021 that Varsity Courts would be taken down in three phases from June 2022, and a university page seen in a web search (not opened, it refuses automated reading) gave 31 July 2026 as the last move-out date. The City data still shows the blocks. The owner should decide whether the twin keeps them."
+    "The university announced in 2021 that Varsity Courts would be taken down in three phases from June 2022, and a university page seen in a web search (not opened, it refuses automated reading) gave 31 July 2026 as the last move-out date. The City data still shows the blocks. The blocks stay because the twin follows the City's current map; the owner is being asked. To leave this block out, remove this folder."
   ],
   "sources": ["https://ucalgary.ca/news/decommissioning-varsity-courts-set-begin-june-1-2022"],
-  "assumptions": ["One photo shows one block; all seven are treated alike.", "Year and architect not found."],
+  "assumptions": [
+    "One photo shows one block; all seven are treated alike.",
+    "Year and architect not found.",
+    "The walls and roofs are those of the City shape; windows and doors are spread evenly, one per 3.3 m."
+  ],
   "unseen": ["back sides", "this exact block"]
 }
