@@ -5,38 +5,33 @@
   "year": 1966,
   "architect": "Alberta Department of Public Works",
   "parts": [
-    {
-      "name": "drum",
-      "roof_m": 10.5,
-      "storeys": 1,
-      "floor_m": 10.5,
-      "ground_floor_m": 10.5,
-      "height_note": "One tall recital hall."
-    },
+    {"name": "drum", "roof_m": 10.5, "storeys": 1, "floor_m": 10.5, "ground_floor_m": 10.5, "height_note": "One tall recital hall."},
     {"name": "lobby", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
-    {
-      "name": "raised strip",
-      "roof_m": 12.0,
-      "storeys": 1,
-      "floor_m": 12.0,
-      "ground_floor_m": 12.0,
-      "height_note": "One tall stage space."
-    }
+    {"name": "raised strip", "roof_m": 12.0, "storeys": 1, "floor_m": 12.0, "ground_floor_m": 12.0, "height_note": "One tall stage space."}
   ],
   "facades": [
     {
       "part": "drum",
       "sides": ["S", "SW", "W", "NW", "SE", "E"],
-      "wall": "concrete#b3a58d",
+      "wall": "concrete#807c75",
       "window": {"type": "none"},
-      "rhythm": "Rounded end made of short straight pieces of 4 to 7 m; beige board-marked concrete, blank.",
-      "features": ["Fine horizontal board lines in the concrete"],
-      "confidence": 3
+      "rhythm": "Rounded end made of short straight pieces of 4 to 7 m; grey concrete with narrow upright board marks, blank.",
+      "features": ["Upright board marks", "Thick pale metal edge at the top"],
+      "confidence": 4
+    },
+    {
+      "part": "lobby",
+      "sides": ["NW"],
+      "wall": "concrete#8b867d",
+      "window": {"type": "none"},
+      "rhythm": "Blank wall towards the library court, 16 m long, grey concrete with uneven level board marks over its full height and a thin pale metal edge.",
+      "features": ["Wooden double door 3.5 m from the library end, about 1.9 by 2.5 m", "Small wall lamp at the upper right of the door"],
+      "confidence": 5
     },
     {
       "part": "lobby",
       "sides": ["NW", "SE", "SW", "NE"],
-      "wall": "concrete#b3a58d",
+      "wall": "concrete#8b867d",
       "trim": "metal#4d4a46",
       "window": {
         "type": "curtainwall",
@@ -50,40 +45,38 @@
         "frame": "metal#4d4a46"
       },
       "rhythm": "Lower rectangular lobby with dark-framed glass under a deep concrete edge.",
-      "features": [],
-      "confidence": 3
+      "features": ["Level board marks, 15 to 25 cm each"],
+      "confidence": 2
     },
     {
       "part": "raised strip",
       "sides": ["NE", "SW", "NW", "SE", "E"],
-      "wall": "concrete#b3a58d",
+      "wall": "concrete#c4c2bd",
       "window": {"type": "none"},
-      "rhythm": "Slightly higher blank block along the north-east side.",
-      "features": [],
-      "confidence": 3
+      "rhythm": "Higher blank strip along the north-east side in the library's smooth white concrete, with a narrow glass slot where it meets the old wall.",
+      "features": ["A pale flue stands in front of it on the roof"],
+      "confidence": 4
     }
   ],
-  "roof": {
-    "type": "flat, round one end",
-    "material": "roof#b9b2a3",
-    "parapet_m": 0.4,
-    "edge": "concrete",
-    "equipment": ["Few vents"]
-  },
-  "entrances": [{"side": "SE", "type": "glass doors into the lobby", "canopy": "concrete roof edge", "note": ""}],
-  "ground_floor": "Concrete with one glazed lobby side.",
-  "surroundings": ["Lawns and large trees on the north side, spruces"],
+  "roof": {"type": "flat, round one end", "material": "roof#b9b2a3", "parapet_m": 0.4, "edge": "concrete", "equipment": ["Few vents"]},
+  "entrances": [
+    {"side": "SE", "type": "glass doors into the lobby", "canopy": "concrete roof edge", "note": ""},
+    {"side": "NW", "type": "wooden double door in the blank wall", "canopy": "none", "note": "A plain stage door; people sit on the step beside it."}
+  ],
+  "ground_floor": "Concrete with one glazed lobby side and one wooden door towards the library court.",
+  "surroundings": ["Lawns and large trees on the north side, spruces", "Bicycles stand in the corner between the drum and the wall towards the library court"],
   "signs": ["None seen"],
   "night": "Only the lobby is lit.",
-  "notes": ["Contains the Boris Roubakine Recital Hall.", "Inside, the lobby has a warm timber ceiling."],
+  "notes": ["Contains the Boris Roubakine Recital Hall.",
+    "The wall towards the library court and the drum beside it were seen in a photo of the library, one of the references of TFDL.", "Inside, the lobby has a warm timber ceiling."],
   "sources": [
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
   "assumptions": [
-    "Outside material is inferred from the concrete seen inside the lobby and from aerial colour.",
+    "The walls nobody photographed have the same grey board-marked concrete as the wall towards the library court. The grey was judged against the library's concrete in the same shade.",
     "A row of high windows follows the south side of the drum, because a photo of the lobby inside shows one.",
     "Three round white roof lights stand over the lobby, as seen from inside."
   ],
-  "unseen": ["all sides at ground level"]
+  "unseen": ["south and west sides at ground level", "the glazed lobby side"]
 }

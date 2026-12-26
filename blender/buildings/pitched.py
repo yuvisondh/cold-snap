@@ -115,8 +115,10 @@ def roof_edges(b, roofs, walls, surface, board, over=0.35, gable=None, thick=0.2
             for k, (at, way, end, h) in enumerate(((u, -1, 0.0, y), (w, 1, side.width, z))):
                 if abs(at - end) < 0.05:
                     beyond = city.height_at(roofs, *side.at(at + way * 0.2, 0.2))
+                    level = city.height_at(roofs, *side.at(at + way * 0.2, -0.2)) - drop * -0.2 / far
                     if lower and beyond == -math.inf:
-                        ends[k] += way * far
+                        if abs(level - h) > 0.3:  # Else the same edge goes on in the next wall.
+                            ends[k] += way * far
                     elif not lower and beyond > h - 0.6:
                         ends[k] -= way * far
             a, e = ends

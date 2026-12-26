@@ -5,6 +5,8 @@ import { carLength, type TrainKind } from "./train";
 
 export interface Train {
   id: string;
+  /** Names for drawing the front half, the rear half and the joint of each car. */
+  keys: { front: string; rear: string; joint: string }[];
   kind: TrainKind;
   cars: number;
   line: Line;
@@ -20,6 +22,8 @@ export interface Train {
 }
 
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
+/** For places that are used at once and not kept. */
+const HERE = pose();
 /** Middle of the platform along `a`; four cars just fit. */
 const MIDDLE = (PLATFORM.start + PLATFORM.end) / 2;
 
@@ -30,6 +34,8 @@ const MIDDLE = (PLATFORM.start + PLATFORM.end) / 2;
  */
 export class Trains {
   readonly all = new Map<string, Train>();
+  /** The same trains as a list, for what looks at them in every frame. */
+  list: Train[] = [];
   private readonly tracks: { line: Line; shift: number }[];
 
   constructor(north: Line, south: Line, stops: { north: readonly [number, number]; south: readonly [number, number] }) {
@@ -42,10 +48,8 @@ export class Trains {
   }
 
   update(vehicles: Vehicle[], dt: number): void {
-    const seen = new Set<string>();
     for (const vehicle of vehicles) {
       if (vehicle.kind !== "train") continue;
-      seen.add(vehicle.id);
       const known = this.all.get(vehicle.id);
       const train = known ?? this.start(vehicle);
       const { line } = train;
@@ -60,7 +64,8 @@ export class Trains {
       train.v = v;
       this.openDoors(train, dt);
     }
-    for (const id of this.all.keys()) if (!seen.has(id)) this.all.delete(id);
+    if (this.list.every((train) => vehicles.some((v) => v.id === train.id))) return;
+    this.list = this.list.filter((train) => vehicles.some((v) => v.id === train.id) || !this.all.delete(train.id));
   }
 
   private start(vehicle: Vehicle): Train {
@@ -76,13 +81,16 @@ export class Trains {
     const p = line.at(line.nearest(STATION.x, STATION.z).s);
     const [, b] = across(p.x, p.z);
     const side = (b > 0 ? -1 : 1) * (STATION.across[0] * p.dz - STATION.across[1] * p.dx);
-    const train: Train = { id: vehicle.id, kind, cars: number % 4 ? 4 : 3, line, s: 0, v: 0, doors: 0, stood: 0, platformLeft: side > 0, braking: false };
+    const cars = number % 4 ? 4 : 3;
+    const keys = Array.from({ length: cars }, (_, i) => ({ front: `${vehicle.id}/${i}/f`, rear: `${vehicle.id}/${i}/r`, joint: `${vehicle.id}/${i}` }));
+    const train: Train = { id: vehicle.id, keys, kind, cars, line, s: 0, v: 0, doors: 0, stood: 0, platformLeft: side > 0, braking: false };
     this.all.set(vehicle.id, train);
+    this.list = [...this.all.values()];
     return train;
   }
 
   private openDoors(train: Train, dt: number): void {
-    const middle = train.line.at(train.s);
+    const middle = train.line.on(train.s, HERE);
     const atPlatform = Math.abs(across(middle.x, middle.z)[0] - MIDDLE) < 6 && train.v < 0.06;
     train.stood = atPlatform ? train.stood + dt : 0;
     // Trains stand about 25 s; the doors are shut again before they leave.
@@ -98,9 +106,14 @@ function beyond(line: Line, { x, z }: { x: number; z: number }, s: number): numb
   return (s < 1 ? 0 : line.length) + (x - end.x) * end.dx + (z - end.z) * end.dz;
 }
 
+export interface CarPoses { joint: Pose; front: Pose; rear: Pose }
+
 /** Joint and outer wheel sets of one car, counted from the front. */
-export function carPoses(train: Train, car: number, truck: number): { joint: Pose; front: Pose; rear: Pose } {
+export function carPoses(train: Train, car: number, truck: number, out: CarPoses = { joint: pose(), front: pose(), rear: pose() }): CarPoses {
   const length = carLength(train.kind);
   const at = train.s + (train.cars * length) / 2 - (car + 0.5) * length;
-  return { joint: train.line.at(at, pose()), front: train.line.at(at + truck, pose()), rear: train.line.at(at - truck, pose()) };
+  train.line.at(at, out.joint);
+  train.line.at(at + truck, out.front);
+  train.line.at(at - truck, out.rear);
+  return out;
 }

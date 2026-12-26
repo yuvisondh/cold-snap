@@ -4,10 +4,12 @@ Professional Faculties building."""
 import math
 
 from kit import city
+from kit.wall import PANE
 
 GLASS, STRIP, FRAME = "glass#3f7078", "glass#86c4c8", "metal#c9d2d2"
 BRICK, PALE, SHADE = "brick#c98d7a", "precast#d3c8b8", "precast#8f877b"
 ROOF, PAVER, BAND, STEEL = "roof#b9bab8", "paving#aaa49b", "paving#77736d", "metal#a9aeb0"
+DARK, LENS = "metal#3d4245", "metal#ded9cb"
 FLOOR = -0.6  # World height that everything counts from: the ground at the main front.
 DECK = 1.18
 # World heights of the window sills and heads, storey by storey.
@@ -28,9 +30,15 @@ def bricks(b, cell):
 
 
 def teal(cell, panes):
-    """A window with a pale strip over the top third."""
+    """A window with a pale strip over the top third, a metal sill, and blinds that hang lower in some."""
+    wall, near = cell.wall, cell.wall.b.level == 0
+    if near and cell.v0 > 0.3:
+        cell.sill(FRAME, out=0.05, thick=0.05, over=0.03)
     low, high = cell.recess(0.14, FRAME).rows(cell.h * 0.68, None)
     low.window(GLASS, FRAME, cols=panes, bar=0.06, inset=0.03)
+    pick = wall.b.chance(cell.u0, cell.v0, wall.points[0][0])
+    if near and pick < 0.35:
+        wall.sheet(low.u0 + 0.06, low.u1 - 0.06, low.v1 - 0.06 - low.h * (0.15 + 2 * pick), low.v1 - 0.06, low.d - 0.016, STRIP, edge=PANE, dirt=(0.35, 0.1), body=False)
     high.window(STRIP, FRAME, cols=panes, bar=0.06, inset=0.03)
 
 
@@ -83,6 +91,12 @@ def frame(b, wall, spots, deep, inside):
         left.fill(PALE)
         right.fill(PALE)
         inside(middle, i)
+
+
+def reader(wall, u, v):
+    """A card reader beside a door."""
+    if wall.b.level == 0:
+        wall.box(u - 0.04, u + 0.04, v, v + 0.13, 0, 0.03, DARK)
 
 
 def tall_glass(cell, i=0):
@@ -248,8 +262,11 @@ def build(b):
             one, door, two = inside.cols((inside.w - 2.2) / 2, 2.2, None)
             leaf, over = door.rows(2.4, None)
             leaf.doors(FRAME, GLASS)
+            reader(wall, 0.32, door.v0 + 1.05)
+            if b.level == 0:
+                b.place(79.1, 109.3, 180, y=BEAM - FLOOR).downlights(-2.4, 2.4, -0.8, 0.8, -0.002, 1.7, 0.2, LENS)
             for part in (one, over, two):
-                part.curtain(GLASS, FRAME, cols=1.4, rows=(2.4, 3.6) if part.h > 4 else (1.2,), out=0.06)
+                part.curtain(GLASS, FRAME, cols=1.4, rows=(2.4, 3.6) if part.h > 4 else (1.2,), out=0.1, plate=True)
         elif wall.facing == "E":
             bricks(b, wall.cell)
         elif starts(wall, 38.8, 118.1):
@@ -316,8 +333,11 @@ def build(b):
                 one, door, two = inner.cols(None, 2.2, 0.8)
                 leaf, over = door.rows(2.4, None)
                 leaf.doors(FRAME, GLASS)
+                reader(wall, cell.u1 + 0.3, floor + 1.05)
+                if b.level == 0:
+                    wall.downlights(cell.u0 + 0.5, cell.u1 - 0.5, -0.8, -0.1, cell.v1 - 0.002, 1.6, 0.2, LENS)
                 for part in (one, over, two):
-                    part.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,) if part.h > 3 else (), out=0.06)
+                    part.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,) if part.h > 3 else (), out=0.1, plate=True)
         elif starts(wall, 18.9, 74.6):  # The west doors, in a glass bay.
             left, glass, right = wall.cell.cols(9.4, 5.2, None)
             pale(b, left)
@@ -325,11 +345,12 @@ def build(b):
             foot, bay, lintel = glass.rows(0.55 - FLOOR - glass.v0, 2.9, None)
             foot.fill(PALE)
             lintel.fill(PALE)
+            reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
             one, door, two = bay.recess(0.5, PALE).cols(2.4, 2.2, None)
             leaf, over = door.rows(2.4, None)
             leaf.doors(FRAME, GLASS)
             for part in (one, over, two):
-                part.curtain(GLASS, FRAME, cols=1.2, rows=(2.4,) if part.h > 2.5 else (), out=0.06)
+                part.curtain(GLASS, FRAME, cols=1.2, rows=(2.4,) if part.h > 2.5 else (), out=0.1, plate=True)
         else:
             pale(b, wall.cell, 3 if wall.width > 14 else 0)
     for wall in low.walls:
@@ -358,7 +379,7 @@ def build(b):
             cap.fill(PALE)
             for i in range(3):  # Round wall lamps.
                 u = wall.width * (i + 0.5) / 3
-                wall.box(u - 0.12, u + 0.12, cap.v0 + 0.22, cap.v0 + 0.46, 0, 0.09, STEEL, bevel=0.03)
+                wall.wall_light(u, cap.v0 + 0.22, 0.24, out=0.09, material=DARK, lamp=LENS, disc=True)
             rail(wall, 0.2, wall.width - 0.2, 0.55, -0.35)
         else:
             wall.cell.fill()
@@ -374,10 +395,11 @@ def build(b):
             foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.15, None)
             foot.fill(PALE)
             lintel.fill(PALE)
+            reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
             one, door, two = bay.recess(0.18, PALE).cols(0.5, 1.8, None)
             door.doors(FRAME, GLASS, height=2.1)
             for cell in (one, two):
-                cell.curtain(GLASS, FRAME, cols=1, out=0.05)
+                cell.curtain(GLASS, FRAME, cols=1, out=0.08, plate=True)
             rail(wall, 0.1, wall.width - 0.1, 1.07, -0.15)
     guard(b, [(87.5, 118.4), (87.9, 121.4), (88.7, 123.6), (90.1, 125.9), (90.6, 126.5)])
     guard(b, [(115.1, 116.1), (114.5, 112.8), (113.5, 110.6), (111.7, 107.9), (109.4, 105.9), (107.5, 104.9)])
@@ -441,11 +463,13 @@ def guard(b, points):
         face = [(ex, f, ez), (ax, f, az), (ax, t, az), (ex, t, ez)][::turn]
         b.mesh.face(PALE, face, [(0, f), (0.3, f), (0.3, t), (0, t)][::turn], 0, 0.2, 0.5, None, False)
     if b.level < 2:
-        middle = [((p[0] + q[0]) / 2, t - b.ground, (p[1] + q[1]) / 2) for p, q, t in zip(line, inner, tops)]
+        middle = [((p[0] + q[0]) / 2, t, (p[1] + q[1]) / 2) for p, q, t in zip(line, inner, tops)]
         for h in (0.27, 0.54, 0.81, 1.07) if b.level == 0 else (1.07,):
             b.tube([(x, y + h, z) for x, y, z in middle], 0.024, STEEL)
         for x, y, z in middle:
             b.tube([(x, y - 0.02, z), (x, y + 1.07, z)], 0.024, STEEL)
+            if b.level == 0:  # The post's foot plate.
+                b.place(x, z, 0, y=y - b.ground).box(-0.06, 0.06, 0.0, 0.012, -0.06, 0.06, STEEL)
 
 
 def cut(points, a, c):

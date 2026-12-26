@@ -59,7 +59,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 |---|---|---|---|
 | Rooms behind glass | Depth, furniture, blinds and lights inside | materials | base |
 | Layered glass | Reflection by angle, two panes with a slight offset, tint and coating by building, wavy old panes, dust, streaks, frost | materials | deeper |
-| Real reflections | Neighbouring buildings, trees and sky in the glass, sharp near the viewer | lighting, materials | new |
+| Real reflections | Neighbouring buildings, trees and sky in the glass, sharp near the viewer | lighting, materials | base |
 
 ## Light and picture
 
@@ -67,6 +67,6 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 |---|---|---|---|
 | Soft shadows and contact shadows | Everything touching the ground | lighting | base |
 | Ambient occlusion | Corners, soffits, under benches | lighting | base |
-| Global illumination | Bounce light under canopies, in courts and in summer shade | lighting | deeper |
+| Global illumination | Bounce light under canopies, in courts and in summer shade | lighting | base |
 | Volumetric clouds and god rays | Moving clouds with shadows, sun shafts through trees and between towers | lighting | base |
 | Cinematic finish | Natural exposure and colour, gentle glow, lens softness; no heavy filter | lighting | deeper |

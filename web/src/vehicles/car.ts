@@ -75,11 +75,14 @@ const LETTERS = M(0x7d828a, 0.6);
 /** Clear covers over dark lamp housings. */
 const LENS = M(0x23272b, 0.06, 0.3);
 
+interface Size { length: number; width: number; height: number; wheelbase: number; back: number }
+
+const SIZES = Object.fromEntries(Object.entries(SHAPES).map(([kind, s]) => [kind, {
+  length: s.front + s.wheelbase + s.back + (s.blade ?? 0), width: s.half * 2, height: Math.max(...s.roof.map(([, y]) => y)), wheelbase: s.wheelbase, back: s.back,
+}])) as Record<CarKind, Size>;
+
 /** Length, width, wheelbase and tail length, for placing and spacing cars. */
-export function carSize(kind: CarKind): { length: number; width: number; height: number; wheelbase: number; back: number } {
-  const s = SHAPES[kind];
-  return { length: s.front + s.wheelbase + s.back + (s.blade ?? 0), width: s.half * 2, height: Math.max(...s.roof.map(([, y]) => y)), wheelbase: s.wheelbase, back: s.back };
-}
+export const carSize = (kind: CarKind): Size => SIZES[kind];
 
 function along(line: [number, number][], at: number): number {
   if (at <= line[0]![0]) return line[0]![1];

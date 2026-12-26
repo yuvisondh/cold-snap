@@ -25,6 +25,10 @@
   "night": "One lamp by the door.",
   "notes": ["Electrical switch station: background building.", "Doors: metal#6b6f70."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/"],
-  "assumptions": ["No photo or description was found; only the size is known."],
-  "unseen": ["all sides"]
+  "assumptions": [
+    "No photo or description was found; only the size is known. Brick, steel doors, louvres and cable pipes are guesses."
+  ],
+  "unseen": [
+    "all sides"
+  ]
 }

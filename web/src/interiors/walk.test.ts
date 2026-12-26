@@ -26,19 +26,20 @@ beforeAll(async () => {
   ({ walker } = await campus({ floorAt: floors.floorAt, solids: solidsOf(plan, shell.blocks()) }));
 }, 60000);
 
-/** Walks a line and says where it ended, how much of the way was inside, and whether the person was ever put back. */
+/** Walks a line and says where it ended, how much of the way was inside, how high it went, and whether the person was ever put back. */
 function walk(points: { x: number; z: number }[], y: number, pace: 0 | 1 | 2) {
   const follow = new Follow(points, pace);
   walker.place(points[0]!.x, points[0]!.z, 0, y);
-  let [ticks, inside, rescued] = [0, 0, 0];
+  let [ticks, inside, rescued, top] = [0, 0, 0, -Infinity];
   for (let input = follow.next(walker.x, walker.z); input && ticks < 60 * 600; input = follow.next(walker.x, walker.z), ticks++) {
     walker.step(input, FULL);
     // A few mapped lines end one or two steps outside their door.
     if (walker.indoors || plan.doors.some((d) => Math.hypot(d.x - walker.x, d.z - walker.z) < 2.3)) inside++;
     if (walker.teleported) rescued++;
+    top = Math.max(top, walker.y);
   }
   const end = points.at(-1)!;
-  return { off: Math.hypot(end.x - walker.x, end.z - walker.z), left: follow.left, share: inside / Math.max(ticks, 1), rescued, seconds: ticks / 60 };
+  return { off: Math.hypot(end.x - walker.x, end.z - walker.z), left: follow.left, share: inside / Math.max(ticks, 1), rescued, top, seconds: ticks / 60 };
 }
 
 test("every indoor line can be walked, slopes and stairs both ways without leaving its floor", { timeout: 240000 }, () => {
@@ -97,6 +98,31 @@ test("what the graph calls indoors is where the floor is", { timeout: 60000 }, (
   check(nav);
   if (wrong.length) console.log(wrong.join("\n"));
   expect(wrong.length).toBe(0);
+});
+
+type XZ = [x: number, z: number];
+/** From the ground floor of one building over the bridge to the next. The parkade's own stairs are not on the map. */
+const BRIDGES: [string, floor: number, ...XZ[]][] = [
+  ["Hunter Student Commons to the library", 6.15, [0.87, 21.68], [-1.5, 28.2], [-41.67, 46.9], [-64.71, 54.61]],
+  ["Craigie Hall to the Arts Parkade", 2.93, [-54.24, 175.57], [-64.69, 181.48], [-70.92, 188.8], [-59.47, 224.51]],
+];
+
+test.each(BRIDGES)("the bridge from %s can be crossed both ways, stairs included", (_, floor, ...stops) => {
+  const nodes = stops.map(([x, z]) => nav.nodes.findIndex((n) => n.x === x && n.z === z));
+  const line = nodes.slice(1).flatMap((b, k) => {
+    const e = nav.edges.find((e) => e.in !== undefined && [e.a, e.b].includes(b) && [e.a, e.b].includes(nodes[k]!))!;
+    const points = lineOf(nav.nodes, e).map(([x, z]) => ({ x, z }));
+    return e.a === nodes[k] ? points : points.toReversed();
+  });
+  const [low, high] = [nodes[0]!, nodes.at(-1)!].map((n) => heights.get(n)!) as [number, number];
+  for (const [points, start, end] of [[line, low, high], [line.toReversed(), high, low]] as const) {
+    const { off, share, rescued, top } = walk(points, start, 1);
+    expect(off).toBeLessThan(1.2);
+    expect(rescued).toBe(0);
+    expect(share).toBeGreaterThan(0.98);
+    expect(walker.y).toBeCloseTo(end, 0);
+    expect(top).toBeCloseTo(floor, 1);
+  }
 });
 
 test("no doorway has a wall across it", () => {

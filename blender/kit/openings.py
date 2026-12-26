@@ -14,7 +14,8 @@ HEAD = 2.1  # Whatever hangs higher than this over the way, such as a canopy, st
 
 def cut(building):
     """Removes everything inside each opening. Returns [x, z, depth] for each public door it cut, where depth is
-    how far the modelled wall stands behind the City wall."""
+    how far the modelled wall stands behind the City wall, and what metal the windows there are framed in,
+    or most windows of the building if there are none. The metal is left out when nothing has metal frames."""
     rows = json.loads(FILE.read_text()) if FILE.exists() else []
     city = np.array([p for f in building.faces for p in f])
     lo, hi = city.min(0) - 1.5, city.max(0) + 1.5
@@ -22,15 +23,19 @@ def cut(building):
     for o in rows:
         if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
             continue
-        faces, seen = [], {}
+        faces, seen, metals = [], {}, {}
         for face in building.mesh.faces:
             kept = _outside(face, o)
             faces += [face] if kept is None else kept
             if kept is not None and o["kind"] == "door":
                 _look(face[1], o, seen)
+                if face[0] in building.frames:
+                    metals[face[0]] = metals.get(face[0], 0) + newell(face[1])[1] - sum(newell(k[1])[1] for k in kept)
         building.mesh.faces = faces
         if seen:
-            doors.append([o["x"], o["z"], round(sorted(seen.values())[len(seen) // 2], 1) + 0.0])
+            choice = metals or building.frames
+            frame = [m for m in sorted(choice, key=choice.get, reverse=True) if m.startswith("metal#")][:1]
+            doors.append([o["x"], o["z"], round(sorted(seen.values())[len(seen) // 2], 1) + 0.0, *frame])
     return doors
 
 
