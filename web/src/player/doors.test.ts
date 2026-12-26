@@ -8,8 +8,7 @@ import { nav, places } from "./walkers.testkit";
 
 /** Entries that miss their door today. Whoever follows the way there walks through a wall. Take a line out when it is mended. */
 const KNOWN = [
-  [90.8, -241.1], [-499.6, 263.7], [-125.9, -146.1], [-382.2, 290.1], [13.6, 16.3], [-450.7, 306.2], [-308.2, 268.8], [47.3, -91.5], [49.2, -92.6], [200.2, 23.8],
-  [-25.1, 37.4], [-22.4, 40.1], [-24.8, 41.1], [-30.8, 40.3], [-28.6, 39.0], [311.8, 166.8], [-285.6, 170.4], [125.3, -147.0], [124.0, -146.3],
+  [-125.9, -146.1], [307.1, 169.4], [-308.2, 268.8], [47.3, -91.5], [49.2, -92.6], [-285.6, 170.4], [125.3, -147.0], [124.0, -146.3],
 ] as const;
 
 /** Set SAVE to a file name to get every place where a way goes into or out of modelled rooms, the most used first. */

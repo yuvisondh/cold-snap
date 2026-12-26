@@ -14,7 +14,7 @@ vi.setConfig({ testTimeout: 240000 });
  * Places where the way itself goes through a wall beside the door, so that no camera can follow (see doors.test.ts).
  * Take a line out once data/fetch_paths.py leads through the door there.
  */
-const THROUGH_WALLS = [[90.8, -241.1], [-499.6, 263.7], [-125.9, -146.1], [-382.2, 290.1], [-23.7, 38.7], [-29.7, 39.7]] as const;
+const THROUGH_WALLS = [[-125.9, -146.1], [308.5, 168.7]] as const;
 const waits = (x: number, z: number) => THROUGH_WALLS.some(([wx, wz]) => Math.hypot(x - wx, z - wz) < 4);
 
 const FULL = { speed: 1, sprint: true };
