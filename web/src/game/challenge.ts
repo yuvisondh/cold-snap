@@ -48,6 +48,8 @@ export const dayOf = (now: number): string => new Date(now - OFFSET).toISOString
 
 /** Buildings joined by indoor corridors: between two of these there is always a warm way to weigh up. */
 const JOINED = "ICT ENA CCIT BI MS ES ST SA SB SS MH MSC TFDL HNSC MT AD PF MFH SH MTH EDC CHC KNA KNB OO".split(" ");
+/** Where most people go. They lie mid-campus, so few pairs are long enough, and those few should come up often. */
+const HUBS = "ICT MH MSC TFDL HNSC MT".split(" ");
 /** Well-known places with an outdoor stretch at one end, and where many students set out from in the morning. */
 const APART = "EEEL TI RC AB DC IH CR KA GL".split(" ");
 
@@ -69,7 +71,7 @@ export function racePairs(routeMetres?: RouteMetres): Pair[] {
       if (!race || race.metres < MIN_METRES || race.metres > MAX_METRES) continue;
       const route = routeMetres ? routeMetres(a, b) : WRONG_LENGTH.has(`${a}>${b}`) ? null : MIN_ROUTE;
       if (route === null || route < MIN_ROUTE || route > MAX_ROUTE) continue;
-      const weight = a === "STATION" ? 6 : JOINED.includes(a) && JOINED.includes(b) ? 2 : 1;
+      const weight = a === "STATION" ? 8 : HUBS.includes(a) || HUBS.includes(b) ? 6 : JOINED.includes(a) && JOINED.includes(b) ? 2 : 1;
       pairs.push({ from: race.from, to: race.to, metres: race.metres, weight });
     }
   }
