@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Node } from "three/webgpu";
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Node, RGFormat } from "three/webgpu";
 import {
   Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
   reflector, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4,
@@ -13,7 +13,6 @@ import { LAYERS, type LayerName } from "./textures";
 // --- Maps of the whole campus, painted from City data when the page loads. ---
 
 const WIDTH = 2048;
-const LANES = 8;
 /** One in three larger concrete plazas is laid with pavers. A guess: the City data does not say which. */
 const isPaved = (s: Surface, i: number) => s.kind === "concrete" && area(s.rings[0]!) > 120 && (i * 2654435761) % 3 === 0;
 
@@ -23,13 +22,15 @@ const area = (ring: [number, number][]) =>
 export interface Maps {
   /** Asphalt, concrete, pavers, gravel. */
   cover: DataTexture;
-  /** Low spots, closeness to paths, to buildings, and how far inside a road, 0 to `LANES` metres from its edge. */
+  /** Low spots, closeness to paths, closeness to buildings. */
   around: DataTexture;
   /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. */
   across: DataTexture;
+  /** See `laneMap`. */
+  lanes: DataTexture;
 }
 
-export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: Terrain, rect: Rect): Maps {
+export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: Terrain, roads: RoadLine[], rect: Rect): Maps {
   const scale = WIDTH / (rect.maxX - rect.minX);
   const height = Math.round((rect.maxZ - rect.minZ) * scale);
   const paint = (draw: (fill: (colour: string, rings: (readonly number[])[][], z: number) => void) => void) => {
@@ -67,17 +68,15 @@ export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: T
     for (let i = 0; i < count; i++) cover[i * 4 + channel] = plane[i]!;
   }
 
-  const inward = distanceInside(count, WIDTH, (i) => hard[i * 4]! > 127, 1 / scale);
   const [w, h] = [WIDTH / 2, height >> 1];
   const cell = 2 / scale;
-  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
+  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
       const j = (y * 2 * WIDTH + x * 2) * 4;
       planes[0][i] = terrain.heightAt(rect.minX + (x + 0.5) * cell, rect.minZ + (y + 0.5) * cell);
       planes[1][i] = loose[j + 1]! * 1.6;
       planes[2][i] = loose[j + 2]!;
-      planes[3][i] = (inward[j / 4]! * 255) / LANES;
     }
   }
   // Low spots: how far the ground lies below its surroundings, 128 is level, 0.25 m deep is full.
@@ -85,13 +84,13 @@ export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: T
   box(level, w, h, 4);
   box(level, w, h, 4);
   for (let i = 0; i < level.length; i++) planes[0][i] = 128 + (level[i]! - planes[0][i]!) * 510;
-  for (const [plane, reach] of [[planes[1], 1], [planes[2], 1], [planes[3], 1]] as const) {
-    box(plane, w, h, reach);
-    box(plane, w, h, reach);
-  }
+  for (const plane of [planes[1], planes[1], planes[2], planes[2]]) box(plane, w, h, 1);
   const around = new Uint8Array(w * h * 4);
   planes.forEach((plane, c) => { for (let i = 0; i < w * h; i++) around[i * 4 + c] = Math.min(255, Math.max(0, plane[i]!)); });
-  return { cover: map(cover, WIDTH, height), around: map(around, w, h), across: directions(cover, w, h) };
+  const lanes = new DataTexture(laneMap(roads, rect, w, h), w, h, RGFormat);
+  lanes.magFilter = lanes.minFilter = LinearFilter;
+  lanes.needsUpdate = true;
+  return { cover: map(cover, WIDTH, height), around: map(around, w, h), across: directions(cover, w, h), lanes };
 }
 
 /** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */
@@ -113,24 +112,60 @@ function directions(cover: Uint8Array, w: number, h: number): DataTexture {
   return texture;
 }
 
-/** Metres from each inside cell to the nearest outside one, by two sweeps over the grid. */
-export function distanceInside(count: number, width: number, inside: (i: number) => boolean, cell: number): Float32Array {
-  const far = new Float32Array(count);
-  for (let i = 0; i < count; i++) far[i] = inside(i) ? 1e6 : 0;
-  const sweep = (from: number, to: number, step: number) => {
-    for (let i = from; i !== to; i += step) {
-      if (!far[i]) continue;
-      const near = (offset: number, cost: number) => { const v = far[i - offset * step]; if (v !== undefined && v + cost < far[i]!) far[i] = v + cost; };
-      near(1, 1);
-      near(width - 1, Math.SQRT2);
-      near(width, 1);
-      near(width + 1, Math.SQRT2);
+/** A row of data/osm/roads.json. */
+export interface RoadLine {
+  kind: string;
+  service?: string;
+  oneway?: boolean;
+  lanes?: number;
+  points: [x: number, z: number][];
+}
+
+export const LANE = 3.5;
+const REACH = 8;
+
+/**
+ * Where wheels run, from the mapped road lines. Red: metres across the road, counted so that lanes start at multiples
+ * of `LANE` (128 is 0, 12 steps per metre). Green: how lane-like the place is. Open parts of parking lots have none.
+ */
+export function laneMap(roads: RoadLine[], rect: Rect, width: number, height: number): Uint8Array {
+  const cell = (rect.maxX - rect.minX) / width;
+  const best = new Float32Array(width * height).fill(REACH);
+  const data = new Uint8Array(width * height * 2).fill(128);
+  for (let i = 1; i < data.length; i += 2) data[i] = 0;
+  for (const { kind, service, oneway, lanes, points } of roads) {
+    if (kind === "track") continue;
+    const count = lanes ?? (kind === "service" ? 1 : oneway ? (kind === "secondary" || kind === "motorway" ? 2 : 1) : 2);
+    const shift = count % 2 ? LANE / 2 : 0;
+    const strength = service === "parking_aisle" ? 0.55 : kind === "service" ? 0.8 : 1;
+    for (let p = 1; p < points.length; p++) {
+      const [[ax, az], [bx, bz]] = [points[p - 1]!, points[p]!];
+      const [dx, dz] = [bx - ax, bz - az];
+      const length = Math.hypot(dx, dz);
+      if (!length) continue;
+      const range = (a: number, b: number, from: number, limit: number) =>
+        [Math.max(0, Math.floor((Math.min(a, b) - REACH - from) / cell)), Math.min(limit - 1, Math.ceil((Math.max(a, b) + REACH - from) / cell))] as const;
+      const [x0, x1] = range(ax, bx, rect.minX, width);
+      const [y0, y1] = range(az, bz, rect.minZ, height);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const [px, pz] = [rect.minX + (x + 0.5) * cell - ax, rect.minZ + (y + 0.5) * cell - az];
+          const along = (px * dx + pz * dz) / length;
+          // Past the end of the whole line there is no road; at a bend the nearest corner counts.
+          if ((along < 0 && p === 1) || (along > length && p === points.length - 1)) continue;
+          const beyond = Math.max(0, -along, along - length);
+          const side = (px * dz - pz * dx) / length;
+          const far = Math.hypot(side, beyond);
+          const i = y * width + x;
+          if (far >= best[i]!) continue;
+          best[i] = far;
+          data[i * 2] = 128 + (Math.sign(side) * far + shift) * 12;
+          data[i * 2 + 1] = 255 * strength * Math.min(1, Math.max(0, (count * LANE) / 2 + 1 - far));
+        }
+      }
     }
-  };
-  sweep(0, count, 1);
-  sweep(count - 1, -1, -1);
-  for (let i = 0; i < count; i++) far[i]! *= cell;
-  return far;
+  }
+  return data;
 }
 
 /** Mean over a square of 2 * reach + 1 cells, in place. */
@@ -161,17 +196,24 @@ function map(data: Uint8Array, width: number, height: number): DataTexture {
 
 // --- Lawn colour, shared by the ground and the grass blades that stand on it. ---
 
-const SUMMER = vec3(0.08, 0.118, 0.03);
+const SUMMER = vec3(0.066, 0.12, 0.02);
+const STRAW = vec3(0.2, 0.165, 0.06);
+const CLOVER = vec3(0.036, 0.088, 0.02);
 const WINTER = vec3(0.25, 0.2, 0.11);
 
 export function lawnColour(tex: Sampler, xz: V2): V3 {
-  const broad = tex.noise(xz, 41);
-  const mid = tex.noise(xz.yx, 6.7);
+  const broad = tex.noise(xz, 41).toVar();
+  const mid = tex.noise(xz.yx, 11.3).toVar();
+  const near = tex.noise(xz, 3.9).toVar();
   const patch = broad.r.mul(0.6).add(mid.g.mul(0.4)).toVar();
   // Dry straw lingers in patches in summer; a little green survives the winter.
-  const green = shared.leaves.mul(1.15).sub(smoothstep(0.55, 0.85, patch).mul(0.5)).add(smoothstep(0.3, 0.12, patch).mul(0.18)).clamp(0, 1);
-  const lush = SUMMER.mul(mix(vec3(0.78, 0.86, 0.8), vec3(1.25, 1.13, 1.1), mid.r));
-  const dry = WINTER.mul(mix(vec3(0.72, 0.7, 0.68), vec3(1.2, 1.2, 1.16), mid.r));
+  const green = shared.leaves.mul(1.12).sub(smoothstep(0.55, 0.85, patch).mul(0.35)).add(smoothstep(0.3, 0.12, patch).mul(0.18)).clamp(0, 1);
+  // Lush and thin growth change every few metres, with clover in the damp spots and yellow where it is dry.
+  const growth = mid.r.mul(0.55).add(near.r.mul(0.45)).toVar();
+  const lush = SUMMER.mul(mix(vec3(0.62, 0.7, 0.62), vec3(1.42, 1.28, 1.3), smoothstep(0.28, 0.72, growth))).toVar();
+  lush.assign(mix(lush, CLOVER.mul(near.a.mul(0.5).add(0.78)), smoothstep(0.55, 0.63, near.g.mul(0.6).add(broad.g.mul(0.4))).mul(0.75)));
+  lush.assign(mix(lush, STRAW, smoothstep(0.52, 0.72, mid.g.mul(0.55).add(near.r.mul(0.2)).add(broad.r.mul(0.25))).mul(0.6)));
+  const dry = WINTER.mul(mix(vec3(0.72, 0.7, 0.68), vec3(1.2, 1.2, 1.16), growth));
   return mix(dry, lush, green);
 }
 
@@ -230,11 +272,16 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     const isConcrete = cut(cover.g.sub(cover.r)).toVar();
     const isPaver = cut(cover.b.sub(max(cover.r, cover.g))).toVar();
     const isGravel = cut(cover.a.sub(max(cover.r, cover.g, cover.b)).add(ragged)).toVar();
-    const isRoad = smoothstep(0.02, 0.09, around.a).toVar();
-    // Wheels keep to two tracks in each lane, a little unsteadily. Wide lots have none.
-    const inward = around.a.mul(LANES).add(broad.r.sub(0.5).mul(0.7)).toVar();
-    const track = (at: number): F => smoothstep(0.42, 0.12, inward.sub(at).abs());
-    const wheels = track(1.35).add(track(2.95)).add(track(4.85)).add(track(6.45)).mul(isRoad).toVar();
+    const isRoad = smoothstep(0.55, 0.85, cover.r).toVar();
+    // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
+    const [wheels, between] = [float(0).toVar(), float(0).toVar()];
+    If(isRoad.greaterThan(0.01), () => {
+      const drive = texture(maps.lanes, spot).level(int(0)).toVar();
+      const lane = fract(drive.r.mul(255).sub(128).div(12).add(broad.r.sub(0.5).mul(0.9)).div(LANE)).sub(0.5).abs().mul(LANE).toVar();
+      const used = drive.g.mul(inside).mul(isRoad).mul(mid.r.mul(0.6).add(0.7)).clamp(0, 1).toVar();
+      wheels.assign(smoothstep(0.42, 0.12, lane.sub(0.8).abs()).mul(used));
+      between.assign(smoothstep(0.5, 0.1, lane).mul(used));
+    });
 
     const colour = vec3(0.1).toVar();
     const slopes = vec2(0.5).toVar();
@@ -272,7 +319,7 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
       base.assign(mix(base, vec3(0.05, 0.05, 0.051), repair));
       // Wheels polish and darken; oil drips between them.
       const lane = wheels.mul(0.8).add(smoothstep(0.35, 0.75, tex.noise(xz, 61).g).mul(0.35)).clamp(0, 1).toVar();
-      const oil = smoothstep(0.7, 0.9, mid.g.mul(0.7).add(fine.r.mul(0.35))).mul(isRoad).mul(track(2.15).mul(0.7).add(0.3));
+      const oil = smoothstep(0.7, 0.9, mid.g.mul(0.7).add(fine.r.mul(0.35))).mul(isRoad).mul(between.mul(0.7).add(0.3));
       base.mulAssign(mix(float(1), float(0.8), lane.mul(isRoad)).mul(oil.mul(-0.4).add(1)));
       const crack = cracks.r.max(cracks.a).mul(smoothstep(0.35, 0.6, age.add(broad.g).mul(0.6))).mul(repair.oneMinus()).toVar();
       const seal = cracks.g.mul(step(0.35, age)).mul(smoothstep(0.38, 0.46, broad.g)).mul(repair.oneMinus()).toVar();
@@ -440,7 +487,8 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     out.metal.assign(0);
     out.open.assign(wear.r.mul(0.25).add(0.75).mul(mix(height.mul(0.35).add(0.65), float(1), snow.max(open))));
     out.glow.assign(shine);
-    out.gloss.assign(mirrored.oneMinus());
+    // Blades shade each other, so a lawn hardly mirrors the sky; without this it turns grey a few metres away.
+    out.gloss.assign(mirrored.oneMinus().mul(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus()).mul(damp.mul(-0.5).add(1)))));
     out.scatter.assign(vec4(vec3(0.5, 0.7, 1).mul(snow).mul(0.55), 0));
     return colour.clamp(0.012, 0.85);
   })();
