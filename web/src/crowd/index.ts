@@ -1,10 +1,15 @@
+import streetsUrl from "../../../data/osm/streets.json?url";
 import { loadNav, STATION } from "../nav";
 import { body, strideLength } from "../player";
 import { stops } from "../transit";
 import { seeded } from "../world/random";
+import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
+import { Animals } from "./animals";
 import { follow } from "./avatar";
 import { lineUp } from "./board";
+import { Breath } from "./breath";
+import { calgary } from "./schedule";
 import { chooseColours, chooseFigures, seasonFor, Wardrobe, type Season } from "./figures";
 import { offerGhost } from "./ghost";
 import { Library, SLOTS } from "./library";
@@ -27,7 +32,10 @@ const FAR = 110;
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const [library, motion, nav] = await Promise.all([Library.load(laptop ? 512 : 256), Motion.load(import.meta.env.BASE_URL), loadNav()]);
+  const [library, motion, nav, street] = await Promise.all([
+    Library.load(laptop ? 512 : 256), Motion.load(import.meta.env.BASE_URL), loadNav(),
+    fetch(streetsUrl).then((r) => r.json() as Promise<{ things: { k: string; x: number; z: number; h: number }[] }>),
+  ]);
   const options = new URLSearchParams(location.search).get("people")?.split(",") ?? [];
   if (options[0] === "line") {
     const board = lineUp(world, library, motion, options);
@@ -41,7 +49,11 @@ export async function create(world: World): Promise<Module> {
   const rows = places + 1;
   const random = seeded(Math.floor(Math.random() * 1e9));
   let season: Season = seasonFor(world.weather.feelsLike);
-  const dressFor = (season: Season) => new Wardrobe(library, chooseFigures(library, season, figures, random), laptop);
+  const dressFor = (season: Season) => {
+    const made = new Wardrobe(library, chooseFigures(library, season, figures, random), laptop);
+    if (library.detailed) made.compose(0);
+    return made;
+  };
   let wardrobe = dressFor(season);
   const renderer = new CrowdRenderer(world, library, motion, wardrobe, rows);
   const colours = renderer.colours.image.data as unknown as Float32Array;
@@ -58,7 +70,7 @@ export async function create(world: World): Promise<Module> {
 
   const station = nav.entrances(STATION)[0];
   const goals = [...world.places.map(({ id, use, x, z }) => ({ id, use: use as string, x, z })), ...(station ? [{ id: STATION, use: "station", x: station.x, z: station.z }] : [])];
-  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), posts: world.posts };
+  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), posts: world.posts, benches: street.things.filter((t) => t.k.startsWith("bench")) };
   const crowd = new Crowd(new Ways(nav, ground.kindAt, goals.map((p) => p.id)), goals, ground, cast(), places, random);
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
@@ -90,10 +102,12 @@ export async function create(world: World): Promise<Module> {
     return distance > 6 && dx * -e[8]! + dz * -e[10]! < -2;
   };
   const scene: Scene = { time: 0, weather: world.weather, x: 0, z: 0, reach, most, hidden, player: null, traffic: world.traffic };
-  Object.assign(window, { crowd: { renderer, crowd } });
+  const animals = await Animals.load(world, random);
+  const breath = new Breath(world);
+  Object.assign(window, { crowd: { renderer, crowd, animals } });
 
   return {
-    objects: renderer.objects,
+    objects: [...renderer.objects, ...animals.meshes, breath.mesh],
     update(dt) {
       const e = camera.matrixWorld.elements;
       // People live around the spot being looked at: ahead of the visitor, or below a camera in the air.
@@ -127,6 +141,13 @@ export async function create(world: World): Promise<Module> {
       everybody.length = 0;
       everybody.push(self, ...crowd.people);
       renderer.update(everybody);
+      // Weather draws the visitor's own breath.
+      breath.update(dt, crowd.people);
+
+      const { x, z } = height < 30 ? world.player : camera.position;
+      const { temperature, snowDepth, precipitation } = world.weather;
+      const near = crowd.people.filter((p) => Math.abs(p.pose.x - x) < 90 && Math.abs(p.pose.z - z) < 90).map((p) => p.pose);
+      animals.update(dt, { x, z, hidden, people: [world.player, ...near], month: calgary(world.time).month, day: shared.night.value < 0.5, temperature, snowDepth, rain: precipitation === "rain" });
     },
   };
 }
