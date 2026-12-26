@@ -19,10 +19,13 @@ const CONCRETE: Look = { tint: 0xaaa59b, rough: 0.9, metal: 0, dirt: 0.4 };
 const WIRE: Look = { tint: 0x2b2522, rough: 0.6, metal: 0.6, slide: [1, 0] };
 
 const GAUGE = 1.435;
+/** The contact wire is this far above the rails; collectors on the trains are built to touch it. */
+export const WIRE_HEIGHT = 4.62;
+
 /** Contact wire above the rail top and the carrying wire above that, both lower where they pass under the bridge. */
 const wire = (a: number) => {
   const open = Math.min(Math.max((Math.abs(a - 8) - 62) / 40, 0), 1);
-  return { contact: 4.7, carry: 0.3 + 1.05 * open };
+  return { contact: WIRE_HEIGHT, carry: 0.3 + 1.05 * open };
 };
 const POLE_SPACING = 42;
 

@@ -21,6 +21,8 @@ export interface Stop {
   /** For `from`, the spot to stand on. For `to`, the middle of the building; any of its walls is the finish. */
   x: number;
   z: number;
+  /** Feet height for the teleport, only where the start is above the ground (the station bridge). */
+  y?: number;
 }
 
 export interface Challenge {

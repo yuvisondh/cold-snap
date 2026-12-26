@@ -127,7 +127,7 @@ export function waterMaterial(tex: Sampler): SurfaceMaterial {
 /** Sprigs from the leaf picture: glow against the light, turn with the year, carry snow and frost. */
 export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial {
   const material = connect(new SurfaceMaterial({ color: 0x5f7f2f, side: DoubleSide }), Fn((builder) => {
-    const { autumnNode, leafNode } = builder.material as SurfaceMaterial;
+    const { autumnNode, leafNode, snowNode } = builder.material as SurfaceMaterial;
     const coord = surfaceUv();
     const leaf = (leafNode ? vec4(leafNode) : texture(leaves, coord)).toVar();
     const wear = surfaceWear().toVar();
@@ -143,18 +143,21 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
     const colour = mix(twig, mix(green, gold.mul(vary.mul(0.4).add(1)), turned), isLeaf).mul(leaf.r.mul(2)).toVar();
     const up = upward(plain).abs();
     const patch = tex.noise(coord.mul(5).add(positionWorld.xz), 3).toVar();
-    const lying = shared.snowCover.mul(wear.r).mul(up.mul(0.75).add(0.3)).sub(patch.g.mul(0.55)).toVar();
+    const lying = shared.snowCover.mul(snowNode ? float(snowNode) : wear.r.mul(up.mul(0.75).add(0.3))).sub(patch.g.mul(0.55)).toVar();
     const snow = smoothstep(0.12, 0.3, lying);
     const rime = local.frost.mul(smoothstep(0.45, 0.8, patch.r.mul(0.6).add(leaf.r.mul(0.4)))).mul(0.4);
     colour.assign(mix(colour, SNOW, snow.max(rime)));
     out.rough.assign(mix(mix(float(0.55), float(0.85), turned), float(0.28), shared.wetness.mul(0.7)).max(snow.mul(0.75)));
     out.metal.assign(0);
     out.normal.assign(plain);
-    out.open.assign(wear.r.mul(0.5).add(0.5));
-    const thin = leaf.b.oneMinus().mul(isLeaf).mul(snow.oneMinus());
+    // Inner leaves see little sky, so they neither catch nor mirror much of it. Needles let no light through.
+    out.open.assign(wear.r.mul(0.75).add(0.25));
+    out.gloss.assign(wear.r.mul(wear.r).mul(0.35));
+    const thin = smoothstep(0.55, 0.45, leaf.b).mul(leaf.b.oneMinus()).mul(isLeaf).mul(snow.oneMinus());
     out.scatter.assign(vec4(mix(vec3(0.95, 1.2, 0.35), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
     return colour.clamp(0.01, 0.85);
   })(), { scatter: true });
+  material.specularIntensityNode = out.gloss;
   material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : texture(leaves, uvNode ?? uv())).a.greaterThan(0.5);
   material.maskNode = material.maskFor(material);
   return material;
@@ -162,7 +165,8 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
 
 /** Blades of grass, coloured like the lawn below so the edge between them never shows. */
 export function grassMaterial(tex: Sampler): SurfaceMaterial {
-  return connect(new SurfaceMaterial({ side: DoubleSide }), Fn((builder) => {
+  // Little sky sheen, like the lawn below.
+  return connect(new SurfaceMaterial({ side: DoubleSide, specularIntensity: 0.25 }), Fn((builder) => {
     const material = builder.material as SurfaceMaterial;
     const height = surfaceUv().y.clamp(0, 1).toVar();
     const wear = surfaceWear().toVar();
