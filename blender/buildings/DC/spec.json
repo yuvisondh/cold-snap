@@ -68,7 +68,9 @@
   ],
   "ground_floor": "White wall; glass at the entrance.",
   "surroundings": ["Large spruces on both sides of the door, round concrete litter bins", "International House stands directly north"],
-  "signs": ["None seen"],
+  "signs": [
+    "Faint pale letters \"DINING CENTRE\" on the glass over the second pair of doors"
+  ],
   "night": "Upper windows warm and bright during meal times.",
   "notes": ["Contains the dining hall called The Landing."],
   "sources": [

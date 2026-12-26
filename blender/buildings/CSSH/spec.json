@@ -56,6 +56,15 @@
   "night": "Small warm windows.",
   "notes": ["The name means turtle in the Blackfoot language. Entry in the 2011 Solar Decathlon."],
   "sources": ["https://ucalgary.ca/news/how-student-project-became-permanent-fixture-campus"],
-  "assumptions": ["The photo shows the house at the competition; the deck on campus may be simpler."],
-  "unseen": ["how it stands today on campus"]
+  "assumptions": [
+    "The photo shows the house at the 2011 competition; the deck on campus may be simpler. Here it runs along the south side only, with one ramp to the west, over the lawn that falls about a metre there.",
+    "The shell follows the City heights: highest 2 m behind the solar panels, low at the back.",
+    "The solar field is taken as four rows of seven panels; the photo shows four rows and hides the last columns.",
+    "The west end mirrors the photographed east end with a smaller box. Back windows are guesses."
+  ],
+  "unseen": [
+    "how it stands today on campus",
+    "north side",
+    "west end"
+  ]
 }
