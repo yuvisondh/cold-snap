@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 from kit import city
-from kit.mesh import bvh, triangles
+from kit.mesh import bvh, samples, triangles
 
 # Large or famous places may use more. Everything else keeps to the small budget.
 LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "RC", "OO", "CHC_CHF", "KNA", "KNB", "AB", "SS"}
@@ -129,6 +129,12 @@ def check(building, a):
     numbers["materials"] = len(families)
     if len(families) > 6:
         problems.append(f"uses {len(families)} material families (at most 6): {sorted(families)}")
+    # A panel that takes the shade of the sheet behind it comes out nearly black.
+    _, first, back = samples(a, 0)
+    deep = (a["pos"] * a["nor"]).sum(1)
+    mixed = len(np.unique(a["each"][np.abs(deep - deep[first][back]) > 0.012]))
+    if mixed:
+        problems.append(f"{mixed} faces take their shade from a surface more than 1 cm in front of or behind them (samples in kit/mesh.py)")
     numbers["triangles"] = len(index)
     if len(index) > budget(building.id)[0]:
         problems.append(f"{len(index)} triangles at the near level (at most {budget(building.id)[0]})")

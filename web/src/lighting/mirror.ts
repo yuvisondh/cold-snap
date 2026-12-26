@@ -17,7 +17,7 @@ const SIDES = [
 
 /**
  * What stands around the viewer, for glass to reflect: buildings, trees, windows and lamps with their distances. One side
- * is drawn every few frames, and only after the viewer has walked on or some time has passed. The distances put things in
+ * is drawn every few frames, and only after the viewer has walked on or the light has changed. The distances put things in
  * the right place for a pane that stands somewhere else than the viewer.
  */
 export class Mirror {
@@ -37,7 +37,7 @@ export class Mirror {
   private next = 0;
   private writing = 0;
   private wait = 0;
-  private age = 0;
+  private stale = true;
 
   constructor(private readonly sky: SkyView, size: number, reversed: boolean) {
     // Made like the main picture, so that both use the same shader programs.
@@ -96,13 +96,17 @@ export class Mirror {
     })() as unknown as Vec3;
   }
 
+  /** The light or the look of things has changed: make a new picture at the next chance. */
+  renew(): void {
+    this.stale = true;
+  }
+
   /** Draws the next side when one is due. Call after the main picture, which must see things' last places first. */
-  update(renderer: WebGPURenderer, scene: Scene, outputs: Parameters<WebGPURenderer["setMRT"]>[0], eye: Vector3, dt: number): void {
-    this.age += dt;
+  update(renderer: WebGPURenderer, scene: Scene, outputs: Parameters<WebGPURenderer["setMRT"]>[0], eye: Vector3): void {
     if (this.next === 0) {
-      if (this.known.value && this.spot.distanceTo(eye) < 5 && this.age < 8) return;
+      if (!this.stale && this.spot.distanceTo(eye) < 5) return;
       this.spot.copy(eye);
-      this.age = 0;
+      this.stale = false;
     }
     if (this.wait-- > 0) return;
     this.wait = this.known.value ? 7 : 2;
@@ -140,10 +144,13 @@ export class Mirror {
 type DrawObject = NonNullable<ReturnType<WebGPURenderer["getRenderObjectFunction"]>>;
 let drawer: DrawObject | undefined;
 
-/** Leaves out snowflakes and other films, and shadow shapes that were never meant to be seen. */
+/** Things that would stand still in the glass while they move outside, or that nobody misses there. */
+const LEFT_OUT = new Set(["crowd", "vehicles", "player", "weather", "interiors", "ui"]);
+
+/** Leaves out what moves, films such as falling snow, and shadow shapes that were never meant to be seen. */
 function solid(renderer: WebGPURenderer): DrawObject {
   return (drawer ??= ((object: Object3D, scene: Scene, camera: never, geometry: InstancedBufferGeometry, material: Material, ...rest: never[]) => {
-    if (material.transparent && !material.depthWrite) return;
+    if (LEFT_OUT.has(object.userData.module) || (material.transparent && !material.depthWrite)) return;
     if (object.layers.mask === 2 && !geometry.isInstancedBufferGeometry) return;
     (renderer.renderObject as (...all: unknown[]) => void)(object, scene, camera, geometry, material, ...rest);
   }) as unknown as DrawObject);

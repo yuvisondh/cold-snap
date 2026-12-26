@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import type { GroundKind } from "../world/ground";
 import { Area, Planted } from "./areas";
 import { growth } from "./grass";
+import { lying } from "./litter";
 import { sprigSheet } from "./pictures";
-import { plant, withMapped, without, type Plant, type TreeFile } from "./place";
+import { hedges, plant, withMapped, without, type Plant, type TreeFile } from "./place";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
@@ -124,6 +125,24 @@ describe("prairie and beds", () => {
     const { rows } = without(city, [1]);
     expect(rows[1]![2]).toBe(-1);
     expect(rows[2]).toEqual(city.rows[2]);
+  });
+});
+
+describe("hedges", () => {
+  it("stand close enough on their line to grow together", () => {
+    const row = hedges([[[0, 0], [10, 0], [10, 4]]], 10);
+    expect(row.every(([x, z]) => z === 0 || x === 10)).toBe(true);
+    for (let i = 1; i < row.length; i++) expect(Math.hypot(row[i]![0] - row[i - 1]![0], row[i]![1] - row[i - 1]![1])).toBeLessThan(0.8);
+    const { height, spread } = kinds["hedge"]!.shapes[0]!;
+    expect(spread / height).toBeGreaterThan(0.45);
+  });
+});
+
+describe("fallen leaves", () => {
+  it("lie thick in October, thin in summer, and some stay until spring", () => {
+    expect(lying(1, 0.4)).toBeGreaterThan(0.8);
+    expect(lying(0, 1)).toBeLessThan(0.1);
+    expect(lying(0, 0)).toBeCloseTo(0.4);
   });
 });
 

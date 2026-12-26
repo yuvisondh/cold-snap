@@ -151,7 +151,13 @@
   ],
   "assumptions": [
     "The page lists engineers and architects without naming roles.",
-    "Studio storey heights are guessed; the City roofs are 17, 21 to 22 and 26 m."
+    "Studio storey heights are guessed; the City roofs are 17, 21 to 22 and 26 m.",
+    "Decks are 3 m apart with open strips 1.4 m high, measured from the City heights of the lowest bands and the official photo.",
+    "The car entrance is on the west side where the map's road ends at the building; its width is guessed.",
+    "The footbridge towards Craigie Hall is not in the City shapes and is left out. Its landing at 0.72 m, a bay 4.1 m wide in the north-west side of the tower, follows the indoor route in the map; no photo shows it."
   ],
-  "unseen": ["south-west side at ground level"]
+  "unseen": [
+    "south-west side at ground level",
+    "north-west side"
+  ]
 }

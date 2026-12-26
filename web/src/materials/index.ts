@@ -62,7 +62,7 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       if (family === "fence" || family === "mesh") {
         const mask = family === "fence" ? fenceMask : meshMask;
         material.side = 2;
-        material.maskFor = ({ uvNode }) => mask(uvNode ?? uv());
+        material.maskFor = ({ uvNode }) => mask(uvNode ?? uv(), laptop);
         material.maskNode = material.maskFor(material);
       }
       return material;
