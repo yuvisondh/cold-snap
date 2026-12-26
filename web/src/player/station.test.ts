@@ -1,6 +1,7 @@
 import { Mesh } from "three/webgpu";
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
+import { stopOnRoute } from "../interiors/lifts";
 import { Floors, type Plan } from "../interiors/plan";
 import { solidsOf } from "../interiors/solids";
 import { STATION } from "../nav";
@@ -36,7 +37,14 @@ describe.each([["on the ground floor of every building", false], ["with modelled
       walker.place(points[0]!.x, points[0]!.z, 0, 10);
       if (Math.abs(walker.y - 10) > 0.3) { failures.push(`starts at height ${walker.y.toFixed(1)}`); break; }
       const follow = new Follow(points);
-      for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) walker.step(input, FULL);
+      let ridden: unknown;
+      for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) {
+        walker.step(input, FULL);
+        const lift = interiors && walker.indoors ? plan.lifts.find((l) => l !== ridden && Math.hypot(l.x - walker.x, l.z - walker.z) < 1.2) : undefined;
+        const stop = lift && stopOnRoute(floors, lift, points, walker.y);
+        if (stop != null && Math.abs(stop - walker.y) > 0.6) walker.place(lift!.x, lift!.z, 0, stop);
+        ridden = lift ?? ridden;
+      }
       const end = points.at(-1)!;
       const left = Math.hypot(end.x - walker.x, end.z - walker.z);
       // The follower stops 1.5 m before the end of the line, which can be a little beside it.
