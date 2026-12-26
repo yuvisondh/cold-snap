@@ -9,11 +9,43 @@ const DROP = 1.2;
 /** Metres a line may run beside a deck before it counts as having left it. */
 const GAP = 3;
 
+/** Heights around a floor where others may lie, close enough together to miss none. */
+const HEIGHTS = Array.from({ length: 33 }, (_, i) => i - 16);
+
+/** Places one metre apart along the first part of a line. */
+function metresOf(points: { x: number; z: number }[], most: number): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  for (let i = 1; i < points.length && out.length < most; i++) {
+    const [a, b] = [points[i - 1]!, points[i]!];
+    const n = Math.floor(Math.hypot(b.x - a.x, b.z - a.z));
+    for (let k = 1; k <= n && out.length < most; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+  }
+  return out;
+}
+
+/** A lift on a route: which step it is, where it stands, and the floors it joins. */
+export interface Ride { step: number; x: number; z: number; from: number; to: number }
+
+/** Metres from a lift where people are told to take it. */
+const NEAR = 15;
+
+/** The lift someone has to take next, once they are close to it and still on the floor where it starts. */
+export const rideHere = (rides: Ride[], me: { x: number; y: number; z: number; indoors: boolean }): Ride | undefined =>
+  rides.find((r) => me.indoors && Math.abs(me.y - r.from) < 1.5 && Math.abs(me.y - r.to) > 1.5 && Math.hypot(r.x - me.x, r.z - me.z) < NEAR);
+
+/** "down 1 floor". Floors on campus are about four metres apart. */
+export function rideWords(from: number, to: number): string {
+  const floors = Math.max(1, Math.round(Math.abs(to - from) / 4));
+  return `${to < from ? "down" : "up"} ${floors} ${floors === 1 ? "floor" : "floors"}`;
+}
+
 /**
  * Gives every point of a route the height of the floor a walker has there, by following that floor from `start`.
  * The map knows only the ground, which is wrong on the station's bridge: the way crosses under itself there.
+ * Returns the lifts on the way, and says in their steps where they go.
  */
-export function followFloor(route: Route, start: number, world: Pick<World, "solids" | "indoor" | "heightAt">): void {
+export function followFloor(route: Route, start: number, world: Pick<World, "solids" | "indoor" | "heightAt">): Ride[] {
+  const rides: Ride[] = [];
   const ray = new Raycaster();
   const solids = world.solids.filter((mesh: Mesh) => !["push", "room", "wall"].includes(mesh.userData.collider));
   let y = start, lost = 0;
@@ -29,7 +61,23 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
     if (deck !== undefined || !lost || lost > GAP) y = Math.max(deck ?? -Infinity, ground);
     return y;
   };
-  for (const step of route.steps) {
+  for (const [i, step] of route.steps.entries()) {
+    // A lift has no length but takes a while. It goes to the other floor that carries the next metres of the way.
+    if (step.kind === "indoor" && step.metres < 1 && step.seconds > 20 && world.indoor) {
+      const next = metresOf(route.steps.slice(i + 1).flatMap((s) => s.points), 8);
+      const floors = new Set(next.flatMap((p) => HEIGHTS.map((h) => world.indoor!.floorAt(p.x, p.z, y + h))));
+      const carries = (floor: number) => next.filter((p) => world.indoor!.floorAt(p.x, p.z, floor) !== null).length;
+      const from = y;
+      y = [...floors].filter((f) => f !== null && Math.abs(f - from) > 1).reduce<number>((best, f) => (best === from || carries(f!) > carries(best) ? f! : best), from);
+      // One steps in on the old floor; the next step begins on the new one.
+      for (const p of step.points) p.y = from;
+      last = step.points.at(-1) ?? last;
+      if (last && y !== from) {
+        rides.push({ step: i, x: last.x, z: last.z, from, to: y });
+        step.text = step.text.replace(/^Take the elevator/, `Take the elevator ${rideWords(from, y)}`);
+      }
+      continue;
+    }
     for (const p of step.points) {
       const from = last ?? p;
       const metres = Math.hypot(p.x - from.x, p.z - from.z);
@@ -38,4 +86,5 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
       last = p;
     }
   }
+  return rides;
 }
