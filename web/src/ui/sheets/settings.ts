@@ -37,7 +37,7 @@ export function settingsSheet(): Face {
     fold("Controls",
       touch
         ? keys(["Left thumb", "Walk"], ["Right thumb", "Look around"], ["Tap the ground", "Walk to that spot"])
-        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["R", "Race"], ["T", "Trains"], ["P", "Passport"], ["Esc", "Close"])),
+        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["R", "Race"], ["T", "Trains"], ["P", "Passport"], ["N", "Sound on or off"], ["Esc", "Close"])),
     fold("Privacy",
       h("p", {}, "No account, no ads and no tracking. The page never asks where you are."),
       h("p", {}, "Your passport, best times and settings stay in this browser. If you put a race on the leaderboard, your nickname, your time and the path you ran are sent. Clearing this site's data in your browser removes everything kept here."),

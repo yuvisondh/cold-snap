@@ -42,6 +42,7 @@ if (!picture) {
     escape: () => void race().then((m) => m.askToStop()),
     keys: {
       m: () => { close(); view(inWorld() ? "map" : "world"); }, p: () => void sheet("passport"), t: () => void sheet("trains"),
+      n: () => void import("./ambient").then((m) => m.mute()),
       r: () => void race().then((m) => m.openToday()),
     },
   });
