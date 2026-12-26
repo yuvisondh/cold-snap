@@ -77,6 +77,21 @@ def test_stalls_lie_on_asphalt(road, built):
         assert road.contains(Point(x, z)) and not built.contains(Point(x, z))
 
 
+def test_stalls_are_parallel_and_evenly_spaced():
+    points = [Point(x, z) for x, z, _ in CITY["stalls"]]
+    tree = STRtree(points)
+    left, right = tree.query(points, predicate="dwithin", distance=3)
+    for i, j in zip(left, right):
+        if i < j:
+            assert (CITY["stalls"][i][2] - CITY["stalls"][j][2]) % 180 in (0, 180)
+            assert abs(points[i].distance(points[j]) - 2.65) < 0.06
+
+
+def test_no_stall_stands_on_a_lamp():
+    stalls = STRtree([Point(x, z) for x, z, _ in CITY["stalls"]])
+    assert not [l for l in CITY["lamps"] if len(stalls.query(Point(l[:2]), predicate="dwithin", distance=1.3))]
+
+
 def test_curbs_drop_at_crossings():
     lowered = sum(1 for c in MAPPED["curbs"] if min(c[2::3]) < 0.2)
     assert len(MAPPED["curbs"]) > 400 and lowered > 100
