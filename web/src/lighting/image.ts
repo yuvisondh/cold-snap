@@ -100,7 +100,7 @@ export class Image {
           const shade = this.occlusion.at(place, distance).toVar();
           const clear = light.haze.mul(distance).negate().exp();
           // Creases keep a little light, because light also bounces around inside them.
-          const ambient = shade.x.mul(this.occlusion.touch(place, p as unknown as Vec3, distance).pow(1.5)).mul(0.9).add(0.1);
+          const ambient = shade.x.mul(this.occlusion.touchAt(distance).pow(1.5)).mul(0.9).add(0.1);
           colour.mulAssign(float(1).sub(share.x.mul(ambient.oneMinus()).mul(clear)).sub(share.y.mul(shade.y.oneMinus())).max(0));
         }
         if (this.beams) colour.addAssign(this.beams.at(place, distance));
