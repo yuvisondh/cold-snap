@@ -20,7 +20,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
 | Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
-| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, a hand of frost at the foot of each pane with `&cold=1` |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, below about -10 °C (`&cold=1`) a hand of soft frost at the foot of each pane |
 | Curtain wall frames | Right half of `&row=facade` |
 | Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
