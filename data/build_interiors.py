@@ -29,6 +29,8 @@ CORE = 0.75
 """Room each walking line keeps to both sides, whatever else wants to be there."""
 PORCH = 0.6
 """How far the indoor floor reaches out of a public door."""
+PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
+"""Kinds of door that lead visitors into a building."""
 HIGH, SLAB = 2.8, 0.15
 """Usual height of a corridor, and the least thickness of a floor."""
 SAME = 0.25
@@ -178,6 +180,16 @@ def door_line(node, door):
     return points, out
 
 
+def open_doors(graph, nodes):
+    """(place, door) for every door a visitor can use. Doors in the middle of a corridor are only marks on the map."""
+    indoors = {n for e in graph["edges"] if "in" in e for n in (e["a"], e["b"])}
+    outdoors = {n for e in graph["edges"] if "in" not in e for n in (e["a"], e["b"])}
+    return [
+        (place, d) for place, p in graph["places"].items() if place != "STATION" for d in p["entrances"]
+        if not d.get("private") and (d["node"] in outdoors if d["node"] in indoors else d["kind"] in PUBLIC)
+    ]
+
+
 def heights(graph, buildings, ground):
     """Nodes [x, z, level], straight edges and the floor height of each node."""
     nodes, edges = straighten(graph)
@@ -190,10 +202,9 @@ def heights(graph, buildings, ground):
     outside = {n for e in graph["edges"] if "in" not in e for n in (e["a"], e["b"])}
     start = {n: ground(*nodes[n][:2]) + 0.05 for n in ids}
     fixed = {n: start[n] for n in ids & outside}
-    for place in graph["places"].values():
-        for door in place["entrances"]:
-            if door["node"] in fixed:
-                fixed[door["node"]] = ground(*door_line(nodes[door["node"]], door)[0][-1]) + 0.05
+    for _, door in open_doors(graph, nodes):
+        if door["node"] in fixed:
+            fixed[door["node"]] = ground(*door_line(nodes[door["node"]], door)[0][-1]) + 0.05
     # Bends were added in the same order as the edges, so a bridge finds its own nodes again.
     extra = len(graph["nodes"])
     for e in graph["edges"]:
@@ -276,7 +287,7 @@ def lay_floors(graph, nodes, edges, y, inner):
         if e["kind"] != "lift":
             for n in (e["a"], e["b"]):
                 near.setdefault(n, []).append(e)
-    doors = [(place, d) for place, p in graph["places"].items() for d in p["entrances"]]
+    doors = open_doors(graph, nodes)
     leads_out = {d["node"] for _, d in doors}
 
     def half(e):
@@ -426,34 +437,31 @@ def lines_of(shape):
 
 # --- Doors, lifts and holes in the City walls ----------------------------------------------------------------------
 
-PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
-
-
 def lobbies(graph, nodes, y, ground, inner):
     """A small entrance hall behind every public door that no mapped corridor reaches."""
     halls, floor = [], {}
-    for place, p in graph["places"].items():
-        for d in p["entrances"]:
-            if d["node"] in y or d.get("private") or d["kind"] not in PUBLIC or place == "STATION":
-                continue
-            (_, wall, porch), out = door_line(nodes[d["node"]], d)
-            height = round(ground(*porch) + 0.05, 2)
-            back = (wall[0] - out[0] * 6, wall[1] - out[1] * 6)
-            neck = strip([(wall[0] - out[0] * 2, wall[1] - out[1] * 2), porch], DOOR)
-            shape = unary_union([neck, strip([back, (wall[0] - out[0] * 1.5, wall[1] - out[1] * 1.5)], 3).intersection(inner)])
-            shape = max(parts(shape), key=lambda g: g.area)
-            halls.append(Piece(place, "lobby", shape, height, core=LineString([back, porch]).intersection(shape)))
-            floor[d["node"]] = height
+    for place, d in open_doors(graph, nodes):
+        if d["node"] in y:
+            continue
+        (_, wall, porch), out = door_line(nodes[d["node"]], d)
+        height = round(ground(*porch) + 0.05, 2)
+        back = (wall[0] - out[0] * 6, wall[1] - out[1] * 6)
+        neck = strip([(wall[0] - out[0] * 2, wall[1] - out[1] * 2), porch], DOOR)
+        shape = unary_union([neck, strip([back, (wall[0] - out[0] * 1.5, wall[1] - out[1] * 1.5)], 3).intersection(inner)])
+        shape = max(parts(shape), key=lambda g: g.area)
+        halls.append(Piece(place, "lobby", shape, height, core=LineString([back, porch]).intersection(shape)))
+        floor[d["node"]] = height
     return halls, floor
 
 
-def list_doors(graph, nodes, floor):
+def list_doors(graph, nodes, floor, ground):
     doors = []
-    for place, p in graph["places"].items():
-        for d in p["entrances"]:
-            if d["node"] in floor and place != "STATION":
-                (_, wall, _), out = door_line(nodes[d["node"]], d)
-                doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
+    for place, d in open_doors(graph, nodes):
+        (_, wall, porch), out = door_line(nodes[d["node"]], d)
+        # A bridge end is no door to the street below it.
+        if abs(floor[d["node"]] - ground(*porch)) > 0.5:
+            continue
+        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
     return doors
 
 
@@ -522,7 +530,7 @@ def build(graph, buildings, ground):
     inner = land.buffer(-0.3, join_style="mitre")
     halls, extra = lobbies(graph, nodes, y, ground, inner)
     pieces = apart(lay_floors(graph, nodes, edges, y, inner) + halls)
-    doors = list_doors(graph, nodes, {**y, **extra})
+    doors = list_doors(graph, nodes, {**y, **extra}, ground)
     # A wall next to a public door is that door's hole, not a second one.
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 for d in doors)]
     plan = {
