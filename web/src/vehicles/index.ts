@@ -189,6 +189,20 @@ export async function create(world: World): Promise<Module> {
       report(count++, traffic.at(car, car.length / 2, HERE), car.length, carSize(car.kind).width, car.v);
     }
     world.traffic.length = count;
+    for (let i = 0; i < trains.list.length; i++) {
+      const train = trains.list[i]!;
+      const p = train.line.at(train.s, HERE);
+      const row = (world.trains[i] ??= { id: train.id, x: 0, y: 0, z: 0, heading: 0, length: 0, speed: 0, doors: 0 });
+      row.id = train.id;
+      row.x = p.x;
+      row.y = p.y;
+      row.z = p.z;
+      row.heading = compass(p.dx, p.dz);
+      row.length = train.cars * 26;
+      row.speed = train.v;
+      row.doors = train.doors;
+    }
+    world.trains.length = trains.list.length;
   };
 
   /** Fills in one row of `world.traffic`. */

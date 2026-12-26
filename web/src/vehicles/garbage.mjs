@@ -48,7 +48,7 @@ try {
   camera.coordinateSystem = WebGPUCoordinateSystem;
   camera.updateProjectionMatrix();
   const world = {
-    tier: "laptop", terrain, camera, stalls, scene: new Scene(), time: 0, lamps: [], posts: [], solids: [], seats: [], traffic: [], doors: [], walkers: [], platform: null, settings: {},
+    tier: "laptop", terrain, camera, stalls, scene: new Scene(), time: 0, lamps: [], posts: [], solids: [], seats: [], traffic: [], trains: [], doors: [], walkers: [], platform: null, settings: {},
     material: () => new MeshStandardNodeMaterial(), heightAt: (x, z) => terrain.heightAt(x, z), snowAt: () => 0,
     weather: { temperature: -8, feelsLike: -13, windSpeed: 3, windFrom: 290, cloudCover: 0.4, precipitation: "none", intensity: 0, snowDepth: 0.2, wetness: 0 },
     player: { x: 0, y: 0, z: 0, heading: 0, speed: 0, indoors: false },
