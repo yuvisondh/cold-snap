@@ -39,6 +39,8 @@ export interface Beast {
   home: [number, number, number] | null;
   /** Radians per bone: three each. The last value of a bone's four is its size, 0 to hide it. */
   joints: Float32Array;
+  /** Height of the ground at the last look, where that was, and until when it holds. */
+  under: { x: number; y: number; z: number; until: number };
 }
 
 export interface Land {
@@ -66,20 +68,24 @@ const REACH = 85;
 const COUNTS = { laptop: { hare: 5, magpie: 7, goose: 8, squirrel: 4 }, phone: { hare: 2, magpie: 3, goose: 5, squirrel: 2 } };
 /** Metres at which each notices people, and at which it leaves. */
 const SHY: Record<Kind, [number, number]> = { hare: [9, 5], magpie: [6, 3.6], goose: [6, 3], squirrel: [8, 4.5] };
-const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
+/** Short enough for the engine to always build it into its caller. Otherwise every call makes a number object. */
+const clamp = (v: number, low: number, high: number) => (v > high ? high : v < low ? low : v);
 const turn = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
 const compass = (dx: number, dz: number) => Math.atan2(dx, -dz) / RAD;
 
 export class Wildlife {
   readonly beasts: Beast[] = [];
   private clock = 0;
+  /** Where each bone's four numbers start. */
+  private readonly starts: Record<Kind, Record<string, number>>;
 
   constructor(private readonly land: Land, private readonly bones: Record<Kind, Bone[]>, tier: "laptop" | "phone", private readonly random: () => number) {
+    this.starts = Object.fromEntries(Object.entries(bones).map(([kind, list]) => [kind, Object.fromEntries(list.map((b, i) => [b.name, i * 4]))])) as Record<Kind, Record<string, number>>;
     for (const [kind, count] of Object.entries(COUNTS[tier]) as [Kind, number][]) {
       for (let i = 0; i < count; i++) {
         this.beasts.push({
           kind, shown: false, seed: random(), size: 0.9 + random() * 0.2, x: 1e5, y: 0, z: 1e5, heading: random() * 360, climb: 0, roll: 0, mood: "rest", left: random() * 4, v: 0,
-          phase: random(), tx: 0, tz: 0, from: { x: 0, y: 0, z: 0 }, along: 0, home: null, joints: new Float32Array(bones[kind].length * 4),
+          phase: random(), tx: 0, tz: 0, from: { x: 0, y: 0, z: 0 }, along: 0, home: null, joints: new Float32Array(bones[kind].length * 4), under: { x: 0.5, y: 0.5, z: 0.5, until: 0 },
         });
       }
     }
@@ -89,7 +95,7 @@ export class Wildlife {
     this.clock += dt;
     for (const b of this.beasts) {
       const here = this.season(b.kind, around);
-      if (!b.shown || Math.hypot(b.x - around.x, b.z - around.z) > REACH * 1.5) {
+      if (!b.shown || (b.x - around.x) ** 2 + (b.z - around.z) ** 2 > (REACH * 1.5) ** 2) {
         if (b.shown && !around.hidden(b.x, b.z)) continue;
         // Looking for a place takes a while, so not every frame.
         b.shown = here && (this.clock < 1 || this.random() < 0.03) && this.settle(b, around);
@@ -98,12 +104,13 @@ export class Wildlife {
         b.shown = false;
         continue;
       }
-      let [near, dx, dz] = [Infinity, 0, 0];
-      around.people.forEach((p, i) => {
+      let near = Infinity, dx = 0, dz = 0;
+      for (let i = 0; i < around.people.length; i++) {
+        const x = b.x - around.people[i]!.x, z = b.z - around.people[i]!.z;
         // Campus animals are used to people who walk past; the visitor who comes straight at them counts more.
-        const d = Math.hypot(p.x - b.x, p.z - b.z) * (i ? 1.7 : 1);
-        if (d < near) near = d, dx = b.x - p.x, dz = b.z - p.z;
-      });
+        const d = Math.sqrt(x * x + z * z) * (i ? 1.7 : 1);
+        if (d < near) near = d, dx = x, dz = z;
+      }
       b.left -= dt;
       this[b.kind](b, dt, near, compass(dx, dz));
     }
@@ -154,16 +161,29 @@ export class Wildlife {
 
   // --- Moving ---
 
+  /** The ground under an animal. Looked up again once it has moved a little, or after a while in case snow fell. */
+  private floor(b: Beast): number {
+    const { under } = b;
+    const dx = b.x - under.x, dz = b.z - under.z;
+    if (this.clock > under.until || dx * dx + dz * dz > 0.0036) {
+      under.x = b.x;
+      under.z = b.z;
+      under.until = this.clock + 2;
+      under.y = this.land.heightAt(b.x, b.z);
+    }
+    return under.y;
+  }
+
   /** Goes forwards and turns towards the goal. True once there. */
   private advance(b: Beast, dt: number, speed: number, nimble: number): boolean {
-    const [dx, dz] = [b.tx - b.x, b.tz - b.z];
-    const far = Math.hypot(dx, dz);
+    const dx = b.tx - b.x, dz = b.tz - b.z;
+    const far = Math.sqrt(dx * dx + dz * dz);
     b.v += clamp(speed - b.v, -14 * dt, 9 * dt);
     b.heading += clamp(turn(compass(dx, dz) - b.heading), -nimble * dt, nimble * dt);
     const step = Math.min(b.v * dt, far);
     b.x += Math.sin(b.heading * RAD) * step;
     b.z -= Math.cos(b.heading * RAD) * step;
-    b.y += (this.land.heightAt(b.x, b.z) - b.y) * Math.min(dt * 12, 1);
+    b.y += (this.floor(b) - b.y) * Math.min(dt * 12, 1);
     return far < Math.max(0.12, b.v * dt * 1.5);
   }
 
@@ -182,9 +202,12 @@ export class Wildlife {
   }
 
   private joint(b: Beast, name: string, x: number, y = 0, z = 0, size = 1, ease = 1): void {
-    const i = this.bones[b.kind].findIndex((bone) => bone.name === name) * 4;
-    [x, y, z].forEach((degrees, k) => (b.joints[i + k]! += (degrees * RAD - b.joints[i + k]!) * ease));
-    b.joints[i + 3] = size;
+    const { joints } = b;
+    const i = this.starts[b.kind][name]!;
+    joints[i]! += (x * RAD - joints[i]!) * ease;
+    joints[i + 1]! += (y * RAD - joints[i + 1]!) * ease;
+    joints[i + 2]! += (z * RAD - joints[i + 2]!) * ease;
+    joints[i + 3] = size;
   }
 
   private hare(b: Beast, dt: number, near: number, away: number): void {
@@ -209,7 +232,7 @@ export class Wildlife {
       return;
     }
     const ease = Math.min(dt * 6, 1);
-    b.y += (this.land.heightAt(b.x, b.z) - b.y) * ease;
+    b.y += (this.floor(b) - b.y) * ease;
     const alert = b.mood === "alert";
     const graze = !alert && Math.sin(this.clock * 0.21 + b.seed * 40) > 0.1;
     this.joint(b, "hips", alert ? -14 : 2, 0, 0, 1, ease);
@@ -343,7 +366,7 @@ export class Wildlife {
     }
     // Sits up with something between its paws, then dashes on.
     const sits = Math.sin(this.clock * 0.35 + b.seed * 40) > -0.2;
-    b.y += (this.land.heightAt(b.x, b.z) - b.y) * ease;
+    b.y += (this.floor(b) - b.y) * ease;
     this.joint(b, "hips", sits ? -34 : 0, 0, 0, 1, ease);
     this.joint(b, "chest", sits ? -22 : 6, 0, 0, 1, ease);
     this.joint(b, "head", sits ? 42 + Math.sin(this.clock * 13) * 2 : 24, 0, 0, 1, ease);
@@ -360,32 +383,38 @@ export class Wildlife {
   /** Writes every bone as rows of a 3 by 4 matrix that carries a modelled point to its place in the world. */
   write(b: Beast, out: Float32Array, at: number): void {
     const bones = this.bones[b.kind];
-    const yaw = Math.PI - b.heading * RAD;
-    bones.forEach(({ parent, pivot }, i) => {
+    // Climbing turns about the feet, everything else about the hips.
+    place(-b.climb, 0, b.roll, 1, b.climb ? ZERO : bones[0]!.pivot, tilt);
+    place(0, Math.PI - b.heading * RAD, 0, b.size, ZERO, stand);
+    stand[3]! += b.x;
+    stand[7]! += b.y;
+    stand[11]! += b.z;
+    join(stand, 0, tilt, body, 0);
+    for (let i = 0; i < bones.length; i++) {
+      const { parent, pivot } = bones[i]!;
       const j = i * 4;
-      const size = b.joints[j + 3]!;
-      const local = place(b.joints[j]!, b.joints[j + 1]!, b.joints[j + 2]!, size, pivot, pivot);
-      const above = parent < 0 ? place(0, yaw, 0, b.size, [0, 0, 0], [b.x, b.y, b.z], place(-b.climb, 0, b.roll, 1, b.climb ? [0, 0, 0] : pivot, b.climb ? [0, 0, 0] : pivot)) : out.subarray(at + parent * 12, at + parent * 12 + 12);
-      join(above, local, out, at + i * 12);
-    });
+      place(b.joints[j]!, b.joints[j + 1]!, b.joints[j + 2]!, b.joints[j + 3]!, pivot, local);
+      if (parent < 0) join(body, 0, local, out, at + i * 12);
+      else join(out, at + parent * 12, local, out, at + i * 12);
+    }
   }
 }
 
-/** Turns about x, then z, then y around `pivot` and puts it at `to`. */
-function place(x: number, y: number, z: number, size: number, pivot: readonly number[], to: readonly number[], first?: Float32Array): Float32Array {
-  const [cx, sx, cy, sy, cz, sz] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)];
-  const m = [cy * cz, -cy * sz * cx + sy * sx, cy * sz * sx + sy * cx, sz, cz * cx, -cz * sx, -sy * cz, sy * sz * cx + cy * sx, -sy * sz * sx + cy * cx].map((v) => v * size);
-  const out = new Float32Array(12);
-  for (let r = 0; r < 3; r++) {
-    out.set(m.slice(r * 3, r * 3 + 3), r * 4);
-    out[r * 4 + 3] = to[r]! - (m[r * 3]! * pivot[0]! + m[r * 3 + 1]! * pivot[1]! + m[r * 3 + 2]! * pivot[2]!);
-  }
-  return first ? join(out, first, new Float32Array(12), 0) : out;
+const ZERO = [0, 0, 0] as const;
+/** Room for the sums above, used again for every animal and bone. */
+const [tilt, stand, body, local] = Array.from({ length: 4 }, () => new Float32Array(12)) as [Float32Array, Float32Array, Float32Array, Float32Array];
+
+/** Turns about x, then z, then y around `pivot`, which stays where it is. */
+function place(x: number, y: number, z: number, size: number, pivot: readonly number[], out: Float32Array): void {
+  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+  out[0] = cy * cz * size; out[1] = (-cy * sz * cx + sy * sx) * size; out[2] = (cy * sz * sx + sy * cx) * size;
+  out[4] = sz * size; out[5] = cz * cx * size; out[6] = -cz * sx * size;
+  out[8] = -sy * cz * size; out[9] = (sy * sz * cx + cy * sx) * size; out[10] = (-sy * sz * sx + cy * cx) * size;
+  for (let r = 0; r < 12; r += 4) out[r + 3] = pivot[r / 4]! - (out[r]! * pivot[0]! + out[r + 1]! * pivot[1]! + out[r + 2]! * pivot[2]!);
 }
 
-function join(a: ArrayLike<number>, b: ArrayLike<number>, out: Float32Array, at: number): Float32Array {
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-    out[at + r * 4 + c] = a[r * 4]! * b[c]! + a[r * 4 + 1]! * b[4 + c]! + a[r * 4 + 2]! * b[8 + c]! + (c === 3 ? a[r * 4 + 3]! : 0);
+function join(a: Float32Array, from: number, b: Float32Array, out: Float32Array, at: number): void {
+  for (let r = 0; r < 12; r += 4) for (let c = 0; c < 4; c++) {
+    out[at + r + c] = a[from + r]! * b[c]! + a[from + r + 1]! * b[4 + c]! + a[from + r + 2]! * b[8 + c]! + (c === 3 ? a[from + r + 3]! : 0);
   }
-  return out;
 }
