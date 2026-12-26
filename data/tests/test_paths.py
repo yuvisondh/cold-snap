@@ -80,6 +80,15 @@ def test_entrances_sit_on_the_walls_of_the_city_shapes():
     assert np.median(distance) < 0.8 and np.percentile(distance, 90) < 4
 
 
+def test_doors_of_shared_buildings_match_the_graph():
+    doors = json.loads((DATA / "osm" / "doors.json").read_text())
+    shared = {p["id"] for p in PLACES if any(set(p["shapes"]) & set(q["shapes"]) for q in PLACES if q is not p)}
+    assert set(doors) == shared
+    for place, spots in doors.items():
+        nodes = [GRAPH["nodes"][d["node"]] for d in GRAPH["places"][place]["entrances"]]
+        assert spots == [[n["x"], n["z"]] for n in nodes]
+
+
 def test_paths_run_on_paved_ground_in_the_city_map():
     """Our outdoor paths are from OpenStreetMap; the City surveyed paving on its own."""
     kinds = ("sidewalk", "path", "concrete", "road", "paved")
