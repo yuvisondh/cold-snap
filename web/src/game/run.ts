@@ -54,12 +54,16 @@ export class Run {
   private ticks = 0;
   private readonly recorder = new Recorder();
   private current: Progress | null = null;
+  private before = { x: 0, z: 0 };
 
   constructor(readonly challenge: Challenge, readonly weather: Weather, readonly mode: "ranked" | "practice") {}
 
   tick(at: Sample & { teleported?: boolean }): void {
     if (this.state !== "running") return;
-    if (at.teleported && this.ticks) return this.stop("jump");
+    // A lift puts people on another floor, at most a step away. Any other teleport ends the run.
+    const lift = at.indoors && (at.x - this.before.x) ** 2 + (at.z - this.before.z) ** 2 < 1.6 ** 2;
+    if (at.teleported && this.ticks && !lift) return this.stop("jump");
+    this.before = { x: at.x, z: at.z };
     if (this.ticks++ % TICKS_PER_SAMPLE) return;
     const sample = this.recorder.add(at);
     if (!sample) return this.stop("jump");

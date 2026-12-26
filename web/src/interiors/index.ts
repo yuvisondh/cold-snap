@@ -132,7 +132,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     const where = sight(floors, plan.doors, world.camera.position, player.indoors, DOORSTEP);
     const inside = where === "room";
     leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
-    const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points));
+    const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points), world.race !== null);
     if (ride) world.teleport = ride;
     rooms.visible = where !== "street";
     if (!shell.sheet && (rooms.visible || plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < PREPARE))) paint();

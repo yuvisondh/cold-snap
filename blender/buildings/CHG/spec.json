@@ -80,6 +80,10 @@
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Outside material is inferred from the concrete seen inside the lobby and from aerial colour."],
+  "assumptions": [
+    "Outside material is inferred from the concrete seen inside the lobby and from aerial colour.",
+    "A row of high windows follows the south side of the drum, because a photo of the lobby inside shows one.",
+    "Three round white roof lights stand over the lobby, as seen from inside."
+  ],
   "unseen": ["all sides at ground level"]
 }

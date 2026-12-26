@@ -2,9 +2,9 @@
 entrance cube, the dark blue mirror box of CCIT, and ICT with its silver blades."""
 import math
 
-BROWN, PALE, STONE = "precast#a48b7b", "precast#cdb9a6", "precast#8d877f"
+BROWN, PALE, STONE, CONCRETE = "precast#a48b7b", "precast#cdb9a6", "precast#8d877f", "precast#bfbcb4"
 SILVER, WHITE, DARK, GOLD, PURPLE, RED = "metal#bfc3c8", "metal#e2e5e4", "metal#262c33", "metal#dda62e", "metal#5b5566", "metal#a93a33"
-TEAL, BLUE, BLOCK = "glass#5b8a83", "glass#1f3d63", "brick#a3917a"
+TEAL, SKIRT, BLUE, BLOCK = "glass#5b8a83", "glass#476a66", "glass#1f3d63", "brick#a3917a"
 TAN, LIGHT = "gravel#b3a28d", "gravel#d3d3ce"
 
 
@@ -96,6 +96,19 @@ def rib(wall, u, v0, v1, depth=0.34):
     wall.post(v0, v1, section, PALE, 0.0, 0.3, wall.b.chance(u, v0), top=near, bottom=near)
 
 
+def vent(wall, u0, u1, v0, v1, slats=8):
+    """A framed wall louvre with sloping blades."""
+    if wall.b.level:
+        return wall.sheet(u0, u1, v0, v1, 0.05, WHITE, body=False)
+    wall.sheet(u0, u1, v0, v1, 0.025, DARK, body=False)
+    for a, c, e, f in ((u0, u1, v0, v0 + 0.06), (u0, u1, v1 - 0.06, v1), (u0, u0 + 0.06, v0, v1), (u1 - 0.06, u1, v0, v1)):
+        wall.box(a, c, e, f, 0.0, 0.07, WHITE)
+    step = (v1 - v0 - 0.12) / slats
+    for i in range(slats):
+        v = v0 + 0.06 + i * step
+        wall.run(u0 + 0.06, u1 - 0.06, [(v + 0.02, 0.06), (v + step * 0.75, 0.015)], WHITE, dirt=0.3)
+
+
 def blank(cell, w=3.0, h=4.4):
     cell.panels(PALE, w, h, gap=0.02)
 
@@ -109,11 +122,13 @@ def old_blocks(b, at):
         blank(wall.cell)
     stair = at(-160, -226, 21.1)
     wall = max(stair.side("S"), key=lambda w: w.width)
+    for other in stair.walls:
+        if other is not wall:
+            other.cell.fill(PALE)
     blank(wall.cell, 2.8, 5.0)
     wall.sign("SCHULICH", 5.2, 17.6, 0.75, DARK, d=0.02)
     wall.sign("School of Engineering", 5.2, 16.8, 0.42, DARK, d=0.02)
-    grille = [(4.3, 6.2, 0.05), (5.5, 6.2, 0.05), (5.5, 7.5, 0.05), (4.3, 7.5, 0.05)]
-    wall.plate(grille, "metal#e2e5e4")
+    vent(wall, 4.3, 5.5, 6.2, 7.5)
     # Block B: ribs on a concrete base to the north, one row of four small windows to the east.
     for wall in [w for w in bb.side("N") if w.width > 30]:
         free, link, low = wall.cell.cols(17.9, 11.3, None)
@@ -163,7 +178,12 @@ def old_blocks(b, at):
             ribs(wall.cell)
         elif x < -264 or x > -211:
             blank(wall.cell)
-    for x, z, top in ((-230, -180, 20.6), (-230, -165, 22.7), (-250, -161, 20.5), (-160, -233, 19.9)):
+    # A rim stands round the roof room of Block F. Their outer faces are the same, so only the rim's are drawn.
+    for wall in at(-250, -161, 20.5).walls:
+        wall.cell.used = wall.facing != "E"
+        if wall.facing == "E":
+            wall.cell.fill(PALE)
+    for x, z, top in ((-230, -180, 20.6), (-230, -165, 22.7), (-250, -165.1, 21.6), (-160, -233, 19.9)):
         plant = at(x, z, top)
         for wall in plant.walls:
             wall.cell.panels(PALE, 1.6, 7.0, gap=0.05)
@@ -238,6 +258,9 @@ def cube(b, at):
     box = at(-172, -225, 18.5)
     box.material = PALE
     floor, lobby, top = 4.0, 3.9, 0.45
+    # The white edge under the box, thinner at its foot.
+    for out, low, high in ((0.12, 0.02, 0.09), (0.2, 0.09, 0.28)):
+        b.slab(wider(box.outline, out), floor + lobby + low, floor + lobby + high, WHITE)
     for wall in box.side("S", "E", "W"):
         south, west = wall.facing == "S", wall.facing == "W"
         shown, *behind = clear(wall.cell, PALE)
@@ -245,7 +268,7 @@ def cube(b, at):
             part.fill()
         low, hall, edge, box_, cap = shown.rows(floor - wall.bottom, lobby, 0.3, None, top + 0.5)
         cap.fill(WHITE)
-        edge.raised(0.08, WHITE).fill(WHITE)
+        edge.fill(WHITE)
         columns = round(shown.w / 2.55)
         if west:
             # The ground falls one storey here, and the glass follows it.
@@ -257,13 +280,23 @@ def cube(b, at):
         else:
             low.fill(STONE)
             if south:
+                # The ground drops away at the west corner.
+                wall.sheet(0, wall.width, 1.5, wall.bottom, 0.0, STONE)
                 side, entrance, other = hall.cols(1.0, None, 1.0)
                 for part in (side, other):
                     part.window(TEAL, SILVER, cols=1, rows=(2.5, 1.4))
                 doors(entrance)
             else:
                 hall.curtain(TEAL, SILVER, cols=1.8, rows=(2.5,), out=0.05)
-        box_.window(TEAL, DARK, cols=columns, rows=3, bar=0.05, inset=0)
+        # The floor of the box shows as a denser strip of glass, held by pairs of round fixings.
+        skirt, panes = box_.rows(0.8, None)
+        skirt.window(SKIRT, DARK, cols=columns, bar=0.05, inset=0)
+        panes.window(TEAL, DARK, cols=columns, rows=(2.6, 3.4, 3.4), bar=0.05, inset=0)
+        for i in range(columns + 1) if b.level == 0 else ():
+            for side in (-0.11, 0.11):
+                u = skirt.u0 + skirt.w * i / columns + side
+                if skirt.u0 < u < skirt.u1:
+                    wall.column(u, 0.02, skirt.v0 + 0.22, skirt.v0 + 0.29, 0.035, SILVER, 6)
         # The columns, faint through the glass.
         v0, v1 = floor + lobby + 0.4, box.top
         spans = [(0.05, 0.42), (0.55, 0.42), (0.6, 0.95)] if west else [(0.12, 0.62), (0.95, 0.62)]
@@ -276,17 +309,38 @@ def cube(b, at):
             for text, v, size in (("Canadian Natural Resources Limited", 9.75, 0.34), ("Engineering Complex", 9.2, 0.34), ("Schulich School of Engineering", 8.72, 0.24)):
                 wall.sign(text, 0.45, v, size, WHITE, d=0.03, depth=0.02)
             for i in range(4):
-                wall.light(1.4 + i * 2.5, floor + lobby - 0.02, -0.7, 0.5, 0.5)
+                wall.light(1.4 + i * 2.5, floor + lobby - 0.03, -0.7, 0.5, 0.5)
+            if b.level < 2:
+                wall.box(0.2, 0.32, 9.72, 10.12, 0.0, 0.03, RED)
+            if b.level == 0:
+                # Beside the doors: a post with the opener button, a number plate and a notice.
+                u = shown.w - 0.45
+                foot = wall.ground(u, 0.6)
+                wall.box(u - 0.08, u + 0.08, foot, foot + 1.1, 0.5, 0.66, SILVER, back=True)
+                wall.box(u - 0.05, u + 0.05, foot + 0.86, foot + 0.96, 0.66, 0.685, DARK)
+                wall.box(u - 0.3, u + 0.25, floor + 2.55, floor + 2.75, 0.0, 0.03, DARK)
+                wall.box(u - 0.2, u + 0.1, floor + 1.3, floor + 1.7, 0.0, 0.03, DARK)
+
+
+def wider(outline, out):
+    """The outline moved outwards by `out` metres."""
+    points = []
+    for (ax, az), (bx, bz), (cx, cz) in zip(outline[-1:] + outline[:-1], outline, outline[1:] + outline[:1]):
+        (ux, uz), (vx, vz) = [((qx - px) / math.dist((px, pz), (qx, qz)), (qz - pz) / math.dist((px, pz), (qx, qz))) for (px, pz), (qx, qz) in (((ax, az), (bx, bz)), ((bx, bz), (cx, cz)))]
+        k = out / (1 + ux * vx + uz * vz)
+        points.append((bx - (uz + vz) * k, bz + (ux + vx) * k))
+    return points
 
 
 def bar(wall, ua, ub, v0, v1, half=0.2):
     """A slanting steel column just behind the glass."""
     if wall.b.level < 2:
-        wall.plate([(ua - half, v0, 0.012), (ua + half, v0, 0.012), (ub + half, v1, 0.012), (ub - half, v1, 0.012)], "glass#a9c4bf")
+        wall.plate([(ua - half, v0, 0.03), (ua + half, v0, 0.03), (ub + half, v1, 0.03), (ub - half, v1, 0.03)], "glass#a9c4bf")
 
 
 def doors(cell):
     inner = cell.recess(1.3, WHITE)
+    cell.wall.plate([(cell.u0, cell.v0 + 0.03, 0.0), (cell.u1, cell.v0 + 0.03, 0.0), (cell.u1, cell.v0 + 0.03, -1.3), (cell.u0, cell.v0 + 0.03, -1.3)], CONCRETE)
     for pair in inner.cols("1x", "1x", "1x", "1x"):
         pair.doors(SILVER, TEAL)
 
@@ -398,7 +452,7 @@ def mirror(cell, first=0.0):
         for i in range(1, n):
             u = u0 + (u1 - u0) * i / n
             if seen(wall, u, floors[0].v0 + 1):
-                wall.post(floors[0].v0, floors[-1].v1, [(u - 0.015, 0), (u - 0.015, 0.012), (u + 0.015, 0.012), (u + 0.015, 0)], DARK)
+                wall.post(floors[0].v0, floors[-1].v1, [(u - 0.015, 0), (u - 0.015, 0.025), (u + 0.015, 0.025), (u + 0.015, 0)], DARK)
 
 
 def ccit(b, at):
@@ -464,9 +518,25 @@ def ccit(b, at):
     if b.level == 0:
         for v in (1.6, 3.1, 5.0, 6.0):
             for u0, u1 in ((left, right),) if v > floor + 3 else ((left, door[0]), (door[1], right)):
-                front.sheet(u0, u1, v, v + 0.02, 1.805, DARK, body=False)
+                front.sheet(u0, u1, v, v + 0.02, 1.825, DARK, body=False)
         for u in [left + 1.5 * i for i in range(1, 6)]:
-            front.sheet(u, u + 0.02, floor + 3.05 if door[0] < u < door[1] else floor, 7.0, 1.805, DARK, body=False)
+            front.sheet(u, u + 0.02, floor + 3.05 if door[0] < u < door[1] else floor, 7.0, 1.825, DARK, body=False)
+        # Door leaves in the middle: rails, stiles and pull bars.
+        a, c = (door[0] + (door[1] - door[0]) * t for t in (0.33, 0.67))
+        m = (a + c) / 2 + 0.035
+        front.box(a, c + 0.07, floor, floor + 0.25, 0.75, 0.81, SILVER)
+        front.box(m - 0.1, m + 0.1, floor + 0.25, floor + 2.3, 0.75, 0.81, SILVER)
+        for u in (m - 0.07, m + 0.07):
+            front.tube([(u, floor + 0.85, 0.81), (u, floor + 0.85, 0.88), (u, floor + 1.4, 0.88), (u, floor + 1.4, 0.81)], 0.014, SILVER, 5)
+        # Right of the doors: a small deep window, two round vents above it and an entry panel.
+        u = door[1] + 1.35
+        front.sheet(u, u + 0.42, floor + 1.35, floor + 2.25, 1.825, BLUE, body=False)
+        for a, c, e, f in ((u - 0.05, u, 1.3, 2.3), (u + 0.42, u + 0.47, 1.3, 2.3), (u, u + 0.42, 1.3, 1.35), (u, u + 0.42, 2.25, 2.3)):
+            front.box(a, c, floor + e, floor + f, 1.8, 1.84, SILVER)
+        for a in (u - 0.55, u - 0.3):
+            front.column(a, 1.8, floor + 3.3, floor + 3.42, 0.06, DARK, 8)
+        front.box(door[1] + 0.35, door[1] + 0.75, floor + 0.75, floor + 1.05, 1.8, 1.86, SILVER)
+        front.box(door[1] + 0.4, door[1] + 0.7, floor + 0.8, floor + 1.0, 1.86, 1.885, DARK)
     front.box(left, right, -1.4, floor, 1.8, 4.2, STONE)
     stair = left + 1.4, right - 1.6
     front.steps(*stair, floor, 9, 4.2, STONE)
@@ -580,19 +650,30 @@ def long_side(b, wall, cut, open_part):
         foot, pane = hall.rows(FIRST + 0.1 - hall.v0, None)
         foot.fill(STONE)
         inner = pane.recess(1.5, WHITE)
+        v = pane.v0 + 0.03
+        wall.plate([(pane.u0, v, 0.0), (pane.u1, v, 0.0), (pane.u1, v, -1.5), (pane.u0, v, -1.5)], CONCRETE)
         if wall.facing == "W":
             side, entrance = inner.cols(None, 5.4)
             left, right = entrance.rows(2.9, None)
             for k, part in enumerate(left.cols(None, 1.9, 0.5, 1.9, None)):
                 part.doors(WHITE, TEAL) if k % 2 else part.glass(TEAL)
             right.curtain(TEAL, WHITE, cols=1.8, out=0.05)
-            wall.sign("856 Campus Place", u1 - 6.2, FIRST + 3.1, 0.2, WHITE, d=-1.42, depth=0.02)
+            wall.sign("856", u1 - 4.7, FIRST + 3.36, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
+            wall.sign("Campus Place", u1 - 4.7, FIRST + 3.1, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
+            wall.sign("ICT", u1 - 4.7, FIRST + 2.86, 0.18, WHITE, d=-1.36, depth=0.02, align="CENTER")
         else:
             side = inner
-        side.curtain(TEAL, WHITE, cols=1.2, rows=(1.4, 2.8), out=0.05)
+        side.curtain(TEAL, WHITE, cols=1.2, rows=(1.4, 2.8), out=0.12)
         m = 3
         for j in range(m):
-            wall.column(u0 + (u1 - u0) * (j + 0.5) / m, -0.55, FIRST - 0.4, FIRST + LOBBY, 0.34, STONE)
+            u = u0 + (u1 - u0) * (j + 0.5) / m
+            wall.column(u, -0.55, FIRST - 0.4, FIRST + LOBBY, 0.34, CONCRETE)
+            if b.level == 0:
+                wall.column(u, -0.55, FIRST - 0.4, FIRST + 0.14, 0.38, CONCRETE)
+                wall.column(u, -0.55, FIRST + 2.4, FIRST + 2.42, 0.345, DARK)
+        n = round((u1 - u0 - 4) / 2.4)
+        for j in range(n + 1):
+            wall.light(u0 + 2.4 + (u1 - u0 - 4.8) * j / n, FIRST + LOBBY - 0.03, -0.95, 0.22, 0.22)
 
 
 def slanted(b, outline, foot, inner, outer):
@@ -669,7 +750,7 @@ def ict(b, at):
     for wall in slab.walls:
         blade(wall.cell)
     (x0, z0), (x1, z1) = (min(p[i] for p in slab.outline) for i in (0, 1)), (max(p[i] for p in slab.outline) for i in (0, 1))
-    slanted(b, slab.outline, slab.top, (z0, 41.6), (z1, 44.2))
+    slanted(b, slab.outline, slab.top + slab.parapet, (z0, 41.6), (z1, 44.2))
     if b.level < 2:
         spot = b.place((x0 + x1) / 2, z1, "S", y=0)
         half = (x1 - x0) / 2

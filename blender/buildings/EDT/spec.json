@@ -41,9 +41,9 @@
         "recess_m": 0.35,
         "glass": "glass#3f484d",
         "frame": "metal#5a4a3e",
-        "note": "near-square windows in a checkerboard: in each storey every second panel is a window, the next is a faceted panel"
+        "note": "upright windows in straight columns, with a panel folded to a shallow pyramid under each one"
       },
-      "rhythm": "White-beige precast. A centre field about 18 m wide holds 10 narrow panel columns grouped in pairs between slim smooth ribs. Windows alternate with panels folded to a shallow pyramid, shifting on every storey. Smooth blank walls about 5 m wide stand at both sides.",
+      "rhythm": "White-beige precast. A centre field about 18 m wide holds 10 narrow panel columns grouped in pairs between slim smooth ribs. Windows alternate with panels folded to a shallow pyramid, in straight columns. Smooth blank walls about 5 m wide stand at both sides.",
       "features": [
         "Four or five full-height ribs about 0.5 m wide divide the field",
         "Each corner has a slim pier with a dark upright groove 0.3 m wide next to it, running the full height",
@@ -127,7 +127,9 @@
   ],
   "assumptions": [
     "14 storeys counted on the photo from below; the lowest may be hidden.",
-    "The Commons photo does not name the bridge; the ribbed wall outside its windows matches Education."
+    "The Commons photo does not name the bridge; the ribbed wall outside its windows matches Education.",
+    "Windows stand in straight columns, not in a checkerboard: the photos show a folded panel under each window.",
+    "Fourteen storeys of 3.4 m, from the City roof height and a photo that shows the whole tower."
   ],
   "unseen": ["north-east side"]
 }

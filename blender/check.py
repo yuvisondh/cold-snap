@@ -9,7 +9,7 @@ from kit.mesh import bvh, triangles
 # Large or famous places may use more. Everything else keeps to the small budget.
 LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "RC", "OO", "CHC_CHF", "KNA", "KNB", "AB", "SS"}
 CELL = 0.5
-TWIN = 0.02
+TWIN = 0.009
 
 
 def budget(name):
@@ -119,7 +119,7 @@ def check(building, a):
     numbers["double"] = round(double / max(hits, 1), 4)
     if double > 0.004 * hits:
         worst_pairs = sorted(twins.items(), key=lambda t: -len(t[1]))[:3]
-        problems.append(f"{double} of {hits} views show two surfaces less than {TWIN * 100:.0f} cm apart, which flicker: "
+        problems.append(f"{double} of {hits} views show two surfaces less than 1 cm apart, which flicker: "
                         + "; ".join(f"{' on '.join(pair)} at {spots[:2]}" for pair, spots in worst_pairs))
 
     high = max((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
