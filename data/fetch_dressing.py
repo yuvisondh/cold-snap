@@ -313,9 +313,10 @@ def warm_half(site, parts):
             continue
         shape = Point(world([e])[0]).buffer(2.5) if e["type"] == "node" else area(world(e["geometry"])).buffer(-0.6)
         left, top, right, low = shape.bounds
-        spots = [(x, z) for x in frange(left, right, 2.7) for z in frange(top, low, 2.7) if shape.contains(Point(x, z))]
-        for x, z in spots[:5]:
-            site.put("cafe", x, z, 1.05, luck.uniform(0, 359), tries=0.9, n=luck.choice((2, 3, 3, 4)), s="warm")
+        room = 5
+        for x, z in ((x, z) for x in frange(left, right, 0.5) for z in frange(top, low, 0.5) if shape.contains(Point(x, z))):
+            if room and site.put("cafe", x, z, 1.05, luck.uniform(0, 359), tries=0, way=0.45, n=luck.choice((2, 3, 3, 4)), s="warm"):
+                room -= 1
     for x, z, count in studied.RED_CHAIRS:
         size = {2: 1.15, 3: 1.65, 4: 1.8}[count]
         ring = ((x + r * 0.5 * math.cos(a * math.pi / 8), z + r * 0.5 * math.sin(a * math.pi / 8)) for r in range(26) for a in range(16))
