@@ -1,51 +1,124 @@
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { PerspectiveCamera, Vector3, type BufferGeometry } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Terrain } from "../world/terrain";
 import { CAMPUS } from "../world/world";
+import { Arc } from "./arc";
+import { nearGeometry } from "./near";
 import { landGeometry, meta, read, roofGeometry, treeGeometry, type Tier } from "./shape";
 
 const file = (path: string) => {
-  const bytes = readFileSync(new URL(`../../../data/${path}`, import.meta.url));
+  const raw = readFileSync(new URL(`../../../data/${path}`, import.meta.url));
+  const bytes = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 };
 const terrain = new Terrain(new Uint16Array(file("city/terrain.bin")));
 const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
 const build = (tier: Tier) => {
   const data = read(file(`distance/${tier}.bin`), tier);
-  return { data, land: landGeometry(data, heightAt), roofs: roofGeometry(data), trees: treeGeometry(data) };
+  return { data, land: landGeometry(data, heightAt), roofs: roofGeometry(data), near: nearGeometry(data.near), trees: treeGeometry(data) };
 };
+const parts = ({ land, roofs, near, trees }: ReturnType<typeof build>): BufferGeometry[] => [land, roofs, near, trees];
 
 test("the drawn campus and the hole in the land are the same rectangle", () => {
   const [[x, z], [hx, hz]] = [meta.middle, meta.half] as [[number, number], [number, number]];
   expect([x - hx, x + hx, z - hz, z + hz]).toEqual([CAMPUS.minX, CAMPUS.maxX, CAMPUS.minZ, CAMPUS.maxZ]);
 });
 
+/** Places a visitor or a photo can look from, with the wide picture of a laptop. */
+function* cameras(): Generator<PerspectiveCamera> {
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 200_000);
+  for (const [x, z] of [[-324, 52], [-1160, 360], [560, 800], [-1200, -700], [560, -700], [-324, 830]] as const) {
+    for (const up of [1.7, 25, 110, 300]) {
+      for (let k = 0; k < 12; k++) {
+        for (const tilt of [0, -0.35]) {
+          camera.position.set(x, heightAt(x, z) + up, z);
+          const angle = (k / 12) * 2 * Math.PI;
+          camera.lookAt(x + Math.sin(angle), camera.position.y + tilt, z - Math.cos(angle));
+          camera.updateMatrixWorld();
+          yield camera;
+        }
+      }
+    }
+  }
+}
+
 for (const [tier, most] of [["laptop", 150_000], ["phone", 50_000]] as const) {
-  test(`${tier}: few triangles, sound numbers, all facing out`, () => {
-    const parts = Object.values(build(tier)).slice(1) as ReturnType<typeof roofGeometry>[];
-    let triangles = 0;
-    for (const part of parts) {
+  test(`${tier}: few triangles in the worst view, and none left out that shows`, () => {
+    const all = parts(build(tier)).map((geometry) => {
+      // Every triangle by one corner; those must be found in the drawn part whenever they are in view.
+      const [position, index] = [geometry.getAttribute("position"), geometry.index!];
+      const corners = Array.from({ length: Math.floor(index.count / 3 / 97) }, (_, i) => index.getX(i * 97 * 3));
+      return { geometry, position, corners, stamp: new Uint16Array(position.count), arc: new Arc(geometry, geometry.userData.pieces, meta.middle) };
+    });
+    let worst = 0;
+    let where = "";
+    let missed = 0;
+    let view = 0;
+    const point = new Vector3();
+    for (const camera of cameras()) {
+      let drawn = 0;
+      view++;
+      for (const { geometry, position, corners, stamp, arc } of all) {
+        arc.aim(camera);
+        const { start, count } = geometry.drawRange;
+        drawn += count / 3;
+        const order = geometry.index!.array;
+        for (let i = start; i < start + count; i++) stamp[order[i]!] = view;
+        for (const v of corners) {
+          point.fromBufferAttribute(position, v).project(camera);
+          if (Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && point.z < 1 && point.z > -1 && stamp[v] !== view) missed++;
+        }
+      }
+      if (drawn > worst) [worst, where] = [drawn, `${camera.position.toArray().map(Math.round)} towards ${camera.getWorldDirection(point).toArray().map((v) => v.toFixed(2))}`];
+    }
+    console.log(tier, "worst view", Math.round(worst), "triangles from", where, "all around", all.map(({ geometry }) => geometry.index!.count / 6));
+    expect(missed).toBe(0);
+    expect(worst).toBeLessThan(most);
+  }, 60_000);
+
+  test(`${tier}: sound numbers, all facing out`, () => {
+    const made = build(tier);
+    for (const part of parts(made)) {
       const [position, index] = [part.getAttribute("position"), part.index!];
-      triangles += index.count / 3;
       expect(position.array.every(Number.isFinite)).toBe(true);
       let highest = 0;
       for (let i = 0; i < index.count; i++) highest = Math.max(highest, index.getX(i));
       expect(highest).toBe(position.count - 1);
     }
-    expect(triangles).toBeLessThan(most);
     // Seen from above, ground and roofs must show their front.
-    const [land, roofs] = parts as [typeof parts[0], typeof parts[0]];
-    const up = land.getAttribute("normal");
+    const up = made.land.getAttribute("normal");
     for (let i = 0; i < up.count; i++) expect(up.getY(i)).toBeGreaterThan(0);
-    const [at, order, normal] = [roofs.getAttribute("position"), roofs.index!, roofs.getAttribute("normal")];
-    for (let i = 0; i < order.count; i += 3) {
-      const [a, b, c] = [order.getX(i), order.getX(i + 1), order.getX(i + 2)];
-      const u = [at.getX(b) - at.getX(a), at.getY(b) - at.getY(a), at.getZ(b) - at.getZ(a)] as const;
-      const v = [at.getX(c) - at.getX(a), at.getY(c) - at.getY(a), at.getZ(c) - at.getZ(a)] as const;
-      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
-      expect(n[0] * normal.getX(a) + n[1] * normal.getY(a) + n[2] * normal.getZ(a)).toBeGreaterThanOrEqual(-1e-3);
-      expect(normal.getY(a)).toBeGreaterThan(-0.02);
+    for (const roofs of [made.roofs, made.near]) {
+      const [at, order, normal] = [roofs.getAttribute("position"), roofs.index!, roofs.getAttribute("normal")];
+      // Slivers of less than 0.05 m² may lean any way.
+      let wrong = 0;
+      for (let i = 0; i < order.count; i += 3) {
+        const [a, b, c] = [order.getX(i), order.getX(i + 1), order.getX(i + 2)];
+        const u = [at.getX(b) - at.getX(a), at.getY(b) - at.getY(a), at.getZ(b) - at.getZ(a)] as const;
+        const v = [at.getX(c) - at.getX(a), at.getY(c) - at.getY(a), at.getZ(c) - at.getZ(a)] as const;
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+        if (n[0] * normal.getX(a) + n[1] * normal.getY(a) + n[2] * normal.getZ(a) < -0.1 || normal.getY(a) < -0.02) wrong++;
+      }
+      expect(wrong).toBe(0);
     }
+  });
+
+  test(`${tier}: walls of the first blocks reach their roofs, and stand in the ground`, () => {
+    const { near, data } = build(tier);
+    const [position, more, uv] = ["position", "more", "uv"].map((name) => near.getAttribute(name)!);
+    let lowest = 0;
+    let strays = 0;
+    for (let i = 0; i < position!.count; i++) {
+      const [x, z] = [position!.getX(i), position!.getZ(i)];
+      const away = Math.max(CAMPUS.minX - x, x - CAMPUS.maxX, CAMPUS.minZ - z, z - CAMPUS.maxZ);
+      if (Number.isNaN(uv!.getX(i) + more!.getX(i)) || away > 620) strays++;
+      if (uv!.getY(i) < 0) lowest = Math.min(lowest, uv!.getY(i));
+    }
+    expect(strays).toBe(0);
+    expect(lowest).toBeLessThan(-1);
+    expect(near.userData.pieces.length).toBeGreaterThan(data.near.blocks);
   });
 
   test(`${tier}: the land starts at the campus edge at the same height, tucked under it`, () => {
