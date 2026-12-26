@@ -4,11 +4,14 @@ import type { World } from "../world/world";
 import type { Roofs } from "./roofs";
 import { chance, clamp, type Footing, type Walker } from "./walker";
 
+/** Agreed with the interiors module, which writes `indoor` and answers in metres. */
+export type WithIndoor = World & { indoor?: { floorAt(x: number, z: number, y: number): number | null } | null };
+
 /** Share of the fallen snow left on ground that gets cleared. */
 const CLEARED: Partial<Record<GroundKind, number>> = { road: 0.12, paved: 0.25, sidewalk: 0.2, concrete: 0.25, path: 0.3 };
 
 /** What the ground is like underfoot, from the weather and the map. */
-export function footingOf(world: World, roofs: Roofs): Footing {
+export function footingOf(world: WithIndoor, roofs: Roofs): Footing {
   return {
     heightAt: (x, z) => world.heightAt(x, z),
     snowAt: (x, z) => shared.snowDepth.value * (CLEARED[world.ground.kindAt(x, z)] ?? 1),
@@ -20,7 +23,9 @@ export function footingOf(world: World, roofs: Roofs): Footing {
       // Frozen puddles: smooth blobs a few metres across, in the same places for everyone.
       return clamp((blobs(x / 3.5, z / 3.5) - 0.62) * 6, 0, 1) * wet;
     },
-    indoorsAt: (x, z) => (roofs.at(x, z)?.top ?? -Infinity) > world.heightAt(x, z) + 2.2,
+    floorAt: (x, z, y) => world.indoor?.floorAt(x, z, y) ?? null,
+    // With modelled interiors, indoors means inside one of them. Without, any City roof will do.
+    roofedAt: (x, z) => !world.indoor && (roofs.at(x, z)?.top ?? -Infinity) > world.heightAt(x, z) + 2.2,
   };
 }
 
@@ -40,8 +45,8 @@ const SOUNDS: Record<GroundKind, string> = {
 
 /** What a footstep sounds like here: one of SOUNDS, or snow, ice, deck. */
 export function soundUnder(world: World, footing: Footing, { x, y, z, indoors }: Walker): string {
-  if (y > world.heightAt(x, z) + 0.3) return "deck";
   if (indoors) return "tile";
+  if (y > world.heightAt(x, z) + 0.3) return "deck";
   if (footing.snowAt(x, z) > 0.015) return "snow";
   if (footing.slipAt(x, z) > 0.5) return "ice";
   return SOUNDS[world.ground.kindAt(x, z)];
