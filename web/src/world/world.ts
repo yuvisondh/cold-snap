@@ -146,7 +146,8 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     weather: { ...CLEAR_WINTER },
     weatherReport: null,
     weatherWish: null,
-    player: { x: 60, y: terrain.heightAt(60, -20), z: -20, heading: 220, speed: 0, indoors: false },
+    // The first thing a visitor sees: the tower, the library and all of Swann Mall.
+    player: { x: 120, y: terrain.heightAt(120, 0), z: 0, heading: 250, speed: 0, indoors: false },
     teleport: null,
     route: null,
     settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
