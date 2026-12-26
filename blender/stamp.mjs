@@ -39,8 +39,10 @@ export function stamps(root) {
     ...files(join(root, "blender/kit"), /\.py$/).flatMap((f) => methods(text(f))),
     ...files(join(root, "blender/buildings"), /\.py$/).map((f) => ({ name: basename(f, ".py"), text: text(f) })),
   ];
-  const city = text(join(root, "data/city/buildings.json"));
-  const shapes = new Map(JSON.parse(city).map((b) => [b.id, b.faces.flat()]));
+  // Only what kit/city.py reads: a note on a shape in the City's file rebuilds nothing.
+  const faces = JSON.parse(text(join(root, "data/city/buildings.json"))).map((b) => [b.id, b.faces]);
+  const city = JSON.stringify(faces);
+  const shapes = new Map(faces.map(([id, f]) => [id, f.flat()]));
   const holes = join(root, "data/osm/openings.json");
   const openings = existsSync(holes) ? JSON.parse(text(holes)) : [];
   /** The doors and passages in or next to a place, so that a new door rebuilds only the buildings around it. */

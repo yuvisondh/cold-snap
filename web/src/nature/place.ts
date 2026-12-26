@@ -103,7 +103,8 @@ export function plant(
     if (!chosen) continue;
     const tall = height / chosen.height;
     // Keep crowns within a third of the shape's own proportions, or branches look stretched.
-    const crown = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    // The City lists conifers slimmer than the photos of the quad show them.
+    const crown = Math.min(Math.max(spread / chosen.spread, tall * (chosen.evergreen ? 0.95 : 0.75)), tall * 1.35);
     // Among conifers of one height some are slim and some broad; the City's rule makes them all alike.
     const wide = crown * (chosen.evergreen ? 0.86 + 0.34 * ((luck * 7.3) % 1) : 1);
     plants.push({
