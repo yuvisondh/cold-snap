@@ -4,6 +4,8 @@ import math
 
 GLASS, DARK, SKY = "glass#5f7078", "glass#39444b", "glass#46545e"
 CONCRETE, FRAME, GRAVEL, WHITE = "concrete#c9bca8", "metal#3a2f2a", "gravel#b9ab97", "paint#e6e4de"
+SHADE, GRATE, PLATE = "paint#d2cbbb", "metal#75655a", "metal#a8282c"
+STRIPES = ("paint#cf7f4a", "paint#7d9fc4", "paint#8fb55a")
 # Everything lies square to these two directions: e runs along the plaza front, s points at the plaza.
 E, S = (0.8682, -0.4962), (0.4962, 0.8682)
 FLOOR = 3.55  # World height that everything counts from: a little under the plaza, which lies at 3.9 m.
@@ -59,10 +61,10 @@ class Entrance:
                 below.fill(FRAME)
                 top.fill(FRAME)
                 for row in rows:
-                    row.curtain(GLASS, FRAME, cols=row.w / 4, out=0.07)
+                    row.curtain(GLASS, FRAME, cols=row.w / 4, out=0.1, plate=True)
                 side, doors, rest = low.cols(1.3, 2.4, None) if cell is not left and cell.u0 < wall.width / 2 else low.cols(None, 2.4, 1.3)
                 for part in (side, rest):
-                    part.curtain(GLASS, FRAME, cols=1.2, out=0.07)
+                    part.curtain(GLASS, FRAME, cols=1.2, out=0.1, plate=True)
                 doors.doors(FRAME, DARK)
                 self.rail(wall, cell.u0, cell.u1)
         for wall in self.drum.walls:
@@ -71,7 +73,9 @@ class Entrance:
             below.fill(FRAME)
             sill.fill(FRAME)
             top.fill(FRAME)
-            glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in FRONT], out=0.07, room=4)
+            glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in FRONT], out=0.1, room=4, plate=True)
+            if b.level == 0:  # The bronze skirting that the panes stand on.
+                wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, edge=(0.0, 0.8), dirt=0.5)
         for k, (fin, slot, inner) in enumerate(self.fins):
             for wall in fin.walls:
                 if wall.width < 12:  # The dark return above the flat glass.
@@ -89,7 +93,7 @@ class Entrance:
                 foot, pane, head = dark.rows(floor - dark.v0, 10.95 - floor, None)
                 foot.fill()
                 head.panels(CONCRETE, 40.0, 1.45, gap=0.012, depth=0.025)
-                pane.recess(0.2, FRAME).curtain(DARK, FRAME, cols=slot / 2, rows=[v - floor for v in FRONT], out=0.05)
+                pane.recess(0.2, FRAME).curtain(DARK, FRAME, cols=slot / 2, rows=[v - floor for v in (*FRONT, *((1.5, 4.25, 6.85, 9.4) if b.level == 0 else ()))], out=0.05, plate=True)
             fin.roof(GRAVEL, coping=FRAME)
         self.drum.roof(GRAVEL)
         if b.level < 2:  # The low rail along the top of the glass.
@@ -128,7 +132,10 @@ def ribbons(wall, top, glazed=()):
         low.doors(FRAME, DARK)
         for part in (side, light, rest):
             part.curtain(GLASS, FRAME, cols=1.4, rows=(2.4,) if part is not light else ())
-        wall.box(start - 0.3, start + wide + 0.3, head, head + 0.35, 0, 1.2, CONCRETE)
+        if wall.b.level:
+            wall.box(start - 0.3, start + wide + 0.3, head, head + 0.35, 0, 1.2, CONCRETE)
+        else:
+            wall.canopy(start - 0.3, start + wide + 0.3, head, 1.2, 0.35, CONCRETE, lights=1.8)
         strips(above, [(v, h) for v, h in lines if v > head + 0.4])
         for part in (left, right):
             strips(part, lines)
@@ -152,7 +159,19 @@ def strips(cell, lines):
             left, pane, right = bay.cols(0.9, None, 0.9)
             left.fill()
             right.fill()
-            pane.recess(0.65, slope=0.12).window(DARK, FRAME, cols=max(1, round(pane.w / 1.35)), bar=0.06, inset=0.03)
+            inner, panes = pane.recess(0.65, slope=0.12), max(1, round(pane.w / 1.35))
+            inner.window(DARK, FRAME, cols=panes, bar=0.06, inset=0.03)
+            blinds(inner, panes)
+
+
+def blinds(cell, panes):
+    """Roller blinds behind some panes of a window strip, let down as far as someone wanted."""
+    b, wide = cell.wall.b, cell.w / panes
+    for i in range(panes if b.level < 2 and b.share(cell) > 0.99 else 0):
+        u = cell.u0 + wide * i
+        if b.chance(u, cell.v0) < 0.2:
+            low = cell.v0 + cell.h * (0.2 + 0.6 * b.chance(cell.v0, u))
+            cell.wall.sheet(u + 0.08, u + wide - 0.08, low, cell.v1 - 0.07, cell.d - 0.018, SHADE, body=False)
 
 
 def barrel(b, core):
@@ -207,14 +226,30 @@ def lantern(b, points, tip, base, rim, peak):
             b.tube([tuple((up(p, rim)[k] + up(q, rim)[k]) / 2 for k in range(3)), up(top, peak)], 0.03, FRAME, 4)
 
 
-def planter(b, e, s):
-    """A round concrete tub beside the doors."""
+def vent(b, e, s, plates=()):
+    """A round concrete air shaft in the plaza: a low ring with a joint under its rim and a brown grating inside.
+    `plates` are the compass directions of the red plates on it."""
     x, z = spot(e, s)
     tub = b.place(x, z, 150)
     low = max(tub.ground(u, d) for u, d in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))) - 0.1
-    tub.column(0, 0, low - 0.8, low + 0.86, 2.45, CONCRETE, sides=32, cap=False)
-    tub.column(0, 0, low + 0.86, low + 0.92, 2.45, CONCRETE, sides=32, top=2.4)
-    tub.column(0, 0, low + 0.92, low + 0.945, 2.05, "gravel#4b4138", sides=24)
+    if b.level:
+        tub.column(0, 0, low - 0.8, low + 0.92, 2.45, CONCRETE, sides=32, cap=False)
+        tub.column(0, 0, low + 0.92, low + 0.945, 2.4, GRATE, sides=24)
+        return
+    line = [(2.45, low - 0.8), (2.45, low + 0.62), (2.42, low + 0.625), (2.42, low + 0.645), (2.45, low + 0.65), (2.45, low + 0.9), (2.43, low + 0.92), (2.17, low + 0.92), (2.15, low + 0.9), (2.15, low + 0.7)]
+    turn = [(math.cos(2 * math.pi * i / 40), math.sin(2 * math.pi * i / 40)) for i in range(41)]
+    for (r, v), (q, w) in zip(line, line[1:]):
+        for (a, c), (f, g) in zip(turn, turn[1:]):
+            tub.plate([(f * r, v, g * r), (a * r, v, c * r), (a * q, w, c * q), (f * q, w, g * q)], CONCRETE, edge=0.6 if abs(w - v) < 0.03 else 0.0, rnd=0.5)
+    tub.column(0, 0, low + 0.72, low + 0.725, 2.15, FRAME, sides=40)
+    for i in range(14):  # The slats of the grating.
+        a, c = -2.1 + 0.3 * i, -1.83 + 0.3 * i
+        half = math.sqrt(2.13 ** 2 - max(abs(a), abs(c)) ** 2)
+        tub.run(-half, half, [(low + 0.75, c), (low + 0.75, a)], GRATE, rnd=b.chance(e, i))
+    for way in plates:
+        angle = math.radians(way)
+        front = b.place(x + 2.45 * math.sin(angle), z - 2.45 * math.cos(angle), way)
+        front.box(-0.28, 0.28, low + 0.18, low + 0.84, -0.03, 0.03, PLATE)
 
 
 def build(b):
@@ -263,6 +298,13 @@ def build(b):
     nose.sheet(u, u + 1.9, 3.5, 11.8, 0.16, WHITE, body=False)
     for v in (3.5, 11.8):
         nose.tube([(u + 0.19 * i, v, 0.16) for i in range(11)], 0.03, FRAME)
+    if b.level == 0:  # Bands of colour, without the words, and the ropes that hold it.
+        for i in range(9):
+            nose.sheet(u + 0.12, u + 1.78 - 0.25 * (i % 3), 10.6 - 0.72 * i, 11.0 - 0.72 * i, 0.176, STRIPES[i % 3], body=False)
+        for a in (u - 0.12, u + 2.02):
+            nose.tube([(a, 3.2, 0.03), (a, 12.0, 0.03)], 0.01, FRAME, 4)
+            for i in range(12):
+                nose.tube([(a, 3.6 + 0.73 * i, 0.03), (u + (1.9 if a > u else 0.0), 3.7 + 0.73 * i, 0.16)], 0.008, FRAME, 3)
 
     # One round light on the fin beside the doors.
     nose.light(u + 3.2, 3.2, 0.14, 0.3, 0.3, down=False)
@@ -276,7 +318,7 @@ def build(b):
             below, glass, head = wall.cell.rows(2.06 - FLOOR - wall.bottom, 2.9, None)
             below.fill()
             head.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
-            glass.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,))
+            glass.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,), plate=True)
         else:
             ribbons(wall, 8.4)
     for wall in walk.walls:
@@ -286,7 +328,7 @@ def build(b):
         base, glass, head = wall.cell.rows(max(2.0 - FLOOR, max(wall.ground(wall.width * t) for t in (0.05, 0.5, 0.95)) + 0.35) - wall.bottom, None, 0.9)
         base.fill()
         head.fill(FRAME)
-        glass.curtain(GLASS, FRAME, cols=1.5, rows=())
+        glass.curtain(GLASS, FRAME, cols=1.5, rows=(), plate=True)
 
     for block_ in (core, *upper, *lower, hall, middle, low, walk):
         block_.roof(GRAVEL, coping=CONCRETE)
@@ -300,5 +342,5 @@ def build(b):
     core.clutter(seed=2, count=10, keep=2.0)
     upper[2].clutter(seed=3, count=6)
     lower[0].clutter(seed=5, count=6)
-    planter(b, -162.4, -66.2)
-    planter(b, -141.5, -66.4)
+    vent(b, -162.4, -66.2, plates=(205, 335))
+    vent(b, -141.5, -66.4)

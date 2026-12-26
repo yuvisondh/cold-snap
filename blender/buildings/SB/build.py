@@ -4,6 +4,8 @@ podium of red-brown brick lecture rooms with pale caps."""
 GLASS, FRONT, FRAME = "glass#46525a", "glass#3c4a50", "metal#4a4541"
 BUFF, CAP, BRICK = "precast#d6c4a0", "precast#c9bfae", "brick#85584b"
 WHITE, STEEL, ROOF, TAN = "metal#dcdad3", "metal#a3adb5", "gravel#9aa0a3", "gravel#b3a48e"
+EDGE, SOFFIT, SHADE = "precast#b3afad", "metal#8a7461", "metal#c9c5b8"
+JOINT = 1.4  # Upright joints in the brick, counted in the photo of the front.
 FLOOR = 2.7  # World height that everything counts from: the forecourt at the main doors.
 FOOT = 6.45  # The podium's roof, where the ribs start.
 PITCH, LOW = 4.17, 8.2  # Between window rows, and the middle of the lowest row.
@@ -58,7 +60,10 @@ def ribbed(b, wall):
             if b.level:
                 pane.glass(GLASS)
             else:
-                pane.recess(0.22, BUFF, slope=0.03).window(GLASS, FRAME, cols=1, bar=0.05, inset=0.02)
+                inner, pick = pane.recess(0.22, BUFF, slope=0.03), b.chance(cell.u0, cell.v0, wall.points[0][0])
+                inner.window(GLASS, FRAME, cols=1, bar=0.05, inset=0.02)
+                if pick < 0.35:  # Blinds let down to different heights.
+                    wall.sheet(inner.u0 + 0.05, inner.u1 - 0.05, inner.v0 + 0.05 + 4 * pick, inner.v1 - 0.05, inner.d - 0.008, SHADE, body=False)
     for i in range(count + 1 if b.level < 2 else 0):
         u = min(max(i * wide, 0.18), wall.width - 0.18)
         wall.post(FOOT - FLOOR, BAND - FLOOR, [(u - 0.17, 0), (u - 0.02, 0.2), (u + 0.02, 0.2), (u + 0.17, 0)], BUFF, [0.1, 0.8, 0.8, 0.1], 0.25, b.chance(i, wall.points[0][0]), top=False, bottom=False)
@@ -84,18 +89,23 @@ def floor_of(wall, *spots):
 
 def glazed(cell, floor, doors=None, depth=0.35, frame=FRAME):
     """Dark glass set back from the wall. `doors` is where a pair of doors starts, from the left."""
+    wall, near = cell.wall, cell.wall.b.level == 0
     below, glass = cell.rows(max(0.05, floor - cell.v0), None)
-    below.fill()
+    below.fill(CAP if near else None)
     inner = glass.recess(depth, FRAME)
+    if near and depth > 0.5:
+        wall.downlights(glass.u0 + 0.4, glass.u1 - 0.4, -depth + 0.1, 0.0, glass.v1 - 0.002, 2.4, 0.18)
     if doors is None:
-        return inner.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.08)
+        return inner.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.1, plate=True)
+    if near:  # A card reader beside the glass.
+        wall.box(glass.u1 + 0.16, glass.u1 + 0.24, floor + 1.05, floor + 1.18, 0, 0.03, FRAME)
     left, pair, right = inner.cols(doors, 2.4, None)
     if pair.h > 2.8:
         pair, above = pair.rows(2.4, None)
-        above.curtain(FRONT, frame, cols=1.2, out=0.08)
+        above.curtain(FRONT, frame, cols=1.2, out=0.1, plate=True)
     pair.doors(frame, FRONT)
     for part in (left, right):
-        part.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.08)
+        part.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.1, plate=True)
 
 
 def between(cell, left, right, material=BRICK):
@@ -103,32 +113,49 @@ def between(cell, left, right, material=BRICK):
     start, middle, end = cell.cols(left, None, right)
     for part in (start, end):
         if part.w > 1.5:
-            part.brick(material, joint=7)
+            part.brick(material, joint=JOINT)
         else:
             part.fill(material)
     return middle
 
 
 def entrance(b, wall):
-    """The main front: a pale roof plate over dark posts, glass set well back, and a bank of doors at the right."""
+    """The main front: a grey roof plate with a brown board ceiling, dark posts before every second bar of pale glazing
+    set well back, and white doors between side lights at the right."""
     floor = floor_of(wall)
     lower, edge = wall.cell.rows(None, 0.62)
-    edge.raised(0.5, CAP).fill(CAP)
+    edge.raised(0.5, EDGE).fill(EDGE)
     middle = between(lower, 0.4, 0.5)
     below, open_ = middle.rows(max(0.05, floor - middle.v0), None)
-    below.fill()
+    below.fill(CAP if b.level == 0 else None)
     inner = open_.recess(1.25, "precast#a9a59c")
-    glass, pier, one, two, end = inner.cols(None, 0.6, 2.4, 2.4, 0.9)
+    glass, pier, start, one, two, end = inner.cols(None, 0.75, 0.85, 1.75, 1.75, 0.85)
     pier.raised(1.1, BRICK).fill(BRICK)
-    glass.curtain(FRONT, FRAME, cols=1.5, rows=(2.4,), out=0.1)
+    count = round(glass.w / 1.17)
+    glass.curtain(FRONT, WHITE, cols=1.17, cap=0.09, out=0.12, plate=True)
     for part in (one, two):
         part.doors(WHITE, FRONT)
-    end.curtain(FRONT, WHITE, cols=1.0, rows=(2.4,), out=0.08)
-    for i in range(4):
-        u = glass.u0 + 0.5 + i * (glass.w - 0.8) / 3.2
-        wall.box(u - 0.08, u + 0.08, floor - 0.1, lower.v1, -0.34, -0.14, FRAME)
-    for i in range(6):  # Round lights in the underside of the plate.
-        wall.light(1.6 + i * (wall.width - 3.0) / 5, lower.v1 - 0.01, -0.62, 0.24, 0.24)
+    for part in (start, end):
+        part.curtain(FRONT, WHITE, cols=1.0, rows=(2.25,), cap=0.08, out=0.1, plate=True)
+    top = lower.v1 - 0.05 if b.level == 0 else lower.v1
+    for i in range(1, count, 2):
+        u = glass.u0 + i * glass.w / count
+        wall.box(u - 0.1, u + 0.1, floor - 0.1, top, -0.4, -0.2, FRAME)
+        if b.level == 0:
+            wall.box(u - 0.17, u + 0.17, top - 0.1, top, -0.47, -0.13, FRAME)
+    if b.level == 0:
+        for i in range(6):  # The boards.
+            d = -1.25 + 0.28 * i
+            wall.run(middle.u0, middle.u1, [(top, d), (top, d + 0.27)], SOFFIT, rnd=b.chance(i))
+            wall.run(middle.u0, middle.u1, [(top, d + 0.27), (top, d + 0.28)], SOFFIT, dirt=1.0)
+        wall.run(middle.u0, middle.u1, [(top, 0.43), (lower.v1, 0.43)], SOFFIT)
+        wall.box(wall.width - 0.4, wall.width - 0.12, floor + 1.75, floor + 1.9, 0, 0.1, WHITE)
+    for i in range(6):  # Round lights in the ceiling.
+        u = 1.6 + i * (wall.width - 3.0) / 5
+        if b.level == 0:
+            wall.downlights(u - 0.5, u + 0.5, -1.0, -0.2, top, 1.2, 0.22)
+        else:
+            wall.light(u, top - 0.01, -0.62, 0.24, 0.24)
 
 
 def build(b):
@@ -175,7 +202,7 @@ def build(b):
                 inside = between(part, 0.5, 0.5)
                 glazed(inside, max(wall.ground(part.u0 + 1), wall.ground(part.u1 - 1)) + 0.04, (inside.w - 2.4) / 2, 0.3)
         else:
-            lower.brick(BRICK, joint=7)
+            lower.brick(BRICK, joint=JOINT)
     for wall in lobby.walls:
         lower = capped(wall)
         if wall.facing == "E" and wall.width > 10:
@@ -186,11 +213,13 @@ def build(b):
             lower.fill()
     for room in rooms:
         for wall in room.walls:
-            capped(wall).brick(BRICK, joint=7)
+            capped(wall).brick(BRICK, joint=JOINT)
             if room is rooms[4] and wall.facing == "S" and b.level < 2:  # The name, on a dark board.
                 v = wall.top - 1.35
                 wall.box(2.8, 6.6, v, v + 0.46, 0, 0.05, FRAME)
                 wall.sign("SCIENCE B", 3.1, v + 0.1, 0.26, WHITE, d=0.075)
+                if b.level == 0:  # A small camera under the board.
+                    wall.box(2.55, 2.67, v - 0.5, v - 0.38, 0, 0.2, WHITE, bevel=0.01, back=True)
     for wall in tower.walls:
         ribbed(b, wall)
     for plant in plants:

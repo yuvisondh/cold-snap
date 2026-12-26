@@ -203,22 +203,56 @@ def band(b, plan, low, high, material, inward=False, body=False):
 def base(b, block):
     """The ground floor steps back under the skin: pale piers with clear glass between them."""
     wall = block.walls[0]
-    north_east = wall.width / 4  # The first quarter of the wall faces Swann Mall.
     for k, bay in enumerate(wall.cell.bays(6.9)):
         pier, open_ = bay.cols(1.05, None)
         pier.raised(0.45, PIER).fill(PIER)
-        below, step, glass, head = open_.rows(-bay.v0, 0.45, None, 0.5)
+        if k == 3:  # The mall side ends in a second, broader pier.
+            slot, pier, open_ = open_.cols(0.5, 1.7, None)
+            pier.raised(0.45, PIER).fill(PIER)
+            slot.fill(CLEAR)
+        below, step, glass, head = open_.rows(-bay.v0, 0.45, None, 0.12)
         below.fill(PIER)
         head.fill(DARK)
-        if bay.u0 < north_east and k in (1, 2):
+        if k == 2:  # The only doors a photo shows: the bay of the mall side next to the student commons.
             step.fill(PIER)
-            glass.doors(BAR, CLEAR, leaves=6 if k == 1 else 4, height=2.4)
-            wall.steps(bay.u0 + 1.1, bay.u1 - 0.05, 0.45, 3, 1.2, PIER)
+            doorway(wall, bay, glass)
         else:
             step.raised(0.3, PIER).fill(PIER)
-            glass.curtain(CLEAR, BAR, cols=1.95, rows=(), out=0.08)
+            glass.curtain(CLEAR, BAR, cols=1.45, rows=(), out=0.1, plate=True)
+            if b.level == 0:  # The pale rail that the panes stand on.
+                wall.run(glass.u0, glass.u1, [(0.45, 0.07), (0.53, 0.07), (0.54, 0.0)], WHITE, dirt=0.4)
         for t in (0.35, 0.75):
             wall.light(bay.u0 + bay.w * t, START - 0.05, 0.75, 0.9, 0.16)
+
+
+def doorway(wall, bay, glass):
+    """One white door and a pair of them in a glass front, with a louvre above and three broad steps."""
+    wall.steps(bay.u0 + 1.1, bay.u1 - 0.05, 0.45, 3, 1.2, PIER)
+    for u0, u1 in ((bay.u0 - 0.5, bay.u0 + 1.1), (bay.u1 - 0.05, bay.u1 + 1.5)):
+        wall.box(u0, u1, -0.5, 0.45, 0.4, 1.85, PIER, bevel=0.02)
+    if wall.b.level:
+        return glass.fill(CLEAR)
+    low, middle, top = glass.rows(2.45, 0.68, None)
+    widths = (1.2, 1.75, 1.5, None)
+    for row in (middle, top):
+        for i, cell in enumerate(row.cols(*widths)):
+            if row is top and i in (1, 3):
+                cell = cell.hole(cell.w - 0.16, cell.h - 0.12, material=SILVER).recess(0.04, SILVER)
+                cell.louvres(GREY, pitch=0.1) if i == 1 else cell.fill(CLEAR)
+            else:
+                cell.window(CLEAR, BAR, bar=0.06, inset=0.05)
+    wall.box(glass.u0, glass.u1, low.v1 - 0.04, low.v1 + 0.04, 0.0, 0.06, SILVER)
+    for i, cell in enumerate(low.cols(1.2, 0.35, 1.05, 0.8, 1.95, None)):
+        if i not in (2, 4):
+            cell.window(CLEAR, BAR, bar=0.05, inset=0.05)
+            wall.box(cell.u0, cell.u1, cell.v0, cell.v0 + 0.12, 0.0, 0.05, WHITE)
+            continue
+        leaves = 1 if i == 2 else 2
+        cell.doors(WHITE, CLEAR, leaves=leaves, height=2.4, bar=0.13)
+        for n in range(leaves):  # The broad middle rail of each leaf.
+            u = cell.u0 + cell.w / leaves * n
+            wall.box(u + 0.13, u + cell.w / leaves - 0.13, cell.v0 + 0.9, cell.v0 + 1.1, cell.d - 0.03, cell.d + 0.026, WHITE)
+    wall.box(bay.u1 - 0.42, bay.u1 - 0.3, 1.5, 1.68, 0.0, 0.03, DARK)  # Card reader.
 
 
 def solar(b, deck):
@@ -245,6 +279,11 @@ def build(b):
     lines = floor_lines(rim - 0.65)
     skin(b, plan, lines)
     b.flat(plan, START, "metal#cfd2d2", down=True)
+    for i in range(0, PANES if b.level == 0 else 0, 2):  # Joints between the panels under the skin.
+        (x, z), (e, f) = plan[i], [CENTRE[k] + (plan[i][k] - CENTRE[k]) * 0.915 for k in (0, 1)]
+        wide = math.dist((x, z), (e, f)) / 0.008
+        p, q = -(f - z) / wide, (e - x) / wide
+        b.mesh.face(DARK, [(m, b.ground + START - 0.013, n) for m, n in ((x - p, z - q), (e - p, f - q), (e + p, f + q), (x + p, z + q))], [(0, 0)] * 4, 0, 0.5)
     # The bright rim, the walkway behind the skin and the sunken roof.
     inner, outer = (rounded(HALF + d, ROUND + d, PANES if b.level < 2 else 36) for d in (-2.4, 0.15))
     band(b, outer, rim - 0.65, rim, WHITE, body=True)
