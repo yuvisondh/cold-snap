@@ -14,7 +14,7 @@ const MOON: Rgb = [0.000038, 0.00004, 0.000047];
 /** Hazy air near the horizon by day. */
 const PALE: Rgb = [0.95, 1, 1.1];
 /** Colours of the night: the dark-adapted sky, street light seen on low cloud, and downtown on the horizon. */
-const NIGHT_BLUE: Rgb = [0.3, 0.55, 1.12];
+const NIGHT_BLUE: Rgb = [0.17, 0.42, 1.2];
 const CLOUD_GLOW: Rgb = [1, 0.83, 0.78];
 const CITY_GLOW: Rgb = [1, 0.66, 0.4];
 const CITY = 129;
@@ -128,7 +128,7 @@ export class Sky {
     // Night sky: deep blue high up, as eyes see it in the dark, with the city's warm dome low on the horizon and over
     // downtown. Cloud throws city light back, and snow on the ground doubles it.
     const snow = Math.min(weather.snowDepth / 0.05, 1);
-    const dome = night * 0.0095;
+    const dome = night * 0.0085;
     const thrown = night * 0.021 * cover * cover * (1 + 0.8 * snow);
     for (let row = 0; row < SKY_ROWS; row++) {
       const low = Math.exp(-rowElevation(row) / 0.13);
