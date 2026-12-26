@@ -27,12 +27,15 @@ export function onDeck<T>(heightAt: HeightAt, beside: (x: number, z: number) => 
 export function onDeck(heightAt: HeightAt, beside: (x: number, z: number) => unknown = heightAt) {
   const ends = spans.map((s) => [-REACH, s.length + REACH].map((t) => heightAt(s.from[0] + s.dx * t, s.from[1] + s.dz * t)) as [number, number]);
   return (x: number, z: number) => {
-    for (const [i, s] of spans.entries()) {
-      const [ox, oz] = [x - s.from[0], z - s.from[1]];
+    // Asked hundreds of times per frame, so it makes no lists.
+    for (let i = 0; i < spans.length; i++) {
+      const s = spans[i]!;
+      const ox = x - s.from[0];
+      const oz = z - s.from[1];
       const t = ox * s.dx + oz * s.dz;
       if (t < -REACH || t > s.length + REACH || Math.abs(ox * -s.dz + oz * s.dx) > s.half + 1) continue;
-      const [a, b] = ends[i]!;
-      return a + ((b - a) * (t + REACH)) / (s.length + 2 * REACH);
+      const end = ends[i]!;
+      return end[0] + ((end[1] - end[0]) * (t + REACH)) / (s.length + 2 * REACH);
     }
     return beside(x, z);
   };

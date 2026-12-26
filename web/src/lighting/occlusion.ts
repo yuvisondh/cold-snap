@@ -1,6 +1,6 @@
-import type { DepthTexture, Texture } from "three/webgpu";
+import { RGFormat, type DepthTexture, type Texture } from "three/webgpu";
 import {
-  acos, cross, dFdx, float, floor, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
+  acos, cross, float, floor, Fn, fract, getScreenPosition, getViewPosition, If, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
   vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -15,13 +15,32 @@ const CLOSE = 0.55;
 const BASE = float(0);
 
 /**
+ * Two numbers from 0 to 1 that differ between the sixteen pixels of a 4 x 4 square, spread evenly over all pairs, and move
+ * on every frame. The same square repeats over the whole picture, so an average over any 4 x 4 pixels has seen all sixteen
+ * and shows no pattern. Free noise would leave stripes there, and smoothing over time keeps stripes it cannot see past.
+ */
+function sixteen(): [Float, Float] {
+  const cell = floor(screenCoordinate.xy).mod(4).toVar();
+  const one = (big: unknown, small: unknown, turn: number) => fract((big as Float).mul(4).add(small as Float).add(0.5).div(16).add(light.frame.mul(turn))).toVar() as unknown as Float;
+  return [one(cell.x, cell.y, 0.7548777), one(cell.y, cell.x, 0.5698403)];
+}
+const SQUARE = Array.from({ length: 16 }, (_, i) => [(i % 4) - 2, Math.floor(i / 4) - 2] as const);
+/** A place in the square around this pixel. Four pixels have no middle one, so the square leans the other way in every second frame. */
+const shifted = (x: number, y: number) => ivec2(x, y).add(ivec2(light.frame.mod(2).mul(vec2(1))));
+/** 1 for a neighbour on the same surface, 0 for one behind or in front. Level ground falls away quickly from row to row. */
+const alike = (near: Float, distance: Float, pixel: number): Float =>
+  float(2).sub(near.sub(distance).abs().div(distance.mul(distance).mul(0.003 * pixel).min(distance.mul(0.08)).add(0.02))).saturate().toVar() as unknown as Float;
+
+/**
  * Small shadows at half size: corners and creases that see less sky (red), and the thin line of shade where a foot or a
  * post meets the ground, too fine for the shadow map (green). Blue keeps the distance, to match edges when enlarging.
  */
 export class Occlusion {
   private readonly raw = target("occlusion raw", 1, 1);
   private readonly smooth = target("occlusion", 1, 1);
+  private readonly touched = target("touch", 1, 1, { format: RGFormat });
   private readonly find: Pass;
+  private readonly feel: Pass;
   private readonly blur: Pass;
 
   private readonly viewAt: (place: Vec2) => Vec3;
@@ -45,8 +64,7 @@ export class Occlusion {
         const dot = eye.size.reciprocal();
         const n = this.facing(place, p as unknown as Vec3).toVar();
         const v = normalize(p.negate()).toVar();
-        const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
-        const step = interleavedGradientNoise(screenCoordinate.yx.add(light.frame.mul(3.7193)).add(37)).toVar();
+        const [noise, step] = sixteen();
 
         const span = float(RADIUS).div(distance).mul(eye.scale).mul(0.5).min(0.16).toVar();
         const aspect = eye.size.y.div(eye.size.x);
@@ -98,22 +116,23 @@ export class Occlusion {
       return vec4(shade, contact, distance.min(60000), 1);
     })();
     this.find = new Pass("occlusion raw", occlusion);
+    this.feel = new Pass("touch", this.touching());
 
     const raw = texture(this.raw.texture);
     this.blur = new Pass(
       "occlusion smooth",
       Fn(() => {
         const at = ivec2(screenCoordinate.xy);
-        const centre = raw.load(at).toVar();
-        const sum = centre.rg.toVar();
-        const weight = float(1).toVar();
-        for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [0, -2], [0, 2], [-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-          const near = raw.load(at.add(ivec2(x, y))).toVar();
-          const w = near.b.sub(centre.b).abs().div(centre.b.mul(0.02).add(0.02)).oneMinus().max(0).toVar();
+        const centre = raw.load(at).b.toVar();
+        const sum = vec2(0).toVar();
+        const weight = float(0).toVar();
+        for (const [x, y] of SQUARE) {
+          const near = raw.load(at.add(shifted(x, y))).toVar();
+          const w = alike(near.b as unknown as Float, centre as unknown as Float, 2);
           sum.addAssign(near.rg.mul(w));
           weight.addAssign(w);
         }
-        return vec4(sum.div(weight), centre.b, 1);
+        return vec4(sum.div(weight.max(0.001)), centre, 1);
       })(),
     );
   }
@@ -122,11 +141,13 @@ export class Occlusion {
     const [w, h] = [Math.ceil(width / 2), Math.ceil(height / 2)];
     this.raw.setSize(w, h);
     this.smooth.setSize(w, h);
+    this.touched.setSize(width, height);
   }
 
   run(renderer: Parameters<Pass["run"]>[0]): void {
     this.find.run(renderer, this.raw);
     this.blur.run(renderer, this.smooth);
+    this.feel.run(renderer, this.touched);
   }
 
   /** Direction of the surface, from the closer neighbour on each side, so that edges do not smear. */
@@ -141,26 +162,28 @@ export class Occlusion {
   }
 
   /**
-   * The fine shade where feet, bench legs, curbs and snowbanks meet the ground, 0 dark to 1 clear. It is all that ties
-   * them to it when no sun does, and only one or two pixels wide, so it is worked out at full size: two short rays into
-   * the open side of the surface.
+   * The fine shade where feet, bench legs, curbs and snowbanks meet the ground, 0 clear to 1 dark, with the distance. It
+   * is all that ties them to it when no sun does, and only a few pixels wide, so it is worked out at full size: two short
+   * rays into the open side of the surface.
    */
-  touch(place: Vec2, p: Vec3, distance: Float): Float {
+  private touching() {
     return Fn(() => {
+      const place = uv() as unknown as Vec2;
+      const p = this.viewAt(place).toVar() as unknown as Vec3;
+      const distance = p.z.negate().toVar();
       const hits = float(0).toVar();
       If(distance.lessThan(60), () => {
         const n = this.facing(place, p).toVar();
-        const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
-        const step = interleavedGradientNoise(screenCoordinate.yx.add(light.frame.mul(3.7193)).add(37)).toVar();
+        const [noise, step] = sixteen();
         const from = p.add(n.mul(distance.mul(0.0015).add(0.004))).toVar();
         for (let ray = 0; ray < 2; ray++) {
-          const turn = noise.add(ray * 0.25).mul(Math.PI * 2);
+          const turn = noise.add(ray).mul(Math.PI);
           const height = fract(step.add(ray * 0.618)).mul(1.8).sub(0.9).toVar();
           const flat = height.mul(height).oneMinus().sqrt();
           const way = normalize(n.add(vec3(cos(turn).mul(flat), sin(turn).mul(flat), height))).toVar();
           const found = float(0).toVar();
           Loop(4, ({ i }) => {
-            const along = float(i).add(noise).add(0.2).div(4).toVar();
+            const along = float(i).add(fract(noise.mul(4))).add(0.2).div(4).toVar();
             const q = from.add(way.mul(along.mul(along).mul(CLOSE))).toVar();
             const ahead = this.viewAt(getScreenPosition(q, this.eye.project) as unknown as Vec2).z.sub(q.z).toVar();
             // Nearer hits count for more, so the shade is darkest where things touch.
@@ -172,9 +195,24 @@ export class Occlusion {
         }
         hits.mulAssign(distance.div(60).pow(2).oneMinus().mul(0.5));
       });
-      // Shared with the pixel beside it, whose rays go the other two ways. Otherwise the pattern shows as fine hatching.
-      const beside = floor(screenCoordinate.x).mod(2).mul(2).oneMinus();
-      return hits.add(dFdx(hits).mul(beside).mul(0.5)).saturate().oneMinus();
+      return vec4(hits, distance.min(60000), 0, 1);
+    })();
+  }
+
+  /** That shade for the pixel being drawn, 0 dark to 1 clear. */
+  touchAt(distance: Float): Float {
+    const map = texture(this.touched.texture);
+    return Fn(() => {
+      const at = ivec2(screenCoordinate.xy).toVar();
+      const sum = float(0).toVar();
+      const weight = float(0).toVar();
+      for (const [x, y] of SQUARE) {
+        const near = map.load(at.add(shifted(x, y))).toVar();
+        const w = alike(near.g as unknown as Float, distance, 1);
+        sum.addAssign(near.r.mul(w));
+        weight.addAssign(w);
+      }
+      return sum.div(weight.max(0.001)).oneMinus();
     })() as unknown as Float;
   }
 
@@ -197,7 +235,7 @@ export function enlarge(small: Texture, place: Vec2, distance: Float, depthOf: (
     for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
       const texel = map.load(ivec2(corner.add(vec2(x, y)).clamp(vec2(0), size.sub(1)))).toVar();
       const flat = (x ? part.x : part.x.oneMinus()).mul(y ? part.y : part.y.oneMinus());
-      const w = flat.add(0.001).div(depthOf(texel as unknown as Vec4).sub(distance).abs().div(distance.mul(0.03).add(0.02)).add(0.05));
+      const w = flat.add(0.001).div(depthOf(texel as unknown as Vec4).sub(distance).abs().div(distance.mul(0.01).add(0.01)).add(0.05));
       sum.addAssign(texel.mul(w));
       total.addAssign(w);
     }

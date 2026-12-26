@@ -3,10 +3,10 @@ import type { Settings, World } from "../world/world";
 import { STATION, type Spot } from "./search";
 
 export interface Saved extends Settings {
-  /** "auto" follows daylight on campus: white signs by day, dark signs at night. */
+  /** "auto" follows daylight on campus: light glass by day, dark glass at night. */
   theme: "auto" | "day" | "night";
   options: RouteOptions;
-  /** The card about walking was shown. */
+  /** Has walked before, so the four keys need no showing. */
   hinted: boolean;
 }
 
@@ -50,8 +50,8 @@ export const state = {
   /** Room number typed with the building code. */
   room: null as string | null,
   route: null as Route | null,
-  /** Why there is no route, in words for the visitor. */
-  problem: null as string | null,
+  /** Why there is no route, and the one thing that helps. */
+  problem: null as { text: string; fix: string; run: () => void } | null,
   /** The step being walked. */
   step: 0,
   following: false,
@@ -70,6 +70,11 @@ export function applySettings(): void {
 }
 
 export const now = (): number => state.world?.time ?? Date.now();
+/** Rough walking time: the straight line and a third more. Good enough until a real way is asked for. */
+export function awaySeconds(to: { x: number; z: number }): number {
+  const from = startPoint();
+  return (Math.hypot(to.x - from.x, to.z - from.z) * 1.33) / 1.35;
+}
 /** Where the person is, or null before 3D has started. */
 export const here = () => state.world?.player ?? null;
 export const startPoint = (): { x: number; z: number } => (state.from === "here" ? here() ?? STATION : state.from);

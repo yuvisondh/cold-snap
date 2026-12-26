@@ -565,7 +565,9 @@ export class PlantField {
           const hasSprays = shape.sprays.length > 0;
           // A bare shrub is all stems: they cost little, and twigs would only be a haze between them.
           const stems = bare && !plant.evergreen && plant.trunk === 0 && hasSprays;
-          const sprays = stems ? 0 : (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
+          // Conifers keep half of them close up as well: they fill the inside of the crown and hide the trunk.
+          const taking = bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach);
+          const sprays = stems ? 0 : Math.max(taking, plant.evergreen ? 0.5 : 0) * thinned * leaving;
           const spread = Math.min(1.3, thinned ** -0.5);
           const wood = (stems ? 1 : Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3))) * leaving;
           const leafy = plant.evergreen || !bare;

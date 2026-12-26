@@ -5,12 +5,13 @@ import { gridOf, type MappedStreets } from "../streets/heights";
 import type { Look, Packed } from "../streets/shape";
 import { Terrain } from "../world/terrain";
 import { Maker, type Dressing, type Level, type Plan } from "./maker";
+import type { Season } from "./season";
 
-/** Squares the page misses right now, most urgent first: "col,row,level". Replaces what was asked before. */
+/** Squares the page misses right now, most urgent first: "col,row,level,season". Replaces what was asked before. */
 export type Ask = string[];
 export type Answer =
   | { plan: Plan }
-  | { chunk: string; level: Level; parts: [Look, Packed][] }
+  | { wish: string; parts: [Look, Packed][] }
   | { problem: string };
 
 const post = (answer: Answer, move: ArrayBufferLike[] = []) => (self as unknown as Worker).postMessage(answer, move as ArrayBuffer[]);
@@ -22,7 +23,7 @@ const optional = import.meta.glob("../../../data/osm/{streets,dressing}.json", {
 const ready = (async () => {
   const [grid, city, mapped, osm] = await Promise.all([
     fetch(gridUrl).then((r) => r.arrayBuffer()), load<Dressing>(cityUrl),
-    load<MappedStreets>(optional["../../../data/osm/streets.json"]!), load<Dressing>(optional["../../../data/osm/dressing.json"]!),
+    load<Pick<MappedStreets, "steps" | "lift">>(optional["../../../data/osm/streets.json"]!), load<Dressing>(optional["../../../data/osm/dressing.json"]!),
   ]);
   const maker = new Maker([city, osm], mapped, frame, gridOf(new Terrain(new Uint16Array(grid)), frame));
   post({ plan: maker.plan() });
@@ -45,10 +46,9 @@ async function work(): Promise<void> {
   try {
     const maker = await ready;
     for (let wish = wishes.shift(); wish; wish = wishes.shift()) {
-      const [col, row, level] = wish.split(",") as [string, string, string];
-      const chunk = `${col},${row}`;
-      const parts = maker.chunk(chunk, Number(level) as Level);
-      post({ chunk, level: Number(level) as Level, parts }, parts.flatMap(([, p]) => Object.values(p).map((list) => (list as Uint8Array).buffer)));
+      const [col, row, level, season] = wish.split(",") as [string, string, string, Season | ""];
+      const parts = maker.chunk(`${col},${row}`, Number(level) as Level, season || "summer");
+      post({ wish, parts }, parts.flatMap(([, p]) => Object.values(p).map((list) => (list as Uint8Array).buffer)));
       await pause();
     }
   } finally {

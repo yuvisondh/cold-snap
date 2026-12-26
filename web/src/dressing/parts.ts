@@ -1,4 +1,5 @@
 import type { Finish, Look, Shape } from "../streets/shape";
+import type { Season, When } from "./season";
 
 /** One placed thing. `h` is the compass direction it faces. */
 export interface Thing {
@@ -16,6 +17,8 @@ export interface Thing {
   c?: string;
   /** Words. */
   t?: string;
+  /** When it is out; without it, all year. */
+  s?: When;
 }
 
 /** A place to sit, in the thing's own axes: the middle of the surface, and the way the sitter faces (radians from +z). */
@@ -23,7 +26,11 @@ export type Seat = [x: number, y: number, z: number, turn: number, table: boolea
 
 export interface Kind {
   /** Things face +z and stand on y = 0. `s.near` asks for all details. */
-  make(s: Shape, thing: Thing): void;
+  make(s: Shape, thing: Thing, season: Season): void;
+  /** Looks different from season to season, such as a pot with flowers. */
+  turns?: true;
+  /** Lies flat on the ground and follows its slope. */
+  flat?: true;
   /** Solid for people: a box (width, height, depth) or a round post (radius). Nothing means walk-through. */
   box?: (thing: Thing) => [number, number, number];
   post?: (thing: Thing) => number;

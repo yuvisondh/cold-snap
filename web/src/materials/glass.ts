@@ -137,11 +137,11 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const colour = cloth.mul(slat).mul(sheet).mul(0.6).mul(pass).mul(through).add(tint.mul(0.1)).add(vec3(0.47, 0.44, 0.4).mul(film)).toVar();
     glow.mulAssign(pass.mul(through).mul(film.mul(1.5).oneMinus()));
 
-    // --- Shape: each pane is set slightly crooked, rolled slightly wavy, and bows with the air shut between the two. ---
+    // --- Shape: each pane is set slightly crooked, rolled ever so slightly wavy, and bows with the air shut between the two. ---
     const fine = smoothstep(0.12, 0.02, pixel);
     const swell = spot.sub(0.5).mul(mix(float(-0.013), float(0.009), shared.leaves)).mul(own.y.mul(0.3).add(1)).toVar();
-    // Clear old glass is wavier than coated glass.
-    const waves = vec2(smear.r.sub(0.5).mul(0.011), coord.y.mul(21).add(own.x.mul(9)).sin().mul(0.0011).mul(fine).add(smear.g.sub(0.5).mul(0.008))).mul(coloured.mul(-0.55).add(1)).toVar();
+    // Rollers leave faint, even waves. Anything uneven inside a pane would fold straight lines in the mirror into marble.
+    const waves = vec2(0, coord.y.mul(21).add(own.x.mul(9)).sin().mul(0.0004).mul(fine)).toVar();
     const lean = own.mul(0.0045).add(swell).add(waves).toVar();
     const behind = own.yx.mul(vec2(0.004, -0.004)).sub(swell).add(waves.mul(0.6)).toVar();
     const rough = float(0.03).add(film.mul(1.4)).toVar();
@@ -169,13 +169,13 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     // Weather on the outside: drops and film when wet, frost ferns creeping in from the corners when cold.
     const beads = smoothstep(0.7, 0.82, dust.a.mul(0.45).add(dust.g.mul(0.6))).mul(shared.wetness).mul(wear.r).mul(smoothstep(0.012, 0.003, pixel));
     lean.addAssign(dust.ba.sub(0.5).mul(beads).mul(0.35));
-    // Frost grows as feathers from the frame, thickest at the foot; above it the pane is misted from inside.
+    // Two panes keep the room's warmth in, so frost reaches a hand up from the foot and only just into the corners, with a little mist above it.
     const vein = (n: F) => n.sub(0.5).abs().mul(-5).add(1).max(0);
     const feather = vein(near2.r).mul(0.5).add(vein(tex.noise(coord.yx, 0.27).g).mul(0.35).mul(fine)).add(dust.g.mul(0.35));
-    const corner = smoothstep(0.42, 0, aside).mul(0.45).add(smoothstep(0.75, 0, foot).mul(0.75)).add(own.y.mul(0.12));
+    const corner = smoothstep(0.08, 0, aside).mul(0.3).add(smoothstep(0.2, 0, foot).mul(0.8)).add(own.y.mul(0.12));
     const cold = local.frost.mul(outside).toVar();
-    const frost = cold.mul(smoothstep(0.62, 1.05, corner.add(feather.mul(0.6)))).mul(0.8).toVar();
-    const mist = cold.mul(smoothstep(0.55, 0.05, foot.add(smear.r.sub(0.5).mul(0.5)))).mul(0.35).toVar();
+    const frost = cold.mul(smoothstep(0.62, 1.05, corner.add(feather.mul(0.4)))).mul(0.8).toVar();
+    const mist = cold.mul(smoothstep(0.35, 0.05, foot.add(smear.r.sub(0.5).mul(0.2)))).mul(0.3).toVar();
     glow.assign(mix(glow, glow.mul(0.6).add(vec3(0.02).mul(daylight)), mist));
     colour.addAssign(vec3(0.3).mul(mist).mul(0.35));
     const up = upward(plain).toVar();

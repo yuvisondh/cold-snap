@@ -1,10 +1,12 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
+import { calgary } from "../crowd/schedule";
 import type { Block } from "../streets/blocks";
 import { FIELDS, WIDTH } from "../streets/shape";
 import { slot } from "../streets/stage";
 import type { Module, World } from "../world/world";
 import { createCloth } from "./cloth";
-import type { Plan } from "./maker";
+import type { Plan, Stock } from "./maker";
+import { isOut, seasonOf, type When } from "./season";
 import { Stage } from "./stage";
 import type { Answer, Ask } from "./worker";
 
@@ -15,6 +17,7 @@ import type { Answer, Ask } from "./worker";
  *
  * `worker.ts` loads that data and builds all models, so the page starts without waiting for any of it.
  * Obstacles, seats and lamps are added to `world` when the worker has placed them, a moment later.
+ * Some things are only out in winter or in the warm half of the year, see season.ts; they follow `world.time`.
  */
 
 /** Milliseconds per frame for putting finished squares in place. */
@@ -26,15 +29,28 @@ export async function create(world: World): Promise<Module> {
   const ask = (wish: Ask) => worker.postMessage(wish);
   const stage = new Stage(world, (mesh) => show(world, mesh));
   let asked = "";
+  let turn = (): void => {};
+  let looked = NaN;
 
   worker.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
-    if ("plan" in data) settle(world, data.plan, stage);
-    else if ("chunk" in data) stage.receive(data);
+    if ("plan" in data) {
+      turn = settle(world, data.plan, stage);
+      turn();
+    } else if ("wish" in data) stage.receive(data);
     else console.error(data.problem);
   });
 
   return {
     update() {
+      // The date only matters by the hour, and the time of day can be dragged.
+      if (!(Math.abs(world.time - looked) < 3_600_000)) {
+        looked = world.time;
+        const season = seasonOf(calgary(looked));
+        if (season !== stage.season) {
+          stage.season = season;
+          turn();
+        }
+      }
       const wish = stage.missing();
       const now = wish.join(" ");
       if (now !== asked) {
@@ -52,20 +68,39 @@ function show(world: World, mesh: Mesh): void {
   world.scene.add(mesh);
 }
 
-/** Tells the other modules what stands where. */
-function settle(world: World, plan: Plan, stage: Stage): void {
+/** Tells the other modules what stands where. Returns what to call when the season changes. */
+function settle(world: World, plan: Plan, stage: Stage): () => void {
   world.posts.push(...plan.posts);
   world.lamps.push(...plan.lamps);
   world.seats.push(...plan.seats);
-  if (plan.blocks.length) world.solids.push(blocksMesh(plan.blocks));
-  for (const thing of plan.loose) {
-    const mesh = looseMesh(thing, world);
-    world.solids.push(mesh);
-    show(world, mesh);
-  }
+  const solid = ({ blocks, loose }: Stock): Mesh[] => {
+    const light = loose.map((thing) => looseMesh(thing, world));
+    for (const mesh of light) show(world, mesh);
+    const all = blocks.length ? [blocksMesh(blocks), ...light] : light;
+    world.solids.push(...all);
+    return all;
+  };
+  solid(plan);
+  const parts = (Object.entries(plan.out) as [When, Stock][]).map(([when, stock]) => ({ when, stock, meshes: solid(stock), here: false }));
   if (plan.hangings.length) show(world, createCloth(world, plan.hangings));
   stage.place(plan);
   Object.assign(window, { dressing: { stage, plan } });
+  return () => {
+    for (const part of parts) {
+      const here = isOut(part.when, stage.season);
+      for (const mesh of part.meshes) {
+        mesh.userData.away = !here;
+        mesh.visible = here;
+      }
+      if (here === part.here) continue;
+      part.here = here;
+      if (here) world.seats.push(...part.stock.seats);
+      else {
+        const gone = new Set(part.stock.seats);
+        world.seats.splice(0, Infinity, ...world.seats.filter((seat) => !gone.has(seat)));
+      }
+    }
+  };
 }
 
 const UP = new Vector3(0, 1, 0);

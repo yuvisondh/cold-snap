@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import roads from "../../../data/osm/roads.json";
-import { headsignOf, shapeOf, stopOf, vehiclesAt } from "../transit";
+import { headsignOf, shapeOf, stopOf, vehiclesAt, type Path } from "../transit";
 import { CAMPUS } from "../world/world";
 import { Terrain } from "../world/terrain";
 import { BUS } from "./bus";
@@ -104,4 +104,26 @@ test("buses keep to the right-hand lane, bend at the joint, and never jump or to
   }
   expect(jumps).toBe(0);
   expect(onLane / checked).toBeGreaterThan(0.8);
+}, 60000);
+
+test("a bus that starts its next trip stays while its new line is made, and no frame makes a whole line", () => {
+  const flat = { rough: () => 0 };
+  const lanes = buildLanes(roads as unknown as Road[], CAMPUS, []);
+  drapeLanes(lanes, flat, flat);
+  const points = (shift: number) => Array.from({ length: 300 }, (_, i) => [-400 + i * 3, shift + Math.sin(i / 20) * 40] as [number, number]);
+  const paths: Record<string, Path[]> = { first: [{ from: 0, points: points(0) }], second: [{ from: 0, points: points(4) }] };
+  const buses = new Buses(new BusRoads(lanes, flat, flat), (id) => paths[id]!);
+  const [x, z] = points(0)[150]!;
+  const at = (id: string) => ({ id, route: "20", kind: "bus" as const, x, z, heading: 90, source: "estimated" as const });
+  buses.update([at("first")], 0.1, []);
+  const { key } = buses.list[0]!;
+  let waited = 0;
+  for (let i = 0; i < 60; i++) {
+    buses.update([at("second")], 0.1, []);
+    expect(buses.list.map((bus) => bus.key), `frame ${i}`).toEqual([key]);
+    if (buses.list[0]!.id === "first") waited++;
+  }
+  expect(buses.list[0]!.id).toBe("second");
+  expect(waited).toBeGreaterThan(2);
+  expect(waited).toBeLessThan(30);
 }, 60000);

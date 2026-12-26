@@ -2,9 +2,9 @@ import type { Departure } from "../../contracts";
 import { alertsNow, directionsLink, findStops, liveAge, nextDepartures, routeInfo, stops, stopsNear, tripAdvice, validTo, type Stop } from "../../transit";
 import { button, h, icon, replace } from "../dom";
 import { due, thenDue } from "../format";
-import { goTo } from "../guide";
+import { choose } from "../guide";
 import { STATION } from "../search";
-import type { Panel } from "../shell";
+import type { Face } from "../screen";
 import { now, startPoint } from "../state";
 
 const SOURCES: Record<Departure["source"], string> = { live: "Live", estimated: "Estimated", scheduled: "Timetable" };
@@ -12,7 +12,7 @@ const SOURCES: Record<Departure["source"], string> = { live: "Live", estimated: 
 const badge = (route: string) => {
   const { name, colour, textColour } = routeInfo(route);
   const short = { "201": "Red", "202": "Blue", "303": "MAX" }[route] ?? route;
-  return h("span", { class: "line", style: `background:${colour};color:${textColour}`, title: name }, short, h("span", { class: "reader" }, ` ${name}`));
+  return h("span", { class: "code", style: `background:${colour};color:${textColour}`, title: name }, short, h("span", { class: "reader" }, ` ${name}`));
 };
 
 /** One line per route and direction: the next one large, the two after it small. */
@@ -22,8 +22,8 @@ function times(list: Departure[], at: number): HTMLElement {
   return h("ul", { class: "times" }, ...[...groups.values()].map(([first, ...rest]) => {
     const later = thenDue(rest.slice(0, 2).map((d) => d.at), at);
     return h("li", {}, badge(first!.route),
-      h("div", {}, h("b", {}, first!.headsign), later && h("p", { class: "small mute" }, later)),
-      h("div", { class: "when" }, h("span", { class: "digits" }, due(first!.at, at)), h("span", { class: `sure ${first!.source}` }, SOURCES[first!.source])));
+      h("div", {}, h("b", {}, first!.headsign), h("p", { class: "quiet" }, [later, SOURCES[first!.source]].filter(Boolean).join(". "))),
+      h("span", { class: "when" }, due(first!.at, at)));
   }));
 }
 
@@ -31,10 +31,10 @@ function times(list: Departure[], at: number): HTMLElement {
 let busStop: string | null = null;
 let origin = "";
 
-export function trainsPanel(): Panel {
+export function trainsSheet(): Face {
   const trains = h("div", {});
   const buses = h("div", {});
-  const status = h("p", { class: "small mute" });
+  const status = h("p", { class: "quiet" });
   const notices = h("div", { class: "stack" });
 
   const { x, z } = startPoint();
@@ -55,19 +55,16 @@ export function trainsPanel(): Panel {
       : `Live bus times, updated ${age < 60 ? `${age} s` : `${Math.round(age / 60)} min`} ago. `;
     status.textContent += "Calgary Transit does not publish live train times, so trains are always from the timetable.";
     if (at > Date.parse(`${validTo}T23:59:00-06:00`)) status.textContent += ` The timetable ended on ${validTo}, so times after that are a guess.`;
-    replace(notices, ...alertsNow(at).slice(0, 3).map((a) => h("p", { class: "note warn", style: "white-space:pre-line" }, a.text)));
+    replace(notices, ...alertsNow(at).slice(0, 3).map((a) => h("p", { style: "white-space:pre-line" }, a.text)));
   };
   draw(now());
 
-  const body = h("div", {},
-    h("section", { class: "stack" }, h("h3", {}, "Trains from University Station"), trains,
-      button("Walk to the station", { class: "plain", onclick: () => void goTo(STATION) }, "arrow")),
-    notices,
-    h("section", { class: "stack" }, h("h3", {}, h("label", { htmlFor: "bus-stop" }, "Buses from")), pick, buses),
+  const body = h("div", { class: "stack" }, trains, h("div", { class: "actions" }, button("Walk there", { class: "main", onclick: () => void choose(STATION) })), notices,
+    h("h3", {}, h("label", { htmlFor: "bus-stop" }, "Buses")), pick, buses,
     toCampus(), status);
   let tick = 0;
   // Redrawn every ten seconds: often enough for minutes, rarely enough for a screen reader.
-  return { title: "Trains and buses", body, tick: (at) => { if (tick++ % 10 === 0) draw(at); } };
+  return { name: "trains", title: "Trains", body, tick: (at) => { if (tick++ % 10 === 0) draw(at); } };
 }
 
 function toCampus(): HTMLElement {
@@ -81,17 +78,16 @@ function toCampus(): HTMLElement {
   const ask = (e: Event) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text) return replace(answer, h("p", { class: "note" }, "Type where you start, for example Chinook Station."));
+    if (!text) return replace(answer, h("p", {}, "Type where you start, for example Chinook Station."));
     const advice = tripAdvice(text, now())[0];
     // An address goes only into this link, and only leaves the page when the visitor opens it.
-    const link = h("a", { href: directionsLink(text), target: "_blank", rel: "noopener noreferrer", class: "plain" }, icon("link"), "Plan it in Google Maps");
-    if (!advice) return replace(answer, h("p", { class: "note" }, `“${text}” is not a stop we know. For an address, Google Maps can plan the whole trip.`), link);
+    const link = h("a", { href: directionsLink(text), target: "_blank", rel: "noopener noreferrer", class: "side" }, icon("link"), "Google Maps");
+    if (!advice) return replace(answer, h("p", {}, `“${text}” is not a stop we know. For an address, Google Maps can plan the whole trip.`), link);
     replace(answer,
-      h("p", { class: "note" }, h("b", {}, advice.text)),
-      h("div", { class: "row" }, badge(advice.route), advice.change && badge(advice.change.route),
-        h("span", {}, advice.next ? `Next: ${due(advice.next.at, now())}` : "Next departure not known"),
-        advice.next && h("span", { class: `sure ${advice.next.source}` }, SOURCES[advice.next.source])));
+      h("p", {}, h("b", {}, advice.text)),
+      h("div", { class: "actions" }, badge(advice.route), advice.change && badge(advice.change.route),
+        h("span", { class: "quiet" }, advice.next ? `Next: ${due(advice.next.at, now())}. ${SOURCES[advice.next.source]}` : "Next departure not known")));
   };
-  return h("section", { class: "stack" }, h("h3", {}, h("label", { htmlFor: "origin" }, "How do I get to campus?")),
-    h("form", { class: "row", onsubmit: ask }, h("div", { class: "grow" }, input), list, h("button", { type: "submit", class: "go" }, "Show me")), answer);
+  return h("div", { class: "stack" }, h("h3", {}, h("label", { htmlFor: "origin" }, "Getting to campus")),
+    h("form", { class: "actions", onsubmit: ask }, input, list, h("button", { type: "submit", class: "side" }, "Show")), answer);
 }

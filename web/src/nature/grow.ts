@@ -411,16 +411,16 @@ export function conifer(seed: number, form: Conifer): Shape {
       if (long < 0.08 || (form.tufts && random() < 0.3)) continue;
       const slope = form.low + (form.high - form.low) * t ** 0.8 + (random() - 0.5) * 0.22;
       const from = spineAt(y + (random() - 0.5) * form.ring * 0.5);
-      bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.006 + long * 0.009));
+      bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.005 + long * 0.005));
       // Short boughs between the long ones close the view of the trunk.
       if (!form.tufts && long > 0.7 && random() > form.ragged * 0.4) bough(plant, form, spineAt(y + random() * form.ring), spin + 0.5 + random() * 0.4, slope + 0.1, long * (0.35 + random() * 0.2), 0.008);
       // Twigs that hang close to the trunk, in front of it from every side.
       if (!form.tufts && y > 1) {
         const hang: V = [Math.cos(spin + 0.5), 0, Math.sin(spin + 0.5)];
         if (b % 2) plant.spray(add(spineAt(y + 0.2), hang, 0.16 * long + 0.05), add([0, -0.8, 0], hang, 0.5), Math.min(form.spray * 0.75, 0.3 + long * 0.6));
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 2; k++) {
           const from = add(spineAt(y + (random() - 0.3) * form.ring), hang, thickness(y) + 0.02 + 0.1 * random() * long);
-          plant.sprig(from, add(add([0, -0.5, 0], hang, 0.5), around(random), 0.5), form.sprig * (1.1 + random() * 0.5), FINGER);
+          plant.sprig(from, add(add([0, -0.5, 0], hang, 0.5), around(random), 0.5), form.sprig * (1.6 + random() * 0.7), FINGER);
         }
       }
     }
