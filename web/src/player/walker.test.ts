@@ -154,6 +154,17 @@ test("goes through a door, down into a tunnel under a lawn and up again, and onl
   expect([walker.y, walker.indoors]).toEqual([0, false]);
 });
 
+test("a building model can replace its City shape with its own walls", async () => {
+  const wall = (x: number) => [[x, 0, -8], [x, 0, 8], [x, 6, 8], [x, 6, -8]] as [number, number, number][];
+  const own = box(0.3, 6, 16, 9, 3, 0);
+  own.userData.collider = "wall";
+  const { walker } = await campus({ bare: true, heightAt: flat, solids: [own], buildings: [{ id: "a", name: null, faces: [wall(5)] }], replaced: ["a"] });
+  walker.place(0, 0, 90);
+  run(walker, go(EAST), 5);
+  expect(walker.x).toBeGreaterThan(8);
+  expect(walker.x).toBeLessThan(9);
+});
+
 test("jumps onto a low wall but not over a tall one", async () => {
   const { walker } = await campus({ bare: true, heightAt: flat, solids: [box(1, 0.6, 9, 5, 0.3, 0), box(1, 2, 9, 12, 1, 0)] });
   walker.place(0, 0, 90);
