@@ -21,8 +21,8 @@ export interface ShadowQuality {
   /** Metres each cascade reaches from the camera, near to far. */
   radii: number[];
   size: number;
-  /** How many frames pass between redraws, per cascade. */
-  every: number[];
+  /** Which cascade each frame redraws, over and over. -1 for none. */
+  order: number[];
   /** Looks at what is in the way, to set how soft a shadow is. 0 gives every shadow the same narrow edge. */
   search: number;
   taps: number;
@@ -80,8 +80,9 @@ export class Shadows {
       this.turn.extractBasis(this.across.value, this.upward.value, this.away.value);
       this.away.value.negate();
     }
-    const due = this.cameras.map((_, i) => all || turned || this.count % this.quality.every[i]! === (i && 1) % this.quality.every[i]!);
-    this.count++;
+    const { order } = this.quality;
+    const turn = order[this.count++ % order.length];
+    const due = this.cameras.map((_, i) => all || turned || i === turn);
     if (!due.some(Boolean)) return;
 
     const { overrideMaterial } = scene;

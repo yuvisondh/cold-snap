@@ -49,7 +49,10 @@ export function solidsOf({ pieces, walls }: Plan, things: Iterable<Block> = []):
   const unseen = new MeshBasicMaterial();
   return [...blocks.values()].map((points) => {
     const geometry = new BufferGeometry().setAttribute("position", new BufferAttribute(Float32Array.from(points), 3));
-    return new Mesh(geometry, unseen);
+    const mesh = new Mesh(geometry, unseen);
+    // Solid only for people inside: tunnels and lower floors run under and through the ground outside.
+    mesh.userData.collider = "room";
+    return mesh;
   });
 }
 

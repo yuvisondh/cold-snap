@@ -1,3 +1,4 @@
+import { Matrix4, Vector3 } from "three/webgpu";
 import { Builder, type Look, type V3 } from "./mesh";
 
 /*
@@ -28,7 +29,7 @@ interface Shape {
 
 /** Outlines are measured from the front end backwards. */
 const PICKUP: Shape = {
-  wheelbase: 3.68, front: 0.98, back: 1.2, half: 1.0, wheel: 0.4, sill: 0.42,
+  wheelbase: 3.68, front: 0.98, back: 1.2, half: 1.0, wheel: 0.4, sill: 0.35,
   deck: [[0, 0.8], [0.04, 1.0], [0.2, 1.12], [0.9, 1.19], [1.45, 1.22], [2.5, 1.24], [3.72, 1.25], [3.76, 1.3], [5.78, 1.3], [5.83, 1.27], [5.86, 0.75]],
   roof: [[1.4, 1.22], [2.05, 1.8], [2.55, 1.92], [3.45, 1.92], [3.66, 1.86], [3.74, 1.26]],
   pillars: [2.75],
@@ -36,13 +37,13 @@ const PICKUP: Shape = {
 
 const SHAPES: Record<CarKind, Shape> = {
   sedan: {
-    wheelbase: 2.75, front: 0.92, back: 1.05, half: 0.92, wheel: 0.33, sill: 0.24,
+    wheelbase: 2.75, front: 0.92, back: 1.05, half: 0.92, wheel: 0.33, sill: 0.19,
     deck: [[0, 0.58], [0.05, 0.68], [0.3, 0.8], [0.9, 0.91], [1.45, 0.98], [2.4, 1.0], [3.4, 1.02], [4.15, 1.06], [4.55, 1.05], [4.68, 0.96], [4.72, 0.7]],
     roof: [[1.4, 0.98], [2.2, 1.37], [2.75, 1.45], [3.2, 1.45], [3.65, 1.38], [4.3, 1.06]],
     pillars: [2.78, 3.68],
   },
   suv: {
-    wheelbase: 2.7, front: 0.88, back: 1.0, half: 0.94, wheel: 0.36, sill: 0.3,
+    wheelbase: 2.7, front: 0.88, back: 1.0, half: 0.94, wheel: 0.36, sill: 0.24,
     deck: [[0, 0.68], [0.05, 0.82], [0.25, 0.94], [0.8, 1.03], [1.25, 1.08], [2.3, 1.1], [3.4, 1.12], [4.3, 1.15], [4.5, 1.1], [4.58, 0.72]],
     roof: [[1.2, 1.08], [1.95, 1.58], [2.5, 1.68], [3.4, 1.68], [4.1, 1.62], [4.5, 1.12]],
     pillars: [2.55, 3.45],
@@ -51,7 +52,7 @@ const SHAPES: Record<CarKind, Shape> = {
   /** Campus service truck: pickup with a blade, a salt spreader and an amber light. */
   plow: { ...PICKUP, blade: 0.7 },
   van: {
-    wheelbase: 3.3, front: 0.95, back: 1.05, half: 0.99, wheel: 0.35, sill: 0.34,
+    wheelbase: 3.3, front: 0.95, back: 1.05, half: 0.99, wheel: 0.35, sill: 0.25,
     deck: [[0, 0.72], [0.05, 0.92], [0.4, 1.08], [0.85, 1.2], [2.2, 1.24], [5.1, 1.24], [5.27, 1.22], [5.3, 0.7]],
     roof: [[0.8, 1.2], [1.65, 1.98], [2.1, 2.12], [4.8, 2.14], [5.18, 2.08], [5.28, 1.24]],
     pillars: [2.2, 3.5],
@@ -59,18 +60,18 @@ const SHAPES: Record<CarKind, Shape> = {
 };
 
 const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
-const PAINT = M(0xffffff, 0.28, 0.25, { paint: 1, dirt: 0.35 });
+const PAINT = M(0xffffff, 0.2, 0.3, { paint: 1 });
 const GLASS = M(0x0b0f12, 0.05, 0.1);
-const TRIM = M(0x131416, 0.6, 0, { dirt: 0.4 });
-const UNDER = M(0x0c0c0d, 0.95, 0, { open: 0.1, dirt: 0.8 });
-const TYRE = M(0x141416, 0.92, 0, { open: 0.6, dirt: 0.22 });
-const RIM = M(0x8d9093, 0.38, 0.75, { open: 0.7, dirt: 0.25 });
-const HUB = M(0x1c1d1f, 0.7, 0.3, { open: 0.35, dirt: 0.3 });
+const TRIM = M(0x131416, 0.6, 0, { dirt: 0.11 });
+const UNDER = M(0x0c0c0d, 0.95, 0, { open: 0.1, dirt: 0.22 });
+const TYRE = M(0x141416, 0.92, 0, { open: 0.6, dirt: 0.06 });
+const RIM = M(0x8d9093, 0.38, 0.75, { open: 0.7, dirt: 0.07 });
+const HUB = M(0x1c1d1f, 0.7, 0.3, { open: 0.35, dirt: 0.08 });
 const CHROME = M(0xb8bcc0, 0.2, 0.9);
 const HEAD = M(0xf6f3ea, 0.12, 0, { lamp: [0, 1] });
 const TAIL = M(0xb00d0d, 0.2, 0, { lamp: [1, 1] });
-const PLATE = M(0xb9bab6, 0.6, 0, { dirt: 0.3 });
-const LETTERS = M(0x33383f, 0.6);
+const PLATE = M(0xb9bab6, 0.6, 0, { dirt: 0.08 });
+const LETTERS = M(0x7d828a, 0.6);
 /** Clear covers over dark lamp housings. */
 const LENS = M(0x23272b, 0.06, 0.3);
 
@@ -105,6 +106,7 @@ export function car(kind: CarKind, coarse = false): Builder {
   if (!coarse) {
     for (const p of shape.pillars) for (const d of [-0.04, 0.04]) cuts.add(p + d);
     for (const a of axles) for (let i = 0; i <= 8; i++) cuts.add(a - arch * Math.cos((i / 8) * Math.PI));
+    for (const d of [0.02, 0.07, 0.15, 0.26, 0.4]) cuts.add(d).add(length - d);
   }
   let last = -1;
   const at = [...cuts].sort((p, q) => p - q).filter((s) => {
@@ -113,15 +115,14 @@ export function car(kind: CarKind, coarse = false): Builder {
     return true;
   });
   const lower = (s: number) => {
-    const end = s < 0.3 ? (0.3 - s) * 0.25 : s > length - 0.3 ? (s - length + 0.3) * 0.35 : 0;
+    const end = s < 0.3 ? (0.3 - s) * 0.12 : s > length - 0.3 ? (s - length + 0.3) * 0.3 : 0;
     let y = sill + end;
     if (!coarse) for (const a of axles) if (Math.abs(s - a) < arch) y = Math.max(y, wheel + Math.sqrt(arch ** 2 - (s - a) ** 2));
     return y;
   };
-  const wide = (s: number) => {
-    const d = Math.min(s, (length - s) * 1.3);
-    return half * (d < 0.6 ? 0.86 + 0.14 * Math.sqrt(1 - (1 - d / 0.6) ** 2) : 1);
-  };
+  // Seen from above, the corners are round: a wide curve in front, a tighter one at the back.
+  const corner = (d: number, reach: number, least: number) => (d < reach ? least + (1 - least) * Math.sqrt(1 - (1 - d / reach) ** 2) : 1);
+  const wide = (s: number) => half * corner(s, 0.45, coarse ? 0.86 : 0.66) * corner(length - s, 0.3, coarse || truck || kind === "van" ? 0.86 : 0.76);
   const roofed = (s: number) => s > roof[0]![0] - 1e-6 && s < roof.at(-1)![0] + 1e-6;
   const section = (s: number): [number, number][] => {
     const [w, d, low] = [wide(s), along(deck, s), lower(s)];
@@ -141,6 +142,12 @@ export function car(kind: CarKind, coarse = false): Builder {
   const look = (k: number, j: number): Look | null => {
     const s = (at[k]! + at[k + 1]!) / 2;
     if (j === 0) return kind === "suv" || truck ? TRIM : PAINT;
+    if (!coarse && j === 2) {
+      // Lamps follow the round corners: a dark clear cover with the beam inside, red ones behind.
+      if (s > 0.02 && s < 0.4) return s > 0.07 && s < 0.15 ? HEAD : LENS;
+      if (s > length - 0.26 && s < deck.at(-2)![0]) return TAIL;
+    }
+    if (!coarse && j === 3 && s > 0.02 && s < 0.26) return HEAD;
     if (!inCab(s)) return truck && s > 3.78 && j >= 5 ? null : PAINT;
     const pillar = shape.pillars.some((p) => Math.abs(s - p) < 0.045);
     if (j === 5) return pillar || (kind === "van" && s > 2.2) ? (kind === "van" ? PAINT : TRIM) : GLASS;
@@ -217,7 +224,7 @@ function roadWheel(b: Builder, side: number, inner: number, outer: number, wheel
   b.tube([outer - side * 0.075, wheel, z], [outer - side * 0.014, wheel, z], wheel * 0.17, 8, RIM, true, wheel * 0.13);
   for (let i = 0; i < 5; i++) {
     const spoke = (x: number, r: number, d: number) => p(x, r, (i / 5) * sides + d);
-    const quad: [V3, V3, V3, V3] = [spoke(-0.03, 0.12, -2), spoke(-0.03, 0.12, 2), spoke(-0.014, 0.62, 0.62), spoke(-0.014, 0.62, -0.62)];
+    const quad: [V3, V3, V3, V3] = [spoke(-0.014, 0.62, -0.75), spoke(-0.014, 0.62, 0.75), spoke(-0.03, 0.12, 2), spoke(-0.03, 0.12, -2)];
     if (side > 0) b.quad(quad[1], quad[0], quad[3], quad[2], RIM); else b.quad(...quad, RIM);
   }
 }
@@ -235,7 +242,7 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
   const lampY = tall - (big ? 0.17 : 0.13);
   const high = big ? 0.09 : 0.06;
   // Grille with bars, a dark lower bumper with an intake, and the number plate.
-  const [grille, low, up] = [w * 0.54, lampY - (big ? 0.17 : 0.09), tall - 0.05];
+  const [grille, low, up] = [w * (coarse ? 0.54 : 0.74), lampY - (big ? 0.17 : 0.09), tall - 0.05];
   flat(-grille, grille, low, up, false, UNDER);
   const { sill } = shape;
   flat(-w * (big ? 0.97 : 0.62), w * (big ? 0.97 : 0.62), sill + 0.02, sill + (big ? 0.17 : 0.13), false, TRIM);
@@ -246,24 +253,20 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
       b.box([-grille + 0.02, y - 0.012, front - 0.01], [grille - 0.02, y + 0.012, front + 0.014], kind === "pickup" ? CHROME : TRIM, "zxX");
     }
     for (const y of [low, up]) b.box([-grille - 0.015, y - 0.01, front - 0.01], [grille + 0.015, y + 0.01, front + 0.018], CHROME, "z");
-    flat(-0.09, 0.09, sill + 0.235, sill + 0.29, false, LETTERS, 0.008);
+    flat(-0.1, 0.1, sill + 0.245, sill + 0.285, false, LETTERS, 0.008);
   }
   flat(-0.15, 0.15, sill + 0.19, sill + 0.335, false, PLATE, 0.005);
   const rear = kind === "van" || kind === "suv" ? shape.deck.at(-2)![1] - 0.02 : shape.deck.at(-2)![1] - 0.05;
   flat(-0.16, 0.16, rear - 0.3, rear - 0.15, true, PLATE, 0.004);
+  if (!coarse) return;
   const rw = sections.at(-1)![3]![0];
   for (const side of [-1, 1]) {
     const pair = (p: number, q: number) => (side > 0 ? [p, q] : [-q, -p]) as [number, number];
-    // The lamp housings stand out from the rounded corners and wrap round them.
+    // From far away plain boxes do for the lamps.
     const [h0, h1] = pair(w * 0.58, w * 1.02);
     b.box([h0, lampY - high, front - 0.24], [h1, lampY + high, front + 0.012], LENS, "z");
-    // Low beam and a thin daytime strip behind the clear cover.
     const [l0, l1] = pair(w * 0.68, w * 0.86);
     flat(l0, l1, lampY - high * 0.2, lampY + high * 0.62, false, HEAD, 0.004);
-    if (!coarse) {
-      flat(...pair(w * 0.61, w * 0.98), lampY - high * 0.82, lampY - high * 0.55, false, HEAD, 0.004);
-      if (big) flat(...pair(w * 0.7, w * 0.84), sill + 0.08, sill + 0.13, false, LENS, 0.004);
-    }
     const [t0, t1] = pair(rw * (kind === "sedan" ? 0.55 : 0.78), rw * 1.02);
     const tail = kind === "sedan" ? 0.13 : 0.32;
     b.box([t0, rear - tail, back - 0.01], [t1, rear, back + 0.2], TAIL, "Z");
@@ -274,6 +277,7 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
 function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections: [number, number][][], zAt: (s: number) => number): void {
   const near = (s: number) => sections[at.reduce((best, v, k) => (Math.abs(v - s) < Math.abs(at[best]! - s) ? k : best), 0)]!;
   const mid = shape.pillars[0]!;
+  const truckLike = kind !== "sedan" && kind !== "suv";
   const gaps = [shape.roof[0]![0] + 0.18, mid, ...(kind === "van" ? [3.5] : [kind === "pickup" || kind === "plow" ? 3.7 : shape.pillars.at(-1)! - 0.1])];
   for (const s of gaps) {
     const section = near(s);
@@ -293,9 +297,14 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
     }
     const s = shape.roof[0]![0] + 0.42;
     const y = along(shape.deck, s) + 0.04;
-    const [x0, x1] = [side * shape.half * 0.92, side * (shape.half + 0.2)];
-    b.box([Math.min(x0, x1), y, zAt(s) - 0.05], [Math.max(x0, x1), y + (kind === "sedan" ? 0.12 : 0.18), zAt(s) + 0.07], kind !== "sedan" && kind !== "suv" ? TRIM : PAINT);
-    b.quad(...(side > 0 ? [[x1 - 0.02, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.1, zAt(s) - 0.052], [x1 - 0.02, y + 0.1, zAt(s) - 0.052]] : [[x0 - 0.05, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.1, zAt(s) - 0.052], [x0 - 0.05, y + 0.1, zAt(s) - 0.052]]) as [V3, V3, V3, V3], GLASS);
+    // Mirror: a rounded housing, flatter than it is high, with the glass facing back.
+    const [x0, x1, r] = [side * (shape.half + 0.01), side * (shape.half + 0.19), truckLike ? 0.105 : 0.075];
+    b.tube([side * shape.half * 0.9, y + r, zAt(s)], [x0, y + r, zAt(s)], 0.022, 5, TRIM);
+    b.within(new Matrix4().makeTranslation(0, y + r, zAt(s)).scale(new Vector3(1, 1, 0.62)), () => {
+      b.tube([x0, 0, 0], [x1, 0, 0], r, 8, truckLike ? TRIM : PAINT, true, r * 0.86);
+      const [a, c] = side > 0 ? [x1 - 0.015, x0 + 0.015] : [x0 - 0.015, x1 + 0.015];
+      b.quad([a, -r * 0.6, -r * 0.97], [c, -r * 0.6, -r * 0.97], [c, r * 0.6, -r * 0.97], [a, r * 0.6, -r * 0.97], GLASS);
+    });
   }
   const cowl = shape.roof[0]!;
   for (const x of [-0.35, 0.25]) b.tube([x, cowl[1] + 0.05, zAt(cowl[0] + 0.03)], [x + 0.3, cowl[1] + 0.16, zAt(cowl[0] + 0.17)], 0.009, 4, TRIM);
@@ -305,7 +314,7 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
 
 /** Yellow blade on arms, a salt spreader in the bed and a flashing amber bar (lamp group 3) on the roof. */
 function plough(b: Builder, shape: Shape, zAt: (s: number) => number): void {
-  const yellow = M(0xd8a012, 0.55, 0.1, { dirt: 0.4 });
+  const yellow = M(0xd8a012, 0.55, 0.1, { dirt: 0.11 });
   const front = zAt(-0.7);
   // The blade is hollow towards the front and stands a little askew.
   const at = (k: number, j: number): V3 => {

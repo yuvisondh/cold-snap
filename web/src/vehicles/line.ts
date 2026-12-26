@@ -9,6 +9,12 @@ export interface Pose {
   dz: number;
 }
 
+/** Where heights come from: `rough` answers for any place at once, `exact` only now and then and near the camera. */
+export interface Heights {
+  rough: (x: number, z: number) => number;
+  exact?: (x: number, z: number) => number | null;
+}
+
 /** A smooth line on the map with heights, measured in metres from its start. */
 export class Line {
   readonly length: number;
@@ -16,8 +22,9 @@ export class Line {
   private readonly x: Float32Array;
   private readonly z: Float32Array;
   readonly y: Float32Array;
-  /** Fills in one height when it is first needed; see `drapeLater`. */
-  private measure: ((i: number) => number) | null = null;
+  /** Set by `drapeLater`, with a mark for every sample whose exact height is known. */
+  private heights: Heights | null = null;
+  private exact: Uint8Array | null = null;
 
   /** `points` are joined by a smooth curve that passes through every one of them. */
   constructor(points: readonly XZ[], readonly step = 2, curved = true) {
@@ -57,26 +64,33 @@ export class Line {
   }
 
   /** Like `drape` over the nearest samples, but looks each height up only when something drives there. */
-  drapeLater(heightAt: (x: number, z: number) => number): this {
+  drapeLater(heights: Heights): this {
     this.y.fill(NaN);
-    this.measure = (i) => {
-      const at = (k: number) => {
-        const j = Math.min(Math.max(k, 0), this.count - 1);
-        return heightAt(this.x[j]!, this.z[j]!);
-      };
-      return (this.y[i] = (at(i - 1) + 2 * at(i) + at(i + 1)) / 4);
-    };
+    this.heights = heights;
+    this.exact = new Uint8Array(this.count);
     return this;
   }
 
-  /** Asks for the heights again: the ground is only exact near the camera. For lines made with `drapeLater`. */
-  remeasure(): void {
-    if (this.measure) this.y.fill(NaN);
+  private height(i: number): number {
+    if (this.heights && !this.exact![i]) {
+      const { rough, exact } = this.heights;
+      const y = exact ? this.around(i, exact) : null;
+      if (y !== null) [this.y[i], this.exact![i]] = [y, 1];
+      else if (Number.isNaN(this.y[i]!)) this.y[i] = this.around(i, rough)!;
+    }
+    return this.y[i]!;
   }
 
-  private height(i: number): number {
-    const y = this.y[i]!;
-    return y === y || !this.measure ? y : this.measure(i);
+  /** Height at a sample and its neighbours, averaged, or null as soon as one is not known. */
+  private around(i: number, heightAt: (x: number, z: number) => number | null): number | null {
+    let sum = 0;
+    for (const [step, weight] of [[0, 2], [-1, 1], [1, 1]] as const) {
+      const k = Math.min(Math.max(i + step, 0), this.count - 1);
+      const y = heightAt(this.x[k]!, this.z[k]!);
+      if (y === null) return null;
+      sum += y * weight;
+    }
+    return sum / 4;
   }
 
   /** Position at `s` metres. Beyond either end the line goes straight on. */
