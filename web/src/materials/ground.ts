@@ -236,11 +236,12 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     lay(lawn, () => {
       const blades = loose("turf", xz, mid.g, dx, dy).toVar();
       const earth = tex.layer("soil", xz, dx, dy).toVar();
-      // Bare earth on shortcuts, at building walls and in odd patches; blades thin out towards it.
+      // Bare earth on shortcuts, at building walls and in odd patches near both; blades thin out towards it. Open lawns are watered.
       // Prairie stands in clumps a hand wide with shade and earth between them.
       const clump = tex.noise(xz.yx, 0.83).toVar();
-      const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
-      const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).toVar();
+      const odd = max(isPrairie, smoothstep(0.35, 0.75, max(around.g, around.b)));
+      const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(odd).mul(0.62)).toVar();
+      const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).mul(smoothstep(0.05, 0.3, thin)).toVar();
       // Mowers miss the last hand's width, so the grass is longer and darker along an edge.
       const rim = smoothstep(0.075, 0.01, shore.add(fine.g.sub(0.5).mul(0.05))).mul(thin.oneMinus()).toVar();
       const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).mul(rim.mul(-0.35).add(1)).toVar();
