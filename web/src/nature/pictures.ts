@@ -34,30 +34,45 @@ export const frame = (height: F, spread: F, pitch: F) => {
 /** Where in the pictures of whole twigs a corner of a card looks. */
 export const twigAt = (cell: F, x: F, y: F): V2 => vec2(cell.mod(4), floor(cell.div(4))).add(vec2(x.mul(0.5 / 1.03).add(0.5), y.div(1.02).oneMinus())).mul(vec2(0.25, 0.5));
 
-/** The sheet of sprigs that the leaf surface cuts its shapes from. */
-export function sprigSheet(world: World): Texture {
-  let sheet: Texture | null = null;
+/**
+ * The sheet of sprigs that the leaf surface cuts its shapes from, or null while it is still being painted: until then
+ * the materials module shows a single pixel without any leaf, and pictures taken of that are of bare trees.
+ */
+export function sprigSheet(world: Pick<World, "material">): Texture | null {
+  let sheet: Texture<{ width: number }> | null = null;
   (world.material("leaf") as NodeMaterial).maskNode!.traverse((node: unknown) => {
-    const { isTextureNode, value } = node as { isTextureNode?: boolean; value: Texture };
+    const { isTextureNode, value } = node as { isTextureNode?: boolean; value: Texture<{ width: number }> };
     if (isTextureNode) sheet = value;
   });
   if (!sheet) throw new Error("The leaf surface has no picture");
-  return sheet;
+  return (sheet as Texture<{ width: number }>).image.width > 1 ? sheet : null;
+}
+
+/** A sheet of pictures that stays empty until `take` draws it with the finished sprigs. */
+export interface Pictures {
+  target: RenderTarget;
+  take(sprigs: Texture): void;
 }
 
 /**
- * Draws shapes into a sheet of small pictures, once, when the site loads. Values are multiplied by coverage, so
+ * Draws shapes into a sheet of small pictures, once, as soon as the sprigs are painted. Values are multiplied by coverage, so
  * smaller versions of the sheet average correctly. A `leaf` sheet can stand in for the leaf surface's own picture:
  * red brightness, green 0 for wood to 1 for leaf, blue thickness, alpha coverage. A `parts` sheet keeps wood and
  * leaves apart, so one picture serves summer and winter: red and green are wood and its tone, blue and alpha
  * leaves and their shade. With `twigs`, the pictures of whole twigs, they are made of those: single sprigs are
  * smaller than a pixel of a far tree and would get lost.
  */
-export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts", twigs?: Texture): RenderTarget {
-  const { renderer } = world;
+export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts", twigs?: Texture): Pictures {
   const target = new RenderTarget(columns * wide, rows * tall, {
     format: RGBAFormat, depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4,
   });
+  const take = (sprigs: Texture) => draw(world, library, shots, target, columns, rows, sheet, sprigs, twigs);
+  return { target, take };
+}
+
+function draw(world: World, library: Library, shots: Shot[], target: RenderTarget, columns: number, rows: number, sheet: "leaf" | "parts", sprigs: Texture, twigs?: Texture): void {
+  const { renderer } = world;
+  const [wide, tall] = [target.width / columns, target.height / rows];
   const tile = attribute<"vec4">("tile", "vec4");
   const aim = attribute<"vec2">("aim", "vec2");
   const eye = view(aim.x, aim.y);
@@ -121,7 +136,7 @@ export function photograph(world: World, library: Library, shots: Shot[], column
       if (sheet === "leaf") shade.mulAssign(smoothstep(size.x.mul(-0.14), size.x.mul(0.12), p.dot(eye.eye)).mul(0.6).add(0.5));
       return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
     })();
-    const picture = whole ? twigs! : sprigSheet(world);
+    const picture = whole ? twigs! : sprigs;
     leaves.fragmentNode = Fn(() => {
       const sprig = texture(picture, at).toVar();
       sprig.a.lessThan(whole ? 0.35 : 0.5).discard();
@@ -160,5 +175,4 @@ export function photograph(world: World, library: Library, shots: Shot[], column
   renderer.setMRT(old.mrt);
   renderer.setClearColor(old.colour, old.alpha);
   renderer.autoClear = old.clear;
-  return target;
 }

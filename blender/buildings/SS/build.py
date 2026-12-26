@@ -69,12 +69,12 @@ def solar(b, wall, glassy):
             for i in range(n + 1):
                 x = u + i * 1.1
                 x = min(max(x, u + 0.025), u1 - 0.025)
-                wall.sheet(x - 0.02, x + 0.02, v0, v1, 0.166, LINE, body=False)
+                wall.sheet(x - 0.02, x + 0.02, v0, v1, 0.205, LINE, body=False)
             for j in range(23):
                 v = v0 + (v1 - v0 - 0.04) * j / 22
-                wall.sheet(u, u1, v, v + 0.04, 0.166, LINE, body=False)
+                wall.sheet(u, u1, v, v + 0.04, 0.183, LINE, body=False)
                 if j < 22:
-                    wall.sheet(u, u1, v + 1.12, v + 1.14, 0.165, LINE, body=False)
+                    wall.sheet(u, u1, v + 1.12, v + 1.14, 0.183, LINE, body=False)
         if k + 1 < len(strips) and b.level < 2:
             # Two thin upstands make the channel beside each strip.
             for x in (u1 + 0.05, strips[k + 1][0] - 0.17):
@@ -112,7 +112,8 @@ def pier(wall):
 def build(b):
     b.material = FRAME
     podium = [b.block(outline, top, parapet=0.4, material=ROUGH) for outline, top in (
-        ([(154.2, -164.6), (119.6, -145.3), (122.5, -137.2), (123.2, -137.6), (133.4, -134.8), (153.4, -98.9), (161.5, -103.4), (135.1, -150.6), (155.6, -162.1)], 8.6),
+        ([(133.68, -153.15), (119.6, -145.3), (122.5, -137.2), (123.2, -137.6), (133.4, -134.8), (153.4, -98.9), (161.5, -103.4), (135.1, -150.6)], 8.6),
+        ([(154.2, -164.6), (133.68, -153.15), (135.1, -150.6), (155.6, -162.1)], 8.6),
         ([(120.4, -145.3), (114.3, -142.0), (119.3, -133.3), (123.4, -135.6)], 11.2))]
     ring = [(SET, 0), (WIDE - SET, 0), (WIDE - SET, PIER), (WIDE, PIER), (WIDE, LONG - PIER), (WIDE - SET, LONG - PIER), (WIDE - SET, LONG),
             (SET, LONG), (SET, LONG - PIER), (0, LONG - PIER), (0, PIER), (SET, PIER)]
@@ -136,7 +137,7 @@ def build(b):
             u = 0.0 if at_left else wall.width - 0.35
             for a, c, v0, v1 in b.visible(wall.cell):
                 if a <= u + 0.1 <= c:
-                    wall.sheet(u, u + 0.35, v0, v1, 0.01, DARK, body=False)
+                    wall.sheet(u, u + 0.35, v0, v1, 0.025, DARK, body=False)
     tower.roof(ROOF, coping=PANEL)
 
     # Plant and lift room with its row of short fat vents, silver ducts and a cleaning rig.

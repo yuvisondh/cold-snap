@@ -242,16 +242,34 @@ def eaves(b, outer):
 
 
 def canopy(b, x0, x1, z0, z1, top, columns, facing, thick=0.5):
-    """Flat white plate with a wood underside on slim steel columns."""
+    """Flat white plate with a metal lip and a boarded wood underside, on slim steel columns with foot plates."""
     outline = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)]
     b.slab(outline, top - thick, top, WHITE, soffit=SOFFIT, upper=ROOF)
-    b.flat(outline, top + 0.002, ROOF, body=True)
+    b.flat(outline, top + 0.03, ROOF, body=True)
     for x, z in columns:
         spot = b.place(x, z, facing, y=0)
-        low = spot.ground(0) - 0.3
+        low = spot.ground(0)
         if b.level < 2:
-            spot.box(-0.13, 0.13, low, top - thick, -0.13, 0.13, STEEL, back=True)
-        spot.light(0.9, top - thick - 0.01, 0.6, 0.3, 0.3)
+            spot.box(-0.13, 0.13, low - 0.3, top - thick, -0.13, 0.13, STEEL, back=True)
+        if b.level == 0:
+            spot.box(-0.21, 0.21, low - 0.2, low + 0.03, -0.21, 0.21, FRAME, back=True)
+            spot.box(-0.19, 0.19, top - thick - 0.04, top - thick, -0.19, 0.19, FRAME, back=True)
+    if b.level == 2:
+        return
+    lip = 0.03
+    b.slab([(x0 - lip, z1 + lip), (x1 + lip, z1 + lip), (x1 + lip, z0 - lip), (x0 - lip, z0 - lip)], top - 0.14, top, FRAME)
+    # Joints between the boards run out from the wall; downlights sit in rows about 3 m apart.
+    spot = b.place((x0 + x1) / 2, (z0 + z1) / 2, facing, y=0)
+    along, deep = ((x1 - x0), (z1 - z0)) if facing in "NS" else ((z1 - z0), (x1 - x0))
+    under = top - thick
+    n = round(along / 0.6)
+    for i in range(1, n) if b.level == 0 else ():
+        u = -along / 2 + along * i / n
+        spot.run(u - 0.012, u + 0.012, [(under - 0.022, -deep / 2 + 0.05), (under - 0.022, deep / 2 - 0.05)], DARK)
+    n, m = round(along / 3), max(1, round(deep / 3))
+    for i in range(n):
+        for j in range(m):
+            spot.light(along * ((i + 0.5) / n - 0.5), under - 0.03, deep * ((j + 0.5) / m - 0.5), 0.2, 0.2)
 
 
 def build(b):

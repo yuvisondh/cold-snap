@@ -11,6 +11,7 @@ const key = (c: number, r: number) => c * 100_000 + r;
 
 class Grid<T> {
   private readonly cells = new Map<number, T[]>();
+  private readonly around = new Map<number, T[]>();
 
   add(x: number, z: number, item: T): void {
     const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
@@ -23,10 +24,17 @@ class Grid<T> {
     return this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
   }
 
-  *near(x: number, z: number, reach: number): Generator<T> {
-    for (let c = Math.floor((x - reach) / CELL); c <= Math.floor((x + reach) / CELL); c++) {
-      for (let r = Math.floor((z - reach) / CELL); r <= Math.floor((z + reach) / CELL); r++) yield* this.cells.get(key(c, r)) ?? [];
+  /** Everything in this cell and those within REACH of it. Ask only when all is added: the answer is kept. */
+  near(x: number, z: number): readonly T[] {
+    const [column, row] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const k = key(column, row);
+    let list = this.around.get(k);
+    if (!list) {
+      this.around.set(k, (list = []));
+      const n = REACH / CELL;
+      for (let c = column - n; c <= column + n; c++) for (let r = row - n; r <= row + n; r++) list.push(...(this.cells.get(key(c, r)) ?? []));
     }
+    return list;
   }
 }
 
@@ -69,7 +77,7 @@ export class RoomLight {
       const share = ny > 0.5 ? 1 : ny < -0.5 ? 0.62 : 0.8;
       return [2.5 * share, 2.6 * share, 2.75 * share, 0.02];
     }
-    for (const lamp of this.lamps.near(x, z, REACH)) {
+    for (const lamp of this.lamps.near(x, z)) {
       const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
       // Ceilings above hanging lamps get their light from the floor.
       if (dy < (ny < -0.5 ? -6 : -0.4) || dy > 14) continue;
@@ -88,7 +96,7 @@ export class RoomLight {
       g += lamp.colour[1] * all;
       b += lamp.colour[2] * all;
     }
-    for (const o of this.openings.near(x, z, REACH)) {
+    for (const o of this.openings.near(x, z)) {
       const [dx, dy, dz] = [o.x - x, o.y - y, o.z - z];
       const d2 = dx * dx + dy * dy + dz * dz + 0.2;
       const d = Math.sqrt(d2);

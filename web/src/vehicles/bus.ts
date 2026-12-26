@@ -41,19 +41,19 @@ const SHAPES: Record<BusPart, Shape> = {
 export const busDoors = (part: BusPart) => SHAPES[part].doors.map(([middle]) => middle);
 
 const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
-const WHITE = M(0xe2e3e0, 0.32, 0.05, { dirt: 0.4 });
-const RED = M(0xb3131f, 0.32, 0.05, { dirt: 0.4 });
-const LOWER = M(0x6f7174, 0.45, 0.1, { dirt: 0.8 });
-const BLACK = M(0x0c0e11, 0.14, 0.1, { dirt: 0.1 });
-const TRIM = M(0x17191c, 0.6, 0, { dirt: 0.3 });
-const ROOF = M(0xc9cbc9, 0.55, 0, { dirt: 0.4 });
-const UNDER = M(0x0e0e0f, 0.95, 0, { open: 0.1, dirt: 0.8 });
-const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.8 });
-const RIM = M(0x8f9294, 0.45, 0.7, { open: 0.6, dirt: 0.6 });
-const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4, lamp: [2, 0.25] });
-const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.45, lamp: [2, 0.3] });
-const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4, lamp: [2, 0.4] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.3] });
+const WHITE = M(0xe2e3e0, 0.32, 0.05, { dirt: 0.11 });
+const RED = M(0xb3131f, 0.32, 0.05, { dirt: 0.11 });
+const LOWER = M(0x6f7174, 0.45, 0.1, { dirt: 0.22 });
+const BLACK = M(0x0c0e11, 0.14, 0.1, { dirt: 0.03 });
+const TRIM = M(0x17191c, 0.6, 0, { dirt: 0.08 });
+const ROOF = M(0xc9cbc9, 0.55, 0, { dirt: 0.11 });
+const UNDER = M(0x0e0e0f, 0.95, 0, { open: 0.1, dirt: 0.22 });
+const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.22 });
+const RIM = M(0x8f9294, 0.45, 0.7, { open: 0.6, dirt: 0.17 });
+const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4, lamp: [2, 0.12] });
+const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.55, lamp: [2, 0.2] });
+const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.15, 0, { lamp: [0, 1] });
 const TAIL = M(0xc3120c, 0.25, 0, { lamp: [1, 1] });
@@ -188,7 +188,7 @@ function ends(shape: Shape, b: Builder): void {
         const g = i % 2 ? 1.02 : 0.97;
         return [[1.24 * g, 0.42], [1.24 * g, 2.8], [1, 3 * g], [-1, 3 * g], [-1.24 * g, 2.8], [-1.24 * g, 0.42]].map(([x, y]): V3 => [x!, y!, z + out * (0.02 + i * 0.11)]);
       };
-      const rubber = M(0x202224, 0.88, 0, { dirt: 0.6 });
+      const rubber = M(0x202224, 0.88, 0, { dirt: 0.17 });
       for (let i = 0; i < rings; i++) {
         const [p, q] = [ring(i), ring(i + 1)];
         for (let k = 0; k < 5; k++) b.quad(p[k]!, p[k + 1]!, q[k + 1]!, q[k]!, rubber);

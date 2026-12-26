@@ -39,7 +39,7 @@ export interface Look {
   fuzz?: number;
 }
 
-export type Kind = "plain" | "relief" | "bark" | "skin" | "paint";
+export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint";
 
 const DIRT = vec3(0.105, 0.088, 0.066);
 
@@ -111,6 +111,14 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     colour.mulAssign(tone.mul(d.y).mul(2).add(1));
     colour.mulAssign(mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1)));
 
+    if (kind === "polished") {
+      // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
+      const chip = smoothstep(0.36, 0.46, grain.a).toVar();
+      const pale = mix(tint, vec3(0.74, 0.71, 0.66), 0.62);
+      const kinds = mix(mix(tint.mul(0.26), tint.mul(vec3(0.78, 0.66, 0.54)), smoothstep(0.34, 0.42, grain.r)), pale, smoothstep(0.5, 0.56, grain.r));
+      const veins = tex.noise(place, 0.19).g.mul(0.24).add(0.88);
+      colour.assign(mix(tint.mul(0.86).mul(mid.r.mul(0.1).add(0.95)), kinds.mul(veins), chip).mul(tone.mul(d.y).mul(2).add(1)));
+    }
     if (kind === "bark") {
       // Pale bark is birch or aspen: smooth, with dark marks across and black scars.
       const pale = smoothstep(0.42, 0.6, luminance(tint)).toVar();
@@ -131,6 +139,9 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     const rough = b.x.add(mid.r.sub(0.5).mul(0.22)).add(grain.a.oneMinus().mul(0.06)).toVar();
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
+
+    // Shoes dull the polish along the middle of a floor and leave faint scuffs.
+    if (kind === "polished") rough.assign(b.x.add(smoothstep(0.35, 0.75, broad.g).mul(0.12)).add(smoothstep(0.6, 0.8, mid.b).mul(0.08)).add(deep.mul(0.3)));
 
     // Edges wear through first where the grain stands proud. Paint can go altogether; the rest only in chips.
     const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
@@ -230,8 +241,8 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     const open = finish.z;
 
     // Road spray climbs from the sills; the roof gathers dust.
-    const splash = smoothstep(1.5, 0.15, p.y.add(patch.g.sub(0.5).mul(1.1)));
-    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.22))) : float(0)).clamp(0, 0.92).toVar();
+    const splash = smoothstep(0.95, 0.15, p.y.add(patch.g.sub(0.5).mul(0.3)));
+    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.06))) : float(0)).clamp(0, 0.92).toVar();
     colour.assign(mix(colour, vec3(0.19, 0.17, 0.145).mul(fine.g.mul(0.5).add(0.75)), dirt));
     rough.assign(mix(rough, float(0.93), dirt));
     metal.mulAssign(dirt.oneMinus());

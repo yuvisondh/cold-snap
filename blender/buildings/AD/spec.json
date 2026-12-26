@@ -114,6 +114,10 @@
     "https://commons.wikimedia.org/wiki/File:Administration_University_of_Calgary.jpg",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["The official photo shows the corner by the main door; which long side it is was judged from the plan."],
+  "assumptions": [
+    "The official photo shows the corner by the main door; which long side it is was judged from the plan.",
+    "The main entrance is on the south-west side, 18 m from the west corner, where the map has its door; the small north-east door is assumed.",
+    "The link to Science A is a ground-level corridor that becomes a bridge at its north end; its windows are assumed."
+  ],
   "unseen": ["south-west side", "bridge"]
 }

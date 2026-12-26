@@ -3,7 +3,7 @@ from kit import city
 
 WHITE, FRAME, FOOT = "metal#e6eaec", "metal#4a5560", "metal#22406e"
 BLUES, CLEAR = ("glass#27506c", "glass#234368", "glass#3a6c88"), "glass#4f6a6c"
-CONCRETE, MESH, GRAVEL, RED = "concrete#c4c2bd", "fence#d4d7d9", "gravel#8d8f90", "metal#b3202b"
+CONCRETE, MESH, GRAVEL, RED = "concrete#c4c2bd", "mesh#d4d7d9", "gravel#8d8f90", "metal#b3202b"
 GROUND, FLOOR = 5.0, 4.95
 
 
@@ -58,7 +58,7 @@ def mesh_box(b, block):
         ground, upper = wall.cell.rows(4.5 - wall.bottom, None)
         ground.curtain(CLEAR, FRAME, cols=1.5, rows=(2.2 - wall.bottom,))
         upper.curtain(CLEAR, FRAME, cols=1.5, rows=(3.2,), out=0.06)
-    b.slab(outline, top - 0.05, top + 0.25, WHITE, upper=GRAVEL)
+    b.slab(city.offset(outline, [-0.12 if f else 0.0 for f in free]), top - 0.05, top + 0.25, WHITE, upper=GRAVEL)
     for i in range(n):
         if not free[i]:
             continue
@@ -66,8 +66,6 @@ def mesh_box(b, block):
         count = max(1, round(front.width / 4.5))
         for panel in front.cell.bays(front.width / count):
             panel.fill(MESH, step=50)
-        behind = b.wall([outline[(i + 1) % n], outline[i]], 4.5, top + 1.2, MESH)
-        behind.cell.fill(MESH, step=50)
         for k in range(count + 1):
             u = min(max(front.width * k / count, 0.08), front.width - 0.08)
             front.box(u - 0.012, u + 0.012, 4.5, top + 1.2, 0.0, 0.02, FRAME)
@@ -122,7 +120,7 @@ def build(b):
             pane.hole(1.1, pane.h - 0.1, left=0.35).recess(0.15).window(BLUES[2], FRAME, rows=3)
             wall.light(2.6, 3.4, 0.12, 0.3, 0.2, down=False)
             wall.box(2.4, 2.8, 3.25, 3.55, 0, 0.11, FRAME)
-        cell.panels(CONCRETE, 3.0, 1.5, gap=0.01, depth=0.012)
+        cell.panels(CONCRETE, 3.0, 1.5, gap=0.012, depth=0.025)
         if wall.width > 10 and wall.facing in ("N", "NW") and wall.points[0][1] < 70:
             for t in (0.16, 0.5, 0.84):  # Arm lamps that wash the wall.
                 for v in (6.6, 9.6):

@@ -40,6 +40,6 @@ export function settingsPanel(): Panel {
     fold("Credits and data",
       h("p", {}, "Cold Snap is an unofficial student project. It is not run or endorsed by the University of Calgary, the City of Calgary or Calgary Transit."),
       h("ul", { class: "credits" }, ...credits(assets).map((c) => h("li", {}, h("b", {}, c.what), ` ${c.source}. ${c.licence}.`))),
-      h("p", { class: "small" }, "Contains information licensed under the Open Government Licence - City of Calgary. Walking paths © OpenStreetMap contributors, ODbL.")));
+      h("p", { class: "small" }, "Contains information licensed under the Open Government Licence - Canada and the Open Government Licence - City of Calgary. Walking paths © OpenStreetMap contributors, ODbL.")));
   return { title: "Settings and help", body };
 }

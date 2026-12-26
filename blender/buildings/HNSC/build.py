@@ -6,7 +6,7 @@ from kit import city
 
 GLASS, LOW_GLASS, SOLAR = "glass#5d6f7c", "glass#56676b", "glass#1c222b"
 FRAME, DARK, WHITE, STEEL = "metal#6f6a60", "metal#2b2e31", "metal#e2e4e4", "metal#c3c7c9"
-SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "fence#cbc5b8", "gravel#a5a7a8", "paint#d8463a"
+SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "mesh#cbc5b8", "gravel#a5a7a8", "paint#d8463a"
 # The City roof outline, with the small jogs at the back of the link made straight.
 OUTER = [(40.8, -42.0), (-33.3, 0.2), (-18.0, 27.1), (-11.5, 23.5), (-0.7, 42.6), (20.9, 30.2), (10.1, 11.2), (56.2, -15.1)]
 PLANT, LIFT = [(-6.5, -7.3), (-24.1, 2.7), (-16.8, 15.4), (0.8, 5.4)], [(1.7, 0.4), (3.8, 4.2), (11.1, 0.1), (8.9, -3.7)]
@@ -98,9 +98,9 @@ def _cells(b, wall, u, across, v, up, left):
     if b.level:
         return wall.sheet(u + 0.03, u + across * 0.2 - 0.06, v, v + up * 0.2 - 0.03, 0.03, SOLAR, **room)
     for i in range(across):
-        wall.sheet(u + i * 0.2, u + i * 0.2 + 0.165, v, v + up * 0.2 - 0.035, 0.02, SOLAR, **room)
+        wall.sheet(u + i * 0.2, u + i * 0.2 + 0.165, v, v + up * 0.2 - 0.035, 0.03, SOLAR, **room)
     for j in range(1, up):  # The clear gaps between rows of cells.
-        wall.sheet(u, u + across * 0.2 - 0.035, v + j * 0.2 - 0.035, v + j * 0.2, 0.026, GLASS, **room)
+        wall.sheet(u, u + across * 0.2 - 0.035, v + j * 0.2 - 0.035, v + j * 0.2, 0.055, GLASS, **room)
 
 
 def vents(b, wall):
@@ -113,7 +113,7 @@ def vents(b, wall):
         out = 0.2 if b.chance(i, wall.width) < 0.3 else 0.04
         rnd = b.chance(i, v0)
         wall.plate([(a, v0, out), (e, v0, out), (e, v1, 0.04), (a, v1, 0.04)], DARK, both=out > 0.1 and b.level == 0, rnd=rnd)
-        lean = lambda t: out + (0.04 - out) * t + 0.012
+        lean = lambda t: out + (0.04 - out) * t + 0.03
         wall.plate([(a + 0.07, v0 + 0.08, lean(0.06)), (e - 0.07, v0 + 0.08, lean(0.06)), (e - 0.07, v1 - 0.08, lean(0.94)), (a + 0.07, v1 - 0.08, lean(0.94))],
                    SOLAR if b.chance(i, 7) < 0.35 else GLASS, rnd=rnd)
 
@@ -254,7 +254,7 @@ def veil(b, a, c, slant):
     wall = b.wall([a, c], 4.2, TOP, VEIL)
     wall.cell.used = True
     low, high = wall.width - slant[0], wall.width - slant[1]
-    wall.plate([(0, 4.2, 0), (low, 4.2, 0), (high, TOP, 0), (0, TOP, 0)], VEIL, both=True)
+    wall.plate([(0, 4.2, 0), (low, 4.2, 0), (high, TOP, 0), (0, TOP, 0)], VEIL)
     if b.level == 2:
         return wall
     ends = lambda u: 4.2 if u <= low else 4.2 + (TOP - 4.2) * (u - low) / (high - low)
@@ -406,7 +406,6 @@ def build(b):
     for i, face in enumerate(faces):
         if face[0].startswith("glass"):
             faces[i] = (face[0], face[1], [(u, storey(p[1] - b.ground)) for (u, _), p in zip(face[2], face[1])], *face[3:])
-    b.rest()
 
 
 def _cross(p, d, q, e):
