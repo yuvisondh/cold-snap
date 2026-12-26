@@ -1,0 +1,570 @@
+{
+  "id": "ENG_CCIT_ICT",
+  "name": "Engineering complex, CCIT and ICT",
+  "shapes": ["1557085", "4891"],
+  "blocks": ["CCIT", "ENA", "ENB", "ENC", "END", "ENE", "ENF", "ENG", "ICT"],
+  "year": 2016,
+  "architect": "ENG: Diamond Schmitt with Gibbs Gage (2016). Blocks A-E: Read Jones Christoffersen (1964-68). CCIT: DIALOG (2002). ICT: Stantec, HOK, Barry Johns, BRZ (2001)",
+  "height_note": "47 m is a stray high point in the City data; the tallest real roof is the ICT plant spine at 41 m above City ground.",
+  "parts": [
+    {"name": "ENA", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.6},
+    {"name": "ENB", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.6},
+    {"name": "ENC", "roof_m": 7.0, "storeys": 1, "floor_m": 7.0, "ground_floor_m": 7.0},
+    {"name": "ENC glass box", "roof_m": 12.0, "storeys": 2, "floor_m": 6.0, "ground_floor_m": 6.0},
+    {"name": "END", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.6},
+    {"name": "ENE", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.6},
+    {"name": "ENE theatres", "roof_m": 16.0, "storeys": 3, "floor_m": 5.0, "ground_floor_m": 6.0},
+    {"name": "ENF", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.6},
+    {"name": "ENG", "roof_m": 27.0, "storeys": 5, "floor_m": 5.3, "ground_floor_m": 5.8},
+    {"name": "ENG entrance cube", "roof_m": 21.0, "storeys": 4, "floor_m": 5.1, "ground_floor_m": 5.7},
+    {
+      "name": "ENG plant",
+      "roof_m": 33.0,
+      "storeys": 1,
+      "floor_m": 6.0,
+      "ground_floor_m": 6.0,
+      "height_note": "Roof boxes on top of the 27 m roof."
+    },
+    {"name": "CCIT", "roof_m": 20.0, "storeys": 4, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {"name": "CCIT plant", "roof_m": 25.0, "storeys": 5, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {"name": "CCIT north wing", "roof_m": 14.0, "storeys": 2, "floor_m": 7.0, "ground_floor_m": 7.0},
+    {"name": "ICT", "roof_m": 35.0, "storeys": 8, "floor_m": 4.25, "ground_floor_m": 5.2},
+    {"name": "ICT spine", "roof_m": 41.0, "storeys": 9, "floor_m": 4.5, "ground_floor_m": 5.0},
+    {"name": "ICT west hall", "roof_m": 15.0, "storeys": 2, "floor_m": 7.5, "ground_floor_m": 7.5},
+    {
+      "name": "ICT east hall",
+      "roof_m": 11.0,
+      "storeys": 1,
+      "floor_m": 11.0,
+      "ground_floor_m": 11.0,
+      "height_note": "Tall lecture hall in one storey."
+    },
+    {"name": "ICT east link", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0, "shape": "4891"}
+  ],
+  "facades": [
+    {
+      "part": "ENG",
+      "sides": ["S"],
+      "azimuth": 182,
+      "wall": "metal#c4c8cc",
+      "trim": "glass#5b7f7c",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 5.0,
+        "sill_m": 0,
+        "recess_m": 0.45,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "full-height glass behind upright metal fins 0.45 m deep, one every 1.2 m"
+      },
+      "rhythm": "Glass wall covered by closely spaced upright silver fins running the full height without a break; from the side it looks like solid metal, from the front like glass.",
+      "features": [
+        "Thin white roof edge",
+        "A big plain yellow-gold box of ribbed metal stands on the roof behind it, about 7 m high"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "ENG",
+      "sides": ["N", "W", "E"],
+      "wall": "metal#c4c8cc",
+      "trim": "glass#5b7f7c",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 5.0,
+        "sill_m": 0,
+        "recess_m": 0.45,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Assumed the same fins and glass where the wall is free; most of it is hidden behind the older blocks.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "ENG entrance cube",
+      "sides": ["W", "S", "E"],
+      "wall": "glass#5b7f7c",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 3.6,
+        "h_m": 4.4,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Frameless-looking glass cube three big panes high over a lower glazed entrance. West face (18 m) is 5 panes wide, south face (10 m) is 3 to 4 panes wide.",
+      "features": [
+        "Thin black joints between panes, white slab edge at top and at the floor of the cube",
+        "Large white slanting steel columns in X and V shapes show through the glass",
+        "The cube starts about 6 m up and sticks out 1 to 2 m over the doors",
+        "Ground on the west side is one floor lower: glass continues down to it"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "ENA",
+      "sides": ["S"],
+      "azimuth": 182,
+      "wall": "precast#cdb9a6",
+      "window": {"type": "none"},
+      "rhythm": "Tall blank wall of smooth beige panels about 3 x 5 m with thin joints; one small louvre low down.",
+      "features": ["The real wall carries a school emblem high up: use plain letters \"Schulich School of Engineering\" instead"],
+      "confidence": 5
+    },
+    {
+      "part": "ENA",
+      "sides": ["E", "W", "N"],
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.0,
+        "per_bay": 2,
+        "w_m": 0.75,
+        "h_m": 2.1,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
+      },
+      "rhythm": "Precast sheets about 2 m wide with rough brown exposed stones between narrow pale upright ribs; ribs shift sideways at each storey. Small upright windows in loose pairs.",
+      "features": ["A darker plant storey of plain panels is set back on the roof"],
+      "confidence": 4
+    },
+    {
+      "part": "ENB",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.0,
+        "per_bay": 1,
+        "w_m": 0.7,
+        "h_m": 1.5,
+        "sill_m": 1.2,
+        "recess_m": 0.25,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "only four windows in a row on the third storey; the rest is blank"
+      },
+      "rhythm": "Blank beige panel wall about 20 m wide with a row of four small upright windows and one emblem at top right (use plain lettering).",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "ENB",
+      "sides": ["N"],
+      "azimuth": 360,
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.0,
+        "per_bay": 2,
+        "w_m": 0.75,
+        "h_m": 2.1,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
+      },
+      "rhythm": "Same brown stone panels with pale ribs, four rows of upright windows in loose pairs, 9 or 10 rib bays.",
+      "features": ["Bottom storey is darker and set back under the ribs"],
+      "confidence": 5
+    },
+    {
+      "part": "ENC glass box",
+      "sides": ["E", "N", "W", "S"],
+      "wall": "glass#5b7f7c",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.8,
+        "per_bay": 1,
+        "w_m": 1.8,
+        "h_m": 5.6,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Clean glass box on a set-back dark stone base; panes about 1.8 m wide run its whole height. The north end is covered in upright silver fins about 0.4 m deep and 0.6 m apart.",
+      "features": ["White roof edge, flat white roof"],
+      "confidence": 5
+    },
+    {
+      "part": "ENC",
+      "sides": ["W", "N"],
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 1.0,
+        "h_m": 1.5,
+        "sill_m": 2.5,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Low workshop with a sawtooth west wall; plain precast panels.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "END",
+      "sides": ["N", "S", "W"],
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.0,
+        "per_bay": 2,
+        "w_m": 0.75,
+        "h_m": 2.1,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
+      },
+      "rhythm": "Assumed the same as Block B north.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "ENE",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.0,
+        "per_bay": 2,
+        "w_m": 0.75,
+        "h_m": 2.1,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
+      },
+      "rhythm": "In 2016 photos: brown stone panels with pale ribs, three rows of paired upright windows above the lawn. A 2019 aerial shows this wall stripped to blue membrane, ready for new cladding.",
+      "features": ["The finished new cladding was not found; keep it easy to change"],
+      "confidence": 2
+    },
+    {
+      "part": "ENE theatres",
+      "sides": ["W", "SW", "NW"],
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {"type": "none"},
+      "rhythm": "Four angled lecture theatres in a sawtooth row, blank concrete panels.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "ENF",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "precast#cdb9a6",
+      "window": {
+        "type": "slot",
+        "bay_m": 7.5,
+        "per_bay": 1,
+        "w_m": 0.7,
+        "h_m": 17,
+        "sill_m": 1.5,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "two full-height dark slots divide the wall in three"
+      },
+      "rhythm": "Beige blank panels cut by two full-height dark slots.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "ENF",
+      "sides": ["S", "W", "N"],
+      "wall": "precast#a48b7b",
+      "trim": "precast#cdb9a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.0,
+        "per_bay": 2,
+        "w_m": 0.75,
+        "h_m": 2.1,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "windows are upright; each bay has a pair, a single one or none, and bays shift from storey to storey"
+      },
+      "rhythm": "Assumed the same rib and window pattern; block completed 1982.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "CCIT",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "glass#2b4f78",
+      "trim": "metal#c4c8cc",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.5,
+        "sill_m": 0,
+        "recess_m": 0.04,
+        "glass": "glass#2b4f78",
+        "frame": "metal#c4c8cc",
+        "note": "flush dark blue mirror glass; thin white horizontal strips every 1.5 m or so, a wider one at each floor"
+      },
+      "rhythm": "Smooth dark blue mirror glass from end to end, about 47 m, wrapped round the corner, with bright thin horizontal lines and no visible uprights.",
+      "features": ["Lowest part is set back behind concrete stairs"],
+      "confidence": 5
+    },
+    {
+      "part": "CCIT",
+      "sides": ["S", "N", "W"],
+      "wall": "metal#c4c8cc",
+      "trim": "glass#2b4f78",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 4.8,
+        "h_m": 1.6,
+        "sill_m": 1.1,
+        "recess_m": 0.1,
+        "glass": "glass#2b4f78",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Flat silver-white metal panels about 3 x 0.9 m with thin dark joints; one large blue glass field 9 m wide and 7 m high with four white horizontal lines above the south entrance.",
+      "features": ["Entrance is a projecting smooth white box about 10 m wide and 7 m high with a dark opening"],
+      "confidence": 3
+    },
+    {
+      "part": "ENG plant",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#d9a93a",
+      "window": {"type": "none"},
+      "rhythm": "Two long plain boxes of ribbed metal in warm yellow-gold, clearly visible from the south and east.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "CCIT plant",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#c4c8cc",
+      "window": {"type": "none"},
+      "rhythm": "Pale silver panels with long louvre strips just under the roof.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "ICT spine",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#c4c8cc",
+      "window": {"type": "none"},
+      "rhythm": "Plain silver panels, a few louvres.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "CCIT north wing",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#c4c8cc",
+      "trim": "glass#2b4f78",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 4.8,
+        "h_m": 1.6,
+        "sill_m": 1.1,
+        "recess_m": 0.1,
+        "glass": "glass#2b4f78",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "White and silver metal panels with blue glass strips; a glass-roofed link leads to Block D.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "ICT",
+      "sides": ["E", "W"],
+      "wall": "metal#c4c8cc",
+      "trim": "glass#5b7f7c",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 1.9,
+        "sill_m": 1.0,
+        "recess_m": 0.12,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc",
+        "note": "each bay also has a 0.7 x 0.9 m opening pane low on one side with a thin red frame"
+      },
+      "rhythm": "Seven alike storeys over a glazed base. Each storey is a glass band broken by pale silver panels about 1.2 m wide; every storey has a clear strip, then thin blue-grey bands top and bottom.",
+      "features": [
+        "Plan bows outward and steps near each end",
+        "Upper floors stick out about 1.5 m over the base",
+        "Roof edge is a thin flat silver fin"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "ICT",
+      "sides": ["N", "S"],
+      "wall": "metal#c4c8cc",
+      "trim": "glass#5b7f7c",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.9,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Three tall blade walls of plain silver panels stand out like book ends, with full-height green glass stair towers and zigzag glass bays between them.",
+      "features": [
+        "The middle blade and its glass lantern rise above the roof to 41 m",
+        "Glass bays start one storey up over a concrete base"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "ICT west hall",
+      "sides": ["N", "S", "W", "E"],
+      "wall": "metal#c4c8cc",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 7,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Tall glass lobby wrapped round a curved lecture hall of buff block.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "ICT east hall",
+      "sides": ["S", "N", "E", "W"],
+      "wall": "precast#cdb9a6",
+      "window": {"type": "none"},
+      "rhythm": "Fan-shaped lecture hall with a curved south wall of pale panels over buff concrete block, few openings.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "ICT east link",
+      "sides": ["N", "S"],
+      "wall": "metal#c4c8cc",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.6,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#5b7f7c",
+        "frame": "metal#c4c8cc"
+      },
+      "rhythm": "Glazed walkway.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat, many levels",
+    "material": "precast#cdb9a6",
+    "parapet_m": 0.6,
+    "edge": "thin metal; white on the 2016 building",
+    "equipment": [
+      "ENG: two long gold metal plant boxes (36 x 15 m and 46 x 12 m) to 32-34 m and a long sloped glass atrium roof between them; solar panels",
+      "ICT: silver panel spine 58 x 9 m along the middle",
+      "Older block roofs are tan gravel, the 2016 roofs white and ICT silver; one roof colour is given to stay within six materials",
+      "CCIT: silver-blue curved metal roof over the plant, white ducts, two pale chimneys"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "four pairs of silver-framed glass doors under the ENG cube",
+      "canopy": "the cube itself",
+      "note": "Main door of the complex, facing the Taylor Institute"
+    },
+    {"side": "N", "type": "glass doors beside the ENC glass box", "canopy": "", "note": "Towards 32 Avenue"},
+    {
+      "side": "E",
+      "type": "ICT: glass doors under the overhang",
+      "canopy": "",
+      "note": "\"856 Campus Place\" above the door"
+    },
+    {
+      "side": "S",
+      "type": "CCIT: doors in the white box, up a flight of concrete steps with dark red railings",
+      "canopy": "none",
+      "note": ""
+    }
+  ],
+  "ground_floor": "ENG cube: glass. Older blocks: brown panels down to the lawn. ICT: clear glass set back under the upper floors, concrete base at the ends.",
+  "surroundings": [
+    "Striped light and dark grey pavers in front of the cube; steel bike racks; black stone retaining wall and stair to the lower level on the west",
+    "Lawn with young pines and dogwood shrubs (deep red stems in winter) by Block B",
+    "Weeping birch and tall spruces on the east side of ICT",
+    "Solar house stands on the lawn south of CCIT"
+  ],
+  "signs": [
+    "\"Canadian Natural Resources Limited Engineering Complex / Schulich School of Engineering\" in small white letters low on the west face of the cube",
+    "\"856 Campus Place / ICT\" over the ICT door"
+  ],
+  "night": "The ENG south side glows yellow-white through the fins; the cube shows its white slanting columns. ICT is lit in broken bands.",
+  "notes": [
+    "Inside ENG: a tall white atrium with a glass roof, wide seating stair and old precast panels kept as an inside wall.",
+    "Block letters are placed from the campus map; edges between blocks are approximate."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/canadian-natural-resources-engineering-complex",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/calgary-centre-innovative-technology",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/information-and-communications",
+    "https://www.archdaily.com/874908/schulich-school-of-engineering-redevelopment-and-expansion-diamond-schmitt-architects-plus-gibbs-gage-architects",
+    "https://dsai.ca/projects/canadian-natural-resources-limited-engineering-complex/",
+    "https://ucalgary.ca/news/engineering-talent-pipeline-ever-evolving-facilities-one-ucalgarys-oldest-faculties",
+    "https://commons.wikimedia.org/wiki/File:Information_and_Communications_Technology_Building_-_University_of_Calgary_-_DSC00138.JPG"
+  ],
+  "assumptions": [
+    "Opening dates of Blocks A to E: a 2026 university article says 1964 for E and the next four years for the rest; the building page says 1968 for all.",
+    "ENG storeys: the published section shows five levels above ground."
+  ],
+  "unseen": ["west side of the older blocks", "Block D", "Block E after its renovation", "Block F south and west"]
+}

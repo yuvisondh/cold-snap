@@ -1,0 +1,40 @@
+import { Matrix4 } from "three/webgpu";
+import type { Builder, Look } from "./mesh";
+
+const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: 0.5 });
+const COATS = [0x1d2230, 0x3b2c26, 0x55606a, 0x6e1f24, 0x23402f, 0x8a7a5c, 0x2a3f68, 0x111214, 0x9c9a94].map(cloth);
+const TROUSERS = [0x1a1d24, 0x2c3850, 0x3a3631, 0x14151a].map(cloth);
+const SKIN = [0xe0b394, 0xc58c68, 0x8d5a3c, 0x5c3a28, 0xefcab0].map((tint): Look => ({ tint, rough: 0.6, metal: 0, open: 0.5 }));
+const HAIR = [0x1c1512, 0x3b2618, 0x6e4c2a, 0x0f0e0e, 0x7d1f28, 0x2b4a63, 0x8b8b88].map(cloth);
+
+/** A simple passenger, seated or standing, seen through a window from a few metres away. The floor is y = 0, facing +z. */
+export function passenger(b: Builder, x: number, y: number, z: number, turn: number, standing: boolean, random: () => number, detail = 1): void {
+  const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!;
+  const [coat, trousers, skin, hair] = [pick(COATS), pick(TROUSERS), pick(SKIN), pick(HAIR)];
+  const size = 0.94 + random() * 0.1;
+  const lean = (random() - 0.5) * 0.08;
+  const sides = detail > 0 ? 7 : 5;
+  b.within(new Matrix4().makeRotationY(turn).setPosition(x, y, z), () => {
+    const hip = standing ? 0.86 * size : 0.5;
+    const back = standing ? 0 : -0.06;
+    const shoulder = hip + 0.5 * size;
+    b.tube([0, hip - 0.06, back], [lean * 0.5, hip + 0.28, back], 0.165, sides, coat, true, 0.185);
+    b.tube([lean * 0.5, hip + 0.28, back], [lean, shoulder, back], 0.185, sides, coat, true, 0.11);
+    b.tube([lean, shoulder - 0.02, back], [lean, shoulder + 0.07, back + 0.01], 0.055, 5, skin);
+    // Head with hair or a toque on top.
+    b.tube([lean, shoulder + 0.05, back + 0.02], [lean, shoulder + 0.17, back + 0.025], 0.07, sides, skin, true, 0.093);
+    b.tube([lean, shoulder + 0.17, back + 0.015], [lean, shoulder + 0.29, back + 0.005], 0.1, sides, hair, true, 0.055);
+    for (const side of [-1, 1]) {
+      const arm: [number, number, number] = [side * 0.2 + lean, shoulder - 0.07, back];
+      const elbow: [number, number, number] = [side * 0.25, hip + 0.17, back + 0.04];
+      const phone = random() < 0.4;
+      b.tube(arm, elbow, 0.055, 5, coat);
+      b.tube(elbow, [side * (phone ? 0.06 : 0.14), hip + (phone ? 0.3 : 0.12), back + 0.24], 0.045, 5, coat, true);
+      if (standing) b.tube([side * 0.09, hip, 0], [side * 0.11, 0.02, 0.02], 0.085, 5, trousers, true, 0.06);
+      else {
+        b.tube([side * 0.1, hip - 0.02, back], [side * 0.12, hip - 0.02, 0.36], 0.085, 5, trousers, true, 0.07);
+        b.tube([side * 0.12, hip - 0.02, 0.36], [side * 0.12, 0.02, 0.4], 0.065, 5, trousers, true, 0.055);
+      }
+    }
+  });
+}

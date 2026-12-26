@@ -1,0 +1,30 @@
+{
+  "id": "SW20",
+  "name": "Electrical Switch Station 1",
+  "shapes": ["1380514"],
+  "year": null,
+  "architect": null,
+  "parts": [{"name": "box", "roof_m": 4.9, "storeys": 1, "floor_m": 4.9, "ground_floor_m": 4.9}],
+  "facades": [
+    {
+      "part": "box",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "brick#94796a",
+      "trim": "metal#8d9192",
+      "window": {"type": "none"},
+      "rhythm": "Small closed box about 12 x 10 m. Assumed brown brick with grey steel double doors and louvres.",
+      "features": ["One louvre about 1.5 x 1.5 m on two sides"],
+      "confidence": 1
+    }
+  ],
+  "roof": {"type": "flat", "material": "roof#aaa69c", "parapet_m": 0.3, "edge": "grey metal", "equipment": ["None"]},
+  "entrances": [{"side": "E", "type": "grey steel double doors", "canopy": "none", "note": "Assumed"}],
+  "ground_floor": "Closed.",
+  "surroundings": ["Gravel strip, spruces (assumed)"],
+  "signs": ["Small yellow warning sign, no readable text"],
+  "night": "One lamp by the door.",
+  "notes": ["Electrical switch station: background building.", "Doors: metal#6b6f70."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/"],
+  "assumptions": ["No photo or description was found; only the size is known."],
+  "unseen": ["all sides"]
+}
