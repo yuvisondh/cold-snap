@@ -194,8 +194,6 @@ MOVED = [
     ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
     # Here it fills one strip of windows in the building model.
     ("SA", (107.29, -126.33), (106.46, -125.89), 152),
-    # The end of the glass porch, where the path comes in.
-    ("MS", (92.43, -240.19), (91.9, -247.4), 13.6),
     # Under their porches.
     ("GL", (-501.24, 262.92), (-499.3, 262.9), 180),
     ("OL", (-450.2, 304.91), (-453.1, 305.06), 150),
