@@ -1,5 +1,5 @@
 import {
-  DepthTexture, FloatType, LinearSRGBColorSpace, Matrix4, NoToneMapping, Vector2, type PerspectiveCamera, type RenderTarget, type Scene,
+  DepthTexture, FloatType, LinearSRGBColorSpace, Matrix4, NoToneMapping, Scene, Vector2, type PerspectiveCamera, type RenderTarget,
   type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -36,6 +36,10 @@ export class Image {
   private readonly drawn: RenderTarget;
   private readonly depth = new DepthTexture(1, 1, FloatType);
   private readonly lit = target("lit", 1, 1);
+  /** Snowflakes, drops and leaves in the air, kept apart from the picture behind them. */
+  private readonly falling: RenderTarget;
+  private readonly fallScene = new Scene();
+  private readonly fallsNow = perFrame(0);
   private readonly history = [target("history a", 1, 1), target("history b", 1, 1)] as const;
   private readonly glows = Array.from({ length: 6 }, (_, i) => target(`glow ${i}`, 1, 1));
   private readonly meters = [target("meter a", 1, 1), target("meter b", 1, 1)] as const;
@@ -59,12 +63,12 @@ export class Image {
   private readonly jitter = perFrame(new Vector2());
   private readonly exposure = perFrame(1);
   private readonly fresh = perFrame(1);
+  /** Frames since the last cut. */
+  private since = 0;
   private readonly pace = perFrame(1);
   private readonly still = new Matrix4();
   private readonly shift = new Matrix4();
   private readonly size = new Vector2();
-  /** Frames since the last cut. */
-  private since = 0;
   private scale = 1;
   private turn = 0;
 
@@ -74,6 +78,8 @@ export class Image {
     this.drawn = target("scene", 1, 1, { count: temporal ? 2 : 1, samples: temporal ? 0 : 4, depthBuffer: true, ...(temporal && { depthTexture: this.depth }) });
     this.drawn.textures[0]!.name = "output";
     if (temporal) this.drawn.textures[1]!.name = "velocity";
+
+    this.falling = target("falling", 1, 1, temporal ? { depthBuffer: true, depthTexture: this.depth } : {});
 
     this.occlusion = parts.occlusion && temporal ? new Occlusion(this.depth, this.eye, this.drawn.textures[1]!) : null;
     this.beams = parts.beams && temporal ? parts.beams(this.depth, this.eye) : null;
@@ -221,6 +227,10 @@ export class Image {
       const crisp = this.parts.temporal ? c.add(c.sub(n.add(s).add(e).add(w).div(4)).mul(0.55)).clamp(least, most) : c;
       const colour = open(crisp as unknown as Vec3).toVar();
       if (bloom) colour.assign(mix(colour, this.source.sample(place).level(BASE).rgb, 0.045));
+      If(this.fallsNow.greaterThan(0), () => {
+        const air = texture(this.falling.texture).sample(place).level(BASE).toVar();
+        colour.assign(colour.mul(air.a.oneMinus()).add(air.rgb.mul(this.exposure)));
+      });
       colour.mulAssign(this.meterNow.sample(vec2(0.5)).level(BASE).r.exp2());
       // A lens passes a little less light towards its corners.
       const aside = place.sub(0.5).toVar();
@@ -238,6 +248,7 @@ export class Image {
     if (sameScreen && this.drawn.width === w && this.drawn.height === h) return false;
     this.drawn.setSize(w, h);
     this.lit.setSize(w, h);
+    this.falling.setSize(w, h);
     this.occlusion?.setSize(w, h);
     this.beams?.setSize(w, h);
     this.eye.size.value.set(w, h);
@@ -276,13 +287,27 @@ export class Image {
       }
       camera.updateMatrixWorld();
       this.eye.look(camera);
+      // What falls crosses the picture too fast for smoothing over time: it would leave no trace itself, and tear holes
+      // into whatever stands behind it. It is drawn on its own and laid over the finished picture.
+      const falls = temporal ? scene.children.filter((o) => o.visible && o.userData["weather"]) : [];
+      for (const each of falls) each.visible = false;
       renderer.setRenderTarget(this.drawn);
       renderer.render(scene, camera);
       renderer.setMRT(null);
+      for (const each of falls) each.visible = true;
       if (temporal) {
         velocity.setProjectionMatrix(null as unknown as Matrix4);
         camera.projectionMatrix.copy(this.still);
         camera.projectionMatrixInverse.copy(this.still).invert();
+      }
+
+      this.fallsNow.value = falls.length;
+      if (falls.length) {
+        this.fallScene.children = falls;
+        renderer.setRenderTarget(this.falling);
+        renderer.autoClearDepth = false;
+        renderer.render(this.fallScene, camera);
+        renderer.autoClearDepth = true;
       }
 
       this.occlusion?.run(renderer);
