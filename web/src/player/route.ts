@@ -133,16 +133,20 @@ export class Follow {
 
     const last = this.trail.at(-1);
     if (this.back) {
-      // Its own footsteps are the one way back that is sure to be free.
-      if (last && Math.hypot(last.x - x, last.z - z) > 0.3) return this.towards(last, x, z, 1);
-      this.trail.pop();
-      if (last) this.at = last.at;
-      if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
-      this.back = this.waited = 0;
+      // Its own footsteps are the way back most likely to be free. A room wall can still close behind somebody.
+      if (this.waited > 60 + this.tries * 60) this.back = this.waited = 0;
+      else if (last && Math.hypot(last.x - x, last.z - z) > 0.3) return this.towards(last, x, z, 1);
+      else {
+        this.trail.pop();
+        if (last) this.at = last.at;
+        if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
+        this.back = this.waited = 0;
+      }
     } else if (this.waited > 60 + this.tries * 130) {
       // On the wrong side of a wall, or caught on something: go back and take it slower.
       this.tries++;
       this.back = this.tries * 6;
+      this.waited = 0;
     } else if (!last || Math.hypot(last.x - x, last.z - z) > 0.5) {
       this.trail.push({ x, z, at: this.at });
       if (this.trail.length > 60) this.trail.shift();

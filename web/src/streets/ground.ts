@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
-import { DIP, DIP_REACH, Heights, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, UNITS, WINDOW } from "./heights";
+import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, WINDOW } from "./heights";
 
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
@@ -37,8 +37,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   noise.needsUpdate = true;
   const across = (WINDOW / TILE) * heights.size;
   // Metres as half floats: road level, cleared area, wall (negative) or hole (positive), curb.
-  const pixels = new Uint16Array(across * across * 4);
-  const near = new DataTexture(pixels, across, across, RGBAFormat, HalfFloatType);
+  const near = new DataTexture(new Uint16Array(across * across * 4), across, across, RGBAFormat, HalfFloatType);
+  near.needsUpdate = true;
   near.wrapS = near.wrapT = RepeatWrapping;
   near.minFilter = near.magFilter = LinearFilter;
 
@@ -198,14 +198,17 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-    return snowOn(p, around(p)).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002));
+    const m = around(p).toVar();
+    return snowOn(p, m as unknown as V4).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
     const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
-    if (snow) {
+    // No ground inside buildings: rooms bring their own floors, some below street level.
+    if (!snow) material.maskNode = within(positionWorld.xz as unknown as V2).lessThan(0.5).or(around(positionWorld.xz as unknown as V2).y.lessThan(HIDE)) as never;
+    else {
       material.maskNode = lies() as never;
       material.polygonOffset = true;
       material.polygonOffsetFactor = material.polygonOffsetUnits = -1;
@@ -221,30 +224,34 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
 
   // ---- moving along with the camera
 
-  const half = halves();
+  /** Which square of the campus each part of the window shows; "" is plain lawn, for squares still being made. */
   const loaded = new Map<number, string>();
   const tilesAcross = WINDOW / TILE;
-  const wanted: [number, number, number][] = [];
+  const n = heights.size;
+  // One square on its way to the graphics card, instead of the whole window each time.
+  const square = new DataTexture(new Uint16Array(n * n * 4), n, n, RGBAFormat, HalfFloatType);
+  const lawn = new Uint16Array(n * n * 4);
+  [-4, -1.6, -1.6, 0].forEach((v, k) => { for (let i = k; i < lawn.length; i += 4) lawn[i] = DataUtils.toHalfFloat(v); });
+  /** Finished squares from the worker that are not on the graphics card yet. */
+  const waiting = new Map<string, Uint16Array>();
+  const corner = new Vector2();
   const at = new Vector3();
 
-  function load(col: number, row: number): boolean {
-    const slot = (((row % tilesAcross) + tilesAcross) % tilesAcross) * tilesAcross + (((col % tilesAcross) + tilesAcross) % tilesAcross);
-    const name = `${col},${row}`;
-    if (loaded.get(slot) === name) return false;
+  function show(slot: number, name: string, floats: Uint16Array): void {
     loaded.set(slot, name);
-    const tile = heights.tile(col, row);
-    const n = heights.size;
-    const left = (slot % tilesAcross) * n;
-    const top = Math.floor(slot / tilesAcross) * n;
-    for (let r = 0, i = 0; r < n; r++) {
-      let o = ((top + r) * across + left) * 4;
-      for (let c = 0; c < n * 4; c++) pixels[o++] = half[tile[i++]! + 32768]!;
-    }
-    near.needsUpdate = true;
-    return true;
+    (square.image as { data: Uint16Array }).data = floats;
+    square.needsUpdate = true;
+    world.renderer.copyTextureToTexture(square, near, null, corner.set((slot % tilesAcross) * n, Math.floor(slot / tilesAcross) * n));
   }
 
-  function update(): void {
+  /** Takes a finished square from the worker. */
+  function receive(col: number, row: number, numbers: Int16Array, floats: Uint16Array): void {
+    heights.keep(col, row, numbers);
+    waiting.set(`${col},${row}`, floats);
+  }
+
+  /** Moves the grid, and returns the squares that have to be made, closest first. */
+  function update(): [number, number][] {
     world.camera.getWorldPosition(at);
     const altitude = Math.max(at.y - heights.base(at.x, at.z), 0);
     const step = 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altitude, 1) / 7)));
@@ -253,23 +260,29 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     centre.value.set(Math.round(at.x / snap) * snap, Math.round(at.z / snap) * snap);
     eye.value.set(at.x, at.z);
 
-    const c = Math.floor(at.x / TILE);
-    const r = Math.floor(at.z / TILE);
-    wanted.length = 0;
+    const [c, r] = [Math.floor(at.x / TILE), Math.floor(at.z / TILE)];
+    const missing: [number, number, number][] = [];
+    // A few squares per frame; the closest nine at once, because people stand on them.
+    let budget = 3;
     for (let j = -4; j < 4; j++) {
       for (let i = -4; i < 4; i++) {
-        const col = Math.round(at.x / TILE) + i;
-        const row = Math.round(at.z / TILE) + j;
-        wanted.push([Math.max(Math.abs(col - c), Math.abs(row - r)), col, row]);
+        const [col, row] = [Math.round(at.x / TILE) + i, Math.round(at.z / TILE) + j];
+        const slot = (((row % tilesAcross) + tilesAcross) % tilesAcross) * tilesAcross + (((col % tilesAcross) + tilesAcross) % tilesAcross);
+        const name = `${col},${row}`;
+        if (loaded.get(slot) === name && heights.tile(col, row)) continue;
+        const far = Math.max(Math.abs(col - c), Math.abs(row - r));
+        const floats = waiting.get(name);
+        if (!floats) {
+          missing.push([far, col, row]);
+          // Something from another place would show there.
+          if (loaded.get(slot) !== "" && loaded.get(slot) !== name) show(slot, "", lawn);
+        } else if (far < 2 || budget-- > 0) {
+          show(slot, name, floats);
+          waiting.delete(name);
+        }
       }
     }
-    wanted.sort((a, b) => a[0] - b[0]);
-    // Close squares at once, the rest a couple per frame while they are still out of sight.
-    let budget = 2;
-    for (const [far, col, row] of wanted) {
-      if (far > 2 && budget <= 0) break;
-      if (load(col, row)) budget--;
-    }
+    if (waiting.size > 80) waiting.delete(waiting.keys().next().value!);
 
     const covered = shared.snowDepth.value > 0.004;
     for (const mesh of snow) mesh.visible = covered && grow.value < 4;
@@ -279,20 +292,13 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       sphere.center.set(centre.value.x + (mesh.userData.x as number) * wide * 0.5, at.y, centre.value.y + (mesh.userData.z as number) * wide * 0.5);
       sphere.radius = wide * 0.75;
     }
+    return missing.sort((a, b) => a[0] - b[0]).map(([, col, row]) => [col, row]);
   }
-  update();
-  return { objects: [...ground, ...snow], update, noise, near, centre };
+  return { objects: [...ground, ...snow], update, receive };
 }
 
-/** Half-float bits for every whole number of the map. */
-function halves(): Uint16Array {
-  const out = new Uint16Array(65536);
-  for (let i = 0; i < 65536; i++) out[i] = DataUtils.toHalfFloat((i - 32768) / UNITS);
-  return out;
-}
-
-/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
-function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
+/** Points (x, z, cell size) and triangles of the rings, in four corner pieces. */
+export function ringGrid(cells: number, first: number, rings: number): { position: number[]; index: number[][] } {
   const position: number[] = [];
   const index: number[][] = [[], [], [], []];
   const half = cells / 2;
@@ -322,6 +328,13 @@ function quadrants(cells: number, first: number, rings: number, material: NodeMa
       }
     }
   }
+  return { position, index };
+}
+
+/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
+function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
+  const { position, index } = ringGrid(cells, first, rings);
+  const half = cells / 2;
   const shared = new BufferAttribute(new Float32Array(position), 3);
   return index.map((list, i) => {
     const geometry = new BufferGeometry();

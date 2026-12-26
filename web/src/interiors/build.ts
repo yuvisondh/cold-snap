@@ -1,25 +1,47 @@
-import { BufferAttribute, BufferGeometry } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Float16BufferAttribute, DataUtils } from "three/webgpu";
 
-export type V3 = readonly [number, number, number];
+export type XZ = readonly [x: number, z: number];
+export type V3 = readonly [x: number, y: number, z: number];
+export type UV = readonly [u: number, v: number];
 /** Light that reaches a surface: colour of lamps and walls around it, and how much open sky it sees. */
 export type Light = readonly [r: number, g: number, b: number, sky: number];
 export type LightAt = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => Light;
+/** A material family and a colour as on screen, for example ["paint", 0xd9d4c6]. */
+export type Surface = readonly [family: string, colour: number];
 
-/** Numbers of one material's triangles. The names are those of the vertex attributes. */
-interface Bucket { position: number[]; normal: number[]; uv: number[]; color: number[]; indoor: number[] }
-const SIZES = { position: 3, normal: 3, uv: 2, color: 4, indoor: 4 } as const;
+interface Bucket { position: number[]; normal: number[]; uv: number[]; tint: number[]; color: number[]; indoor: number[]; index: number[] }
 
-/** Triangles of one cell, sorted by material. */
-export type Baked = Map<string, Record<keyof Bucket, Float32Array>>;
+/** One family's triangles, packed small: many cells are kept in memory. */
+export interface Part {
+  position: Float32Array; normal: Float32Array; uv: Float32Array; tint: Uint8Array; color: Uint8Array; indoor: Uint16Array; index: Uint32Array;
+}
+export type Baked = Map<string, Part>;
+
+/** Families that a phone draws as plain paint, to save draws. */
+const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile"]);
+
+const tints = new Map<number, [number, number, number]>();
+/** The materials square these bytes to get linear colour. */
+function tintOf(colour: number): [number, number, number] {
+  let tint = tints.get(colour);
+  if (!tint) {
+    const linear = (shift: number) => {
+      const c = ((colour >> shift) & 255) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    tints.set(colour, (tint = [linear(16), linear(8), linear(0)].map((c) => Math.round(Math.sqrt(c) * 255)) as [number, number, number]));
+  }
+  return tint;
+}
 
 /** Collects flat polygons with everything the materials need. Red stays at 0.2, which keeps rain, snow and frost away. */
 export class Builder {
   private readonly buckets = new Map<string, Bucket>();
 
-  constructor(private readonly light: LightAt) {}
+  constructor(private readonly light: LightAt, private readonly simple = false) {}
 
-  /** A flat, convex polygon. Its front is where its corners run counter-clockwise. */
-  polygon(material: string, points: V3[], uv: (p: V3) => readonly [number, number], dirt = 0, edge = 0, random = 0.5): void {
+  /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` may differ per corner. */
+  polygon([family, colour]: Surface, points: readonly V3[], uv: (p: V3, i: number) => UV, dirt: number | ((p: V3) => number) = 0, edge = 0, random = 0.5): void {
     const [a, b] = [points[0]!, points[1]!];
     let [nx, ny, nz] = [0, 0, 0];
     for (let i = 2; i < points.length; i++) {
@@ -31,46 +53,120 @@ export class Builder {
     const size = Math.hypot(nx, ny, nz);
     if (size < 1e-8) return;
     [nx, ny, nz] = [nx / size, ny / size, nz / size];
-    let bucket = this.buckets.get(material);
-    if (!bucket) this.buckets.set(material, (bucket = { position: [], normal: [], uv: [], color: [], indoor: [] }));
-    const spots = points.map((p) => ({ p, uv: uv(p), light: this.light(p[0], p[1], p[2], nx, ny, nz) }));
-    for (let i = 2; i < spots.length; i++) {
-      for (const { p, uv, light } of [spots[0]!, spots[i - 1]!, spots[i]!]) {
-        bucket.position.push(...p);
-        bucket.normal.push(nx, ny, nz);
-        bucket.uv.push(...uv);
-        bucket.color.push(0.2, edge, dirt, random);
-        bucket.indoor.push(...light);
-      }
-    }
+    const name = this.simple && SIMPLE.has(family) ? "paint" : family;
+    let bucket = this.buckets.get(name);
+    if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
+    const first = bucket.position.length / 3;
+    points.forEach((p, i) => {
+      bucket.position.push(p[0], p[1], p[2]);
+      bucket.normal.push(nx, ny, nz);
+      bucket.uv.push(...uv(p, i));
+      bucket.tint.push(...tintOf(colour), 255);
+      bucket.color.push(51, edge * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
+      bucket.indoor.push(...this.light(p[0], p[1], p[2], nx, ny, nz));
+    });
+    for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);
   }
 
-  /** An upright rectangle from (x1, z1) to (x2, z2), seen from its left side. Heights may differ at the two ends. */
-  upright(material: string, x1: number, z1: number, x2: number, z2: number, low: [number, number], high: [number, number], from = 0, dirt = 0, edge = 0): void {
+  /** An upright rectangle from (x1, z1) to (x2, z2), seen from its left side, cut into squares so that light can vary. */
+  upright(surface: Surface, x1: number, z1: number, x2: number, z2: number, low: UV, high: UV, from = 0, dirt: number | ((p: V3) => number) = 0, edge = 0): void {
     const m = Math.hypot(x2 - x1, z2 - z1);
-    this.polygon(material, [[x1, low[0], z1], [x2, low[1], z2], [x2, high[1], z2], [x1, high[0], z1]],
-      ([x, y, z]) => [from + ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / m, y], dirt, edge);
+    if (m < 1e-4) return;
+    const across = Math.ceil(m / 1.5 - 0.1) || 1;
+    const up = Math.ceil((Math.max(high[0] - low[0], high[1] - low[1]) / 1.1) - 0.1) || 1;
+    const at = (i: number, j: number): V3 => {
+      const [s, t] = [i / across, j / up];
+      const [a, b] = [low[0] + (low[1] - low[0]) * s, high[0] + (high[1] - high[0]) * s];
+      return [x1 + (x2 - x1) * s, a + (b - a) * t, z1 + (z2 - z1) * s];
+    };
+    const uv = ([x, y, z]: V3): UV => [from + ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / m, y];
+    for (let i = 0; i < across; i++) {
+      for (let j = 0; j < up; j++) this.polygon(surface, [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], uv, dirt, edge);
+    }
   }
 
   done(): Baked {
     return new Map([...this.buckets].map(([name, b]) => [name, {
       position: new Float32Array(b.position), normal: new Float32Array(b.normal), uv: new Float32Array(b.uv),
-      color: new Float32Array(b.color), indoor: new Float32Array(b.indoor),
+      tint: new Uint8Array(b.tint), color: Uint8Array.from(b.color, (v) => Math.min(Math.max(v, 0), 255)),
+      indoor: Uint16Array.from(b.indoor, (v) => DataUtils.toHalfFloat(v)), index: new Uint32Array(b.index),
     }]));
   }
 }
 
 /** Puts the triangles of several cells into one geometry. */
-export function join(parts: Record<keyof Bucket, Float32Array>[]): BufferGeometry {
+export function join(parts: Part[]): BufferGeometry {
   const geometry = new BufferGeometry();
-  for (const [name, size] of Object.entries(SIZES) as [keyof Bucket, number][]) {
-    const all = new Float32Array(parts.reduce((sum, p) => sum + p[name].length, 0));
+  const merge = <T extends Float32Array | Uint8Array | Uint16Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
+    const all = new Type(parts.reduce((sum, p) => sum + p[name].length, 0));
     let at = 0;
     for (const p of parts) {
       all.set(p[name], at);
       at += p[name].length;
     }
-    geometry.setAttribute(name, new BufferAttribute(all, size));
+    return all;
+  };
+  geometry.setAttribute("position", new BufferAttribute(merge("position", Float32Array), 3));
+  geometry.setAttribute("normal", new BufferAttribute(merge("normal", Float32Array), 3));
+  geometry.setAttribute("uv", new BufferAttribute(merge("uv", Float32Array), 2));
+  geometry.setAttribute("tint", new BufferAttribute(merge("tint", Uint8Array), 4, true));
+  geometry.setAttribute("color", new BufferAttribute(merge("color", Uint8Array), 4, true));
+  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Uint16Array), 4));
+  const index = merge("index", Uint32Array);
+  let [at, first] = [0, 0];
+  for (const p of parts) {
+    for (let i = 0; i < p.index.length; i++) index[at + i]! += first;
+    at += p.index.length;
+    first += p.position.length / 3;
   }
+  geometry.setIndex(new BufferAttribute(index, 1));
   return geometry;
+}
+
+/** A place on a wall or floor with its own directions: along the wall, up, and out into the room. */
+export class Spot {
+  /** (ux, uz) runs along the wall; the room is on its left. */
+  constructor(readonly x: number, readonly y: number, readonly z: number, readonly ux: number, readonly uz: number) {}
+
+  at(u: number, up: number, out: number): V3 {
+    return [this.x + this.ux * u - this.uz * out, this.y + up, this.z + this.uz * u + this.ux * out];
+  }
+
+  moved(u: number, up = 0, out = 0): Spot {
+    const [x, y, z] = this.at(u, up, out);
+    return new Spot(x, y, z, this.ux, this.uz);
+  }
+
+  turned(degrees: number): Spot {
+    const a = (degrees * Math.PI) / 180;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    return new Spot(this.x, this.y, this.z, this.ux * c + this.uz * s, this.uz * c - this.ux * s);
+  }
+
+  /** A sheet facing the room. `uv` gives the picture's corners; without it, metres. */
+  sheet(build: Builder, surface: Surface, u0: number, u1: number, y0: number, y1: number, out: number, uv?: readonly [number, number, number, number], dirt = 0): void {
+    const points = [this.at(u0, y0, out), this.at(u1, y0, out), this.at(u1, y1, out), this.at(u0, y1, out)];
+    const corners: UV[] = uv ? [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]] : [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
+    build.polygon(surface, points, (_, i) => corners[i]!, dirt);
+  }
+
+  /** A box. Sides nobody sees are left out: name those to draw from "front back left right top bottom" by first letter. */
+  box(build: Builder, surface: Surface, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, sides = "flrt", dirt = 0, edge = 0): void {
+    const p = (u: number, y: number, o: number) => this.at(u, y, o);
+    const face = (points: V3[], w: number, h: number) => build.polygon(surface, points, (_, i) => [i === 1 || i === 2 ? w : 0, i > 1 ? h : 0], dirt, edge);
+    const [w, h, d] = [u1 - u0, y1 - y0, o1 - o0];
+    if (sides.includes("f")) face([p(u0, y0, o1), p(u1, y0, o1), p(u1, y1, o1), p(u0, y1, o1)], w, h);
+    if (sides.includes("k")) face([p(u1, y0, o0), p(u0, y0, o0), p(u0, y1, o0), p(u1, y1, o0)], w, h);
+    if (sides.includes("l")) face([p(u0, y0, o0), p(u0, y0, o1), p(u0, y1, o1), p(u0, y1, o0)], d, h);
+    if (sides.includes("r")) face([p(u1, y0, o1), p(u1, y0, o0), p(u1, y1, o0), p(u1, y1, o1)], d, h);
+    if (sides.includes("t")) face([p(u0, y1, o1), p(u1, y1, o1), p(u1, y1, o0), p(u0, y1, o0)], w, d);
+    if (sides.includes("b")) face([p(u0, y0, o0), p(u1, y0, o0), p(u1, y0, o1), p(u0, y0, o1)], w, d);
+  }
+}
+
+/** A steady random number from 0 to 1 for a place and a purpose. */
+export function chance(x: number, z: number, salt = 0): number {
+  let h = Math.imul(Math.round(x * 50), 374761393) ^ Math.imul(Math.round(z * 50), 668265263) ^ Math.imul(salt + 1, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }

@@ -19,6 +19,8 @@ try {
   page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
   await page.goto(`http://localhost:${server.httpServer.address().port}/?${extra}`);
   await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  // The start map and all buttons cover the view.
+  await page.addStyleTag({ content: "body > *:not(#view) { display: none !important } #view { visibility: visible !important; opacity: 1 !important; filter: none !important }" });
   for (const shot of rest.filter((a) => !a.startsWith("?"))) {
     const [name, spot] = shot.split("=");
     const [x, z, y, heading, minutes = 720] = spot.split(",").map(Number);
@@ -29,7 +31,7 @@ try {
       world.weatherWish = { ...world.weather, temperature: -25, feelsLike: -33, cloudCover: 0.3, snowDepth: 0.2, precipitation: "none", wetness: 0 };
       world.teleport = { x, z, y, heading };
     }, [x, z, y, heading, minutes]);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(3000);
     const cost = await page.evaluate(() => ({ ...window.world.renderer.info.render, y: window.world.player.y, indoors: window.world.player.indoors }));
     console.log(name, `draws ${cost.drawCalls}, triangles ${cost.triangles}, floor ${cost.y.toFixed(2)}, indoors ${cost.indoors}`);
     await page.screenshot({ path: `${folder}/${name}.jpg`, type: "jpeg", quality: 88 });

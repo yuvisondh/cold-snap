@@ -46,7 +46,8 @@ export class Shadows {
   private readonly depth: DepthTexture;
   private count = 0;
 
-  constructor(private readonly quality: ShadowQuality, private readonly campus: CampusMap) {
+  /** `reversed` when the renderer stores near as 1 and far as 0. */
+  constructor(private readonly quality: ShadowQuality, private readonly campus: CampusMap, private readonly reversed: boolean) {
     const { radii, size } = quality;
     const depth = (this.depth = new DepthTexture(size, size, FloatType));
     depth.image.depth = radii.length;
@@ -69,7 +70,7 @@ export class Shadows {
     (this.material as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   }
 
-  /** Redraws the cascades that are due. `sun` points at the light. */
+  /** Redraws the cascades that are due. `sun` points at the light. World matrices must be up to date. */
   update(renderer: WebGPURenderer, scene: Scene, centre: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
     const turned = this.aim.angleTo(sun) > 0.0004;
@@ -83,9 +84,7 @@ export class Shadows {
     this.count++;
     if (!due.some(Boolean)) return;
 
-    scene.updateMatrixWorld();
-    const { matrixWorldAutoUpdate, overrideMaterial } = scene;
-    scene.matrixWorldAutoUpdate = false;
+    const { overrideMaterial } = scene;
     scene.overrideMaterial = this.material;
     aside(renderer, () => {
       renderer.setRenderObjectFunction(cast(renderer));
@@ -96,7 +95,7 @@ export class Shadows {
         renderer.render(scene, camera);
       });
     });
-    Object.assign(scene, { matrixWorldAutoUpdate, overrideMaterial });
+    scene.overrideMaterial = overrideMaterial;
   }
 
   private aimCamera(camera: OrthographicCamera, i: number, centre: Vector3): void {
@@ -112,10 +111,15 @@ export class Shadows {
     camera.updateMatrixWorld();
   }
 
+  /** How far from the sun's side the nearest thing at a texel is, 0 to 1. */
+  private stored(texel: unknown, layer: unknown): Float {
+    const depth = texture(this.depth).load(texel as never).depth(layer as never) as unknown as Float;
+    return (this.reversed ? depth.oneMinus() : depth) as Float;
+  }
+
   /** Share of the sun seen from a surface point, 0 to 1. Cheap for surfaces that face away. */
   readonly at = Fn(([place, normal]: [Vec3, Vec3]): Float => {
     const { radii, size, search, taps } = this.quality;
-    const map = texture(this.depth);
     const facing = normal.dot(this.away).negate().toVar();
     const lit = float(0).toVar();
     If(facing.greaterThan(0), () => {
@@ -144,7 +148,7 @@ export class Shadows {
         const here = q.z.sub(box.w).sub(grain.mul(0.6).add(0.004)).toVar();
         const spin = noise.mul(Math.PI * 2).toVar();
         const [c, s] = [spin.cos().toVar(), spin.sin().toVar()];
-        const read = (offset: Vec2): Float => map.load(ivec2(middle.add(offset.mul(texels)))).depth(layer).mul(range) as unknown as Float;
+        const read = (offset: Vec2): Float => this.stored(ivec2(middle.add(offset.mul(texels))), layer).mul(range) as unknown as Float;
         const around = ([x, y]: [number, number]): Vec2 => vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y)));
 
         if (!search) {
@@ -155,7 +159,7 @@ export class Shadows {
             const texel = corner.add(vec2(x, y));
             const share = (x ? part.x : part.x.oneMinus()).mul(y ? part.y : part.y.oneMinus());
             const offset = texel.add(0.5).sub(middle).div(texels);
-            const depth = map.load(ivec2(texel)).depth(layer).mul(range) as unknown as Float;
+            const depth = this.stored(ivec2(texel), layer).mul(range) as unknown as Float;
             lit.addAssign(here.add(offset.dot(slope)).lessThan(depth).select(share, 0));
           }
           return;
@@ -198,7 +202,7 @@ export class Shadows {
       const lit = float(0).toVar();
       If(max(off.x.abs(), off.y.abs()).lessThan(box.z), () => {
         const spot = vec2(off.x, off.y.negate()).div(box.z.mul(2)).add(0.5).mul(size);
-        const depth = texture(this.depth).load(ivec2(spot)).depth(int(i)) as unknown as Float;
+        const depth = this.stored(ivec2(spot), int(i));
         lit.assign(q.z.sub(box.w).div(radii[i]! * 1.5 + REACH).lessThan(depth).select(1, 0));
       }).Else(() => {
         lit.assign(this.campus.sunAt(place));

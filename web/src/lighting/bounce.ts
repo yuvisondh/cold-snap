@@ -20,7 +20,7 @@ const LOOKS = 64;
  */
 export class Bounce {
   // The part of campus with places to walk, and room around it.
-  private readonly cols = 390;
+  private readonly cols = 408;
   private readonly rows = 218;
   private readonly corner = vec2(-1120, -430);
   private readonly seen;

@@ -39,7 +39,8 @@ export class Pool {
   update(): void {
     if (!this.stale) return;
     this.stale = false;
-    this.meshes.forEach(({ geometry }, i) => {
+    this.meshes.forEach((mesh, i) => {
+      const { geometry } = mesh;
       const index = geometry.index as BufferAttribute;
       let at = 0;
       for (const range of this.ranges[i]!) {
@@ -48,6 +49,7 @@ export class Pool {
         at += range.index.length;
       }
       geometry.setDrawRange(0, at);
+      mesh.visible = at > 0;
       index.needsUpdate = true;
     });
   }

@@ -1,8 +1,7 @@
-import type { Mesh } from "three/webgpu";
+import { block, type Block } from "./blocks";
 import type { Heights, MappedStreets } from "./heights";
 import { Line } from "./lines";
 import type { Shape } from "./shape";
-import { block } from "./steps";
 
 type P3 = [number, number, number];
 
@@ -113,7 +112,7 @@ export class Barriers {
     });
   }
 
-  solids(): Mesh[] {
+  solids(): Block[] {
     return this.all.map(({ kind, line, from, to }) => {
       const [a, b] = [line.spot(from), line.spot(to)];
       const low = Math.min(this.sides(line, from)[0], this.sides(line, to)[0]) - 0.2;

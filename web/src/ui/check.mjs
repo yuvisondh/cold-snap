@@ -45,6 +45,17 @@ async function tabTo(p, name) {
   }
   throw new Error(`Tab never reached ${name}. It passed: ${passed.join(" | ")}`);
 }
+/** A phone on a slow connection: 1.6 Mbit/s, 150 ms away, a processor four times slower. The map must be there in good time. */
+FLOWS.slow = async (p) => {
+  const devtools = await p.context().newCDPSession(p);
+  await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 });
+  await devtools.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await p.goto(p.url().replace("3d=off", ""));
+  await p.waitForFunction(() => performance.getEntriesByName("map").length, null, { timeout: 30000 });
+  const { ms, kb } = await p.evaluate(() => ({ ms: performance.getEntriesByName("map")[0].startTime, kb: performance.getEntriesByType("resource").reduce((sum, r) => sum + r.encodedBodySize, 0) / 1024 }));
+  console.log(`map on screen after ${(ms / 1000).toFixed(1)} s and ${Math.round(kb)} KB`);
+};
 /** A whole visit without a mouse. */
 FLOWS.keys = async (p) => {
   await tabTo(p, "Where to?");
@@ -71,15 +82,18 @@ FLOWS.keys = async (p) => {
   if (!(await focused(p)).name.startsWith("Trains and buses")) throw new Error("focus did not return to the tab");
   await tabTo(p, "Passport");
   await p.keyboard.press("Enter");
-  await tabTo(p, "Administration");
+  await p.waitForSelector(".stamps button");
+  await tabTo(p, "Biological Sciences");
 };
 
 /** These load the 3D campus. Slow, so they only run when asked for by name. */
 const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
 async function run(p, from, to) {
   const size = p.viewportSize();
-  await in3d(p);
   await p.setViewportSize({ width: 480, height: 320 });
+  const began = performance.now();
+  await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 110000 });
+  console.log(`campus ready after ${((performance.now() - began) / 1000).toFixed(0)} s`);
   const goal = await p.evaluate(async ([a, b]) => {
     const [race, game] = await Promise.all(["ui/race", "game/index"].map((m) => import(`/src/${m}.ts`)));
     const chosen = a ? game.raceBetween(a, b) : game.challengeFor(Date.now());
@@ -93,8 +107,33 @@ async function run(p, from, to) {
     const route = (await nav.loadNav()).route({ x, z }, to, { preferIndoor: false, stepFree: false });
     player.walkTo([{ x, z }, ...route.steps.flatMap((s) => s.points)]);
   }, goal);
-  await p.waitForSelector(".time", { timeout: 200000 });
+  for (let tens = 1; !(await p.waitForSelector(".time", { timeout: 10000 }).catch(() => null)); tens++) {
+    const at = await p.evaluate(() => {
+      const { player: { x, y, z, speed, indoors }, race } = window.world;
+      return `${x.toFixed(0)},${y.toFixed(1)},${z.toFixed(0)} ${speed.toFixed(1)} m/s${indoors ? " inside" : ""}, race ${JSON.stringify(race)}`;
+    });
+    console.log(`${tens}0 s: ${at.slice(0, 220)}`);
+    if (tens > 16) throw new Error("the run did not finish in time");
+  }
   await p.setViewportSize(size);
+}
+/** Sends the finished run to the local leaderboard, which replays it. Fails with the page's own words when refused. */
+async function send(p) {
+  await p.fill("#nickname", "Test Runner");
+  await p.getByRole("button", { name: "Send my time" }).click();
+  await p.locator("#name-problem:not(:empty), .stack .note").first().waitFor({ timeout: 20000 });
+  const answer = await p.evaluate(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".stack .note")?.textContent);
+  const { from, to } = await p.evaluate(async () => (await import("/src/ui/race.ts")).last.challenge);
+  console.log(`${from.id} to ${to.id} in ${await p.locator(".time").innerText()}: ${answer}`);
+  if (!/^You are number \d+ today/.test(answer)) throw new Error(`the leaderboard did not take the run: ${answer}`);
+}
+/** Moves the clock of this program, and so of the local leaderboard, and later of the page. */
+function shiftClock(ms) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...parts) { parts.length ? super(...parts) : super(Real.now() + ms); }
+    static now() { return Real.now() + ms; }
+  };
 }
 const WORLD = {
   "3d-start": in3d,
@@ -106,8 +145,9 @@ const WORLD = {
   // These run a whole race along the real route. They need the development server for its modules and leaderboard,
   // and a tiny window while running, because a slow frame rate also slows the race down.
   "dev-practice": (p) => run(p, "HNSC", "AD"),
-  "dev-ranked": (p) => run(p),
-  "dev-station": (p) => run(p, "STATION", "BI"),
+  "dev-ranked": async (p) => { await run(p); await send(p); },
+  // The same on the next day whose race starts at the station.
+  "dev-station": async (p) => { await run(p); await send(p); },
   "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
@@ -140,8 +180,20 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
+// All packages are found and built before the page opens. One found later would give the page a second copy of three.js.
+const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, optimizeDeps: { entries: ["src/**/*.ts", "!src/**/*.test.ts"] }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
+if (dev) {
+  const packages = server.environments.client.depsOptimizer;
+  await packages.scanProcessing;
+  await Promise.all(Object.values({ ...packages.metadata.discovered, ...packages.metadata.optimized }).map((one) => one.processing));
+}
+let ahead = 0;
+if (only === "dev-station") {
+  const { challengeFor } = await server.ssrLoadModule("/src/game/index.ts");
+  while (challengeFor(Date.now() + ahead).from.id !== "STATION") ahead += 86_400_000;
+  shiftClock(ahead);
+}
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
 try {
@@ -152,6 +204,7 @@ try {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: size === "phone", isMobile: size === "phone", timezoneId: "America/Edmonton", colorScheme: "light" });
+      if (ahead) await context.addInitScript(shiftClock, ahead);
       const page = await context.newPage();
       page.setDefaultTimeout(8000);
       const problems = [];

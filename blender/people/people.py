@@ -1,0 +1,253 @@
+"""Builds every body part and garment and writes them to data/raw/people/parts.* for pack.mjs, plus the picture sheets.
+
+    uv run -q --python 3.13 --with numpy --with scipy --with pillow python blender/people/people.py
+"""
+import json
+import sys
+
+import numpy as np
+from PIL import Image
+
+import wardrobe as wd
+from body import BONE, BONES, RAW, ROOT, SLOT, SLOTS, join, load, unit
+from wardrobe import TILE
+
+OUT = ROOT / "web" / "public" / "people"
+# Trousers that reach the shoes can be worn under a winter jacket. Hats are left off people who already wear one.
+PEOPLE = {
+    "female-adult-01": dict(legs=True, hat=True), "female-adult-03": dict(legs=True, hat=True), "female-adult-05": dict(legs=True, hat=True),
+    "female-adult-06": dict(legs=False, hat=False), "female-adult-08": dict(legs=True, hat=True), "female-adult-11": dict(legs=False, hat=True),
+    "female-adult-12": dict(legs=False, hat=True), "female-adult-15": dict(legs=False, hat=True), "business-female-01": dict(legs=True, hat=True),
+    "male-adult-01": dict(legs=False, hat=True), "male-adult-04": dict(legs=True, hat=True), "male-adult-05": dict(legs=True, hat=True),
+    "male-adult-07": dict(legs=True, hat=True), "male-adult-09": dict(legs=True, hat=True), "male-adult-12": dict(legs=True, hat=True),
+    "male-adult-15": dict(legs=False, hat=False), "male-adult-16": dict(legs=True, hat=True), "delivery-male-01": dict(legs=True, hat=False),
+}
+MODEL = {"f": "female-adult-08", "m": "male-adult-16"}
+# Hem is measured from the hip joint.
+STYLES = {
+    "puffer": dict(hem=-0.02, thick=0.022, sleeve=0.020, quilt=0.070, puff=0.013, pockets="slit", crease=0, flare=0.05, hem_weight=0.2),
+    "parka": dict(hem=-0.24, thick=0.024, sleeve=0.019, waist=0.010, crease=0.0045, flare=0.22, pockets="flap"),
+    "coat": dict(hem=-0.33, thick=0.015, sleeve=0.012, crease=0.0022, flare=0.20, pockets="none", placket=False, buttons=True, cloth=0.10, collar=0.05, neck_gap=0.026),
+    "shell": dict(hem=-0.05, thick=0.014, sleeve=0.013, crease=0.0055, flare=0.08, pockets="slit", yoke=True, hem_weight=0.25),
+}
+
+
+def to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+class Sheet:
+    """All pictures, one square each. Colour: rgb, and alpha = takes the owner's colour. Surface: slopes, and blue = solid."""
+
+    def __init__(self):
+        self.colour, self.surface = [], []
+
+    def add(self, colour, surface):
+        self.colour.append(colour)
+        self.surface.append(surface)
+        return len(self.colour) - 1
+
+    def picture(self, image, normal, size=TILE):
+        rgba = np.asarray(image.convert("RGBA").resize((size, size), Image.LANCZOS)).copy()
+        rgba[..., 3] = 255
+        bumps = np.full((size, size, 3), 128, np.uint8)
+        bumps[..., 2] = 255
+        if normal:
+            bumps[..., :2] = np.asarray(normal.convert("RGB").resize((size, size), Image.LANCZOS))[..., :2]
+        return self.add(rgba, bumps)
+
+    def tile(self, tile):
+        cover = getattr(tile, "cover", None)
+        rgba = np.concatenate([to_srgb(tile.shade), tile.mask[..., None]], -1)
+        n = unit(np.concatenate([-tile.slope * [1, -1], np.ones((TILE, TILE, 1))], -1))
+        surface = n * 0.5 + 0.5
+        surface[..., 2] = 1 if cover is None else cover
+        self.colour[tile.layer] = (rgba * 255).round().astype(np.uint8)
+        self.surface[tile.layer] = (surface * 255).round().astype(np.uint8)
+
+    def reserve(self):
+        return wd.Tile(self.add(None, None))
+
+
+def sample(rgba, uv):
+    h, w = rgba.shape[:2]
+    x = np.clip((np.mod(uv[:, 0], 1) * w).astype(int), 0, w - 1)
+    y = np.clip((np.mod(uv[:, 1], 1) * h).astype(int), 0, h - 1)
+    return to_linear(rgba[y, x, :3] / 255)
+
+
+def tone(rgb):
+    return rgb / np.maximum(rgb.sum(-1, keepdims=True), 1e-4)
+
+
+def dress(mesh, rgba, joints):
+    """Says what each point of an avatar's body is: skin, top, trousers or shoes."""
+    seen = sample(rgba, mesh.uv)
+    hand = mesh.weight[:, [BONE["L Hand"], BONE["R Hand"]]].sum(1) > 0.8
+    skin = np.median(seen[hand], 0)
+    alike = np.linalg.norm(tone(seen) - tone(skin), axis=1) + 0.35 * np.abs(np.log(np.maximum(wd.lum(seen), 1e-3) / wd.lum(skin)))
+    leg = mesh.weight[:, [BONE[b] for b in BONES if any(k in b for k in ("Thigh", "Calf"))]].sum(1)
+    foot = mesh.weight[:, [BONE[b] for b in BONES if any(k in b for k in ("Foot", "Toe"))]].sum(1)
+    y = mesh.pos[:, 1]
+    slot = np.where((y < joints["Pelvis"][1] + 0.07) & (leg + foot + mesh.weight[:, BONE["Pelvis"]] > 0.3), SLOT["bottom"], SLOT["top"])
+    slot = np.where((foot > 0.5) & (y < 0.12), SLOT["shoes"], slot)
+    bare = (alike < 0.20) & (slot != SLOT["shoes"])
+    mesh.slot = np.where(hand | bare, SLOT["skin"], slot)
+    return skin
+
+
+def face(mesh, rgba, joints, covered):
+    """Skin or hair on a head. A headscarf counts as a hat, so its colour can change."""
+    seen = sample(rgba, mesh.uv)
+    eye = (joints["LEye"] + joints["REye"]) / 2
+    cheek = (np.abs(mesh.pos[:, 0]) < 0.05) & (np.abs(mesh.pos[:, 1] - eye[1] + 0.03) < 0.015) & (mesh.pos[:, 2] > eye[2])
+    skin = np.median(seen[cheek], 0) if cheek.any() else np.array([0.4, 0.28, 0.2])
+    alike = np.linalg.norm(tone(seen) - tone(skin), axis=1) * 1.6 + 0.4 * np.abs(np.log(np.maximum(wd.lum(seen), 1e-3) / wd.lum(skin)))
+    front = (mesh.pos[:, 2] > eye[2] - 0.045) & (mesh.pos[:, 1] < eye[1] + 0.035)
+    mesh.slot = np.where((alike < 0.42) | front, SLOT["skin"], SLOT["hat"] if covered else SLOT["hair"])
+
+
+def main():
+    sheet, parts = Sheet(), []
+
+    def keep(name, kind, sex, mesh, **more):
+        """Remembers a part, with the average brightness of each region so a new colour lands at the right level."""
+        used = {}
+        for slot in np.unique(mesh.slot):
+            rows = mesh.slot == slot
+            tones = [sample(sheet.colour[layer], mesh.uv[rows & (mesh.layer == layer)]) for layer in np.unique(mesh.layer[rows])]
+            used[SLOTS[slot]] = round(float(wd.lum(np.concatenate(tones)).mean()), 4)
+        parts.append(dict(name=name, kind=kind, sex=sex, mesh=mesh, tone=used, **more))
+
+    loaded = {}
+    corner = None
+    for name, plan in PEOPLE.items():
+        sex = "f" if "female" in name else "m"
+        meshes, pictures, joints = load(name, sex)
+        body, head = meshes["body"], meshes["head"]
+        body.layer[:] = sheet.picture(*pictures["body"])
+        head.layer[:] = sheet.picture(*pictures["head"])
+        skin = dress(body, sheet.colour[-2], joints)
+        face(head, sheet.colour[-1], joints, name == "female-adult-06")
+        hair = meshes.get("opacity")
+        if hair:
+            size = TILE // 2
+            if corner is None or corner[1] == 4:
+                corner = [sheet.add(np.zeros((TILE, TILE, 4), np.uint8), np.full((TILE, TILE, 3), 128, np.uint8)), 0]
+                sheet.colour[corner[0]][..., 3] = 255
+            x, y = (corner[1] % 2) * size, (corner[1] // 2) * size
+            rgba = np.asarray(pictures["opacity"][0].convert("RGBA").resize((size, size), Image.LANCZOS)).astype(float)
+            # Spread colour into the clear parts, so far-away hair does not turn black at its edges.
+            cover = rgba[..., 3:] / 255
+            mean = (rgba[..., :3] * cover).sum((0, 1)) / cover.sum()
+            solid = np.minimum(1, cover * 3)
+            sheet.colour[corner[0]][y:y + size, x:x + size, :3] = rgba[..., :3] * solid + mean * (1 - solid)
+            sheet.surface[corner[0]][y:y + size, x:x + size, 2] = rgba[..., 3]
+            hair.uv = (np.clip(np.where(hair.uv > 1, np.mod(hair.uv, 1), hair.uv), 0.002, 0.998) * size + [x, y]) / TILE
+            hair.layer[:] = corner[0]
+            hair.slot[:] = SLOT["hat"] if name == "female-adult-06" else SLOT["hair"]
+            corner[1] += 1
+        loaded[name] = dict(sex=sex, body=body, head=head, hair=hair, joints=joints, plan=plan)
+        keep(name, "body", sex, body, person=name, skin=[round(float(v), 4) for v in skin])
+        keep(name, "head", sex, join(head, hair) if hair else head, person=name)
+        bone = body.bone()
+        arms = [BONE[f"{s} {b}"] for s in "LR" for b in ("Forearm", "Hand")]
+        if plan["legs"]:
+            keep(name, "legs", sex, body.pick((body.centre()[:, 1] < joints["Pelvis"][1] + 0.06) & ~np.isin(bone, arms)), person=name)
+        palms = [BONE["L Hand"], BONE["R Hand"]]
+        hands = body.pick(body.weight[body.tri][..., palms].sum(-1).mean(1) > 0.35)
+        if (hands.slot == SLOT["skin"]).mean() > 0.8:
+            keep(name, "hands", sex, hands.pick((hands.slot[hands.tri] == SLOT["skin"]).all(1)), person=name)
+        print(name, "skin", np.round(skin, 2), {SLOTS[s]: int((body.slot == s).sum()) for s in np.unique(body.slot)}, flush=True)
+
+    knit = sheet.reserve()
+    for sex in "fm":
+        model = loaded[MODEL[sex]]
+        joints = model["joints"]
+        fit = wd.Fitter(model["body"], model["head"], joints)
+        for style, sizes in STYLES.items():
+            tile = sheet.reserve()
+            hem = joints["Pelvis"][1] + sizes["hem"]
+            made = [("jacket", wd.jacket(fit, tile, {**sizes, "hem": hem, "rows": 20 if sizes["hem"] > -0.1 else 26}))]
+            if style != "coat":
+                made.append(("hood", wd.hood_down(fit, tile, fur=style == "parka", size=1.12 if style == "parka" else 0.95)))
+            if style in ("parka", "puffer"):
+                made.append(("hooded", wd.hood_up(fit, tile, model["head"], fur=style == "parka")))
+            sheet.tile(tile)
+            for kind, mesh in made:
+                keep(f"{style}-{sex}", kind, sex, mesh, style=style, **({"hem": round(hem, 3)} if kind == "jacket" else {}))
+        gear = sheet.reserve()
+        hand = joints["R Hand"]
+        extras = [
+            ("scarf", "scarf", wd.scarf(fit, gear, (0, 0, 1, 0.16))),
+            ("gaiter", "gaiter", wd.gaiter(fit, gear, (0, 0.165, 1, 0.11))),
+            ("snow", "boots", wd.boots(fit, gear, (0, 0.28, 0.5, 0.33))),
+            ("leather", "boots", wd.boots(fit, gear, (0.5, 0.28, 0.5, 0.33), shaft=0.19, thick=0.004, kind="leather")),
+            ("pack", "pack", wd.backpack(fit, gear, (0, 0.62, 0.7, 0.38))),
+            ("gloves", "gloves", wd.gloves(model["body"], joints, gear, (0.72, 0.62, 0.28, 0.2))),
+            ("phone", "phone", wd.prop((0.074, 0.150, 0.009), "R Hand", hand + unit(hand - joints["R Forearm"]) * 0.09, np.eye(3), gear, (0.72, 0.84, 0.1, 0.15), (0.012, 0.012, 0.014))),
+        ]
+        sheet.tile(gear)
+        for name, kind, mesh in extras:
+            keep(f"{name}-{sex}", kind, sex, mesh, style=name)
+    for name, person in loaded.items():
+        if not person["plan"]["hat"]:
+            continue
+        joints, sex = person["joints"], person["sex"]
+        low = joints["Neck"][1] - 0.02
+        for style, pom, slack in (("toque", False, 0.020), ("pompom", True, 0.012)):
+            hat, under = wd.toque(joints, person["head"], knit, pom, slack)
+            sheet.tile(knit)
+            pieces = [wd.cover_hair(m.pick(m.centre()[:, 1] > low), under) for m in (person["head"], person["hair"]) if m]
+            keep(name, style, sex, join(hat, *pieces), person=name)
+    write(parts, sheet)
+
+
+def write(parts, sheet):
+    index, chunks, at = [], [], 0
+
+    def put(array, kind):
+        nonlocal at
+        data = np.ascontiguousarray(array, kind).tobytes()
+        chunks.append(data)
+        start, at = at, at + len(data)
+        return start
+
+    for part in parts:
+        m = part.pop("mesh")
+        if not np.isfinite(m.pos).all() or not np.isfinite(m.normal).all():
+            sys.exit(f"{part['name']} {part['kind']} has broken points")
+        top = np.argsort(-m.weight, 1)[:, :4]
+        w = np.take_along_axis(m.weight, top, 1)
+        w /= w.sum(1, keepdims=True)
+        index.append({**part, "points": len(m.pos), "triangles": len(m.tri),
+                      "pos": put(m.pos, "<f4"), "normal": put(m.normal, "<f4"), "uv": put(np.where((m.uv >= 0) & (m.uv <= 1), m.uv, np.mod(m.uv, 1)), "<f4"),
+                      "bone": put(top, "<f4"), "weight": put(w, "<f4"), "tag": put(np.stack([m.slot, m.layer], 1), "<f4"), "tri": put(m.tri, "<u4")})
+    (RAW / "parts.bin").write_bytes(b"".join(chunks))
+    (RAW / "parts.json").write_text(json.dumps(dict(slots=SLOTS, layers=len(sheet.colour), parts=index)))
+    # Pictures as grids eight tiles across, at two sizes.
+    OUT.mkdir(parents=True, exist_ok=True)
+    across = 8
+    down = -(-len(sheet.colour) // across)
+    for name, tiles in (("colour", sheet.colour), ("surface", sheet.surface)):
+        whole = np.zeros((down * TILE, across * TILE, tiles[0].shape[2]), np.uint8)
+        for i, t in enumerate(tiles):
+            y, x = divmod(i, across)
+            whole[y * TILE:(y + 1) * TILE, x * TILE:(x + 1) * TILE] = t
+        for size in (TILE, TILE // 2):
+            image = Image.fromarray(whole)
+            if size != TILE:
+                image = image.resize((across * size, down * size), Image.BOX)
+            path = OUT / f"{name}-{size}.webp"
+            image.save(path, quality=80 if name == "colour" else 72, alpha_quality=80, method=5, exact=True)
+            print(path.name, image.size, f"{path.stat().st_size / 1e3:.0f} kB")
+    print(len(index), "parts,", sum(p["triangles"] for p in index), "triangles,", len(sheet.colour), "pictures")
+
+
+if __name__ == "__main__":
+    main()

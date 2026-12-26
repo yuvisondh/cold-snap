@@ -27,7 +27,7 @@ const POST = M(0x2a4f73, 0.45, 0.2);
 const WHITE = M(0xe6e2d8, 0.55, 0, { dirt: 0.25 });
 const SOFFIT = M(0xc9c3b4, 0.8, 0, { open: 0.5 });
 const CREAM = M(0xd8d2bd, 0.5, 0, { dirt: 0.15 });
-const YELLOW = [M(0xd9a017, 0.75, 0, { dirt: 0.3 }), M(0xc9971f, 0.8, 0, { dirt: 0.6 }), M(0xe0ac2c, 0.7, 0, { dirt: 0.15 })];
+const YELLOW = [M(0xd6a01e, 0.75, 0, { dirt: 0.32 }), M(0xd19c20, 0.77, 0, { dirt: 0.4 }), M(0xd9a424, 0.74, 0, { dirt: 0.27 })];
 const STEEL = M(0xaab0b3, 0.4, 0.85);
 const RAILING = M(0x35618b, 0.5, 0.3);
 const DARK = M(0x24282b, 0.6, 0.2);
@@ -161,11 +161,13 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
   function fence(a0: number, b0: number, a1: number, b1: number, y0: number, y1: number, height: number, look = RAILING): void {
     const length = Math.hypot(a1 - a0, b1 - b0);
     const at = (t: number, up: number): V3 => [a0 + (a1 - a0) * t, y0 + (y1 - y0) * t + up, -(b0 + (b1 - b0) * t)];
-    s.trim.tube(at(0, height), at(1, height), 0.028, 6, look);
-    s.trim.tube(at(0, 0.12), at(1, 0.12), 0.018, 4, look);
+    const phone = detail === "phone";
+    s.trim.tube(at(0, height), at(1, height), 0.028, phone ? 3 : 6, look);
+    s.trim.tube(at(0, 0.12), at(1, 0.12), 0.018, phone ? 3 : 4, look);
     const posts = Math.max(1, Math.round(length / 2.2));
-    for (let i = 0; i <= posts; i++) s.trim.tube(at(i / posts, 0), at(i / posts, height), 0.032, 5, look);
-    const pickets = Math.round(length / (detail === "phone" ? 0.45 : 0.16));
+    for (let i = 0; i <= posts - (phone ? 1 : 0); i++) s.trim.tube(at(i / posts, 0), at(i / posts, height), 0.032, phone ? 3 : 5, look);
+    if (!phone) s.shadow.tube(at(0, height), at(1, height), 0.03, 3, look);
+    const pickets = Math.round(length / (phone ? 0.55 : 0.16));
     for (let i = 1; i < pickets; i++) s.trim.tube(at(i / pickets, 0.12), at(i / pickets, height), 0.009, 3, look);
     s.solid.quad(at(0, -0.2), at(1, -0.2), at(1, height), at(0, height), CONCRETE);
     s.solid.quad(at(1, -0.2), at(0, -0.2), at(0, height), at(1, height), CONCRETE);
@@ -179,11 +181,12 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     s.glass.within(at, () => s.glass.quad([0, 0, -0.04], [width, 0, -0.04], [width, height, -0.04], [0, height, -0.04], GLASS));
     s.trim.within(at, () => {
       const [frame, bar] = [0.055, 0.02];
+      const flat = detail === "phone" ? "xXyY" : "";
       s.trim.box([0, 0, -0.08], [width, frame, 0.03], CREAM, "xXy");
       s.trim.box([0, height - frame, -0.08], [width, height, 0.03], CREAM, "xXY");
       for (const x of [0, width - frame]) s.trim.box([x, 0, -0.08], [x + frame, height, 0.03], CREAM, "yY");
-      for (let i = 1; i < columns; i++) s.trim.box([(width * i) / columns - bar, frame, -0.06], [(width * i) / columns + bar, height - frame, 0.005], CREAM, "yY");
-      for (let i = 1; i < rows; i++) s.trim.box([frame, (height * i) / rows - bar, -0.06], [width - frame, (height * i) / rows + bar, 0.004], CREAM, "xX");
+      for (let i = 1; i < columns; i++) s.trim.box([(width * i) / columns - bar, frame, -0.06], [(width * i) / columns + bar, height - frame, 0.005], CREAM, flat || "yY");
+      for (let i = 1; i < rows; i++) s.trim.box([frame, (height * i) / rows - bar, -0.06], [width - frame, (height * i) / rows + bar, 0.004], CREAM, flat || "xX");
     });
   }
 
@@ -529,6 +532,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       s.trim.box([-0.28, 0.45, 0.4], [0.28, 0.72, 0.42], DARK, "z");
     });
     if (y < UPPER) s.things.push({ a, b, radius: 0.6 });
+    if (y < UPPER) box(s.shadow, a - 0.38, a + 0.38, y, y + 1.85, b - 0.2, b + 0.2, BOARD, "y");
     wall(a - 0.4, a + 0.4, y, y + 1.9, side === "W" ? b - 0.4 : b - 0.1, side === "W" ? b + 0.1 : b + 0.4);
   }
 
@@ -536,6 +540,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     if (y < UPPER) s.things.push({ a: a - 0.45, b, radius: 0.55 }, { a: a + 0.45, b, radius: 0.55 });
     for (let i = 0; i < 4; i++) box(s.trim, a - 0.9, a + 0.9, y + 0.43, y + 0.47, b - 0.24 + i * 0.12, b - 0.15 + i * 0.12, WOOD);
     for (const x of [-0.7, 0.7]) box(s.trim, a + x - 0.03, a + x + 0.03, y, y + 0.43, b - 0.22, b + 0.2, DARK, "yY");
+    if (y < UPPER) box(s.shadow, a - 0.9, a + 0.9, y + 0.4, y + 0.47, b - 0.24, b + 0.21, WOOD);
     wall(a - 0.9, a + 0.9, y, y + 0.47, b - 0.24, b + 0.21);
   }
 
@@ -703,6 +708,9 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       const y = platformHeight(a);
       box(s.concrete, a - 0.2, a + 0.2, y, y + 0.35, MID - 0.2, MID + 0.2, CONCRETE, "y");
       s.trim.tube([a, y + 0.3, -MID], [a, y + 4.3, -MID], 0.065, 8, POST, false, 0.05);
+      s.shadow.tube([a, y, -MID], [a, y + 4.3, -MID], 0.065, 4, POST);
+      box(s.shadow, a - 0.2, a + 0.2, y, y + 0.35, MID - 0.2, MID + 0.2, CONCRETE, "yY");
+      box(s.shadow, a - 0.13, a + 0.13, y + 4.3, y + 4.38, MID - 1.15, MID + 1.15, DARK, "xXyzZ");
       for (const b of [MID - 0.9, MID + 0.9]) {
         s.trim.tube([a, y + 4.25, -MID], [a, y + 4.35, -b], 0.03, 5, POST);
         box(s.trim, a - 0.13, a + 0.13, y + 4.3, y + 4.38, b - 0.25, b + 0.25, DARK, "y");
@@ -715,7 +723,8 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     // Station name boards on two posts, readable from the trains.
     for (const a of [-33, 40, 55]) {
       const y = platformHeight(a);
-      for (const x of [-0.95, 0.95]) s.trim.tube([a + x, y, -MID], [a + x, y + 2.75, -MID], 0.045, 6, POST);
+      for (const x of [-0.95, 0.95]) for (const to of [s.trim, s.shadow]) to.tube([a + x, y, -MID], [a + x, y + 2.75, -MID], 0.045, to === s.trim ? 6 : 4, POST);
+      box(s.shadow, a - 1, a + 1, y + 2.02, y + 2.72, MID - 0.05, MID + 0.05, BOARD, "xXyY");
       box(s.trim, a - 1, a + 1, y + 2.02, y + 2.72, MID - 0.05, MID + 0.05, BOARD);
       sign("W", a - 0.98, y + 2.04, MID - 0.056, 1.96, 0.66, "University", "blue");
       sign("E", a + 0.98, y + 2.04, MID + 0.056, 1.96, 0.66, "University", "blue");
@@ -738,6 +747,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
         box(s.trim, a + x, a + x + 0.55, y, y + 1, MID - 0.3, MID + 0.3, look, "y");
         box(s.trim, a + x + 0.08, a + x + 0.47, y + 0.75, y + 0.9, MID - 0.305, MID + 0.305, BLACK, "xXyY");
       }
+      box(s.shadow, a, a + 1.17, y, y + 1, MID - 0.3, MID + 0.3, DARK, "y");
       wall(a, a + 1.2, y, y + 1, MID - 0.3, MID + 0.3);
       s.things.push({ a: a + 0.6, b: MID, radius: 0.7 });
     }
@@ -758,6 +768,13 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
         for (let i = 0; i < profile.length - 1; i++) {
           const [[p, h0], [q, h1]] = [profile[i]!, profile[i + 1]!];
           s.concrete.quad([a, y0 + h1, -(b + q)], [a, y0 + h0, -(b + p)], [a + 3.97, y1 + h0, -(b + p)], [a + 3.97, y1 + h1, -(b + q)], look);
+        }
+      }
+      for (let a = -66; a < 96; a += 8) {
+        const [y0, y1] = [groundAt(a, b), groundAt(Math.min(a + 8, 96), b)];
+        for (const side of [-0.1, 0.1]) {
+          const quad: [V3, V3, V3, V3] = [[a, y0, -(b + side)], [a + 8, y1, -(b + side)], [a + 8, y1 + 0.82, -(b + side)], [a, y0 + 0.82, -(b + side)]];
+          if (side < 0) s.shadow.quad(...quad, CONCRETE); else s.shadow.quad(quad[1], quad[0], quad[3], quad[2], CONCRETE);
         }
       }
       wall(-66, 96, 3, 4.9, b - 0.15, b + 0.15);
