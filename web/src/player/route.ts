@@ -76,7 +76,10 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
     const a = points[i]!;
     const b = points[i + 1]!;
     const length = along[i + 1]! - along[i]!;
-    const t = Math.min(Math.max(((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (length * length), 0), 1);
+    // Only the part of this stretch between `from` and `to`.
+    const low = Math.max(0, (from - along[i]!) / length);
+    const high = Math.min(1, (to - along[i]!) / length);
+    const t = Math.min(Math.max(((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (length * length), low), high);
     const off = Math.hypot(x - a.x - (b.x - a.x) * t, z - a.z - (b.z - a.z) * t);
     if (off < best.off) best = { along: along[i]! + length * t, off, stretch: i };
   }
@@ -85,49 +88,84 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
 
 /** Walks a person along a line of points by producing the same inputs a player would. */
 export class Follow {
-  readonly pace: 0 | 1 | 2;
   private readonly line: Pick<Line, "points" | "along">;
+  private readonly total: number;
+  /** Metres along the line now, and the furthest so far. */
   private at = 0;
   private best = 0;
-  private stuck = 0;
-  private dodge = 0;
+  /** Ticks since getting any further, or since the last try began. */
+  private waited = 0;
+  /** Failed tries at this spot. Each one goes back a little further and tries again at a walk. */
+  private tries = 0;
+  /** Where the person walked, about every half metre, and how much of that to walk back. */
+  private readonly trail: { x: number; z: number; at: number }[] = [];
+  private back = 0;
 
-  constructor(points: { x: number; z: number }[], pace: 0 | 1 | 2 = 1) {
-    this.pace = pace;
-    const clean = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1]!.x, p.z - points[i - 1]!.z) > 0.01).map((p) => ({ ...p, y: 0 }));
+  constructor(points: { x: number; z: number }[], private readonly pace: 0 | 1 | 2 = 1) {
+    const clean = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1]!.x, p.z - points[i - 1]!.z) > 0.01).map(({ x, z }) => ({ x, y: 0, z }));
     const along = [0];
     for (let i = 1; i < clean.length; i++) along.push(along[i - 1]! + Math.hypot(clean[i]!.x - clean[i - 1]!.x, clean[i]!.z - clean[i - 1]!.z));
     this.line = { points: clean, along };
+    this.total = along.at(-1)!;
   }
 
   /** Metres left. */
   get left(): number {
-    return this.line.along.at(-1)! - this.at;
+    return this.total - this.at;
   }
 
   /** The input for the next tick, or null when there, or when it cannot get any further. */
   next(x: number, z: number): Input | null {
-    const { points, along } = this.line;
-    const total = along.at(-1)!;
-    const here = nearest(this.line, x, z, this.at - 1, this.at + 6);
-    if (here.off < 6) this.at = Math.max(this.at, here.along);
-    const end = points.at(-1)!;
-    if (Math.hypot(end.x - x, end.z - z) < 0.5 || (total - this.at < 0.3 && here.off < 1.2)) return null;
+    const here = nearest(this.line, x, z, this.at - 1, this.at + 5);
+    if (!this.back && here.off < 4) this.at = Math.max(this.at, here.along);
+    const end = this.line.points.at(-1)!;
+    const near = Math.hypot(end.x - x, end.z - z);
+    if (near < 0.5 || (this.left < 0.3 && here.off < 1.2)) return null;
 
+    this.waited++;
     if (this.at > this.best + 0.25) {
+      if (this.at > this.best + 1) this.tries = 0;
       this.best = this.at;
-      this.stuck = 0;
-      this.dodge = 0;
-    } else if (++this.stuck > 60 * 15) {
+      this.waited = 0;
+    } else if (this.tries > 6) {
       return null;
     }
-    // Caught behind something: step to one side for a moment, then the other, wider each time.
-    if (this.stuck > 45) this.dodge = Math.floor((this.stuck - 45) / 40);
-    const target = this.pointAt(Math.min(total, this.at + (this.dodge ? 2.5 : 1.3)));
-    let direction = Math.atan2(target.x - x, -(target.z - z));
-    if (this.stuck > 45 && (this.stuck - 45) % 40 < 28) direction += (this.dodge % 2 ? -1 : 1) * Math.min(0.7 + this.dodge * 0.25, 2);
-    const slow = Math.hypot(end.x - x, end.z - z) < 1.5 ? 6 : 15;
-    return { ...STAND, angle: Math.round((direction / (2 * Math.PI)) * 256) & 255, push: slow, pace: this.pace };
+
+    const last = this.trail.at(-1);
+    if (this.back) {
+      // Its own footsteps are the one way back that is sure to be free.
+      if (last && Math.hypot(last.x - x, last.z - z) > 0.3) return this.towards(last, x, z, 1);
+      this.trail.pop();
+      if (last) this.at = last.at;
+      if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
+      this.back = this.waited = 0;
+    } else if (this.waited > 60 + this.tries * 130) {
+      // On the wrong side of a wall, or caught on something: go back and take it slower.
+      this.tries++;
+      this.back = this.tries * 6;
+    } else if (!last || Math.hypot(last.x - x, last.z - z) > 0.5) {
+      this.trail.push({ x, z, at: this.at });
+      if (this.trail.length > 60) this.trail.shift();
+    }
+
+    const target = this.pointAt(Math.min(this.total, this.at + 1.3));
+    if (this.tries > 1) {
+      // Something thin stands on the line itself: pass it on one side, then the other.
+      const side = this.tries % 2 ? 0.7 : -0.7;
+      const length = Math.hypot(target.x - x, target.z - z) || 1;
+      [target.x, target.z] = [target.x - ((target.z - z) / length) * side, target.z + ((target.x - x) / length) * side];
+    }
+    // Runners need to slow down before a corner, or they miss narrow doors.
+    const soon = this.pointAt(Math.min(this.total, this.at + 3));
+    const later = this.pointAt(Math.min(this.total, this.at + 4.5));
+    const straight = ((soon.x - x) * (later.x - soon.x) + (soon.z - z) * (later.z - soon.z)) / ((Math.hypot(soon.x - x, soon.z - z) * Math.hypot(later.x - soon.x, later.z - soon.z)) || 1);
+    const pace = this.tries ? 0 : straight < 0.6 && this.pace === 2 ? 1 : this.pace;
+    return { ...this.towards(target, x, z, pace), push: near < 1.5 ? 6 : 15 };
+  }
+
+  private towards(target: { x: number; z: number }, x: number, z: number, pace: 0 | 1 | 2): Input {
+    const direction = Math.atan2(target.x - x, -(target.z - z));
+    return { ...STAND, angle: Math.round((direction / (2 * Math.PI)) * 256) & 255, push: 15, pace };
   }
 
   private pointAt(distance: number): { x: number; z: number } {

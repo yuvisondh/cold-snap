@@ -82,7 +82,9 @@ test.skipIf(!paths)("sprints between random buildings without getting stuck", { 
       const follow = new Follow(points, 2);
       walker.place(points[0]!.x, points[0]!.z);
       for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) walker.step(input, FULL);
-      if (follow.left > 1.5) failures.push(`${fromId} to ${toId}: ${follow.left.toFixed(0)} m to go at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
+      // Some routes pass their own end point. Standing there is what counts.
+      const end = points.at(-1)!;
+      if (Math.hypot(end.x - walker.x, end.z - walker.z) > 1.5) failures.push(`${fromId} to ${toId}: ${follow.left.toFixed(0)} m to go at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
     }
   }
   expect(failures).toEqual([]);
