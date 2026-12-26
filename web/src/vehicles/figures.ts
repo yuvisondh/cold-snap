@@ -2,7 +2,7 @@ import { Matrix4 } from "three/webgpu";
 import type { Builder, Look } from "./mesh";
 
 /** Cabin light falls on people too; see FLOOR in train.ts. */
-const LIT: Look["lamp"] = [2, 0.4];
+const LIT: Look["lamp"] = [2, 0.2];
 const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: 0.5, lamp: LIT });
 const COATS = [0x1d2230, 0x3b2c26, 0x55606a, 0x6e1f24, 0x23402f, 0x8a7a5c, 0x2a3f68, 0x111214, 0x9c9a94].map(cloth);
 const TROUSERS = [0x1a1d24, 0x2c3850, 0x3a3631, 0x14151a].map(cloth);
