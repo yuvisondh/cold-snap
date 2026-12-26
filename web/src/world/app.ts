@@ -38,7 +38,10 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
     // Materials and lighting always run, because nothing can be seen without them.
     if (only && !only.includes(name) && name !== "materials" && name !== "lighting") continue;
     const module = await create(world);
-    if (module.objects) world.scene.add(...module.objects);
+    for (const object of module.objects ?? []) {
+      object.userData.module = name; // For qa/cost.mjs.
+      world.scene.add(object);
+    }
     running.push(module);
   }
 
