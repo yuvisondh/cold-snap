@@ -48,6 +48,21 @@ interface Setting {
 }
 type Live = Heard & { trains: NonNullable<Heard["trains"]>; surface: string; speed: number; air: Air };
 
+/** A train that comes in, opens its doors, rings and leaves. */
+const TRAIN: Setting = {
+  seconds: 40, season: "july", at: [437, -212],
+  each: (world, t, dt) => {
+    const train = world.trains[0] ?? (world.trains.push({ id: "1", x: 0, y: 4.2, z: 0, heading: 153.7, length: 104, speed: 14, doors: 0 }), Object.assign(world.trains[0]!, { s: -230 }));
+    const at = train as typeof train & { s: number };
+    const stands = at.s > -0.3 && t < 30;
+    const before = at.s;
+    at.speed = stands ? 0 : t < 30 ? Math.min(14, Math.sqrt(2 * Math.max(-at.s, 0.01) * 1.0)) : Math.min(16, at.speed + dt);
+    at.s += at.speed * dt;
+    if (stands) at.doors = Math.min(Math.max(at.doors + ((t < 26 ? 1 : -1) * dt) / 1.6, 0), 1);
+    if (before !== at.s || t === 0) at.x = TRACK.x + TRACK.ax * at.s, at.z = TRACK.z + TRACK.az * at.s;
+  },
+};
+
 const SCENES: Record<string, Setting> = {
   "july-mall": { seconds: 16, season: "july", at: [-60, 0], walk: [1.6, "concrete"] },
   "july-lawn": { seconds: 12, season: "july", at: [-20, 60], walk: [1.6, "grass"] },
@@ -60,19 +75,8 @@ const SCENES: Record<string, Setting> = {
   "october-rain": { seconds: 14, season: "october", at: [-60, 0], walk: [1.6, "concrete"], kind: "building" },
   "october-dry": { seconds: 14, season: "october", weather: { precipitation: "none", intensity: 0, wetness: 0 }, wind: 6, at: [-20, 60], walk: [1.6, "grass"] },
   "thaw": { seconds: 14, season: "january", weather: { temperature: 6, feelsLike: 3, wetness: 0.7, snowDepth: 0.06 }, wind: 6, at: [-60, 0], walk: [1.6, "snow"], kind: "building" },
-  train: {
-    seconds: 40, from: 6, season: "july", at: [437, -212],
-    each: (world, t, dt) => {
-      const train = world.trains[0] ?? (world.trains.push({ id: "1", x: 0, y: 4.2, z: 0, heading: 153.7, length: 104, speed: 14, doors: 0 }), Object.assign(world.trains[0]!, { s: -230 }));
-      const at = train as typeof train & { s: number };
-      const stands = at.s > -0.3 && t < 30;
-      const before = at.s;
-      at.speed = stands ? 0 : t < 30 ? Math.min(14, Math.sqrt(2 * Math.max(-at.s, 0.01) * 1.0)) : Math.min(16, at.speed + dt);
-      at.s += at.speed * dt;
-      if (stands) at.doors = Math.min(Math.max(at.doors + ((t < 26 ? 1 : -1) * dt) / 1.6, 0), 1);
-      if (before !== at.s || t === 0) at.x = TRACK.x + TRACK.ax * at.s, at.z = TRACK.z + TRACK.az * at.s;
-    },
-  },
+  train: { ...TRAIN, from: 6 },
+  "train-doors": { ...TRAIN, from: 21 },
   road: { seconds: 20, from: 5, season: "july", at: [-100, -290], each: (world, t, dt) => drive(world, t, dt) },
   "road-wet": { seconds: 20, from: 5, season: "october", at: [-100, -290], each: (world, t, dt) => drive(world, t, dt) },
   indoors: {
@@ -167,9 +171,9 @@ async function render(name: string, volume: number): Promise<{ sound: string; vo
     world.player.x = world.camera.position.x += speed * FRAME;
     stride += (2 * speed * FRAME) / (0.9 + 0.42 * speed);
     if (stride >= 1) stride -= 1, scene.step(world.surface, 0.35 + speed * 0.13, (left = !left), world.air);
-    const start = performance.now();
+    const [start, before] = [performance.now(), cooking];
     scene.update(FRAME, world.air);
-    updating += performance.now() - start;
+    updating += performance.now() - start - (cooking - before);
     frames++;
     voices = Math.max(voices, mixer.playing);
   };
@@ -181,7 +185,7 @@ async function render(name: string, volume: number): Promise<{ sound: string; vo
   const bytes = new Uint8Array(both.buffer);
   let text = "";
   for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
-  return { sound: btoa(text), voices, made: [...made], from, cooking, updating: (updating - cooking) / frames };
+  return { sound: btoa(text), voices, made: [...made], from, cooking, updating: updating / frames };
 }
 
 Object.assign(window, { render, scenes: Object.keys(SCENES) });
