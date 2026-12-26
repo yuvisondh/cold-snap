@@ -244,6 +244,7 @@ function toStep(piece: Piece, i: number, pieces: Piece[], context: Context): Rou
     metres: sum(piece.bits, "metres"),
     seconds: sum(piece.bits, "seconds"),
     points: points.filter((p, k) => k === 0 || flat(p, points[k - 1]!) > 0.01),
+    ...(piece.bits.some((b) => b.edge.guess || b.edge.byHand) && { unsure: true }),
   };
 }
 
@@ -251,7 +252,7 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
   const before = pieces[i - 1];
   const after = pieces[i + 1];
   const leaving = !before && context.from && !isInside(piece.how) ? `Leave ${context.from} and ` : "";
-  const arriving = !after && context.to && !leaving ? ` to ${context.to}` : "";
+  const arriving = !after && context.to ? ` to ${context.to}` : "";
   const start = (text: string) => (leaving ? leaving + text[0]!.toLowerCase() + text.slice(1) : text);
   // Where an indoor link leads: the next building, or the end of the route.
   const next = after?.how === "room" && after.place ? ` to ${context.nameOf(after.place)}` : arriving;

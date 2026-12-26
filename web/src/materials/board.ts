@@ -15,6 +15,7 @@ const STEP = 2.6;
 
 /**
  * `?only=materials&board=1`: a ball, a panel and a worn block of every family, standing on the lawn at (60, -20).
+ * `&row=facade` shows a brick wall with windows beside a curtain wall instead.
  * `&wet=0..1`, `&snow=0..1` and `&cold=1` set the weather directly; `&row=0..2` shows one row up close.
  */
 export function createBoard(world: World): Group[] {
@@ -29,6 +30,7 @@ export function createBoard(world: World): Group[] {
 
   const [x0, z0] = [60 - (SHOWN[0]!.length - 1) * STEP / 2, -30];
   const group = new Group();
+  if (query.get("row") === "facade") return [facade(world, 60, world.terrain.heightAt(60, -34), -34)];
   const rows = query.has("row") ? [number("row")] : [0, 1, 2];
   const ground = Math.max(...rows.map(() => world.terrain.heightAt(60, z0)));
   rows.forEach((row, r) => {
@@ -52,6 +54,46 @@ export function createBoard(world: World): Group[] {
   });
   if (rows.length === 3) group.add(train(world, x0 - 5, ground, z0 + 1));
   return [group];
+}
+
+/** Three storeys of brick with set-back windows, uvs and random numbers as the building kit writes them; then a curtain wall. */
+function facade(world: World, x: number, y: number, z: number): Group {
+  const group = new Group();
+  const add = (geometry: BufferGeometry, name: string, dx: number, dy: number, dz: number, wear = [1, 0, 0, 0.5]) => {
+    const colour = new Float32Array(geometry.getAttribute("uv").count * 4).map((_, i) => wear[i % 4]!);
+    geometry.setAttribute("color", new BufferAttribute(colour, 4));
+    const mesh = new Mesh(geometry, world.material(name));
+    mesh.position.set(x + dx, y + dy, z + dz);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  const sheet = (width: number, height: number, u: number, v: number) => {
+    const plane = new PlaneGeometry(width, height);
+    const uv = plane.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u + uv.getX(i) * width, v + uv.getY(i) * height);
+    return plane;
+  };
+  const [bay, storey, w, h, sill] = [3, 3.9, 1.9, 1.8, 0.9];
+  for (let s = 0; s < 3; s++) {
+    add(sheet(15, sill, 0, s * storey), "brick", -8, s * storey + sill / 2, 0);
+    add(sheet(15, storey - sill - h, 0, s * storey + sill + h), "brick", -8, (s + 1) * storey - (storey - sill - h) / 2, 0);
+    for (let b = 0; b < 5; b++) {
+      const left = -15.5 + b * bay;
+      const mid = left + bay / 2;
+      const [edge, base] = [(bay - w) / 2, s * storey + sill];
+      for (const dx of [edge / 2, bay - edge / 2]) add(sheet(edge, h, b * bay + dx - edge / 2, base), "brick", left + dx, base + h / 2, 0);
+      const luck = ((s * 7 + Math.floor(b / 2) * 13 + 5) * 37 % 255) / 255;
+      add(sheet(w, h, (b % 2) * bay + edge, sill), "glass", mid, base + h / 2, -0.22, [0.8, 0, 0.1, luck]);
+      const box = (bw: number, bh: number, bd: number, dx: number, dy: number, dz: number, name: string) => add(new BoxGeometry(bw, bh, bd), name, mid + dx, base + dy, dz);
+      box(w + 0.1, 0.08, 0.34, 0, -0.03, -0.08, "precast");
+      for (const dx of [-w / 2, 0, w / 2]) box(0.06, h, 0.08, dx, h / 2, -0.19, "metal#3c4044");
+      box(w, 0.06, 0.08, 0, h - 0.03, -0.19, "metal#3c4044");
+      for (const dx of [-w / 2 - 0.01, w / 2 + 0.01]) box(0.02, h, 0.24, dx, h / 2, -0.12, "brick");
+      box(w, 0.02, 0.24, 0, h + 0.01, -0.12, "precast");
+    }
+  }
+  add(sheet(15, 11.7, 0, 0), "curtainwall", 7.5, 5.85, 0);
+  return group;
 }
 
 /** Turns 0..1 uvs into metres and paints wear: streaks from the top, worn rims, dark lower corners. */

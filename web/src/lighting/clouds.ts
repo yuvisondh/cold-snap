@@ -1,7 +1,7 @@
 import { LinearFilter, RedFormat, Vector2, type WebGPURenderer } from "three/webgpu";
-import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uv, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
-import { aside, Pass, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 import { cloudNoise } from "./noise";
 
@@ -41,8 +41,8 @@ export class Clouds {
   private readonly domes;
   private readonly older;
   private readonly newer;
-  private readonly blend = uniform(1);
-  private readonly offset = uniform(0);
+  private readonly blend = perFrame(1);
+  private readonly offset = perFrame(0);
   private readonly pass: Pass;
   private readonly shadowPass: Pass;
   private readonly shadowTarget = target("cloud shadows", 128, 128, { format: RedFormat, magFilter: LinearFilter });

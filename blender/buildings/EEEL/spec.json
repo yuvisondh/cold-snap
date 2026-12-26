@@ -1,0 +1,152 @@
+{
+  "id": "EEEL",
+  "name": "Energy Environment Experiential Learning",
+  "shapes": ["1383032", "2251627"],
+  "year": 2011,
+  "architect": "DIALOG with Busby Perkins+Will",
+  "height_note": "34 m is the rooftop plant; the main roof is 27.5 m.",
+  "parts": [
+    {"name": "main", "roof_m": 27.5, "storeys": 5, "floor_m": 5.2, "ground_floor_m": 6.6},
+    {"name": "north entrance", "roof_m": 6.5, "storeys": 1, "floor_m": 6.5, "ground_floor_m": 6.5},
+    {"name": "annex", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0, "shape": "2251627"}
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["S"],
+      "azimuth": 180,
+      "wall": "metal#c3c8cb",
+      "trim": "glass#4d5a86",
+      "window": {
+        "type": "strip",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.5,
+        "sill_m": 1.0,
+        "recess_m": 0.15,
+        "glass": "glass#4d5a86",
+        "frame": "metal#8d9296",
+        "note": "continuous band of glass on each upper storey, shaded by stacked fins"
+      },
+      "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and above it three or four long flat metal fins standing 0.6 m out, running almost end to end.",
+      "features": [
+        "Steel panels about 1.5 x 0.75 m, each slightly dished so it catches the sky differently",
+        "Two bright green ribbed metal boxes stick out about 1 m: a wide low one over the entrance canopy (about 16 x 5 m, second storey, a third of the way from the west end) and a tall one (about 9 x 9 m, third and fourth storeys, near the east end)"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["E", "W"],
+      "wall": "metal#c3c8cb",
+      "trim": "glass#4d5a86",
+      "window": {
+        "type": "punched",
+        "bay_m": 12,
+        "per_bay": 2,
+        "w_m": 2.4,
+        "h_m": 3.0,
+        "sill_m": 1.0,
+        "recess_m": 0.2,
+        "glass": "glass#4d5a86",
+        "frame": "metal#8d9296",
+        "note": "windows only in the middle 14 m of the wall, on four storeys"
+      },
+      "rhythm": "End walls (about 41 m) of overlapping dished steel panels like shingles. In the middle, four rows of windows are crossed by long slanting silver blades about 14 m long that lean at 45 degrees across the whole field.",
+      "features": ["Clear glass squares left and right of the blades on each storey"],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["N"],
+      "azimuth": 359,
+      "wall": "metal#c3c8cb",
+      "trim": "glass#4d5a86",
+      "window": {
+        "type": "punched",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 0.75,
+        "h_m": 3.2,
+        "sill_m": 0.9,
+        "recess_m": 0.2,
+        "glass": "glass#4d5a86",
+        "frame": "metal#8d9296",
+        "note": "upright windows separated by white fins 0.3 m wide"
+      },
+      "rhythm": "North side towards 32 Avenue: four rows of tall narrow windows in long even runs, with plain steel panels between storeys and at the ends; no horizontal fins.",
+      "features": [
+        "One green box on the third and fourth storeys about a third of the way from the east end",
+        "A dark sloping stone-clad wedge at the ground by the north door"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "north entrance",
+      "sides": ["N", "E", "W", "S"],
+      "wall": "glass#4d5a86",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.5,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "glass#4d5a86",
+        "frame": "metal#8d9296"
+      },
+      "rhythm": "Glazed lobbies under flat canopies on slim steel columns.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "annex",
+      "sides": ["N", "S", "E", "W"],
+      "wall": "metal#8d9296",
+      "window": {"type": "none"},
+      "rhythm": "Assumed plain metal service box.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#c9c7c1",
+    "parapet_m": 0.3,
+    "edge": "thin dark roof plate sticking out about 1.5 m all round, a clear shadow line",
+    "equipment": ["White metal plant boxes up to 6 m high, set well back", "Pair of large round exhaust fans at the east end"]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "glass doors under a canopy below the green box",
+      "canopy": "flat plate on two columns",
+      "note": "Main door, faces the campus"
+    },
+    {"side": "E", "type": "glass doors", "canopy": "white flat canopy about 14 m wide on steel columns", "note": ""},
+    {
+      "side": "N",
+      "type": "glass doors by the bus stop",
+      "canopy": "flat canopy with dark wood underside",
+      "note": "32 Avenue side"
+    }
+  ],
+  "ground_floor": "Steel panels and long glass bands down to the planting; clear glass at the doors.",
+  "surroundings": [
+    "Striped light and dark grey pavers, benches with steel legs, gravel beds with grasses and boulders",
+    "Sculpture \"Nature is an Eternal Mystery\" (2011): dark bronze folded cloak on a pair of legs in flowered shorts, on a round concrete base",
+    "Row of small trees along the south side"
+  ],
+  "signs": ["White upright sign block \"Energy Environment Experiential Learning Building / EEEL\" at the north door"],
+  "night": "Horizontal bands glow behind the fins on the south, rows of narrow lit windows on the north; canopies lit from below.",
+  "notes": ["Glass looks purple-blue at dusk and plain blue-grey by day."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/energy-environment-experiential-learning",
+    "https://commons.wikimedia.org/wiki/File:Energy_Environment_Experiential_Learning_building_-_University_of_Calgary_-_DSC00147.JPG",
+    "https://ucalgary.ca/news/new-art-campus"
+  ],
+  "assumptions": ["Panel and fin sizes read against storey height, about 15 percent uncertain."],
+  "unseen": ["annex"]
+}

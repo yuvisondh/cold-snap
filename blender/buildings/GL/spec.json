@@ -1,0 +1,104 @@
+{
+  "id": "GL",
+  "name": "Glacier Hall",
+  "shapes": ["1402055"],
+  "year": 1987,
+  "architect": null,
+  "height_note": "Heights are the ridges of many small gables; eaves are 2 to 3 m lower.",
+  "parts": [
+    {"name": "wings", "roof_m": 10.0, "storeys": 3, "floor_m": 3.1, "ground_floor_m": 3.3},
+    {
+      "name": "ridges",
+      "roof_m": 12.0,
+      "storeys": 1,
+      "floor_m": 2.5,
+      "ground_floor_m": 2.5,
+      "height_note": "Small ridges above the 9 to 10 m eaves."
+    }
+  ],
+  "facades": [
+    {
+      "part": "wings",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "brick#8d7260",
+      "trim": "stucco#cbb99b",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.2,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 1.4,
+        "sill_m": 0.8,
+        "recess_m": 0.12,
+        "glass": "glass#4a5254",
+        "frame": "metal#5a4a40",
+        "note": "wide dark-framed windows with two or three panes"
+      },
+      "rhythm": "Brown brick in stepped pieces 5 to 10 m wide. Upper storeys have shallow cream stucco bay windows about 4 m wide, one above the other, each ending under a small brown gable.",
+      "features": [
+        "Brown metal gutters and rain pipes at the corners",
+        "Gables about 5 m wide with brown boards",
+        "Bays stand out about 0.6 m"
+      ],
+      "confidence": 4
+    },
+    {
+      "part": "ridges",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "brick#8d7260",
+      "trim": "stucco#cbb99b",
+      "window": {
+        "type": "punched",
+        "bay_m": 4.2,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 1.4,
+        "sill_m": 0.8,
+        "recess_m": 0.12,
+        "glass": "glass#4a5254",
+        "frame": "metal#5a4a40",
+        "note": "wide dark-framed windows with two or three panes"
+      },
+      "rhythm": "Brown brick in stepped pieces 5 to 10 m wide. Upper storeys have shallow cream stucco bay windows about 4 m wide, one above the other, each ending under a small brown gable.",
+      "features": [
+        "Brown metal gutters and rain pipes at the corners",
+        "Gables about 5 m wide with brown boards",
+        "Bays stand out about 0.6 m"
+      ],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "pitched, many small hips and gables",
+    "material": "roof#6d625a",
+    "parapet_m": 0.0,
+    "edge": "brown metal gutter, 0.5 m overhang",
+    "equipment": ["Small vents"]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "glass doors",
+      "canopy": "brown pitched porch with a round-arched cream underside on two round concrete columns",
+      "note": "Main door"
+    }
+  ],
+  "ground_floor": "Brick with windows; no shops.",
+  "surroundings": [
+    "White birches close to the walls, lawns, curved concrete paths",
+    "Concrete sign block about 1.5 m high with a white plate and red tab"
+  ],
+  "signs": ["\"Glacier Hall\" on the sign block"],
+  "night": "Warm windows at random; the porch is lit.",
+  "notes": [
+    "Built in 1987 for the 1988 Winter Olympics athletes; same family as Olympus Hall.",
+    "No photo of Glacier Hall itself was found: it is modelled on Olympus Hall and an aerial."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/ancillary/residence/live-with-us/places-to-live/upper-year/olympus-hall",
+    "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
+    "https://ucalgary.ca/about-ucalgary/our-history/changing-face-campus"
+  ],
+  "assumptions": ["Roof edges and gables follow the City roof heights.", "Architect not found."],
+  "unseen": ["back sides"]
+}

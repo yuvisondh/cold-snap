@@ -59,14 +59,14 @@ export const RAMP_REACH = 1.4;
 /** Curb faces are this wide on top; the ground mesh changes level inside it. */
 export const CURB = 0.15;
 
-/** Deepest hole the map can hold, in metres (under steps and tracks, and potholes). */
+/** Depth of the ground under steps and platforms, in metres. */
 export const SINK = 0.9;
 
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
 export const TILE = 32;
 export const WINDOW = 256;
-/** Map values are distances of up to 4 m, 32 steps per metre. */
-export const PER_METRE = 32;
+/** The map keeps metres as whole numbers, this many per metre: distances of up to 4 m, a tenth of a millimetre apart. */
+export const UNITS = 8191;
 
 /** Noise tile: 256 x 256 points, one every quarter metre, repeating every 64 m. */
 export const NOISE = 256;
@@ -192,9 +192,9 @@ export class Heights {
   private readonly sunk: Area;
   private readonly rails = new Pieces();
   private readonly holes = new Map<number, number[]>();
-  private readonly tiles = new Map<number, Uint8Array>();
+  private readonly tiles = new Map<number, Int16Array>();
   private lastKey = NaN;
-  private lastTile!: Uint8Array;
+  private lastTile!: Int16Array;
   /** Steps add their own height; set by `steps.ts`. */
   over: ((x: number, z: number) => number | null) | null = null;
 
@@ -232,8 +232,15 @@ export class Heights {
     }
   }
 
-  /** B-spline height of the bare terrain. */
+  /** B-spline height of the bare terrain, easing into made-up gentle hills beyond the City's grid. */
   base(x: number, z: number): number {
+    const { x: left, z: top, cell } = this.frame;
+    const away = Math.hypot(Math.max(left + cell - x, 0, x - left - (this.cols - 2) * cell), Math.max(top + cell - z, 0, z - top - (this.rows - 2) * cell));
+    const near = this.spline(x, z);
+    return away > 0 ? near + (hills(x, z) - near) * smooth(away / HILLS) : near;
+  }
+
+  private spline(x: number, z: number): number {
     const u = (x - this.frame.x) / this.frame.cell;
     const v = (z - this.frame.z) / this.frame.cell;
     const c = Math.floor(u);
@@ -251,13 +258,7 @@ export class Heights {
   /** Map values around a point: distances in metres (positive inside), hole depth and curb. */
   sample(x: number, z: number): { low: number; clear: number; wall: number; sink: number; curb: number } {
     const [r, g, b, a] = this.read(x, z);
-    return {
-      low: (r - 128) / PER_METRE,
-      clear: (g - 128) / PER_METRE,
-      wall: Math.max(128 - b, 0) / PER_METRE,
-      sink: depth(b),
-      curb: a / 255,
-    };
+    return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: a / UNITS };
   }
 
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
@@ -333,52 +334,42 @@ export class Heights {
   snowAt(x: number, z: number, snow: number): number {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
-    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1)), 0);
+    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)), 0);
   }
 
   /** One 32 m square of the map, made when first needed. */
-  tile(col: number, row: number): Uint8Array {
+  tile(col: number, row: number): Int16Array {
     const key = tileKey(col, row);
     const known = this.tiles.get(key);
     if (known) return known;
-    if (this.tiles.size > 700) this.tiles.delete(this.tiles.keys().next().value!);
+    if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value!);
     const made = this.paint(col, row, key);
     this.tiles.set(key, made);
     return made;
   }
 
-  private paint(col: number, row: number, key: number): Uint8Array {
+  private paint(col: number, row: number, key: number): Int16Array {
     const n = this.size;
     const cell = TILE / n;
     const x0 = col * TILE + cell / 2;
     const z0 = row * TILE + cell / 2;
-    const low = this.distances(this.low, key, x0, z0);
-    const clear = this.distances(this.clear, key, x0, z0);
-    const built = this.distances(this.built, key, x0, z0);
-    const sunk = this.distances(this.sunk, key, x0, z0);
-    const curbAway = new Float32Array(n * n).fill(4);
+    const low = this.distances(this.low, key, x0, z0, 4);
+    const clear = this.distances(this.clear, key, x0, z0, 1.6);
+    const built = this.distances(this.built, key, x0, z0, 1.6);
+    const sunk = this.distances(this.sunk, key, x0, z0, 0.5);
     const share = new Float32Array(n * n);
-    each(this.curbs.near(key), n, cell, x0, z0, (i, distance, extra) => {
-      if (distance < curbAway[i]!) {
-        curbAway[i] = distance;
-        share[i] = extra;
-      }
-    });
-    const rail = new Float32Array(n * n).fill(4);
-    each(this.rails.near(key), n, cell, x0, z0, (i, distance) => {
-      if (distance < rail[i]!) rail[i] = distance;
-    });
-    const data = new Uint8Array(n * n * 4);
-    const pack = (d: number) => Math.min(Math.max(Math.round(128 + d * PER_METRE), 0), 255);
+    const curbAway = nearest(this.curbs.near(key), n, cell, x0, z0, 4, share);
+    const rail = nearest(this.rails.near(key), n, cell, x0, z0, 3.2);
+    const data = new Int16Array(n * n * 4);
     for (let i = 0; i < n * n; i++) {
-      data[i * 4] = pack(low[i]!);
-      data[i * 4 + 1] = pack(clear[i]!);
+      data[i * 4] = low[i]! * UNITS;
+      data[i * 4 + 1] = clear[i]! * UNITS;
       // Holes under steps, platforms and tracks share a channel with the distance to walls.
       const hole = Math.max(clamp01(sunk[i]! / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * 0.3);
-      data[i * 4 + 2] = hole > 0.004 ? packDepth(hole) : Math.round(Math.max(128 + Math.min(built[i]!, 0) * PER_METRE, 0));
+      data[i * 4 + 2] = (hole > 0.004 ? hole : Math.min(built[i]!, 0)) * UNITS;
       // Past the end of a curb line its effect fades out along the road edge.
       const there = clamp01(1 - (curbAway[i]! - Math.abs(low[i]!) - 0.25) / 1.5) * (curbAway[i]! < 4 ? 1 : 0);
-      data[i * 4 + 3] = Math.round(255 * there * (0.5 + 0.5 * share[i]!));
+      data[i * 4 + 3] = UNITS * there * (0.5 + 0.5 * share[i]!);
     }
     const holes = this.holes.get(key) ?? [];
     for (let k = 0; k < holes.length; k += 3) {
@@ -388,21 +379,18 @@ export class Heights {
           if (r < 0 || c < 0 || r >= n || c >= n) continue;
           const i = r * n + c;
           const d = Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / radius;
-          if (d < 1 && data[i * 4 + 2]! < 8 && low[i]! > 0.6) data[i * 4 + 2] = packDepth(0.055 * Math.min((1 - d) * 2.5, 1));
+          if (d < 1 && data[i * 4 + 2]! < -1.4 * UNITS && low[i]! > 0.6) data[i * 4 + 2] = 0.055 * Math.min((1 - d) * 2.5, 1) * UNITS;
         }
       }
     }
     return data;
   }
 
-  /** Signed distances (positive inside) at every map point of a tile, up to 4 m. */
-  private distances(area: Area, key: number, x0: number, z0: number): Float32Array {
+  /** Signed distances (positive inside) at every map point of a tile, up to `reach` metres. */
+  private distances(area: Area, key: number, x0: number, z0: number, reach: number): Float32Array {
     const n = this.size;
     const cell = TILE / n;
-    const out = new Float32Array(n * n).fill(4);
-    each(area.edges.near(key), n, cell, x0, z0, (i, distance) => {
-      if (distance < out[i]!) out[i] = distance;
-    });
+    const out = nearest(area.edges.near(key), n, cell, x0, z0, reach);
     for (let r = 0; r < n; r++) {
       const cuts = area.crossings(z0 + r * cell);
       let next = 0;
@@ -420,34 +408,38 @@ export class Heights {
   }
 }
 
-/** Calls back with the distance from each line piece to the map points within 4 m of it. */
-function each(pieces: number[], n: number, cell: number, x0: number, z0: number, found: (index: number, distance: number, extra: number) => void): void {
+/** Distance from every map point of a tile to the nearest line piece, at most `reach`; `extra` takes the piece's own value. */
+function nearest(pieces: number[], n: number, cell: number, x0: number, z0: number, reach: number, extra?: Float32Array): Float32Array {
+  const best = new Float32Array(n * n).fill(reach * reach);
   for (let k = 0; k < pieces.length; k += 6) {
-    const ax = pieces[k]!, az = pieces[k + 1]!, bx = pieces[k + 2]!, bz = pieces[k + 3]!;
-    const c0 = Math.max(Math.ceil((Math.min(ax, bx) - 4 - x0) / cell), 0);
-    const c1 = Math.min(Math.floor((Math.max(ax, bx) + 4 - x0) / cell), n - 1);
-    const r0 = Math.max(Math.ceil((Math.min(az, bz) - 4 - z0) / cell), 0);
-    const r1 = Math.min(Math.floor((Math.max(az, bz) + 4 - z0) / cell), n - 1);
-    const dx = bx - ax;
-    const dz = bz - az;
+    const ax = pieces[k]!, az = pieces[k + 1]!, dx = pieces[k + 2]! - ax, dz = pieces[k + 3]! - az;
+    const e0 = pieces[k + 4]!, e1 = pieces[k + 5]!;
+    const c0 = Math.max(Math.ceil((ax + Math.min(dx, 0) - reach - x0) / cell), 0);
+    const c1 = Math.min(Math.floor((ax + Math.max(dx, 0) + reach - x0) / cell), n - 1);
+    const r0 = Math.max(Math.ceil((az + Math.min(dz, 0) - reach - z0) / cell), 0);
+    const r1 = Math.min(Math.floor((az + Math.max(dz, 0) + reach - z0) / cell), n - 1);
+    if (c1 < c0 || r1 < r0) continue;
     const inverse = 1 / (dx * dx + dz * dz || 1);
     for (let r = r0; r <= r1; r++) {
       const pz = z0 + r * cell - az;
-      for (let c = c0; c <= c1; c++) {
+      let i = r * n + c0;
+      for (let c = c0; c <= c1; c++, i++) {
         const px = x0 + c * cell - ax;
-        const t = Math.min(Math.max((px * dx + pz * dz) * inverse, 0), 1);
+        let t = (px * dx + pz * dz) * inverse;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
         const ex = px - dx * t;
         const ez = pz - dz * t;
         const square = ex * ex + ez * ez;
-        if (square < 16) found(r * n + c, Math.sqrt(square), pieces[k + 4]! + (pieces[k + 5]! - pieces[k + 4]!) * t);
+        if (square < best[i]!) {
+          best[i] = square;
+          if (extra) extra[i] = e0 + (e1 - e0) * t;
+        }
       }
     }
   }
+  for (let i = 0; i < best.length; i++) best[i] = Math.sqrt(best[i]!);
+  return best;
 }
-
-/** Depths use a square root so that shallow potholes keep detail. 129 to 255 are holes. */
-const packDepth = (metres: number) => Math.round(128 + 127 * Math.sqrt(clamp01(metres / SINK)));
-const depth = (value: number) => (Math.max(value - 128, 0) / 127) ** 2 * SINK;
 
 function weights(t: number): [number, number, number, number] {
   const s = 1 - t;
@@ -464,11 +456,19 @@ export function kerb(low: number, curb: number): number {
   return there * (dropped + (raised - dropped) * full);
 }
 
+/** The unknown land around the campus takes over within this many metres. */
+export const HILLS = 700;
+
+/** A guess at the land beyond the data: rising to the north, falling to the river in the south. The same sums as in ground.ts. */
+export function hills(x: number, z: number): number {
+  return Math.sin(x / 310 + z / 530) * 5 + Math.sin(z / 270 - x / 610) * 4 + smooth((-z - 900) / 2200) * 45 - smooth((z - 700) / 2200) * 45 - 3;
+}
+
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number): number {
+export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number): number {
   const edge = s.clear + lumps * 0.16 + slow * 0.12;
   const lawn = snow * (0.95 + 0.22 * slow) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
-  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75);
+  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (1 + 0.32 * clods);
   // Shovelled edge beside walks.
   const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.5) / 0.55) * smooth((-s.low - 0.4) / 0.8);
   // Plough bank along the gutter, open at ramps and driveways.

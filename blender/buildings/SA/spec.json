@@ -1,0 +1,147 @@
+{
+  "id": "SA",
+  "name": "Science A",
+  "shapes": ["1557076"],
+  "year": 1960,
+  "architect": "Alberta Department of Public Works",
+  "height_note": "18 m is plant rooms and vents; the main roof is 13 m above City ground.",
+  "parts": [
+    {
+      "name": "main",
+      "roof_m": 13.0,
+      "storeys": 2,
+      "floor_m": 5.0,
+      "ground_floor_m": 5.0,
+      "height_note": "Two storeys over a half-sunk basement: ground floor starts about 1 m above the path, roof deck and deep ceilings take the rest."
+    }
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["SE"],
+      "azimuth": 150,
+      "wall": "precast#c9c9c5",
+      "trim": "metal#7d929b",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.6,
+        "per_bay": 2,
+        "w_m": 1.05,
+        "h_m": 2.9,
+        "sill_m": 0.9,
+        "recess_m": 0.18,
+        "glass": "glass#4b5753",
+        "frame": "metal#dcdcd6",
+        "note": "two windows share one 2.6 m wide full-height strip; each has a small top light, a middle pane and a low pane"
+      },
+      "rhythm": "80 m long. Repeats every 5.6 m: a 3 m wide pale speckled panel, then a 2.6 m strip that runs from ground to roof. The strip stacks blue-grey panel 1.3 m, windows 2.9 m, blue-grey panel 2.6 m, windows 2.9 m, blue-grey panel 1 m. About 14 strips.",
+      "features": [
+        "A grey steel upright 15 cm wide stands proud in the middle of every strip, ground to roof",
+        "Window sides are lined in rust-brown; frames are off-white",
+        "One strip, about the fourth from the west end, is a stairwell: dark glass in six stacked panes per side with round yellow lamps behind it",
+        "Beside it to the west, over the entrance, is a coloured screen 5.3 m wide and 7 m tall: ten columns and six rows of upright glass strips between white fins. Colours at random: cream, teal #1b6f82, brick red #9c3f35, lime #93a83a, with some plain dark glass. Paint these with vertex colour on the glass material",
+        "Pale panels are 1.5 m wide pairs with joints every 2.4 m up; exposed small-stone finish"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["NW"],
+      "azimuth": 330,
+      "wall": "precast#c9c9c5",
+      "trim": "metal#7d929b",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.6,
+        "per_bay": 2,
+        "w_m": 1.05,
+        "h_m": 2.9,
+        "sill_m": 0.9,
+        "recess_m": 0.18,
+        "glass": "glass#4b5753",
+        "frame": "metal#dcdcd6",
+        "note": "two windows share one 2.6 m wide full-height strip; each has a small top light, a middle pane and a low pane"
+      },
+      "rhythm": "Assumed to match the long south-east side without the coloured screen. The north-east third steps out by up to 14 m and joins Science Theatres.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "main",
+      "sides": ["SW"],
+      "azimuth": 240,
+      "wall": "precast#c9c9c5",
+      "trim": "metal#7d929b",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.6,
+        "per_bay": 2,
+        "w_m": 1.05,
+        "h_m": 2.9,
+        "sill_m": 0.9,
+        "recess_m": 0.18,
+        "glass": "glass#4b5753",
+        "frame": "metal#dcdcd6",
+        "note": "two windows share one 2.6 m wide full-height strip; each has a small top light, a middle pane and a low pane"
+      },
+      "rhythm": "45 m end wall, assumed same strips.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "main",
+      "sides": ["NE"],
+      "azimuth": 60,
+      "wall": "precast#c9c9c5",
+      "trim": "metal#7d929b",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.6,
+        "per_bay": 2,
+        "w_m": 1.05,
+        "h_m": 2.9,
+        "sill_m": 0.9,
+        "recess_m": 0.18,
+        "glass": "glass#4b5753",
+        "frame": "metal#dcdcd6",
+        "note": "two windows share one 2.6 m wide full-height strip; each has a small top light, a middle pane and a low pane"
+      },
+      "rhythm": "Mostly hidden where Science Theatres joins; assumed same strips.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat with a deep flat overhang",
+    "material": "roof#4a4a45",
+    "parapet_m": 0.1,
+    "edge": "The roof slab sails out about 1.2 m past the walls: thin dark bronze-brown fascia 0.35 m high, olive-grey underside",
+    "equipment": [
+      "Two long low plant rooms down the middle, 4 m high, grey metal",
+      "Row of silver fume-hood stacks 1.5 to 3 m tall with conical tops, towards the north-east end"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SE",
+      "type": "glass doors under the coloured screen, set back in a dark brown surround",
+      "canopy": "thin pale flat slab over the doors",
+      "note": "\"SCIENCE A\" in white letters on a dark strip to the left"
+    }
+  ],
+  "ground_floor": "Same strips as above, sitting on a low concrete kerb; dense shrubs hide the western third.",
+  "surroundings": [
+    "Large blue spruces at both ends, a clipped juniper bed along the path, mixed lilac and dark purple shrubs by the door",
+    "Curved bike racks against the wall",
+    "Grey concrete sign block about 1.8 m tall with a brown panel",
+    "Path lamps: black, 4 m, flat black disc over an open cone"
+  ],
+  "signs": ["SCIENCE A"],
+  "night": "Stairwell strip glows yellow; most office windows dark, a few lit behind closed cream blinds.",
+  "notes": [
+    "The university lists an exterior restoration of this building running until fall 2026. No published picture of the finished walls was found, so this describes the building before that work."
+  ],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science"],
+  "assumptions": ["Bay width comes from the photo against the 80 m City wall length.", "Restored walls keep the same look."],
+  "unseen": ["NW", "NE", "SW end detail"]
+}

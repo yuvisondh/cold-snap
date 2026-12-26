@@ -66,16 +66,16 @@ export class Fall {
 
     const grade = air.random(5);
     // Real flakes are 2 to 12 mm. Far ones stand for a few together.
-    const flake = mix(float(0.0055), float(0.017), grade.pow(2.2)).mul(this.wet.mul(0.7).add(0.85)).mul(width.div(12).pow(0.55));
+    const flake = mix(float(0.006), float(0.018), grade.pow(2)).mul(this.wet.mul(0.7).add(0.85)).mul(width.div(12).pow(0.55));
     const drop = mix(float(0.0016), float(0.003), grade).mul(width.div(12).pow(0.6));
     const light = air.lightAt(at);
     // Drops bend the light of the whole sky towards the eye, flakes scatter it.
-    const colour = mix(light.mul(0.95), light.mul(0.55).add(shared.haze.mul(0.75)), raining) as unknown as V3;
+    const colour = mix(light.mul(0.95), light.mul(0.45).add(shared.haze.mul(0.75)), raining) as unknown as V3;
     const { shape, stretch } = drawStreak(material, air, {
       at, before, colour,
       size: mix(flake, drop, raining) as unknown as F,
       alpha: visible.mul(mix(float(0.95), float(0.5), raining)) as unknown as F,
-      fade: mix(float(0.85), float(1.3), raining) as unknown as F,
+      fade: mix(float(0.7), float(1.25), raining) as unknown as F,
       shutter: mix(float(1 / 70), float(1 / 45), raining) as unknown as F,
     });
     // A round end on each side of the streak; flakes seen close are ragged clumps.
@@ -94,6 +94,6 @@ export class Fall {
     this.dropped.value = (this.dropped.value + dt * (rain ? 7.6 : 1.25)) % LAP;
     this.mesh.visible = intensity > 0.004;
     // Few flakes already read as snow, so the number grows quickly at first.
-    this.mesh.count = Math.max(1, Math.round(this.most * Math.min(intensity ** 0.8, 1) * (this.air.calm.value ? 0.5 : 1)));
+    this.mesh.count = Math.max(1, Math.round(this.most * Math.min(intensity ** 0.65, 1) * (this.air.calm.value ? 0.5 : 1)));
   }
 }
