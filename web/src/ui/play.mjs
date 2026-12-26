@@ -68,6 +68,7 @@ await context.addInitScript(() => {
 const page = await context.newPage();
 page.setDefaultTimeout(15000);
 page.on("console", (m) => m.type() === "error" && !failures.includes(m.text().slice(0, 300)) && failures.push(m.text().slice(0, 300)));
+page.on("response", (r) => r.status() >= 400 && log(`answer ${r.status()} from ${r.url().replace(/^https?:\/\/localhost:\d+/, "")}`));
 page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
 let shots = 0;
 let driving = false;
@@ -269,7 +270,8 @@ try {
     await hands.stop();
     driving = false;
     if (!phone) await page.setViewportSize(LARGE);
-    expect("gets to the finish", ok && me.done, ok ? `${me.card ?? ""}` : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
+    const card = await page.waitForSelector(".time", { timeout: 8000 }).catch(() => null);
+    expect("gets to the finish", ok && !!card, ok ? `${me.card ?? ""}` : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
     expect("warmth falls outside", warmth.lost > 0.02, `${(warmth.lost * 100).toFixed(1)} % lost in all`);
     if (taken.has("inside")) expect("warmth rises inside", warmth.won > 0.01, `${(warmth.won * 100).toFixed(1)} % won back`);
     await page.waitForSelector(".time");

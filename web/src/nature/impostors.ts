@@ -181,7 +181,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   const tone = wood.y.div(max(wood.x, 0.001));
   const shade = leaves.y.div(max(leaves.x, 0.001));
   // A crown is full of dark gaps where leaves shade each other. The light falls on a flat picture here, so the gaps are
-  // painted: the deeper a twig sits in the crown, the darker, and less light comes through from behind.
+  // painted: the deeper a twig sits in the crown, the darker, and less light comes through from behind. Needles are
+  // finer than any pixel here, so all their small shadows are in their colour.
   const gaps = smoothstep(0.35, 0.95, shade).mul(needles.mul(-0.12).add(0.72)).add(0.22).toVar();
   const picked = select(isLeaf.greaterThan(fract(noise.mul(3.71)).mul(0.6).add(0.2)), float(1), float(0));
   return {
@@ -191,7 +192,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     tint: mix(mix(twigOut, barkOut, tone), leafOut, picked) as V3,
     autumn: fallOut as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
-    leaf: vec4(mix(float(0.48), gaps.mul(0.48), picked), picked.mul(0.6), needles.mul(0.3).add(0.49), select(shown, float(1), float(0))) as V4,
+    leaf: vec4(mix(float(0.48), gaps.mul(needles.mul(-0.12).add(0.48)), picked), picked.mul(0.6), needles.mul(0.3).add(0.49), select(shown, float(1), float(0))) as V4,
     // Snow in patches on the open side of the crown, dark between them, less on bare wood.
     snow: mix(float(0.35), shade.sub(0.45).mul(1.3).add(0.47).add(needles.mul(0.1)).add(topOut), picked) as F,
   };

@@ -27,10 +27,10 @@ export async function create(world: World): Promise<Module> {
   const city = without(all, planting.gone);
   const planted = new Planted(outlines, planting.rounds);
   const library = new Library(growAll(), growSprays());
-  const rows = [...withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass"), ...planting.rows, ...hedges(planting.hedges, city.kinds.indexOf("hedge"))];
+  const rows = [...withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass"), ...planting.rows, ...hedges(planting.hedges, city.kinds.length)];
   // Plain terrain: streets' `heightAt` builds a detailed map tile per call, 11 s for every plant, and differs by 1 cm on lawns.
   const plants = plant(rows, (x, z) => world.terrain.heightAt(x, z), (kind, height, luck) => {
-    const known = library.names.indexOf(city.kinds[kind]!);
+    const known = library.names.indexOf(city.kinds[kind] ?? "clipped");
     if (known < 0) return null;
     const shape = library.shapeFor(known, height, luck);
     const { height: tall, spread } = library.shapes[shape]!;

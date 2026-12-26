@@ -124,7 +124,7 @@ class Site:
     def __init__(self):
         city, mapped, paths = read("city/streets.json"), read("osm/streets.json"), read("osm/paths.json")
         ground = read("osm/ground.json")
-        self.road, self.clear, self.built = merged(city["low"]).buffer(0.25), merged(city["clear"]), merged(city["built"])
+        self.road, self.clear, self.built = merged(mapped["low"]).buffer(0.25), merged(mapped["clear"]), merged(city["built"])
         self.water = unary_union([make_valid(Polygon(r[0])) for r in ground["ponds"]])
         for shape in (self.road, self.clear, self.built, self.water):
             shapely.prepare(shape)
@@ -362,6 +362,7 @@ def main():
     at_doors(site)
     along_walks(site)
     digging(site)
+    site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK]
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",
         "things": [*rows(studied.MAPPED), *site.out], "runs": [*lines(studied.MAPPED_RUNS), *fences()],
