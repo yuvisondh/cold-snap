@@ -26,7 +26,7 @@
       "rhythm": "Many-sided drum (seven to eight sides of 7 to 28 m) clad in upright dark grey ribbed metal. The upper part leans inward: walls slope back by about 15 degrees from 4 m up to the roof.",
       "features": [
         "Pale metal strip covers each corner fold",
-        "Tall dark louvre about 3 x 6 m near the middle of the north side",
+        "Two tall dark louvres about 3 x 6 m on the south-east side",
         "Dark ribbed band 1.2 m high where the drum meets the ring roof"
       ],
       "confidence": 5
@@ -46,7 +46,7 @@
         "recess_m": 0.25,
         "glass": "glass#4b4f50",
         "frame": "metal#3b3a38",
-        "note": "glazed bays 4 panes wide and 2 panes high, only on the north side; other walls blank"
+        "note": "glazed bays 4 panes wide and 2 panes high, only at the south-east; other walls blank"
       },
       "rhythm": "Low brown brick wall 2.8 m high under a black ribbed metal band 1.2 m high.",
       "features": ["The glazed foyer bay is about 8 m wide with a dark frame"],
@@ -82,14 +82,14 @@
   },
   "entrances": [
     {
-      "side": "N",
-      "type": "glass doors in the dark glazed bay",
+      "side": "E",
+      "type": "glazed foyer bay; the doors are in the passage to Craigie Hall",
       "canopy": "the black metal band",
       "note": "\"REEVE THEATRE\" above"
     },
     {"side": "SW", "type": "loading door", "canopy": "", "note": "Assumed"}
   ],
-  "ground_floor": "Brown brick with one glazed foyer bay on the north.",
+  "ground_floor": "Brown brick with one glazed foyer bay at the south-east corner.",
   "surroundings": [
     "Lawn with big mature trees: spruces, a larch (orange in autumn), Scots pine, elm",
     "Dense juniper mound beside the door, yellow fire hydrant, concrete path"
@@ -101,6 +101,13 @@
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/reeve-theatre",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Lean angle judged from one photo."],
-  "unseen": ["south and east sides"]
+  "assumptions": [
+    "Lean angle judged from one photo.",
+    "The official photo shows the south-east side, not the north: the roof falls to the right as in the City heights, and the Rozsa Centre stands to its left.",
+    "The low sloping roof on the north side is drawn in the drum's dark metal."
+  ],
+  "unseen": [
+    "north side",
+    "south side of the service wing"
+  ]
 }
