@@ -1,9 +1,10 @@
-import type { Departure, Route } from "../contracts";
+import type { Departure, Route, Weather } from "../contracts";
 import type { Challenge, Result } from "../game";
 import type { Cue } from "./cues";
 import { button, h, icon, iconButton, setText, type Icon } from "./dom";
-import { due, gap, metres, ordinal, percent, raceTime, walk } from "./format";
+import { degrees, due, gap, metres, ordinal, percent, raceTime, walk } from "./format";
 import type { Hit, Spot } from "./search";
+import { isHot, refuge } from "./words";
 
 /*
  * What the one surface can show. Each face asks for three choices at most, the main one in colour, and says
@@ -89,6 +90,8 @@ export const problem = ({ text, fix, run }: { text: string; fix: string; run: Ru
 export const menu = ({ map, passport, settings }: { map: Run; passport: Run; settings: Run }): HTMLElement =>
   h("div", { class: "actions" }, side("Map", map), side("Passport", passport), side("Settings", settings));
 
+export const plain = (text: string): HTMLElement => h("p", { class: "line new" }, text);
+
 /** Shown for a moment: a place entered for the first time. */
 export const stamp = (spot: Spot, open: Run): HTMLElement =>
   h("button", { type: "button", class: "line new", onclick: open }, code(spot.id), name(spot.name), icon("done"));
@@ -129,13 +132,14 @@ export const arrived = (spot: Spot, room: string | null): HTMLElement =>
 
 /* ---- Racing ---- */
 
-export const today = ({ race, ranked, first, start, practise, board }: {
-  race: Challenge; ranked: boolean; first: boolean; start: Run; practise: Run; board: Run;
+/** `weather` is what the ranked run is raced in. It shows with a hint until someone has raced. */
+export const today = ({ race, ranked, weather, start, practise, board }: {
+  race: Challenge; ranked: boolean; weather: Weather | null; start: Run; practise: Run; board: Run;
 }): HTMLElement =>
   h("div", { class: "stack" },
     h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, metres(race.metres))),
     h("p", { class: "quiet", "data-name": "" }, `${race.from.name} to ${race.to.name}`),
-    first && ranked && h("p", {}, "Warm up inside. One ranked run daily."),
+    weather && ranked && h("p", {}, `${degrees(weather.feelsLike)}. ${refuge(weather)}. One ranked run daily.`),
     row(ranked && main("Race", start), ranked ? side("Practise", practise) : main("Practise", practise), side("Ranks", board)));
 
 export function count(race: Pick<Challenge, "from" | "to">) {
@@ -143,20 +147,26 @@ export function count(race: Pick<Challenge, "from" | "to">) {
   return { body: h("div", { class: "count" }, number, course(race)), set: (text: string) => setText(number, text) };
 }
 
-/** Time and warmth. The arrow shows the way to the goal, or up or down when an elevator leads there. */
+/** Time, and how much the weather has left of someone: green while fresh, then blue with cold or orange with heat. The arrow shows the way to the goal, or up or down when an elevator leads there. */
 export function clock(stop: Run) {
   const time = h("b", {}, "0:00.0");
   const ahead = icon("arrow");
   const floors = h("b", { class: "floors" });
   const gapNow = h("span", { class: "gap" });
   const bar = h("i", {});
-  const heat = h("div", { class: "heat", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Warmth" }, bar);
+  const heat = h("div", { class: "heat", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100 }, bar);
   return {
     body: h("div", { class: "clock" }, h("button", { type: "button", title: "Stop the race", "aria-label": "Stop the race", onclick: stop }, h("span", { class: "steer" }, ahead, floors), time, gapNow), heat),
     set(ms: number, turned: number, ride: number | null) {
       setText(time, raceTime(ms));
       ahead.style.rotate = `${ride === null ? turned : ride < 0 ? 180 : 0}deg`;
       setText(floors, ride === null ? "" : String(Math.abs(ride)));
+    },
+    begin(weather: Weather) {
+      heat.dataset.hot = String(isHot(weather));
+      heat.setAttribute("aria-label", isHot(weather) ? "Coolness left" : "Warmth left");
+      this.warmth(1);
+      this.gap(null);
     },
     warmth(share: number) {
       bar.style.setProperty("--warmth", String(share));
