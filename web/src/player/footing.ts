@@ -5,7 +5,11 @@ import type { Roofs } from "./roofs";
 import { chance, clamp, type Footing, type Walker } from "./walker";
 
 /** Agreed with the interiors module, which writes `indoor` and answers in metres. */
-export type WithIndoor = World & { indoor?: { floorAt(x: number, z: number, y: number): number | null } | null };
+export type WithIndoor = World & {
+  indoor?: { floorAt(x: number, z: number, y: number): number | null } | null;
+  /** Metres of snow lying at a spot, once the streets module provides it. */
+  snowAt?: (x: number, z: number) => number;
+};
 
 /** Share of the fallen snow left on ground that gets cleared. */
 const CLEARED: Partial<Record<GroundKind, number>> = { road: 0.12, paved: 0.25, sidewalk: 0.2, concrete: 0.25, path: 0.3 };
@@ -14,7 +18,7 @@ const CLEARED: Partial<Record<GroundKind, number>> = { road: 0.12, paved: 0.25, 
 export function footingOf(world: WithIndoor, roofs: Roofs): Footing {
   return {
     heightAt: (x, z) => world.heightAt(x, z),
-    snowAt: (x, z) => shared.snowDepth.value * (CLEARED[world.ground.kindAt(x, z)] ?? 1),
+    snowAt: (x, z) => world.snowAt?.(x, z) ?? shared.snowDepth.value * (CLEARED[world.ground.kindAt(x, z)] ?? 1),
     slipAt(x, z) {
       const { temperature, wetness, snowDepth } = world.weather;
       const wet = Math.min(1, wetness * 1.5 + snowDepth * 2);

@@ -99,6 +99,30 @@ test("the camera stays out of walls and the ground wherever a person stands", as
   expect(close / tried).toBeLessThan(0.05);
 });
 
+test("the camera follows through a door and never looks at the person through a wall", async () => {
+  const { walker, obstacles, footing } = await campus();
+  const inside = (x: number, z: number) => footing.roofedAt(x, z);
+  const camera = new PerspectiveCamera();
+  const view = new PersonCamera(camera, () => obstacles, heightAt, inside);
+  // In through the south door of MacEwan Student Centre and on for a few metres.
+  const door = nav.entrances("MSC").find((d) => d.facing === 152)!;
+  const out = [Math.sin((door.facing * Math.PI) / 180), -Math.cos((door.facing * Math.PI) / 180)] as const;
+  walker.place(door.wall[0] + out[0] * 6, door.wall[1] + out[1] * 6, door.facing + 180);
+  view.snap(walker);
+  let apart = 0;
+  let entered = 0;
+  for (let i = 0; i < 60 * 5; i++) {
+    walker.step({ angle: Math.round(((door.facing + 180) % 360) / 360 * 256) & 255, push: 15, pace: 1, jump: false }, { speed: 1, sprint: true });
+    view.update(1 / 60, walker, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    if (walker.indoors) entered++;
+    if (view.seesPerson && inside(walker.x, walker.z) !== inside(camera.position.x, camera.position.z)) apart++;
+  }
+  expect(entered).toBeGreaterThan(60);
+  // Gliding in takes a moment at the threshold.
+  expect(apart).toBeLessThan(20);
+  expect(view.seesPerson).toBe(true);
+});
+
 function heightAt(x: number, z: number): number {
   return terrain.heightAt(x, z);
 }
