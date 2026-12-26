@@ -61,7 +61,7 @@ def views(building, a):
     """Four corners from eye height, two from the air, and one close to a wall."""
     lo, hi = a["pos"].min(0), a["pos"].max(0)
     middle, size, tall = (lo + hi) / 2, max(hi[0] - lo[0], hi[2] - lo[2]), hi[1] - building.ground
-    away = size * 0.55 + max(size, tall * 1.6) * 0.75
+    away = size * 0.5 + max(size * 0.35, tall * 1.5)
     out = {}
     for name, angle in (("ne", 40), ("se", 140), ("sw", 220), ("nw", 320)):
         t = math.radians(angle)

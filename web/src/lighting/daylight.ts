@@ -15,7 +15,7 @@ const MOON: Rgb = [0.000038, 0.00004, 0.000047];
 const PALE: Rgb = [0.95, 1, 1.1];
 /** Colours of the night: the dark-adapted sky, street light seen on low cloud, and downtown on the horizon. */
 const NIGHT_BLUE: Rgb = [0.17, 0.42, 1.2];
-const CLOUD_GLOW: Rgb = [1, 0.83, 0.78];
+const CLOUD_GLOW: Rgb = [0.86, 0.86, 1.04];
 const CITY_GLOW: Rgb = [1, 0.66, 0.4];
 const CITY = 129;
 const DUST = 0.78;
@@ -129,7 +129,7 @@ export class Sky {
     // downtown. Cloud throws city light back, and snow on the ground doubles it.
     const snow = Math.min(weather.snowDepth / 0.05, 1);
     const dome = night * 0.0085;
-    const thrown = night * 0.021 * cover * cover * (1 + 0.8 * snow);
+    const thrown = night * 0.0085 * cover * cover * (1 + 0.6 * snow);
     for (let row = 0; row < SKY_ROWS; row++) {
       const low = Math.exp(-rowElevation(row) / 0.13);
       for (let col = 0; col < SKY_COLS; col++) {
@@ -160,9 +160,10 @@ export class Sky {
     const groundLight = map((c) => albedo * (skyLight[c]! + sunColour[c]! * height * (1 - 0.7 * cover)));
     const haze = map((c) => (rim[c]! * (1 - 0.8 * cover) + (covered[c]! / Math.PI) * 0.8 * cover) * opening + city[c]! / Math.PI);
 
+    // At night the lamps set the level: a snowy lawn under one is white, and all beyond stays dark.
     // White snow comes out a little under full white, bare ground a little under middle grey.
     const seen = (luminance(skyLight) + luminance(sunColour) * Math.max(height, 0.25) * (1 - 0.5 * cover)) / Math.PI;
-    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night));
+    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5 - 3 * night) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night));
 
     return {
       sun, moon, source, clearSun, sunColour, skyLight, groundLight, haze, night, opening, exposure,

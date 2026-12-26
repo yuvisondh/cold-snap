@@ -69,7 +69,7 @@ export class Shadows {
     (this.material as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   }
 
-  /** Redraws the cascades that are due. `sun` points at the light. */
+  /** Redraws the cascades that are due. `sun` points at the light. World matrices must be up to date. */
   update(renderer: WebGPURenderer, scene: Scene, centre: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
     const turned = this.aim.angleTo(sun) > 0.0004;
@@ -83,9 +83,7 @@ export class Shadows {
     this.count++;
     if (!due.some(Boolean)) return;
 
-    scene.updateMatrixWorld();
-    const { matrixWorldAutoUpdate, overrideMaterial } = scene;
-    scene.matrixWorldAutoUpdate = false;
+    const { overrideMaterial } = scene;
     scene.overrideMaterial = this.material;
     aside(renderer, () => {
       renderer.setRenderObjectFunction(cast(renderer));
@@ -96,7 +94,7 @@ export class Shadows {
         renderer.render(scene, camera);
       });
     });
-    Object.assign(scene, { matrixWorldAutoUpdate, overrideMaterial });
+    scene.overrideMaterial = overrideMaterial;
   }
 
   private aimCamera(camera: OrthographicCamera, i: number, centre: Vector3): void {
