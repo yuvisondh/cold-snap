@@ -8,7 +8,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 
 | Technique | Where to look |
 |---|---|
-| Turbulence that hides tiling | Any long concrete wall, `view=tower`: broad faint tone changes, no repeat |
+| Turbulence that hides tiling | Any long concrete wall, `view=tower`: broad faint tone changes, no repeat; pale walls (brighter than about 0.5) stay clean and even, with grain close up |
 | Unit-to-unit difference | Brick and stone on `&row=facade`: every brick has its own shade |
 | Clean and frayed edges | Walks, pavers and curbs end in a clean line with dark earth and a rim of longer grass; gravel and corners that feet have cut fray. Within about 90 m streets gives the exact edge (`layNode`) |
 | Cracks, seal lines, patches, wheel tracks | Asphalt at `at=45,-279,1.7&look=36,0,-290` |
@@ -20,7 +20,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
 | Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
-| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, frost feathers with `&cold=1` |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, a hand of frost at the foot of each pane with `&cold=1` |
 | Curtain wall frames | Right half of `&row=facade` |
 | Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
@@ -29,8 +29,9 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Vehicles | Dust in summer, grey road salt while snow lies; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
-| Frost and ice | `&cold=1`: frost on lawns and glass corners, frozen puddles |
-| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither, which changes every frame on laptops so that blending smooths it |
+| Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Alpha mask | `leaf` keeps its fullness far away |
+| See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |
 
 ## How it is built
 
