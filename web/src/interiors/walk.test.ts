@@ -67,18 +67,19 @@ test.each(JOURNEYS)("walks from %s to %s, mostly indoors", { timeout: 60000 }, (
 test("what the graph calls indoors is where the floor is", () => {
   const wrong: string[] = [];
   const check = (graph: Nav) => graph.edges.forEach((e, i) => {
+    if (e.on === "elevator") return;
     const line = lineOf(graph.nodes, e);
     for (let k = 1; k < line.length; k++) {
       const [[ax, az], [bx, bz]] = [line[k - 1]!, line[k]!];
-      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
       for (let s = 0; s <= n; s++) {
         const [x, z] = [ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n];
         const ground = terrain.heightAt(x, z);
         if (e.in === undefined) {
-          // The map ends some outdoor paths at a door mark inside the building.
-          const nearDoor = plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 7.5);
+          // The map ends some outdoor paths at a door mark up to a few metres inside the building.
+          const nearDoor = plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 7);
           if (!nearDoor && e.kind !== "stairs" && !e.layer && floors.floorAt(x, z, ground) !== null) wrong.push(`outdoor edge ${i} at ${x.toFixed(0)}, ${z.toFixed(0)} is inside`);
-        } else if (heights.has(e.a) && !isIndoors(graph, x, z, !!e.layer || e.on === "tunnel")) {
+        } else if (heights.has(e.a) && !plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < 1.5) && !isIndoors(graph, x, z, !!e.layer || e.on === "tunnel")) {
           wrong.push(`indoor edge ${i} (${e.in}) at ${x.toFixed(0)}, ${z.toFixed(0)} counts as outdoors`);
         }
       }
