@@ -3,8 +3,8 @@ import {
   type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
-  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
-  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, uniform, uv, vec2, vec3, vec4,
+  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, If, instanceIndex, int, materialColor, materialReference, max, mix,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, textureSize, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Textures } from "./load";
@@ -47,6 +47,8 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   scatterNode: V4 | null = null;
   /** Double glazing: the normal of the pane behind, in view space. It mirrors the surroundings a second time. */
   innerNode: V3 | null = null;
+  /** Ground only: where it is wet enough to mirror real buildings, trees and lamps and not just the sky, 0 to 1. */
+  poolNode: F | null = null;
   /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
   maskFor: ((material: SurfaceMaterial) => Node<"bool">) | null = null;
   /** Numbers for the shared shader; see `Look` in solid.ts. */
@@ -72,7 +74,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   }
 
   override setupLightingModel(): PhysicalLightingModel {
-    return this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
+    return this.poolNode ? new PoolModel() : this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
   }
 }
 
@@ -109,6 +111,19 @@ class PaneModel extends PhysicalLightingModel {
   }
 }
 
+/** Ground with puddles. */
+class PoolModel extends ScatterModel {
+  override indirectRadiance(at: Surroundings, builder: NodeBuilder): void {
+    const { hit, mirror } = at;
+    const pool = (builder.material as SurfaceMaterial).poolNode!;
+    super.indirectRadiance(!hit || !mirror ? at : (direction: V3, blur: F) => Fn(() => {
+      const light = at(direction, blur).toVar();
+      If(pool.greaterThan(0.01), () => { light.assign(mix(light, mirror(direction, blur, hit(direction)), pool)); });
+      return light;
+    })(), builder);
+  }
+}
+
 // --- Results of a surface's main function, read by the material's other slots. ---
 
 export const out = {
@@ -121,8 +136,9 @@ export const out = {
   /** Normal of the inner pane, and the colour glass mirrors at a right angle. */
   inner: property("vec3", "sInner"),
   coat: property("vec3", "sCoat"),
-  /** Strength of reflections, for materials that draw some of their own. */
+  /** Strength of reflections. */
   gloss: property("float", "sGloss"),
+  pool: property("float", "sPool"),
 };
 
 /** Connects a function that returns the colour and fills `out`. */
@@ -208,6 +224,9 @@ export function sampler(layers: Textures["layers"]) {
     },
     /** Four soft patterns: broad, medium, vertical streaks, fine. `size` is the metres one repeat covers. */
     noise: (metres: V2, size: number): V4 => at(int(LAYERS.noise[0]), metres.div(size)),
+    /** The same patterns without anything finer than `least` metres, for shapes with smooth outlines. `pixel` is the width of a pixel in metres. */
+    soft: (metres: V2, size: number, least: number, pixel: F): V4 =>
+      layers.sample(metres.div(size)).depth(int(LAYERS.noise[0])).level(max(pixel, least).div(size).mul(float(textureSize(layers, 0).x)).log2()) as unknown as V4,
   };
 }
 
@@ -249,6 +268,8 @@ export const local = {
 };
 
 export const SNOW = vec3(0.79, 0.81, 0.84);
+/** What wheels throw up: `dust` in summer, dried road salt while snow lies about. */
+export const spray = (dust: V3): V3 => mix(dust, vec3(0.42, 0.42, 0.41), smoothstep(0.02, 0.4, shared.snowCover)) as V3;
 
 /** Snow lying on things: thick on open tops, thin at edges and under cover, caught on ledges of rough walls. */
 export function snowMask(up: F, ledge: F, open: F, noise: F, height: F): F {

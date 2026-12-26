@@ -256,6 +256,34 @@ function wander(seed: number): (i: number) => Input {
   };
 }
 
+test("things of another season are not solid, also when the season changes beside the person", async () => {
+  const bench = box(1, 1, 4, 3, 0.5, 0);
+  const cones = new InstancedMesh(new BoxGeometry(0.4, 0.7, 0.4).translate(0, 0.35, 0), new MeshBasicMaterial(), 1);
+  cones.setMatrixAt(0, new Matrix4().makeTranslation(1.2, 0, 0));
+  cones.userData = { collider: "push", mass: 4 };
+  bench.userData.away = cones.userData.away = true;
+  const { walker, obstacles } = await campus({ bare: true, heightAt: flat, solids: [bench, cones] });
+  walker.place(0, 0, 90);
+  expect(obstacles.size).toBe(0);
+  run(walker, go(EAST), 2);
+  expect(walker.x).toBeGreaterThan(5);
+
+  walker.place(0, 0, 90);
+  bench.userData.away = cones.userData.away = false;
+  run(walker, go(EAST), 2);
+  expect(walker.x).toBeLessThan(2.3);
+  expect(obstacles.size).toBe(2);
+
+  bench.userData.away = cones.userData.away = true;
+  run(walker, go(EAST), 2);
+  expect(walker.x).toBeGreaterThan(5);
+  // Coming back on top of somebody moves them out of it.
+  walker.place(3, 0, 90);
+  bench.userData.away = false;
+  run(walker, STAND, 1);
+  expect(obstacles.blocked(walker.x, walker.y, walker.z)).toBe(false);
+});
+
 test("the same inputs give exactly the same path, whatever happened before", async () => {
   const path = async (detour: boolean) => {
     const { walker } = await campus({ slip: 0.6 });

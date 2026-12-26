@@ -48,7 +48,7 @@ export class Breath {
     if (weather.temperature < 3) {
       for (const { pose, row, seed, shown } of people) {
         if (count >= MOST) break;
-        if (!shown || Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) > NEAR) continue;
+        if (!shown || (pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > NEAR ** 2) continue;
         const round = Math.floor(this.clock / CYCLE + seed);
         const start = (round - seed) * CYCLE;
         let puff = this.puffs.get(row);
