@@ -2,12 +2,15 @@ import type { Building } from "./buildings";
 import type { Rect } from "./terrain";
 
 export interface Surface {
-  kind: "road" | "paved" | "sidewalk" | "concrete" | "path" | "gravel" | "water";
+  /** Later areas lie over earlier ones. "grass" takes old paving away. */
+  kind: "road" | "paved" | "sidewalk" | "concrete" | "path" | "gravel" | "water" | "grass";
+  /** Concrete laid as pavers with charcoal bands. */
+  pavers?: true;
   /** Outline first, then holes, as [x, z]. */
   rings: [number, number][][];
 }
 
-export type GroundKind = Surface["kind"] | "grass" | "building";
+export type GroundKind = Surface["kind"] | "building";
 
 const KINDS: GroundKind[] = ["grass", "road", "paved", "sidewalk", "concrete", "path", "gravel", "water", "building"];
 
