@@ -5,18 +5,19 @@ import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import type { SurfaceMaterial } from "./surface";
 
-/** Families on the board, left to right, three rows. */
+/** Families on the board, left to right, by row. */
 const SHOWN = [
   ["brick", "concrete", "precast", "stucco", "stone", "tile", "paint#2f6fa8", "wood", "metal", "metal#c8102e"],
   ["glass", "glass#1d3f7a", "curtainwall", "roof", "gravel", "paving", "asphalt", "bark", "bark#e8e4da", "fence"],
   ["rubber", "plastic#d8a020", "fabric#5a3040", "skin", "skin#5a3826", "snow", "ice", "water", "leaf", "lamp"],
+  ["terrazzo", "terrazzo#6f7470", "ceiling", "carpet", "carpet#5a2f33", "light"],
 ];
 const STEP = 2.6;
 
 /**
  * `?only=materials&board=1`: a ball, a panel and a worn block of every family, standing on the lawn at (60, -20).
  * `&row=facade` shows a brick wall with windows beside a curtain wall instead.
- * `&wet=0..1`, `&snow=0..1` and `&cold=1` set the weather directly; `&row=0..2` shows one row up close.
+ * `&wet=0..1`, `&snow=0..1` and `&cold=1` set the weather directly; `&row=0..3` shows one row up close (3 = indoors).
  */
 export function createBoard(world: World): Group[] {
   const query = new URLSearchParams(location.search);
