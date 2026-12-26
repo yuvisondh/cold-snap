@@ -112,7 +112,7 @@ export function landGeometry(data: Data, campusHeight: (x: number, z: number) =>
   return geometry;
 }
 
-/** Collects flat faces. `tint` is stored as the root of the linear colour, as everywhere; its alpha marks walls. */
+/** Collects flat faces. `tint` is stored as the root of the linear colour, as everywhere; its alpha is 1 for large walls, 1/2 for house walls, 1/4 for roofs down to the ground. */
 class Faces {
   private readonly position: Float32Array;
   private readonly normal: Int8Array;
@@ -202,7 +202,7 @@ export function roofGeometry(data: Data): BufferGeometry {
       continue;
     }
     // Ridge along the longer side; hipped or gabled.
-    const colour = [...pick(SHINGLES), 0];
+    const colour = [...pick(SHINGLES), i < houses ? 0 : 64];
     const out = i < houses ? 0.45 : 0;
     const wide = w >= d;
     const [long, short] = [Math.max(w, d) / 2 + out, Math.min(w, d) / 2 + out];
@@ -212,15 +212,17 @@ export function roofGeometry(data: Data): BufferGeometry {
     const low = i < houses ? eave - 0.2 : base - 0.5;
     const [p, q] = [place(-ridge, top, 0), place(ridge, top, 0)];
     const [a, b, e, f] = [place(-long, low, short), place(long, low, short), place(long, low, -short), place(-long, low, -short)];
-    faces.add([a, b, q, p], colour);
-    faces.add([e, f, p, q], colour);
-    faces.add([b, e, q], colour);
-    faces.add([f, a, p], colour);
+    // Here the uv counts from 0 at the foot to 1 at the ridge.
+    const rise = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    faces.add([a, b, q, p], colour, rise);
+    faces.add([e, f, p, q], colour, rise);
+    faces.add([b, e, q], colour, rise);
+    faces.add([f, a, p], colour, rise);
   }
   return faces.geometry();
 }
 
-const SIDES = 5;
+const SIDES = 4;
 
 /** Two trees per clump, each a cone with rounded shading. The `tint` alpha is 1 for spruce, 0 for trees that drop their leaves. */
 export function treeGeometry(data: Data): BufferGeometry {

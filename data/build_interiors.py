@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, unary_union, substring
 
 HERE = Path(__file__).parent
 STOREY = 4.2
@@ -182,8 +182,13 @@ def door_line(node, door):
     return points, out
 
 
-MOVED = [("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2)]
-"""Doors that photos show elsewhere than the map's wall: place, spot on the map, real spot, compass direction out."""
+MOVED = [
+    ("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2),
+    ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
+    # No photo shows this one. The building model has its east doors here.
+    ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
+]
+"""Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
 
 
 @functools.cache
@@ -787,7 +792,7 @@ def list_passages(buildings, pieces):
             shared = line.intersection(p.shape)
             if p.core is None or not p.core.intersects(line.buffer(0.05)) or shared.length < 0.8:
                 continue
-            for part in lines_of(shared):
+            for part in (piece for whole in lines_of(shared) for piece in gaps(whole, p.core)):
                 spot = part.interpolate(0.5, normalized=True)
                 height = p.y(spot.x, spot.y)
                 if part.length < 0.8 or low > height + 2.5 or high < height + 0.4:
@@ -795,9 +800,28 @@ def list_passages(buildings, pieces):
                 (ax, az), (bx, bz) = part.coords[0], part.coords[-1]
                 m = math.hypot(bx - ax, bz - az)
                 spare = {"x": spot.x, "y": height, "z": spot.y, "ax": (bz - az) / m, "az": -(bx - ax) / m, "width": part.length + 0.1}
-                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 for o in out):
+                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
                     out.append({"place": p.place, **spare})
     return out
+
+
+def same_way(a, b):
+    """Two buildings' walls back to back, or one wall in two pieces: a single hole is enough."""
+    apart = math.dist((a["x"], a["y"], a["z"]), (b["x"], b["y"], b["z"]))
+    return apart < 0.9 and abs(a["ax"] * b["ax"] + a["az"] * b["az"]) > 0.97 and a["width"] > b["width"] - 0.2
+
+
+def gaps(part, core):
+    """The stretches of a wall that a corridor needs open: never wider than the corridor, also where it runs along the wall."""
+    if part.length <= 2 * WIDE:
+        return [part]
+    spots = []
+    for g in getattr(core.intersection(part), "geoms", [core.intersection(part)]):
+        if g.geom_type == "Point":
+            at = min(max(part.project(g), WIDE), part.length - WIDE)
+            if not spots or min(abs(at - s) for s in spots) > WIDE:
+                spots.append(at)
+    return [substring(part, at - WIDE, at + WIDE) for at in spots]
 
 
 def ends_of(face):
@@ -826,7 +850,7 @@ def build(graph, buildings, ground):
     doors = [d for d in doors if any(p.y1 is None and abs(p.y0 - d["y"]) < 0.1 and p.shape.buffer(0.05).covers(LineString([(d["x"], d["z"]), (d["x"] - d["ax"], d["z"] - d["az"])])) for p in pieces)]
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
-    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 for d in doors)]
+    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
     pieces = open_halls(pieces, inner)
     lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
     lamps = hang_lamps(pieces, lines)

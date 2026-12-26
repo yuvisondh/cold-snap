@@ -67,7 +67,9 @@ def test_lamps_stand_off_roads_and_buildings(road, built):
     lamps = [Point(l[:2]) for l in CITY["lamps"] + MAPPED["lamps"]]
     assert len(lamps) > 600
     # City poles are surveyed; a few stand on the edge of a surveyed surface.
-    assert sum(road.buffer(-0.5).contains(p) for p in lamps) <= 0.02 * len(lamps)
+    lanes = road.buffer(-0.5)
+    prepare(lanes)
+    assert sum(lanes.contains(p) for p in lamps) <= 0.02 * len(lamps)
     assert not [p for p in lamps if built.contains(p)]
 
 

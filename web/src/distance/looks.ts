@@ -11,14 +11,14 @@ type V2 = Node<"vec2">;
 type Look = Parameters<SurfaceMaterial["with"]>[0];
 
 /** Up to this distance everything stands where it really is. Beyond, only one metre in `SQUEEZE` is left. */
-const TRUE = 10_500;
-const SQUEEZE = 25;
+const TRUE = 10_200;
+const SQUEEZE = 60;
 
 const [cx, cz] = meta.middle as [number, number];
 
 /**
  * The Rockies are 60 to 110 km away, too far for one picture with things at arm's length. They are pulled in along
- * the line of sight, which looks exactly the same from everywhere: 110 km becomes 14.5 km.
+ * the line of sight, which looks exactly the same from everywhere: 110 km becomes 12 km.
  */
 const squeezed = Fn(() => {
   const way = positionLocal.sub(cameraPosition).toVar();
@@ -68,7 +68,7 @@ export function landLook(world: World, map: Texture): Material {
   const wear = Fn(() => {
     const c = cover;
     const steep = smoothstep(180, 420, height).mul(smoothstep(1130, 950, height)).mul(0.5);
-    const open = float(1).sub(c.g.mul(0.5)).sub(c.b.mul(0.52)).sub(c.a.mul(0.38)).sub(steep);
+    const open = float(1).sub(c.g.mul(0.56)).sub(c.b.mul(0.63)).sub(c.r.mul(0.3)).sub(c.a.mul(0.4)).sub(steep);
     return vec4(open.clamp(0.25, 1), 0, 0, 0.5);
   })();
 
@@ -97,7 +97,7 @@ function streetLights(map: Texture, place: V2, spot: V2) {
     const away = place.sub(cameraPosition.xz).length();
     const strength = float(420).div(away.add(300)).pow(2).mul(26).add(0.35);
     const warm = mix(vec3(1, 0.62, 0.3), vec3(0.9, 0.92, 1), smoothstep(0.35, 0.75, fract(luck.mul(131.7))));
-    const glow = vec3(1, 0.66, 0.36).mul(near.g.mul(0.012));
+    const glow = vec3(1, 0.66, 0.36).mul(near.g.mul(0.005));
     return warm.mul(point).mul(lit).mul(strength).add(glow).mul(shared.night);
   })() as never;
 }
@@ -110,7 +110,7 @@ export function roofLook(world: World): Material {
   // Floors and bays of large buildings; houses get fewer, larger openings.
   const windows = Fn(() => {
     const large = smoothstep(0.75, 0.95, packed.a);
-    const wall = smoothstep(0.2, 0.4, packed.a);
+    const wall = smoothstep(0.42, 0.5, packed.a);
     const step = mix(vec2(4.2, 2.9), vec2(3.2, 3.6), large);
     const room = along.div(step).toVar();
     const inside = fract(room).toVar();
@@ -122,10 +122,16 @@ export function roofLook(world: World): Material {
     const luck = hash(id.x.add(id.y.mul(97)).add(floor(positionGeometry.x.mul(0.01)).mul(53)).add(700_000));
     return vec2(pane.mul(wall).mul(smoothstep(0.1, 0.3, along.y)), luck);
   })().toVar("windows");
-  const tint = Fn(() => mix(packed.rgb.mul(packed.rgb), vec3(0.03, 0.036, 0.042), windows.x.mul(0.82)))();
-  const material = dress(base, { uv: along, tint, wear: vec4(1, 0, 0, 0.5) });
+  // Houses further out are only a roof down to the ground. Its lower part passes for a wall in the shade of the eaves.
+  const side = smoothstep(0.1, 0.2, packed.a).mul(smoothstep(0.4, 0.3, packed.a)).mul(smoothstep(0.46, 0.4, along.y)).toVar("side");
+  const tint = Fn(() => {
+    const colour = packed.rgb.mul(packed.rgb).toVar();
+    colour.assign(mix(colour, colour.mul(0.9).add(vec3(0.12, 0.105, 0.085)), side));
+    return mix(colour, vec3(0.03, 0.036, 0.042), windows.x.mul(0.82));
+  })();
+  const material = dress(base, { uv: along, tint, wear: vec4(side.mul(-0.75).add(1), 0, 0, 0.5) });
   const lamp = mix(vec3(1, 0.7, 0.4), vec3(0.95, 0.95, 0.9), fract(windows.y.mul(17.3)));
-  material.emissiveNode = lamp.mul(windows.x).mul(smoothstep(0.55, 0.62, windows.y)).mul(shared.night).mul(0.7) as never;
+  material.emissiveNode = lamp.mul(windows.x).mul(smoothstep(0.68, 0.74, windows.y)).mul(shared.night).mul(0.5) as never;
   material.polygonOffset = true;
   material.polygonOffsetFactor = 0;
   material.polygonOffsetUnits = -3;
@@ -142,7 +148,7 @@ export function treeLook(world: World): Material {
     const twigs = vec3(0.1, 0.083, 0.068).mul(luck.mul(0.5).add(0.75));
     return mix(mix(twigs, leaves, summer), vec3(0.02, 0.033, 0.019).mul(luck.mul(0.7).add(0.7)), spruce);
   })();
-  const material = dress(base, { uv: positionGeometry.xz.add(positionGeometry.y), tint, wear: vec4(0.5, 0, 0, 0.5) });
+  const material = dress(base, { uv: positionGeometry.xz.add(positionGeometry.y), tint, wear: vec4(0.36, 0, 0, 0.5) });
   material.polygonOffset = true;
   material.polygonOffsetFactor = 0;
   material.polygonOffsetUnits = -3;

@@ -12,8 +12,8 @@ export class Pace {
   private patience = 6;
 
   /**
-   * `fixed` for test pictures, which must not change with the speed of the machine. `best` is the first step to use: with
-   * smoothing over time the second looks as good as the first and leaves a quarter of the scene's time to everything else.
+   * `fixed` for test pictures, which must not change with the speed of the machine. `best` is the first step to use.
+   * With smoothing over time, three quarters of the width and height look nearly as good as all of it and cost half.
    */
   constructor(private readonly fixed: boolean, private readonly best: number) {
     this.step = best;
