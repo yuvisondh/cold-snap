@@ -22,10 +22,10 @@
         "recess_m": 0.05,
         "glass": "glass#6d8299",
         "frame": "metal#3d454c",
-        "lean_deg": 16,
+        "lean_deg": 22,
         "note": "main pane; above it two 0.65 m rows of vent panes complete the 4.1 m storey"
       },
-      "rhythm": "A square with very round corners wrapped in one continuous outer glass skin from 5 m to 66 m. Uprights are not vertical: on the north-east side their tops lean to the left by about 16 degrees and run unbroken from storey to storey, so the whole tower reads as slanted stripes. Floor lines are strictly horizontal.",
+      "rhythm": "A square with very round corners wrapped in one continuous outer glass skin from 5 m to 66 m. Uprights are not vertical: on the north-east side their tops lean to the left by about 22 degrees and run unbroken from storey to storey, so the whole tower reads as slanted stripes. Floor lines are strictly horizontal.",
       "features": [
         "Each storey, bottom to top: one 2.75 m clear pane, then two 0.65 m rows of small panes. In each row every second pane is an opening vent with a bright 6 cm aluminium frame; the two rows are offset by one pane, giving a checkerboard band at every floor",
         "Vents open outward from the bottom by up to 25 degrees; at any time leave some bands open (dark gaps) and others shut",
@@ -65,7 +65,7 @@
   "signs": ["\"Hunter Student Commons & MacKimmie Tower\" in small white letters on the link doors"],
   "night": "Floors glow warm white through the skin in broken horizontal bands, roughly half lit; the ground floor is brightest.",
   "notes": [
-    "The official picture is an evening rendering and looks far too blue. In daylight the glass is a neutral grey-blue that mostly mirrors the sky; at low sun it goes pink or gold.",
+    "The official picture (photos/MT) is an architect's evening rendering, not a photo, and looks far too blue. In daylight the glass is a neutral grey-blue that mostly mirrors the sky; at low sun it goes pink or gold.",
     "Sources disagree on storeys: 15 (university, 2019) and 16 (builder). Photos show 14 bands above the ground floor, so 15 is used."
   ],
   "sources": [
@@ -77,7 +77,10 @@
   ],
   "assumptions": [
     "South-west and south-east sides carry the same skin; the lean continues around the tower in the same rotational direction.",
-    "Pane width 1.55 m is counted from a front view against the City width."
+    "Pane width 1.55 m is counted from a front view against the City width.",
+    "The model uses one true rounded square (39 m sides, 8.5 m corners) in place of the City's uneven outline.",
+    "The skin has 16 bands: a low one at the bottom, then 15 storeys of about 3.7 m, the sixth of them 1.45 times as tall. Uprights shift by exactly one pane per storey, about 22 degrees, as counted on the front view.",
+    "Doors, solar racks and rooftop machines are placed by judgement."
   ],
   "unseen": ["south-west side near the ground", "rooftop"]
 }
