@@ -8,6 +8,7 @@ import { Decks } from "./decks";
 import { createGround } from "./ground";
 import { createHeaps } from "./heaps";
 import { gridOf, Heights, TILE } from "./heights";
+import { Pools } from "./pools";
 import { chunkOf } from "./shape";
 import { Stage } from "./stage";
 import { Steps } from "./steps";
@@ -38,10 +39,11 @@ export async function create(world: World): Promise<Module> {
   if (!("plan" in first)) throw new Error("The streets worker did not start with its plan");
   const { plan } = first;
 
+  for (const [i, y] of plan.lift) grid[i] = y;
   const heights = new Heights(frame, grid, plan.noise, perMetre);
   heights.rough = plan.rough;
-  const [steps, decks] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf)];
-  heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z);
+  const [steps, decks, pools] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf), new Pools(plan.pools, heights, chunkOf)];
+  heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z);
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
   world.stalls.push(...plan.stalls.map(([x, z, heading]) => ({ x, z, heading })));

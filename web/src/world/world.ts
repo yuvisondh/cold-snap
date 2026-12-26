@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Scene, type Material, type Mesh, type Object3D, type WebGPURenderer } from "three/webgpu";
 import buildingsUrl from "../../../data/city/buildings.json?url";
 import surfacesUrl from "../../../data/city/surfaces.json?url";
+import newerUrl from "../../../data/osm/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
@@ -118,11 +119,13 @@ const CLEAR_WINTER: Weather = {
 };
 
 export async function createWorld(renderer: WebGPURenderer, tier: World["tier"]): Promise<World> {
-  const [heights, buildings, surfaces] = await Promise.all([
+  const [heights, buildings, ...surveys] = await Promise.all([
     fetch(terrainUrl).then((r) => r.arrayBuffer()),
     fetch(buildingsUrl).then((r) => r.json() as Promise<Building[]>),
     fetch(surfacesUrl).then((r) => r.json() as Promise<Surface[]>),
+    fetch(newerUrl).then((r) => r.json() as Promise<Surface[]>),
   ]);
+  const surfaces = surveys.flat();
   const terrain = new Terrain(new Uint16Array(heights));
   return {
     renderer, tier, terrain, buildings, surfaces,

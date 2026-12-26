@@ -12,6 +12,7 @@ A map or page made with them must show "© OpenStreetMap contributors".
 | File | Holds |
 |---|---|
 | `paths.json` | Walking graph, entrances of every place |
+| `doors.json` | Doors of the places that share one building shape |
 | `rail.json` | C-Train tracks and platform, foot bridges and stairs near University station |
 | `roads.json` | Roads, in one-way order |
 | `street.json` | Steps, crossings, walls, benches and other street things with their OpenStreetMap tags |

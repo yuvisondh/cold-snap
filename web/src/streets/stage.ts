@@ -1,13 +1,14 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Material } from "three/webgpu";
+import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { CHUNK, FIELDS, WIDTH, type Field, type Look, type Packed } from "./shape";
 
 /** Looks that lie flat or let light through, so they cast no shadow. */
-const FLAT = new Set<Look>(["kerb", "paint", "asphalt", "snow", "glass", "lamp"]);
+const FLAT = new Set<Look>(["kerb", "paint", "asphalt", "snow", "glass", "lamp", "water"]);
 /** Vertices and corners in one page, a third more than the busiest place needs. A look opens another page, one more draw, only when its last is full. */
 const PAGE: Partial<Record<Look, [number, number]>> = {
   tinted: [240000, 600000], kerb: [105000, 300000], concrete: [45000, 105000], paint: [22000, 43000], wood: [18000, 37000],
-  lamp: [5400, 14500], glass: [500, 900],
+  lamp: [5400, 14500], snow: [14000, 36000], glass: [500, 900], water: [60, 120],
 };
 const SMALL: [number, number] = [20000, 50000];
 
@@ -141,6 +142,7 @@ export class Stage {
   private readonly pages = new Map<Look, Page[]>();
   private readonly shown = new Map<string, { near: boolean; remove: (() => void)[] }>();
   private readonly arrived: Built[] = [];
+  private lying = true;
   private readonly eye = new Vector3();
   private readonly near: number;
   private readonly far: number;
@@ -182,6 +184,8 @@ export class Stage {
 
   /** Puts finished chunks in place, for about `budget` milliseconds. */
   update(budget: number): void {
+    const lying = shared.snowDepth.value > 0.04;
+    if (lying !== this.lying) for (const page of this.pages.get("snow")!) page.mesh.visible = this.lying = lying;
     const start = performance.now();
     for (const [name, { remove }] of this.shown) {
       if (this.wanted.has(name)) continue;
@@ -220,7 +224,7 @@ export class Stage {
   }
 
   private material(look: Look): Material {
-    if (look === "tinted" || look === "snow") return this.world.material(look);
+    if (look === "tinted" || look === "snow" || look === "water") return this.world.material(look);
     return this.world.material(`${look === "kerb" ? "concrete" : look}#vertex`);
   }
 }
