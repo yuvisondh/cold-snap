@@ -16,7 +16,7 @@ const lanes = buildLanes(roads as unknown as Road[], CAMPUS, crossings);
 const file = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.url));
 const terrain = new Terrain(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
 const ground = (x: number, z: number) => terrain.heightAt(x, z);
-drapeLanes(lanes, ground, onDeck(ground));
+drapeLanes(lanes, { rough: ground }, { rough: onDeck(ground) });
 const KINDS: CarKind[] = ["sedan", "suv", "suv", "pickup", "van", "plow"];
 const dress = (random: () => number) => ({ kind: KINDS[Math.floor(random() * KINDS.length)]!, paint: [1, 1, 1, 0] as const });
 const pose = () => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });

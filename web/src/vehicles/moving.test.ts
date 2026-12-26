@@ -63,8 +63,8 @@ test("trains stay on the rails, stop at the platform with open doors, and never 
 
 test("buses keep to the right-hand lane, bend at the joint, and never jump or touch", () => {
   const lanes = buildLanes(roads as unknown as Road[], CAMPUS, []);
-  drapeLanes(lanes, ground, onDeck(ground));
-  const roadsOf = new BusRoads(lanes, ground, onDeck(ground));
+  drapeLanes(lanes, { rough: ground }, { rough: onDeck(ground) });
+  const roadsOf = new BusRoads(lanes, { rough: ground }, { rough: onDeck(ground) });
   const buses = new Buses(roadsOf, (id) => shapeOf(id) ?? []);
   const before = new Map<string, { x: number; z: number }>();
   let [onLane, checked, jumps] = [0, 0, 0];
