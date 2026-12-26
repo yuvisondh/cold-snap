@@ -1,6 +1,33 @@
+import osmUrl from "../../../data/osm/trees.json?url";
+import treesUrl from "../../../data/city/trees.json?url";
 import type { Module, World } from "../world/world";
+import { Impostors } from "./impostors";
+import { plant, withMapped, type OsmFile, type TreeFile } from "./place";
+import { Library, PlantField } from "./plants";
+import { growAll } from "./species";
 
-/** Stand-in until the nature module is built. */
-export async function create(_world: World): Promise<Module> {
-  return {};
+const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
+
+/** Trees, shrubs, grass, rocks and leaves. */
+export async function create(world: World): Promise<Module> {
+  const [city, osm] = await Promise.all([load<TreeFile>(treesUrl), load<OsmFile>(osmUrl)]);
+  const library = new Library(growAll());
+  const rows = withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass");
+  const plants = plant(rows, world.heightAt, (kind, height, luck) => {
+    const known = library.names.indexOf(city.kinds[kind]!);
+    if (known < 0) return null;
+    const shape = library.shapeFor(known, height, luck);
+    const { height: tall, spread } = library.shapes[shape]!;
+    return { shape, height: tall, spread, evergreen: library.kinds[library.names[known]!]!.evergreen };
+  });
+  for (const p of plants) if (p.trunk > 0) world.posts.push([p.x, p.z, p.trunk]);
+  const field = new PlantField(world, library, plants);
+  const far = new Impostors(world, library, plants);
+  return {
+    objects: [...field.objects, ...far.objects],
+    update() {
+      field.update();
+      far.update(world.camera.position);
+    },
+  };
 }
