@@ -7,7 +7,7 @@ const FLAT = new Set<Look>(["kerb", "paint", "asphalt", "snow", "glass", "lamp"]
 /** Vertices and corners in one page, a third more than the busiest place needs. A look opens another page, one more draw, only when its last is full. */
 const PAGE: Partial<Record<Look, [number, number]>> = {
   tinted: [240000, 600000], kerb: [105000, 300000], concrete: [45000, 105000], paint: [22000, 43000], wood: [18000, 37000],
-  fence: [9000, 13000], lamp: [5400, 14500], glass: [500, 900],
+  lamp: [5400, 14500], glass: [500, 900],
 };
 const SMALL: [number, number] = [20000, 50000];
 

@@ -1,15 +1,15 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
+import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
 import frame from "../../../data/city/terrain.json";
 import { shared } from "../world/shared";
 import { viewFromUrl } from "../world/view";
 import type { Module, World } from "../world/world";
 import type { Block } from "./blocks";
+import { Decks } from "./decks";
 import { createGround } from "./ground";
 import { createHeaps } from "./heaps";
 import { gridOf, Heights, TILE } from "./heights";
-import type { Plan } from "./maker";
-import { FIELDS, WIDTH } from "./shape";
-import { slot, Stage } from "./stage";
+import { chunkOf } from "./shape";
+import { Stage } from "./stage";
 import { Steps } from "./steps";
 import type { Answer, Ask } from "./worker";
 
@@ -40,15 +40,14 @@ export async function create(world: World): Promise<Module> {
 
   const heights = new Heights(frame, grid, plan.noise, perMetre);
   heights.rough = plan.rough;
-  heights.over = new Steps(plan.steps, heights).heightAt;
+  const [steps, decks] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf)];
+  heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z);
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
   world.stalls.push(...plan.stalls.map(([x, z, heading]) => ({ x, z, heading })));
   world.lamps.push(...plan.lamps);
   world.posts.push(...plan.posts);
   world.solids.push(blocksMesh(plan.blocks));
-  const loose = plan.loose.map((thing) => looseMesh(thing, world));
-  world.solids.push(...loose);
 
   const ground = createGround(world, heights, frame, plan.tracks);
   const heaps = createHeaps(world, plan.heaps, heights);
@@ -93,7 +92,7 @@ export async function create(world: World): Promise<Module> {
     });
   }
   Object.assign(window, { streets: debug });
-  return { objects: [...ground.objects, ...heaps.meshes, ...loose], update };
+  return { objects: [...ground.objects, ...heaps.meshes], update };
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -105,17 +104,5 @@ function blocksMesh(blocks: Block[]): InstancedMesh {
   const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ visible: false }), blocks.length);
   blocks.forEach(([x, y, z, w, h, d, turn], i) => mesh.setMatrixAt(i, pose(x, y, z, turn, w, h, d)));
   mesh.userData.collider = "box";
-  return mesh;
-}
-
-/** Copies of one light thing; the player module moves them when they are knocked over. */
-function looseMesh({ part, mass, places }: Plan["loose"][number], world: World): InstancedMesh {
-  const geometry = new BufferGeometry();
-  for (const field of FIELDS) geometry.setAttribute(slot("tinted", field), new BufferAttribute(part[field], WIDTH[field], WIDTH[field] === 4));
-  geometry.setIndex(new BufferAttribute(part.index, 1));
-  const mesh = new InstancedMesh(geometry, world.material("tinted"), places.length);
-  places.forEach(([x, y, z, turn], i) => mesh.setMatrixAt(i, pose(x, y, z, turn)));
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.userData = { collider: "push", mass };
   return mesh;
 }

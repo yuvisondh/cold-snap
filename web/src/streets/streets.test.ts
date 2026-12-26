@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
-import { Matrix4, PerspectiveCamera, Vector4 } from "three";
+import { Matrix4, PerspectiveCamera, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
+import { Decks } from "./decks";
 import { KINDS } from "./furniture";
 import { ringGrid } from "./ground";
 import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
@@ -121,7 +122,7 @@ describe("heights", () => {
   test("are nearly the same from the rough map, which never waits for a tile", () => {
     const page = new Heights(frame, grid, noiseTile(), 4);
     page.rough = rough;
-    page.over = steps.heightAt;
+    page.over = heights.over;
     expect(page.sample(0, 0)).toBeNull();
     const random = seeded(8);
     const off: number[] = [];
@@ -179,6 +180,33 @@ test("lines know their own points", () => {
   expect(line.near(10.5, 2)).toMatchObject({ s: 12 });
   // Walking east, left is north, which is negative z.
   expect(line.spot(3)).toMatchObject({ lx: 0, lz: -1 });
+});
+
+test("the bridge walk rises evenly to the terrace, faces up and out, and people stand on it", () => {
+  const [{ p, y, w }] = mapped.decks as [{ p: number[]; y: number; w: number }];
+  const [ax, az, bx, bz] = p as [number, number, number, number];
+  const at = (t: number) => heights.heightAt(ax + (bx - ax) * t, az + (bz - az) * t);
+  expect(at(0.999)).toBeCloseTo(y, 1);
+  for (let t = 0.05; t < 0.95; t += 0.05) expect(at(t + 0.05) - at(t)).toBeCloseTo((y - at(0.01)) / 20, 1);
+  // Level with the paving in front of it.
+  const long = Math.hypot(bx - ax, bz - az);
+  const before = heights.heightAt(ax - (bx - ax) / long, az - (bz - az) / long);
+  expect(Math.abs(at(0.01) - before)).toBeLessThan(0.12);
+  for (const near of [true, false]) {
+    const shape = new Shape(near, seeded(3));
+    new Decks(mapped.decks, heights, () => "0,0").build("0,0", shape);
+    const { position, normal, index } = shape.parts.get("concrete")!;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+      const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const middle = a.clone().add(b).add(c).divideScalar(3);
+      const out = new Vector3(middle.x - (ax + bx) / 2, 0, middle.z - (az + bz) / 2);
+      const across = Math.abs(out.x * (bz - az) - out.z * (bx - ax)) / long;
+      if (across > w / 2 - 0.01) expect(face.dot(out)).toBeGreaterThan(0);
+      else expect(face.y).toBeGreaterThan(0.99);
+      expect(face.dot(new Vector3().fromArray(normal, index[i]! * 3))).toBeGreaterThan(0.99);
+    }
+  }
 });
 
 test("chunks have one part per look, near and far", () => {

@@ -11,7 +11,7 @@ CITY = json.loads((DATA / "city" / "streets.json").read_text())
 MAPPED = json.loads((DATA / "osm" / "streets.json").read_text())
 PATHS = json.loads((DATA / "osm" / "paths.json").read_text())
 # Clear space around the middle of each kind, metres.
-RADIUS = {"rack": 0.5, "picnic": 0.75, "monolith": 0.3, "shelter": 0.6, "utility": 0.7, "planter": 0.5}
+RADIUS = {"monolith": 0.3, "shelter": 0.6, "utility": 0.7}
 
 
 def area(name):
@@ -45,7 +45,7 @@ def routes():
     return STRtree(lines)
 
 
-THINGS = [t for t in MAPPED["things"] if t["k"] != "bollard"]
+THINGS = MAPPED["things"]
 
 
 def test_things_stand_outside_buildings(built):
