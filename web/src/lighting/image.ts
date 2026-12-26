@@ -63,6 +63,8 @@ export class Image {
   private readonly still = new Matrix4();
   private readonly shift = new Matrix4();
   private readonly size = new Vector2();
+  /** Frames since the last cut. */
+  private since = 0;
   private scale = 1;
   private turn = 0;
 
@@ -232,7 +234,8 @@ export class Image {
   private resize(renderer: WebGPURenderer): boolean {
     const { width, height } = renderer.getDrawingBufferSize(this.size);
     const [w, h] = [Math.max(Math.round(width * this.scale), 8), Math.max(Math.round(height * this.scale), 8)];
-    if (this.drawn.width === w && this.drawn.height === h && this.history[0].width === width && this.history[0].height === height) return false;
+    const sameScreen = this.history[0].width === width && this.history[0].height === height;
+    if (sameScreen && this.drawn.width === w && this.drawn.height === h) return false;
     this.drawn.setSize(w, h);
     this.lit.setSize(w, h);
     this.occlusion?.setSize(w, h);
@@ -240,7 +243,8 @@ export class Image {
     this.eye.size.value.set(w, h);
     for (const each of this.history) each.setSize(width, height);
     this.glows.forEach((each, i) => each.setSize(Math.max(width >> (i + 1), 2), Math.max(height >> (i + 1), 2)));
-    return true;
+    // The picture so far has the size of the screen, so it still holds when only the drawn size changes.
+    return !sameScreen;
   }
 
   /** Share of the screen's width and height that is really drawn. The rest comes from earlier frames. */
@@ -248,13 +252,15 @@ export class Image {
     this.scale = scale;
   }
 
-  /** `jump` means the view or the light changed at once, so nothing old may be mixed in. */
-  render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, exposure: number, dt: number, jump: boolean): void {
+  /** `jump` means the view or the light changed at once, so nothing old may be mixed in. While `settling`, brightness follows at once. */
+  render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, exposure: number, dt: number, jump: boolean, settling: boolean): void {
     const { temporal, bloom } = this.parts;
     const restart = this.resize(renderer) || jump;
     this.exposure.value = exposure;
-    this.fresh.value = restart ? 1 : 0;
-    this.pace.value = restart ? 1 : 1 - Math.exp(-dt / 0.9);
+    // After a cut the first frames count equally, so that a few of them already make a smooth picture.
+    this.since = restart ? 1 : this.since + 1;
+    this.fresh.value = this.since < 10 ? 1 / this.since : 0;
+    this.pace.value = restart || settling ? 1 : 1 - Math.exp(-dt / 0.9);
     this.turn++;
     light.frame.value = temporal ? this.turn % 64 : 0;
 
