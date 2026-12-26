@@ -1,6 +1,6 @@
 /*
  * Plays a race or a walk on the built page like a person: real buttons, real keys (or thumbs), along the route the page plans.
- *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone] [extra=only=...]
+ *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone] [scene=july] [extra=only=...]
  * Without `from` it starts at the C-Train station. `day=` moves the clock to that day, or to the next day whose race starts at the station.
  * `ranked` runs the race of the day and sends it to the local leaderboard; `walk` follows directions instead of racing.
  * Saves pictures as <name>-1-start.jpg and so on, prints a line every few seconds, and exits with 1 when something fails.
@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, preview } from "vite";
 import { chromium } from "playwright-core";
+import { setScene } from "./scene.mjs";
 
 const [folder, name, ...words] = process.argv.slice(2);
 const flags = Object.fromEntries(words.map((w) => (w.includes("=") ? [w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1)] : [w, true])));
@@ -214,6 +215,7 @@ async function drive(points, over, seen) {
 try {
   await page.goto(`http://localhost:${server.httpServer.address().port}/?tier=${phone ? "phone" : "laptop"}${flags.extra ? `&${flags.extra}` : ""}${from === "STATION" ? `#${to}` : ""}`);
   await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await setScene(page, flags.scene);
   log("campus ready");
   if (from !== "STATION") {
     // Put at the start of the race once, so the page plans the way from there.

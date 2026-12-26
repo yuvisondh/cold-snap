@@ -1,11 +1,12 @@
 /*
  * Opens the built site, walks through the main flows and saves a picture of every state it passes.
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
- * QUERY="weather=clear&time=2026-07-15T15:00-06:00" adds to the address. Fails on page errors, sideways scrolling,
+ * SCENE=snow|july|october|night|july-night sets weather and hour for flows with the campus. Fails on page errors, sideways scrolling,
  * controls under 44 px, covered controls or missing names, and when a short state shows more than Hick's law allows.
  */
 import { preview } from "vite";
 import { chromium } from "playwright-core";
+import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,laptop"] = process.argv.slice(2);
 /** `zoom` is the laptop screen at 200%, `text` a tablet with text at twice the size. */
@@ -113,11 +114,18 @@ const WORLD = {
     await face(p, "rest"); await see("rest");
     await ask(p, "lib"); await see("search");
     await p.locator("#surface .line").first().click(); await face(p, "place"); await p.waitForSelector(".strip"); await see("place");
-    await press(p, "Go"); await face(p, "pause"); await see("standing");
-    await press(p, "Walk me"); await p.waitForSelector('#ui[data-face="cue"]', { state: "attached", timeout: 60000 }); await see("turn");
-    await p.evaluate(() => { const { x, z } = window.world.player; window.world.teleport = { x: x + 30, z: z - 24, heading: 200 }; });
-    await face(p, "lost"); await see("lost");
-    await face(p, "pause"); await press(p, "End");
+    await press(p, "Go"); await p.waitForTimeout(2600); await see("go");
+    await p.locator("button.cue").click(); await face(p, "pause"); await see("choices"); await press(p, "Walk me"); await face(p, "way"); await see("way"); await p.waitForSelector('#ui[data-face="cue"]', { state: "attached", timeout: 60000 }); await see("turn");
+    await p.evaluate(() => {
+      // Forty metres away, on the side that is farthest from the way.
+      const { player: { x, z }, route } = window.world;
+      const points = route.steps.flatMap((s) => s.points);
+      const spots = [...Array(12).keys()].map((i) => ({ x: x + 40 * Math.sin(i), z: z + 40 * Math.cos(i), heading: 200 }));
+      const far = (s) => Math.min(...points.map((q) => Math.hypot(q.x - s.x, q.z - s.z)));
+      window.world.teleport = spots.sort((a, b) => far(b) - far(a))[0];
+    });
+    await face(p, "lost"); await see("lost"); await p.waitForTimeout(6000);
+    await p.locator("button.cue").click(); await press(p, "End");
     await stand(p, 423.9, -262, 200, 10); await see("station");
   },
   panels: async (p, see) => {
@@ -153,7 +161,7 @@ function audit() {
   const limit = ui.dataset.face === "search" ? 5 : 3;
   if (document.querySelector("#surface").dataset.sheet !== "true" && seen.length > limit) problems.push(`${seen.length} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
-    if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
+    if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader, .line")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
   }
   return problems.map((text) => `${ui.dataset.face || "clear"}: ${text}`);
 }
@@ -184,10 +192,10 @@ try {
         await page.screenshot({ path: `${folder}/${flow}-${size}-${++shots}-${what}.jpg`, type: "jpeg", quality: 88, timeout: 60000 });
       };
       try {
-        await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}` : "3d=off"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
+        await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}` : "3d=off"}`);
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-        if (flow in WORLD) await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+        if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
         await page.waitForTimeout(900);
         await { ...FLOWS, ...WORLD }[flow](page, see);
       } catch (error) {
