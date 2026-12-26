@@ -1,0 +1,91 @@
+{
+  "id": "EDC",
+  "name": "Education Classroom Block",
+  "shapes": ["21874"],
+  "year": 1967,
+  "architect": "Alberta Department of Public Works",
+  "parts": [
+    {"name": "block", "roof_m": 13.5, "storeys": 3, "floor_m": 4.3, "ground_floor_m": 4.8},
+    {
+      "name": "plant",
+      "roof_m": 16.0,
+      "storeys": 1,
+      "floor_m": 3.0,
+      "ground_floor_m": 3.0,
+      "height_note": "Plant room on the 13 m roof."
+    },
+    {"name": "stair", "roof_m": 12.0, "storeys": 3, "floor_m": 3.8, "ground_floor_m": 4.4}
+  ],
+  "facades": [
+    {
+      "part": "block",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#c9bda6",
+      "trim": "metal#4c4a47",
+      "window": {"type": "none"},
+      "rhythm": "Blank beige concrete box, about 70 x 42 m. Close upright ribs (about 0.3 m wide) cover the walls from a dark recessed foot up to a plain band 1 m high.",
+      "features": ["The ground storey is set back about 1.5 m with dark glass at the entrances only"],
+      "confidence": 4
+    },
+    {
+      "part": "plant",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#c9bda6",
+      "window": {"type": "none"},
+      "rhythm": "Plain box.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "stair",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#c9bda6",
+      "trim": "metal#4c4a47",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.2,
+        "sill_m": 0.1,
+        "recess_m": 0.3,
+        "glass": "glass#4b555a",
+        "frame": "metal#4c4a47"
+      },
+      "rhythm": "Entrance and stair piece at the north corner beside the Education Tower.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b7a78f",
+    "parapet_m": 0.4,
+    "edge": "concrete band",
+    "equipment": ["Plant room 17 x 8 m near the south corner", "Few vents"]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "dark glass doors under the overhanging wall",
+      "canopy": "the upper storeys",
+      "note": "Towards the Education Tower"
+    },
+    {"side": "NW", "type": "doors", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Dark recess below the ribbed box.",
+  "surroundings": ["Spruces and lawn on the south-west side", "Bridge from the Education Tower to the north-east"],
+  "signs": ["None seen"],
+  "night": "Almost dark; light only at the doors.",
+  "notes": ["Houses the Doucette Library."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/education",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Bridge.jpg",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Rib size is judged from a view out of the bridge windows and aerials.",
+    "The recessed ground storey is typical for its age and only partly visible."
+  ],
+  "unseen": ["south-west and south-east sides at ground level"]
+}

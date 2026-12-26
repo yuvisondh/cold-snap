@@ -1,0 +1,119 @@
+{
+  "id": "AD",
+  "name": "Administration",
+  "shapes": ["1557100", "4895"],
+  "year": 1960,
+  "architect": "Alberta Department of Public Works; courtyard roofed later",
+  "height_note": "12 m is the glass vault over the courtyard; the roof is 10 m above City ground.",
+  "parts": [
+    {"name": "ring", "roof_m": 10.0, "storeys": 2, "floor_m": 4.3, "ground_floor_m": 5.0},
+    {
+      "name": "bridge",
+      "roof_m": 8.0,
+      "storeys": 1,
+      "floor_m": 3.0,
+      "ground_floor_m": 3.0,
+      "shape": "4895",
+      "height_note": "Enclosed bridge to the Science A side: floor about 5 m up, roof at 8 m, open below."
+    }
+  ],
+  "facades": [
+    {
+      "part": "ring",
+      "sides": ["NE", "SW"],
+      "wall": "precast#dedbd2",
+      "trim": "paint#7fa3a6",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.6,
+        "per_bay": 2,
+        "w_m": 1.05,
+        "h_m": 2.4,
+        "sill_m": 0.9,
+        "recess_m": 0.12,
+        "glass": "glass#3a3f3d",
+        "frame": "metal#b9c0c2",
+        "note": "pairs of upright windows, one above the other on both storeys, with a turquoise panel under each"
+      },
+      "rhythm": "Long sides (90 m): flat white panels between upright strips of paired windows. Strips run from ground to roof about every 5 m.",
+      "features": [
+        "Turquoise-grey mosaic panels fill the strip below each window",
+        "Near the main door the strip is replaced by a white grille of thin upright bars two storeys high"
+      ],
+      "confidence": 4
+    },
+    {
+      "part": "ring",
+      "sides": ["SE", "NW"],
+      "wall": "precast#dedbd2",
+      "trim": "paint#7fa3a6",
+      "window": {
+        "type": "strip",
+        "bay_m": 2.5,
+        "per_bay": 1,
+        "w_m": 2.3,
+        "h_m": 2.3,
+        "sill_m": 1.0,
+        "recess_m": 0.12,
+        "glass": "glass#3a3f3d",
+        "frame": "metal#b9c0c2",
+        "note": "four wide windows side by side in the middle of the wall on each storey, turquoise panels between storeys"
+      },
+      "rhythm": "End walls (46 m): blank white panels on both sides, a field about 12 m wide of windows and turquoise panels in the middle.",
+      "features": ["White panels are laid in a 1.2 x 0.6 m pattern with fine joints"],
+      "confidence": 5
+    },
+    {
+      "part": "bridge",
+      "sides": ["NE", "SW", "E", "W", "SE", "NW"],
+      "wall": "metal#b9c0c2",
+      "window": {
+        "type": "strip",
+        "bay_m": 2.5,
+        "per_bay": 1,
+        "w_m": 2.3,
+        "h_m": 1.5,
+        "sill_m": 0.9,
+        "recess_m": 0.08,
+        "glass": "glass#3a3f3d",
+        "frame": "metal#b9c0c2"
+      },
+      "rhythm": "Slim enclosed bridge with a continuous window band.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#c2c1bb",
+    "parapet_m": 0.0,
+    "edge": "flat cream roof plate sticking out about 1.5 m with a thin pale metal edge; underside cream",
+    "equipment": ["White ribbed glass barrel vault about 50 x 7 m over the inner courtyard", "A few small plant boxes"]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "glass doors",
+      "canopy": "small curved white canopy on the wall",
+      "note": "Beside the white grille"
+    }
+  ],
+  "ground_floor": "White panels and windows down to a foot of rough brown fieldstone about 0.6 m high.",
+  "surroundings": [
+    "Mature spruces and a pine close to the walls, bare shrubs, black disc-top lamps, lawn",
+    "Path along the south-east side"
+  ],
+  "signs": ["None seen"],
+  "night": "Paired windows warm white; the vault glows faintly.",
+  "notes": [
+    "Twin of Science A in parts and rhythm: share the kit pieces.",
+    "Inside: the courtyard is a glass-roofed garden with trees, timber deck and globe lamps."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/administration",
+    "https://commons.wikimedia.org/wiki/File:Administration_University_of_Calgary.jpg",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["The official photo shows the corner by the main door; which long side it is was judged from the plan."],
+  "unseen": ["south-west side", "bridge"]
+}

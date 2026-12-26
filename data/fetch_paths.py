@@ -375,11 +375,11 @@ def find_doors(graph, tags, at, shut, keyed, walls, places, buildings):
                 n = joint
         doors[place][n] = {"kind": t["entrance"]} | ({"private": True} if t.get("access") == "private" else {})
     # An outdoor path that carries on indoors must pass a door, even if nobody mapped it.
-    sides, ends = collections.defaultdict(set), collections.Counter()
+    sides, ends = collections.defaultdict(set), collections.defaultdict(list)
     for e in graph.edges:
         for n in (e["a"], e["b"]):
             sides[n].add(e.get("in", "out"))
-            ends[n] += 1
+            ends[n].append(e["on"])
     for n, both in sides.items():
         if "out" in both and len(both) > 1 and "entrance" not in tags.get(n, {}):
             place = buildings.place_at(graph.at[n], 4)
@@ -388,7 +388,7 @@ def find_doors(graph, tags, at, shut, keyed, walls, places, buildings):
     for place in [p["id"] for p in places if not doors[p["id"]]]:
         wall = buildings.city[place].boundary
         within = [n for n, both in sides.items() if place in both and len(both) > 1]
-        stubs = [n for n, c in ends.items() if c == 1 and sides[n] == {"out"} and wall.distance(Point(graph.at[n])) < 4]
+        stubs = [n for n, on in ends.items() if on in (["path"], ["sidewalk"]) and wall.distance(Point(graph.at[n])) < 4]
         if within:
             # Reached only through its neighbours.
             doors[place] = {n: {"kind": "inside"} for n in within}
@@ -396,7 +396,9 @@ def find_doors(graph, tags, at, shut, keyed, walls, places, buildings):
             # A footpath that ends at a wall almost always ends at a door.
             doors[place] = {n: {"kind": "yes", "guess": True} for n in stubs}
         else:
-            near = min((e for e in graph.edges if e["kind"] == "outdoor"), key=lambda e: LineString(e["line"]).distance(wall))
+            # Doors face footpaths more often than roads.
+            near = min((e for e in graph.edges if e["kind"] == "outdoor"),
+                       key=lambda e: LineString(e["line"]).distance(wall) + (10 if e["on"] in ("road", "parking") else 0))
             on_wall, on_path = (p.coords[0] for p in nearest_points(wall, LineString(near["line"])))
             node = f"wall{place}"
             joint = graph.split(near, on_path, f"path{place}")
