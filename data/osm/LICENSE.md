@@ -1,0 +1,20 @@
+# Licence for this folder
+
+The files in `data/osm/` are derived from OpenStreetMap and are available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL).
+The rest of the repository has its own licence, see the main `LICENSE` and `ASSETS.md`.
+
+© OpenStreetMap contributors, <https://www.openstreetmap.org/copyright>
+
+If you publish a changed version of these files, share it under the ODbL as well and keep this credit.
+A map or page made with them must show "© OpenStreetMap contributors".
+
+| File | Holds |
+|---|---|
+| `paths.json` | Walking graph, entrances of every place |
+| `rail.json` | C-Train tracks and platform, foot bridges and stairs near University station |
+| `roads.json` | Roads, in one-way order |
+| `street.json` | Steps, crossings, walls, benches and other street things with their OpenStreetMap tags |
+| `links_by_hand.json` | Indoor connections added by hand, not verified on site |
+
+Made by `data/fetch_paths.py`, which moves everything 1.30 m east and 0.41 m south to match the City of Calgary survey.
