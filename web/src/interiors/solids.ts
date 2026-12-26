@@ -18,7 +18,7 @@ export function solidsOf({ pieces, walls }: Plan): Mesh[] {
   };
 
   for (const [i, x1, z1, x2, z2, kind] of walls) {
-    if (kind === Edge.Step) continue;
+    if (kind === Edge.Step || kind === Edge.Header) continue;
     const piece = pieces[i]!;
     const parts = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / BLOCK);
     for (let k = 0; k < parts; k++) {

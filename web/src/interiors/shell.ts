@@ -137,15 +137,15 @@ export class Shell {
     const piece = this.plan.pieces[i]!;
     const low: [number, number] = [heightOf(piece, x1, z1), heightOf(piece, x2, z2)];
     const high: [number, number] = [low[0] + piece.h, low[1] + piece.h];
-    if (kind === Edge.Step) {
+    if (kind === Edge.Step || kind === Edge.Header) {
       // Out of the room is where the higher floor lies.
       const m = Math.hypot(x2 - x1, z2 - z1);
       const [ox, oz] = [((z2 - z1) / m) * 0.03, (-(x2 - x1) / m) * 0.03];
-      const next = this.plan.pieces[this.floors.under((x1 + x2) / 2 + ox, (z1 + z2) / 2 + oz, (low[0] + low[1]) / 2 + 0.1)];
+      const next = this.plan.pieces[this.floors.under((x1 + x2) / 2 + ox, (z1 + z2) / 2 + oz, (low[0] + low[1]) / 2)];
       if (!next) return;
       const up: [number, number] = [heightOf(next, x1 + ox, z1 + oz), heightOf(next, x2 + ox, z2 + oz)];
-      build.upright(TREAD, x1, z1, x2, z2, low, up);
-      build.upright(WALL, x2, z2, x1, z1, [high[1], high[0]], [up[1] + next.h, up[0] + next.h]);
+      if (kind === Edge.Step) build.upright(TREAD, x1, z1, x2, z2, low, up);
+      else build.upright(WALL, x1, z1, x2, z2, [up[0] + next.h, up[1] + next.h], high);
       return;
     }
     const drop = piece.kind === "stairs" ? RISER : 0;

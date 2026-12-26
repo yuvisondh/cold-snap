@@ -3,7 +3,9 @@
 export interface Piece {
   /** Place id, or null in tunnels and buildings that are not in our list. */
   place: string | null;
-  kind: "floor" | "ramp" | "stairs" | "lobby";
+  kind: "floor" | "ramp" | "stairs" | "lobby" | "hall";
+  /** What a hall is for. */
+  use?: "food" | "library" | "atrium" | "museum" | "foyer" | "ice" | "lounge" | "study" | "lobby";
   /** Height from floor to ceiling. */
   h: number;
   /** Outline first, then holes, as x, z, x, z, ... */
@@ -15,7 +17,7 @@ export interface Piece {
 }
 
 /** What stands on the edge of a floor. */
-export const enum Edge { Inner, Outer, Step, Jamb }
+export const enum Edge { Inner, Outer, Step, Jamb, Header }
 
 /** Piece index, x1, z1, x2, z2, kind of edge. The room is on the left when looking from 1 to 2 with +z towards you. */
 export type Wall = [piece: number, x1: number, z1: number, x2: number, z2: number, kind: Edge];
@@ -37,11 +39,19 @@ export interface Lift {
   stops: number[];
 }
 
+/** A sign over the middle of a corridor for people who walk towards it, against (ax, az). */
+export interface Sign {
+  x: number; y: number; z: number;
+  ax: number; az: number;
+  lines: ["left" | "up" | "right", place: string][];
+}
+
 export interface Plan {
   pieces: Piece[];
   walls: Wall[];
   doors: Door[];
   lifts: Lift[];
+  signs: Sign[];
   /** Index in data/osm/paths.json and floor height. */
   nodes: [number, number][];
 }

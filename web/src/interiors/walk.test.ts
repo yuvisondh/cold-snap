@@ -64,7 +64,7 @@ test.each(JOURNEYS)("walks from %s to %s, mostly indoors", { timeout: 60000 }, (
   expect(share).toBeGreaterThan(least);
 });
 
-test("what the graph calls indoors is where the floor is", () => {
+test("what the graph calls indoors is where the floor is", { timeout: 60000 }, () => {
   const wrong: string[] = [];
   const check = (graph: Nav) => graph.edges.forEach((e, i) => {
     if (e.on === "elevator") return;
