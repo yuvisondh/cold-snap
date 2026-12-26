@@ -23,9 +23,9 @@
       "trim": "metal#3a3532",
       "window": {
         "type": "strip",
-        "bay_m": 8.0,
+        "bay_m": 11.4,
         "per_bay": 1,
-        "w_m": 7.1,
+        "w_m": 10.6,
         "h_m": 2.3,
         "sill_m": 1.1,
         "recess_m": 0.7,
@@ -33,7 +33,7 @@
         "frame": "metal#3a3532",
         "note": "strip divided into four panes about 1.8 m wide, with a low dark panel above and below the glass"
       },
-      "rhythm": "Pale beige precast bands about 1.9 m high alternate with dark bronze window strips on four storeys. Round pale precast columns 0.9 m thick stand in front of the glass every 8 m and run from ground to roof.",
+      "rhythm": "Pale beige precast bands about 1.9 m high alternate with dark bronze window strips on four storeys. Round pale precast columns 0.9 m thick stand in front of the glass every 11.4 m and run from ground to roof.",
       "features": [
         "Band faces have a fine joint at every column and half-way between",
         "Blank smooth walls about 12 m wide at the ends, with square joints",
@@ -116,6 +116,14 @@
     "https://dsai.ca/projects/mathison-hall-haskayne-school-of-business",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Side with the main door judged from the campus map and photo light."],
-  "unseen": ["north-west side"]
+  "assumptions": [
+    "Side with the main door judged from the campus map and photo light.",
+    "The entrance with two red columns and a black sign was replaced by the glass link to Mathison Hall in 2022, so it is left out; a later photo of the link shows no red columns.",
+    "A bay is 11.4 m long, measured from an aerial view and the City outline.",
+    "The long sides face south-east and north-west; both have the same bays."
+  ],
+  "unseen": [
+    "north-west side",
+    "north-east side"
+  ]
 }

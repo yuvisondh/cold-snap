@@ -50,7 +50,7 @@ export async function create(world: World): Promise<Module> {
   const loose = plan.loose.map((thing) => looseMesh(thing, world));
   world.solids.push(...loose);
 
-  const ground = createGround(world, heights, frame);
+  const ground = createGround(world, heights, frame, plan.tracks);
   const heaps = createHeaps(world, plan.heaps, heights);
   const stage = new Stage(world);
   /** Asked for and not here yet. */

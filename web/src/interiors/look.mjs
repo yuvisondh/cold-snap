@@ -1,6 +1,6 @@
 /*
  * Takes pictures inside the buildings, through the eyes of a person who stands there.
- *   node web/src/interiors/look.mjs <folder> <name>=<x>,<z>,<floor height>,<heading>[,<minutes past midnight>] ... [?extra=query]
+ *   node web/src/interiors/look.mjs <folder> <name>=<x>,<z>,<floor height, or - outdoors>,<heading>[,<minutes past midnight>] ... [?extra=query]
  * Prints what a frame costs at each place. Exits with 1 when the page reports an error.
  */
 import { build, preview } from "vite";
@@ -19,6 +19,7 @@ try {
   page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
   await page.goto(`http://localhost:${server.httpServer.address().port}/?${extra}`);
   await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await page.waitForFunction(() => window.world.indoor?.floorAt(-183.6, -34.6, 3.54) != null, null, { timeout: 60000 });
   // The start map and all buttons cover the view.
   await page.addStyleTag({ content: "body > *:not(#view) { display: none !important } #view { visibility: visible !important; opacity: 1 !important; filter: none !important }" });
   for (const shot of rest.filter((a) => !a.startsWith("?"))) {
@@ -29,9 +30,10 @@ try {
       world.settings.camera = "first";
       world.time = Date.parse("2026-01-15T00:00-07:00") + minutes * 60000;
       world.weatherWish = { ...world.weather, temperature: -25, feelsLike: -33, cloudCover: 0.3, snowDepth: 0.2, precipitation: "none", wetness: 0 };
-      world.teleport = { x, z, y, heading };
-    }, [x, z, y, heading, minutes]);
-    await page.waitForTimeout(3000);
+      world.teleport = { x, z, heading, ...(y === null ? {} : { y }) };
+    }, [x, z, Number.isNaN(y) ? null : y, heading, minutes]);
+    await page.waitForFunction(() => !window.world.teleport, null, { timeout: 60000 });
+    await page.waitForTimeout(2500);
     const cost = await page.evaluate(() => ({ ...window.world.renderer.info.render, y: window.world.player.y, indoors: window.world.player.indoors }));
     console.log(name, `draws ${cost.drawCalls}, triangles ${cost.triangles}, floor ${cost.y.toFixed(2)}, indoors ${cost.indoors}`);
     await page.screenshot({ path: `${folder}/${name}.jpg`, type: "jpeg", quality: 88 });

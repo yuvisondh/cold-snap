@@ -118,7 +118,7 @@ function rails(b: Builder, line: Line, from: number, to: number, detail: Detail)
 function sleeper(b: Builder, line: Line, s: number, detail: Detail): void {
   const corner = (along: number, side: number, up: number) => beside(line, s + along, side, up);
   const [w, top, low] = [0.12, -0.165, -0.27];
-  b.quad(corner(-w, 1.25, top), corner(-w, -1.25, top), corner(w, -1.25, top), corner(w, 1.25, top), SLEEPER);
+  b.quad(corner(-w, -1.25, top), corner(-w, 1.25, top), corner(w, 1.25, top), corner(w, -1.25, top), SLEEPER);
   if (detail === "phone") return;
   b.quad(corner(w, -1.25, low), corner(w, 1.25, low), corner(w, 1.25, top), corner(w, -1.25, top), SLEEPER);
   b.quad(corner(-w, 1.25, low), corner(-w, -1.25, low), corner(-w, -1.25, top), corner(-w, 1.25, top), SLEEPER);
@@ -142,7 +142,7 @@ function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: num
   const step = detail === "laptop" && Math.abs(across(here.x, here.z)[0]) < 200 ? 3 : 6;
   for (let s = from; s < to - 0.1; s += step) {
     const next = Math.min(s + step, to);
-    for (let i = 0; i < offsets.length - 1; i++) b.quad(point(s, i + 1), point(s, i), point(next, i), point(next, i + 1), look);
+    for (let i = 0; i < offsets.length - 1; i++) b.quad(point(s, i), point(s, i + 1), point(next, i + 1), point(next, i), look);
   }
 }
 

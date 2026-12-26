@@ -224,6 +224,9 @@ class Building:
         lift = min((p["roof_m"] - main.top for p in parts), key=abs) if main else 0.0
         dressing = []
         for block in self.blocks:
+            ahead = city.height_at(roofs, (ax + cx) / 2 + nx * 0.2, (az + cz) / 2 + nz * 0.2)
+            if -math.inf < city.height_at(roofs, *behind[0]) < ahead - 0.3:
+                face, n = face[::-1], tuple(-v for v in n)  # The City drew it facing the higher roof.
             part = min(parts, key=lambda p: abs(p["roof_m"] - lift - block.top))
             if block.top + lift > max(p["roof_m"] for p in parts) + 1.5:
                 part = None  # Plant rooms and lift heads.
@@ -246,10 +249,11 @@ class Building:
         """Draws the sloping and curved City roofs that no block stands for, and dresses the walls under them the
         way the spec describes. Make your blocks first."""
         parts, facades = self.spec["parts"], self.spec["facades"]
-        bare = []
-        for r in city.roofs(self.faces):
+        bare, roofs = [], city.roofs(self.faces, 0.05)
+        for r in roofs:
             spots = _spots(r["plan"]) or [tuple(sum(p[k] for p in r["plan"]) / len(r["plan"]) for k in (0, 1))]
-            if sum(any(city.inside(b.outline, *s) for b in self.blocks) for s in spots) < 0.5 * len(spots):
+            stand = [b.outline for b in self.blocks if b.top + self.ground > (r["low"] + r["top"]) / 2 - 1.0]
+            if sum(any(city.inside(o, *s) for o in stand) for s in spots) < 0.5 * len(spots):
                 bare.append(r["plan"])
                 self._raw(r["face"], r["normal"], surface)
         for face in self.faces if bare else ():
@@ -259,9 +263,14 @@ class Building:
             k = math.hypot(n[0], n[2])
             nx, nz = n[0] / k, n[2] / k
             along = sorted(face, key=lambda p: p[0] * nz - p[2] * nx)
-            (ax, _, az), (cx, _, cz) = along[0], along[-1]
-            if not any(city.inside(plan, (ax + cx) / 2 - nx * 0.2, (az + cz) / 2 - nz * 0.2) for plan in bare):
+            mx, mz = (along[0][0] + along[-1][0]) / 2, (along[0][2] + along[-1][2]) / 2
+            if -math.inf < city.height_at(roofs, mx - nx * 0.2, mz - nz * 0.2) < city.height_at(roofs, mx + nx * 0.2, mz + nz * 0.2) - 0.3:
+                # The City drew it facing the higher roof.
+                nx, nz, n, face, along = -nx, -nz, tuple(-v for v in n), face[::-1], along[::-1]
+            # The roof may stop a little behind its wall.
+            if not any(city.inside(plan, mx - nx * d, mz - nz * d) for plan in bare for d in (0.2, 0.7, 1.2)):
                 continue
+            (ax, _, az), (cx, _, cz) = along[0], along[-1]
             # Outer walls get windows up to the eaves. Steps between two roofs stay as the City measured them.
             ends = [[p[1] for p in face if math.hypot(p[0] - x, p[2] - z) < 0.1] for x, z in ((ax, az), (cx, cz))]
             eaves, foot = min(max(e) for e in ends), max(min(e) for e in ends)
