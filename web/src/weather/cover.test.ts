@@ -28,6 +28,19 @@ test("every roof corner and roof point on campus is under the cover", () => {
   expect(checked).toBeGreaterThan(50_000);
 });
 
+test("ground blended between stored samples is the terrain itself, ridges included", () => {
+  const random = seeded(5);
+  const { ground, wide, wideCols } = cover;
+  for (let n = 0; n < 20_000; n++) {
+    const [x, z] = [area.minX + random() * (area.maxX - area.minX - wide), area.minZ + random() * (area.maxZ - area.minZ - wide)];
+    const [col, row] = [(x - area.minX) / wide, (z - area.minZ) / wide];
+    const i = Math.floor(row) * wideCols + Math.floor(col);
+    const [u, v] = [col % 1, row % 1];
+    const y = (ground[i]! * (1 - u) + ground[i + 1]! * u) * (1 - v) + (ground[i + wideCols]! * (1 - u) + ground[i + wideCols + 1]! * u) * v;
+    if (Math.abs(y - terrain.heightAt(x, z)) > 0.01) throw new Error(`${x} ${z}: ${y}, terrain ${terrain.heightAt(x, z)}`);
+  }
+});
+
 test("the inside of a tower is covered, the lawn beside it is open", () => {
   const tower = buildings.find((b) => b.name === "MACKIMMIE TOWER")!;
   const width = (f: (typeof tower.faces)[number]) => Math.max(...f.map((p) => p[0])) - Math.min(...f.map((p) => p[0]));
