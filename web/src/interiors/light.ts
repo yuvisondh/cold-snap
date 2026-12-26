@@ -1,0 +1,117 @@
+import type { Light, V3 } from "./build";
+import { Edge, heightOf, type Plan } from "./plan";
+
+export interface Lamp { x: number; y: number; z: number; colour: V3; /** Strength against one ceiling panel. */ power: number }
+/** An opening that lets daylight in: a window, a glass door or a glass roof. (nx, ny, nz) points into the room. */
+export interface Opening { x: number; y: number; z: number; nx: number; ny: number; nz: number; area: number }
+
+const CELL = 4;
+const REACH = 8;
+const key = (c: number, r: number) => c * 100_000 + r;
+
+class Grid<T> {
+  private readonly cells = new Map<number, T[]>();
+
+  add(x: number, z: number, item: T): void {
+    const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
+    const list = this.cells.get(k);
+    if (!list) this.cells.set(k, [item]);
+    else if (list.at(-1) !== item) list.push(item);
+  }
+
+  cell(x: number, z: number): readonly T[] {
+    return this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
+  }
+
+  *near(x: number, z: number, reach: number): Generator<T> {
+    for (let c = Math.floor((x - reach) / CELL); c <= Math.floor((x + reach) / CELL); c++) {
+      for (let r = Math.floor((z - reach) / CELL); r <= Math.floor((z + reach) / CELL); r++) yield* this.cells.get(key(c, r)) ?? [];
+    }
+  }
+}
+
+interface Barrier { x1: number; z1: number; x2: number; z2: number; low: number; high: number }
+
+/** Light in rooms, worked out per corner of the geometry: lamps that are not behind a wall, daylight, and what the walls throw back. */
+export class RoomLight {
+  private readonly lamps = new Grid<Lamp>();
+  private readonly openings = new Grid<Opening>();
+  private readonly walls = new Grid<Barrier>();
+
+  constructor({ pieces, walls }: Plan) {
+    for (const [i, x1, z1, x2, z2, kind] of walls) {
+      if (kind === Edge.Step || kind === Edge.Header) continue;
+      const piece = pieces[i]!;
+      const [a, b] = [heightOf(piece, x1, z1), heightOf(piece, x2, z2)];
+      const barrier = { x1, z1, x2, z2, low: Math.min(a, b), high: Math.max(a, b) + piece.h };
+      const n = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / (CELL / 2));
+      for (let k = 0; k <= n; k++) this.walls.add(x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n, barrier);
+    }
+  }
+
+  addLamp(lamp: Lamp): void {
+    this.lamps.add(lamp.x, lamp.z, lamp);
+  }
+
+  addOpening(opening: Opening): void {
+    this.openings.add(opening.x, opening.z, opening);
+  }
+
+  at = (x: number, y: number, z: number, nx: number, ny: number, nz: number): Light => {
+    // Walls and floor give back about a third; ceilings see mostly the bright floor.
+    let [r, g, b, sky] = [0.05, 0.05, 0.05, 0];
+    // Start a little off the surface, so a wall does not shade itself.
+    const [px, pz] = [x + nx * 0.06, z + nz * 0.06];
+    for (const lamp of this.lamps.near(x, z, REACH)) {
+      const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
+      // Ceilings above hanging lamps get their light from the floor.
+      if (dy < (ny < -0.5 ? -6 : -0.4) || dy > 14) continue;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (dx * dx + dz * dz > REACH * REACH || this.hidden(px, pz, lamp.x, lamp.z, y)) continue;
+      const d = Math.sqrt(d2);
+      const from = Math.max(dy, 0) / d;
+      const onto = Math.max((dx * nx + dy * ny + dz * nz) / d, 0);
+      const fade = 1 - (d2 / (REACH * REACH + 9)) ** 2;
+      const direct = (6.2 * lamp.power * from * onto) / (d2 + 0.35);
+      // Light that has bounced once has no direction left.
+      const flat = dx * dx + dz * dz;
+      const again = (lamp.power * (ny < -0.5 ? 3.4 : 1.6 + 0.9 * from)) / (flat + dy * dy * (ny < -0.5 ? 0 : 1) + (ny < -0.5 ? 7 : 5));
+      const all = (direct + again) * Math.max(fade, 0);
+      r += lamp.colour[0] * all;
+      g += lamp.colour[1] * all;
+      b += lamp.colour[2] * all;
+    }
+    for (const o of this.openings.near(x, z, REACH)) {
+      const [dx, dy, dz] = [o.x - x, o.y - y, o.z - z];
+      const d2 = dx * dx + dy * dy + dz * dz + 0.2;
+      const d = Math.sqrt(d2);
+      const from = Math.max(-(dx * o.nx + dy * o.ny + dz * o.nz) / d, 0);
+      if (!from || Math.abs(dy) > 12 || this.hidden(px, pz, o.x + o.nx * 0.1, o.z + o.nz * 0.1, y)) continue;
+      const onto = Math.max((dx * nx + dy * ny + dz * nz) / d, 0);
+      sky += (o.area * from * (onto + 0.12)) / (Math.PI * d2 + o.area);
+    }
+    return [r, g, b, Math.min(sky, 0.9)];
+  };
+
+  /** Whether a wall stands between two points of the same room height. */
+  private hidden(x1: number, z1: number, x2: number, z2: number, y: number): boolean {
+    const steps = Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1)) / (CELL / 2)) || 1;
+    let last: readonly Barrier[] | undefined;
+    for (let k = 0; k <= steps; k++) {
+      const list = this.walls.cell(x1 + ((x2 - x1) * k) / steps, z1 + ((z2 - z1) * k) / steps);
+      if (list === last) continue;
+      last = list;
+      for (const w of list) {
+        if (y < w.low - 0.3 || y > w.high + 0.3) continue;
+        const [ex, ez] = [w.x2 - w.x1, w.z2 - w.z1];
+        const [dx, dz] = [x2 - x1, z2 - z1];
+        const side = dx * ez - dz * ex;
+        if (Math.abs(side) < 1e-9) continue;
+        const t = ((w.x1 - x1) * ez - (w.z1 - z1) * ex) / side;
+        const s = ((w.x1 - x1) * dz - (w.z1 - z1) * dx) / side;
+        if (t > 0.001 && t < 0.999 && s > -0.001 && s < 1.001) return true;
+      }
+    }
+    return false;
+  }
+}

@@ -53,7 +53,7 @@
 {"id":51,"kind":"door","place":"HNSC","x":12.52,"y":1.06,"z":15.52,"ax":0.891,"az":-0.454,"width":2.4,"height":2.5,"depth":2.0},
 {"id":52,"kind":"door","place":"HNSC","x":28.72,"y":1.06,"z":-35.15,"ax":-0.469,"az":-0.883,"width":2.4,"height":2.5,"depth":2.0},
 {"id":53,"kind":"door","place":"HNSC","x":-12.35,"y":1.06,"z":-11.77,"ax":-0.469,"az":-0.883,"width":2.4,"height":2.5,"depth":2.0},
-{"id":54,"kind":"door","place":"HNSC","x":52.13,"y":1.06,"z":-12.78,"ax":0.469,"az":0.883,"width":2.4,"height":2.5,"depth":2.0},
+{"id":54,"kind":"door","place":"HNSC","x":51.22,"y":1.06,"z":-16.46,"ax":0.965,"az":0.262,"width":2.4,"height":2.5,"depth":2.0},
 {"id":55,"kind":"door","place":"HP","x":-648.73,"y":-0.89,"z":341.09,"ax":0.999,"az":0.035,"width":2.4,"height":2.5,"depth":2.0},
 {"id":56,"kind":"door","place":"ICT","x":-22.72,"y":2.81,"z":-240.89,"ax":-0.052,"az":-0.999,"width":2.4,"height":2.5,"depth":2.0},
 {"id":57,"kind":"door","place":"ICT","x":-22.6,"y":2.81,"z":-234.51,"ax":-0.035,"az":0.999,"width":2.4,"height":2.5,"depth":2.0},

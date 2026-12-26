@@ -6,6 +6,11 @@ export interface Piece {
   kind: "floor" | "ramp" | "stairs" | "lobby" | "hall";
   /** What a hall is for. */
   use?: "food" | "library" | "atrium" | "museum" | "foyer" | "ice" | "lounge" | "study" | "lobby";
+  /** Ceiling lamps: x, z, and the direction of their long side, four numbers each. */
+  lamps?: number[];
+  /** Middles of furniture in a hall as x, z, x, z, ..., and the way it is turned. */
+  spots?: number[];
+  way?: [number, number];
   /** Height from floor to ceiling. */
   h: number;
   /** Outline first, then holes, as x, z, x, z, ... */

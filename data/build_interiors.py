@@ -182,6 +182,10 @@ def door_line(node, door):
     return points, out
 
 
+MOVED = [("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2)]
+"""Doors that photos show elsewhere than the map's wall: place, spot on the map, real spot, compass direction out."""
+
+
 @functools.cache
 def city_walls():
     """Each upright City face from above, and the height of its top."""
@@ -204,6 +208,9 @@ def open_doors(graph, nodes):
         for d in p["entrances"] if place != "STATION" else []:
             if d.get("private") or not (d["node"] in outdoors if d["node"] in indoors else d["kind"] in PUBLIC):
                 continue
+            for name, spot, real, facing in MOVED:
+                if name == place and math.dist(d["wall"], spot) < 0.1:
+                    d = {**d, "wall": list(real), "facing": facing}
             (x, z), (wx, wz), (_, way) = nodes[d["node"]][:2], d["wall"], door_line(nodes[d["node"]], d)
             if d["node"] in indoors and (x - wx) * way[0] + (z - wz) * way[1] > 1.5:
                 ways = [((x - a) / math.dist((x, z), (a, b)), (z - b) / math.dist((x, z), (a, b))) for a, b in indoors[d["node"]]]
@@ -587,6 +594,29 @@ def signs(graph, nodes, edges, y, pieces):
     return out
 
 
+def hang_lamps(pieces, lines):
+    """Ceiling lamps down the middle of level corridors, as x, z and the way they are turned, for each piece."""
+    tree = STRtree([p.shape for p in pieces])
+    out, taken = {}, []
+    for a, b, low, high in sorted(lines, key=lambda l: -math.dist(l[0], l[1])):
+        m = math.dist(a, b)
+        count = max(1, round(m / 3.66))
+        for k in range(count):
+            x, z = along(a, b, m * (k + 0.5) / count)
+            for i in tree.query(Point(x, z)):
+                p = pieces[i]
+                if p.kind not in ("floor", "lobby") or not low - 0.05 <= p.y0 <= high + 0.05 or not p.shape.buffer(-0.35).contains(Point(x, z)):
+                    continue
+                if all(math.dist((x, z), t[:2]) > 2.6 or abs(t[2] - p.y0) > 1 for t in taken):
+                    taken.append((x, z, p.y0))
+                    out.setdefault(int(i), []).extend([x, z, (b[0] - a[0]) / m, (b[1] - a[1]) / m])
+    for i, p in enumerate(pieces):
+        if p.kind == "lobby" and i not in out:
+            c = p.shape.centroid
+            out[i] = [c.x, c.y, 1, 0]
+    return out
+
+
 def raise_walls(pieces, land, doors):
     """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors,
     3 the sides of a public door, which nobody sees, 4 the wall above a lower ceiling next door."""
@@ -751,12 +781,14 @@ def build(graph, buildings, ground):
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 for d in doors)]
     pieces = open_halls(pieces, inner)
     lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
+    lamps = hang_lamps(pieces, lines)
     plan = {
         "pieces": [
             {"place": p.place, "kind": p.kind, "h": p.h, "rings": [[c for x, z in r.coords[:-1] for c in (x, z)] for r in (p.shape.exterior, *p.shape.interiors)],
              **({"use": p.use, **furnish(p, lines)} if p.use else {}),
+             **({"lamps": lamps[i]} if i in lamps else {}),
              **({"y": p.y0} if p.y1 is None else {"slope": [*p.line[0], p.y0, *p.line[1], p.y1]})}
-            for p in pieces],
+            for i, p in enumerate(pieces)],
         "walls": raise_walls(pieces, land, doors),
         "doors": doors,
         "lifts": list_lifts(nodes, edges, y),
