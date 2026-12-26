@@ -14,6 +14,8 @@ npm run models -- --copy <folder>          also copy the finished files there
 
 On the shared machine put `python3 <team folder>/heavy.py` in front. Files land in `web/public/models/` (not in git), and the site picks them up by itself. Blender is only used as a library: you never open it.
 
+A model is built again when its folder, its doors, the City data or a shared line of the kit changes. A method of the kit counts only for the buildings that call it, so a new part rebuilds nothing (`blender/stamp.mjs`). Call methods of the kit as `cell.name(...)`, never through `getattr`.
+
 ## Start here
 
 1. Read `spec.json` and look at the photos in `data/private/photos/` and `data/private/look/` (main checkout). Look only: never trace, crop or commit them.
