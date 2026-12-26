@@ -5,7 +5,7 @@ import { Beams, Puffs } from "./air";
 import { Batch, type Trim } from "./batch";
 import { bus, BUS, farBus } from "./bus";
 import { busAt, busPoses, type Bus } from "./buses";
-import { car, carSize, type CarKind } from "./car";
+import { car, carSize, driver, driverSeat, type CarKind } from "./car";
 import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
 import { Builder } from "./mesh";
@@ -42,11 +42,14 @@ export class Fleet {
   private readonly joint: Batch;
   private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; glass: Batch }>;
   private readonly busFar: Batch;
-  private readonly car = {} as Record<CarKind, { near: Batch; far: Batch }>;
+  /** On phones the middle level is the nearest: opaque windows, so no panes and nobody behind them. */
+  private readonly car = {} as Record<CarKind, { near: Batch; middle: Batch | null; far: Batch; glass: Batch | null; seat: Matrix4 }>;
+  private readonly driver: Batch | null;
   private readonly carShadow: Batch;
   private readonly boxShadow: Batch;
   private readonly beams: Beams;
-  private readonly near: { train: number; bus: number; car: number; parked: number };
+  /** Metres up to which each kind of vehicle is drawn in detail, and cars at the middle level. */
+  private readonly near: { train: number; bus: number; car: number; parked: number; middle: number };
   private readonly frustum = new Frustum();
   private readonly sphere = new Sphere();
   private readonly matrix = new Matrix4();
@@ -59,7 +62,7 @@ export class Fleet {
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
-    this.near = phone ? { train: 17, bus: 20, car: 16, parked: 12 } : { train: 62, bus: 62, car: 32, parked: 22 };
+    this.near = phone ? { train: 17, bus: 20, car: 24, parked: 20, middle: 0 } : { train: 62, bus: 62, car: 24, parked: 20, middle: 55 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
     const glass = withDoors(look(world, "vehicleglass"));
@@ -81,8 +84,15 @@ export class Fleet {
     }
     this.busFar = add("buses", farBus(), solid, 40);
     // On phones all distant cars share one shape, which saves four draws.
-    const anyCar = phone ? add("cars", car("suv", true), solid, 60) : null;
-    for (const kind of CARS) this.car[kind] = { near: add("cars", car(kind), solid, phone ? 8 : 48), far: anyCar ?? add("cars", car(kind, true), solid, 160) };
+    const anyCar = phone ? add("cars", car("suv", "far"), solid, 60) : null;
+    const panes = look(world, "vehicleglass");
+    for (const kind of CARS) {
+      const pane = phone ? null : new Builder();
+      const near = add("cars", car(kind, phone ? "middle" : "near", pane), solid, phone ? 12 : 32);
+      const middle = phone ? null : add("cars", car(kind, "middle"), solid, 64);
+      this.car[kind] = { near, middle, far: anyCar ?? add("cars", car(kind, "far"), solid, 160), glass: pane && add("cars", pane, panes, 32), seat: new Matrix4().makeTranslation(...driverSeat(kind)) };
+    }
+    this.driver = phone ? null : add("cars", driver(), solid, 32);
 
     const shade = new MeshBasicNodeMaterial();
     this.carShadow = add("shadows", carShape(), shade, 220);
@@ -221,7 +231,12 @@ export class Fleet {
     // The amber light of service trucks blinks.
     set(this.trim.power, 1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0);
     if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
-    this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away < this.near.car);
+    this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away, away < this.near.car);
+    if (this.driver && away < this.near.car && this.seen(back.x, back.y + 0.8, back.z, 5)) {
+      const coat = COATS[vehicle.id % COATS.length]!;
+      set(this.trim.paint, coat[0], coat[1], coat[2], 0);
+      this.driver.put(vehicle.key, this.part.multiplyMatrices(this.matrix, this.car[vehicle.kind].seat), this.trim);
+    }
     if (lit) this.beam(traffic.at(vehicle, 0.1, front));
   }
 
@@ -237,14 +252,16 @@ export class Fleet {
     }
     if (away < SHADOW) this.carShadow.put(parked.key, parked.stood.shadow, NONE);
     set(this.trim.power, 0, 0, 0, 0);
-    this.placeCar(parked.key, kind, parked.paint, parked.stood.matrix, back, away < this.near.parked);
+    this.placeCar(parked.key, kind, parked.paint, parked.stood.matrix, back, away, away < this.near.parked);
   }
 
-  private placeCar(key: string, kind: CarKind, paint: Trim["paint"], matrix: Matrix4, at: Pose, near: boolean): void {
+  private placeCar(key: string, kind: CarKind, paint: Trim["paint"], matrix: Matrix4, at: Pose, away: number, near: boolean): void {
     if (!this.seen(at.x, at.y + 0.8, at.z, 5)) return;
     set(this.trim.paint, paint[0], paint[1], paint[2], paint[3] * this.grime());
     set(this.trim.doors, 0, 0);
-    this.car[kind][near ? "near" : "far"].put(key, matrix, this.trim);
+    const model = this.car[kind];
+    (near ? model.near : (away < this.near.middle && model.middle) || model.far).put(key, matrix, this.trim);
+    if (near) model.glass?.put(key, matrix, this.trim);
   }
 
   /** Share of the winter's dirt on a vehicle: little in summer, all of it once the leaves are down. */
@@ -344,6 +361,7 @@ const linear = (hex: number): [number, number, number] => {
   const c = new Color(hex);
   return [c.r, c.g, c.b];
 };
+const COATS = [0x1d2230, 0x3b2c26, 0x6e1f24, 0x55606a, 0x23402f, 0x111214, 0x8a7a5c].map(linear);
 /** Paint colours by how common they are in Canada: white, black, greys, then blue, red and a few others. */
 const PAINTS: [number, number][] = [
   [0xe9e9e6, 26], [0x0e0f11, 21], [0x55585c, 17], [0xa4a7a9, 13], [0x24262a, 5], [0x1c3357, 8], [0x7d1218, 6], [0x8a8371, 2], [0x2d4034, 2], [0x5b3a24, 1], [0xc7541b, 1], [0x3f6f93, 2],
