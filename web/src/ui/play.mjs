@@ -79,7 +79,8 @@ let shots = 0;
 let driving = false;
 const shoot = async (what) => {
   await hands.stop();
-  if (!phone && driving) await page.setViewportSize(LARGE), await page.waitForTimeout(500);
+  if (!phone && driving) await page.setViewportSize(LARGE);
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${folder}/${name}-${++shots}-${what}.jpg`, type: "jpeg", quality: 85, timeout: 40000 });
   if (!phone && driving) await page.setViewportSize(SMALL);
   log("picture", what);
@@ -253,7 +254,6 @@ try {
     }
     await page.waitForSelector(".count");
     await page.waitForFunction(() => window.world.race && !window.world.teleport, null, { timeout: 40000 });
-    await page.waitForTimeout(400);
     await shoot("countdown");
     await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
     log("go");
@@ -296,6 +296,9 @@ try {
     await press("Copy text");
     await page.waitForTimeout(300);
     log(`share text:\n${await page.evaluate(() => navigator.clipboard.readText()).catch((e) => String(e))}`);
+    await press("Share");
+    const [saved] = await Promise.all([page.waitForEvent("download"), press("Save picture")]);
+    await saved.saveAs(`${folder}/${name}-share.png`);
     if (ranked) {
       await page.locator(".rank").click();
       await page.waitForSelector(".ranks");
