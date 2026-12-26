@@ -51,6 +51,15 @@ describe("track", () => {
     }
   }, 60000);
 
+  test("the stone bed is one closed surface that faces the sky", () => {
+    for (const { ballast } of trackPieces(north, south, crossovers, heightAt, "laptop")) {
+      let [up, down] = [0, 0];
+      faces(ballast.geometry(), (_, normal) => (normal.y > 0 ? up++ : down++));
+      expect(down).toBe(0);
+      expect(up).toBeGreaterThan(200);
+    }
+  }, 60000);
+
   test("phones get a much lighter track", () => {
     const [near] = trackPieces(north, south, crossovers, heightAt, "phone").map((p) => p.trim.triangles + p.ballast.triangles).sort((p, q) => q - p);
     expect(near).toBeLessThan(6500);
