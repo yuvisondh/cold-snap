@@ -5,6 +5,7 @@ import { Bounce } from "./bounce";
 import { CampusLight } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
+import { Cover } from "./cover";
 import { Sky, type Daylight } from "./daylight";
 import { aside } from "./gpu";
 import { airLight, Beams, thickness } from "./haze";
@@ -37,7 +38,8 @@ export async function create(world: World): Promise<Module> {
   const view = new SkyView(clouds, rich ? 512 : 256);
   const map = new CampusMap(world);
   const lamps = new Lamps(map, rich);
-  const bounce = off.has("bounce") ? null : new Bounce(map, view, lamps);
+  const cover = new Cover(map);
+  const bounce = off.has("bounce") ? null : new Bounce(map, cover, view, lamps);
   const shadows = new Shadows(
     rich
       ? { radii: [14, 60, 260], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
@@ -154,6 +156,7 @@ export async function create(world: World): Promise<Module> {
       // Places of things are worked out once for the shadows and the picture together.
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
+      if (frame === 1 && bounce) cover.draw(renderer, scene);
       clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
