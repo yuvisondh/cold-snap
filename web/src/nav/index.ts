@@ -10,7 +10,7 @@ import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
 import { IndoorMap, lineOf, project, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
-import { describe, type Leg } from "./words";
+import { describe, type Context, type Leg } from "./words";
 
 export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
 
@@ -95,7 +95,22 @@ export class Nav {
     const direct = typeof from === "object" && typeof to === "object" ? this.sameEdge(from, to, options) : null;
     const time = (list: Leg[]) => list.reduce((sum, l) => sum + l.seconds, 0);
     const best = direct && (!legs || time(direct) <= time(legs)) ? direct : legs;
-    return best && describe(best, {
+    if (!best) return null;
+    const route = describe(best, this.context(from, to, heightAt));
+    const first = best[0]!;
+    const last = best.at(-1)!;
+    if (this.isGuess(from, first.forward ? first.edge.a : first.edge.b)) route.steps[0]!.unsure = true;
+    if (this.isGuess(to, last.forward ? last.edge.b : last.edge.a)) route.steps.at(-1)!.unsure = true;
+    return route;
+  }
+
+  /** True when the door at this node of a place was guessed. */
+  private isGuess(spot: Spot, node: number): boolean {
+    return typeof spot === "string" && this.entrances(spot).some((d) => d.node === node && d.guess);
+  }
+
+  private context(from: Spot, to: Spot, heightAt?: (x: number, z: number) => number): Context {
+    return {
       from: typeof from === "string" ? this.name(from) : null,
       to: typeof to === "string" ? this.name(to) : null,
       nameOf: (id) => this.name(id),
@@ -103,7 +118,7 @@ export class Nav {
       toId: typeof to === "string" ? to : null,
       heightAt: heightAt ?? (() => 0),
       grounded: (node) => !this.nodes[node]!.layer,
-    });
+    };
   }
 
   isIndoors(x: number, z: number, offGround: boolean): boolean {
