@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
+import { DataTexture, NodeMaterial } from "three/webgpu";
+import { texture } from "three/tsl";
 import { describe, expect, it } from "vitest";
 import type { GroundKind } from "../world/ground";
 import { growth } from "./grass";
+import { sprigSheet } from "./pictures";
 import { plant, withMapped, type Plant, type TreeFile } from "./place";
 import { growAll, growSprays } from "./species";
 
@@ -77,5 +80,19 @@ describe("grass", () => {
   it("hardly grows under a spruce", () => {
     const spruce = { x: 10, z: 5, spread: 3, trunk: 0.2, evergreen: true } as Plant;
     expect(grow(10.5, [spruce]).density).toBeLessThan(grow(10.5).density * 0.4);
+  });
+});
+
+describe("pictures of trees", () => {
+  it("wait until the leaves are painted", () => {
+    const picture = (size: number) => new DataTexture(new Uint8Array(size * size * 4), size, size);
+    const node = texture(picture(1));
+    const leaf = new NodeMaterial();
+    leaf.maskNode = node.a.greaterThan(0.5) as never;
+    const world = { material: () => leaf };
+    expect(sprigSheet(world)).toBeNull();
+    const painted = picture(4);
+    node.value = painted;
+    expect(sprigSheet(world)).toBe(painted);
   });
 });

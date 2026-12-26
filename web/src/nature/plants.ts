@@ -10,7 +10,7 @@ import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { LIMB, SPRIG_HALF, type Shape } from "./grow";
-import { photograph, twigAt } from "./pictures";
+import { photograph, twigAt, type Pictures } from "./pictures";
 import type { Plant } from "./place";
 import { CELL as SPRIG, type Kind } from "./species";
 
@@ -379,10 +379,10 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
 }
 
 /** The sheet of twig pictures, four across and two down, in atlas cell order. */
-export function photographTwigs(world: World, library: Library): Texture {
+export function photographTwigs(world: World, library: Library): Pictures {
   const size = BUDGET[world.tier].twig;
   const shots = library.twigs.map((_, i) => ({ shape: library.shapes.length + i, column: i % 4, row: Math.floor(i / 4), cell: i, angle: 0, pitch: 0 }));
-  return photograph(world, library, shots, 4, 2, size, size, "leaf").texture;
+  return photograph(world, library, shots, 4, 2, size, size, "leaf");
 }
 
 /** A surface from the materials module that reads our parts instead of mesh attributes. */
