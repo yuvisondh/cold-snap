@@ -2,6 +2,7 @@
 import fetch_buildings
 import fetch_surfaces
 import fetch_terrain
+import fetch_transit
 
-for step in (fetch_buildings, fetch_terrain, fetch_surfaces):
+for step in (fetch_buildings, fetch_terrain, fetch_surfaces, fetch_transit):
     step.main()
