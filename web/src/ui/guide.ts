@@ -1,4 +1,5 @@
-import type { Point } from "../contracts";
+import type { Point, Route } from "../contracts";
+import { placeById, startOf } from "../game";
 import { button, h, iconButton, setText } from "./dom";
 import { metres, minutes } from "./format";
 import { STATION, type Spot } from "./search";
@@ -10,6 +11,8 @@ export const walker = {
   walkTo: null as ((points: Point[]) => void) | null,
   stopWalking: () => {},
   walking: () => false,
+  /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
+  followFloor: (_route: Route, _start: number) => {},
   /** Where the person is along the route. `left` is metres to the end. */
   progress: null as ((x: number, z: number) => { step: number; left: number; offRoute: boolean; arrived: boolean }) | null,
 };
@@ -44,6 +47,11 @@ export async function plan(): Promise<void> {
     const { world } = state;
     const route = nav.route(from, to.id, { ...saved.options }, world ? (x, z) => world.heightAt(x, z) : undefined);
     if (id !== asked) return;
+    if (route && world) {
+      const [start] = route.steps[0]!.points;
+      const place = state.from === "here" ? undefined : placeById(state.from.id);
+      walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? start!.y);
+    }
     state.route = route;
     if (!route) {
       state.problem = saved.options.stepFree
