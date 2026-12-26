@@ -1,0 +1,87 @@
+/**
+ * Shapes shared between modules. Positions are world metres: +x east, +y up, +z south.
+ * Change this file only through the lead, because every module depends on it.
+ */
+
+/** A row of data/campus/places.json. */
+export interface Place {
+  /** Official building code, such as "ICT". */
+  id: string;
+  name: string;
+  use: "academic" | "arts" | "athletics" | "food" | "library" | "residence" | "services";
+  x: number;
+  z: number;
+  /** City building shapes this place occupies (ids in data/city/buildings.json). */
+  shapes: string[];
+  /** Other names people search for. */
+  also: string[];
+}
+
+export interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The weather the whole campus shares, live or chosen by the player. */
+export interface Weather {
+  /** Air temperature and wind chill, in degrees Celsius. */
+  temperature: number;
+  feelsLike: number;
+  /** Metres per second, and the compass direction it blows from in degrees. */
+  windSpeed: number;
+  windFrom: number;
+  /** 0 to 1. */
+  cloudCover: number;
+  precipitation: "none" | "rain" | "snow";
+  /** 0 to 1. */
+  intensity: number;
+  /** Metres of snow lying on the ground. */
+  snowDepth: number;
+  /** How wet the ground is, 0 to 1. */
+  wetness: number;
+}
+
+export interface RouteOptions {
+  /** Prefer connected buildings over the shortest outdoor walk. */
+  preferIndoor: boolean;
+  /** Never use a path the map marks as steps. */
+  stepFree: boolean;
+}
+
+export interface RouteStep {
+  kind: "outdoor" | "indoor" | "stairs";
+  /** One plain instruction, such as "Go through Science B". */
+  text: string;
+  metres: number;
+  seconds: number;
+  points: Point[];
+}
+
+export interface Route {
+  metres: number;
+  seconds: number;
+  /** Share of the walking time spent indoors, 0 to 1. */
+  indoorShare: number;
+  steps: RouteStep[];
+}
+
+export interface Departure {
+  route: string;
+  headsign: string;
+  stopId: string;
+  /** Unix time in milliseconds. */
+  at: number;
+  source: "live" | "estimated" | "scheduled";
+}
+
+export interface Vehicle {
+  id: string;
+  route: string;
+  kind: "bus" | "train";
+  x: number;
+  z: number;
+  /** Compass degrees, clockwise from north. */
+  heading: number;
+  source: "live" | "estimated";
+}

@@ -5,6 +5,7 @@ Every file shipped with the project that is not original code is listed here.
 | Item | Source | Licence | Used for |
 |---|---|---|---|
 | `data/city/buildings.json` | City of Calgary, 3D Buildings - Citywide (`cchr-krqg`) | Open Government Licence - City of Calgary | Building shapes and heights |
+| `data/campus/places.json` | Written for this project; building codes and names are public facts, positions come from the City shapes | MIT | Search and labels |
 | `data/city/terrain.bin`, `terrain.json` | City of Calgary, Digital Elevation Model 2 m (`eink-tu9p`) | Open Government Licence - City of Calgary | Ground heights |
 | `data/city/surfaces.json` | City of Calgary, Impervious Surface 2021 (`rgsu-3v7u`) | Open Government Licence - City of Calgary | Roads, sidewalks, paths, parking |
 

@@ -34,7 +34,6 @@ def fetch():
     where = (
         f"rooftop_elev_x::number between {CAMPUS['min_e']} and {CAMPUS['max_e']} "
         f"and rooftop_elev_y::number between {CAMPUS['min_n']} and {CAMPUS['max_n']} "
-        "and stage='CONSTRUCTED'"
     )
     response = requests.get(URL, params={"$where": where, "$limit": 5000, "$order": "struct_id"}, timeout=50)
     response.raise_for_status()
