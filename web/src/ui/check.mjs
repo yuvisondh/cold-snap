@@ -124,8 +124,9 @@ const WORLD = {
       const far = (s) => Math.min(...points.map((q) => Math.hypot(q.x - s.x, q.z - s.z)));
       window.world.teleport = spots.sort((a, b) => far(b) - far(a))[0];
     });
-    await face(p, "lost"); await see("lost"); await p.waitForTimeout(6000);
-    await p.locator("button.cue").click(); await press(p, "End");
+    await face(p, "lost"); await see("lost");
+    // A new way is planned, and whoever stands still is asked what they want.
+    await face(p, "pause"); await press(p, "End");
     await stand(p, 423.9, -262, 200, 10); await see("station");
   },
   panels: async (p, see) => {

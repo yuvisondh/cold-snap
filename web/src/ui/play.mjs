@@ -70,7 +70,8 @@ await context.addInitScript(() => {
 });
 const page = await context.newPage();
 page.setDefaultTimeout(15000);
-page.on("console", (m) => m.type() === "error" && !failures.includes(m.text().slice(0, 300)) && failures.push(m.text().slice(0, 300)));
+// Without live data from Calgary Transit the timetable is used, so that answer is only logged.
+page.on("console", (m) => m.type() === "error" && !m.location().url.includes("/api/live") && !failures.includes(m.text().slice(0, 300)) && failures.push(m.text().slice(0, 300)));
 page.on("response", (r) => r.status() >= 400 && log(`answer ${r.status()} from ${r.url().replace(/^https?:\/\/localhost:\d+/, "")}`));
 page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
 const press = (label) => page.locator("#surface").getByRole("button", { name: label, exact: true }).click();
@@ -252,6 +253,7 @@ try {
     }
     await page.waitForSelector(".count");
     await page.waitForFunction(() => window.world.race && !window.world.teleport, null, { timeout: 40000 });
+    await page.waitForTimeout(400);
     await shoot("countdown");
     await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
     log("go");
