@@ -12,6 +12,7 @@ from shapely.ops import unary_union
 
 DATA = Path(__file__).parents[1]
 sys.path.insert(0, str(DATA))
+import door_lines  # noqa: E402
 from fetch_paths import footprint  # noqa: E402
 
 GRAPH = json.loads((DATA / "osm" / "paths.json").read_text())
@@ -141,7 +142,8 @@ def test_no_open_air_copy_of_an_enclosed_bridge():
 
     enclosed = unary_union([line(e) for e in EDGES if e["on"] == "bridge" and "in" in e]).buffer(2.5)
     for e in EDGES:
-        if "in" not in e and (e["on"] == "bridge" or "layer" in e):
+        # A square keeps the layer of its upper end, but lies on the ground: the footbridge to the library passes over one.
+        if "in" not in e and e["on"] != "plaza" and (e["on"] == "bridge" or "layer" in e):
             assert line(e).intersection(enclosed).length < 3, e
     upper = [i for i, n in enumerate(NODES) if n.get("level") == 1 and np.hypot(n["x"] - 159.4, n["z"] + 99.2) < 0.5]
     assert upper and all("in" in e for e in EDGES if {e["a"], e["b"]} & set(upper))
@@ -153,3 +155,12 @@ def test_rail_has_the_station_platform_and_both_tracks():
     close = [t for t in RAIL["tracks"] if min(np.hypot(*(np.array(p) - platform.centroid.coords[0])) for p in t["points"]) < 80]
     assert len(close) >= 2
     assert {r["kind"] for r in ROADS} >= {"service", "tertiary", "motorway"}
+
+
+def test_outdoor_lines_enter_buildings_through_the_middle_of_a_door():
+    load = door_lines.load
+    paths = load("osm/paths.json")
+    before = json.dumps(paths)
+    changed, left = door_lines.through_doors(paths, load("osm/openings.json"), load("osm/indoor.json"), load("city/buildings.json"), door_lines.Terrain())
+    assert not changed and json.dumps(paths) == before
+    assert len(left) <= 2  # a stub at MSC and one at ST end in a room without a door

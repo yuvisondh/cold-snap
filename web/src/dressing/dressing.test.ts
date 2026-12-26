@@ -42,7 +42,11 @@ const within = (x: number, z: number, areas: number[][][]) => areas.some(([outli
 /** Corners and middle of what a thing takes up on the ground, a little inside its outline. */
 function footprint(thing: Thing): [number, number][] {
   const kind = KINDS[thing.k]!;
-  const [w, , d] = kind.box?.(thing) ?? [2 * (kind.post?.(thing) ?? 0.1), 0, 2 * (kind.post?.(thing) ?? 0.1)];
+  if (!kind.box) {
+    const r = Math.max((kind.post?.(thing) ?? 0.1) - 0.05, 0);
+    return Array.from({ length: 13 }, (_, i) => [thing.x + (i && r) * Math.cos(i * 0.524), thing.z + (i && r) * Math.sin(i * 0.524)]);
+  }
+  const [w, , d] = kind.box(thing);
   const turn = turnOf(thing.h);
   return ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => {
     const [a, b] = [u * (w / 2 - 0.05), v * (d / 2 - 0.05)];

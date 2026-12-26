@@ -6,9 +6,9 @@ import { STATION } from "../nav";
 import { floors, heightAt } from "./site.testkit";
 import { nav, places } from "./walkers.testkit";
 
-/** Entries that miss their door today. Whoever follows the way there walks through a wall. Take a line out when it is mended. */
+/** Indoor stairs that leave their room beside the passage. Whoever follows the way there walks through a wall. Take a line out when it is mended. */
 const KNOWN = [
-  [-125.9, -146.1], [307.1, 169.4], [-308.2, 268.8], [47.3, -91.5], [49.2, -92.6], [-285.6, 170.4], [125.3, -147.0], [124.0, -146.3],
+  [-285.6, 170.4], [125.3, -147.0], [124.0, -146.3],
 ] as const;
 
 /** Set SAVE to a file name to get every place where a way goes into or out of modelled rooms, the most used first. */

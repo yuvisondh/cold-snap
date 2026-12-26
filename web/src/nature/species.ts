@@ -51,29 +51,29 @@ const bush = (form: Shrub, seeds: number[]) => seeds.map((seed) => shrub(seed, f
 /** Grows every kind of plant on campus. Names match `kinds` in data/city/trees.json. */
 export function growAll(): Record<string, Kind> {
   // Two of each size: full ones, and slimmer ones with a few boughs missing. All are green to the ground, as on campus.
-  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.95 + 0.08 * Math.sin(t * 9 + 1)), high: 0.5, ragged: 0.45 };
+  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.95 + 0.08 * Math.sin(t * 9 + 1)), high: 0.5, ragged: 0.32 };
   const spruces = [
     ...needle(SPRUCE, [[6, 1.9, 0.085], [11.5, 3.2, 0.16], [17.5, 4.4, 0.25]], 60),
     ...needle(thin, [[6.6, 1.75, 0.075], [12.4, 3, 0.14], [18.6, 4.1, 0.22]], 63),
   ];
   const wood = { bark: rgb(0x6f655b), twig: rgb(0x5a4a40) };
   return {
-    elm: { shapes: broad(ELM, [[6.5, 2.7, 0.13, 420], [11, 4.6, 0.27, 620], [14.5, 6, 0.4, 760]], 10), evergreen: false, ...wood, leaf: rgb(0x55702a), autumn: rgb(0xd9a21c), cell: CELL.elm },
-    poplar: { shapes: broad(POPLAR, [[8, 2.1, 0.13, 420], [13, 3.4, 0.24, 600], [18, 4.6, 0.36, 720]], 20), evergreen: false, bark: rgb(0x8a8172), twig: rgb(0x6d5f4c), leaf: rgb(0x4d6f2c), autumn: rgb(0xe0b11f), cell: CELL.aspen },
-    aspen: { shapes: broad(ASPEN, [[5.5, 1.3, 0.055, 300], [9.5, 2.1, 0.1, 440], [13, 2.9, 0.15, 540]], 30), evergreen: false, bark: rgb(0xb9b7a0), twig: rgb(0x6f6252), leaf: rgb(0x5f8136), autumn: rgb(0xecb81a), cell: CELL.aspen },
-    birch: { shapes: broad(BIRCH, [[6, 1.6, 0.07, 300], [10, 2.7, 0.14, 440, 2], [12.5, 3.4, 0.17, 540, 3]], 40), evergreen: false, bark: rgb(0xe8e4da), twig: rgb(0x55443f), leaf: rgb(0x5d8233), autumn: rgb(0xe3b92e), cell: CELL.birch },
-    crabapple: { shapes: broad(CRAB, [[3.4, 1.6, 0.075, 330], [4.8, 2.4, 0.12, 460, 2], [6, 3, 0.15, 540]], 50), evergreen: false, bark: rgb(0x6a5a50), twig: rgb(0x55332d), leaf: rgb(0x4b6a2c), autumn: rgb(0xb9541e), cell: CELL.crabapple },
-    spruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x3a4f2e), autumn: rgb(0x3a4f2e), cell: CELL.spruce },
-    bluespruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x45604f), autumn: rgb(0x45604f), cell: CELL.spruce },
-    pine: { shapes: needle(PINE, [[7, 1.5, 0.085], [11, 2.2, 0.13], [15, 2.9, 0.19]], 70), evergreen: true, bark: rgb(0x8a6a4e), twig: rgb(0x7a5c42), leaf: rgb(0x4a5f2c), autumn: rgb(0x4a5f2c), cell: CELL.pine },
-    dogwood: { shapes: bush({ height: 1.7, spread: 0.95, stems: 22, splay: 0.62, pull: 0.12, radius: 0.0075, shoots: 5, sprig: 0.2, leaves: 700, spray: 0.6, bare: 0.3 }, [80, 81]), evergreen: false, bark: rgb(0x8e2a25), twig: rgb(0xa3302b), leaf: rgb(0x55702f), autumn: rgb(0x8c2f2c), cell: CELL.shrub },
-    rose: { shapes: bush({ height: 1.05, spread: 0.75, stems: 18, splay: 0.8, pull: -0.35, radius: 0.0055, shoots: 5, sprig: 0.15, leaves: 700, spray: 0.42, bare: 0.18 }, [82, 83]), evergreen: false, bark: rgb(0x6b3a2c), twig: rgb(0x7d3a2e), leaf: rgb(0x4f6b30), autumn: rgb(0xa8481f), cell: CELL.shrub },
-    hedge: { shapes: bush({ height: 1.1, spread: 0.6, stems: 24, splay: 0.42, pull: 0.1, radius: 0.0055, shoots: 7, sprig: 0.14, leaves: 1300, spray: 0.4, bare: 0.1 }, [84, 85]), evergreen: false, bark: rgb(0x554739), twig: rgb(0x5d4433), leaf: rgb(0x3f5a26), autumn: rgb(0x9e4527), cell: CELL.shrub },
-    juniper: { shapes: bush({ height: 0.55, spread: 1, stems: 26, splay: 1.25, pull: 0.25, radius: 0.007, shoots: 6, sprig: 0.24, leaves: 1000, spray: 0.7, bare: 0.15, needles: true }, [86, 87]), evergreen: true, bark: rgb(0x6a5444), twig: rgb(0x6a5444), leaf: rgb(0x43592f), autumn: rgb(0x43592f), cell: CELL.spruce },
-    lilac: { shapes: bush({ height: 2.3, spread: 1.15, stems: 20, splay: 0.6, pull: 0.2, radius: 0.012, shoots: 7, sprig: 0.24, leaves: 1300, spray: 0.7, bare: 0.18 }, [88, 89]), evergreen: false, bark: rgb(0x75695c), twig: rgb(0x6b5a4a), leaf: rgb(0x4b6d30), autumn: rgb(0xb89a33), cell: CELL.shrub },
+    elm: { shapes: broad(ELM, [[6.5, 2.7, 0.13, 420], [11, 4.6, 0.27, 620], [14.5, 6, 0.4, 760]], 10), evergreen: false, ...wood, leaf: rgb(0x566c36), autumn: rgb(0xd9a21c), cell: CELL.elm },
+    poplar: { shapes: broad(POPLAR, [[8, 2.1, 0.13, 420], [13, 3.4, 0.24, 600], [18, 4.6, 0.36, 720]], 20), evergreen: false, bark: rgb(0x8a8172), twig: rgb(0x6d5f4c), leaf: rgb(0x4f6d38), autumn: rgb(0xe0b11f), cell: CELL.aspen },
+    aspen: { shapes: broad(ASPEN, [[5.5, 1.3, 0.055, 300], [9.5, 2.1, 0.1, 440], [13, 2.9, 0.15, 540]], 30), evergreen: false, bark: rgb(0xb9b7a0), twig: rgb(0x6f6252), leaf: rgb(0x5f7c44), autumn: rgb(0xecb81a), cell: CELL.aspen },
+    birch: { shapes: broad(BIRCH, [[6, 1.6, 0.07, 300], [10, 2.7, 0.14, 440, 2], [12.5, 3.4, 0.17, 540, 3]], 40), evergreen: false, bark: rgb(0xe8e4da), twig: rgb(0x64544f), leaf: rgb(0x5c7d3e), autumn: rgb(0xe3b92e), cell: CELL.birch },
+    crabapple: { shapes: broad(CRAB, [[3.4, 1.6, 0.075, 330], [4.8, 2.4, 0.12, 460, 2], [6, 3, 0.15, 540]], 50), evergreen: false, bark: rgb(0x6a5a50), twig: rgb(0x55332d), leaf: rgb(0x4c6837), autumn: rgb(0xb9541e), cell: CELL.crabapple },
+    spruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x4a5f43), autumn: rgb(0x4a5f43), cell: CELL.spruce },
+    bluespruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x567062), autumn: rgb(0x567062), cell: CELL.spruce },
+    pine: { shapes: needle(PINE, [[7, 1.5, 0.085], [11, 2.2, 0.13], [15, 2.9, 0.19]], 70), evergreen: true, bark: rgb(0x8a6a4e), twig: rgb(0x7a5c42), leaf: rgb(0x546a3c), autumn: rgb(0x546a3c), cell: CELL.pine },
+    dogwood: { shapes: bush({ height: 1.7, spread: 0.95, stems: 22, splay: 0.62, pull: 0.12, radius: 0.0075, shoots: 5, sprig: 0.2, leaves: 700, spray: 0.6, bare: 0.3 }, [80, 81]), evergreen: false, bark: rgb(0x8e2a25), twig: rgb(0xa3302b), leaf: rgb(0x566e38), autumn: rgb(0x8c2f2c), cell: CELL.shrub },
+    rose: { shapes: bush({ height: 1.05, spread: 0.75, stems: 18, splay: 0.8, pull: -0.35, radius: 0.0055, shoots: 5, sprig: 0.15, leaves: 700, spray: 0.42, bare: 0.18 }, [82, 83]), evergreen: false, bark: rgb(0x6b3a2c), twig: rgb(0x7d3a2e), leaf: rgb(0x506a38), autumn: rgb(0xa8481f), cell: CELL.shrub },
+    hedge: { shapes: bush({ height: 1.1, spread: 0.6, stems: 24, splay: 0.42, pull: 0.1, radius: 0.0055, shoots: 7, sprig: 0.14, leaves: 1300, spray: 0.4, bare: 0.1 }, [84, 85]), evergreen: false, bark: rgb(0x554739), twig: rgb(0x5d4433), leaf: rgb(0x445c32), autumn: rgb(0x9e4527), cell: CELL.shrub },
+    juniper: { shapes: bush({ height: 0.55, spread: 1, stems: 26, splay: 1.25, pull: 0.25, radius: 0.007, shoots: 6, sprig: 0.24, leaves: 1000, spray: 0.7, bare: 0.15, needles: true }, [86, 87]), evergreen: true, bark: rgb(0x6a5444), twig: rgb(0x6a5444), leaf: rgb(0x4a6038), autumn: rgb(0x4a6038), cell: CELL.spruce },
+    lilac: { shapes: bush({ height: 2.3, spread: 1.15, stems: 20, splay: 0.6, pull: 0.2, radius: 0.012, shoots: 7, sprig: 0.24, leaves: 1300, spray: 0.7, bare: 0.18 }, [88, 89]), evergreen: false, bark: rgb(0x75695c), twig: rgb(0x6b5a4a), leaf: rgb(0x4d6b38), autumn: rgb(0xb89a33), cell: CELL.shrub },
     reed: { shapes: [reed(90, 1.35, 0.42), reed(91, 1.35, 0.42)], evergreen: false, juicy: true, bark: rgb(0xc9b07a), twig: rgb(0xb79c62), leaf: rgb(0x6f8038), autumn: rgb(0xc9b07a), cell: CELL.shrub },
     // Not in the data: the mapped hedges, see `hedges` in place.ts.
-    clipped: { shapes: [clipped(84, 1.1, 0.55), clipped(85, 1.1, 0.55)], evergreen: false, bark: rgb(0x554739), twig: rgb(0x5d4433), leaf: rgb(0x3f5a26), autumn: rgb(0x9e4527), cell: CELL.shrub },
+    clipped: { shapes: [clipped(84, 1.1, 0.55), clipped(85, 1.1, 0.55)], evergreen: false, bark: rgb(0x554739), twig: rgb(0x5d4433), leaf: rgb(0x445c32), autumn: rgb(0x9e4527), cell: CELL.shrub },
   };
 }
 

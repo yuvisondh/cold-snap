@@ -20,6 +20,7 @@ from shapely import STRtree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import nearest_points, polygonize, unary_union
 
+import door_lines
 from geo import CAMPUS, campus_lonlat_bounds, grid_to_world, lonlat_to_world
 
 HERE = Path(__file__).parent
@@ -454,6 +455,7 @@ def main():
 
     write_paths(raw, graph, doors, buildings, station)
     write_doors(places)
+    door_lines.main()
     write_rail(at, ways)
     write_street(at, tags, ways)
     print(f"{len(graph.at)} nodes, {len(graph.edges)} edges {dict(collections.Counter(e['kind'] for e in graph.edges))}, "

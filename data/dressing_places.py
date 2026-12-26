@@ -11,8 +11,10 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
     (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (115, -77, 10),
-    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-171, -213, 14), (-208, -66, 10),
+    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-160, 12, 8), (-171, -213, 14),
     (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4),
+    # In front of the wooden doors of Craigie Hall G.
+    (-77.5, 70.5, 3.5),
 ]
 
 # The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
@@ -52,9 +54,11 @@ LANDMARKS = [
 ]
 
 QUAD = [
-    # A row of benches between the court by the student centre and the lawn.
-    ("quad_bench", -155.9, 30.6, 330, 4, dict(c="back")), ("quad_bench", -152.2, 28.4, 330, 4, {}),
-    ("quad_bench", -148.4, 26.2, 330, 4, {}), ("quad_bench", -144.7, 24.0, 330, 4, dict(c="back")),
+    # A row of five benches between the court by the student centre and the lawn, each a little further back than the last.
+    # Bicycles against the round end of Craigie Hall G.
+    ("rack", -86.2, 83.7, 316, 4, dict(n=3, c="black")),
+    ("quad_bench", -159.34, 25.94, 330, 4, {}), ("quad_bench", -157.4, 25.0, 330, 4, {}), ("quad_bench", -155.45, 24.06, 330, 4, {}),
+    ("quad_bench", -153.52, 23.12, 330, 4, {}), ("quad_bench", -151.57, 22.18, 330, 4, dict(c="back")),
 ]
 
 ENGINEERING = [
@@ -65,15 +69,20 @@ ENGINEERING = [
 ]
 
 STUDENT_CENTRE = [
-    # North door: long low benches by the road, a bollard at their end, boxes and an ash can by the round glass front.
-    ("quad_bench", -215.6, -71.0, 150, 3, {}), ("quad_bench", -210.4, -73.6, 150, 3, {}),
-    ("bollard", -208.6, -73.2, 0, 3, dict(c="dark")),
-    ("bins", -209.8, -62.6, 300, 4, dict(c="black")), ("bins", -198.9, -67.6, 330, 3, dict(c="black")),
-    ("ash", -216.9, -60.4, 0, 3, {}),
-    ("sandwich", -215.4, -68.3, 270, 4, dict(t="OPEN")),
-    # The words are made up; the chalk is in the photograph, on the pavers in front of the door.
-    ("chalk", -217.9, -65.4, 285, 4, dict(t="YOU GOT|THIS", c="#d98fa6 #e2b9a0", s="warm")),
+    # Court at the south-east door. All places are worked out from one photograph, whose camera stood at (-150, 18):
+    # the two doors, the big round vent and the direction of the paving fit within a few pixels.
+    ("bollard", -158.6, 24.4, 0, 4, dict(c="cast")), ("ash", -156.4, 11.7, 120, 4, dict(c="grey")), ("pedestal", -155.6, 11.2, 330, 4, {}),
+    ("bins", -164.0, 10.0, 118, 4, dict(c="pair")), ("bins", -173.4, 13.6, 150, 4, dict(c="pair")),
+    ("vent", -151.0, 12.5, 0, 3, dict(n=2.4)), ("island", -156.3, 20.7, 0, 4, dict(n=3.3)),
+    # The words are made up; the chalk is in the photograph.
+    ("chalk", -155.1, 15.3, 118, 4, dict(t="YOU GOT|THIS", c="#d98fa6 #e2b9a0", s="warm")),
 ]
+
+# The air shaft with two red plates on its side, from the same photograph.
+RED_PLATES = (-162.6, 17.5)
+
+# Planted islands in the paving that no map has: x, z, radius. Juniper round a small tree, from the same photograph.
+ISLANDS = [(x, z, more["n"] / 2) for k, x, z, _, _, more in STUDENT_CENTRE if k == "island"]
 
 SCIENCE = [
     # Walk along Science A: two bicycle racks by the wall, low lights along the juniper bed on the other side.

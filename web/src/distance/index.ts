@@ -1,11 +1,14 @@
 import { Group, LinearFilter, LinearMipmapLinearFilter, Mesh, Texture, type BufferGeometry, type Material } from "three/webgpu";
+import ground from "../../../data/distance/ground.webp?url";
 import laptop from "../../../data/distance/laptop.bin?url";
 import laptopMap from "../../../data/distance/laptop.webp?url";
 import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
 import type { Module, World } from "../world/world";
-import { landLook, roofLook, treeLook } from "./looks";
-import { landGeometry, read, roofGeometry, treeGeometry } from "./shape";
+import { Arc } from "./arc";
+import { landLook, nearLook, roofLook, treeLook } from "./looks";
+import { nearGeometry } from "./near";
+import { landGeometry, meta, read, roofGeometry, treeGeometry } from "./shape";
 
 /** The land beyond campus: hills, city and mountains. It arrives after the start, so nothing waits for it. */
 export async function create(world: World): Promise<Module> {
@@ -16,27 +19,36 @@ export async function create(world: World): Promise<Module> {
 }
 
 async function build(world: World): Promise<Mesh[]> {
-  const [bytes, map] = await Promise.all([
-    fetch(world.tier === "phone" ? phone : laptop).then((r) => r.arrayBuffer()),
+  const [bytes, map, first] = await Promise.all([
+    fetch(world.tier === "phone" ? phone : laptop).then((r) => r.arrayBuffer()).then(unpack),
     picture(world.tier === "phone" ? phoneMap : laptopMap),
+    picture(ground),
   ]);
   const data = read(bytes, world.tier);
   const parts: [string, BufferGeometry, Material][] = [
-    ["Land", landGeometry(data, (x, z) => world.terrain.heightAt(x, z)), landLook(world, map)],
+    ["Land", landGeometry(data, (x, z) => world.terrain.heightAt(x, z)), landLook(world, map, first)],
+    ["First blocks", nearGeometry(data.near), nearLook(world)],
     ["City roofs", roofGeometry(data), roofLook(world)],
     ["City trees", treeGeometry(data), treeLook(world)],
   ];
   const meshes = parts.map(([name, geometry, material]) => {
     const mesh = new Mesh(geometry, material);
     mesh.name = name;
-    // It lies all around, so some of it is always in view.
+    // It lies all around, so some of it is always in view: only the part before the camera is drawn.
     mesh.frustumCulled = false;
+    new Arc(geometry, geometry.userData.pieces, meta.middle).watch(mesh);
     mesh.matrixAutoUpdate = false;
     return mesh;
   });
   // Shader programs are made in the background; until then the land stays out of the scene.
   for (const mesh of meshes) await world.renderer.compileAsync(mesh, world.camera, world.scene);
   return meshes;
+}
+
+/** Some hosts unpack such files themselves, so look at the first bytes. */
+async function unpack(bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  if (new DataView(bytes).getUint16(0) !== 0x1f8b) return bytes;
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
 /** Shares of roof (red), paving (green) and trees (blue), all three for water. Not a colour, so no colour conversion. */
