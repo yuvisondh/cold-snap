@@ -70,8 +70,8 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
     const [tint, finish, glow, paint, power] = ["tint", "finish", "glow", "paint", "power"].map((name) => attribute<"vec4">(name, "vec4")) as unknown as [V4, V4, V4, V4, V4];
     switch (family) {
       case "ground": return ground(tex);
-      case "glass": return tinted(glassMaterial(tex, false), 0x1f2a30);
-      case "curtainwall": return tinted(glassMaterial(tex, true), 0x2a3a44);
+      case "glass": return tinted(glassMaterial(tex, false, laptop), 0x1f2a30);
+      case "curtainwall": return tinted(glassMaterial(tex, true, laptop), 0x2a3a44);
       case "snow": return snowMaterial(tex);
       case "ice": return iceMaterial(tex);
       case "water": return waterMaterial(tex);
