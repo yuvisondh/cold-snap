@@ -104,7 +104,7 @@ def roof(b):
             folds.setdefault(tuple(sorted((tuple(round(v, 2) for v in p), tuple(round(v, 2) for v in q)))), []).append(normal)
         if b.level == 0:
             seams(b, world, normal, flat, 0, 2.4)
-            seams(b, world, normal, flat, 1, 1.2)
+            seams(b, world, normal, flat, 1, 0.8)
     for (p, q), normals in folds.items():
         if len(normals) < 2:
             continue  # The edge above the gutter.
@@ -172,8 +172,7 @@ def bay(b, cell, door=None):
             for side in (-0.12, 0.12):
                 u, v = (inner.u0 + inner.u1) / 2 + side, inner.v0 + 1.0
                 wall.tube([(u, v, inner.d), (u, v, inner.d + 0.07), (u, v + 0.18, inner.d + 0.07), (u, v + 0.18, inner.d)], 0.014, FRAME, 5)
-        wall.box((inner.u0 + inner.u1) / 2 - 0.16, (inner.u0 + inner.u1) / 2 + 0.16, inner.v1 + 0.22, inner.v1 + 0.4, 0, 0.16, DARK)
-        wall.light((inner.u0 + inner.u1) / 2, inner.v1 + 0.21, 0.09, 0.22, 0.1)
+        wall.wall_light((inner.u0 + inner.u1) / 2, inner.v1 + 0.22, 0.32, 0.18, 0.2, DARK)
     # The ledge: a sloping underside and a thin lip.
     lip = WINDOW + 0.16
     wall.run(u0, u1, [(LEDGE - 0.32, 0.0), (LEDGE, lip - 0.02), (LEDGE, lip), (LEDGE + 0.1, lip), (LEDGE + 0.12, 0.0)][:4 if b.level == 2 else 5],

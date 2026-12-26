@@ -93,6 +93,18 @@
     "https://commons.wikimedia.org/wiki/File:Olympic_Oval_8.jpg",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Buttress spacing taken from the City outline and one aerial."],
-  "unseen": ["south-east end at ground level"]
+  "assumptions": [
+    "Buttress spacing taken from the City outline and one aerial.",
+    "The roof is built from its folds (four-fold symmetry, one leg every 18.43 m), which the City faces confirm within 0.2 m.",
+    "Legs on the north-east side follow the pattern of the photographed south-west side; the middle one is left out where the link arrives.",
+    "Blue steel doors: one pair beside the first leg of the south-west side and one at the south end.",
+    "The two lean-tos on the north-east side are plain concrete.",
+    "The four boxes of the link are buff concrete with a pale edge; the glazed gables between them have white bars.",
+    "The sign block with the name stands beside the lane near -406, 48."
+  ],
+  "unseen": [
+    "south-east end at ground level",
+    "north-east side at ground level",
+    "walls of the link"
+  ]
 }
