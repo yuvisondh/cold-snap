@@ -1,0 +1,85 @@
+import type { Weather } from "../../contracts";
+import { liveWeather, type Report } from "../../weather/live";
+import { button, choice, h, replace } from "../dom";
+import { ago, calgary, calgaryAt, clock, compass, day, degrees, monthName, wind } from "../format";
+import { say, type Panel } from "../shell";
+import { now, state } from "../state";
+import { words } from "../words";
+
+const CALM: Weather = { temperature: 0, feelsLike: 0, windSpeed: 2, windFrom: 290, cloudCover: 0.2, precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0 };
+/** Days Calgary really has. `month` moves the season when the current one would look wrong. */
+const DAYS: Record<string, { label: string; month?: number; weather: Weather }> = {
+  cold: { label: "Deep cold", month: 0, weather: { ...CALM, temperature: -28, feelsLike: -37, windSpeed: 4, cloudCover: 0.05, snowDepth: 0.22 } },
+  snow: { label: "Snowfall", month: 11, weather: { ...CALM, temperature: -9, feelsLike: -14, windSpeed: 3, cloudCover: 1, precipitation: "snow", intensity: 0.5, snowDepth: 0.16 } },
+  blizzard: { label: "Blizzard", month: 1, weather: { ...CALM, temperature: -17, feelsLike: -31, windSpeed: 15, windFrom: 350, cloudCover: 1, precipitation: "snow", intensity: 1, snowDepth: 0.28 } },
+  chinook: { label: "Chinook", month: 1, weather: { ...CALM, temperature: 9, feelsLike: 4, windSpeed: 14, windFrom: 250, cloudCover: 0.45, snowDepth: 0.05, wetness: 0.8 } },
+  rain: { label: "Rain", month: 5, weather: { ...CALM, temperature: 11, feelsLike: 9, windSpeed: 4, cloudCover: 1, precipitation: "rain", intensity: 0.6, wetness: 1 } },
+  summer: { label: "Summer", month: 6, weather: { ...CALM, temperature: 26, feelsLike: 26, cloudCover: 0.15 } },
+};
+let chosen = "now";
+
+const STATES: Record<Report["state"], (at: number) => string> = {
+  live: (at) => `measured ${ago(at, Date.now())}`,
+  saved: (at) => `last reading, ${ago(at, Date.now())}`,
+  typical: () => "typical for this date, because live weather could not be reached",
+};
+
+export function weatherPanel(): Panel {
+  const sky = h("div", { class: "sky" });
+  const source = h("p", { class: "small mute" }, "Asking for Calgary's weather…");
+  void liveWeather().then((report) => {
+    source.textContent = `${report.state === "typical" ? "Calgary" : report.source}: ${STATES[report.state](report.at)}.`;
+    if (!state.world) show(report.weather);
+  });
+  const show = (w: Weather) => replace(sky,
+    h("span", { class: "digits" }, degrees(w.temperature)),
+    h("div", {}, h("b", {}, words(w)), h("br"), `Feels like ${degrees(w.feelsLike)}`, h("br"),
+      h("span", { class: "mute" }, w.windSpeed < 0.6 ? "No wind" : `Wind ${wind(w.windSpeed)} from the ${compass(w.windFrom)}`)));
+
+  const { world } = state;
+  const body = h("div", {}, sky, source);
+  if (!world) {
+    body.append(h("p", { class: "note" }, "Once the 3D campus has loaded you can also try other weather, seasons and hours here."));
+    return { title: "Calgary now", body };
+  }
+
+  const when = h("b", {});
+  const hour = h("input", { type: "range", id: "hour", min: "0", max: "23.75", step: "0.25", oninput: () => move() });
+  const month = h("input", { type: "range", id: "month", min: "0", max: "11", step: "1", oninput: () => move() });
+  const move = () => {
+    world.time = calgaryAt(now(), Number(hour.value), Number(month.value));
+    read();
+  };
+  const read = () => {
+    const d = calgary(now());
+    hour.value = String(d.getUTCHours() + Math.floor(d.getUTCMinutes() / 15) / 4);
+    month.value = String(d.getUTCMonth());
+    hour.setAttribute("aria-valuetext", clock(now()));
+    month.setAttribute("aria-valuetext", monthName(d.getUTCMonth()));
+    when.textContent = `${day(now())}, ${clock(now())}`;
+    const moved = Math.abs(now() - Date.now()) > 120_000 || world.weatherWish !== null;
+    reset.disabled = !moved;
+  };
+  const pick = (id: string) => {
+    chosen = id;
+    const choiceOf = DAYS[id];
+    world.weatherWish = choiceOf?.weather ?? null;
+    if (choiceOf?.month !== undefined) world.time = calgaryAt(now(), calgary(now()).getUTCHours() + calgary(now()).getUTCMinutes() / 60, choiceOf.month);
+    read();
+    say(choiceOf ? `${choiceOf.label}, ${degrees(choiceOf.weather.temperature)}` : "Calgary's weather now");
+  };
+  const reset = button("Back to Calgary now", { class: "go", onclick: () => {
+    world.time = Date.now();
+    pick("now");
+    options.querySelector<HTMLInputElement>('input[value="now"]')!.checked = true;
+  } });
+  const options = choice("Try another day", [["now", "Calgary now"], ...Object.entries(DAYS).map(([id, d]): [string, string] => [id, d.label])], chosen, pick);
+  options.classList.add("many");
+  body.append(options,
+    h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "hour" }, "Hour"), when), hour),
+    h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "month" }, "Season")), month),
+    reset);
+  read();
+  show(world.weather);
+  return { title: "Weather and time", body, tick: () => { show(world.weather); if (!body.contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") read(); } };
+}

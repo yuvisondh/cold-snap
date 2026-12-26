@@ -1,0 +1,70 @@
+{
+  "id": "BI",
+  "name": "Biological Sciences",
+  "shapes": ["1382340"],
+  "year": 1972,
+  "architect": "D.S. Stevens and Partners",
+  "height_note": "31 m is the plant box; the main roof is 27 m.",
+  "parts": [{"name": "main", "roof_m": 27.0, "storeys": 6, "floor_m": 4.4, "ground_floor_m": 5.0}],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "concrete#c2b09d",
+      "trim": "metal#4f4b42",
+      "window": {
+        "type": "strip",
+        "bay_m": 8.6,
+        "per_bay": 1,
+        "w_m": 7.0,
+        "h_m": 1.7,
+        "sill_m": 1.2,
+        "recess_m": 0.5,
+        "glass": "glass#33393b",
+        "frame": "metal#4f4b42",
+        "note": "one wide dark strip per bay; narrow 2.5 m strips between paired piers"
+      },
+      "rhythm": "All four sides alike, about 60 m long: pinkish-beige concrete bands and dark window strips on six storeys, cut by smooth full-height piers about 1.5 m wide standing 1 m proud. From one end: corner tower, bay, pier, wide bay, pier, narrow bay, pier, wide bay, pier, narrow bay, pier, wide bay, pier, bay, corner tower.",
+      "features": [
+        "Piers rise about 1 m above the roof edge and end in a small box",
+        "Four blank corner towers about 7 m wide with cut corners rise to 30 m, each with two round white fans on top",
+        "Top band is about 2.3 m high, the bands between windows about 2.5 m"
+      ],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#c0b59f",
+    "parapet_m": 0.8,
+    "edge": "concrete band with pier heads",
+    "equipment": [
+      "Olive-brown metal plant box 31 x 31 m and 4 m high in the middle, set square",
+      "Thick silver ducts snake from it across the roof with bright blue steel supports",
+      "Many small vents"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "glass doors",
+      "canopy": "",
+      "note": "From the Science Theatres bridge and the path; position assumed"
+    },
+    {"side": "SE", "type": "doors by the bus stop", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Same bands; planting hides most of it. Low brick retaining walls and brick paving by the bus stop on the south-east.",
+  "surroundings": [
+    "Tall mixed trees close to all sides: spruce, poplar, ash",
+    "Bus stop with brick paving on Campus Drive; red-and-white city buses"
+  ],
+  "signs": ["None seen"],
+  "night": "Long broken strips of light, often on late in the laboratories.",
+  "notes": ["Bridge to the Science Theatres on the south-west side."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/biological-sciences",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Six rows of windows counted; the lowest row is partly hidden by trees."],
+  "unseen": ["north-east side", "ground floor"]
+}

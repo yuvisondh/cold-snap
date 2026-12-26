@@ -1,0 +1,83 @@
+{
+  "id": "MT",
+  "name": "MacKimmie Tower",
+  "shapes": ["2675944"],
+  "year": 2019,
+  "architect": "DIALOG (rebuild); Alberta Department of Public Works (1972 tower)",
+  "height_note": "69 m is the top of the lift and plant room; the glass skin stops at 66 m.",
+  "parts": [{"name": "tower", "roof_m": 62.4, "storeys": 15, "floor_m": 4.1, "ground_floor_m": 5.0}],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["NE", "SE", "SW", "NW", "N", "S", "E", "W"],
+      "wall": "glass#6d8299",
+      "trim": "metal#c5c9cb",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.55,
+        "per_bay": 1,
+        "w_m": 1.55,
+        "h_m": 2.75,
+        "sill_m": 0,
+        "recess_m": 0.05,
+        "glass": "glass#6d8299",
+        "frame": "metal#3d454c",
+        "lean_deg": 16,
+        "note": "main pane; above it two 0.65 m rows of vent panes complete the 4.1 m storey"
+      },
+      "rhythm": "A square with very round corners wrapped in one continuous outer glass skin from 5 m to 66 m. Uprights are not vertical: on the north-east side their tops lean to the left by about 16 degrees and run unbroken from storey to storey, so the whole tower reads as slanted stripes. Floor lines are strictly horizontal.",
+      "features": [
+        "Each storey, bottom to top: one 2.75 m clear pane, then two 0.65 m rows of small panes. In each row every second pane is an opening vent with a bright 6 cm aluminium frame; the two rows are offset by one pane, giving a checkerboard band at every floor",
+        "Vents open outward from the bottom by up to 25 degrees; at any time leave some bands open (dark gaps) and others shut",
+        "Rounded corners are not curved glass: they are faceted into tall flat triangles, three or four per quarter turn, alternately tilted in and out by about 0.3 m. These catch the light separately and give the shimmer",
+        "About 1.2 m behind the outer skin is an inner window wall with pale blinds, and concrete columns every 7 m; both show through faintly",
+        "Eighth band from the bottom is about 1.4 times as tall as the rest",
+        "Thin silver ring at the top edge"
+      ],
+      "confidence": 5
+    }
+  ],
+  "roof": {
+    "type": "flat, sunk 4 m behind the glass skin",
+    "material": "roof#9a9c9d",
+    "parapet_m": 3.8,
+    "edge": "rounded silver aluminium cap following the corners",
+    "equipment": [
+      "Two-step plant and lift room in the middle, about 20 x 15 m, top at 69 m, light grey metal",
+      "Solar panels on racks around it (published, not seen)"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "three pairs of glass doors, up two wide steps",
+      "canopy": "under the overhanging skin",
+      "note": "Towards Swann Mall"
+    },
+    {"side": "NW", "type": "through the glazed link to the Hunter Student Commons", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "5 m tall, set back about 1.2 m under the skin: pale grey concrete piers about 1 m wide every 7 m with clear glass between, on a low concrete step.",
+  "surroundings": [
+    "Swann Mall to the north-east: lawns, birch and aspen clumps, two-tone grey paver bands, concrete and timber benches",
+    "White flagpole with a Canadian flag about 25 m north-east; white finger-post signs beside it",
+    "Mature ash tree close to the east corner, gold in autumn"
+  ],
+  "signs": ["\"Hunter Student Commons & MacKimmie Tower\" in small white letters on the link doors"],
+  "night": "Floors glow warm white through the skin in broken horizontal bands, roughly half lit; the ground floor is brightest.",
+  "notes": [
+    "The official picture is an evening rendering and looks far too blue. In daylight the glass is a neutral grey-blue that mostly mirrors the sky; at low sun it goes pink or gold.",
+    "Sources disagree on storeys: 15 (university, 2019) and 16 (builder). Photos show 14 bands above the ground floor, so 15 is used."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/mackimmie-complex",
+    "https://www.ucalgary.ca/news/mackimmie-tower-ucalgarys-first-net-zero-carbon-building-opens-its-doors",
+    "https://www.knippershelbig.com/en/projects/mackimmie-tower/",
+    "https://facademap.cbe.berkeley.edu/building/the-university-of-calgary-mackimmie-tower/",
+    "https://www.bird.ca/projects/project-list/mackimmie-tower-and-block-redevelopment"
+  ],
+  "assumptions": [
+    "South-west and south-east sides carry the same skin; the lean continues around the tower in the same rotational direction.",
+    "Pane width 1.55 m is counted from a front view against the City width."
+  ],
+  "unseen": ["south-west side near the ground", "rooftop"]
+}

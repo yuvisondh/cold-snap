@@ -1,0 +1,150 @@
+{
+  "id": "SS",
+  "name": "Social Sciences",
+  "shapes": ["1557072"],
+  "year": 1969,
+  "architect": "Alberta Department of Public Works; re-clad 2022-23 by GGA-Architecture with EllisDon",
+  "height_note": "67.7 m is the plant room at the north-west end; the main roof is 62 m above City ground.",
+  "parts": [
+    {"name": "tower", "roof_m": 62.0, "storeys": 14, "floor_m": 4.4, "ground_floor_m": 4.8},
+    {"name": "podium", "roof_m": 9.0, "storeys": 2, "floor_m": 4.5, "ground_floor_m": 4.5}
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["NE", "SW"],
+      "azimuth": 60,
+      "wall": "precast#c0aa9f",
+      "trim": "glass#2f3b40",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.05,
+        "per_bay": 2,
+        "w_m": 1.0,
+        "h_m": 2.9,
+        "sill_m": 0.9,
+        "recess_m": 0.55,
+        "glass": "glass#2f3b40",
+        "frame": "metal#4a3a32",
+        "note": "two upright panes per bay with a 0.35 m precast post between them; each pane has one bar about a third of the way down"
+      },
+      "rhythm": "A flat egg-crate: 15 equal bays by 14 equal rows. Each bay is a square precast frame about 3.05 m wide and 4.4 m high with sloping inner sides, holding two upright dark panes. The top row is about 1.3 times taller.",
+      "features": [
+        "Frames are separate units: a thin dark joint runs between all of them, both ways",
+        "A blank pier about 3 m wide closes each end, set off from the grid by a black vertical slot 0.4 m wide running the full height",
+        "Plain precast band about 1.5 m high above the top row",
+        "The bottom row at the south-east end of the north-east side is a dark service door instead of windows"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["SE"],
+      "azimuth": 150,
+      "wall": "concrete#cbbfb0",
+      "trim": "metal#1e2430",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 2.9,
+        "per_bay": 1,
+        "w_m": 2.1,
+        "h_m": 2.7,
+        "sill_m": 0,
+        "recess_m": 0.12,
+        "glass": "metal#1e2430",
+        "frame": "concrete#cbbfb0",
+        "note": "not windows: black solar panels"
+      },
+      "rhythm": "Since 2023 the whole 23 m end wall is a solar wall: 8 upright strips of black panels from about 4 m up to the top band. Strips are two panels (2.1 m) wide except the last one on the right, which is one panel wide.",
+      "features": [
+        "About 22 rows of panels, each about 2.6 m high with thin pale frames",
+        "Between the strips stand pale sandstone-coloured U-shaped ribs about 0.6 m wide",
+        "Plain sandstone-coloured band about 1.6 m high at the top and a base of smooth panels about 1.2 x 3 m with thin dark joints",
+        "At the base, upright rust-brown fins 0.3 m wide with wavy cut edges stand about 0.4 m in front of the panels"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["NW"],
+      "azimuth": 330,
+      "wall": "concrete#cbbfb0",
+      "trim": "metal#1e2430",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 2.9,
+        "per_bay": 1,
+        "w_m": 2.1,
+        "h_m": 2.7,
+        "sill_m": 0,
+        "recess_m": 0.1,
+        "glass": "metal#1e2430",
+        "frame": "concrete#cbbfb0",
+        "note": "not windows: dark metal panels laid out like the solar wall"
+      },
+      "rhythm": "Matches the solar end but with dark metal panels in place of solar panels (published); layout assumed the same.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "podium",
+      "sides": ["NE", "SE", "S", "SW", "NW", "W", "E", "N"],
+      "wall": "precast#c0aa9f",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.2,
+        "h_m": 2.2,
+        "sill_m": 0.9,
+        "recess_m": 0.3,
+        "glass": "glass#2f3b40",
+        "frame": "metal#4a3a32"
+      },
+      "rhythm": "Low rough concrete wing with a deep plain roof band and dark glazing set back below it.",
+      "features": ["The band above the south-west doors carries a small dark sign"],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#a89684",
+    "parapet_m": 0.6,
+    "edge": "precast band, thin metal coping",
+    "equipment": [
+      "Precast plant and lift room at the north-west end, about 10 x 13 m and 5 m high, with a row of short fat vent stacks",
+      "Two silver duct bends and a window-cleaning rig"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "dark glass doors under the low concrete band",
+      "canopy": "deep concrete overhang",
+      "note": "Joins the Science Theatres lobby; about 3 m high"
+    },
+    {"side": "NE", "type": "single dark service door at the south-east corner", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "The window grid runs down to the lawn on the north-east side. Smooth sandstone-coloured panels at the south-east end.",
+  "surroundings": [
+    "Tall dark spruces all round, close to the south-east wall",
+    "Joined at the south-west to the low Science Theatres"
+  ],
+  "signs": ["\"SOCIAL SCIENCES\" in white on a small dark board above the south-west entrance"],
+  "night": "About a third of the paired windows lit warm white in a scattered pattern; end walls dark.",
+  "notes": [
+    "Most photos, including the official aerial, are older than 2023 and still show blank precast end walls. Use the solar wall."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/social-sciences",
+    "https://rieder.cc/project/university-calgary",
+    "https://majorprojects.alberta.ca/details/University-of-Calgary-Social-Science-Building-Re-Clad/10554",
+    "https://commons.wikimedia.org/wiki/File:Social_Science_Tower_UCalgary.jpg",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Social_Sciences.jpg"
+  ],
+  "assumptions": [
+    "14 rows and 15 bays counted on two aerial photos.",
+    "Whether the long sides were cleaned or recoloured in 2022-23 is unknown; a close photo after the work shows the original precast there."
+  ],
+  "unseen": ["podium north side", "north-west end after 2023"]
+}

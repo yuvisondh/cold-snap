@@ -1,0 +1,211 @@
+import { LinearFilter, RedFormat, Vector2, type WebGPURenderer } from "three/webgpu";
+import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uv, vec2, vec3, vec4 } from "three/tsl";
+import { shared } from "../world/shared";
+import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { light } from "./light";
+import { cloudNoise } from "./noise";
+
+const EARTH = 6371000;
+/** Always read the full-size picture, never a smaller copy. */
+const BASE = float(0);
+/** Heights above campus of the billowing layer and of the thin high sheet. */
+const HIGH = 6500;
+/** Side of the square of ground covered by the cloud shadow map, centred on campus. */
+const SHADOW_SPAN = 4096;
+const SHADOW_CENTRE = vec2(-320, 50);
+
+/** The upper half of the sky laid out on a square, evenly in all directions. */
+export const domeUv = Fn(([d]: [Vec3]): Vec2 => {
+  const p = d.xz.div(d.x.abs().add(d.y.max(0)).add(d.z.abs()));
+  return vec2(p.x.add(p.y), p.x.sub(p.y)).mul(0.5).add(0.5);
+}) as unknown as (d: Vec3) => Vec2;
+
+const domeDirection = (place: Vec2): Vec3 => {
+  const t = place.mul(2).sub(1);
+  const p = vec2(t.x.add(t.y), t.x.sub(t.y)).mul(0.5);
+  return vec3(p.x, float(1).sub(p.x.abs()).sub(p.y.abs()), p.y).normalize();
+};
+
+/** Distance along a view direction to a height above the curved ground. */
+const reach = (up: Float, height: Float | number): Float => {
+  const rise = up.mul(EARTH);
+  return rise.mul(rise).add((typeof height === "number" ? float(height) : height).mul(2 * EARTH)).sqrt().sub(rise);
+};
+
+/**
+ * Clouds are marched into a picture of the whole sky, a few tiles per frame, not into the camera image. They are so far
+ * away that walking does not change them, turning the head costs nothing, and mirrors and glass can read the same picture.
+ */
+export class Clouds {
+  private readonly noise = cloudNoise();
+  private readonly domes;
+  private readonly older;
+  private readonly newer;
+  private readonly blend = perFrame(1);
+  private readonly offset = perFrame(0);
+  private readonly pass: Pass;
+  private readonly shadowPass: Pass;
+  private readonly shadowTarget = target("cloud shadows", 128, 128, { format: RedFormat, magFilter: LinearFilter });
+  private readonly shadowMap = texture(this.shadowTarget.texture);
+  private tile = 0;
+  private writing = 0;
+  private turn = 0;
+
+  /** `tiles` is how many frames one new sky takes; `steps` how finely a cloud is sampled. */
+  constructor(private readonly size: number, private readonly tiles: number, steps: number, lightSteps: number) {
+    this.domes = [0, 1, 2].map((i) => target(`clouds ${i}`, size, size));
+    this.older = swappable(this.domes[1]!.texture);
+    this.newer = swappable(this.domes[2]!.texture);
+    this.pass = new Pass("clouds", this.march(steps, lightSteps));
+    this.shadowPass = new Pass("cloud shadows", vec4(this.shade(uv().sub(0.5).mul(SHADOW_SPAN).add(SHADOW_CENTRE)), 0, 0, 1));
+  }
+
+  private readonly bottom = mix(float(1500), float(900), smoothstep(0.6, 1, light.cover));
+  private readonly depth = mix(float(700), float(1100), light.cover);
+
+  /** Light lost per metre at a point, given in metres from campus with the height separate. */
+  private readonly density = Fn(([p, height, crisp]: [Vec3, Float, Float]): Float => {
+    const level = height.sub(this.bottom).div(this.depth).toVar();
+    const q = p.sub(vec3(light.drift.x, 0, light.drift.y));
+    const shape = texture3D(this.noise, vec3(q.x, height, q.z).div(vec3(7400, 5200, 7400))).level(BASE).r;
+    // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
+    const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
+    const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
+    const rise = smoothstep(0, 0.12, level).mul(mix(smoothstep(1, 0.35, level), smoothstep(1, 0.8, level), smoothstep(0.7, 1, light.cover)));
+    const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
+    If(body.greaterThan(0), () => {
+      const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g;
+      body.subAssign(mix(float(0.5), wisps.oneMinus(), crisp).mul(0.42).mul(body.oneMinus().max(0)));
+    });
+    return body.saturate().mul(0.028);
+  }) as unknown as (p: Vec3, height: Float, crisp: Float) => Float;
+
+  /** Share of sunlight that gets through the clouds to a point on the ground. */
+  private shade(place: Vec2): Float {
+    return Fn(() => {
+      const sun = shared.sunDirection;
+      const up = sun.y.max(0.09);
+      const total = float(0).toVar();
+      Loop(5, ({ i }) => {
+        const height = this.bottom.add(this.depth.mul(float(i).add(0.5).div(5)));
+        const at = place.add(sun.xz.div(up).mul(height));
+        total.addAssign(this.density(vec3(at.x, 0, at.y), height, float(0)));
+      });
+      // Even a thin cloud takes a little, and light scattered forward softens the darkest ones.
+      return total.mul(this.depth).div(5).mul(1.4).negate().exp().mul(0.94).add(0.06);
+    })() as unknown as Float;
+  }
+
+  private march(steps: number, lightSteps: number) {
+    return Fn(() => {
+      const d = domeDirection(uv()).toVar();
+      const up = d.y.max(0.004).toVar();
+      const sun = shared.sunDirection;
+      const towards = d.dot(sun).toVar();
+      const colour = vec3(0).toVar();
+      const clear = float(1).toVar();
+      const near = reach(up, this.bottom).toVar();
+      const far = reach(up, this.bottom.add(this.depth)).toVar();
+      const stride = far.sub(near).div(steps).toVar();
+      const travelled = near.add(stride.mul(interleavedGradientNoise(screenCoordinate.xy.add(this.offset)).mul(0.7).add(0.15))).toVar();
+      const lobe = (g: number) => float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(towards.mul(2 * g)).pow(1.5));
+
+      // Wisps too small for this distance only turn into speckle.
+      const crisp = near.div(9000).negate().exp().toVar();
+
+      Loop(steps, () => {
+        const p = d.mul(travelled).toVar();
+        // Height above ground that falls away over the horizon.
+        const height = p.y.add(travelled.mul(travelled).div(2 * EARTH)).toVar();
+        const amount = this.density(p, height, crisp).toVar();
+        If(amount.greaterThan(0.00002), () => {
+          const shadow = float(0).toVar();
+          Loop({ start: 0, end: lightSteps, type: "int", condition: "<" }, ({ i }) => {
+            const ahead = float(45).mul(float(2.1).pow(float(i)));
+            shadow.addAssign(this.density(p.add(sun.mul(ahead)), height.add(sun.y.mul(ahead)), crisp).mul(ahead).mul(1.1));
+          });
+          // Three rounds of scattering, each softer and less directed than the one before.
+          const sunlit = shadow.negate().exp().mul(lobe(0.75).mul(0.75).add(lobe(-0.2).mul(0.25)))
+            .add(shadow.mul(-0.4).exp().mul(lobe(0.35)).mul(0.65))
+            .add(shadow.mul(-0.12).exp().mul(0.3 / (4 * Math.PI)));
+          const level = height.sub(this.bottom).div(this.depth).saturate();
+          const around = light.cloudShade.mul(level.mul(0.75).add(0.45)).add(shared.groundLight.mul(level.oneMinus().mul(0.09)));
+          const lit = light.lowCloudSun.mul(sunlit).mul(2.1).add(around);
+          const through = amount.mul(stride).negate().exp();
+          colour.addAssign(lit.mul(clear).mul(through.oneMinus()));
+          clear.mulAssign(through);
+        });
+        If(clear.lessThan(0.01), () => Break());
+        travelled.addAssign(stride);
+      });
+
+      // Far clouds sink into the air in front of them.
+      const distance = near.div(48000).negate().exp().toVar();
+      colour.mulAssign(distance);
+      clear.assign(mix(float(1), clear, distance));
+
+      // Behind them, thin ice cloud, or the great sheet of a chinook with its clear band over the mountains.
+      const sheetAt = reach(up, mix(float(HIGH), float(4600), light.arch)).toVar();
+      const place = d.xz.mul(sheetAt).toVar();
+      const q = place.sub(light.drift.mul(1.6)).toVar();
+      const wind = shared.wind.add(vec2(0.01, 0)).normalize();
+      const streak = vec2(q.dot(wind).div(26000), q.dot(vec2(wind.y.negate(), wind.x)).div(9000));
+      const coarse = texture3D(this.noise, vec3(streak.x, streak.y, 0.2)).level(BASE).r;
+      const fine = texture3D(this.noise, vec3(streak.x.mul(3.1), streak.y.mul(4.3), 0.7)).level(BASE);
+      const ice = smoothstep(float(0.86).sub(light.cover.mul(0.5)), 1.15, coarse.mul(0.7).add(fine.r.mul(0.3))).mul(0.55);
+      const edge = texture3D(this.noise, vec3(place.y.div(52000), 0.61, light.drift.x.div(90000))).level(BASE).r.sub(0.5).mul(9000);
+      const sheet = smoothstep(-19500, -14500, place.x.add(edge)).mul(fine.g.mul(0.35).add(coarse.mul(0.25)).add(0.55)).mul(0.97);
+      const cover = mix(ice, sheet, light.arch).mul(near.div(90000).negate().exp()).toVar();
+      const thick = mix(float(1), sheet.oneMinus().mul(0.75).add(0.25), light.arch);
+      const glow = lobe(0.7).mul(0.8).add(0.1).mul(thick);
+      const tint = light.highCloudSun.mul(glow).mul(1.5).add(light.cloudShade.mul(mix(float(1.15), float(0.8), light.arch)));
+      colour.addAssign(tint.mul(cover).mul(clear));
+      clear.mulAssign(cover.oneMinus());
+      return vec4(colour, clear);
+    })();
+  }
+
+  /** Light added by clouds (rgb) and share of the sky behind that shows through (a). `d` must point up. */
+  at(d: Vec3): Vec4 {
+    const place = domeUv(d);
+    return mix(this.older.sample(place).level(BASE), this.newer.sample(place).level(BASE), this.blend) as unknown as Vec4;
+  }
+
+  /** Sunlight reaching a place on the ground through the clouds, 0 to 1. */
+  shadowAt(xz: Vec2): Float {
+    return max(this.shadowMap.sample(xz.sub(SHADOW_CENTRE).div(SHADOW_SPAN).add(0.5)).level(BASE).r, 0) as unknown as Float;
+  }
+
+  /** Paints the next piece of sky, or all of it at once. */
+  update(renderer: WebGPURenderer, atOnce: boolean): void {
+    aside(renderer, () => {
+      this.shadowPass.run(renderer, this.shadowTarget);
+      const side = Math.sqrt(this.tiles);
+      const tile = this.size / side;
+      for (let left = atOnce ? this.tiles : 1; left > 0; left--) {
+        const into = this.domes[this.writing]!;
+        into.scissorTest = !atOnce;
+        into.scissor.set((this.tile % side) * tile, Math.floor(this.tile / side) * tile, tile, tile);
+        this.pass.run(renderer, into, true);
+        if (atOnce) this.tile = this.tiles - 1;
+        if (++this.tile < this.tiles) continue;
+        // A finished sky fades in while the next one is painted.
+        this.tile = 0;
+        this.turn = (this.turn + 1) % 8;
+        this.offset.value = this.turn * 5.588238;
+        this.older.value = atOnce ? into.texture : this.newer.value;
+        this.newer.value = into.texture;
+        this.writing = this.domes.findIndex((dome) => dome.texture !== this.older.value && dome.texture !== this.newer.value);
+        if (atOnce) break;
+      }
+    });
+    this.blend.value = (this.tile + 1) / this.tiles;
+  }
+
+  /** Moves the clouds with the wind at their height, which is stronger than at the ground. */
+  drift(dt: number): void {
+    const { x, y } = shared.wind.value as Vector2;
+    light.drift.value.x += x * 3 * dt;
+    light.drift.value.y += y * 3 * dt;
+  }
+}

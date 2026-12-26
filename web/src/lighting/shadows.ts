@@ -1,0 +1,191 @@
+import {
+  DepthTexture, DoubleSide, FloatType, Matrix4, NearestFilter, NoBlending, NodeMaterial, OrthographicCamera, RenderTarget, Vector3, Vector4,
+  type Material, type Object3D, type Scene, type WebGPURenderer,
+} from "three/webgpu";
+import { float, Fn, If, int, interleavedGradientNoise, ivec2, max, screenCoordinate, texture, vec2, vec3, vec4 } from "three/tsl";
+import type { CampusMap } from "./campus";
+import { aside, perFrame, type Float, type Vec2, type Vec3 } from "./gpu";
+import { light } from "./light";
+
+/** How far towards the sun a cascade looks for things that throw shadows: a tall tower at a very low sun. */
+const REACH = 900;
+/** Half the sun's width as an angle, a little widened for the glow around it. */
+const SUN_RADIUS = 0.0047 * 1.25;
+
+const golden = (i: number, count: number, spread: number): [number, number] => {
+  const r = (i / count) ** spread;
+  return [Math.cos(i * 2.39996) * r, Math.sin(i * 2.39996) * r];
+};
+
+export interface ShadowQuality {
+  /** Metres each cascade reaches from the camera, near to far. */
+  radii: number[];
+  size: number;
+  /** How many frames pass between redraws, per cascade. */
+  every: number[];
+  search: number;
+  taps: number;
+}
+
+/**
+ * Sun shadows. Each cascade is a square of ground around the camera, seen from the sun. Shadows are sharp where they
+ * start and soften with distance, as the real sun is half a degree wide. Beyond the last cascade the campus map takes over.
+ */
+export class Shadows {
+  private readonly target: RenderTarget;
+  private readonly cameras: OrthographicCamera[];
+  /** Per cascade: centre across and up as the sun sees it, half width, depth of the near plane. */
+  private readonly boxes;
+  private readonly material = new NodeMaterial();
+  private readonly across = perFrame(new Vector3(1, 0, 0));
+  private readonly upward = perFrame(new Vector3(0, 1, 0));
+  private readonly away = perFrame(new Vector3(0, 0, 1));
+  private readonly aim = new Vector3();
+  private readonly turn = new Matrix4();
+  private readonly depth: DepthTexture;
+  private count = 0;
+
+  constructor(private readonly quality: ShadowQuality, private readonly campus: CampusMap) {
+    const { radii, size } = quality;
+    const depth = (this.depth = new DepthTexture(size, size, FloatType));
+    depth.image.depth = radii.length;
+    (depth as unknown as { isArrayTexture: boolean }).isArrayTexture = true;
+    depth.name = "Lighting / sun shadows";
+    depth.minFilter = depth.magFilter = NearestFilter;
+    this.target = new RenderTarget(size, size, { depth: radii.length, count: 0, useArrayDepthTexture: true } as object);
+    this.target.depthTexture = depth;
+    this.boxes = radii.map((radius) => perFrame(new Vector4(0, 0, radius, 0)));
+    this.cameras = radii.map((radius) => {
+      const camera = new OrthographicCamera(-radius, radius, radius, -radius, 0, REACH + radius * 1.5);
+      // Layer 1 holds things that only cast shadows.
+      camera.layers.enable(1);
+      return camera;
+    });
+    this.material.colorNode = vec4(0, 0, 0, 1);
+    this.material.name = "Sun shadow";
+    this.material.blending = NoBlending;
+    this.material.fog = false;
+    (this.material as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
+  }
+
+  /** Redraws the cascades that are due. `sun` points at the light. */
+  update(renderer: WebGPURenderer, scene: Scene, centre: Vector3, sun: Vector3, all: boolean): void {
+    // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
+    const turned = this.aim.angleTo(sun) > 0.0004;
+    if (turned) {
+      this.aim.copy(sun);
+      this.turn.lookAt(sun, new Vector3(), Math.abs(sun.y) > 0.99 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0));
+      this.turn.extractBasis(this.across.value, this.upward.value, this.away.value);
+      this.away.value.negate();
+    }
+    const due = this.cameras.map((_, i) => all || turned || this.count % this.quality.every[i]! === (i && 1) % this.quality.every[i]!);
+    this.count++;
+    if (!due.some(Boolean)) return;
+
+    scene.updateMatrixWorld();
+    const { matrixWorldAutoUpdate, overrideMaterial } = scene;
+    scene.matrixWorldAutoUpdate = false;
+    scene.overrideMaterial = this.material;
+    aside(renderer, () => {
+      renderer.setRenderObjectFunction(cast(renderer));
+      this.cameras.forEach((camera, i) => {
+        if (!due[i]) return;
+        this.aimCamera(camera, i, centre);
+        renderer.setRenderTarget(this.target, i);
+        renderer.render(scene, camera);
+      });
+    });
+    Object.assign(scene, { matrixWorldAutoUpdate, overrideMaterial });
+  }
+
+  private aimCamera(camera: OrthographicCamera, i: number, centre: Vector3): void {
+    const radius = this.quality.radii[i]!;
+    const texel = (radius * 2) / this.quality.size;
+    const snap = (value: number) => Math.round(value / texel) * texel;
+    // Whole-texel steps keep edges still while walking.
+    const [x, y] = [snap(centre.dot(this.across.value)), snap(centre.dot(this.upward.value))];
+    const near = Math.round(centre.dot(this.away.value)) - REACH;
+    this.boxes[i]!.value.set(x, y, radius, near);
+    camera.position.set(0, 0, 0).addScaledVector(this.across.value, x).addScaledVector(this.upward.value, y).addScaledVector(this.away.value, near);
+    camera.quaternion.setFromRotationMatrix(this.turn);
+    camera.updateMatrixWorld();
+  }
+
+  /** Share of the sun seen from a surface point, 0 to 1. Cheap for surfaces that face away. */
+  readonly at = Fn(([place, normal]: [Vec3, Vec3]): Float => {
+    const { radii, size, search, taps } = this.quality;
+    const map = texture(this.depth);
+    const facing = normal.dot(this.away).negate().toVar();
+    const lit = float(0).toVar();
+    If(facing.greaterThan(0), () => {
+      const noise = interleavedGradientNoise(screenCoordinate.xy.add(light.frame.mul(5.588238))).toVar();
+      const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
+      const layer = int(radii.length).toVar();
+      const box = vec4(0).toVar();
+      // Neighbouring cascades are mixed grain by grain, which averages to a smooth change.
+      const edge = noise.mul(-0.1).add(0.97);
+      for (let i = radii.length - 1; i >= 0; i--) {
+        const off = q.xy.sub(this.boxes[i]!.xy).abs();
+        If(max(off.x, off.y).lessThan(this.boxes[i]!.z.mul(edge)), () => {
+          layer.assign(i);
+          box.assign(this.boxes[i]!);
+        });
+      }
+      If(layer.equal(radii.length), () => {
+        lit.assign(this.campus.sunAt(place.add(normal.mul(2.5))));
+      }).Else(() => {
+        const texels = float(size).div(box.z.mul(2)).toVar();
+        const middle = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).mul(texels).add(size / 2).toVar();
+        const range = box.z.mul(1.5).add(REACH).toVar();
+        const grain = texels.reciprocal().toVar();
+        // On a flat surface the depth at a neighbouring point is known exactly, so it cannot shade itself.
+        const slope = vec2(normal.dot(this.across), normal.dot(this.upward).negate()).div(facing.max(0.12)).toVar();
+        const here = q.z.sub(box.w).sub(grain.mul(0.6).add(0.004)).toVar();
+        const spin = noise.mul(Math.PI * 2).toVar();
+        const [c, s] = [spin.cos().toVar(), spin.sin().toVar()];
+        const read = (offset: Vec2): Float => map.load(ivec2(middle.add(offset.mul(texels)))).depth(layer).mul(range) as unknown as Float;
+        const around = ([x, y]: [number, number]): Vec2 => vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y)));
+
+        // How far above are the things in the way?
+        const reach = facing.mul(0.75).add(0.25);
+        const gap = float(0).toVar();
+        const found = float(0).toVar();
+        for (let i = 0; i < search; i++) {
+          const offset = around(golden(i, search - 1, 1)).mul(reach).toVar();
+          const behind = here.add(offset.dot(slope)).sub(read(offset)).toVar();
+          If(behind.greaterThan(offset.length().mul(0.05)), () => {
+            gap.addAssign(behind);
+            found.addAssign(1);
+          });
+        }
+        If(found.equal(0), () => {
+          lit.assign(1);
+        }).Else(() => {
+          const soft = gap.div(found).mul(SUN_RADIUS).clamp(grain.mul(1.1), 1).toVar();
+          for (let i = 0; i < taps; i++) {
+            const offset = around(golden(i + 0.5, taps, 0.5)).mul(soft).toVar();
+            lit.addAssign(here.add(offset.dot(slope)).sub(soft.mul(0.06)).lessThan(read(offset)).select(1 / taps, 0));
+          }
+        });
+      });
+    });
+    return lit;
+  }) as unknown as (place: Vec3, normal: Vec3) => Float;
+
+  dispose(): void {
+    this.target.dispose();
+    this.material.dispose();
+  }
+}
+
+type DrawObject = NonNullable<ReturnType<WebGPURenderer["getRenderObjectFunction"]>>;
+let caster: DrawObject | undefined;
+
+/** Draws only what casts shadows, from both sides, so thin walls and open shells work too. */
+function cast(renderer: WebGPURenderer): DrawObject {
+  return (caster ??= ((object: Object3D, scene: Scene, camera: never, geometry: never, material: Material, ...rest: never[]) => {
+    if (!object.castShadow) return;
+    material.shadowSide ??= DoubleSide;
+    (renderer.renderObject as (...all: unknown[]) => void)(object, scene, camera, geometry, material, ...rest);
+  }) as unknown as DrawObject);
+}

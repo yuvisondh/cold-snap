@@ -1,0 +1,122 @@
+{
+  "id": "SB",
+  "name": "Science B",
+  "shapes": ["1557079"],
+  "year": 1965,
+  "architect": "Alberta Department of Public Works",
+  "parts": [
+    {"name": "tower", "roof_m": 32.0, "storeys": 7, "floor_m": 4.5, "ground_floor_m": 5.0},
+    {"name": "podium", "roof_m": 9.5, "storeys": 2, "floor_m": 4.7, "ground_floor_m": 4.8}
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["S", "N"],
+      "azimuth": 181,
+      "wall": "precast#d6c4a0",
+      "trim": "metal#4a4541",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.4,
+        "per_bay": 1,
+        "w_m": 0.8,
+        "h_m": 1.8,
+        "sill_m": 1.0,
+        "recess_m": 0.25,
+        "glass": "glass#46525a",
+        "frame": "metal#4a4541",
+        "note": "upright windows, often two side by side with a rib between; positions shift from storey to storey"
+      },
+      "rhythm": "Warm yellow-buff precast. Upright ribs about 0.25 m deep stand every 1.2 m from the podium to the roof; between them, five rows of narrow windows scattered in a loose, staggered pattern of singles and pairs. About 12 to 14 windows per row over 52 m.",
+      "features": [
+        "Ribs are pointed in section, so they shade like folds in cloth",
+        "Plain thin band at the top",
+        "A notch with paired windows on every storey at each corner"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["E", "W"],
+      "azimuth": 91,
+      "wall": "precast#d6c4a0",
+      "trim": "metal#4a4541",
+      "window": {
+        "type": "slot",
+        "bay_m": 4.4,
+        "per_bay": 1,
+        "w_m": 0.6,
+        "h_m": 1.8,
+        "sill_m": 1.0,
+        "recess_m": 0.25,
+        "glass": "glass#46525a",
+        "frame": "metal#4a4541",
+        "note": "single slots; alternate rows shift by half a bay"
+      },
+      "rhythm": "End walls (22 m): same ribs, only six single slots per row on five rows, alternately shifted.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "podium",
+      "sides": ["S", "SE", "SW"],
+      "wall": "brick#7d4a3f",
+      "trim": "precast#d6c4a0",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.4,
+        "sill_m": 0.1,
+        "recess_m": 1.5,
+        "glass": "glass#46525a",
+        "frame": "metal#4a4541"
+      },
+      "rhythm": "Main entrance side: dark glazing set back under a flat grey roof plate, with dark red-brown walls at each end.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "podium",
+      "sides": ["N", "E", "W", "NE", "NW"],
+      "wall": "brick#7d4a3f",
+      "trim": "precast#d6c4a0",
+      "window": {"type": "none"},
+      "rhythm": "Row of small many-sided lecture rooms with blank red-brown brick walls and a pale cap about 0.7 m high.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat, sunk behind a parapet",
+    "material": "roof#a8a49c",
+    "parapet_m": 1.2,
+    "edge": "plain precast band",
+    "equipment": ["Pale grey plant spine along the middle about 20 x 5 m and 2 m high, several stacks", "Podium roofs tan"]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "long bank of glass doors set back under the roof plate",
+      "canopy": "flat plate 4.5 m up",
+      "note": "\"SCIENCE B\""
+    }
+  ],
+  "ground_floor": "Glass between dark posts on the south; blank red-brown brick on the other sides.",
+  "surroundings": [
+    "Paved forecourt with concrete tub planters, wooden benches, black path lamp",
+    "Large old elms and crab apples (white blossom in May), spruces, ornamental grasses",
+    "The painted boulder known as the Rock stands on the lawn to the south"
+  ],
+  "signs": ["\"SCIENCE B\" in small white capitals on a dark band right of the doors"],
+  "night": "Scattered narrow windows; the glass entrance is bright.",
+  "notes": ["Joined to MacEwan Hall at the south-west by a low glazed link."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science-b",
+    "https://commons.wikimedia.org/wiki/File:Science_B_-_University_of_Calgary_-_DSC00133.JPG",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Five window rows stand above a two-storey base; seven storeys in all."],
+  "unseen": ["north side", "west side"]
+}

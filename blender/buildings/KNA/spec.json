@@ -1,0 +1,130 @@
+{
+  "id": "KNA",
+  "name": "Kinesiology Block A",
+  "shapes": ["1557095"],
+  "year": 1961,
+  "architect": "Alberta Department of Public Works",
+  "height_note": "19 m is the high end of the wedge-shaped roof; most of the block is 4 to 11 m.",
+  "parts": [
+    {
+      "name": "wedge hall",
+      "roof_m": 19.0,
+      "storeys": 1,
+      "floor_m": 19.0,
+      "ground_floor_m": 19.0,
+      "height_note": "One tall hall under a single sloping roof plane that falls from 19 m at the west to about 9 m at the east."
+    },
+    {"name": "gym block", "roof_m": 9.5, "storeys": 2, "floor_m": 4.6, "ground_floor_m": 4.8},
+    {"name": "red gym", "roof_m": 11.0, "storeys": 2, "floor_m": 5.4, "ground_floor_m": 5.6},
+    {"name": "low wings", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0}
+  ],
+  "facades": [
+    {
+      "part": "wedge hall",
+      "sides": ["SW", "NW", "NE", "SE", "S"],
+      "wall": "metal#6b6156",
+      "trim": "metal#d9dcdc",
+      "window": {"type": "none"},
+      "rhythm": "Large wedge clad in dark brown-grey boards or ribbed metal, blank above a dark glazed strip at ground level; the wedge leans over the ground storey.",
+      "features": [
+        "A white, orange and white painted band about 3 m wide runs down one roof edge in the 2010s aerial",
+        "Thin white metal trim on the roof edges"
+      ],
+      "confidence": 4
+    },
+    {
+      "part": "gym block",
+      "sides": ["N", "NE", "NW", "SE", "SW"],
+      "wall": "precast#cfc9ba",
+      "trim": "metal#d9dcdc",
+      "window": {
+        "type": "strip",
+        "bay_m": 3,
+        "per_bay": 1,
+        "w_m": 2.6,
+        "h_m": 1.1,
+        "sill_m": 3.0,
+        "recess_m": 0.15,
+        "glass": "glass#46525a",
+        "frame": "metal#d9dcdc",
+        "note": "high strip of small panes just under the roof"
+      },
+      "rhythm": "Pale smooth wall with one long high window strip in groups of upright panes.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "red gym",
+      "sides": ["E", "SE", "NE", "SW", "NW"],
+      "wall": "precast#cfc9ba",
+      "trim": "stone#6d5a4e",
+      "window": {"type": "none"},
+      "rhythm": "Plain high gym box with a pale flat roof and grey-brown walls; brick is seen on the street side in the winter aerial.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "low wings",
+      "sides": ["NE", "SE", "SW", "NW", "N", "S", "E"],
+      "wall": "precast#cfc9ba",
+      "trim": "stone#6d5a4e",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 3.6,
+        "h_m": 4.2,
+        "sill_m": 0.1,
+        "recess_m": 0.6,
+        "glass": "glass#46525a",
+        "frame": "metal#d9dcdc",
+        "note": "main entrance: panes about 3.6 x 2.4 m with thick white square bars, two or three rows high"
+      },
+      "rhythm": "Entrance front: full-height tinted glass set behind tall square beige columns under a deep flat roof edge. Beyond it a low white wing with strip windows and a rough brown fieldstone wall about 4 m high.",
+      "features": [],
+      "confidence": 5
+    }
+  ],
+  "roof": {
+    "type": "flat, with one large sloping wedge",
+    "material": "roof#b9b5aa",
+    "parapet_m": 0.4,
+    "edge": "thin pale metal",
+    "equipment": ["Three white arched roof lights side by side, about 6 m long each, near the middle", "Small white vents"]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "full-height glass doors between beige columns",
+      "canopy": "deep flat roof edge",
+      "note": "A red dinosaur statue with a yellow belly stands beside the door"
+    },
+    {
+      "side": "SW",
+      "type": "doors from the lane between this block and the Olympic Oval",
+      "canopy": "",
+      "note": "Red planters or seats on the lane"
+    }
+  ],
+  "ground_floor": "Tinted glass at the entrance, blank elsewhere.",
+  "surroundings": [
+    "Long rows of bike racks beside the entrance, purple-leaved chokecherry trees, concrete paving",
+    "The Olympic Arch sculpture (dark bronze figures holding an arch) stands on the lawn path in front"
+  ],
+  "signs": ["None seen"],
+  "night": "Entrance glass bright; the wedge hall dark.",
+  "notes": [
+    "The Jack Simpson Gymnasium and the Red and Gold gyms are in this complex.",
+    "The red dinosaur (about 2.5 m tall, judged from people beside it) is a landmark: model a plain red lizard shape, no team marks."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/kinesiology-complex",
+    "https://ucalgary.ca/about-ucalgary/our-history/changing-face-campus",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Which gym sits under the wedge roof is not stated anywhere found.",
+    "The painted roof band may have been repainted since the aerial."
+  ],
+  "unseen": ["south-west side at ground level", "wall material of the red gym part"]
+}
