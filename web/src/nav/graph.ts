@@ -1,0 +1,136 @@
+/** The walking graph in data/osm/paths.json, and quick lookups by position. */
+
+export interface PathNode {
+  x: number;
+  z: number;
+  /** Floor inside a building. Buildings count their floors differently. */
+  level?: number;
+  /** 1 or 2 on a bridge deck, -1 in a tunnel. */
+  layer?: number;
+}
+
+export interface PathEdge {
+  a: number;
+  b: number;
+  /** Metres along the edge. */
+  m: number;
+  kind: "outdoor" | "indoor" | "stairs";
+  on: "path" | "sidewalk" | "crossing" | "road" | "parking" | "plaza" | "bridge" | "corridor" | "tunnel" | "elevator";
+  /** Present only under a roof: the place id, or null in tunnels and buildings that are not in our list. */
+  in?: string | null;
+  /** Bends between a and b, as x and z. */
+  pts?: [number, number][];
+  name?: string;
+  /** Stairs: true when they climb from a to b. */
+  up?: boolean;
+  slope?: number;
+  layer?: number;
+  /** The map says wheelchairs cannot use it. */
+  noWheels?: boolean;
+  /** Joins a door to the nearest path; not in the map. */
+  guess?: boolean;
+  /** Listed by the university but not in the map; not verified on site. */
+  byHand?: boolean;
+}
+
+export interface Entrance {
+  node: number;
+  /** "inside" means the place is only reached through its neighbours. */
+  kind: "main" | "yes" | "secondary" | "shop" | "parking" | "staircase" | "service" | "inside";
+  x: number;
+  z: number;
+  /** Nearest point of the City wall, as x and z. */
+  wall: [number, number];
+  /** Compass degrees you face when you walk out. */
+  facing: number;
+  /** A residence door that needs a key. */
+  private?: boolean;
+  guess?: boolean;
+}
+
+export interface PathsFile {
+  nodes: PathNode[];
+  edges: PathEdge[];
+  places: Record<string, { entrances: Omit<Entrance, "x" | "z">[] }>;
+}
+
+export type XZ = [number, number];
+
+/** The full line of an edge, from its node a to its node b. */
+export function lineOf(nodes: PathNode[], e: PathEdge): XZ[] {
+  const a = nodes[e.a]!;
+  const b = nodes[e.b]!;
+  return [[a.x, a.z], ...(e.pts ?? []), [b.x, b.z]];
+}
+
+/** Distance from a point to a line, and how far along the line the nearest spot is. */
+export function project(line: XZ[], x: number, z: number): { distance: number; along: number } {
+  let best = Infinity;
+  let along = 0;
+  let walked = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1]!;
+    const dx = line[i]![0] - ax;
+    const dz = line[i]![1] - az;
+    const length = Math.hypot(dx, dz);
+    const t = length ? Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (length * length), 0), 1) : 0;
+    const distance = Math.hypot(ax + t * dx - x, az + t * dz - z);
+    if (distance < best) {
+      best = distance;
+      along = walked + t * length;
+    }
+    walked += length;
+  }
+  return { distance: best, along };
+}
+
+/** Finds out whether a position is in a corridor, without looking at every edge. */
+export class IndoorMap {
+  private static readonly CELL = 8;
+  /** How far from a corridor's centre line still counts as inside. */
+  private static readonly REACH = 4;
+  /** Cell key to line pieces: x, z, x, z, then 1 indoors or 0 outdoors, then 1 when above or below ground. */
+  private readonly cells = new Map<number, number[]>();
+
+  constructor(nodes: PathNode[], edges: PathEdge[]) {
+    const { CELL, REACH } = IndoorMap;
+    for (const e of edges) {
+      const line = lineOf(nodes, e);
+      const away = e.layer || e.on === "tunnel" ? 1 : 0;
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1]!;
+        const [bx, bz] = line[i]!;
+        for (let c = Math.floor((Math.min(ax, bx) - REACH) / CELL); c <= Math.floor((Math.max(ax, bx) + REACH) / CELL); c++) {
+          for (let r = Math.floor((Math.min(az, bz) - REACH) / CELL); r <= Math.floor((Math.max(az, bz) + REACH) / CELL); r++) {
+            const cell = this.cells.get(key(c, r));
+            const piece = [ax, az, bx, bz, e.in === undefined ? 0 : 1, away];
+            if (cell) cell.push(...piece);
+            else this.cells.set(key(c, r), piece);
+          }
+        }
+      }
+    }
+  }
+
+  has(x: number, z: number, offGround: boolean): boolean {
+    const cell = this.cells.get(key(Math.floor(x / IndoorMap.CELL), Math.floor(z / IndoorMap.CELL)));
+    if (!cell) return false;
+    let inside = IndoorMap.REACH ** 2;
+    let outside = Infinity;
+    for (let i = 0; i < cell.length; i += 6) {
+      if (cell[i + 5] && !offGround) continue;
+      const ax = cell[i]!;
+      const az = cell[i + 1]!;
+      const dx = cell[i + 2]! - ax;
+      const dz = cell[i + 3]! - az;
+      const size = dx * dx + dz * dz;
+      const t = size ? Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / size, 0), 1) : 0;
+      const d = (ax + t * dx - x) ** 2 + (az + t * dz - z) ** 2;
+      if (cell[i + 4]) inside = Math.min(inside, d);
+      else outside = Math.min(outside, d);
+    }
+    return inside < IndoorMap.REACH ** 2 && inside <= outside;
+  }
+}
+
+const key = (col: number, row: number) => col * 100_000 + row;

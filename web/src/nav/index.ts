@@ -1,0 +1,338 @@
+/**
+ * Walking directions between places on campus. Plain logic: no three.js, no page.
+ *
+ *   const nav = await loadNav();
+ *   nav.route("ST", "ICT", { preferIndoor: true, stepFree: false }, (x, z) => terrain.heightAt(x, z));
+ *   nav.route({ x, z }, STATION, options);   // null when no step-free way is known
+ *   isIndoors(nav, x, z);                    // is this position in a mapped corridor?
+ */
+import placesFile from "../../../data/campus/places.json";
+import pathsUrl from "../../../data/osm/paths.json?url";
+import type { Place, Route, RouteOptions } from "../contracts";
+import { IndoorMap, lineOf, project, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
+import { describe, type Leg } from "./words";
+
+export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
+
+/** Place id of University station, on the C-Train Red Line. */
+export const STATION = "STATION";
+
+/** A place id, STATION, or any position on campus. */
+export type Spot = string | { x: number; z: number };
+
+/** Metres per second on the flat and on stairs (along the ground), and seconds for one floor by elevator. */
+const WALK = 1.35;
+const STAIRS = 0.6;
+const ELEVATOR = 40;
+/** With preferIndoor, a minute outside counts as this many minutes. */
+const COLD = 4;
+/** People prefer paths to roads and parking lots when the difference is small. */
+const ROAD = 1.25;
+
+const places = new Map((placesFile as Place[]).map((p) => [p.id, p]));
+
+/** Where a walk can begin or end: a node, the cost to use it, and the piece of edge or doorway that leads to it. */
+interface End {
+  node: number;
+  cost: number;
+  leg: Leg | null;
+}
+
+export class Nav {
+  readonly nodes: PathNode[];
+  readonly edges: PathEdge[];
+  /** For each node, the edges that touch it (indexes into `edges`). */
+  readonly near: number[][];
+  private readonly doors: Map<string, Entrance[]>;
+  private readonly inside = new Map<string, Set<number>>();
+  private readonly indoors: IndoorMap;
+
+  constructor(file: PathsFile) {
+    this.nodes = file.nodes;
+    this.edges = file.edges;
+    this.near = file.nodes.map(() => []);
+    file.edges.forEach((e, i) => {
+      this.near[e.a]!.push(i);
+      this.near[e.b]!.push(i);
+      if (e.in) {
+        if (!this.inside.has(e.in)) this.inside.set(e.in, new Set());
+        this.inside.get(e.in)!.add(e.a).add(e.b);
+      }
+    });
+    this.doors = new Map(Object.entries(file.places).map(([id, { entrances }]) =>
+      [id, entrances.map((d) => ({ ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z }))]));
+    this.indoors = new IndoorMap(this.nodes, this.edges);
+  }
+
+  /** Doors of a place, best one first. */
+  entrances(place: string): Entrance[] {
+    const doors = this.doors.get(place);
+    if (!doors) throw new Error(`Unknown place ${place}`);
+    return doors;
+  }
+
+  /** Index of the graph node closest to a position. */
+  nearest(x: number, z: number): number {
+    let best = 0;
+    let distance = Infinity;
+    this.nodes.forEach((n, i) => {
+      const d = (n.x - x) ** 2 + (n.z - z) ** 2;
+      if (d < distance) [distance, best] = [d, i];
+    });
+    return best;
+  }
+
+  /** The fastest walk, or null when no way fits the options. Heights are 0 without `heightAt`. */
+  route(from: Spot, to: Spot, options: RouteOptions, heightAt?: (x: number, z: number) => number): Route | null {
+    if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
+    const starts = this.ends(from, options, 1.2);
+    const all = this.ends(to, options, 0.7);
+    // Joined buildings share a node at their common wall; standing on it is not yet a walk.
+    const begun = new Set(starts.map((s) => s.node));
+    const further = typeof from === "string" ? all.filter((g) => !begun.has(g.node)) : all;
+    const goals = further.length ? further : all;
+    const legs = this.search(starts, goals, this.middle(to), options);
+    const direct = typeof from === "object" && typeof to === "object" ? this.sameEdge(from, to, options) : null;
+    const time = (list: Leg[]) => list.reduce((sum, l) => sum + l.seconds, 0);
+    const best = direct && (!legs || time(direct) <= time(legs)) ? direct : legs;
+    return best && describe(best, {
+      from: typeof from === "string" ? this.name(from) : null,
+      to: typeof to === "string" ? this.name(to) : null,
+      nameOf: (id) => this.name(id),
+      fromId: typeof from === "string" ? from : null,
+      toId: typeof to === "string" ? to : null,
+      heightAt: heightAt ?? (() => 0),
+      grounded: (node) => !this.nodes[node]!.layer,
+    });
+  }
+
+  isIndoors(x: number, z: number, offGround: boolean): boolean {
+    return this.indoors.has(x, z, offGround);
+  }
+
+  private name(place: string): string {
+    return place === STATION ? "University station" : (places.get(place)?.name ?? place);
+  }
+
+  private middle(spot: Spot): { x: number; z: number } {
+    if (typeof spot === "object") return spot;
+    const place = places.get(spot);
+    if (place) return place;
+    const doors = this.entrances(spot);
+    return { x: doors.reduce((s, d) => s + d.x, 0) / doors.length, z: doors.reduce((s, d) => s + d.z, 0) / doors.length };
+  }
+
+  private usable(e: PathEdge, options: RouteOptions): boolean {
+    // Nobody has checked the hand-added links for steps, so step-free walks leave them out.
+    return !options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand);
+  }
+
+  private legOf(edge: PathEdge, line: XZ[], metres: number, forward: boolean): Leg {
+    const seconds = edge.on === "elevator" ? ELEVATOR : metres / (edge.kind === "stairs" ? STAIRS : WALK);
+    return { edge, line: forward ? line : line.toReversed(), metres, seconds, forward, choice: false };
+  }
+
+  /**
+   * A place can be left or reached at any door and at any mapped corridor in it. Going from its middle to there
+   * costs a little, more at the start (people begin inside) than at the end (they have arrived once they are in).
+   */
+  private ends(spot: Spot, options: RouteOptions, weight: number): End[] {
+    if (typeof spot === "object") return this.endsNear(spot, options);
+    const doors = this.entrances(spot);
+    const open = doors.some((d) => !d.private) ? doors.filter((d) => !d.private) : doors;
+    const middle = this.middle(spot);
+    return [...new Set([...open.map((d) => d.node), ...(this.inside.get(spot) ?? [])])].map((node) => {
+      const n = this.nodes[node]!;
+      return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK, leg: null };
+    });
+  }
+
+  private closestEdge(x: number, z: number, options: RouteOptions): { edge: PathEdge; distance: number; along: number } {
+    const indoors = this.isIndoors(x, z, false);
+    let best = { edge: this.edges[0]!, distance: Infinity, along: 0 };
+    for (const edge of this.edges) {
+      if (edge.on === "elevator" || edge.kind === "stairs" || (edge.in !== undefined) !== indoors || !this.usable(edge, options)) continue;
+      const found = project(lineOf(this.nodes, edge), x, z);
+      if (found.distance < best.distance) best = { edge, ...found };
+    }
+    return best;
+  }
+
+  /** From a free position: straight to the closest path, then along it either way. */
+  private endsNear({ x, z }: { x: number; z: number }, options: RouteOptions): End[] {
+    const { edge, along, distance } = this.closestEdge(x, z, options);
+    const line = lineOf(this.nodes, edge);
+    return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
+      const metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
+      const leg = this.legOf(edge, [[x, z], ...part], metres, true);
+      return { node: i === 0 ? edge.a : edge.b, cost: leg.seconds, leg };
+    });
+  }
+
+  private sameEdge(from: { x: number; z: number }, to: { x: number; z: number }, options: RouteOptions): Leg[] | null {
+    const a = this.closestEdge(from.x, from.z, options);
+    const b = this.closestEdge(to.x, to.z, options);
+    if (a.edge !== b.edge) return null;
+    const between = cut(lineOf(this.nodes, a.edge), Math.min(a.along, b.along), Math.max(a.along, b.along));
+    const line: XZ[] = [[from.x, from.z], ...(a.along <= b.along ? between : between.toReversed()), [to.x, to.z]];
+    return [this.legOf(a.edge, line, a.distance + b.distance + Math.abs(a.along - b.along), true)];
+  }
+
+  /** A* over seconds. Outdoor time is stretched by the options, so the plain straight-line guess stays safe. */
+  private search(starts: End[], goals: End[], middle: { x: number; z: number }, options: RouteOptions): Leg[] | null {
+    // 0.7 is the smallest weight in ends(), so the guess is never too high.
+    const guess = 0.7 / WALK;
+    const best = new Float64Array(this.nodes.length).fill(Infinity);
+    const came = new Int32Array(this.nodes.length).fill(-1);
+    const queue = new Queue();
+    const push = (node: number, cost: number) => {
+      const n = this.nodes[node]!;
+      queue.push(node, cost + guess * Math.hypot(n.x - middle.x, n.z - middle.z));
+    };
+    const first = new Map<number, End>();
+    for (const start of starts) {
+      if (start.cost >= best[start.node]!) continue;
+      best[start.node] = start.cost;
+      first.set(start.node, start);
+      push(start.node, start.cost);
+    }
+    const last = new Map<number, End>();
+    for (const goal of goals) if (goal.cost < (last.get(goal.node)?.cost ?? Infinity)) last.set(goal.node, goal);
+
+    let total = Infinity;
+    let end = -1;
+    const done = new Uint8Array(this.nodes.length);
+    while (queue.size && queue.lowest < total) {
+      const node = queue.pop();
+      if (done[node]) continue;
+      done[node] = 1;
+      const here = best[node]!;
+      const goal = last.get(node);
+      if (goal && here + goal.cost < total) [total, end] = [here + goal.cost, node];
+      for (const i of this.near[node]!) {
+        const e = this.edges[i]!;
+        if (!this.usable(e, options)) continue;
+        const next = e.a === node ? e.b : e.a;
+        const cost = here + this.cost(e, options);
+        if (cost < best[next]!) {
+          best[next] = cost;
+          came[next] = i;
+          first.delete(next);
+          push(next, cost);
+        }
+      }
+    }
+    if (end < 0) return null;
+
+    const legs: Leg[] = [];
+    const goal = last.get(end)!;
+    if (goal.leg) legs.push({ ...goal.leg, line: goal.leg.line.toReversed() });
+    let node = end;
+    while (!first.has(node)) {
+      const e = this.edges[came[node]!]!;
+      const forward = e.b === node;
+      node = forward ? e.a : e.b;
+      const choice = this.near[node]!.filter((i) => this.edges[i]!.kind === "outdoor").length > 2;
+      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward), choice });
+    }
+    const start = first.get(node)!;
+    if (start.leg) legs.push(start.leg);
+    return legs.reverse();
+  }
+
+  private cost(e: PathEdge, options: RouteOptions): number {
+    if (e.on === "elevator") return ELEVATOR;
+    const seconds = e.m / (e.kind === "stairs" ? STAIRS : WALK);
+    if (e.in !== undefined) return seconds;
+    return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
+  }
+}
+
+/** The part of a line between two distances along it. */
+function cut(line: XZ[], from: number, to: number): XZ[] {
+  const part: XZ[] = [];
+  let walked = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1]!;
+    const [bx, bz] = line[i]!;
+    const length = Math.hypot(bx - ax, bz - az);
+    const at = (d: number): XZ => {
+      const t = length ? Math.min(Math.max((d - walked) / length, 0), 1) : 0;
+      return [ax + (bx - ax) * t, az + (bz - az) * t];
+    };
+    if (walked + length >= from && walked <= to) {
+      if (!part.length) part.push(at(from));
+      part.push(at(to));
+    }
+    walked += length;
+  }
+  return part;
+}
+
+/** Smallest cost first. */
+class Queue {
+  private readonly items: number[] = [];
+  private readonly costs: number[] = [];
+
+  get size() {
+    return this.items.length;
+  }
+
+  get lowest() {
+    return this.costs[0]!;
+  }
+
+  push(item: number, cost: number) {
+    let i = this.items.length;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (this.costs[up]! <= cost) break;
+      this.items[i] = this.items[up]!;
+      this.costs[i] = this.costs[up]!;
+      i = up;
+    }
+    this.items[i] = item;
+    this.costs[i] = cost;
+  }
+
+  pop(): number {
+    const top = this.items[0]!;
+    const item = this.items.pop()!;
+    const cost = this.costs.pop()!;
+    const size = this.items.length;
+    if (!size) return top;
+    let i = 0;
+    for (;;) {
+      let down = 2 * i + 1;
+      if (down >= size) break;
+      if (down + 1 < size && this.costs[down + 1]! < this.costs[down]!) down++;
+      if (this.costs[down]! >= cost) break;
+      this.items[i] = this.items[down]!;
+      this.costs[i] = this.costs[down]!;
+      i = down;
+    }
+    this.items[i] = item;
+    this.costs[i] = cost;
+    return top;
+  }
+}
+
+export function makeNav(file: PathsFile): Nav {
+  return new Nav(file);
+}
+
+let loading: Promise<Nav> | null = null;
+
+/** Loads the walking graph once, 120 KB compressed. */
+export function loadNav(): Promise<Nav> {
+  loading ??= fetch(pathsUrl).then((r) => r.json() as Promise<PathsFile>).then(makeNav);
+  return loading;
+}
+
+/**
+ * Whether a position is in a mapped corridor. Tunnels and enclosed bridges lie under or over open ground, so they
+ * only count when `offGround` is true: set it when the person stands more than about 2 m from the terrain.
+ */
+export function isIndoors(nav: Nav, x: number, z: number, offGround = false): boolean {
+  return nav.isIndoors(x, z, offGround);
+}
