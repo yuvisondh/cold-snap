@@ -71,6 +71,9 @@ export class PersonCamera {
 
   update(dt: number, person: Subject, look: { turn: number; tilt: number; zoom: number }, options: { firstPerson: boolean; calm: boolean; guided: boolean }): void {
     const { pivot, camera } = this;
+    // The first frame of a page can take no time at all, or a little less than none.
+    dt = Math.max(dt, 0);
+    const perSecond = dt > 0 ? 1 / dt : 0;
     const before = { ...pivot, yaw: this.yaw };
     this.yaw += look.turn;
     this.pitch = clamp(this.pitch + look.tilt, -1.35, 1.2);
@@ -103,11 +106,11 @@ export class PersonCamera {
 
     // Where the person will be in a moment. A wall that will be in the way then counts a little now.
     const soon = {
-      x: pivot.x + clamp((pivot.x - before.x) / dt, -7, 7) * AHEAD,
+      x: pivot.x + clamp((pivot.x - before.x) * perSecond, -7, 7) * AHEAD,
       y: pivot.y,
-      z: pivot.z + clamp((pivot.z - before.z) / dt, -7, 7) * AHEAD,
+      z: pivot.z + clamp((pivot.z - before.z) * perSecond, -7, 7) * AHEAD,
     };
-    const turning = clamp((this.yaw - before.yaw) / dt, -3, 3) * AHEAD;
+    const turning = clamp((this.yaw - before.yaw) * perSecond, -3, 3) * AHEAD;
     const there = this.open(pivot, soon) ? this.room(soon, this.yaw + this.swing + turning, this.shoulder, this.rise) : this.distance;
     const [swing, rise] = Math.min(flat, there) < NEED ? this.wayOut(flat) : [0, 0];
     this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);

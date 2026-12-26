@@ -128,6 +128,8 @@ export async function create(world: World): Promise<Module> {
   return {
     objects: [figure.group, marker],
     update(dt) {
+      // The first frame can come with a time slightly below zero.
+      dt = Math.max(dt, 0);
       if (!started) started = true, void start();
       const { settings } = world;
       const look = input.readLook(dt);

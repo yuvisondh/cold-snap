@@ -125,6 +125,27 @@ test("the camera follows through a door in both directions and always sees the p
   }
 });
 
+test.each([0, -0.004])("a frame of %s seconds leaves the camera where it was", async (odd) => {
+  const { walker, obstacles, footing } = await campus({ bare: true, heightAt: () => 0 });
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  const view = new PersonCamera(camera, () => obstacles, underOf(footing));
+  const frame = (dt: number, turn = 0) => {
+    view.update(dt, walker, { turn, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    return camera.position.toArray();
+  };
+  walker.place(0, 0, 0);
+  view.snap(walker);
+  const settled = frame(1 / 60);
+  view.snap(walker);
+  // The very first frame, and one in the middle of a turn.
+  frame(odd);
+  const after = frame(1 / 60);
+  after.forEach((v, i) => expect(v).toBeCloseTo(settled[i]!, 2));
+  frame(odd, 0.3);
+  for (let i = 0; i < 30; i++) expect(frame(1 / 60).every(Number.isFinite)).toBe(true);
+  expect(view.seesPerson).toBe(true);
+});
+
 test("with a wall right behind the person the camera rises and looks down at them", async () => {
   const wall = new Mesh(new BoxGeometry(12, 6, 0.4));
   wall.position.set(0, 3, 0.7);
