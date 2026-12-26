@@ -180,11 +180,11 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.004));
       const joint = seam(gap, 0.012).toVar();
       const chip = smoothstep(0.035, 0.012, gap.add(mid.g.mul(0.03))).mul(smoothstep(0.6, 0.75, fine.r));
-      const crack = cracks.a.mul(step(0.74, lot)).toVar();
+      const crack = cracks.a.mul(step(0.87, lot)).toVar();
       const base = vec3(0.325, 0.308, 0.278).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
-        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.7).add(1)).mul(chip.mul(-0.25).add(1)),
+        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)),
         slopes: grain.gb.add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
         height: grain.a.mul(0.35).add(0.5).sub(joint.mul(0.5)).sub(chip.mul(0.25)),
         rough: float(0.86), porous: float(0.75),
