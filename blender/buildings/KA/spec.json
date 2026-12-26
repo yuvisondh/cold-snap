@@ -1,0 +1,91 @@
+{
+  "id": "KA",
+  "name": "Kananaskis Hall",
+  "shapes": ["1403719"],
+  "year": 1965,
+  "architect": null,
+  "height_note": "25 to 27 m is the lift and plant tower in the middle; the main roof is 21 m.",
+  "parts": [
+    {"name": "wings", "roof_m": 21.0, "storeys": 7, "floor_m": 3.0, "ground_floor_m": 3.0},
+    {"name": "core", "roof_m": 25.5, "storeys": 8, "floor_m": 3.1, "ground_floor_m": 3.8}
+  ],
+  "facades": [
+    {
+      "part": "wings",
+      "sides": ["N", "E", "SE", "S", "SW", "W", "NW", "NE"],
+      "wall": "precast#d9d0bd",
+      "trim": "precast#e6e0d2",
+      "window": {
+        "type": "strip",
+        "bay_m": 4.0,
+        "per_bay": 1,
+        "w_m": 3.5,
+        "h_m": 1.5,
+        "sill_m": 0.9,
+        "recess_m": 0.25,
+        "glass": "glass#46525a",
+        "frame": "metal#9aa0a0",
+        "note": "one wide window per bay, divided into three or four panes with small opening sections"
+      },
+      "rhythm": "Three wings about 23 m long meet in a Y. Cream precast: flat upright piers 0.5 m wide every 4 m, plain bands between floors, dark window strips on seven storeys, all in one plane but the piers 0.15 m proud.",
+      "features": [
+        "The inner corners of the Y are gently rounded with the same bands",
+        "Wing ends are blank with a set-back dark slot"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "core",
+      "sides": ["N", "E", "SE", "S", "SW", "W", "NW", "NE"],
+      "wall": "precast#d9d0bd",
+      "trim": "precast#e6e0d2",
+      "window": {
+        "type": "strip",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 3.0,
+        "h_m": 1.0,
+        "sill_m": 1.2,
+        "recess_m": 0.1,
+        "glass": "glass#46525a",
+        "frame": "metal#9aa0a0"
+      },
+      "rhythm": "Six-sided plain tower in the centre, one to two storeys above the roof, with a few windows and a louvre box on top.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b3aea4",
+    "parapet_m": 0.4,
+    "edge": "cream band",
+    "equipment": ["Many-sided lift and plant tower in the centre"]
+  },
+  "entrances": [
+    {
+      "side": "E",
+      "type": "white double doors with glass",
+      "canopy": "flat concrete porch roof on brown rough-stone walls",
+      "note": "In an inner corner of the Y"
+    }
+  ],
+  "ground_floor": "The lowest windows start near ground level behind shrubs; rough brown stone beside the door.",
+  "surroundings": [
+    "Very large old elms and ashes, some leaning over the path; bike racks full of bikes; lawns and curved concrete paths",
+    "Brown sign block beside the door"
+  ],
+  "signs": ["\"Kananaskis Hall\" on a low brown sign block"],
+  "night": "Window strips lit at random; warm porch.",
+  "notes": ["Kananaskis and Rundle are twins turned by about 120 degrees: build once, place twice.", "First-year halls."],
+  "sources": [
+    "https://www.ucalgary.ca/ancillary/residence/live-us/places-live/first-year/kananaskis-and-rundle-halls",
+    "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Which inner corner holds the main door was judged from one photo that does not name the hall.",
+    "Architect not found."
+  ],
+  "unseen": ["two of the three inner corners"]
+}

@@ -1,0 +1,117 @@
+{
+  "id": "YA",
+  "name": "Yamnuska Hall",
+  "shapes": ["1402700"],
+  "year": 2011,
+  "architect": "NORR and DIALOG",
+  "parts": [
+    {"name": "halls", "roof_m": 21.0, "storeys": 7, "floor_m": 2.95, "ground_floor_m": 3.3},
+    {"name": "connector", "roof_m": 7.0, "storeys": 2, "floor_m": 3.4, "ground_floor_m": 3.6}
+  ],
+  "facades": [
+    {
+      "part": "halls",
+      "sides": ["E", "W", "S", "N"],
+      "azimuth": 180,
+      "wall": "metal#c3c8ca",
+      "trim": "metal#c22a30",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.6,
+        "per_bay": 1,
+        "w_m": 1.1,
+        "h_m": 2.4,
+        "sill_m": 0.3,
+        "recess_m": 0.1,
+        "glass": "glass#7b939a",
+        "frame": "metal#4a5157",
+        "note": "tall narrow units: glass above, a dark grey panel and a small bright red square at the bottom; often two units side by side; positions shift on every storey"
+      },
+      "rhythm": "Silver-white flat metal panels in long rows about 1 m high with fine joints. Tall narrow window units are scattered in pairs and singles so no storey lines up with the next.",
+      "features": ["Red squares about 0.45 m wide next to the dark panel", "Ground storey is set back behind planting"],
+      "confidence": 5
+    },
+    {
+      "part": "halls",
+      "sides": ["S", "N"],
+      "wall": "metal#4a5157",
+      "trim": "concrete#b9b5ab",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.7,
+        "sill_m": 0.8,
+        "recess_m": 0.1,
+        "glass": "glass#7b939a",
+        "frame": "metal#4a5157",
+        "note": "rows of clear windows between dark grey glass and metal panels"
+      },
+      "rhythm": "Cross wings facing the courts: dark grey-blue wall of regular window rows, seven storeys, standing on round concrete columns over a glazed ground floor.",
+      "features": ["Columns about 0.6 m thick every 6 m"],
+      "confidence": 5
+    },
+    {
+      "part": "connector",
+      "sides": ["E", "W", "S", "N"],
+      "wall": "glass#7b939a",
+      "trim": "metal#4a5157",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.0,
+        "sill_m": 0.1,
+        "recess_m": 0.1,
+        "glass": "glass#7b939a",
+        "frame": "metal#4a5157"
+      },
+      "rhythm": "Two-storey glazed entrance link on the north side.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b9bab8",
+    "parapet_m": 0.6,
+    "edge": "thin silver metal",
+    "equipment": ["Wide flat roofs with small units", "Two brown strips running along each long wing in the 2010s aerial"]
+  },
+  "entrances": [
+    {
+      "side": "N",
+      "type": "glass doors in the two-storey link",
+      "canopy": "flat white canopy about 25 m long towards the turning circle",
+      "note": "Main door"
+    },
+    {
+      "side": "S",
+      "type": "glass doors behind the columns",
+      "canopy": "the building above",
+      "note": "To the inner court"
+    }
+  ],
+  "ground_floor": "Glazed under the cross wing, planted along the silver wings. Food outlets inside.",
+  "surroundings": [
+    "Paved inner court with benches, black lamps, young pines and yellow-leaved shrubs",
+    "Turning circle shared with Cascade Hall to the north-east"
+  ],
+  "signs": ["None seen"],
+  "night": "Scattered tall windows; dark cross wing with even lit rows.",
+  "notes": [
+    "Two long wings run north to south, joined by dark cross wings into an H with courts.",
+    "Home for about 596 students."
+  ],
+  "sources": [
+    "https://ucalgary.ca/news/yamnuska-hall-receives-leed-certification",
+    "https://www.ucalgary.ca/ancillary/residence/live-us/places-live/second-year/yamnuska-hall"
+  ],
+  "assumptions": [
+    "The City outline shows two bars 15 to 47 m long; silver skin assumed on all outer sides.",
+    "End walls in tan-brown panels are visible in the oval aerial: use silver there until checked."
+  ],
+  "unseen": ["west side", "south ends"]
+}

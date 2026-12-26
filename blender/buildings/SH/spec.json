@@ -1,0 +1,121 @@
+{
+  "id": "SH",
+  "name": "Scurfield Hall",
+  "shapes": ["1371897"],
+  "year": 1985,
+  "architect": "Cook Culham Montgomery Pedersen and Valentine",
+  "parts": [
+    {"name": "main", "roof_m": 20.0, "storeys": 4, "floor_m": 4.8, "ground_floor_m": 5.0},
+    {
+      "name": "roof lights",
+      "roof_m": 24.0,
+      "storeys": 1,
+      "floor_m": 4.0,
+      "ground_floor_m": 4.0,
+      "height_note": "Glass roof lights standing on the 20 m roof."
+    }
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["SW", "SE", "NW"],
+      "wall": "precast#d6c6b4",
+      "trim": "metal#3a3532",
+      "window": {
+        "type": "strip",
+        "bay_m": 8.0,
+        "per_bay": 1,
+        "w_m": 7.1,
+        "h_m": 2.3,
+        "sill_m": 1.1,
+        "recess_m": 0.7,
+        "glass": "glass#3d4446",
+        "frame": "metal#3a3532",
+        "note": "strip divided into four panes about 1.8 m wide, with a low dark panel above and below the glass"
+      },
+      "rhythm": "Pale beige precast bands about 1.9 m high alternate with dark bronze window strips on four storeys. Round pale precast columns 0.9 m thick stand in front of the glass every 8 m and run from ground to roof.",
+      "features": [
+        "Band faces have a fine joint at every column and half-way between",
+        "Blank smooth walls about 12 m wide at the ends, with square joints",
+        "The ground storey sits partly behind shrubs"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["NE"],
+      "wall": "precast#d6c6b4",
+      "trim": "metal#3a3532",
+      "window": {
+        "type": "strip",
+        "bay_m": 8.0,
+        "per_bay": 1,
+        "w_m": 7.1,
+        "h_m": 2.3,
+        "sill_m": 1.1,
+        "recess_m": 0.7,
+        "glass": "glass#3d4446",
+        "frame": "metal#3a3532"
+      },
+      "rhythm": "Same bands and strips; the wall steps back in pieces of 6 to 14 m.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "roof lights",
+      "sides": ["NE", "SW", "SE", "NW"],
+      "wall": "glass#3d4446",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.5,
+        "sill_m": 0,
+        "recess_m": 0.05,
+        "glass": "glass#3d4446",
+        "frame": "metal#3a3532"
+      },
+      "rhythm": "Dark tinted glass roof lights with sloping sides over the inner hall.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#a9a59c",
+    "parapet_m": 1.0,
+    "edge": "precast",
+    "equipment": [
+      "Long dark glass roof light with sloping sides, about 35 x 8 m along the middle, higher at the west end",
+      "Small plant boxes"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "dark glazed doors two storeys high between two bright red round columns",
+      "canopy": "thin red rails at two heights and a black sign board",
+      "note": "Main entrance"
+    },
+    {"side": "SE", "type": "glass link to Mathison Hall", "canopy": "", "note": "Pale glazed link, see MTH"}
+  ],
+  "ground_floor": "Dark strip windows behind shrubs; black glazed entrance.",
+  "surroundings": [
+    "Big green ash or elm trees that turn bright yellow in autumn, juniper and dogwood hedges, large grey planter bowls, black disc-top path lamps",
+    "White standing sign with a red tab, blue-grey recycling bins by the door"
+  ],
+  "signs": [
+    "\"HASKAYNE School of Business\" in white capitals and small letters on a black board, plain lettering",
+    "\"SCURFIELD HALL\" in small letters below it"
+  ],
+  "night": "Long warm window strips; the entrance is bright.",
+  "notes": ["Round columns and beige bands are the main look: a kit part of one bay (8 m) and one storey covers most of it."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/scurfield-hall",
+    "https://dsai.ca/projects/mathison-hall-haskayne-school-of-business",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Side with the main door judged from the campus map and photo light."],
+  "unseen": ["north-west side"]
+}

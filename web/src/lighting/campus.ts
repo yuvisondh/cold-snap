@@ -1,8 +1,8 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector2, type WebGPURenderer } from "three/webgpu";
-import { float, Fn, int, max, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { float, Fn, int, max, texture, uv, vec2, vec4 } from "three/tsl";
 import { buildingGeometry } from "../world/buildings";
 import { CAMPUS, type World } from "../world/world";
-import { Pass, swappable, target, type Float, type Vec2, type Vec3 } from "./gpu";
+import { Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3 } from "./gpu";
 
 /** Metres per cell of the campus height map. */
 const CELL = 2;
@@ -70,8 +70,8 @@ export class CampusMap {
   private readonly made = target("campus map", COLS, ROWS);
   private readonly work = [target("sun height a", COLS, ROWS), target("sun height b", COLS, ROWS)];
   private readonly source;
-  private readonly stride = uniform(new Vector2());
-  private readonly drop = uniform(new Vector2());
+  private readonly stride = perFrame(new Vector2());
+  private readonly drop = perFrame(new Vector2());
   private readonly begin: Pass;
   private readonly double: Pass;
   private readonly finish: Pass;

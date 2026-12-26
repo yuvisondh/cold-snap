@@ -1,0 +1,95 @@
+{
+  "id": "HP",
+  "name": "Heating Plant",
+  "shapes": ["1401348"],
+  "year": 1966,
+  "architect": "Alberta Department of Public Works; later parts Eugene Bolstad Engineering",
+  "parts": [
+    {"name": "high hall", "roof_m": 13.2, "storeys": 2, "floor_m": 6.4, "ground_floor_m": 6.8},
+    {"name": "main halls", "roof_m": 10.0, "storeys": 2, "floor_m": 4.9, "ground_floor_m": 5.1},
+    {"name": "low", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0}
+  ],
+  "facades": [
+    {
+      "part": "high hall",
+      "sides": ["N", "E", "W", "S"],
+      "wall": "metal#2c5b48",
+      "trim": "metal#8f1f33",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.8,
+        "h_m": 3.4,
+        "sill_m": 8.2,
+        "recess_m": 0.3,
+        "glass": "metal#5d6163",
+        "frame": "metal#c0c4c4",
+        "note": "not glass: wide louvre bands of silver-grey upright-framed blades"
+      },
+      "rhythm": "Plant hall in smooth dark green metal panels about 2 x 0.8 m; the upper third is a broad band of louvres.",
+      "features": ["Deep red panels and very large red double doors, about 4 x 5 m, near one corner"],
+      "confidence": 4
+    },
+    {
+      "part": "main halls",
+      "sides": ["E", "W", "S", "N"],
+      "wall": "metal#2c5b48",
+      "trim": "metal#8f1f33",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 2.4,
+        "h_m": 1.8,
+        "sill_m": 1.0,
+        "recess_m": 0.1,
+        "glass": "glass#4f6f70",
+        "frame": "metal#c0c4c4",
+        "note": "office part: green-tinted windows on two storeys with narrow deep red panels between"
+      },
+      "rhythm": "Two-storey office part in green panels and green-tinted glass, silver trims and a black metal entrance box; other walls plain green with louvres.",
+      "features": ["Single red steel doors"],
+      "confidence": 4
+    },
+    {
+      "part": "low",
+      "sides": ["E", "W", "N", "S"],
+      "wall": "metal#2c5b48",
+      "trim": "metal#8f1f33",
+      "window": {"type": "none"},
+      "rhythm": "Low service pieces.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat, several levels",
+    "material": "roof#b7b5ae",
+    "parapet_m": 0.5,
+    "edge": "green metal",
+    "equipment": [
+      "Exhaust stacks and cooling fans (assumed): four silver stacks about 1.5 m wide",
+      "White steam in cold weather: a good weather effect"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "E",
+      "type": "glass doors in a black metal box",
+      "canopy": "the black box, 4 m high",
+      "note": "Office entrance; side assumed"
+    },
+    {"side": "N", "type": "very large red double doors", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Closed green and red panels.",
+  "surroundings": ["Small car park along the wall, tall bare poplars, spruces"],
+  "signs": ["None seen"],
+  "night": "Working all night: wall lamps and lit louvres.",
+  "notes": [
+    "A gas turbine makes about three quarters of the electricity the campus uses in a year; its heat warms the campus."
+  ],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/central-heating-cooling-plant"],
+  "assumptions": ["Compass side of the photo is not stated.", "Stacks are assumed from the use of the building."],
+  "unseen": ["roof", "south and west sides"]
+}

@@ -1,0 +1,167 @@
+{
+  "id": "MS",
+  "name": "Mathematical Sciences",
+  "shapes": ["1557074", "21873"],
+  "year": 1972,
+  "architect": "Alberta Department of Public Works",
+  "height_note": "39 m is the plant and lift room at the west end; the main roof is 34 m.",
+  "parts": [
+    {"name": "tower", "roof_m": 34.0, "storeys": 8, "floor_m": 4.2, "ground_floor_m": 4.6},
+    {"name": "north wing", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {
+      "name": "link",
+      "roof_m": 8.0,
+      "storeys": 1,
+      "floor_m": 3.5,
+      "ground_floor_m": 3.5,
+      "shape": "21873",
+      "height_note": "Walkway to Science B: roof at 8 m on falling ground."
+    }
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["S"],
+      "azimuth": 179,
+      "wall": "precast#d0b9a8",
+      "trim": "metal#554c46",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.8,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 2.2,
+        "sill_m": 1.0,
+        "recess_m": 0.4,
+        "glass": "glass#444c4e",
+        "frame": "metal#554c46",
+        "note": "near-square openings; the lowest two rows are taller"
+      },
+      "rhythm": "Pinkish-beige precast grid, about 18 equal bays by 8 rows of near-square dark windows over 69 m.",
+      "features": [
+        "The top six rows are alike, the bottom two rows have openings about 1.4 times as tall",
+        "Plain band about 1.5 m high at the top"
+      ],
+      "confidence": 4
+    },
+    {
+      "part": "tower",
+      "sides": ["N"],
+      "azimuth": 0,
+      "wall": "precast#d0b9a8",
+      "trim": "metal#554c46",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.8,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 2.2,
+        "sill_m": 1.0,
+        "recess_m": 0.4,
+        "glass": "glass#444c4e",
+        "frame": "metal#554c46"
+      },
+      "rhythm": "Assumed the same grid as the south side.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "tower",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "precast#d0b9a8",
+      "trim": "metal#554c46",
+      "window": {
+        "type": "slot",
+        "bay_m": 18,
+        "per_bay": 1,
+        "w_m": 0.8,
+        "h_m": 33.0,
+        "sill_m": 0.5,
+        "recess_m": 0.8,
+        "glass": "glass#444c4e",
+        "frame": "metal#554c46",
+        "note": "one continuous slot from bottom to top, right of the middle, with a dark bar at each floor"
+      },
+      "rhythm": "Blank end wall of tall smooth panels, slightly folded, split by one full-height dark slot 0.8 m wide.",
+      "features": ["The part right of the slot stands about 0.4 m forward"],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["W"],
+      "azimuth": 270,
+      "wall": "precast#d0b9a8",
+      "trim": "metal#554c46",
+      "window": {"type": "none"},
+      "rhythm": "Assumed blank panels like the east end.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "north wing",
+      "sides": ["N", "E", "W", "S"],
+      "wall": "precast#d0b9a8",
+      "trim": "metal#d6d6d2",
+      "window": {
+        "type": "strip",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 3.4,
+        "h_m": 1.5,
+        "sill_m": 1.0,
+        "recess_m": 0.3,
+        "glass": "glass#444c4e",
+        "frame": "metal#554c46"
+      },
+      "rhythm": "Low wing along the north side with a flat white roof.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "link",
+      "sides": ["N", "S", "E", "W"],
+      "wall": "metal#d6d6d2",
+      "window": {
+        "type": "strip",
+        "bay_m": 3,
+        "per_bay": 1,
+        "w_m": 2.7,
+        "h_m": 1.5,
+        "sill_m": 0.9,
+        "recess_m": 0.08,
+        "glass": "glass#444c4e",
+        "frame": "metal#554c46"
+      },
+      "rhythm": "Slim enclosed walkway with a window strip.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#a3988a",
+    "parapet_m": 0.5,
+    "edge": "precast",
+    "equipment": [
+      "Precast plant room 19 x 10 m and 5 m high at the west end",
+      "White joint lines cross the roof every 8 m or so",
+      "Low wing roof is white"
+    ]
+  },
+  "entrances": [
+    {"side": "S", "type": "doors from the Science Theatres roof level", "canopy": "", "note": "Assumed"},
+    {"side": "N", "type": "doors in the low wing", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Hidden: the tower rises from the Science Theatres on the south and the low wing on the north.",
+  "surroundings": ["Science Theatres to the south, Earth Sciences to the north, spruces at the east end"],
+  "signs": ["None seen"],
+  "night": "South grid lit at random; the end slot is a thin bright line.",
+  "notes": ["The lower three storeys date from 1969, the upper five from 1972."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/math-sciences",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["South side counted on a small winter aerial: 8 rows certain, 18 bays plus or minus one."],
+  "unseen": ["north side", "west end"]
+}

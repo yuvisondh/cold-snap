@@ -1,29 +1,30 @@
-import { AgXToneMapping, DirectionalLight, HemisphereLight, PCFShadowMap } from "three/webgpu";
+import { AgXToneMapping, Vector3 } from "three/webgpu";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
+import { Bounce } from "./bounce";
+import { CampusLight } from "./campus-light";
+import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
 import { Sky, type Daylight } from "./daylight";
+import { aside } from "./gpu";
 import { light } from "./light";
+import { Shadows } from "./shadows";
 import { SkyView } from "./sky";
 
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
   renderer.toneMapping = AgXToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
-  const sun = new DirectionalLight(0xffffff, 1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.1;
-  Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, far: 600 });
-  const hemi = new HemisphereLight(0xa9c8ff, 0x5a5040, 1);
   const sky = new Sky();
   const clouds = new Clouds(1024, 16, 40, 4);
   const view = new SkyView(clouds, 512);
+  const map = new CampusMap(world);
+  const bounce = new Bounce(map, view);
+  const shadows = new Shadows({ radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 6, taps: 8 }, map);
+  const sun = new CampusLight({ sky: view, clouds, shadows, bounce });
   let day: Daylight | null = null;
   let n = 0;
   return {
-    objects: [sun, sun.target, hemi, view.mesh],
+    objects: [sun, view.mesh],
     update(dt) {
       if (!day || n++ === 3) {
         day = sky.at(world.time, world.weather);
@@ -38,19 +39,20 @@ export async function create(world: World): Promise<Module> {
         for (const k of ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const) light[k].value.fromArray(day[k]);
         for (const k of ["sunColour", "skyLight", "groundLight", "haze"] as const) shared[k].value.fromArray(day[k]);
         shared.night.value = day.night;
-        sun.color.fromArray(day.sunColour);
-        hemi.color.fromArray(day.skyLight);
-        hemi.groundColor.fromArray(day.groundLight);
         renderer.toneMappingExposure = day.exposure;
+        n = Math.max(n, 1);
+        if (n > 1) aside(renderer, () => map.shine(renderer, day!.source.direction));
+        bounce.refresh(true);
       }
       clouds.drift(dt);
-      sun.target.position.copy(camera.position);
-      sun.position.copy(shared.sunDirection.value).multiplyScalar(300).add(camera.position);
       view.mesh.position.copy(camera.position);
     },
     render() {
       clouds.update(renderer, n < 8);
       view.update(renderer);
+      bounce.update(renderer, n === 10 ? 192 : 1);
+      shadows.update(renderer, scene, camera.getWorldPosition(new Vector3()), shared.sunDirection.value, n < 10);
+      renderer.setRenderTarget(null);
       renderer.render(scene, camera);
     },
   };
