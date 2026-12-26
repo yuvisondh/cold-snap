@@ -54,7 +54,8 @@ export class Image {
   private readonly wider = swappable(this.lit.texture);
   private readonly meterPast = swappable(this.meters[0].texture);
   private readonly meterNow = swappable(this.meters[1].texture);
-  private readonly outputs = mrt({ output, velocity: vec4(velocity as unknown as Vec2, shares()) });
+  /** What the scene pass writes besides colour. */
+  readonly outputs = mrt({ output, velocity: vec4(velocity as unknown as Vec2, shares()) });
   private readonly jitter = perFrame(new Vector2());
   private readonly exposure = perFrame(1);
   private readonly fresh = perFrame(1);

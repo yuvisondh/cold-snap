@@ -1,6 +1,6 @@
-import {
-  DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, type Texture,
-} from "three/webgpu";
+import { half, type Picture } from "./maps";
+
+// No three.js in here: this runs in a worker (see worker.ts).
 
 /** Layer numbers, in the order of LAYERS in textures/bake.py, with the metres one repeat covers. */
 export const LAYERS = {
@@ -10,19 +10,10 @@ export const LAYERS = {
 } as const;
 export type LayerName = keyof typeof LAYERS;
 
-export interface Textures {
-  /** Red brightness (0.5 leaves the base colour alone), green and blue slope along u and v, alpha height. */
-  layers: DataArrayTexture;
-  /** 4 x 2 sprigs. Red brightness, green twig 0 to leaf 1, blue thickness, alpha coverage. */
-  leaves: DataTexture;
-}
-
 const urls = import.meta.glob<string>("./textures/*/*.webp", { eager: true, query: "?url", import: "default" });
 
 /** Each file holds four grey pictures, 2 x 2. Returns them interleaved as RGBA, or writes them into `out`. */
-async function unpack(url: string, out?: Uint8Array) {
-  const blob = await (await fetch(url)).blob();
-  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+function unpack(bitmap: ImageBitmap, out?: Uint8Array): Picture {
   const { width, height } = bitmap;
   const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true })!;
   context.drawImage(bitmap, 0, 0);
@@ -41,42 +32,40 @@ async function unpack(url: string, out?: Uint8Array) {
       data[o++] = pixels[i + below + right]!;
     }
   }
-  return { data, w, h };
+  return { data, width: w, height: h };
 }
 
-export async function loadTextures(tier: "laptop" | "phone"): Promise<Textures> {
+const load = async (tier: string, name: string) => (await fetch(urls[`./textures/${tier}/${name}.webp`]!)).blob();
+const decode = (blob: Blob) => createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+
+/** 4 x 2 sprigs in every size: red brightness, green twig 0 to leaf 1, blue thickness, alpha coverage. */
+export async function unpackLeaves(tier: "laptop" | "phone"): Promise<Picture[]> {
+  const { data, width, height } = unpack(await load(tier, "leaves").then(decode));
+  return coverageMips(data, width, height);
+}
+
+/** All of LAYERS, one after the other: red brightness (0.5 leaves the base colour alone), green and blue slope along u and v, alpha height. */
+export async function unpackLayers(tier: "laptop" | "phone"): Promise<Picture> {
   const size = tier === "phone" ? 512 : 1024;
   const names = Object.keys(LAYERS) as LayerName[];
-  const url = (name: string) => urls[`./textures/${tier}/${name}.webp`]!;
-  const all = new Uint8Array(size * size * 4 * names.length);
-  const [leaf] = await Promise.all([
-    unpack(url("leaves")),
-    ...names.map((name) => unpack(url(name), all.subarray(LAYERS[name][0] * size * size * 4))),
-  ]);
-  const layers = new DataArrayTexture(all, size, size, names.length);
-  layers.wrapS = layers.wrapT = RepeatWrapping;
-  layers.generateMipmaps = true;
-  smooth(layers, tier === "phone" ? 2 : 6);
-
-  const leaves = new DataTexture(leaf.data, leaf.w, leaf.h);
-  leaves.mipmaps = coverageMips(leaf.data, leaf.w, leaf.h);
-  smooth(leaves, 2);
-  return { layers, leaves };
-}
-
-function smooth(texture: Texture, anisotropy: number): void {
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
+  const files = names.map((name) => load(tier, name));
+  const data = new Uint8Array(size * size * 4 * names.length);
+  // Each needs 32 MB while it is unpacked, so the browser decodes only one ahead.
+  let next = files[0]!.then(decode);
+  for (const [i, name] of names.entries()) {
+    const bitmap = await next;
+    if (i + 1 < files.length) next = files[i + 1]!.then(decode);
+    unpack(bitmap, data.subarray(LAYERS[name][0] * size * size * 4));
+  }
+  return { data, width: size, height: size };
 }
 
 /**
  * Smaller copies of the leaf picture in which every sprig keeps the same share of solid pixels,
  * so trees do not thin out or thicken with distance.
  */
-export function coverageMips(data: Uint8Array, width: number, height: number) {
-  const mips = [{ data, width, height }];
+export function coverageMips(data: Uint8Array, width: number, height: number): Picture[] {
+  const mips: Picture[] = [{ data, width, height }];
   const cells = Array.from({ length: 8 }, (_, i) => [i % 4, i >> 2] as const);
   const alphas = (level: (typeof mips)[number], [cx, cy]: readonly [number, number]) => {
     const [w, h] = [level.width / 4, level.height / 2];
@@ -87,17 +76,7 @@ export function coverageMips(data: Uint8Array, width: number, height: number) {
   const share = cells.map((cell) => alphas(mips[0]!, cell).reduce((n, a) => n + (a > 127 ? 1 : 0), 0) / ((width * height) / 8));
   while (mips.at(-1)!.width > 4) {
     const from = mips.at(-1)!;
-    const [w, h] = [from.width / 2, from.height / 2];
-    const next = { data: new Uint8Array(w * h * 4), width: w, height: h };
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const a = (y * 2 * from.width + x * 2) * 4;
-        for (let c = 0; c < 4; c++) {
-          next.data[(y * w + x) * 4 + c] = (from.data[a + c]! + from.data[a + 4 + c]! + from.data[a + from.width * 4 + c]! + from.data[a + from.width * 4 + 4 + c]!) / 4;
-        }
-      }
-    }
-    mips.push(next);
+    mips.push(half(from.data, from.width, from.height));
   }
   // Rescale coverage after shrinking, so each level is made from untouched pixels.
   for (const level of mips.slice(1)) {
