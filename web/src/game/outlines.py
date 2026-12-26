@@ -11,7 +11,9 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parents[3]
-PAVED = {"sidewalk", "path", "paved", "concrete"}
+# Extra metres a start may be away for being on each kind of ground: walkways first, then other paving.
+GROUND = {"sidewalk": 0, "path": 0, "paved": 40, "concrete": 60}
+UNPAVED = 1000
 
 
 def footprint(building):
@@ -27,7 +29,8 @@ wanted = sorted({shape for place in places for shape in place["shapes"]}, key=in
 prints = {shape: footprint(buildings[shape]) for shape in wanted}
 walls = [footprint(b) for b in buildings.values()]
 wall_tree = STRtree(walls)
-paved = [Polygon(s["rings"][0], s["rings"][1:]).buffer(0) for s in surfaces if s["kind"] in PAVED]
+walkable = [s for s in surfaces if s["kind"] in GROUND]
+paved = [Polygon(s["rings"][0], s["rings"][1:]).buffer(0) for s in walkable]
 paved_tree = STRtree(paved)
 # Ground you can walk to from Swann Mall through gaps at least 2 m wide: leaves out closed courtyards.
 blocked = unary_union([w.buffer(1) for w in walls])
@@ -56,8 +59,8 @@ def start_beside(place):
             continue
         if not open_ground.contains(spot):
             continue
-        on_paving = any(paved[i].contains(spot.buffer(1)) for i in paved_tree.query(spot))
-        score = spot.distance(Point(0, 0)) + 0.5 * spot.distance(here) + (0 if on_paving else 1000)
+        under = [GROUND[walkable[i]["kind"]] for i in paved_tree.query(spot) if paved[i].contains(spot.buffer(0.7))]
+        score = spot.distance(Point(0, 0)) + 0.5 * spot.distance(here) + min(under, default=UNPAVED)
         if best is None or score < best[0]:
             best = (score, [round(spot.x, 1), round(spot.y, 1)])
     return best[1]
