@@ -20,6 +20,9 @@ Every file shipped with the project that is not original code is listed here.
 | `web/src/ui/fonts/overpass.woff2` | Overpass by Delve Fonts and Red Hat, from the Google Fonts repository | SIL Open Font License 1.1, see `overpass-OFL.txt` | Text |
 | `web/src/ui/fonts/sofia-sans-extra-condensed.woff2` | Sofia Sans Extra Condensed by Lettersoup, from the Google Fonts repository | SIL Open Font License 1.1, see `sofia-sans-extra-condensed-OFL.txt` | Figures |
 | `data/campus/facts.json`, `services.json` | Written for this project; public facts in our own words, each with its source link | MIT | Passport facts, food places, libraries and services |
+| `data/city/streets.json` | City of Calgary: Street Centreline (`4dx8-rtm5`), Streetlight Poles (`vt3t-jpfj`), Traffic Signs (`u6ce-yibw`), Traffic Signals (`qr97-4jvx`), Water Hydrants (`5qgc-b482`), Private Water Hydrants (`h4dj-4jg8`), and Impervious Surface and 3D Buildings (as above); markings, stalls, drains and covers placed by rule in `data/fetch_streets.py` | Open Government Licence - City of Calgary | Road level, curbs, markings, parking, lamps, signs |
+| `data/osm/streets.json` | © OpenStreetMap contributors, combined with the City data above by `data/fetch_streets.py` | ODbL 1.0, see `data/osm/LICENSE.md` | Ramps, crossings, steps, walls, fences, benches, racks and other street things |
+| Red entrance arch in `web/src/streets/landmarks.ts` | Modelled by hand; its position was measured on "UofC-Aerial.JPG" by Qyd, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG). The photo is not included | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/) | Arch over University Drive |
 
 Contains information licensed under the Open Government Licence - City of Calgary.
 

@@ -18,6 +18,8 @@ export interface Kind {
   /** Solid for people: a box (width, height, depth) or a round post (radius). Nothing means walk-through. */
   box?: [number, number, number];
   post?: number;
+  /** Can be knocked over: kilograms. */
+  push?: number;
   /** Lies in the ground and leans with it. */
   flat?: boolean;
   /** Still drawn, simplified, this many metres away. */
@@ -359,9 +361,44 @@ export const KINDS: Record<string, Kind> = {
       s.use("tinted", PALE).at(0, 1.75, 0.102).text("HELP", 0.07, "centre");
     },
   },
+  cone: {
+    far: 90, box: [0.3, 0.7, 0.3], push: 3,
+    make(s) {
+      s.use("tinted", "#1c1c1d", { rough: 0.9, dirt: 0.3 }).at().box(0.36, 0.035, 0.36, 0.012);
+      const orange = () => s.use("tinted", "#d2470f", { rough: 0.6, dirt: 0.15 }).at(0, 0.035, 0);
+      orange().lathe([[0.13, 0], [0.095, 0.24]], 16);
+      s.use("tinted", "#e8e8e4", { rough: 0.4, dirt: 0.12 }).lathe([[0.095, 0.24], [0.073, 0.38]], 16);
+      orange().lathe([[0.073, 0.38], [0.03, 0.66], [0.022, 0.665], [0.022, 0.6]], 16);
+    },
+  },
+  barricade: {
+    far: 120, box: [1.8, 1, 0.5],
+    make(s) {
+      s.use("tinted", GALVANISED, { rough: 0.5, metal: 0.5, dirt: 0.2 });
+      for (const x of [-0.8, 0.8]) for (const side of [1, -1]) s.at(x, 0, 0.19 * side, 0, -0.2 * side).box(0.04, 1, 0.04, 0.004);
+      for (const y of [0.45, 0.76]) {
+        for (let i = 0; i < 8; i++) {
+          s.use("tinted", i % 2 ? "#e8e6df" : "#cf4a10", { rough: 0.45, dirt: 0.15 });
+          s.at(0, y, 0.135 - (y - 0.45) * 0.2).sheet(sheet(-0.92 + i * 0.23, 0, 0.23, 0.2), 0.02);
+        }
+      }
+    },
+  },
+  hoarding: {
+    far: 160, box: [3, 1.9, 0.1],
+    make(s) {
+      s.use("tinted", GALVANISED, { rough: 0.45, metal: 0.6, dirt: 0.1 }).at();
+      s.tube([[-1.48, 0.12, 0], [-1.48, 1.85, 0], [1.48, 1.85, 0], [1.48, 0.12, 0]], 0.021, 6, true);
+      s.tube([[0, 0.12, 0], [0, 1.85, 0]], 0.015, 5);
+      s.use("fence", "#9aa0a4");
+      const mesh = sheet(-1.47, 0.13, 2.94, 1.71);
+      s.at(0, 0, 0.002).sheet(mesh, 0).at(0, 0, -0.002, Math.PI).sheet(mesh, 0);
+      s.use("concrete", "#99938a", { dirt: 0.3 }).at(-1.5, 0, 0).box(0.24, 0.14, 0.62, 0.02);
+    },
+  },
   lamp_path: {
     far: 420, post: 0.1, light: { colour: [14, 9.5, 5], out: 0 },
-    make(s, { n = 4.5 }) {
+    make(s, { n = 4.5, c }) {
       foot(s, 0.062, BLACK);
       iron(s).at().lathe([[0.062, 0.12], [0.056, n * 0.5], [0.046, n - 0.32], [0.052, n - 0.3], [0.052, n - 0.27]], 12);
       // Upturned cone under a flat round cap, light between them.
@@ -369,6 +406,13 @@ export const KINDS: Record<string, Kind> = {
       s.use("lamp", "#ffe2b8").lathe([[0.17, n - 0.03], [0.175, n + 0.035]], 18);
       iron(s).lathe([[0.15, n + 0.036], [0.31, n + 0.036], [0.315, n + 0.045], [0.31, n + 0.07], [0.12, n + 0.1], [0, n + 0.105]], 22);
       if (s.near) s.at(0, 0.45, 0.058).box(0.05, 0.16, 0.012, 0.004);
+      if (c?.startsWith("#")) {
+        // Two plain banners on short arms.
+        for (const side of [-1, 1]) {
+          iron(s).at().tube([[side * 0.04, n - 0.55, 0], [side * 0.62, n - 0.55, 0]], 0.011, 5).tube([[side * 0.04, n - 1.62, 0], [side * 0.62, n - 1.62, 0]], 0.011, 5);
+          s.use("tinted", c, { rough: 0.85, dirt: 0.06 }).at(side * 0.35, n - 1.61, 0.012).sheet([[-0.24, 0], [0.24, 0], [0.24, 1.05], [-0.24, 1.05]], 0.003);
+        }
+      }
     },
   },
   lamp_davit: {
