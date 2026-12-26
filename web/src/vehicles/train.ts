@@ -319,19 +319,35 @@ export function trainJoint(): Builder {
   return b;
 }
 
-/** Shape for more than about 90 m away, and for shadows. */
+/** Shape for more than about 70 m away: the same outline and colours without an inside, doors or curves. */
 function farShell(kind: TrainKind, shape: Shape, b: Builder): void {
+  const s200 = kind === "s200";
   const nose = shape.nose[0]![1];
-  const outline: [number, number][] = [[0, nose], [0.95, nose - 0.2], [HALF_WIDTH, nose - 1.4], [HALF_WIDTH, 0]];
+  const window: Look = { ...BLACK, tint: 0x14191d, lamp: [2, 0.3] };
+  const columns = [{ x: 0, z: nose, kind: "nose" }, { x: 0.95, z: nose - 0.2, kind: "nose" }, { x: HALF_WIDTH, z: nose - 1.4, kind: "wall" },
+    ...shape.side.map(([z], i) => ({ x: HALF_WIDTH, z, kind: shape.side[i + 1]?.[1] ?? "end" })).filter((c) => c.kind !== "wall")];
   const heights: [number, number, number][] = [[0.95, 0.36, 0], [1, 0.98, 0], [1, 1.25, 0], [1, 1.64, 0.05], [0.96, 2.8, 0.4], [0.94, 3.1, 0.55], [0.7, 3.48, 0.9], [0, 3.56, 1.2]];
-  const window: Look = { ...BLACK, tint: 0x14191d, lamp: [2, 0.35] };
-  const looks = [SKIRT, RED, WHITE, window, kind === "s200" ? BLACK : WHITE, RED, ROOF];
-  b.sheet(outline.length, heights.length, (k, j) => {
-    const [x, z] = outline[k]!;
+  b.sheet(columns.length, heights.length, (k, j) => {
+    const { x, z } = columns[k]!;
     const [w, y, back] = heights[j]!;
-    return [x * w, y, k < 2 ? z - back : z];
-  }, (_, j) => looks[j]!, true);
+    return [x * w, j === 2 ? swoosh(z) : y, k < 2 ? z - back : z];
+  }, (k, j) => {
+    const part = columns[k]!.kind;
+    if (j === 0) return SKIRT;
+    if (j === 1) return part === "door" && s200 ? BLACK : RED;
+    if (j === 2) return part === "door" && s200 ? BLACK : part === "nose" && s200 ? BLACK : WHITE;
+    if (j === 3) return window;
+    if (j === 4) return s200 ? BLACK : WHITE;
+    return j === 5 ? RED : ROOF;
+  }, true);
+  // White posts between the older car's separate windows.
+  if (!s200) for (const [z, part] of shape.side) if (part === "window" || part === "door") for (const side of [-1, 1]) b.box([side * 1.3 - 0.035, 1.62, z - 0.3], [side * 1.3 + 0.035, 2.8, z], WHITE, "yY");
   b.quad([-1.2, 0.36, nose - 0.3], [1.2, 0.36, nose - 0.3], [1.2, 0.36, 0], [-1.2, 0.36, 0], UNDER);
   b.box([-1, 0.05, TRUCK - 1.2], [1, 0.4, TRUCK + 1.2], UNDER, "Y");
+  b.box([-1, 0.05, 0], [1, 0.4, 1.2], UNDER, "Y");
   b.box([-0.75, 3.45, 5.2], [0.75, 3.82, 7.6], ROOF, "y");
+  for (const side of [-1, 1]) {
+    b.box([side * 0.84 - 0.14, 1.2, nose - 0.4], [side * 0.84 + 0.14, 1.3, nose - 0.08], HEAD, "z");
+    b.box([side * 0.84 - 0.14, 1.1, nose - 0.4], [side * 0.84 + 0.14, 1.19, nose - 0.08], TAIL, "z");
+  }
 }

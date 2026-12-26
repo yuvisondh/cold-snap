@@ -12,7 +12,7 @@ import { platformHeight, stationMatrix } from "./track";
  * Sources: outline, roof edges and ridge heights from the City's 3D shape 1371864; platform, bridge, ramps and stairs
  * (with step counts) from OpenStreetMap; look from two Wikimedia Commons photos, "University Ctrain Station Calgary.jpg"
  * (CC BY-SA 3.0) and "Calgary, January 17 (2).jpg" (CC BY 2.0).
- * Guesses: everything inside the house, the east side (mirrored from the west side), bridge railings and piers,
+ * Guesses: everything inside the house (the stairs from platform to bridge level are not mapped), the east side (mirrored from the west side), bridge railings and piers,
  * the platform ends, and the furniture.
  */
 
