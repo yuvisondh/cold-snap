@@ -5,7 +5,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import {
-  connect, instanceShift, local, look, luminance, out, plainNormal, snowMask, SNOW, soak, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear,
+  connect, instanceShift, local, look, luminance, out, plainNormal, snowMask, SNOW, soak, spray, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear,
   tangents, upward, type F, type Sampler, type V2, type V3, type V4,
 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
@@ -248,7 +248,7 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     // Road spray climbs from the sills; the roof gathers dust.
     const splash = smoothstep(0.95, 0.15, p.y.add(patch.g.sub(0.5).mul(0.3)));
     const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.06))) : float(0)).clamp(0, 0.92).toVar();
-    colour.assign(mix(colour, vec3(0.19, 0.17, 0.145).mul(fine.g.mul(0.5).add(0.75)), dirt));
+    colour.assign(mix(colour, spray(vec3(0.19, 0.17, 0.145)).mul(fine.g.mul(0.5).add(0.75)), dirt));
     rough.assign(mix(rough, float(0.93), dirt));
     metal.mulAssign(dirt.oneMinus());
 

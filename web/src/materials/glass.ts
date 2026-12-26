@@ -1,9 +1,9 @@
 import { type Node } from "three/webgpu";
 import {
-  dFdx, dFdy, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, vec2, vec3, vec4,
+  dFdx, dFdy, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, time, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
-import { connect, local, out, plainNormal, snowMask, SNOW, soak, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2 } from "./surface";
+import { connect, local, out, plainNormal, snowMask, SNOW, soak, spray, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2 } from "./surface";
 
 const STOREY = 3.9;
 const CEILING = 3;
@@ -206,20 +206,28 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
 }
 
 /** See-through vehicle windows: a grey tint with real reflections; seats and people are geometry behind it. */
-export function vehicleGlass(tex: Sampler, power: Node<"vec4">, paint: Node<"vec4">): SurfaceMaterial {
+/** `finish.w` is below 0.5 where wipers sweep and above where dirt, rain and snow stay. */
+export function vehicleGlass(tex: Sampler, power: Node<"vec4">, paint: Node<"vec4">, finish: Node<"vec4">): SurfaceMaterial {
   const colourNode = Fn(() => {
     const plain = plainNormal().toVar();
     const p = positionGeometry;
     const side: V2 = vec2(p.z.add(p.x), p.y);
     const dust = tex.noise(side, 1.9).toVar();
-    const film = smoothstep(0.45, 0.95, dust.b.mul(0.6).add(dust.g.mul(0.5))).mul(paint.a.mul(0.5).add(0.05)).toVar();
-    const lying = snowMask(upward(plain), upward(plain), float(1), dust.g, float(0.5)).toVar();
-    const colour = mix(vec3(0.02, 0.023, 0.025), vec3(0.3, 0.28, 0.25), film).toVar();
+    const kept = smoothstep(0.42, 0.58, finish.w).toVar();
+    const film = smoothstep(0.45, 0.95, dust.b.mul(0.6).add(dust.g.mul(0.5))).mul(paint.a.mul(0.5).add(0.05)).max(kept.mul(paint.a.mul(0.3).add(0.04))).toVar();
+    const lying = snowMask(upward(plain), upward(plain), float(1), dust.g, float(0.5)).mul(kept).toVar();
+    const colour = mix(vec3(0.02, 0.023, 0.025), spray(vec3(0.3, 0.28, 0.25)), film).toVar();
     const rough = float(0.05).add(film.mul(0.6)).toVar();
     soak(colour, rough, shared.wetness.mul(0.5), film);
     colour.assign(mix(colour, SNOW, lying));
+    // Drops stand on the pane and run down it in rain; wipers leave only a few.
+    const near = smoothstep(0.012, 0.003, dFdx(side).length().max(dFdy(side).length()));
+    const drops = tex.noise(side, 0.55).toVar();
+    const trail = tex.noise(vec2(side.x.mul(2.4), side.y.mul(0.5).add(time.mul(0.12))), 1.1).b;
+    const beads = smoothstep(0.7, 0.82, drops.a.mul(0.45).add(drops.g.mul(0.6))).max(smoothstep(0.72, 0.84, trail).mul(local.rain)).mul(shared.wetness).mul(mix(float(0.15), float(1), kept)).mul(near).toVar();
+    colour.addAssign(beads.mul(0.05));
     const facing = positionViewDirection.dot(plain).abs().clamp(0, 1);
-    out.normal.assign(plain);
+    out.normal.assign(plain.add(vec3(drops.ba.sub(0.5).mul(beads).mul(0.7), 0)).normalize());
     out.rough.assign(rough.max(lying.mul(0.7)));
     out.metal.assign(0);
     out.open.assign(1);
