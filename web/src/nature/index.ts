@@ -16,7 +16,6 @@ import { cost, Library, photographTwigs, PlantField } from "./plants";
 import { Rocks } from "./rocks";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
-import { Tussocks } from "./tussocks";
 
 const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
 
@@ -37,7 +36,6 @@ export async function create(world: World): Promise<Module> {
   const far = new Impostors(world, library, everywhere, twigs.target.texture);
   const rocks = new Rocks(world, city);
   const grass = new Grass(world, [...plants, ...rocks.stones], planted);
-  const tussocks = new Tussocks(world, planted);
   const litter = new Litter(world, library, plants, planted);
   const seen = new Float64Array(34).fill(Infinity);
   /** Whether view, season or snow changed since the last frame. A still view keeps its lists and uploads nothing. */
@@ -50,7 +48,7 @@ export async function create(world: World): Promise<Module> {
     return true;
   };
   let pictured = false;
-  const others = [...far.objects, ...grass.objects, tussocks.mesh, litter.mesh, ...rocks.objects] as Mesh[];
+  const others = [...far.objects, ...grass.objects, litter.mesh, ...rocks.objects] as Mesh[];
   return {
     objects: [...field.objects, ...others],
     update() {
@@ -67,7 +65,6 @@ export async function create(world: World): Promise<Module> {
       if (moved || field.settling) field.update(others.reduce((sum, o) => sum + cost(o), 0));
       far.update(world.camera.position);
       if (moved) grass.update();
-      tussocks.update();
       litter.update();
       rocks.update();
     },

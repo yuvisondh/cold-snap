@@ -36,7 +36,7 @@ const CRAB: typeof ELM = {
   clear: 0.2, crown: (t) => Math.sqrt(Math.max(0, 1 - (1.7 * t - 0.75) ** 2)), leader: false, limbs: 5, splay: 0.85, gnarl: 1, twig: 0.3, pull: 0.2, sprig: 0.38, leaves: 4600, spray: 0.8, pockets: 5,
 };
 const SPRUCE: Omit<Conifer, "height" | "spread" | "trunk"> = {
-  clear: 0.035, crown: (t) => (1 - t) ** 0.64 * Math.min(1, 0.85 + t * 2) + 0.05, ring: 0.36, boughs: 7, low: -0.14, high: 0.6, sprig: 0.27, leaves: 18000, spray: 1.25, ragged: 0.35, tufts: false,
+  clear: 0.035, crown: (t) => (1 - t) ** 0.64 * Math.min(1, 0.85 + t * 2) + 0.05, ring: 0.36, boughs: 7, low: -0.14, high: 0.6, sprig: 0.27, leaves: 12500, spray: 1.25, ragged: 0.35, tufts: false,
 };
 const PINE: typeof SPRUCE = {
   clear: 0.42, crown: (t) => Math.sin(Math.PI * Math.min(1, 0.1 + (t - 0.4) * 1.45)) ** 0.7 * 0.95 + 0.08, ring: 0.42, boughs: 4, low: 0, high: 0.7, sprig: 0.3, leaves: 4600, spray: 0.75, ragged: 0, tufts: true,

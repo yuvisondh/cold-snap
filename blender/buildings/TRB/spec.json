@@ -48,6 +48,11 @@
   "night": "One lamp at the door.",
   "notes": ["Steps and ramp: wood#a08562."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/"],
-  "assumptions": ["No photo or description was found; only the size is known. It may have been removed since the City survey."],
-  "unseen": ["all sides"]
+  "assumptions": [
+    "No photo or description was found; only the size is known. It may have been removed since the City survey.",
+    "The map has the door on the east side at the ground, so the units sit low, on a skirt of 0.4 m, without steps."
+  ],
+  "unseen": [
+    "all sides"
+  ]
 }

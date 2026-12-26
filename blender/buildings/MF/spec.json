@@ -42,6 +42,11 @@
   "night": "Wall lamps.",
   "notes": ["Stores and handles hazardous waste from all campuses.", "Doors: metal#9a9d9b."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/materials-handling"],
-  "assumptions": ["No photo was found: look is a guess from use and year."],
-  "unseen": ["all sides"]
+  "assumptions": [
+    "No photo was found: look is a guess from use and year. Size, low gable and the raised unit on the roof are the City's.",
+    "Roller doors and guard posts are on the south side, near the map's door on the south-east corner. Exhaust pipes are assumed from the use."
+  ],
+  "unseen": [
+    "all sides"
+  ]
 }

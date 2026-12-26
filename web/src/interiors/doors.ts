@@ -1,4 +1,4 @@
-import { BoxGeometry, InstancedMesh, Matrix4, MeshPhysicalNodeMaterial, type Material, type Object3D } from "three/webgpu";
+import { BoxGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshPhysicalNodeMaterial, type Material, type Object3D } from "three/webgpu";
 import type { Door } from "./plan";
 
 /** Doors that can be in sight at once; 13 is the most within 75 m anywhere on campus. */
@@ -7,8 +7,11 @@ const MOST = 16;
 const BARS = 11;
 const WIDE = 1.16;
 const HIGH = 2.28;
+/** Dark aluminium, for buildings whose model names no metal at the door. */
+const METAL = "#4a4e51";
 /** Metres from which a door opens. */
 const NOTICE = 3.2;
+const DARK = new Color(METAL);
 
 interface Spot { x: number; z: number }
 
@@ -24,22 +27,28 @@ export class Leaves {
   /** How far each door is open, 0 to 1, and how far its wall stands behind the City's. */
   private readonly open = new Map<Door, number>();
   private readonly depth = new Map<Door, number>();
+  private readonly metal = new Map<Door, Color>();
+  private readonly tint = new InstancedBufferAttribute(new Float32Array(MOST * BARS * 3), 3);
   private readonly matrix = new Matrix4();
 
   constructor(private readonly doors: Door[], metal: Material, dim: Material) {
     const pane = new MeshPhysicalNodeMaterial({ color: 0x9fb4b8, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false });
     const box = () => new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0);
     this.glass = new InstancedMesh(box(), pane, MOST * 2);
-    this.bars = new InstancedMesh(box(), metal, MOST * BARS);
+    this.bars = new InstancedMesh(box().setAttribute("tint", this.tint), metal, MOST * BARS);
     // Turned inside out, so that only the far sides show.
     this.backs = new InstancedMesh(box().scale(1, 1, -1), dim, MOST);
     this.objects = [this.backs, this.bars, this.glass];
     for (const mesh of [this.glass, this.bars, this.backs]) mesh.frustumCulled = false;
   }
 
-  /** Moves a door to the wall of a finished building model, `metres` behind the City's wall. */
-  setBack(x: number, z: number, metres: number): void {
-    for (const d of this.doors) if (Math.hypot(d.x - x, d.z - z) < 0.2) this.depth.set(d, Math.min(Math.max(metres, -0.5), 2.8));
+  /** Fits a door to a finished building model: to its wall, `metres` behind the City's, and to the metal of its frames. */
+  fit(x: number, z: number, metres: number, metal = METAL): void {
+    for (const d of this.doors) {
+      if (Math.hypot(d.x - x, d.z - z) > 0.2) continue;
+      this.depth.set(d, Math.min(Math.max(metres, -0.5), 2.8));
+      this.metal.set(d, new Color(`#${metal.split("#")[1]}`));
+    }
   }
 
   /** Doors within `reach` of the camera are drawn; those within `room` have their real room behind them. */
@@ -62,6 +71,8 @@ export class Leaves {
       const now = before + Math.min(Math.max(wanted - before, -dt / 1.1), dt / 0.7);
       this.open.set(d, now);
       const slide = now * now * (3 - 2 * now) * 1.02;
+      const { r, g, b } = this.metal.get(d) ?? DARK;
+      for (let k = 0; k < BARS; k++) this.tint.setXYZ(bars + k, r, g, b);
       for (const u of [-WIDE - slide, slide]) {
         put(d, this.glass, panes++, u + 0.04, 0.03, WIDE - 0.08, HIGH - 0.06, 0.012);
         put(d, this.bars, bars++, u, 0.015, 0.05, HIGH, 0.045);
@@ -69,9 +80,10 @@ export class Leaves {
         put(d, this.bars, bars++, u + 0.05, 0.015, WIDE - 0.1, 0.12, 0.045);
         put(d, this.bars, bars++, u + 0.05, HIGH - 0.05, WIDE - 0.1, 0.06, 0.045);
       }
-      put(d, this.bars, bars++, -1.27, 0, 0.1, 2.52, 0.3, 0);
-      put(d, this.bars, bars++, 1.17, 0, 0.1, 2.52, 0.3, 0);
-      put(d, this.bars, bars++, -1.17, 2.3, 2.34, 0.22, 0.3, 0);
+      // The frame fills the hole and no more: names and house numbers stand right above it.
+      put(d, this.bars, bars++, -1.25, 0, 0.08, 2.5, 0.2, -0.05);
+      put(d, this.bars, bars++, 1.17, 0, 0.08, 2.5, 0.2, -0.05);
+      put(d, this.bars, bars++, -1.17, 2.3, 2.34, 0.2, 0.2, -0.05);
       if (away > room) put(d, this.backs, backs++, -1.2, 0, 2.4, 2.4, 1.2, -0.62);
     }
     for (const [mesh, count] of [[this.glass, panes], [this.bars, bars], [this.backs, backs]] as const) {
@@ -79,5 +91,6 @@ export class Leaves {
       mesh.visible = count > 0;
       if (count) mesh.instanceMatrix.needsUpdate = true;
     }
+    this.tint.needsUpdate = bars > 0;
   }
 }
