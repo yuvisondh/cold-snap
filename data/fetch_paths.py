@@ -264,7 +264,7 @@ def ring_area(at, ways, relation):
     return rings("outer").difference(rings("inner"))
 
 
-def build_graph(at, tags, ways, relations, walls):
+def build_graph(at, tags, ways, relations, walls, enclosed):
     graph = Graph()
     x0, _, z1 = grid_to_world(CAMPUS["min_e"], CAMPUS["min_n"])
     x1, _, z0 = grid_to_world(CAMPUS["max_e"], CAMPUS["max_n"])
@@ -297,6 +297,8 @@ def build_graph(at, tags, ways, relations, walls):
     stops = rims | lifts | shut | {n for n, t in tags.items() if "entrance" in t} | {n for n, c in uses.items() if c > 1}
     for way in lines:
         ns, about, floor = way["nodes"], describe(way["tags"]), levels(way["tags"])
+        if way["id"] in enclosed:
+            about = by_hand(enclosed[way["id"]])
 
         def node(n):
             """Elevators become one node per floor, so that changing floor costs time."""
@@ -327,6 +329,12 @@ def build_graph(at, tags, ways, relations, walls):
     return graph, shut - keyed, keyed
 
 
+def by_hand(link):
+    """What an edge says when we, not the map, know that it is indoors."""
+    about = {"kind": "indoor", "on": link.get("on", "corridor"), "in": None, "byHand": True}
+    return about | ({"layer": link["layer"]} if "layer" in link else {})
+
+
 def add_by_hand(graph, links):
     """Join listed indoor connections to the doors and corridors at their ends, or make a new node there."""
     for i, link in enumerate(links):
@@ -337,8 +345,7 @@ def add_by_hand(graph, links):
             node = min(near)[3] if near else f"hand{i}:{len(ends)}"
             graph.at.setdefault(node, tuple(end))
             ends.append(node)
-        about = {"kind": "indoor", "on": link.get("on", "corridor"), "in": None, "byHand": True}
-        graph.add(*ends, about | ({"layer": link["layer"]} if "layer" in link else {}), [tuple(p) for p in link["points"][1:-1]])
+        graph.add(*ends, by_hand(link), [tuple(p) for p in link["points"][1:-1]])
 
 
 def link_to_path(graph, point, walls, reach):
@@ -424,8 +431,9 @@ def main():
     outlines += [(r["tags"].get("name"), ring_area(at, ways, r)) for r in relations if "building" in r.get("tags", {})]
     buildings = Buildings(places, city, outlines)
 
-    graph, shut, keyed = build_graph(at, tags, ways, relations, walls)
-    add_by_hand(graph, json.loads((OUT / "links_by_hand.json").read_text())["links"])
+    known = json.loads((OUT / "links_by_hand.json").read_text())
+    graph, shut, keyed = build_graph(at, tags, ways, relations, walls, {w["id"]: w for w in known["enclosedWays"]})
+    add_by_hand(graph, known["links"])
 
     joined, *loose = graph.pieces()
     lost = [e for e in graph.edges if e["a"] not in joined]
