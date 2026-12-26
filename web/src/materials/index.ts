@@ -1,9 +1,10 @@
 import { type Color, type Node } from "three/webgpu";
 import { attribute, float, Fn, uv, vec3 } from "three/tsl";
+import roadsUrl from "../../../data/osm/roads.json?url";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, paintMaps, type Mirror } from "./ground";
+import { groundMaterial, paintMaps, type Mirror, type RoadLine } from "./ground";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
 import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type V4 } from "./surface";
@@ -119,10 +120,10 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const textures = await loadTextures(world.tier);
+  const [textures, roads] = await Promise.all([loadTextures(world.tier), fetch(roadsUrl).then((r) => r.json() as Promise<RoadLine[]>)]);
   let mirror: Mirror | undefined;
   world.material = createLibrary(textures, laptop, () => {
-    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, CAMPUS), CAMPUS, laptop);
+    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, roads, CAMPUS), CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });

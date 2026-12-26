@@ -67,6 +67,8 @@ export interface Station {
   /** Floors, ramps and walls for the player, never drawn. */
   solid: Builder;
   signs: Sign[];
+  /** What stands on the open platform, as circles in station metres. */
+  things: { a: number; b: number; radius: number }[];
   /** Lamp positions and light, world metres. */
   lamps: { x: number; y: number; z: number; colour: [number, number, number] }[];
 }
@@ -84,7 +86,7 @@ const local = ([a, y, b]: P, drop = 0): V3 => [a, y - drop, -b];
 export function buildStation(heightAt: (x: number, z: number) => number, detail: "laptop" | "phone"): Station {
   const s: Station = {
     brick: new Builder(), concrete: new Builder(), roof: new Builder(), trim: new Builder(), glass: new Builder(),
-    shadow: new Builder(), solid: new Builder(), signs: [], lamps: [],
+    shadow: new Builder(), solid: new Builder(), signs: [], things: [], lamps: [],
   };
   const e = stationMatrix.elements;
   const worldX = (a: number, b: number) => e[0]! * a - e[8]! * b + e[12]!;
@@ -526,10 +528,12 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       s.trim.quad([-0.28, 1.15, 0.402], [0.28, 1.15, 0.402], [0.28, 1.6, 0.402], [-0.28, 1.6, 0.402], SCREEN);
       s.trim.box([-0.28, 0.45, 0.4], [0.28, 0.72, 0.42], DARK, "z");
     });
+    if (y < UPPER) s.things.push({ a, b, radius: 0.6 });
     wall(a - 0.4, a + 0.4, y, y + 1.9, side === "W" ? b - 0.4 : b - 0.1, side === "W" ? b + 0.1 : b + 0.4);
   }
 
   function bench(a: number, y: number, b: number): void {
+    if (y < UPPER) s.things.push({ a: a - 0.45, b, radius: 0.55 }, { a: a + 0.45, b, radius: 0.55 });
     for (let i = 0; i < 4; i++) box(s.trim, a - 0.9, a + 0.9, y + 0.43, y + 0.47, b - 0.24 + i * 0.12, b - 0.15 + i * 0.12, WOOD);
     for (const x of [-0.7, 0.7]) box(s.trim, a + x - 0.03, a + x + 0.03, y, y + 0.43, b - 0.22, b + 0.2, DARK, "yY");
     wall(a - 0.9, a + 0.9, y, y + 0.47, b - 0.24, b + 0.21);
@@ -570,7 +574,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
   /* ------------------------------------------------------------------ bridge */
 
   /** A concrete strip along a path, with fences on both sides unless told otherwise. */
-  function strip(path: P[], half: number, thick: number, beam = 0, fences = { left: true, right: true }): void {
+  function strip(path: P[], half: number, thick: number, beam = 0, fences = { left: true, right: true }, open: (a: number, y: number) => boolean = () => false): void {
     const edge = path.map(([a, y, b], i) => {
       const [p, q] = [path[Math.max(i - 1, 0)]!, path[Math.min(i + 1, path.length - 1)]!];
       const length = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
@@ -584,7 +588,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       s.concrete.quad(local(p.r, thick + beam), local(q.r, thick + beam), local(q.r), local(p.r), CONCRETE);
       s.concrete.quad(local(q.l, thick + beam), local(p.l, thick + beam), local(p.l), local(q.l), CONCRETE);
       if (fences.right) fence(p.r[0], p.r[2], q.r[0], q.r[2], p.r[1], q.r[1], 1.3);
-      if (fences.left) fence(p.l[0], p.l[2], q.l[0], q.l[2], p.l[1], q.l[1], 1.3);
+      if (fences.left && !open((p.l[0] + q.l[0]) / 2, p.l[1])) fence(p.l[0], p.l[2], q.l[0], q.l[2], p.l[1], q.l[1], 1.3);
     }
   }
 
@@ -633,7 +637,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     strip([[A, UPPER, -33.2], [A, UPPER, doors[0]]], DECK, DECK_THICK, DECK_BEAM);
     strip([[A, UPPER, doors[0]], [A, UPPER, doors[1]]], DECK, DECK_THICK, DECK_BEAM, { left: true, right: false });
     strip([[A, UPPER, doors[1]], [A, UPPER, 32.7]], DECK, DECK_THICK, DECK_BEAM);
-    for (const a of [A - 1.1, A + 1.1]) box(s.concrete, a - 0.22, a + 0.22, UPPER - 1, UPPER - DECK_THICK, -33.2, 32.7, UNDERSIDE, "zZY");
+    for (const a of [A - 1.1, A + 1.1]) box(s.concrete, a - 0.22, a + 0.22, UPPER - 0.92, UPPER - DECK_THICK, -33.2, 32.7, UNDERSIDE, "zZY");
 
     // East end: landing, a straight ramp south and a stair north.
     const thick = DECK_THICK + DECK_BEAM;
@@ -670,7 +674,8 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       const t = Math.min(Math.max((i * path.step - 2) / (path.length - 2), 0), 1);
       return [at.x, UPPER + (base - UPPER) * t, at.z];
     });
-    strip(points, 1.35, 0.28);
+    // At its foot the ramp meets the footpath from the stairs, so the railing on the campus side ends early.
+    strip(points, 1.35, 0.28, 0, { left: true, right: true }, (a, y) => a < -17.8 && y < base + 1.2);
     for (const share of [0.17, 0.3, 0.42, 0.54, 0.66]) {
       const [a, y, b] = points[Math.round(share * (points.length - 1))]!;
       column(a, b, y - 0.28, 0.24);
@@ -705,6 +710,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       }
       lamp(a, y + 4.2, MID, [22, 19.5, 16]);
       wall(a - 0.2, a + 0.2, y, y + 2.5, MID - 0.2, MID + 0.2);
+      s.things.push({ a, b: MID, radius: 0.3 });
     }
     // Station name boards on two posts, readable from the trains.
     for (const a of [-33, 40, 55]) {
@@ -714,6 +720,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
       sign("W", a - 0.98, y + 2.04, MID - 0.056, 1.96, 0.66, "University", "blue");
       sign("E", a + 0.98, y + 2.04, MID + 0.056, 1.96, 0.66, "University", "blue");
       wall(a - 1, a + 1, y, y + 2.7, MID - 0.1, MID + 0.1);
+      s.things.push({ a: a - 0.6, b: MID, radius: 0.5 }, { a: a + 0.6, b: MID, radius: 0.5 });
     }
     // Direction boards under the low roof: the east track goes north, the west track to downtown.
     for (const a of [20.6, -2]) {
@@ -732,6 +739,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
         box(s.trim, a + x + 0.08, a + x + 0.47, y + 0.75, y + 0.9, MID - 0.305, MID + 0.305, BLACK, "xXyY");
       }
       wall(a, a + 1.2, y, y + 1, MID - 0.3, MID + 0.3);
+      s.things.push({ a: a + 0.6, b: MID, radius: 0.7 });
     }
     for (const a of [38.3, 42, 49.5, 53, 57.2, -38.2]) for (const b of [MID - 0.45, MID + 0.45]) bench(a, platformHeight(a), b);
     machine(26.9, platformHeight(27), MID - 0.12, "W");
@@ -756,6 +764,9 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     }
   }
 }
+
+/** Parts of the platform taken up by the house and the glass shelter, station metres. */
+export const CLOSED = [{ a0: -24.3, a1: 22, b0: MID - 2.2, b1: MID + 2.2 }, { a0: 27.8, a1: 32.8, b0: MID - 2, b1: MID + 2 }];
 
 /** True under the station roof, where snow and rain do not land. */
 export function underStationRoof(x: number, z: number): boolean {

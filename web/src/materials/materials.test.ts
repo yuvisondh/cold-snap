@@ -3,7 +3,7 @@ import { Color, DataArrayTexture, DataTexture } from "three/webgpu";
 import { vec2, vec4 } from "three/tsl";
 import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
-import { box, distanceInside, groundMaterial } from "./ground";
+import { box, groundMaterial, laneMap } from "./ground";
 import { sampler } from "./surface";
 import { coverageMips, LAYERS } from "./textures";
 
@@ -11,7 +11,7 @@ const picture = () => new DataTexture(new Uint8Array(4), 1, 1);
 const layers = new DataArrayTexture(new Uint8Array(4 * Object.keys(LAYERS).length), 1, 1, Object.keys(LAYERS).length);
 const rect = { minX: 0, maxX: 8, minZ: 0, maxZ: 8 };
 const library = createLibrary({ layers, leaves: picture() }, true, () =>
-  groundMaterial(sampler(layers), { cover: picture(), around: picture(), across: picture() }, rect, true).material);
+  groundMaterial(sampler(layers), { cover: picture(), around: picture(), across: picture(), lanes: picture() }, rect, true).material);
 
 const rules = readFileSync(new URL("../../../CLAUDE.md", import.meta.url), "utf8");
 const promised = rules.match(/Families: `([^`]+)`/)![1]!.split(" ");
@@ -87,12 +87,19 @@ test("blurring keeps a flat field flat and spreads a point", () => {
   expect(point[0]).toBeCloseTo(0, 5);
 });
 
-test("road depth is measured from the nearest edge", () => {
-  const inside = (i: number) => i % 9 > 0 && i % 9 < 8 && i > 8 && i < 72;
-  const far = distanceInside(81, 9, inside, 0.5);
-  expect(far[0]).toBe(0);
-  expect(far[4 * 9 + 1]).toBeCloseTo(0.5, 5);
-  expect(far[4 * 9 + 4]).toBeCloseTo(2, 5);
+test("wheel tracks follow mapped lanes and leave open lots alone", () => {
+  // One metre per cell; a two-lane road along z at x = 16, 24 m long, in a wide lot.
+  const area = { minX: 0, maxX: 32, minZ: 0, maxZ: 32 };
+  const map = laneMap([{ kind: "residential", points: [[16, 4], [16, 28]] }], area, 32, 32);
+  const at = (x: number, z: number) => ({ across: (map[(z * 32 + x) * 2]! - 128) / 12, use: map[(z * 32 + x) * 2 + 1]! / 255 });
+  expect(Math.abs(at(17, 16).across)).toBeCloseTo(1.5, 1);
+  expect(at(14, 16).across).toBeCloseTo(-at(17, 16).across, 1);
+  expect(at(17, 16).use).toBe(1);
+  expect(at(25, 16).use).toBe(0);
+  expect(at(16, 1).use).toBe(0);
+  // A single lane runs in the middle of its line instead of beside it.
+  const single = laneMap([{ kind: "service", points: [[16.5, 0], [16.5, 32]] }], area, 32, 32);
+  expect((single[(16 * 32 + 16) * 2]! - 128) / 12).toBeCloseTo(1.75, 1);
 });
 
 test("texture files fit the download limits", () => {

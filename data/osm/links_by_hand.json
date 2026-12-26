@@ -1,7 +1,10 @@
 {
   "note": "Indoor connections the university lists publicly (Indoor Routes) that OpenStreetMap does not draw. Added by hand, not verified on site. Lines are drawn inside the City building shapes; the real corridors, floors and steps are not known, so step-free routes never use them.",
+  "enclosedWays": [
+    {"id": 1583801598, "on": "bridge", "layer": 1, "why": "SS to AD. OpenStreetMap draws it open-air, the City has one enclosed bridge along it."},
+    {"id": 1329761850, "on": "bridge", "layer": 1, "why": "SS to AD, the rest of the same bridge. A side door and stairs join it at (160, -75)."}
+  ],
   "links": [
-    {"from": "SS", "to": "AD", "on": "bridge", "layer": 1, "level": 1, "points": [[159.41, -99.24], [164, -90], [160, -75], [157, -65], [148, -58.4]]},
     {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
     {"from": "BI", "to": "BI", "points": [[232, -196], [243.23, -180.47]]},
     {"from": "MT", "to": "HNSC", "points": [[16.72, 47.35], [16, 36], [12, 28], [11.94, 15.85]]},
