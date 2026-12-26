@@ -70,7 +70,7 @@ def joints(wall, us):
     if wall.b.level == 0:
         for u in us:
             for v0, v1 in ((2.9, 4.5), (7.3, 8.9), (11.7, 13.3), (16.1, 17.95)):
-                wall.post(v0, v1, [(u - 0.012, 0.003), (u + 0.012, 0.003)], "precast#8f8475")
+                wall.post(v0, v1, [(u - 0.012, 0.022), (u + 0.012, 0.022)], "precast#8f8475")
 
 
 def long_side(wall, entrance=False):
