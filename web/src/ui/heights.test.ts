@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { Mesh } from "three/webgpu";
 import { expect, test } from "vitest";
+import { Floors, type Plan } from "../interiors/plan";
 import { STATION } from "../nav";
 import { nav, terrain } from "../player/walkers.testkit";
 import { buildStation } from "../vehicles/station";
-import { followFloor } from "./heights";
+import { followFloor, rideHere } from "./heights";
 
 const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
 
@@ -22,6 +24,26 @@ test("a route from the station runs over the bridge, down the stairs and on alon
     const [a, b] = [points[i - 1]!, points[i]!];
     expect(Math.abs(b.y - a.y), `between points ${i - 1} and ${i}`).toBeLessThan(0.6 + 0.75 * Math.hypot(b.x - a.x, b.z - a.z));
   }
+});
+
+test("a lift takes the route to the floor where it goes on", () => {
+  const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
+  const { floorAt } = new Floors(plan.pieces);
+  const route = nav.route("AD", "MFH", { preferIndoor: true, stepFree: true }, heightAt)!;
+  const rides = followFloor(route, route.steps[0]!.points[0]!.y, { solids: [], indoor: { floorAt, lightAt: () => [1, 1, 1, 1] }, heightAt });
+  const ride = route.steps.findIndex((step) => /elevator/.test(step.text));
+  expect(ride).toBeGreaterThan(0);
+  // From the ground floor of Professional Faculties to the corridor below it.
+  expect(route.steps[ride]!.points[0]!.y).toBeCloseTo(3.81, 1);
+  expect(route.steps[ride + 1]!.points[0]!.y).toBeCloseTo(-1.12, 1);
+  expect(route.steps[ride + 1]!.points[2]!.y).toBeCloseTo(-1.12, 1);
+  expect(route.steps[ride]!.text).toBe("Take the elevator down 1 floor");
+  expect(rides).toHaveLength(1);
+  // People are told when they come close, and no longer once they are downstairs.
+  const { x, z } = rides[0]!;
+  expect(rideHere(rides, { x: x + 10, y: 3.81, z, indoors: true })).toBe(rides[0]);
+  expect(rideHere(rides, { x: x + 30, y: 3.81, z, indoors: true })).toBeUndefined();
+  expect(rideHere(rides, { x: x + 1, y: -1.12, z, indoors: true })).toBeUndefined();
 });
 
 test("without a deck a route stays on the ground", () => {

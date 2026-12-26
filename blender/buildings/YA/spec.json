@@ -111,7 +111,15 @@
   ],
   "assumptions": [
     "The City outline shows two bars 15 to 47 m long; silver skin assumed on all outer sides.",
-    "End walls in tan-brown panels are visible in the oval aerial: use silver there until checked."
+    "End walls in tan-brown panels are visible in the oval aerial: use silver there until checked.",
+    "The window units sit in other places on every floor, as on the photo, but their exact places are made up.",
+    "The ground floor is set back behind the upper floors all round; the photo shows this only in the southern court.",
+    "The lobby under the white canopy on the north side is a guess from the City outline and the mapped door."
   ],
-  "unseen": ["west side", "south ends"]
+  "unseen": [
+    "west side",
+    "south ends",
+    "north side with the canopy",
+    "northern court"
+  ]
 }
