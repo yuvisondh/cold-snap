@@ -1,4 +1,4 @@
-"""The one coordinate system everything shares. Keep web/src/geo.ts in step.
+"""The one coordinate system everything shares.
 
 City grid: NAD83 / Alberta 3TM, reference meridian 114 W (EPSG:3776), metres.
 World: +X east, +Y up, +Z south, metres, origin on Swann Mall.

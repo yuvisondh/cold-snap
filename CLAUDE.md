@@ -15,7 +15,7 @@ The reviewer works only in `qa/` and never approves its own work.
 
 ## Coordinates
 
-One metre-based space, defined in `data/geo.py` and `web/src/geo.ts`. Change both together.
+One metre-based space, defined in `data/geo.py`. The data scripts convert everything, so the website only ever sees world metres.
 
 - Source projection: NAD83 / Alberta 3TM, reference meridian 114 W (EPSG:3776), the grid the City of Calgary uses.
 - World: +X east, +Y up, +Z south. Blender: +X east, +Y north, +Z up. The glTF exporter converts between them.
