@@ -1,0 +1,104 @@
+import { PerspectiveCamera } from "three/webgpu";
+import { describe, expect, test } from "vitest";
+import type { Point, Route } from "../contracts";
+import { PersonCamera } from "./camera";
+import { Flight, alongRoute, aroundPlace } from "./flight";
+import { routeProgress } from "./route";
+import { buildings, campus, nav, places, roofs, terrain } from "./walkers.testkit";
+
+const at = (x: number, z: number): Point => ({ x, y: 0, z });
+const route: Route = {
+  metres: 200, seconds: 150, indoorShare: 0.5,
+  steps: [
+    { kind: "outdoor", text: "Walk east", metres: 100, seconds: 70, points: [at(0, 0), at(60, 0), at(100, 0)] },
+    { kind: "indoor", text: "Go through Science B", metres: 60, seconds: 45, points: [at(100, 0), at(100, 60)] },
+    { kind: "outdoor", text: "Turn back west", metres: 40, seconds: 35, points: [at(100, 60), at(60, 60)] },
+  ],
+};
+
+describe("routeProgress", () => {
+  test("tells how far along someone is and what comes next", () => {
+    const p = routeProgress(structuredClone(route), 80, 3);
+    expect(p).toMatchObject({ along: 80, left: 120, step: 0, off: 3, offRoute: false, arrived: false });
+    expect(p.next).toEqual({ text: "Go through Science B", metres: 20 });
+    expect(p.secondsLeft).toBeCloseTo(14 + 45 + 35);
+  });
+
+  test("has no next instruction on the last step and knows the end", () => {
+    const mine = structuredClone(route);
+    expect(routeProgress(mine, 80, 60)).toMatchObject({ step: 2, next: null, arrived: false });
+    expect(routeProgress(mine, 61, 60)).toMatchObject({ arrived: true });
+  });
+
+  test("notices when someone leaves the route, and finds them again further on", () => {
+    const mine = structuredClone(route);
+    expect(routeProgress(mine, 50, 30)).toMatchObject({ offRoute: true });
+    expect(routeProgress(mine, 100, 30)).toMatchObject({ step: 1, along: 130, offRoute: false });
+  });
+
+  test("does not jump ahead where a route crosses itself", () => {
+    const loop: Route = { ...route, steps: [{ kind: "outdoor", text: "", metres: 260, seconds: 1, points: [at(0, 0), at(100, 0), at(100, 40), at(50, 40), at(50, -40)] }] };
+    for (let x = 0; x <= 50; x += 5) expect(routeProgress(loop, x, 0.1).along).toBeCloseTo(x);
+    expect(routeProgress(loop, 52, 0.1).along).toBeCloseTo(52);
+  });
+});
+
+test("flights never enter a building or the ground, and move gently", () => {
+  const plans = places.map((p) => aroundPlace(p, { roofs, buildings, heightAt }, { x: 0, z: 0 }));
+  for (const [from, to] of [["ST", "ICT"], ["KNB", "TFDL"], ["AB", "MS"], ["STATION", "OO"], ["MF", "EDT"]] as const) {
+    plans.push(alongRoute(nav.route(from, to, { preferIndoor: false, stepFree: false }, heightAt)!, { roofs, buildings, heightAt }));
+  }
+  for (const { eye, seconds } of plans) {
+    for (const p of eye) expect(p.y).toBeGreaterThan(Math.max(terrain.heightAt(p.x, p.z) + 8, (roofs.at(p.x, p.z)?.top ?? -Infinity) + 5));
+    const length = eye.slice(1).reduce((sum, p, i) => sum + p.distanceTo(eye[i]!), 0);
+    expect(length / seconds).toBeLessThan(75);
+  }
+});
+
+test("a flight starts at the camera, turns smoothly and ends", () => {
+  const camera = new PerspectiveCamera();
+  camera.position.set(40, 6, -20);
+  const flight = new Flight(places.find((p) => p.id === "TFDL")!, { roofs, buildings, heightAt }, camera, false);
+  let turned = 0;
+  let moved = 0;
+  let frames = 0;
+  for (let go = true; go && frames < 3000; frames++) {
+    const position = camera.position.clone();
+    const direction = camera.quaternion.clone();
+    go = flight.update(1 / 60, camera);
+    moved = Math.max(moved, camera.position.distanceTo(position) * 60);
+    if (frames) turned = Math.max(turned, (camera.quaternion.angleTo(direction) * 180 * 60) / Math.PI);
+  }
+  expect(frames).toBeLessThan(60 * 16);
+  expect(moved).toBeLessThan(140);
+  expect(turned).toBeLessThan(130);
+});
+
+test("the camera stays out of walls and the ground wherever a person stands", async () => {
+  const { walker, obstacles } = await campus();
+  const view = new PersonCamera(new PerspectiveCamera(), () => obstacles, heightAt);
+  const camera = view["camera"];
+  let close = 0;
+  let tried = 0;
+  for (let i = 0; i < nav.nodes.length; i += 9) {
+    const { x, z } = nav.nodes[i]!;
+    if (Math.abs(x) > 480 || Math.abs(z) > 480) continue;
+    walker.place(x, z, (i * 47) % 360);
+    view.snap(walker);
+    for (let k = 0; k < 40; k++) view.update(1 / 60, walker, { turn: 0.02, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    const { x: cx, y: cy, z: cz } = camera.position;
+    expect(cy).toBeGreaterThan(terrain.heightAt(cx, cz) + 0.1);
+    // Straight from the head to the camera, nothing solid in between.
+    const [dx, dy, dz] = [cx - walker.x, cy - walker.y - 1.5, cz - walker.z];
+    const length = Math.hypot(dx, dy, dz);
+    expect(obstacles.clearance(walker.x, walker.y + 1.5, walker.z, dx / length, dy / length, dz / length, length)).toBeGreaterThan(length - 0.45);
+    tried++;
+    if (length < 1) close++;
+  }
+  expect(tried).toBeGreaterThan(150);
+  expect(close / tried).toBeLessThan(0.05);
+});
+
+function heightAt(x: number, z: number): number {
+  return terrain.heightAt(x, z);
+}

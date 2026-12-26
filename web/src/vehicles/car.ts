@@ -1,0 +1,250 @@
+import { Builder, type Look, type V3 } from "./mesh";
+
+/*
+ * Cars made from two outlines: the body line (hood, windowsill, trunk) and the roof line. No real maker's design is copied.
+ * z = 0 is the rear axle, +z the front, y = 0 the road, -x the right side.
+ */
+
+export type CarKind = "sedan" | "suv" | "pickup" | "van";
+
+interface Shape {
+  wheelbase: number;
+  front: number;
+  back: number;
+  /** Half the width without mirrors. */
+  half: number;
+  wheel: number;
+  /** Height of the lower edge between the wheels. */
+  sill: number;
+  /** [metres from the front end, height], front to back. */
+  deck: [number, number][];
+  /** Same for the roof; the first and last point sit on the body line. */
+  roof: [number, number][];
+  /** Which roof points begin and end the side windows' solid roof part. */
+  pillars: number[];
+}
+
+/** Outlines are measured from the front end backwards. */
+const SHAPES: Record<CarKind, Shape> = {
+  sedan: {
+    wheelbase: 2.75, front: 0.92, back: 1.05, half: 0.92, wheel: 0.33, sill: 0.24,
+    deck: [[0, 0.58], [0.05, 0.68], [0.3, 0.8], [0.9, 0.91], [1.45, 0.98], [2.4, 1.0], [3.4, 1.02], [4.15, 1.06], [4.55, 1.05], [4.68, 0.96], [4.72, 0.7]],
+    roof: [[1.4, 0.98], [2.2, 1.37], [2.75, 1.45], [3.2, 1.45], [3.65, 1.38], [4.3, 1.06]],
+    pillars: [2.78, 3.68],
+  },
+  suv: {
+    wheelbase: 2.7, front: 0.88, back: 1.0, half: 0.94, wheel: 0.36, sill: 0.3,
+    deck: [[0, 0.68], [0.05, 0.82], [0.25, 0.94], [0.8, 1.03], [1.25, 1.08], [2.3, 1.1], [3.4, 1.12], [4.3, 1.15], [4.5, 1.1], [4.58, 0.72]],
+    roof: [[1.2, 1.08], [1.95, 1.58], [2.5, 1.68], [3.4, 1.68], [4.1, 1.62], [4.5, 1.12]],
+    pillars: [2.55, 3.45],
+  },
+  pickup: {
+    wheelbase: 3.68, front: 0.98, back: 1.2, half: 1.0, wheel: 0.4, sill: 0.42,
+    deck: [[0, 0.8], [0.04, 1.0], [0.2, 1.12], [0.9, 1.19], [1.45, 1.22], [2.5, 1.24], [3.72, 1.25], [3.76, 1.3], [5.78, 1.3], [5.83, 1.27], [5.86, 0.75]],
+    roof: [[1.4, 1.22], [2.05, 1.8], [2.55, 1.92], [3.45, 1.92], [3.66, 1.86], [3.74, 1.26]],
+    pillars: [2.75],
+  },
+  van: {
+    wheelbase: 3.3, front: 0.95, back: 1.05, half: 0.99, wheel: 0.35, sill: 0.34,
+    deck: [[0, 0.72], [0.05, 0.92], [0.4, 1.08], [0.85, 1.2], [2.2, 1.24], [5.1, 1.24], [5.27, 1.22], [5.3, 0.7]],
+    roof: [[0.8, 1.2], [1.65, 1.98], [2.1, 2.12], [4.8, 2.14], [5.18, 2.08], [5.28, 1.24]],
+    pillars: [2.2, 3.5],
+  },
+};
+
+const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
+const PAINT = M(0xffffff, 0.28, 0.25, { paint: 1, dirt: 0.35 });
+const GLASS = M(0x0b0f12, 0.05, 0.1);
+const TRIM = M(0x131416, 0.6, 0, { dirt: 0.4 });
+const UNDER = M(0x0c0c0d, 0.95, 0, { open: 0.1, dirt: 0.8 });
+const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.7 });
+const RIM = M(0x9a9da0, 0.35, 0.8, { open: 0.6, dirt: 0.4 });
+const CHROME = M(0xb8bcc0, 0.2, 0.9);
+const HEAD = M(0xf6f3ea, 0.12, 0, { lamp: [0, 1] });
+const TAIL = M(0xb00d0d, 0.2, 0, { lamp: [1, 1] });
+const PLATE = M(0xe6e6e2, 0.5);
+
+/** Length, width, wheelbase and tail length, for placing and spacing cars. */
+export function carSize(kind: CarKind): { length: number; width: number; height: number; wheelbase: number; back: number } {
+  const s = SHAPES[kind];
+  return { length: s.front + s.wheelbase + s.back, width: s.half * 2, height: Math.max(...s.roof.map(([, y]) => y)), wheelbase: s.wheelbase, back: s.back };
+}
+
+function along(line: [number, number][], at: number): number {
+  if (at <= line[0]![0]) return line[0]![1];
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1]!, line[i]!];
+    if (at <= b[0]) return a[1] + ((b[1] - a[1]) * (at - a[0])) / (b[0] - a[0]);
+  }
+  return line.at(-1)![1];
+}
+
+export function car(kind: CarKind, coarse = false): Builder {
+  const shape = SHAPES[kind];
+  const b = new Builder();
+  const { half, wheel, sill, deck, roof } = shape;
+  const length = shape.front + shape.wheelbase + shape.back;
+  const axles = [shape.front, shape.front + shape.wheelbase];
+  const arch = wheel + 0.055;
+  const zAt = (s: number) => shape.front + shape.wheelbase - s;
+  const top = Math.max(...roof.map(([, y]) => y));
+
+  // Cross-sections along the car: at every corner of the outlines, at the pillars and around the wheel arches.
+  const cuts = new Set([...deck.map(([s]) => s), ...roof.map(([s]) => s)]);
+  if (!coarse) {
+    for (const p of shape.pillars) for (const d of [-0.04, 0.04]) cuts.add(p + d);
+    for (const a of axles) for (let i = 0; i <= 8; i++) cuts.add(a - arch * Math.cos((i / 8) * Math.PI));
+  }
+  const at = [...cuts].sort((p, q) => p - q).filter((s, i, all) => i === 0 || s - all[i - 1]! > 0.004);
+  const lower = (s: number) => {
+    const end = s < 0.3 ? (0.3 - s) * 0.25 : s > length - 0.3 ? (s - length + 0.3) * 0.35 : 0;
+    let y = sill + end;
+    if (!coarse) for (const a of axles) if (Math.abs(s - a) < arch) y = Math.max(y, wheel + Math.sqrt(arch ** 2 - (s - a) ** 2));
+    return y;
+  };
+  const wide = (s: number) => {
+    const d = Math.min(s, (length - s) * 1.3);
+    return half * (d < 0.6 ? 0.86 + 0.14 * Math.sqrt(1 - (1 - d / 0.6) ** 2) : 1);
+  };
+  const roofed = (s: number) => s > roof[0]![0] - 1e-6 && s < roof.at(-1)![0] + 1e-6;
+  const section = (s: number): [number, number][] => {
+    const [w, d, low] = [wide(s), along(deck, s), lower(s)];
+    const g = roofed(s) ? Math.max(along(roof, s) - d, 0) : 0;
+    const k = g / (top - along(deck, 2.5));
+    const crown = (x: number) => 0.05 * (1 - x * x);
+    return [
+      [w * 0.95, low], [w * 0.985, Math.max(low + 0.02, Math.min(sill + 0.2, d - 0.2))], [w, Math.max(low + 0.03, d * 0.72)], [w * 0.985, d - 0.05], [w * 0.95, d - 0.005],
+      [w * 0.9, d + (g ? 0.015 : crown(0.9))], [w * (0.88 - 0.14 * k), d + (g ? 0.015 + 0.85 * g : crown(0.88))],
+      [w * (0.85 - 0.17 * k), d + (g ? 0.96 * g + 0.012 : crown(0.85))], [w * (0.5 - 0.1 * k), d + (g ? g + 0.008 : crown(0.5))], [0, d + (g ? g + 0.02 : crown(0))],
+    ];
+  };
+  const sections = at.map(section);
+  const inCab = (s: number) => s > roof[0]![0] && s < roof.at(-1)![0];
+  const solidFrom = roof[1]![0];
+  const solidTo = roof.at(-2)![0];
+  const look = (k: number, j: number): Look | null => {
+    const s = (at[k]! + at[k + 1]!) / 2;
+    if (j === 0) return kind === "suv" || kind === "pickup" ? TRIM : PAINT;
+    if (!inCab(s)) return kind === "pickup" && s > 3.78 && j >= 5 ? null : PAINT;
+    const pillar = shape.pillars.some((p) => Math.abs(s - p) < 0.045);
+    if (j === 5) return pillar || (kind === "van" && s > 2.2) ? (kind === "van" ? PAINT : TRIM) : GLASS;
+    if (j >= 7) {
+      if (s < solidFrom) return GLASS;
+      if (s > solidTo && kind !== "van") return GLASS;
+    }
+    return PAINT;
+  };
+  b.sheet(at.length, 10, (k, j) => {
+    const [x, y] = sections[k]![j]!;
+    return [x, y, zAt(at[k]!)];
+  }, look, true);
+
+  // Close both ends.
+  for (const [k, back] of [[0, false], [at.length - 1, true]] as const) {
+    const z = zAt(at[k]!);
+    const s = sections[k]!;
+    for (let j = 0; j < 5; j++) {
+      const [[x0, y0], [x1, y1]] = [s[j]!, s[j + 1]!];
+      const face: [V3, V3, V3, V3] = back ? [[x0, y0, z], [-x0, y0, z], [-x1, y1, z], [x1, y1, z]] : [[-x0, y0, z], [x0, y0, z], [x1, y1, z], [-x1, y1, z]];
+      b.quad(...face, j === 0 && back ? TRIM : PAINT);
+    }
+  }
+  // Dark filling, so nobody sees through the wheel arches.
+  b.box([-half * 0.62, sill - 0.06, zAt(length - 0.15)], [half * 0.62, along(deck, 1) - 0.12, zAt(0.15)], UNDER);
+  if (kind === "pickup") {
+    const [z0, z1, y, floor] = [zAt(5.8), zAt(3.8), 1.3, 0.85];
+    const w = half * 0.86;
+    b.quad([-w, floor, z1], [w, floor, z1], [w, floor, z0], [-w, floor, z0], TRIM);
+    for (const side of [-1, 1]) {
+      const [p, q, r, t]: V3[] = [[side * w, floor, z0], [side * w, floor, z1], [side * w, y, z1], [side * w, y, z0]];
+      if (side > 0) b.quad(p!, q!, r!, t!, TRIM); else b.quad(q!, p!, t!, r!, TRIM);
+      b.box([side > 0 ? w : -half * 0.95, y - 0.02, z0], [side > 0 ? half * 0.95 : -w, y + 0.02, z1], TRIM, "y");
+    }
+    b.quad([-w, floor, z0 + 0.02], [w, floor, z0 + 0.02], [w, y, z0 + 0.02], [-w, y, z0 + 0.02], TRIM);
+    b.box([-w, y - 0.02, z0 - 0.02], [w, y + 0.02, z0 + 0.06], PAINT, "y");
+    b.quad([w, floor, z1], [-w, floor, z1], [-w, y, z1], [w, y, z1], TRIM);
+  }
+  lamps(b, kind, shape, length, zAt, sections);
+  for (const a of axles) {
+    for (const side of [-1, 1]) {
+      const [x0, x1] = [side * (half * 0.95 - 0.23), side * (half * 0.95 + 0.005)];
+      const z = zAt(a);
+      if (coarse) {
+        b.tube([x0, wheel, z], [x1, wheel, z], wheel, 7, TYRE, true);
+        continue;
+      }
+      b.tube([x0, wheel, z], [x1, wheel, z], wheel, 16, TYRE, true);
+      const face = x1 + side * 0.004;
+      b.tube([x1 - side * 0.05, wheel, z], [face, wheel, z], wheel * 0.68, 12, RIM, true, wheel * 0.62);
+      // Dark gaps between five spokes.
+      for (let i = 0; i < 5; i++) {
+        const t = (i / 5) * Math.PI * 2 + 0.3;
+        const p = (r: number, d: number): V3 => [face + side * 0.004, wheel + Math.sin(t + d) * r * wheel, z + Math.cos(t + d) * r * wheel];
+        const gap: [V3, V3, V3, V3] = [p(0.2, -0.3), p(0.54, -0.38), p(0.54, 0.38), p(0.2, 0.3)];
+        if (side > 0) b.quad(gap[3], gap[2], gap[1], gap[0], TYRE); else b.quad(...gap, TYRE);
+      }
+    }
+  }
+  if (!coarse) details(b, kind, shape, at, sections, zAt);
+  return b;
+}
+
+function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s: number) => number, sections: [number, number][][]): void {
+  const tall = shape.deck[1]![1];
+  const w = sections[0]![3]![0];
+  const [front, back] = [zAt(0) + 0.012, zAt(length) - 0.012];
+  const flat = (x0: number, x1: number, y0: number, y1: number, rear: boolean, look: Look, lift = 0) => {
+    const z = rear ? back - lift : front + lift;
+    if (rear) b.quad([x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], look);
+    else b.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], look);
+  };
+  const [grille, lampY] = [w * 0.52, tall - 0.18];
+  flat(-grille, grille, lampY - (kind === "sedan" ? 0.05 : 0.16), tall - 0.07, false, TRIM);
+  flat(-w * 0.8, w * 0.8, shape.sill + 0.1, shape.sill + 0.24, false, TRIM);
+  flat(-0.16, 0.16, shape.sill + 0.26, shape.sill + 0.4, false, PLATE, 0.004);
+  const rear = kind === "van" || kind === "suv" ? shape.deck.at(-2)![1] - 0.02 : shape.deck.at(-2)![1] - 0.05;
+  flat(-0.16, 0.16, rear - 0.3, rear - 0.15, true, PLATE, 0.004);
+  const rw = sections.at(-1)![3]![0];
+  for (const side of [-1, 1]) {
+    const pair = (p: number, q: number) => (side > 0 ? [p, q] : [-q, -p]) as [number, number];
+    // The lamp housings stand out from the rounded corners and wrap round them.
+    const [h0, h1] = pair(w * 0.58, w * 1.02);
+    b.box([h0, lampY - 0.05, front - 0.24], [h1, lampY + 0.07, front + 0.01], HEAD, "z");
+    const [t0, t1] = pair(rw * (kind === "sedan" ? 0.55 : 0.78), rw * 1.02);
+    const high = kind === "sedan" ? 0.13 : 0.32;
+    b.box([t0, rear - high, back - 0.01], [t1, rear, back + 0.2], TAIL, "Z");
+  }
+}
+
+/** Door gaps, handles, mirrors, wipers and the exhaust pipe. */
+function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections: [number, number][][], zAt: (s: number) => number): void {
+  const near = (s: number) => sections[at.reduce((best, v, k) => (Math.abs(v - s) < Math.abs(at[best]! - s) ? k : best), 0)]!;
+  const mid = shape.pillars[0]!;
+  const gaps = [shape.roof[0]![0] + 0.18, mid, ...(kind === "van" ? [3.5] : [kind === "pickup" ? 3.7 : shape.pillars.at(-1)! - 0.1])];
+  for (const s of gaps) {
+    const section = near(s);
+    for (const side of [-1, 1]) {
+      for (let j = 1; j < 4; j++) {
+        const [[x0, y0], [x1, y1]] = [section[j]!, section[j + 1]!];
+        const [p, q, r, t]: V3[] = [[side * (x0 + 0.003), y0, zAt(s) - 0.006], [side * (x0 + 0.003), y0, zAt(s) + 0.006], [side * (x1 + 0.003), y1, zAt(s) + 0.006], [side * (x1 + 0.003), y1, zAt(s) - 0.006]];
+        if (side > 0) b.quad(q!, p!, t!, r!, UNDER); else b.quad(p!, q!, r!, t!, UNDER);
+      }
+    }
+  }
+  const belt = near(mid)[3]!;
+  for (const side of [-1, 1]) {
+    for (const s of gaps.slice(1)) {
+      const x = side * (belt[0] + 0.012);
+      b.box([Math.min(x, x + side * 0.02), belt[1] - 0.1, zAt(s - 0.07)], [Math.max(x, x + side * 0.02), belt[1] - 0.07, zAt(s - 0.23)], kind === "pickup" ? CHROME : PAINT);
+    }
+    const s = shape.roof[0]![0] + 0.42;
+    const y = along(shape.deck, s) + 0.04;
+    const [x0, x1] = [side * shape.half * 0.92, side * (shape.half + 0.2)];
+    b.box([Math.min(x0, x1), y, zAt(s) - 0.05], [Math.max(x0, x1), y + (kind === "sedan" ? 0.12 : 0.18), zAt(s) + 0.07], kind === "pickup" || kind === "van" ? TRIM : PAINT);
+    b.quad(...(side > 0 ? [[x1 - 0.02, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.02, zAt(s) - 0.052], [x0 + 0.05, y + 0.1, zAt(s) - 0.052], [x1 - 0.02, y + 0.1, zAt(s) - 0.052]] : [[x0 - 0.05, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.02, zAt(s) - 0.052], [x1 + 0.02, y + 0.1, zAt(s) - 0.052], [x0 - 0.05, y + 0.1, zAt(s) - 0.052]]) as [V3, V3, V3, V3], GLASS);
+  }
+  const cowl = shape.roof[0]!;
+  for (const x of [-0.35, 0.25]) b.tube([x, cowl[1] + 0.05, zAt(cowl[0] + 0.03)], [x + 0.3, cowl[1] + 0.16, zAt(cowl[0] + 0.17)], 0.009, 4, TRIM);
+  b.tube([-0.5, shape.sill - 0.02, zAt(sections.length ? at.at(-1)! - 0.2 : 0)], [-0.5, shape.sill - 0.02, zAt(at.at(-1)! + 0.02)], 0.03, 7, CHROME, true);
+  if (kind === "suv") for (const x of [-0.58, 0.58]) b.tube([x, 1.71, zAt(2.3)], [x, 1.69, zAt(4)], 0.018, 5, TRIM);
+}

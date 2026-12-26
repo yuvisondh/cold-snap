@@ -34,7 +34,7 @@
   "facades": [
     {
       "part": "main",
-      "sides": ["W", "E", "N"],
+      "sides": ["W", "E"],
       "wall": "metal#e2e2de",
       "trim": "metal#b4b6b6",
       "window": {
@@ -46,7 +46,7 @@
         "sill_m": 1.0,
         "recess_m": 0.1,
         "glass": "glass#4c6e69",
-        "frame": "metal#34383b",
+        "frame": "metal#4b5053",
         "note": "small windows with a narrow lower opening pane; not on a strict grid"
       },
       "rhythm": "Checkerboard of flat panels about 1.4 x 1.4 m: mostly white, about one in five light grey, about one in fifteen dark red, scattered. A dark frame about 0.5 m wide runs round the whole end wall.",
@@ -58,10 +58,10 @@
     },
     {
       "part": "main",
-      "sides": ["S"],
-      "azimuth": 180,
-      "wall": "metal#e2e2de",
-      "trim": "metal#34383b",
+      "sides": ["N"],
+      "azimuth": 0,
+      "wall": "metal#4b5053",
+      "trim": "metal#e2e2de",
       "window": {
         "type": "strip",
         "bay_m": 3.0,
@@ -71,9 +71,30 @@
         "sill_m": 0.9,
         "recess_m": 0.1,
         "glass": "glass#4c6e69",
-        "frame": "metal#34383b"
+        "frame": "metal#4b5053"
       },
-      "rhythm": "Sunny long side: window strips on every storey, each shaded by a row of dark solar panels tilted out at about 45 degrees and standing about 1.2 m proud.",
+      "rhythm": "Long side in flat graphite-grey zinc panels laid in long horizontal strips about 0.4 m high with fine open joints; window strips on every storey (assumed).",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "main",
+      "sides": ["S"],
+      "azimuth": 180,
+      "wall": "metal#4b5053",
+      "trim": "metal#e2e2de",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 2.8,
+        "h_m": 1.6,
+        "sill_m": 0.9,
+        "recess_m": 0.1,
+        "glass": "glass#4c6e69",
+        "frame": "metal#4b5053"
+      },
+      "rhythm": "Sunny long side in the same graphite-grey zinc: window strips on every storey, each shaded by a row of dark solar panels tilted out at about 45 degrees and standing about 1.2 m proud.",
       "features": ["Three rows of panels at the second, third and fourth storeys"],
       "confidence": 4
     },
@@ -100,7 +121,7 @@
         "sill_m": 0.5,
         "recess_m": 0.1,
         "glass": "glass#4c6e69",
-        "frame": "metal#34383b"
+        "frame": "metal#4b5053"
       },
       "rhythm": "Two-storey front piece about 44 m long on the south.",
       "features": [],
@@ -120,16 +141,16 @@
   "signs": ["None seen"],
   "night": "Small scattered windows; the red panels go dark.",
   "notes": [
-    "Reported as the first LEED Platinum building in Alberta.",
+    "Certified LEED Platinum. A trade article names graphite-grey zinc on the north and south sides.",
     "The handprint is an original building graphic: draw a simple plain hand shape, do not trace it."
   ],
   "sources": [
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-development-centre",
-    "https://www.ucalgary.ca/sustainability/our-sustainable-campus/buildings/ucalgary-leed-buildings/child-development-centre",
+    "https://www.constructioncanada.net/?p=3112",
     "https://www.bdcnetwork.com/home/article/55146011/panels-help-make-childrens-center-sustainable"
   ],
   "assumptions": [
     "Which end wall carries the handprint: the solar side must face south, so it is the east or west end; west is used."
   ],
-  "unseen": ["north side", "low front"]
+  "unseen": ["north side", "windows on the south side", "low front"]
 }

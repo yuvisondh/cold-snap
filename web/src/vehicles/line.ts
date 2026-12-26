@@ -1,0 +1,135 @@
+export type XZ = readonly [x: number, z: number];
+
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  /** Direction of travel, unit length. */
+  dx: number;
+  dz: number;
+}
+
+/** A smooth line on the map with heights, measured in metres from its start. */
+export class Line {
+  readonly length: number;
+  private readonly count: number;
+  private readonly x: Float32Array;
+  private readonly z: Float32Array;
+  readonly y: Float32Array;
+
+  /** `points` are joined by a smooth curve that passes through every one of them. */
+  constructor(points: readonly XZ[], readonly step = 2, curved = true) {
+    const dense = curved ? smooth(points) : points.map(([x, z]) => [x, z] as XZ);
+    const at = [0];
+    for (let i = 1; i < dense.length; i++) at.push(at[i - 1]! + Math.hypot(dense[i]![0] - dense[i - 1]![0], dense[i]![1] - dense[i - 1]![1]));
+    this.count = Math.max(2, Math.round(at.at(-1)! / step) + 1);
+    this.step = at.at(-1)! / (this.count - 1);
+    this.length = at.at(-1)!;
+    this.x = new Float32Array(this.count);
+    this.z = new Float32Array(this.count);
+    this.y = new Float32Array(this.count);
+    for (let i = 0, k = 1; i < this.count; i++) {
+      const s = i * this.step;
+      while (k < dense.length - 1 && at[k]! < s) k++;
+      const t = Math.min(Math.max((s - at[k - 1]!) / (at[k]! - at[k - 1]! || 1), 0), 1);
+      this.x[i] = dense[k - 1]![0] + (dense[k]![0] - dense[k - 1]![0]) * t;
+      this.z[i] = dense[k - 1]![1] + (dense[k]![1] - dense[k - 1]![1]) * t;
+    }
+  }
+
+  /** Sets the height at every sample from the ground, averaged over `radius` metres so wheels do not bounce. */
+  drape(heightAt: (x: number, z: number) => number, radius: number, lift: number): this {
+    const raw = Float32Array.from({ length: this.count }, (_, i) => heightAt(this.x[i]!, this.z[i]!));
+    const reach = Math.round(radius / this.step);
+    for (let i = 0; i < this.count; i++) {
+      let sum = 0;
+      let weight = 0;
+      for (let k = -reach; k <= reach; k++) {
+        const w = 1 - Math.abs(k) / (reach + 1);
+        sum += raw[Math.min(Math.max(i + k, 0), this.count - 1)]! * w;
+        weight += w;
+      }
+      this.y[i] = sum / weight + lift;
+    }
+    return this;
+  }
+
+  /** Position at `s` metres. Beyond either end the line goes straight on. */
+  at(s: number, out: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }): Pose {
+    const f = s / this.step;
+    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2);
+    const t = f - i;
+    const dx = this.x[i + 1]! - this.x[i]!;
+    const dz = this.z[i + 1]! - this.z[i]!;
+    const flat = Math.min(Math.max(t, 0), 1);
+    const length = Math.hypot(dx, dz) || 1;
+    out.x = this.x[i]! + dx * t;
+    out.z = this.z[i]! + dz * t;
+    out.y = this.y[i]! + (this.y[i + 1]! - this.y[i]!) * flat;
+    out.dx = dx / length;
+    out.dz = dz / length;
+    return out;
+  }
+
+  /** Metres along the line nearest to a point, and how far away the point is. */
+  nearest(x: number, z: number, from = 0, to = this.length): { s: number; distance: number } {
+    let best = Infinity;
+    let s = 0;
+    const first = Math.max(0, Math.floor(from / this.step));
+    const last = Math.min(this.count - 2, Math.ceil(to / this.step));
+    for (let i = first; i <= last; i++) {
+      const dx = this.x[i + 1]! - this.x[i]!;
+      const dz = this.z[i + 1]! - this.z[i]!;
+      const t = Math.min(Math.max(((x - this.x[i]!) * dx + (z - this.z[i]!) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+      const d = (this.x[i]! + dx * t - x) ** 2 + (this.z[i]! + dz * t - z) ** 2;
+      if (d < best) {
+        best = d;
+        s = (i + t) * this.step;
+      }
+    }
+    return { s, distance: Math.sqrt(best) };
+  }
+}
+
+/** Points about 1.5 m apart on a centripetal Catmull-Rom curve, which never loops or overshoots. */
+function smooth(points: readonly XZ[]): XZ[] {
+  const p = points.filter((q, i) => i === 0 || Math.hypot(q[0] - points[i - 1]![0], q[1] - points[i - 1]![1]) > 0.05);
+  if (p.length < 3) return p;
+  const before: XZ = [2 * p[0]![0] - p[1]![0], 2 * p[0]![1] - p[1]![1]];
+  const after: XZ = [2 * p.at(-1)![0] - p.at(-2)![0], 2 * p.at(-1)![1] - p.at(-2)![1]];
+  const all = [before, ...p, after];
+  const out: XZ[] = [p[0]!];
+  const knot = (a: XZ, b: XZ) => Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])) || 1e-3;
+  for (let i = 1; i < all.length - 2; i++) {
+    const [a, b, c, d] = [all[i - 1]!, all[i]!, all[i + 1]!, all[i + 2]!];
+    const [t1, t2, t3] = [knot(a, b), knot(b, c), knot(c, d)];
+    const steps = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.5));
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      const at = (axis: 0 | 1) => {
+        const m1 = t2 * ((b[axis] - a[axis]) / t1 - (c[axis] - a[axis]) / (t1 + t2) + (c[axis] - b[axis]) / t2);
+        const m2 = t2 * ((c[axis] - b[axis]) / t2 - (d[axis] - b[axis]) / (t2 + t3) + (d[axis] - c[axis]) / t3);
+        return (2 * t ** 3 - 3 * t ** 2 + 1) * b[axis] + (t ** 3 - 2 * t ** 2 + t) * m1 + (3 * t ** 2 - 2 * t ** 3) * c[axis] + (t ** 3 - t ** 2) * m2;
+      };
+      out.push([at(0), at(1)]);
+    }
+  }
+  return out;
+}
+
+/** Joins pieces that share an end point, in travel order. */
+export function chain(pieces: readonly (readonly XZ[])[]): XZ[] {
+  const key = (p: XZ) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+  const ends = new Set(pieces.map((piece) => key(piece.at(-1)!)));
+  let next = pieces.find((piece) => !ends.has(key(piece[0]!)));
+  const out: XZ[] = [];
+  while (next) {
+    out.push(...(out.length ? next.slice(1) : next));
+    const end = key(next.at(-1)!);
+    next = pieces.find((piece) => key(piece[0]!) === end);
+  }
+  return out;
+}
+
+/** Compass degrees, clockwise from north, for a direction on the map. */
+export const compass = (dx: number, dz: number) => ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
