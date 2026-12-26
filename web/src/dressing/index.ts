@@ -24,18 +24,17 @@ export async function create(world: World): Promise<Module> {
   if (typeof Worker === "undefined") return {};
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   const ask = (wish: Ask) => worker.postMessage(wish);
-  let stage: Stage | null = null;
+  const stage = new Stage(world, (mesh) => show(world, mesh));
   let asked = "";
 
   worker.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
-    if ("plan" in data) stage = settle(world, data.plan);
-    else if ("chunk" in data) stage?.receive(data);
+    if ("plan" in data) settle(world, data.plan, stage);
+    else if ("chunk" in data) stage.receive(data);
     else console.error(data.problem);
   });
 
   return {
     update() {
-      if (!stage) return;
       const wish = stage.missing();
       const now = wish.join(" ");
       if (now !== asked) {
@@ -54,7 +53,7 @@ function show(world: World, mesh: Mesh): void {
 }
 
 /** Tells the other modules what stands where. */
-function settle(world: World, plan: Plan): Stage {
+function settle(world: World, plan: Plan, stage: Stage): void {
   world.posts.push(...plan.posts);
   world.lamps.push(...plan.lamps);
   world.seats.push(...plan.seats);
@@ -65,9 +64,8 @@ function settle(world: World, plan: Plan): Stage {
     show(world, mesh);
   }
   if (plan.hangings.length) show(world, createCloth(world, plan.hangings));
-  const stage = new Stage(world, new Set(plan.chunks), new Set(plan.tall), (mesh) => show(world, mesh));
+  stage.place(plan);
   Object.assign(window, { dressing: { stage, plan } });
-  return stage;
 }
 
 const UP = new Vector3(0, 1, 0);

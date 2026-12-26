@@ -77,9 +77,9 @@ class Page {
     };
   }
 
+  /** At least one triangle, without an area when the page is empty, so that the first picture prepares buffers and shaders. */
   private trim(): void {
-    this.mesh.geometry.setDrawRange(0, this.corners.end);
-    this.mesh.visible = this.corners.end > 0;
+    this.mesh.geometry.setDrawRange(0, Math.max(this.corners.end, 3));
   }
 
   /** Corners in use, for the budget. */
@@ -108,9 +108,23 @@ export class Stage {
   private readonly eye = new Vector3();
   private readonly reach: [near: number, shaded: number, middle: number, far: number];
   private readonly snow: Mesh[] = [];
+  private readonly own = new Map<Look, Material>();
 
-  constructor(private readonly world: World, private readonly chunks: Set<string>, private readonly tall: Set<string>, private readonly show: (mesh: Mesh) => void) {
+  /** Squares with anything in them, and with anything tall; empty until the worker has placed it all. */
+  private chunks: Iterable<string> = [];
+  private tall: ReadonlySet<string> = new Set();
+
+  constructor(private readonly world: World, private readonly show: (mesh: Mesh) => void) {
     this.reach = world.tier === "phone" ? [6, 0, 45, 130] : [14, 42, 88, 330];
+    // Opened later, a page would stop the picture for as long as its shaders take.
+    for (const look of ["tinted", "concrete", "wood"] as const) for (const shadow of [true, false]) this.open(look, shadow);
+    this.open("snow", true);
+    this.open("fence", true);
+  }
+
+  place({ chunks, tall }: { chunks: string[]; tall: string[] }): void {
+    this.chunks = chunks;
+    this.tall = new Set(tall);
   }
 
   /** Squares to build next, closest first, as "col,row,level". */
@@ -156,27 +170,30 @@ export class Stage {
       this.shown.set(chunk, { level, remove: parts.map(([look, part]) => this.put(look, part, level > 1)) });
     }
     const lying = shared.snowDepth.value > 0.008;
-    for (const mesh of this.snow) mesh.visible = lying && mesh.geometry.drawRange.count > 0;
+    for (const mesh of this.snow) mesh.visible = lying;
   }
 
   private put(look: Look, part: Packed, shadow: boolean): () => void {
-    const key = `${look}${shadow}`;
-    let pages = this.pages.get(key);
-    if (!pages) this.pages.set(key, (pages = []));
-    for (const page of pages) {
+    for (const page of this.pages.get(`${look}${shadow && !SHADOWLESS.has(look)}`) ?? []) {
       const out = page.put(part);
       if (out) return out;
     }
-    const [points, corners] = ROOM[look] ?? LITTLE;
-    const share = this.world.tier === "phone" ? 0.4 : 1;
-    const page = new Page(look, this.material(look), Math.max(Math.round(points * share), part.position.length / 3), Math.max(Math.round(corners * share), part.index.length), shadow);
-    pages.push(page);
-    if (look === "snow") this.snow.push(page.mesh);
-    this.show(page.mesh);
-    return page.put(part)!;
+    return this.open(look, shadow, part.position.length / 3, part.index.length).put(part)!;
   }
 
-  private readonly own = new Map<Look, Material>();
+  /** A new page with room for at least this much. */
+  private open(look: Look, shadow: boolean, least = 0, corners = 0): Page {
+    shadow &&= !SHADOWLESS.has(look);
+    const [p, c] = ROOM[look] ?? LITTLE;
+    const share = this.world.tier === "phone" ? 0.4 : 1;
+    const page = new Page(look, this.material(look), Math.max(Math.round(p * share), least), Math.max(Math.round(c * share), corners), shadow);
+    const key = `${look}${shadow}`;
+    this.pages.set(key, [...(this.pages.get(key) ?? []), page]);
+    if (look === "snow") this.snow.push(page.mesh);
+    this.show(page.mesh);
+    return page;
+  }
+
   private material(look: Look): Material {
     let material = this.own.get(look);
     if (!material) {

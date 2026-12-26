@@ -73,7 +73,8 @@ export class Maker {
     for (const stair of this.steps.stairs) {
       const { x, z } = stair.line.spot(stair.line.length / 2);
       const look = looks.find((l) => Math.hypot(l.x - x, l.z - z) < 4);
-      if (look ? look.none : !stair.rail) continue;
+      const railed = () => stair.treads.length > 2 && mapped.steps.some(({ p, rail }) => rail && stair.line.near(p[0]!, p[1]!).away < 0.3 && stair.line.near(p.at(-2)!, p.at(-1)!).away < 0.3);
+      if (look ? look.none : !railed()) continue;
       this.rails.set(stair, look ? look.c : "#4b1f1c");
       this.square(x, z).stairs.push(stair);
     }
