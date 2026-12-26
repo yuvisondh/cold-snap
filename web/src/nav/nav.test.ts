@@ -90,9 +90,13 @@ test("step-free routes have no stairs, and say so when there is none", { timeout
 });
 
 test("one route takes under 20 ms", () => {
-  const start = performance.now();
-  for (let i = 0; i < 20; i++) nav.route("VCG", "MTH", indoor);
-  expect((performance.now() - start) / 20).toBeLessThan(20);
+  const times = Array.from({ length: 21 }, () => {
+    const start = performance.now();
+    nav.route("VCG", "MTH", indoor);
+    return performance.now() - start;
+  });
+  // The middle one, because a busy machine can hold up any single run.
+  expect(times.sort((a, b) => a - b)[10]).toBeLessThan(20);
 });
 
 test("routes start and end at any position", () => {

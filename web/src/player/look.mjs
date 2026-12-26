@@ -42,6 +42,8 @@ const hold = async (page, key, ms) => {
 const scenes = {
   async walk() {
     const page = await open("walk");
+    // Bare ground, so the speeds are the agreed ones.
+    await page.evaluate(() => void (window.world.weatherWish = { ...window.world.weather, temperature: 9, snowDepth: 0, wetness: 0, precipitation: "none" }));
     await page.waitForTimeout(1500);
     await shoot(page, "stand");
     const before = await here(page);

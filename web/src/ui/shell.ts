@@ -162,8 +162,8 @@ export function say(text: string, now = false): void {
 }
 
 /** A short card at the top that leaves on its own. */
-export function card(code: string, title: string, text: string, action?: { label: string; run: () => void }): void {
-  const element = h("div", { class: "card" }, h("span", { class: "code" }, code), h("div", {}, h("h3", {}, title), h("p", { class: "small mute" }, text)),
+export function card(code: string, title: string, text: string, action?: { label: string; run: () => void }, source?: string): void {
+  const element = h("div", { class: "card" }, h("span", { class: "code" }, code), h("div", {}, h("h3", {}, title), h("p", { class: "small mute" }, text, source && h("a", { href: source, target: "_blank", rel: "noreferrer" }, " Source"))),
     action ? button(action.label, { class: "plain", onclick: () => { element.remove(); action.run(); } }) : iconButton("Close", "close", { onclick: () => element.remove() }));
   cards.append(element);
   while (cards.children.length > 2) cards.firstElementChild!.remove();
@@ -180,6 +180,9 @@ function inset(): void {
   map.inset = wide
     ? { left: 1.25 * 16 + searchBar.getBoundingClientRect().width, right: 0, top: 0, bottom: 0 }
     : { left: 0, right: 0, top: 60, bottom: panel.hidden ? 90 : innerHeight - box.top };
+  map.hidden = wide || panel.hidden ? 0 : map.inset.bottom;
+  // The player module's thumb controls make room for a panel on a phone.
+  document.body.dataset.covered = String(!wide && !panel.hidden);
   if (current !== "search") showRoute();
 }
 

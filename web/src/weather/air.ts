@@ -172,7 +172,8 @@ export class Air {
   }
 
   private terrainAt(xz: V2): F {
-    return texture(this.groundMap, this.wideUv(xz)).level(float(0)).r as F;
+    // Ground samples sit on cell corners, half a cell before the middle of their texel.
+    return texture(this.groundMap, this.wideUv(xz.add(this.cover.wide / 2) as V2)).level(float(0)).r as F;
   }
 
   private wideUv(xz: V2): V2 {

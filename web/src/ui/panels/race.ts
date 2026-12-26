@@ -1,7 +1,9 @@
+import type { Route } from "../../contracts";
 import { challengeFor, cleanNickname, friendCode, NICKNAME_MAX, nicknameProblem, placeById, raceBetween, submitRun, type Board, type Challenge, type Row } from "../../game";
 import { weatherOfTheDay } from "../../weather/live";
 import { button, h, icon, replace } from "../dom";
-import { degrees, gap, metres, percent, plural, raceTime, wind } from "../format";
+import { degrees, gap, metres, minutes, percent, plural, raceTime, wind } from "../format";
+import { wayBetween } from "../guide";
 import { last, scores, startRace } from "../race";
 import { save } from "../saves";
 import { nearestSpot, STATION, type Spot } from "../search";
@@ -13,13 +15,13 @@ import { words } from "../words";
 const short = (id: string) => (id === "STATION" ? "C-Train" : id);
 
 /** The race number bib, held on with four pins. */
-function bib(race: Challenge): HTMLElement {
+function bib(race: Challenge, weather: HTMLElement): HTMLElement {
+  const code = (id: string) => h("span", { class: `digits id${short(id).length > 4 ? " long" : ""}` }, short(id));
   return h("div", { class: "bib" }, h("i"), h("i"), h("i"), h("i"),
-    h("p", { class: "name" }, race.number ? "Cold Snap, today's race" : "Cold Snap, practice"),
-    h("p", { class: "digits no" }, race.number ? String(race.number) : short(race.to.id)),
-    h("div", { class: "way" },
-      h("div", {}, h("span", { class: "digits id" }, short(race.from.id)), race.from.name), icon("arrow"),
-      h("div", {}, h("span", { class: "digits id" }, short(race.to.id)), race.to.name)));
+    h("p", { class: "name" }, race.number ? `Cold Snap No. ${race.number}` : "Cold Snap practice"),
+    h("div", { class: "way" }, code(race.from.id), icon("arrow"), code(race.to.id),
+      h("span", {}, race.from.name), h("span", {}), h("span", {}, race.to.name)),
+    weather);
 }
 
 /** A race chosen from search, or null for today's. */
@@ -40,19 +42,23 @@ export function racePanel(): Panel {
   chosen = null;
   const ranked = race.number > 0 && !save.hasRacedToday();
   const best = save.bestOf(race);
-  const sky = h("dl", { class: "facts" });
+  const sky = h("div", { class: "bar" }, "Checking the weather…");
+  const course = h("dl", { class: "facts" });
   const table = h("div", { class: "stack" });
-  const facts = (weather: Parameters<typeof words>[0] | null) => replace(sky,
-    ...[["Straight line", metres(race.metres)], ["Feels like", weather ? degrees(weather.feelsLike) : "…"], best ? ["Your best", raceTime(best.ms)] : ["Wind", weather ? wind(weather.windSpeed) : "…"]]
+  const facts = (walk: Route | null) => replace(course,
+    ...[["Shortest way", walk ? metres(walk.metres) : "…"], ["On foot", walk ? minutes(walk.seconds) : "…"], ["Your best", best ? raceTime(best.ms) : "None yet"]]
       .map(([name, value]) => h("div", {}, h("dt", {}, name!), h("dd", {}, value!))));
   facts(null);
+  // The shortest way on the map. Finding a faster one through the buildings is the game.
+  void wayBetween(race.from.id, race.to.id).then(facts, () => facts(null));
   void scores().then(async (board) => {
-    facts(board?.weather ?? (await weatherOfTheDay()).weather);
+    const weather = board?.weather ?? (await weatherOfTheDay()).weather;
+    replace(sky, h("span", {}, words(weather)), h("span", {}, `Feels like ${degrees(weather.feelsLike)}`), h("span", {}, `Wind ${wind(weather.windSpeed)}`));
     if (race.number) replace(table, ...leaderboard(board));
   });
   map.state.selected = null;
 
-  const body = h("div", {}, bib(race), sky,
+  const body = h("div", {}, bib(race, sky), course,
     h("p", {}, ranked
       ? "Get there fast without freezing. Outside you lose warmth, inside you win it back. Everyone gets the same race and weather, and one ranked run a day."
       : race.number ? "Your ranked run for today is used. Practise as often as you like." : "Practice runs are never ranked. Your best time comes along as a ghost."),

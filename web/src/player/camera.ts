@@ -25,6 +25,8 @@ export class PersonCamera {
   private distance = 3.6;
   private reach = 3.6;
   private shoulder = 0;
+  /** Share of the way from the head to the camera that is used. Below 1 when a corner is in between. */
+  private nearer = 1;
   private first = 0;
   private sinceLook = 10;
   private pace = 0;
@@ -41,6 +43,7 @@ export class PersonCamera {
     this.yaw = heading * DEGREES;
     this.pitch = -0.1;
     this.reach = this.distance;
+    this.nearer = 1;
     this.pivot.x = x, this.pivot.y = y + 1.5, this.pivot.z = z;
   }
 
@@ -100,6 +103,14 @@ export class PersonCamera {
     // With no room behind, look over the head instead of into the back.
     let y = pivot.y - fy * this.reach + Math.max(0, 1.5 - this.reach) * 0.22;
     let z = pivot.z + rz * side - fz * this.reach;
+    // Going round a shoulder first can put a corner between the head and the camera. Come forward past it.
+    const [ox, oy, oz] = [x - pivot.x, y - pivot.y, z - pivot.z];
+    const length = Math.hypot(ox, oy, oz);
+    const seen = obstacles && length > 0.1 ? Math.min(1, obstacles.clearance(pivot.x, pivot.y, pivot.z, ox / length, oy / length, oz / length, length) / length) : 1;
+    this.nearer = seen < this.nearer ? seen : this.nearer + (seen - this.nearer) * ease(dt, 3);
+    x = pivot.x + ox * this.nearer;
+    y = pivot.y + oy * this.nearer;
+    z = pivot.z + oz * this.nearer;
 
     // First person: a little life in the head, none when the visitor asked for less motion.
     let roll = 0;
@@ -113,7 +124,7 @@ export class PersonCamera {
       z += (person.z + rz * sway + fz * 0.1 - z) * k;
       roll = calm ? 0 : -person.leanSide * 0.12 * k;
     }
-    this.seesPerson = this.first < 0.6 && this.reach > 0.75;
+    this.seesPerson = this.first < 0.6 && this.reach * this.nearer > 0.75;
 
     camera.position.set(x, y, z);
     camera.rotation.set(this.pitch, -this.yaw, roll, "YXZ");

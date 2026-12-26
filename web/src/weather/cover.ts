@@ -18,6 +18,7 @@ export class Cover {
   readonly wide = 2;
   readonly wideCols: number;
   readonly wideRows: number;
+  /** Taken at the corners of cells, where the terrain's own 2 m samples are, so blending between them is exact. */
   readonly ground: Float32Array;
   /** x and z away from the nearest walls, up to 1 long: strongest at corners and wall feet, gone about 15 m away. */
   readonly push: Float32Array;
@@ -32,7 +33,7 @@ export class Cover {
     this.wideRows = Math.round((area.maxZ - area.minZ) / this.wide);
     this.ground = new Float32Array(this.wideCols * this.wideRows);
     for (let row = 0, i = 0; row < this.wideRows; row++) {
-      for (let col = 0; col < this.wideCols; col++) this.ground[i++] = terrain.heightAt(area.minX + (col + 0.5) * this.wide, area.minZ + (row + 0.5) * this.wide);
+      for (let col = 0; col < this.wideCols; col++) this.ground[i++] = terrain.heightAt(area.minX + col * this.wide, area.minZ + row * this.wide);
     }
     this.push = this.windPush();
   }
