@@ -2,7 +2,8 @@
 
 OpenStreetMap draws a path straight to a building's middle; `build_interiors.py` then cuts the opening where the wall
 is. Every outdoor line that ends indoors is bent here: straight through the middle of its door, and outside around the
-corners of the building. Called by fetch_paths.py, so doors come from the last run of build_interiors.py.
+corners of the building. Entrances get the spot of their modelled door. Called by fetch_paths.py, so doors come from
+the last run of build_interiors.py.
 """
 import heapq
 import json
@@ -19,6 +20,7 @@ BESIDE = 0.6  # a line this close to the middle needs no change
 CLEAR = 1.0  # room to walls on the way round, for a person and the camera behind
 LEVEL = 1.4  # metres a floor may differ from the ground outside and still be on it
 DETOUR = 15.0  # a longer way round means that the line does not belong to this door
+SAME = 3.0  # metres between the spot on the map and the modelled door of one entrance
 REACH = 9.0  # metres from a door to the place indoors where its path ends
 
 
@@ -137,10 +139,27 @@ def through_doors(paths, openings, indoor, buildings, ground):
     return changed, left
 
 
+def real_doors(paths, openings):
+    """Notes with each entrance where its modelled door stands, if that is not the spot on the City's wall.
+
+    `wall` and `facing` stay as they are, because build_interiors.py finds its doors by them.
+    """
+    doors = [(o["x"], o["z"], round(math.degrees(math.atan2(o["ax"], -o["az"]))) % 360) for o in openings if o["kind"] == "door"]
+    for place in paths["places"].values():
+        for entrance in place["entrances"]:
+            entrance.pop("door", None)
+            x, z, way = min(doors, key=lambda d: math.dist(d[:2], entrance["wall"]))
+            off = math.dist((x, z), entrance["wall"])
+            if off < SAME and (off > 0.3 or abs((way - entrance["facing"] + 180) % 360 - 180) > 10):
+                entrance["door"] = [round(x, 2), round(z, 2), way]
+
+
 def main():
     path = HERE / "osm" / "paths.json"
     paths = json.loads(path.read_text())
-    changed, left = through_doors(paths, load("osm/openings.json"), load("osm/indoor.json"), load("city/buildings.json"), Terrain())
+    openings = load("osm/openings.json")
+    changed, left = through_doors(paths, openings, load("osm/indoor.json"), load("city/buildings.json"), Terrain())
+    real_doors(paths, openings)
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
     print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one")
     return changed, left
