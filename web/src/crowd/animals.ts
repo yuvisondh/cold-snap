@@ -28,7 +28,8 @@ export class Animals {
   private readonly sheets: [DataTexture, DataTexture];
   private readonly current;
   private readonly previous;
-  private readonly draws = new Map<Kind, { mesh: Mesh; who: InstancedBufferAttribute }>();
+  private readonly draws = {} as Record<Kind, { mesh: Mesh; who: InstancedBufferAttribute; count: number }>;
+  private readonly kinds: Kind[];
   private flip = 0;
 
   private constructor(private readonly world: World, entries: Entry[], raw: ArrayBuffer, random: () => number) {
@@ -44,6 +45,7 @@ export class Animals {
     this.sheets = [sheet(), sheet()];
     this.current = textureLoad(this.sheets[0], ivec2(0, 0));
     this.previous = textureLoad(this.sheets[1], ivec2(0, 0));
+    this.kinds = entries.map((e) => e.name);
     for (const entry of entries) this.make(entry, raw);
   }
 
@@ -91,7 +93,7 @@ export class Animals {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.visible = false;
     this.meshes.push(mesh);
-    this.draws.set(name, { mesh, who });
+    this.draws[name] = { mesh, who, count: 0 };
   }
 
   update(dt: number, around: Around): void {
@@ -100,22 +102,22 @@ export class Animals {
     const [now, last] = [this.sheets[this.flip]!, this.sheets[this.flip ^ 1]!];
     const data = now.image.data as unknown as Float32Array;
     const eye = this.world.camera.position;
-    const counts = new Map<Kind, number>();
+    for (const kind of this.kinds) this.draws[kind].count = 0;
     // White hares in winter: they change over in autumn and spring.
     const white = around.month >= 11 || around.month <= 3 ? 1 : around.month === 4 || around.month === 10 ? 0.45 : 0;
-    this.wildlife.beasts.forEach((b, row) => {
-      if (!b.shown || Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) > FURTHEST) return;
+    const { beasts } = this.wildlife;
+    for (let row = 0; row < beasts.length; row++) {
+      const b = beasts[row]!;
+      if (!b.shown || (b.x - eye.x) ** 2 + (b.y - eye.y) ** 2 + (b.z - eye.z) ** 2 > FURTHEST ** 2) continue;
       this.wildlife.write(b, data, row * BONES * 12);
-      const draw = this.draws.get(b.kind)!;
-      const i = counts.get(b.kind) ?? 0;
-      draw.who.setXYZW(i, row, this.coatOf(b, white), b.seed, 0);
-      counts.set(b.kind, i + 1);
-    });
+      const draw = this.draws[b.kind];
+      draw.who.setXYZW(draw.count++, row, this.coatOf(b, white), b.seed, 0);
+    }
     now.needsUpdate = true;
     this.current.value = now;
     this.previous.value = last;
-    for (const [kind, { mesh, who }] of this.draws) {
-      const count = counts.get(kind) ?? 0;
+    for (const kind of this.kinds) {
+      const { mesh, who, count } = this.draws[kind];
       (mesh.geometry as InstancedBufferGeometry).instanceCount = count;
       mesh.visible = count > 0;
       who.needsUpdate = true;
