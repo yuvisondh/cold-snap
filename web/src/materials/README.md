@@ -15,25 +15,40 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Worn grass and shortcuts | Lawn corners where paths meet, `view=tower` |
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
 | Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red |
+| Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Mirror puddles with moving ripples | `view=student-centre&weather=wet`; phones use the sky reflection only |
-| Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds, crooked panes |
+| Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, bowed and wavy, coating in the building's colour, dust and dried runs, frost feathers with `&cold=1` |
 | Curtain wall frames | Right half of `&row=facade` |
+| Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
+| Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
+| Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
+| Broom finish | Fine lines across concrete walks, near by only |
+| Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns and glass corners, frozen puddles |
-| Alpha mask | `leaf` keeps its fullness far away; `fence` turns into an even dither |
+| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither, which changes every frame on laptops so that blending smooths it |
 
 ## How it is built
 
 - `textures/bake.py` draws all textures from noise. Nothing is scanned or traced. Run it again after changing it.
-- `textures.ts` loads them: one array of 15 tileable layers and one leaf picture.
+- `worker.ts` paints the ground maps (`maps.ts`) and unpacks the pictures (`textures.ts`), away from the page.
+- `load.ts` hands them to the graphics chip, one piece per frame, leaves first. Until a picture is there, its place is one pixel of flat colour. `material.ready` resolves when the pictures of a surface are there: wait for it before you photograph anything.
 - `solid.ts` holds one shader for all hard surfaces; the table `LOOKS` in `index.ts` holds the numbers.
 - `ground.ts`, `glass.ts` and `natural.ts` hold the special ones.
 
 Vertex red of 0.2 or less means indoors or fully covered: no rain, snow or frost.
 
+## What a copy can change
+
+`material.with({ ... })` gives a copy that reads your nodes: `uv`, `tint`, `wear`, `snow`, `leaf`, `autumn`, `dry` (grass blades turned to straw, 0 to 1). The ground also has `layNode` (x charcoal pavers, y flush concrete edge).
+
+On `glass`, green runs from 0 to 1 across each pane and blue from 0.35 at its foot to 0.1 at its top. Where green is constant, panes are guessed to be 1.6 m wide.
+
 ## Guesses
 
-- The City data does not say which plazas have pavers. One in three larger concrete areas gets them.
 - Paths and sidewalks are all concrete; some real ones are asphalt.
+- How strong each building's glass coating is follows from its colour name, not from a measurement.
+- Bow, waves and lean of the panes are typical values, a few thousandths of a radian.

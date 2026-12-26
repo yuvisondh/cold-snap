@@ -1,11 +1,10 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial } from "three/webgpu";
+import { block, type Block } from "./blocks";
 import type { Heights, MappedStreets } from "./heights";
 import { Line } from "./lines";
 import type { Shape } from "./shape";
 
 const CHEEK = 0.22;
 const TREAD = 0.32;
-const RAILS = "#4b1f1c";
 
 type P3 = [number, number, number];
 
@@ -18,10 +17,9 @@ interface Stair {
   /** Where each flight starts and ends, and the heights there. */
   flights: { from: number; to: number; low: number; high: number }[];
   bottom: number;
-  rail: boolean;
 }
 
-/** Outdoor steps: heights from the terrain, risers of about 15 cm, side walls and handrails. */
+/** Outdoor steps: heights from the terrain, risers of about 15 cm, and side walls. */
 export class Steps {
   readonly stairs: Stair[] = [];
   /** Outlines the ground is pressed down under. */
@@ -29,7 +27,7 @@ export class Steps {
   private readonly cells = new Map<string, Stair[]>();
 
   constructor(rows: MappedStreets["steps"], heights: Pick<Heights, "base">) {
-    for (const { p, w, n, rail } of rows) {
+    for (const { p, w, n } of rows) {
       let line = new Line(p);
       const level = (l: Line, end: boolean) => {
         const { x, z, lx, lz } = l.spot(end ? l.length : 0);
@@ -68,7 +66,7 @@ export class Steps {
         }
         flights.push({ from, to: from + (here - 1) * tread, low: bottom + (rise * (done - here)) / count, high: bottom + (rise * done) / count });
       }
-      const stair: Stair = { line, half: w / 2, treads, flights, bottom, rail: rail && count > 2 };
+      const stair: Stair = { line, half: w / 2, treads, flights, bottom };
       this.stairs.push(stair);
       // The ground is pressed down a little inside the outline, so its coarse edge stays hidden.
       const last = line.corners.length - 1;
@@ -99,7 +97,7 @@ export class Steps {
   };
 
   build(stair: Stair, shape: Shape): void {
-    const { line, half, treads, flights, bottom, rail } = stair;
+    const { line, half, treads, flights, bottom } = stair;
     const point = (s: number, side: number, y: number): P3 => {
       const q = line.spot(Math.min(s, line.length));
       return [q.x + q.lx * side, y, q.z + q.lz * side];
@@ -142,25 +140,12 @@ export class Steps {
       const rings = profile.map(([s, y]) => lanes(y).map(([o, h]) => point(s, o, h)));
       shape.use("concrete", "#a39d91").sweep(rings, profile.map(([s]) => s), (_, lane) => [lane === 1 || lane === 3 ? 0.8 : 0.1, lane === 0 || lane === 4 ? 0.4 : 0.15, 1]);
       for (const [end, flip] of [[rings[0]!, false], [rings.at(-1)!, true]] as const) shape.at().face(flip ? [...end].reverse() : end);
-      if (!rail) continue;
-      const middle = sign * (half + CHEEK / 2);
-      const bar = profile.map(([s, y]) => point(s, middle, y + 0.8));
-      shape.use("tinted", RAILS, { rough: 0.45, metal: 0.3, dirt: 0.08 }).at();
-      const [first, last] = [point(0, middle, profile[0]![1]), point(line.length, middle, profile.at(-1)![1])];
-      shape.tube([first, ...bar, last], 0.021, 8);
-      if (shape.near) shape.tube(profile.map(([s, y]) => point(s, middle, y + 0.42)), 0.013, 6);
-      for (let s = 1.4; s < line.length - 0.7; s += 1.4) {
-        const i = Math.max(profile.findIndex(([q]) => q >= s), 1);
-        const [[s0, y0], [s1, y1]] = [profile[i - 1]!, profile[i]!];
-        const y = y0 + ((y1 - y0) * (s - s0)) / (s1 - s0 || 1);
-        shape.tube([point(s, middle, y), point(s, middle, y + 0.8)], 0.018, 6);
-      }
     }
   }
 
   /** Simple blocks for walking into: one per side and straight piece. */
-  solids(): Mesh[] {
-    const out: Mesh[] = [];
+  solids(): Block[] {
+    const out: Block[] = [];
     for (const { line, half, treads, bottom } of this.stairs) {
       line.corners.slice(1).forEach((to, i) => {
         const from = line.corners[i]!;
@@ -174,16 +159,4 @@ export class Steps {
     }
     return out;
   }
-}
-
-const unseen = new MeshBasicMaterial({ visible: false });
-
-/** An invisible upright block between two points on the ground. */
-export function block(ax: number, az: number, bx: number, bz: number, wide: number, low: number, high: number): Mesh {
-  const mesh = new Mesh(new BoxGeometry(Math.hypot(bx - ax, bz - az), high - low, wide), unseen);
-  mesh.position.set((ax + bx) / 2, (low + high) / 2, (az + bz) / 2);
-  mesh.rotation.y = Math.atan2(-(bz - az), bx - ax);
-  mesh.updateMatrixWorld();
-  mesh.userData.collider = "box";
-  return mesh;
 }

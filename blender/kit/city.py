@@ -205,14 +205,14 @@ def _upside_down(face, faces):
     return sum(any(inside(o, *s) for o in above) for s in spots) < 0.5 * len(spots)
 
 
-def roofs(faces):
-    """City roof faces as dicts, largest first. `flat` is false for slopes over 25 degrees."""
+def roofs(faces, least=1.0):
+    """City roof faces of at least `least` m2 as dicts, largest first. `flat` is false for slopes over 25 degrees."""
     out = []
     for face in map(_tidy, faces):
         normal, size = newell(face)
         if normal[1] < -0.9 and size > 12 and _upside_down(face, faces):
             face, normal = face[::-1], tuple(-v for v in normal)
-        if normal[1] < 0.3 or size < 1:
+        if normal[1] < 0.3 or size < least:
             continue
         heights = [p[1] for p in face]
         plan = [(p[0], p[2]) for p in face]
@@ -222,9 +222,23 @@ def roofs(faces):
     return sorted(out, key=lambda r: -r["area"])
 
 
-def masses(faces, step=1.0, least=12.0, tolerance=0.35):
-    """Clean (outline, top) blocks: touching flat roofs within `step` metres of height, joined."""
-    flat = [r for r in roofs(faces) if r["flat"]]
+def height_at(roofs, x, z):
+    """Height of the highest of these roofs over a point, or minus infinity."""
+    def on(r):
+        (px, py, pz), n = r["face"][0], r["normal"]
+        return py - (n[0] * (x - px) + n[2] * (z - pz)) / n[1]
+    return max((on(r) for r in roofs if inside(r["plan"], x, z)), default=-math.inf)
+
+
+def slopes(roof):
+    """True for a roof that visibly slopes."""
+    return roof["normal"][1] < 0.998 and roof["top"] - roof["low"] > 0.5
+
+
+def masses(faces, step=1.0, least=12.0, tolerance=0.35, level=False):
+    """Clean (outline, top) blocks: touching flat roofs within `step` metres of height, joined. Roofs of up to
+    25 degrees count as flat. With `level` they do not, and strips under 1.5 m wide are left out too."""
+    flat = [r for r in roofs(faces) if r["flat"] and not (level and slopes(r))]
     group = list(range(len(flat)))
 
     def find(i):
@@ -243,7 +257,7 @@ def masses(faces, step=1.0, least=12.0, tolerance=0.35):
         weight = sum(m["area"] for m in members)
         top = sum(m["y"] * m["area"] for m in members) / weight
         for loop in union([m["plan"] for m in members]):
-            if area(loop) < least:
+            if area(loop) < least or level and area(loop) < 0.75 * sum(map(math.dist, loop, [*loop[1:], loop[0]])):
                 continue
             clean = simplify(loop, tolerance)
             square = straighten(clean)

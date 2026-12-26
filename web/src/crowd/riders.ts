@@ -1,5 +1,5 @@
 import type { World } from "../world/world";
-import { busy, calgary } from "./schedule";
+import { calgary, commute } from "./schedule";
 import type { Crowd, Ground, Person, Scene } from "./sim";
 import { trackAlong } from "./ways";
 
@@ -31,12 +31,12 @@ export class Riders {
 
   update(scene: Scene, platform: Platform | null, doors: readonly Door[]): void {
     const { crowd } = this;
-    const share = busy(calgary(scene.time), scene.weather.feelsLike);
+    const { on, off } = commute(calgary(scene.time));
     const here = new Set(crowd.people);
     for (const p of this.going.keys()) if (!here.has(p)) this.going.delete(p);
     const waiting = crowd.people.filter((p) => p.stop && !this.going.has(p));
-    if (platform) this.fillPlatform(scene, platform, waiting, share);
-    this.fillStops(scene, waiting, share);
+    if (platform) this.fillPlatform(scene, platform, waiting, on);
+    this.fillStops(scene, waiting, on);
 
     const now = new Set(doors.map((d) => d.id));
     for (const id of this.open.keys()) if (!now.has(id)) this.open.delete(id);
@@ -46,7 +46,7 @@ export class Riders {
       let state = this.open.get(door.id);
       if (!state) {
         const many = platform && onPlatform(platform, door) ? 2.6 : 2;
-        this.open.set(door.id, (state = { left: Math.floor(crowd.random() * (0.6 + share * many) * (this.laptop ? 1 : 0.5)), next: crowd.clock + 0.4 + crowd.random() }));
+        this.open.set(door.id, (state = { left: Math.floor(crowd.random() * (0.6 + off * many) * (this.laptop ? 1 : 0.5)), next: crowd.clock + 0.4 + crowd.random() }));
         opened.push(door);
       }
       if (state.left > 0 && crowd.clock > state.next && crowd.spare > 0) {

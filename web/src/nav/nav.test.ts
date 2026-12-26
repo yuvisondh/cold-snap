@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import places from "../../../data/campus/places.json";
 import type { Route, RouteOptions } from "../contracts";
+import { hasReached } from "../game";
 import { Terrain } from "../world/terrain";
 import { isIndoors, makeNav, STATION } from "./index";
 
@@ -43,6 +44,27 @@ test("every place reaches every other place, close to the straight line", { time
   console.log(`${count} routes, ${outliers.length} longer than 2.5 times the straight line: ${outliers.join(", ")}`);
   expect(count).toBe(70 * 69);
   expect(outliers.length).toBeLessThan(count * 0.01);
+});
+
+test("every route goes on until a race to that place would finish", { timeout: 120_000 }, () => {
+  const short = new Map<string, string[]>();
+  for (const [name, options] of Object.entries({ plain, indoor, wheels })) {
+    eachPair(options, 1, (route, from, to) => {
+      if (!route || route.steps.some((s) => s.points.some((p) => hasReached(to, p.x, p.z)))) return;
+      const end = route.steps.at(-1)!.points.at(-1)!;
+      short.set(to, [...(short.get(to) ?? []), `${from} ${name} ${end.x},${end.z}`]);
+    });
+  }
+  // The race gives the step-free doors of these two to the block next door, whose name lies closer.
+  const isKnown = ([to, all]: [string, string[]]) => /^EN[CG]$/.test(to) && all.every((s) => s.includes(" wheels "));
+  const known = [...short].filter(isKnown);
+  console.log(`Step-free walks that end at a door of the next block: ${known.map(([to, all]) => `${to} ${all.length}`).join(", ")}`);
+  const list = [...short].filter((s) => !isKnown(s)).map(([to, all]) => `${to}: ${all.length}, such as ${all.slice(0, 3).join("; ")}`);
+  expect(list, list.join("\n")).toEqual([]);
+});
+
+test("a walk through one joined hall says where it goes", () => {
+  expect(nav.route("ENA", "ICT", indoor)!.steps.map((s) => s.text)).toEqual(["Continue into Information and Communication Technology"]);
 });
 
 test("steps join up, add up and read like plain instructions", { timeout: 60_000 }, () => {

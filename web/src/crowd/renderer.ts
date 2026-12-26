@@ -1,10 +1,10 @@
 import {
   BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial,
-  NodeMaterial, PlaneGeometry, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
+  type NodeMaterial, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
 } from "three/webgpu";
 import {
-  cross, dFdx, dFdy, dot, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, mrt, normalLocal, positionGeometry, positionPrevious, positionView,
-  texture, textureLoad, uint, uniform, uv, varyingProperty, vec2, vec3, vec4, velocity, vertexIndex,
+  cross, dFdx, dFdy, dot, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
+  texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
@@ -33,8 +33,8 @@ export interface Actor {
 const TEXELS = BONES * 3;
 /** Closest and middle distance in metres, and the most people drawn at each. */
 const LEVELS = {
-  laptop: { near: 9, mid: 34, nearMost: 9, midMost: 46, shadow: 46 },
-  phone: { near: 5, mid: 18, nearMost: 3, midMost: 14, shadow: 20 },
+  laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
+  phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
 };
 /** Furthest a person is drawn at all: about four pixels tall. */
 const FURTHEST = 380;
@@ -53,8 +53,6 @@ export class CrowdRenderer {
   private readonly previous;
   private readonly corners;
   private readonly draws: Draw[] = [];
-  private readonly feet: InstancedBufferAttribute;
-  private readonly feetMesh: Mesh;
   private flip = 0;
   /** 0 to 1 while snow falls. */
   readonly snowing = uniform(0);
@@ -62,7 +60,8 @@ export class CrowdRenderer {
   private readonly frustum = new Frustum();
   private readonly view = new Matrix4();
   private readonly ball = new Sphere(new Vector3(), 1.25);
-  private readonly seen: { actor: Actor; distance: number; visible: boolean }[] = [];
+  /** Everybody drawn this frame, nearest first. */
+  readonly seen: { actor: Actor; distance: number; visible: boolean }[] = [];
   private readonly lately = new Uint8Array(512);
 
   constructor(private readonly world: World, private readonly library: Library, private readonly motion: Motion, private wardrobe: Wardrobe, readonly rows: number) {
@@ -89,10 +88,7 @@ export class CrowdRenderer {
     );
     // People close by throw a finer shadow.
     this.draws.push(this.draw("shadow", capacity.near, 2, 3, false), this.draw("shadow", capacity.near, 3, 3, false));
-
-    this.feet = new InstancedBufferAttribute(new Float32Array(rows * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
-    this.feetMesh = contact(this.feet);
-    this.objects.push(...this.draws.map((d) => d.mesh), this.feetMesh);
+    this.objects.push(...this.draws.map((d) => d.mesh));
   }
 
   /** Changes everybody's clothes. */
@@ -150,7 +146,7 @@ export class CrowdRenderer {
     seen.sort((a, b) => a.distance - b.distance);
     for (const draw of this.draws) draw.begin();
     const [nearSkin, nearCloth, midSkin, midCloth, far, shadow, closeShadowSkin, closeShadowCloth] = this.draws as [Draw, Draw, Draw, Draw, Draw, Draw, Draw, Draw];
-    let [close, middle, feet] = [0, 0, 0];
+    let [close, middle] = [0, 0];
     const detailed = this.library.detailed;
     for (const { actor, distance, visible } of seen) {
       const { lists } = actor.figure;
@@ -164,16 +160,14 @@ export class CrowdRenderer {
         if (near && detailed && lists[0]) nearSkin.add(actor, lists[0]), nearCloth.add(actor, lists[1]!);
         else if (distance < levels.mid && middle < levels.midMost) middle++, midSkin.add(actor, lists[2]!), midCloth.add(actor, lists[3]!);
         else far.add(actor, lists[4]!);
-        if (distance < 60) {
-          const { x, y, z, clip, drop } = actor.pose;
-          this.feet.setXYZW(feet++, x, y, z, clip.name === "sit" || drop > 0.2 ? 0.5 : 1);
-        }
       }
     }
     for (const draw of this.draws) draw.end();
-    (this.feetMesh.geometry as InstancedBufferGeometry).instanceCount = feet;
-    this.feet.needsUpdate = true;
-    this.feetMesh.visible = feet > 0;
+  }
+
+  /** Where a joint of somebody in `seen` is. */
+  jointOf({ row, pose }: Actor, bone: number): [number, number, number] {
+    return this.motion.jointAt(pose.sex, bone, this.poses[this.flip]!.image.data as unknown as Float32Array, row * TEXELS * 4);
   }
 
   /** What is drawn now, for checks. */
@@ -291,7 +285,7 @@ export class CrowdRenderer {
 }
 
 /** Whether this program also needs last frame's places, for motion blur-free anti-aliasing. Not in three's types yet. */
-const needsMotion = (builder: NodeBuilder): boolean => (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData();
+export const needsMotion = (builder: NodeBuilder): boolean => (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData();
 
 /** One draw call: a number of people, each with their own list of corners. */
 class Draw {
@@ -336,31 +330,4 @@ class Draw {
     this.who.needsUpdate = true;
     this.mesh.visible = this.count > 0;
   }
-}
-
-/** Soft darkening where people meet the ground. */
-function contact(feet: InstancedBufferAttribute): Mesh {
-  const geometry = new InstancedBufferGeometry();
-  const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  geometry.setIndex(flat.index);
-  geometry.setAttribute("position", flat.getAttribute("position"));
-  geometry.setAttribute("uv", flat.getAttribute("uv"));
-  geometry.instanceCount = 0;
-  const spot = instancedBufferAttribute(feet, "vec4") as unknown as V4;
-  const material = new NodeMaterial();
-  Object.assign(material, { transparent: true, depthWrite: false, lights: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-  material.positionNode = Fn((builder: NodeBuilder) => {
-    const at = positionGeometry.mul(1.1).add(spot.xyz).add(vec3(0, 0.02, 0)).toVar();
-    // The shadow lies on the ground, so only the camera's own movement counts.
-    if (needsMotion(builder)) positionPrevious.assign(at);
-    return at;
-  })() as unknown as V3;
-  material.colorNode = vec3(0);
-  const off = uv().sub(0.5).mul(2).length();
-  material.opacityNode = off.oneMinus().clamp(0, 1).pow(1.8).mul(0.5).mul(spot.w);
-  material.mrtNode = mrt({ velocity: vec4(velocity.xy, 0, 0) });
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 1;
-  return mesh;
 }

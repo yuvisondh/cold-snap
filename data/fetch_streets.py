@@ -30,6 +30,15 @@ RAW = HERE / "raw" / "streets"
 # The part people really walk around in; furniture placed by rule stays inside it.
 CORE = box(-560, -420, 420, 420)
 WORLD = box(-1246, -742, 598, 846)
+# 32 Avenue NW crosses Crowchild Trail on a bridge that the vehicles module draws. The ground there is the
+# cutting below, so it gets no curbs, paint or street things.
+DECK = shapely.union_all([LineString([(218.2, -530.8), (277.2, -595.0)]), LineString([(267.4, -603.4), (210.0, -541.5)])]).buffer(9, cap_style="flat")
+# Raised walks the City counts as part of a building: middle line from the low end, width, height of the high end.
+# This one leads from Swann Mall up to the terrace of the Professional Faculties building. The door leads from the
+# lower court under it: x, z, floor, width and height as in data/osm/openings.json.
+DECKS = [{"p": [81.75, 45.7, 97.25, 72.7], "w": 8.6, "y": 1.42, "doors": [[92.87, 73.46, -2.12, 2.4, 2.5]]}]
+# Strips other modules build on: the free-standing letters in front of HNSC.
+RESERVED = [LineString([(45, -5), (35, 1)])]
 GUTTER = 0.28  # concrete pan between asphalt and curb face
 CURB = 0.15  # curb width and height
 
@@ -77,14 +86,44 @@ def surfaces():
 
 
 def footprints():
-    """Every building outline on the ground."""
-    shapes = []
+    """(every building outline, the part of them that stands on the ground, well inside the walls)."""
+    height = terrain()
+    shapes, feet = [], []
     for b in json.loads((HERE / "city" / "buildings.json").read_text()):
         faces = [Polygon([(x, z) for x, _, z in f]) for f in b["faces"] if len(f) > 2]
         faces = [make_valid(f) for f in faces if f.area > 0.05]
         if faces:
             shapes.append(shapely.union_all(faces).buffer(0.05).buffer(-0.05))
-    return shapes
+        for f in b["faces"]:
+            low = min(p[1] for p in f)
+            foot = [(x, z) for x, y, z in f if y < low + 0.6]
+            if len(foot) > 1 and max(p[1] for p in f) - low > 0.5 and low < height(*foot[0]) + 2.2:
+                feet.append(LineString([foot[0], foot[-1]]))
+    walls = shapely.union_all(shapes)
+    # Walls that reach the ground enclose what stands on it. Bridges and overhangs people walk under have none.
+    base = shapely.union_all(shapely.buffer(feet, 0.4, cap_style="square"))
+    enclosed = shapely.union_all([Polygon(r.exterior) for r in polygons(base)]).buffer(-0.4, join_style="mitre")
+    # Rounded buildings are drawn from pieces whose walls do not quite meet; most of their outline is enough.
+    tree = STRtree(feet)
+    standing = []
+    for s in shapes:
+        near = shapely.union_all(shapely.buffer([feet[i] for i in tree.query(s, predicate="dwithin", distance=1.5)], 1.5))
+        if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
+            standing.append(s)
+    grounded = shapely.union_all([enclosed, *standing])
+    return walls, walls.intersection(grounded).buffer(-0.5, join_style="mitre")
+
+
+def terrain():
+    """Ground height in world metres at x, z."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+
+    def height(x, z):
+        c, r = round((x - meta["x"]) / meta["cell"]), round((z - meta["z"]) / meta["cell"])
+        return grid[min(max(r, 0), meta["rows"] - 1), min(max(c, 0), meta["cols"] - 1)]
+
+    return height
 
 
 # ---------------------------------------------------------------- small helpers
@@ -142,7 +181,7 @@ def road_level(kinds, keep_flat):
     gutter = low.buffer(GUTTER).intersection(walk.difference(islands))
     area = low.union(gutter).buffer(0.03).buffer(-0.06).buffer(0.03).simplify(0.03)
     area = shapely.union_all([p for p in polygons(area) if p.area > 6])
-    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1))
+    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK)
     curbs = []
     for line in lines(raw):
         if line.length < 1.2:
@@ -386,68 +425,82 @@ def add_line(out, body, offset, inside):
 # ---------------------------------------------------------------- parking
 
 STALL = (5.4, 2.65)
-AISLE = 5.8
+AISLES = (6.0, 6.6, 7.2)
 
 
-def parking(kinds, area, blocked):
-    """Stall rectangles as x, z, compass degrees. Rows follow long straight lot edges and islands."""
-    stalls, taken = [], []
-    lots = [p for p in polygons(shapely.union_all(kinds["paved"]).buffer(0.05)) if p.area > 420]
-    for lot in lots:
+def parking(kinds, blocked):
+    """Stalls as x, z, compass degrees. All stalls of a lot are parallel, in rows on both sides of straight aisles."""
+    stalls = []
+    for paved in polygons(shapely.union_all(kinds["paved"]).buffer(0.05)):
         # The running track south-east of campus is in the City's "paved" class.
-        if lot.centroid.distance(Point(455, 590)) < 90:
+        if paved.area < 420 or paved.centroid.distance(Point(455, 590)) < 90:
             continue
-        inner = lot.buffer(-0.25).difference(blocked)
-        apron = lot.buffer(0.6)
-        shapely.prepare(inner)
-        shapely.prepare(apron)
-        edges = []
-        for ring in (lot.exterior, *lot.interiors):
-            coords = list(LineString(ring.coords).simplify(0.35).coords)
-            edges += [(math.dist(a, b), a, b, 0.35) for a, b in zip(coords, coords[1:]) if math.dist(a, b) > 11]
-        edges.sort(reverse=True)
-        mine = []
-
-        def row(a, b, gap):
-            length = math.dist(a, b)
-            ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-            for nx, nz in ((-uz, ux), (uz, -ux)):
-                count = int((length - 1.2) // STALL[1])
-                start = (length - count * STALL[1]) / 2
-                good = []
-                for k in range(count):
-                    s = start + (k + 0.5) * STALL[1]
-                    cx, cz = a[0] + ux * s + nx * (gap + STALL[0] / 2), a[1] + uz * s + nz * (gap + STALL[0] / 2)
-                    space = oriented(cx, cz, nx, nz, STALL[0], STALL[1] - 0.08)
-                    front = oriented(cx + nx * (STALL[0] + AISLE) / 2, cz + nz * (STALL[0] + AISLE) / 2, nx, nz, AISLE, STALL[1] - 0.1)
-                    whole = space.union(front)
-                    if inner.contains(space) and area.contains(front.centroid) and apron.contains(front) \
-                            and not any(space.intersects(t) or whole.intersection(t).area > 0.4 for t in mine):
-                        good.append((cx, cz, space, front))
-                    else:
-                        if len(good) >= 4:
-                            keep(good, nx, nz)
-                        good = []
-                if len(good) >= 4:
-                    keep(good, nx, nz)
-
-        def keep(good, nx, nz):
-            for cx, cz, space, _ in good:
-                mine.append(space)
-                stalls.append((cx, cz, compass(-nx, -nz)))
-            # Aisles may be shared by facing rows but never parked on.
-            aisles.extend(front for *_, front in good)
-
-        aisles = []
-        for _, a, b, gap in edges:
-            before = len(aisles)
-            row(a, b, gap)
-            if len(aisles) > before:
-                # Shrink so two rows can share one aisle.
-                merged = shapely.union_all(aisles[before:]).buffer(-0.2)
-                mine.extend(polygons(merged))
-        taken += mine
+        # Lots that only touch through a driveway each have their own direction.
+        cores = polygons(paved.buffer(-4.5))
+        for core in cores:
+            lot = core.buffer(4.6).intersection(paved)
+            for other in cores:
+                if other is not core:
+                    lot = lot.difference(other.buffer(4.6))
+            for part in polygons(lot):
+                if part.area > 420:
+                    stalls += lay(part, part.buffer(-0.25).difference(blocked), paved.buffer(0.6))
     return stalls
+
+
+def lay(lot, inner, apron):
+    """The best layout along one of the lot's three main directions: many stalls in few, long rows."""
+    weight = {}
+    for ring in (lot.exterior, *lot.interiors):
+        coords = list(LineString(ring.coords).simplify(0.35).coords)
+        for a, b in zip(coords, coords[1:]):
+            angle = round(math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 90, 1) % 90
+            weight[angle] = weight.get(angle, 0) + math.dist(a, b) ** 1.5
+    apart = lambda a, b: min(abs(a - b), 90 - abs(a - b))
+    score = {a: sum(w for b, w in weight.items() if apart(a, b) < 2) for a in weight}
+    angles = []
+    for angle in sorted(score, key=score.get, reverse=True):
+        if all(apart(angle, a) > 5 for a in angles):
+            angles.append(angle)
+    best, most = [], 0
+    for angle in angles[:3]:
+        for turn in (angle, angle + 90):
+            flat_inner, flat_apron = (shapely.affinity.rotate(g, -turn, origin=(0, 0)) for g in (inner, apron))
+            if flat_inner.is_empty:
+                continue
+            shapely.prepare(flat_inner)
+            shapely.prepare(flat_apron)
+            x0, y0, x1, y1 = flat_inner.bounds
+            for aisle in AISLES:
+                module = 2 * STALL[0] + aisle
+                for shift in np.arange(0, module, 1.2):
+                    middles = np.arange(y0 - module + shift, y1 + module, module)
+                    for phase in (0, 1.3):
+                        xs = np.arange(x0 + phase + STALL[1] / 2, x1, STALL[1])
+                        rows = [(y, side) for y in middles for side in (-1, 1)]
+                        cx = np.tile(xs, len(rows))
+                        middle = np.repeat([y for y, _ in rows], len(xs))
+                        side = np.repeat([s for _, s in rows], len(xs))
+                        cy = middle + side * (aisle + STALL[0]) / 2
+                        half = STALL[1] / 2 - 0.04
+                        ok = shapely.contains(flat_inner, shapely.box(cx - half, cy - STALL[0] / 2, cx + half, cy + STALL[0] / 2))
+                        front = shapely.box(cx - half, middle - aisle / 2, cx + half, middle + aisle / 2)
+                        ok[ok] = shapely.contains(flat_apron, front[ok])
+                        # Short leftovers look like mistakes.
+                        count = 0
+                        for row in ok.reshape(len(rows), -1):
+                            edges = np.flatnonzero(np.diff([0, *row.astype(int), 0]))
+                            for start, end in zip(edges[::2], edges[1::2]):
+                                if end - start < 4:
+                                    row[start:end] = False
+                                else:
+                                    count += end - start - 4
+                        if count > most:
+                            most = count
+                            sin, cos = math.sin(math.radians(turn)), math.cos(math.radians(turn))
+                            best = [(x * cos - y * sin, x * sin + y * cos, compass(-s * sin, s * cos))
+                                    for x, y, s in zip(cx[ok], cy[ok], side[ok])]
+    return best
 
 
 # ---------------------------------------------------------------- lamps, signs, furniture
@@ -499,14 +552,53 @@ def road_signs(area):
     return out
 
 
+def signal_posts(centres, bars, area, built):
+    """Traffic lights: x, z, compass degrees they face, arm length.
+
+    The City gives one point per junction. The poles stand where Calgary puts them: on the far right
+    corner as seen from each stop bar, with an arm over the lanes.
+    """
+    out = []
+    for centre in centres:
+        for bar in bars:
+            # Bars run from the middle of the road to the right-hand curb.
+            a, b = bar[:2], bar[-2:]
+            wide = math.dist(a, b)
+            if wide < 2 or math.dist(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), centre) > 38:
+                continue
+            rx, rz = (b[0] - a[0]) / wide, (b[1] - a[1]) / wide
+            tx, tz = rz, -rx
+            if (centre[0] - a[0]) * tx + (centre[1] - a[1]) * tz < 0:
+                continue
+            crossed = False
+            for d in np.arange(5, 60, 0.5):
+                p = Point(b[0] + rx * 0.5 + tx * d, b[1] + rz * 0.5 + tz * d)
+                if area.contains(p):
+                    crossed = crossed or p.distance(area.boundary) > 2
+                    continue
+                if not crossed or p.distance(area) < 0.9 or built.distance(p) < 0.6:
+                    continue
+                if all(math.dist((p.x, p.y), o[:2]) > 1.5 for o in out):
+                    out.append([*flat([(p.x, p.y)]), compass(-tx, -tz), round(min(max(wide - 0.5, 3.5), 9), 1)])
+                break
+    return out
+
+
+def street_name(roads, sign):
+    """The street a name blade belongs to: close by, and running along the blade."""
+    a = math.radians(sign["heading"])
+    here, best = Point(sign["x"], sign["z"]), (1e9, "")
+    for r in roads:
+        away = r["line"].distance(here)
+        if away < 45 and r["name"]:
+            _, (dx, dz) = along(r["line"], r["line"].project(here))
+            best = min(best, (away + 60 * abs(dx * math.sin(a) - dz * math.cos(a)), r["name"]))
+    return best[1]
+
+
 def drains(curbs, area):
     """Storm drains at low points of the gutter, x, z, compass degrees along the curb."""
-    meta = json.loads((HERE / "city" / "terrain.json").read_text())
-    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"]
-
-    def height(x, z):
-        return grid[round((z - meta["z"]) / 2), round((x - meta["x"]) / 2)]
-
+    height = terrain()
     out = []
     for curb in curbs:
         if curb.length < 30:
@@ -525,8 +617,8 @@ def drains(curbs, area):
 
 
 def street_details(roads, area, kinds, stalls):
-    """Manholes, asphalt patches and potholes, placed by rule with a fixed seed."""
-    manholes, patches, potholes = [], [], []
+    """Manholes and potholes, placed by rule with a fixed seed."""
+    manholes, potholes = [], []
     for r in roads:
         s = random.uniform(8, 40)
         while s < r["line"].length - 6:
@@ -534,27 +626,17 @@ def street_details(roads, area, kinds, stalls):
             side = random.uniform(-1.4, 1.4)
             manholes.append([*flat([(x - dz * side, z + dx * side)]), round(random.random(), 2)])
             s += random.uniform(45, 95)
-        for _ in range(int(r["line"].length / 38)):
+        for _ in range(int(r["line"].length / 110)):
             s, side = random.uniform(5, r["line"].length - 5), random.uniform(-r["left"] + 1.2, r["right"] - 1.2)
             (x, z), (dx, dz) = along(r["line"], s)
-            x, z = x - dz * side, z + dx * side
-            size = random.uniform(1.2, 5), random.uniform(0.7, 2.2)
-            if area.contains(oriented(x, z, dx, dz, *size)):
-                patches.append([*flat([(x, z)]), compass(dx, dz), round(size[0], 2), round(size[1], 2)])
-            if random.random() < 0.35:
-                potholes.append([*flat([(x + dx * 4, z + dz * 4)]), round(random.uniform(0.22, 0.55), 2)])
+            potholes.append([*flat([(x - dz * side, z + dx * side)]), round(random.uniform(0.22, 0.55), 2)])
     for lot in polygons(shapely.union_all(kinds["paved"])):
         x0, z0, x1, z1 = lot.bounds
-        for _ in range(int(lot.area / 420)):
+        for _ in range(int(lot.area / 840)):
             x, z = random.uniform(x0, x1), random.uniform(z0, z1)
-            angle = random.choice([0.52, 0.52 + math.pi / 2])
-            size = random.uniform(1.5, 7), random.uniform(0.8, 2.6)
-            if lot.contains(oriented(x, z, math.cos(angle), math.sin(angle), *size)):
-                patches.append([*flat([(x, z)]), compass(math.cos(angle), math.sin(angle)), round(size[0], 2), round(size[1], 2)])
-            x, z = random.uniform(x0, x1), random.uniform(z0, z1)
-            if random.random() < 0.5 and lot.buffer(-1).contains(Point(x, z)):
+            if lot.buffer(-1).contains(Point(x, z)):
                 potholes.append([*flat([(x, z)]), round(random.uniform(0.2, 0.5), 2)])
-    return manholes, patches, potholes
+    return [m for m in manholes if not DECK.contains(Point(m[:2]))], potholes
 
 
 def snow_heaps(kinds, area, stalls):
@@ -579,8 +661,19 @@ def snow_heaps(kinds, area, stalls):
 
 # ---------------------------------------------------------------- people-scale furniture
 
+def plants():
+    """Trunks of trees and the whole width of bushes, from data/city/trees.json when it is there."""
+    path = HERE / "city" / "trees.json"
+    if not path.exists():
+        return None
+    trees = json.loads(path.read_text())
+    tall = [k in ("elm", "poplar", "aspen", "birch", "crabapple", "spruce", "bluespruce", "pine") for k in trees["kinds"]]
+    return STRtree([Point(x, z).buffer(trunk / 2 if tall[kind] else spread / 2, 2) for x, z, kind, _, spread, trunk in trees["rows"]])
+
+
 def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
-    """Benches, bins, racks, signs and so on. OpenStreetMap positions first, then rules.
+    """Bus stops, name signs, guide posts and ground boxes. OpenStreetMap positions first, then rules.
+    Seats, bins, racks, flags and the like are in data/fetch_dressing.py.
 
     Every item: kind, x, z, compass degrees it faces, and optional size or text.
     """
@@ -588,10 +681,7 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
     shapely.prepare(clear)
     shapely.prepare(built)
     paths = STRtree(edges)
-    kerb = Edge(clear)
-    trees = HERE / "city" / "trees.json"
-    trunks = [Point(t[0], t[1]) if isinstance(t, list) else Point(t["x"], t["z"]) for t in json.loads(trees.read_text())] if trees.exists() else []
-    trunks = STRtree(trunks) if trunks else None
+    trunks = plants()
     busy = list(taken)
     road = area.buffer(0.25)
     shapely.prepare(road)
@@ -603,7 +693,7 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
             return False
         if len(paths.query(p, predicate="dwithin", distance=r + way)):
             return False
-        if trunks is not None and len(trunks.query(p, predicate="dwithin", distance=r + 1)):
+        if trunks is not None and len(trunks.query(p, predicate="dwithin", distance=r + 0.6)):
             return False
         return all(math.dist((x, z), b[:2]) > r + b[2] for b in busy)
 
@@ -629,35 +719,14 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
     # What the map already knows.
     for t in things:
         tags, (x, z) = t["tags"], t["points"][0]
-        if tags.get("indoor") == "yes" or built.contains(Point(x, z)) and t["kind"] != "amenity=bicycle_parking":
+        if tags.get("indoor") == "yes" or built.contains(Point(x, z)):
             continue
         heading = float(tags["direction"]) if tags.get("direction", "").isdigit() else None
         if len(t["points"]) > 2:
             x, z = (float(v) for v in Polygon(t["points"]).centroid.coords[0])
         kind = t["kind"]
-        if kind == "amenity=bench":
-            put("bench_concrete" if tags.get("material") == "concrete" else "bench_back" if tags.get("backrest") == "yes" else "bench", x, z, 0.95, heading)
-        elif kind == "amenity=waste_basket":
-            put("bins" if "recycling" in tags.get("waste", "") else "bin", x, z, 0.45, heading)
-        elif kind == "amenity=bicycle_parking":
-            number = int(tags["capacity"]) if tags.get("capacity", "").isdigit() else 10
-            put("rack", x, z, 1.7, heading, tries=5, n=min(max(number // 2, 3), 9))
-        elif kind == "leisure=picnic_table":
-            put("picnic", x, z, 1.2, heading)
-        elif kind == "barrier=bollard":
-            # Bollards stand in the way on purpose, so only buildings and other things block them.
-            if not built.intersects(Point(x, z).buffer(0.3)):
-                colour = tags.get("colour", "yellow" if tags.get("material") == "concrete" else "metal")
-                out.append({"k": "bollard", "x": round(x, 2), "z": round(z, 2), "h": 0, "c": colour})
-                busy.append((x, z, 0.15))
-        elif kind == "tourism=information" and tags.get("information") in ("guidepost", "map", "board"):
+        if kind == "tourism=information" and tags.get("information") in ("guidepost", "map", "board"):
             put("map" if tags["information"] != "guidepost" else "guide", x, z, 0.5, heading, tries=4, t=tags.get("destination", tags.get("name", "")))
-        elif kind == "man_made=flagpole":
-            put("flagpole", x, z, 0.3, 90, c=tags.get("flag:colour", "red"))
-        elif kind == "amenity=post_box":
-            put("postbox", x, z, 0.4, heading)
-        elif kind == "emergency=phone":
-            put("phone", x, z, 0.3, heading)
         elif kind == "highway=bus_stop":
             i = STRtree([r["line"] for r in roads]).query_nearest(Point(x, z))[0]
             q = shapely.ops.nearest_points(Point(x, z), roads[i]["line"])[1]
@@ -668,48 +737,18 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
             if tags.get("shelter") == "yes":
                 put("shelter", x + ux * 2.2 - uz * 3, z + uz * 2.2 + ux * 3, 1.5, toward, tries=5, way=0.4)
 
-    def count_near(kinds, x, z, d):
-        return sum(1 for i in out if i["k"] in kinds and math.dist((i["x"], i["z"]), (x, z)) < d)
-
-    # Building entrances: a name sign, a bin, planters, a rack, a grit box.
+    # A name sign beside each main entrance.
     for place, (label, entrances) in places.items():
-        for n, e in enumerate(entrances[:4]):
+        for e in entrances[:1]:
             (x, z), a = e["wall"], math.radians(e["facing"])
             ox, oz = math.sin(a), -math.cos(a)  # out of the door
             sx, sz = -oz, ox  # to the side
             if not CORE.buffer(120).contains(Point(x, z)) or e["kind"] in ("emergency", "service", "staircase", "garage"):
                 continue
             side = random.choice((1, -1))
-            if n == 0:
-                for d in (7, 5.5, 9, 11):
-                    if put("monolith", x + ox * d + sx * side * 4.4, z + oz * d + sz * side * 4.4, 0.85, None, tries=4.5, way=1.1, t=label, c=place):
-                        break
-            put("bins" if n == 0 else "bin", x + ox * 1.1 + sx * side * 2.2, z + oz * 1.1 + sz * side * 2.2, 0.5, e["facing"], tries=1.8)
-            if random.random() < 0.45:
-                for k in (1, -1):
-                    put("planter", x + ox * 2 + sx * k * 3.6, z + oz * 2 + sz * k * 3.6, 0.6, e["facing"], tries=1.2)
-            if not count_near(("rack",), x, z, 34):
-                put("rack", x + ox * 3.2 - sx * side * 5.5, z + oz * 3.2 - sz * side * 5.5, 1.7, e["facing"], tries=5, n=random.randint(3, 6))
-            if random.random() < 0.4:
-                put("grit", x + ox * 0.9 - sx * side * 2.6, z + oz * 0.9 - sz * side * 2.6, 0.55, e["facing"], tries=1.6)
-
-    # Along the main walks: lamps every 26 m where none is known, benches and bins.
-    for way in edges:
-        if way.length < 12 or not CORE.contains(way):
-            continue
-        s = random.uniform(4, 14)
-        while s < way.length - 3:
-            (x, z), (dx, dz) = along(way, s)
-            side = random.choice((1, -1))
-            half = reach(kerb, x, z, -dz * side, dx * side, 9)
-            px, pz = x - dz * side * (half + 0.7), z + dx * side * (half + 0.7)
-            if half < 8.5 and not count_near(("bench", "bench_back", "bench_concrete"), px, pz, 42):
-                if put(random.choice(("bench", "bench_back", "bench_back")), px, pz, 0.95, compass(dz * side, -dx * side), tries=0.8):
-                    if not count_near(("bin", "bins"), px, pz, 30):
-                        put("bin", px + dx * 1.7, pz + dz * 1.7, 0.4, compass(dz * side, -dx * side), tries=0.8)
-            s += 26
-    for x, z, kind in ((-20, 20, "notice"), (-190, 60, "notice"), (90, -90, "notice"), (-95, -120, "notice"), (60, 40, "notice"), (-60, 180, "notice")):
-        put(kind, x, z, 0.75, None, tries=16)
+            for d in (7, 5.5, 9, 11):
+                if put("monolith", x + ox * d + sx * side * 4.4, z + oz * d + sz * side * 4.4, 0.85, None, tries=4.5, way=1.1, t=label, c=place):
+                    break
     # Ground boxes for power and water beside roads.
     for r in roads:
         if CORE.contains(r["line"]) and r["line"].length > 60 and random.random() < 0.6:
@@ -784,8 +823,7 @@ def stairs(things, rail, clear, built):
 
 def main():
     kinds = surfaces()
-    shapes = footprints()
-    built = shapely.union_all(shapes)
+    built, inside = footprints()
     things = osm("street.json") or []
     rail = osm("rail.json")
     paths = osm("paths.json")
@@ -799,11 +837,12 @@ def main():
     for e in paths["edges"] if paths else []:
         if e["kind"] == "indoor":
             continue
-        line = LineString([(nodes[e[k]]["x"], nodes[e[k]]["z"]) for k in "ab"])
+        a, b = nodes[e["a"]], nodes[e["b"]]
+        line = LineString([(a["x"], a["z"]), *e.get("pts", []), (b["x"], b["z"])])
         if line.length > 0.2:
             walks.append((line, e))
     route_lines = [w for w, _ in walks]
-    foot = [w for w, e in walks if e.get("on") not in ("road", "cycleway")]
+    foot = [w for w, e in walks if e["on"] not in ("road", "parking")]
 
     shapely.prepare(area)
     ramp_tree = STRtree(foot)
@@ -812,53 +851,54 @@ def main():
     signs = road_signs(area)
     signals = [spot(r, "point") for r in city("qr97-4jvx", "point") if r.get("int_type", "").startswith("Traffic signal")]
     roads = streets(area)
-    paint = road_paint(roads, area, shapely.union_all(kinds["road"]).buffer(0.5), signs, signals, foot, [t for t in things if t["kind"] == "highway=crossing"])
+    paint = road_paint(roads, area, shapely.union_all(kinds["road"]).buffer(0.5).difference(DECK), signs, signals, foot, [t for t in things if t["kind"] == "highway=crossing"])
     cross = paint.pop("cross")
     hydrants = [[*flat([spot(r, "point")]), round(float(r.get("rotation") or 0))]
                 for d in ("5qgc-b482", "h4dj-4jg8") for r in city(d, "point")]
     hydrants = [h for h in hydrants if WORLD.contains(Point(h[:2])) and not area.contains(Point(h[:2])) and not built.contains(Point(h[:2]))]
-    known = lamps(area, built)
+    known = [l for l in lamps(area, built) if not DECK.contains(Point(l["x"], l["z"]))]
 
     crossings = shapely.union_all([LineString([c[:2], c[2:4]]) for c in cross] or [Point(9e5, 0)])
-    stalls = parking(kinds, area, shapely.union_all([built.buffer(0.6), crossings.buffer(3)]))
-    manholes, patches, potholes = street_details(roads, area, kinds, stalls)
+    posts = shapely.union_all([Point(p["x"], p["z"]) for p in (*known, *signs)]).buffer(0.5)
+    stalls = parking(kinds, shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts]))
+    manholes, potholes = street_details(roads, area, kinds, stalls)
     steps = stairs(things, rail, clear, built)
 
     taken = [(h[0], h[1], 0.5) for h in hydrants] + [(l["x"], l["z"], 0.3) for l in known] + [(s["x"], s["z"], 0.2) for s in signs]
     for s in steps:
         line = LineString(list(zip(s["p"][::2], s["p"][1::2])))
         taken += [(*line.interpolate(d).coords[0], s["w"] / 2 + 0.4) for d in np.arange(-0.5, line.length + 1, 0.8)]
+    for strip in RESERVED:
+        taken += [(*strip.interpolate(d).coords[0], 1.6) for d in np.arange(0, strip.length + 1, 0.8)]
     names = {p["id"]: p["name"] for p in json.loads((HERE / "campus" / "places.json").read_text())}
     places = {k: (names.get(k, k), v["entrances"]) for k, v in (paths["places"] if paths else {}).items() if v["entrances"]}
     items, free = furniture(area, clear, built, taken, route_lines, places, things, roads, stalls)
-    walkable = [w for w, e in walks if e["kind"] == "outdoor" and e.get("on") not in ("road", "service") and clear.contains(w.interpolate(0.5, normalized=True))]
+    walkable = [w for w, e in walks if e["kind"] == "outdoor" and e["on"] in ("path", "sidewalk", "plaza") and clear.contains(w.interpolate(0.5, normalized=True))]
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
     walls = [{"p": flat(LineString(t["points"]).simplify(0.1).coords), "k": "wall"} for t in things
              if t["kind"] in ("barrier=retaining_wall", "barrier=wall", "barrier=jersey_barrier") and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
-    fences = [{"p": flat(LineString(t["points"]).simplify(0.1).coords), "k": t["tags"].get("fence_type", "chain_link")} for t in things
-              if t["kind"] == "barrier=fence" and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
 
     credit = "Contains information licensed under the Open Government Licence - City of Calgary"
     write(OUT, {
         "source": credit,
-        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)),
+        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4).simplify(0.1)),
         "paint": paint, "stalls": [[round(x, 2), round(z, 2), h] for x, z, h in stalls],
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
-        "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"]] for s in signs],
-        "signals": [flat([s]) for s in signals], "drains": drains(curbs, area),
-        "manholes": manholes, "patches": patches, "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls),
+        "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
+        "signals": signal_posts(signals, paint["bar"], area, built), "drains": drains(curbs, area),
+        "manholes": manholes, "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls),
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
-        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "fences": fences,
+        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "decks": DECKS,
         "lamps": [pack_lamp(l) for l in extra], "things": items,
     })
     kinds_count = {}
     for i in items:
         kinds_count[i["k"]] = kinds_count.get(i["k"], 0) + 1
     print(f"{len(curbs)} curbs {sum(c.length for c in curbs) / 1000:.0f} km, {len(stalls)} stalls, {len(known)}+{len(extra)} lamps, "
-          f"{len(signs)} signs, {len(steps)} steps, {len(patches)} patches, {len(potholes)} potholes, "
+          f"{len(signs)} signs, {len(steps)} steps, {len(potholes)} potholes, "
           f"{len(cross)} crossings, paint { {k: len(v) for k, v in paint.items()} }, {kinds_count}")
 
 

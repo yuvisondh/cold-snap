@@ -85,7 +85,8 @@
   "night": "The ribbon window glows white all around; training often runs late.",
   "notes": [
     "Inside: 400 m white ice track with two rinks inside it, blue pads and rails, concrete lattice roof arches, a long purple air duct ring, dark red lighting trusses, provincial flags, blue running track around the ice.",
-    "About 200 m long and 90 m wide."
+    "About 200 m long and 90 m wide.",
+    "For whoever draws the hall inside (photos c54 to c57 and c60 in data/private/look, look only): the concrete lattice belongs there. Deep pale beams run under every fold of the roof from pier to crossing to ridge, on the same corners as facets() in build.py, with white ribbed decking between them. Below hang a white duct ring, two purple ducts, dark red triangular light trusses and banners. The piers stand between the ribbon windows, with black curtains at their sides; the wall under the ledge is white above and dark blue below."
   ],
   "sources": [
     "https://oval.ucalgary.ca/about/35",
@@ -93,6 +94,19 @@
     "https://commons.wikimedia.org/wiki/File:Olympic_Oval_8.jpg",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Buttress spacing taken from the City outline and one aerial."],
-  "unseen": ["south-east end at ground level"]
+  "assumptions": [
+    "Buttress spacing taken from the City outline and one aerial.",
+    "The roof is built from its folds (four-fold symmetry, one leg every 18.43 m), which the City faces confirm within 0.2 m.",
+    "Legs on the north-east side follow the pattern of the photographed south-west side; the middle one is left out where the link arrives.",
+    "Blue steel doors: on both sides of the last leg of the south-west side (photo c58) and in the bay north of the easternmost leg (photo c00). Which bays these are was read from the slope of the lawn and the direction of the sun.",
+    "The two lean-tos on the north-east side are plain concrete.",
+    "The four boxes of the link are buff concrete with a pale edge; the glazed gables between them have white bars.",
+    "The sign block with the name stands beside the lane near -406, 48.",
+    "The white-framed glass screen under the leg near -428, 197 is seen from one side only (c58)."
+  ],
+  "unseen": [
+    "south-east end at ground level",
+    "north-east side at ground level",
+    "walls of the link"
+  ]
 }

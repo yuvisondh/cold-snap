@@ -61,16 +61,16 @@
         "bay_m": 1.5,
         "per_bay": 1,
         "w_m": 1.5,
-        "h_m": 3.6,
+        "h_m": 8.8,
         "sill_m": 0,
         "recess_m": 0.08,
         "glass": "glass#4a7185",
         "frame": "metal#a9acae"
       },
-      "rhythm": "A long glass box lies across the building and sticks out 6 to 8 m at both ends, two panes high, with a thin white edge at top and bottom.",
+      "rhythm": "A long glass box lies across the building and sticks out about 10 m past the doors at the west end and 8 m at the east end. Four rows of panes (tall, middle, thin, tall) with thin grey bars and a white edge at top and bottom.",
       "features": [
         "Underside at the west end: warm wood panels sloping down to the doors, with two long white light strips and a glass strip near the tip",
-        "Underside at the east end: flat, over a plaza"
+        "Underside at the east end: flat, over a plaza. Below it a warm wood wall leans outwards, with leaning glass on its north and south sides"
       ],
       "confidence": 5
     },
@@ -106,7 +106,7 @@
     {
       "side": "SW",
       "type": "pair of glass doors in a glazed wall",
-      "canopy": "the glass box, about 7 m up, with a wood underside",
+      "canopy": "the glass box, about 5.4 m up, with a wood underside",
       "note": "\"434 Collegiate Blvd West Entrance\" above the door"
     },
     {"side": "NE", "type": "glass doors", "canopy": "the glass box", "note": "Towards the green"}
@@ -125,6 +125,18 @@
     "https://www.e-architect.com/canada/taylor-institute-for-teaching-and-learning-in-calgary",
     "https://commons.wikimedia.org/wiki/File:Taylor-Institute-east-exterior-schulich.jpg"
   ],
-  "assumptions": ["Two storeys from the window rows; not stated in the sources read."],
-  "unseen": ["south-east side"]
+  "assumptions": [
+    "Two storeys from the window rows; not stated in the sources read.",
+    "The box's underside (5.35 m) and the place of the west doors come from fitting a camera to the entrance photo, about 0.5 m uncertain.",
+    "The order of windows and planks on the north-east side is read from the dusk photo; on the other sides it follows the same rhythm by guess.",
+    "Which planks are lighter is spread by chance.",
+    "Roof units are placed by eye."
+  ],
+  "unseen": [
+    "south-east side",
+    "north-west side",
+    "north-east side of the north wing",
+    "roof from above",
+    "service door on the south-east side"
+  ]
 }

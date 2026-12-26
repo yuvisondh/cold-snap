@@ -5,9 +5,11 @@ Doors stand at ground height, bridges at the height of the City shape, and every
 graph's stairs and floors allow.
 
 indoor.json    pieces: floor areas {place, kind, rings, y or slope, h}; walls: [piece, x1, z1, x2, z2, kind];
-               doors, lifts; nodes: [index in paths.json, floor height]. See web/src/interiors/plan.ts for the exact shape.
+               doors, lifts; signs; nodes: [index in paths.json, floor height]. See web/src/interiors/plan.ts for the exact shape.
 openings.json  holes the buildings need in their walls, as boxes.
 """
+import functools
+import heapq
 import json
 import math
 from pathlib import Path
@@ -15,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, unary_union, substring
 
 HERE = Path(__file__).parent
 STOREY = 4.2
@@ -180,6 +182,38 @@ def door_line(node, door):
     return points, out
 
 
+def doorstep(node, door):
+    """The spot that gives a door its height. Doors behind the City's wall keep the height of the ground before that wall."""
+    return door.get("step") or door_line(node, door)[0][-1]
+
+
+MOVED = [
+    ("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2),
+    ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
+    # No photo shows this one. The building model has its east doors here.
+    ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
+    # Here it fills one strip of windows in the building model.
+    ("SA", (107.29, -126.33), (106.46, -125.89), 152),
+]
+"""Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
+
+SET_BACK = [
+    # Engineering, CCIT and ICT
+    (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
+    # Social Sciences, Science Theatres, Taylor Institute
+    (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
+]
+"""Doors in glass that stands behind the City's wall line, as measured on the finished building models: spot on the City wall,
+metres behind it, and metres to the right as seen from outside."""
+
+
+@functools.cache
+def city_walls():
+    """Each upright City face from above, and the height of its top."""
+    buildings = json.loads((HERE / "city" / "buildings.json").read_text())
+    return [(LineString(ends_of(f)), max(p[1] for p in f)) for b in buildings for f in b["faces"] if is_wall(f)]
+
+
 def open_doors(graph, nodes):
     """(place, door) for every door a visitor can use. Doors in the middle of a corridor are only marks on the map."""
     indoors, outdoors = {}, set()
@@ -195,21 +229,47 @@ def open_doors(graph, nodes):
         for d in p["entrances"] if place != "STATION" else []:
             if d.get("private") or not (d["node"] in outdoors if d["node"] in indoors else d["kind"] in PUBLIC):
                 continue
+            for name, spot, real, facing in MOVED:
+                if name == place and math.dist(d["wall"], spot) < 0.1:
+                    d = {**d, "wall": list(real), "facing": facing}
             (x, z), (wx, wz), (_, way) = nodes[d["node"]][:2], d["wall"], door_line(nodes[d["node"]], d)
             if d["node"] in indoors and (x - wx) * way[0] + (z - wz) * way[1] > 1.5:
-                # The hall reaches further out than the City wall, so its door stands where the hall ends.
                 ways = [((x - a) / math.dist((x, z), (a, b)), (z - b) / math.dist((x, z), (a, b))) for a, b in indoors[d["node"]]]
                 ox, oz = sum(w[0] for w in ways), sum(w[1] for w in ways)
-                if math.hypot(ox, oz) > 0.5:
-                    way = (ox, oz)
-                d = {**d, "wall": [x, z], "facing": math.degrees(math.atan2(way[0], -way[1]))}
+                if math.hypot(ox, oz) > 0.5 and (ox * way[0] + oz * way[1]) / math.hypot(ox, oz) < 0.7:
+                    # The hall passes its recorded wall sideways: the door stands where the hall ends, on the wall next to that.
+                    m = math.hypot(ox, oz)
+                    end = LineString([(x - ox / m * 2, z - oz / m * 2), (x + ox / m * 2.5, z + oz / m * 2.5)])
+                    hits = [end.interpolate(end.project(h.representative_point())) for h in (end.intersection(w) for w, _ in city_walls()) if not h.is_empty]
+                    spot = min(hits, key=lambda h: math.dist((h.x, h.y), (x, z)), default=Point(x, z))
+                    d = {**d, "wall": [spot.x, spot.y], "facing": math.degrees(math.atan2(ox, -oz))}
+            (*_, step), (ax, az) = door_line(nodes[d["node"]], d)
+            for px, pz, back, right in SET_BACK:
+                if math.dist(d["wall"], (px, pz)) < 0.1:
+                    d = {**d, "wall": [px - ax * back + az * right, pz - az * back - ax * right], "step": step}
             out.append((place, d))
     return out
 
 
-def path_doors(graph, nodes, edges, y, ground):
-    """Where a mapped outdoor path runs through a corridor at street level, both walls get a door."""
+def path_doors(graph, nodes, edges, y, ground, land):
+    """Where a mapped outdoor path runs through a corridor at street level, both walls get a door.
+    Where one starts at a building's door and a link corridor passes in front, that corridor gets one."""
     out = []
+    for f in graph["edges"]:
+        for n, o in ((f["a"], f["b"]), (f["b"], f["a"])) if "in" not in f and not f.get("layer") else ():
+            for e in edges if n in y else ():
+                if n not in (e["a"], e["b"]) or e["kind"] == "lift" or f["m"] < 4:
+                    continue
+                a, b, c = nodes[n][:2], nodes[e["b"] if e["a"] == n else e["a"]][:2], nodes[o][:2]
+                m, r = math.dist(a, b), math.dist(a, c)
+                if m < 4 or land.contains(Point(along(a, b, m / 2))) or abs(y[n] - ground(*a)) > 0.6:
+                    continue
+                d, w = ((c[0] - a[0]) / r, (c[1] - a[1]) / r), ((b[1] - a[1]) / m, -(b[0] - a[0]) / m)
+                lean = d[0] * w[0] + d[1] * w[1]
+                if abs(lean) > 0.5:
+                    side = math.copysign(1, lean)
+                    s = WIDE / abs(lean)
+                    out.append((e["place"], tuple(a), (a[0] + d[0] * s, a[1] + d[1] * s), (w[0] * side, w[1] * side), round(y[n], 2)))
     paths = [[nodes[e["a"]][:2], *e.get("pts", []), nodes[e["b"]][:2]] for e in graph["edges"] if "in" not in e and not e.get("layer")]
     paths = [(LineString([a, b]), a, b) for line in paths for a, b in zip(line, line[1:]) if math.dist(a, b) > 0.1]
     tree = STRtree([p[0] for p in paths])
@@ -250,7 +310,7 @@ def heights(graph, buildings, ground):
     fixed = {n: start[n] for n in ids & outside}
     for _, door in open_doors(graph, nodes):
         if door["node"] in fixed:
-            fixed[door["node"]] = ground(*door_line(nodes[door["node"]], door)[0][-1]) + 0.05
+            fixed[door["node"]] = ground(*doorstep(nodes[door["node"]], door)) + 0.05
     # Bends were added in the same order as the edges, so a bridge finds its own nodes again.
     extra = len(graph["nodes"])
     for e in graph["edges"]:
@@ -390,10 +450,27 @@ def lay_floors(graph, nodes, edges, y, inner, through):
                 if None not in ends:
                     flat(e["place"], y[n], [ends[0], nodes[n][:2], ends[1]], min(half(e), half(f)))
 
+    beyond = []
     for place, d in doors:
-        points, _ = door_line(nodes[d["node"]], d)
-        if d["node"] in y:
-            flat(place, y[d["node"]], points, DOOR)
+        n = d["node"]
+        if n not in y:
+            continue
+        points, out = door_line(nodes[n], d)
+        flat(place, y[n], points, DOOR)
+        if points[0] == tuple(nodes[n][:2]):
+            # A corner where the corridor turns towards its door.
+            for e in near[n]:
+                flat(place, y[n], [along(points[0], nodes[e["b"] if e["a"] == n else e["a"]][:2], min(WIDE + 0.1, e["m"])), *points], DOOR)
+        # Nothing but the doorstep reaches past the wall, unless a corridor goes on there.
+        wall, porch = points[1:]
+        past = lambda p: (p[0] - wall[0]) * out[0] + (p[1] - wall[1]) * out[1]
+        far = max(past(nodes[n]), 0) + 2.2
+        front = strip([wall, (wall[0] + out[0] * far, wall[1] + out[1] * far)], WIDE + 0.6)
+        lines = [(e, nodes[e["a"]][:2], nodes[e["b"]][:2]) for e in edges if e["kind"] != "lift"]
+        if not any(max(past(a), past(b)) > past(nodes[n]) + 0.3 if n in (e["a"], e["b"]) else front.intersects(LineString([a, b])) for e, a, b in lines):
+            beyond.append((y[n], front))
+    steps = unary_union([strip(door_line(nodes[d["node"]], d)[0], DOOR) for _, d in doors])
+    beyond = [(height, front.difference(steps)) for height, front in beyond]
     ways = [(place, height, [spot, wall, (wall[0] + out[0] * PORCH, wall[1] + out[1] * PORCH)]) for place, spot, wall, out, height in through]
     for place, height, points in ways:
         flat(place, height, points, DOOR)
@@ -414,7 +491,7 @@ def lay_floors(graph, nodes, edges, y, inner, through):
     for p in pieces:
         x0, z0, x1, z1 = p.shape.bounds
         room = [clip_by_rect(inner, x0 - 1, z0 - 1, x1 + 1, z1 + 1), p.core.buffer(CORE + 0.2, cap_style="square"), *(porches[i] for i in tree.query(p.shape))]
-        p.shape = p.shape.intersection(unary_union(room))
+        p.shape = p.shape.intersection(unary_union(room)).difference(unary_union([f for height, f in beyond if p.y1 is None and abs(height - p.y0) < 0.1]))
     return apart(pieces)
 
 
@@ -441,9 +518,169 @@ def apart(pieces):
     return out
 
 
+HALLS = [
+    # place, use, middle x and z, length, depth, degrees from east towards north, ceiling height
+    ("MSC", "food", -157, -15, 32, 17, 28, 5.2),
+    ("TFDL", "library", -43.5, 60.9, 34, 26, 23, 4.4),
+    ("ICT", "atrium", -84, -259, 30, 13, 0, 7.5),
+    ("ES", "museum", 4.5, -238.5, 18, 11, 0, 4.4),
+    ("ST", "foyer", 129, -188, 32, 16, 0, 3.3),
+    ("AD", "atrium", 133.5, -40.4, 30, 13, 28, 7),
+    ("OO", "ice", -449, 95.4, 60, 150, 28, 13),
+]
+"""Open rooms beside the mapped corridors. Their size and place are made up; only that they exist is known."""
+USES = {"MSC": "lounge", "MH": "lounge", "HNSC": "study", "TFDL": "library", "ICT": "atrium", "SA": "study"}
+
+
+GAPS = {"food": 2.7, "library": 3.1, "study": 3.1, "lounge": 3.4, "museum": 3.6}
+"""Metres between the middles of tables, chairs or cases in a hall."""
+
+
+def furnish(hall, lines):
+    """Where things can stand in a hall without being in anybody's way, and which way they are turned."""
+    if hall.use == "ice":
+        return {}
+    ring = list(hall.shape.minimum_rotated_rectangle.exterior.coords)
+    (ax, az), (bx, bz) = max(zip(ring, ring[1:]), key=lambda s: math.dist(*s))
+    m = math.dist((ax, az), (bx, bz))
+    ux, uz = (bx - ax) / m, (bz - az) / m
+    ways = unary_union([LineString([a, b]) for a, b, low, high in lines if low < hall.y0 + 2 and high > hall.y0 - 1]).buffer(1.6)
+    free = hall.shape.buffer(-1.5).difference(ways)
+    gap = GAPS.get(hall.use, 5)
+    middle = hall.shape.minimum_rotated_rectangle.centroid
+    n = math.ceil(m / gap / 2) + 1
+    spots = [(middle.x + (i * ux - k * uz) * gap, middle.y + (i * uz + k * ux) * gap) for i in range(-n, n + 1) for k in range(-n, n + 1)]
+    return {"way": [ux, uz], "spots": [c for x, z in spots if free.contains(Point(x, z)) for c in (x, z)]}
+
+
+def open_halls(pieces, inner):
+    """Adds the rooms of HALLS and turns the wide parts of level floors into rooms with a higher ceiling."""
+    halls = []
+    for place, use, x, z, w, d, turn, h in HALLS:
+        a = math.radians(turn)
+        u, v = (math.cos(a) / 2, -math.sin(a) / 2), (math.sin(a) / 2, math.cos(a) / 2)
+        shape = Polygon([(x + u[0] * w * s + v[0] * d * t, z + u[1] * w * s + v[1] * d * t) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        shape = shape.intersection(inner)
+        floors = [p for p in pieces if p.y1 is None and p.shape.intersects(shape)]
+        if not floors:
+            raise ValueError(f"The {use} hall of {place} touches no corridor")
+        level = max(floors, key=lambda p: p.shape.intersection(shape).area).y0
+        halls.append(Piece(place, "hall", shape, level, h=h))
+        halls[-1].use = use
+    for p in list(pieces):
+        wide = p.shape.buffer(-3.2, join_style="mitre").buffer(3.2, join_style="mitre", mitre_limit=2) if p.y1 is None and p.kind == "floor" else None
+        for part in parts(wide, 90) if wide else []:
+            halls.append(Piece(p.place, "hall", part.intersection(p.shape), p.y0, h=4.2))
+            halls[-1].use = USES.get(p.place, "lobby")
+    out = list(pieces)
+    for hall in halls:
+        for p in out:
+            shared = p.shape.intersection(hall.shape)
+            if shared.area < 1e-4 or not hall.clashes(p, shared):
+                continue
+            under = p.y1 is None and p.y0 > hall.y0 + HIGH + SLAB
+            if under:
+                hall.h = min(hall.h, p.y0 - hall.y0 - SLAB)
+            elif p.y1 is None and abs(p.y0 - hall.y0) < 0.02 and p.kind != "hall":
+                # Hairline scraps along the hall's edge become part of the hall.
+                left = p.shape.difference(hall.shape)
+                p.shape = left.buffer(-0.05, join_style="mitre").buffer(0.05, join_style="mitre").intersection(left)
+                hall.shape = unary_union([hall.shape, left.difference(p.shape)]).buffer(0.002, join_style="mitre").buffer(-0.002, join_style="mitre")
+            else:
+                hall.shape = hall.shape.difference(p.shape.buffer(0.15, join_style="mitre") if p.kind != "hall" else p.shape)
+        hall.shape = max(parts(hall.shape), key=lambda g: g.area)
+        out.append(hall)
+    done = []
+    for p in out:
+        for part in parts(set_precision(p.shape, 0.001), 0.01):
+            done.append(Piece(p.place, p.kind, part, p.y0, p.y1, p.line, p.core, p.h))
+            done[-1].use = getattr(p, "use", None)
+    return done
+
+
+def signs(graph, nodes, edges, y, pieces):
+    """Direction signs: at every place where corridors meet, what lies that way. [arrow, place] per line."""
+    near = {}
+    for k, e in enumerate(edges):
+        cost = e["m"] + (40 if e["kind"] == "lift" else 0)
+        near.setdefault(e["a"], []).append((e["b"], cost, e["kind"]))
+        near.setdefault(e["b"], []).append((e["a"], cost, e["kind"]))
+    home = {}
+    for e in edges:
+        for n in (e["a"], e["b"]):
+            home.setdefault(n, set()).add(e["place"])
+    far = {}
+    for place in {p for s in home.values() for p in s if p}:
+        best = {n: 0 for n, s in home.items() if place in s}
+        queue = [(0, n) for n in best]
+        while queue:
+            m, n = heapq.heappop(queue)
+            if m > best[n]:
+                continue
+            for o, cost, _ in near[n]:
+                if m + cost < min(best.get(o, math.inf), 420):
+                    best[o] = m + cost
+                    heapq.heappush(queue, (m + cost, o))
+        far[place] = best
+    out, taken = [], []
+    for n in sorted(near, key=lambda n: (-len(near[n]), n)):
+        spot = (*nodes[n][:2], y[n])
+        ways = [w for w in near[n] if w[2] != "lift"]
+        if len(ways) < 3 or any(math.dist(spot, t) < 16 for t in taken):
+            continue
+        ahead = []
+        for o, cost, kind in ways:
+            found = sorted((best[o] + cost, p) for p, best in far.items() if n in best and o in best and p not in home[n] and best[o] + cost < best[n] + 0.01)
+            ahead.append([p for _, p in found[:2]])
+        if not any(ahead):
+            continue
+        taken.append(spot)
+        for i, (o, cost, kind) in enumerate(ways):
+            m = math.dist(nodes[n][:2], nodes[o][:2])
+            if m < 5 or kind == "stairs":
+                continue
+            ox, oz = (nodes[o][0] - nodes[n][0]) / m, (nodes[o][1] - nodes[n][1]) / m
+            lines = []
+            for j, (q, _, k) in enumerate(ways):
+                if j == i:
+                    continue
+                r = math.dist(nodes[n][:2], nodes[q][:2])
+                dx, dz = (nodes[q][0] - nodes[n][0]) / r, (nodes[q][1] - nodes[n][1]) / r
+                turn = math.degrees(math.atan2(-ox * dz + oz * dx, -ox * dx - oz * dz))
+                arrow = "up" if abs(turn) < 40 else "right" if turn > 0 else "left"
+                lines += [[arrow, p] for p in ahead[j]]
+            if lines:
+                s = min(2.6, m / 2)
+                out.append({"x": spot[0] + ox * s, "y": y[n], "z": spot[1] + oz * s, "ax": ox, "az": oz, "lines": sorted(lines, key=lambda l: ("left", "up", "right").index(l[0]))[:4]})
+    return out
+
+
+def hang_lamps(pieces, lines):
+    """Ceiling lamps down the middle of level corridors, as x, z and the way they are turned, for each piece."""
+    tree = STRtree([p.shape for p in pieces])
+    out, taken = {}, []
+    for a, b, low, high in sorted(lines, key=lambda l: -math.dist(l[0], l[1])):
+        m = math.dist(a, b)
+        count = max(1, round(m / 3.66))
+        for k in range(count):
+            x, z = along(a, b, m * (k + 0.5) / count)
+            for i in tree.query(Point(x, z)):
+                p = pieces[i]
+                if p.kind not in ("floor", "lobby") or not low - 0.05 <= p.y0 <= high + 0.05 or not p.shape.buffer(-0.35).contains(Point(x, z)):
+                    continue
+                if all(math.dist((x, z), t[:2]) > 2.6 or abs(t[2] - p.y0) > 1 for t in taken):
+                    taken.append((x, z, p.y0))
+                    out.setdefault(int(i), []).extend([x, z, (b[0] - a[0]) / m, (b[1] - a[1]) / m])
+    for i, p in enumerate(pieces):
+        if p.kind == "lobby" and i not in out:
+            c = p.shape.centroid
+            out[i] = [c.x, c.y, 1, 0]
+    return out
+
+
 def raise_walls(pieces, land, doors):
     """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors,
-    3 the sides of a public door, which nobody sees."""
+    3 the sides of a public door, which nobody sees, 4 the wall above a lower ceiling next door."""
     tree = STRtree([p.shape for p in pieces])
     ends = [LineString([(d["x"] + d["ax"] * PORCH + d["az"] * s, d["z"] + d["az"] * PORCH - d["ax"] * s) for s in (-2, 2)]).buffer(0.02) for d in doors]
     porches = [strip([(d["x"], d["z"]), (d["x"] + d["ax"] * PORCH, d["z"] + d["az"] * PORCH)], DOOR + 0.05) for d in doors]
@@ -461,6 +698,8 @@ def raise_walls(pieces, land, doors):
             shared = rest.intersection(q.shape.buffer(0.012, join_style="mitre"))
             for line in lines_of(shared):
                 for a, b in zip(line.coords, line.coords[1:]):
+                    if faces_in(p, a, b):
+                        a, b = b, a
                     count = max(1, math.ceil(math.dist(a, b) / 0.3)) if p.y1 is not None or q.y1 is not None else 1
                     for k in range(count):
                         u = [a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count]
@@ -471,19 +710,28 @@ def raise_walls(pieces, land, doors):
                         rest = rest.difference(LineString([u, v]).buffer(0.006, cap_style="flat"))
                         if max(low, high) > 0.01:
                             walls.append([i, *u, *v, 2])
+                        if p.h - q.h - min(low, high) > 0.01:
+                            walls.append([i, *u, *v, 4])
         for line in lines_of(rest):
             for a, b in zip(line.coords, line.coords[1:]):
                 m = math.dist(a, b)
                 if m < 0.015:
                     continue
                 x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                if faces_in(p, a, b):
+                    a, b = b, a
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
-                if p.shape.contains(Point(x + nx * 0.02, z + nz * 0.02)):
-                    nx, nz, a, b = -nx, -nz, b, a
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
                 jamb = any(porches[d].covers(Point(x, z)) for d in open_air.query(Point(x, z)))
                 walls.append([i, *a, *b, 3 if jamb else int(outside)])
     return walls
+
+
+def faces_in(p, a, b):
+    """Whether the left side of the line from a to b, seen on the map, lies inside the piece."""
+    m = math.dist(a, b) or 1
+    x, z = (a[0] + b[0]) / 2 + (b[1] - a[1]) / m * 0.02, (a[1] + b[1]) / 2 - (b[0] - a[0]) / m * 0.02
+    return p.shape.contains(Point(x, z))
 
 
 def lines_of(shape):
@@ -506,6 +754,9 @@ def lobbies(graph, nodes, y, ground, inner):
             continue
         (_, wall, porch), out = door_line(nodes[d["node"]], d)
         height = round(ground(*porch) + 0.05, 2)
+        tops = [top for w, top in city_walls() if w.distance(Point(wall)) < 0.3]
+        if tops and max(tops) < height + 2.2:
+            continue
         back = (wall[0] - out[0] * 6, wall[1] - out[1] * 6)
         neck = strip([(wall[0] - out[0] * 2, wall[1] - out[1] * 2), porch], DOOR)
         shape = unary_union([neck, strip([back, (wall[0] - out[0] * 1.5, wall[1] - out[1] * 1.5)], 3).intersection(inner)])
@@ -518,9 +769,11 @@ def lobbies(graph, nodes, y, ground, inner):
 def list_doors(graph, nodes, floor, ground):
     doors = []
     for place, d in open_doors(graph, nodes):
-        (_, wall, porch), out = door_line(nodes[d["node"]], d)
+        if d["node"] not in floor:
+            continue
+        (_, wall, _), out = door_line(nodes[d["node"]], d)
         # A bridge end is no door to the street below it.
-        if abs(floor[d["node"]] - ground(*porch)) > 0.5:
+        if abs(floor[d["node"]] - ground(*doorstep(nodes[d["node"]], d))) > 0.5:
             continue
         doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
     return doors
@@ -559,7 +812,7 @@ def list_passages(buildings, pieces):
             shared = line.intersection(p.shape)
             if p.core is None or not p.core.intersects(line.buffer(0.05)) or shared.length < 0.8:
                 continue
-            for part in lines_of(shared):
+            for part in (piece for whole in lines_of(shared) for piece in gaps(whole, p.core)):
                 spot = part.interpolate(0.5, normalized=True)
                 height = p.y(spot.x, spot.y)
                 if part.length < 0.8 or low > height + 2.5 or high < height + 0.4:
@@ -567,9 +820,28 @@ def list_passages(buildings, pieces):
                 (ax, az), (bx, bz) = part.coords[0], part.coords[-1]
                 m = math.hypot(bx - ax, bz - az)
                 spare = {"x": spot.x, "y": height, "z": spot.y, "ax": (bz - az) / m, "az": -(bx - ax) / m, "width": part.length + 0.1}
-                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 for o in out):
+                if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
                     out.append({"place": p.place, **spare})
     return out
+
+
+def same_way(a, b):
+    """Two buildings' walls back to back, or one wall in two pieces: a single hole is enough."""
+    apart = math.dist((a["x"], a["y"], a["z"]), (b["x"], b["y"], b["z"]))
+    return apart < 0.9 and abs(a["ax"] * b["ax"] + a["az"] * b["az"]) > 0.97 and a["width"] > b["width"] - 0.2
+
+
+def gaps(part, core):
+    """The stretches of a wall that a corridor needs open: never wider than the corridor, also where it runs along the wall."""
+    if part.length <= 2 * WIDE:
+        return [part]
+    spots = []
+    for g in getattr(core.intersection(part), "geoms", [core.intersection(part)]):
+        if g.geom_type == "Point":
+            at = min(max(part.project(g), WIDE), part.length - WIDE)
+            if not spots or min(abs(at - s) for s in spots) > WIDE:
+                spots.append(at)
+    return [substring(part, at - WIDE, at + WIDE) for at in spots]
 
 
 def ends_of(face):
@@ -590,20 +862,29 @@ def build(graph, buildings, ground):
     land = unary_union([footprint(b) for b in buildings]).buffer(0.3, join_style="mitre").buffer(-0.3, join_style="mitre")
     inner = land.buffer(-0.3, join_style="mitre")
     halls, extra = lobbies(graph, nodes, y, ground, inner)
-    through = path_doors(graph, nodes, edges, y, ground)
+    through = path_doors(graph, nodes, edges, y, ground, land)
     pieces = apart(lay_floors(graph, nodes, edges, y, inner, through) + halls)
     doors = list_doors(graph, nodes, {**y, **extra}, ground)
     doors += [{"place": place, "kind": "yes", "x": x, "y": height, "z": z, "ax": ax, "az": az} for place, _, (x, z), (ax, az), height in through]
+    # A small entrance hall that something higher up cut away has no use, and neither has its door.
+    doors = [d for d in doors if any(p.y1 is None and abs(p.y0 - d["y"]) < 0.1 and p.shape.buffer(0.05).covers(LineString([(d["x"], d["z"]), (d["x"] - d["ax"], d["z"] - d["az"])])) for p in pieces)]
+    pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
-    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 for d in doors)]
+    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
+    pieces = open_halls(pieces, inner)
+    lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
+    lamps = hang_lamps(pieces, lines)
     plan = {
         "pieces": [
             {"place": p.place, "kind": p.kind, "h": p.h, "rings": [[c for x, z in r.coords[:-1] for c in (x, z)] for r in (p.shape.exterior, *p.shape.interiors)],
+             **({"use": p.use, **furnish(p, lines)} if p.use else {}),
+             **({"lamps": lamps[i]} if i in lamps else {}),
              **({"y": p.y0} if p.y1 is None else {"slope": [*p.line[0], p.y0, *p.line[1], p.y1]})}
-            for p in pieces],
+            for i, p in enumerate(pieces)],
         "walls": raise_walls(pieces, land, doors),
         "doors": doors,
         "lifts": list_lifts(nodes, edges, y),
+        "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
     holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]

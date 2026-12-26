@@ -202,6 +202,16 @@
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/professional-faculties",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Brick looks more brown than MFH in photos; both may be the same brick in different light."],
-  "unseen": ["link"]
+  "assumptions": [
+    "Brick looks more brown than MFH in photos; both may be the same brick in different light.",
+    "All storeys are 4.4 m high, measured from the City roof heights and the photo.",
+    "The low terrace west of the bar has a pale precast wall with deep openings on its downhill side; no photo shows it.",
+    "The photo MFH.jpg shows Murray Fraser Hall, not this building.",
+    "The terrace ends where the walk to the footbridge starts; the walk belongs to the streets and is left out here."
+  ],
+  "unseen": [
+    "link",
+    "low terrace on the west side",
+    "walls between the bar and its stepped wings"
+  ]
 }

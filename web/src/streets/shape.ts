@@ -1,4 +1,8 @@
-import { Color, Matrix4, ShapeUtils, Vector2, Vector3 } from "three/webgpu";
+import { Color, Matrix4, ShapeUtils, Vector2, Vector3 } from "three";
+
+/** Metres across one chunk of streets. */
+export const CHUNK = 48;
+export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
 /**
  * Material families things here are made of. "tinted" covers metal, painted and plastic parts in
@@ -28,6 +32,11 @@ export interface Packed {
   glow: Uint8Array;
   index: Uint32Array;
 }
+
+export type Field = "position" | "normal" | "uv" | "tint" | "wear" | "glow";
+/** Numbers per vertex. */
+export const WIDTH: Record<Field, number> = { position: 3, normal: 3, uv: 2, tint: 4, wear: 4, glow: 4 };
+export const FIELDS = Object.keys(WIDTH) as Field[];
 
 export interface Finish {
   rough?: number;
@@ -209,8 +218,9 @@ export class Shape {
   }
 
   /** Round solid around the y axis from [radius, height] pairs, bottom to top. Sharp where the profile bends by more than 40 degrees. */
-  lathe(profile: readonly (readonly [number, number])[], sides = 12): this {
-    const count = this.near ? sides : Math.max(5, Math.round(sides / 2));
+  lathe(outline: readonly (readonly [number, number])[], sides = 12): this {
+    const profile = this.near ? outline : simpler(outline);
+    const count = this.near ? sides : Math.max(5, Math.round(sides * 0.4));
     this.lot = Math.floor(this.random() * 256);
     const slopes = profile.slice(1).map(([r, y], i) => {
       const dr = r - profile[i]![0];
@@ -250,7 +260,7 @@ export class Shape {
   /** Round bar through a list of points. */
   tube(points: readonly P3[], radius: number, sides = 6, close = false): this {
     const count = this.near ? sides : 3;
-    const path = points.map((p) => new Vector3(...p));
+    const path = (this.near ? points : simpler(points)).map((p) => new Vector3(...p));
     const size = path.length;
     const first = this.part.position.length / 3;
     const forward = new Vector3();
@@ -336,6 +346,20 @@ export class Shape {
   }
 }
 
+/** Leaves out points of a line that are within 2 cm of the straight way past them: less than a pixel, where far copies stand. */
+function simpler<T extends readonly number[]>(line: readonly T[]): readonly T[] {
+  const [p, q] = [line[0]!, line.at(-1)!];
+  const way = q.map((v, k) => v - p[k]!);
+  const long = way.reduce((sum, v) => sum + v * v, 0) || 1;
+  let [worst, at] = [0.02, 0];
+  line.forEach((r, i) => {
+    const t = Math.min(Math.max(way.reduce((sum, v, k) => sum + v * (r[k]! - p[k]!), 0) / long, 0), 1);
+    const away = Math.hypot(...way.map((v, k) => r[k]! - p[k]! - v * t));
+    if (away > worst) [worst, at] = [away, i];
+  });
+  return at ? [...simpler(line.slice(0, at + 1)), ...simpler(line.slice(at)).slice(1)] : [p, q];
+}
+
 /** Letters as pen strokes on a grid 4 wide and 6 high; digits are x, y, x, y, ... */
 const GLYPHS: Record<string, string> = {
   A: "002640 1232", B: "00063645443303 3342413000", C: "4536160501103041", D: "00062644422000", E: "46060040 0333", F: "460600 0333",
@@ -373,6 +397,24 @@ export function pack(shape: Shape, place?: Matrix4): Map<Look, Packed> {
       packed.wear.set(look === "tinted" ? [p, q, 255 - low * 60, Math.min(s + dirty, 255)] : [255 - low * 90, q, Math.min(r + dirty, 255), s], i * 4);
     }
     out.set(look, packed);
+  }
+  return out;
+}
+
+/** Several parts as one. */
+export function joinParts(list: Packed[]): Packed {
+  if (list.length === 1) return list[0]!;
+  const points = list.reduce((sum, p) => sum + p.position.length / 3, 0);
+  const out: Packed = {
+    position: new Float32Array(points * 3), normal: new Float32Array(points * 3), uv: new Float32Array(points * 2),
+    tint: new Uint8Array(points * 4), wear: new Uint8Array(points * 4), glow: new Uint8Array(points * 4),
+    index: new Uint32Array(list.reduce((sum, p) => sum + p.index.length, 0)),
+  };
+  let [v, i] = [0, 0];
+  for (const p of list) {
+    for (const field of FIELDS) out[field].set(p[field], v * WIDTH[field]);
+    for (const corner of p.index) out.index[i++] = corner + v;
+    v += p.position.length / 3;
   }
   return out;
 }

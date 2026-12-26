@@ -4,18 +4,24 @@ import type { SurfaceMaterial } from "../materials";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
+import type { Planted } from "./areas";
 import type { Plant } from "./place";
 import { settle, viewer, type Library, type V2, type V3, type V4 } from "./plants";
 
 const CELL = 4;
-const LIMITS = { laptop: { tries: 210, reach: 24, room: 14000 }, phone: { tries: 60, reach: 10, room: 1800 } };
+/** Beyond `full` metres only every third piece is drawn, larger. */
+const LIMITS = { laptop: { tries: 1000, reach: 24, full: 9, room: 36000 }, phone: { tries: 260, reach: 10, full: 4, room: 5000 } };
+
+/** Share of the leaves on the ground: few in summer, most in autumn, and a brown rest until spring. */
+export const lying = (autumn: number, leaves: number): number => Math.max(autumn * ((1 - leaves) * 0.55 + 0.55), (1 - leaves) * 0.4, 0.05);
 
 /** What lies under trees. */
 const LEAF = 0;
 const TWIG = 1;
 const CONE = 2;
+const BARK = 3;
 
-/** Fallen leaves, twigs and cones around the viewer: under their trees, and swept together along curbs and walls. */
+/** Fallen leaves, twigs and cones around the viewer, under their trees and swept together along curbs and walls, and chips of bark in the beds. */
 export class Litter {
   readonly mesh: Mesh;
   private readonly geometry = new InstancedBufferGeometry();
@@ -24,7 +30,7 @@ export class Litter {
   private readonly cells = new Map<string, Float32Array>();
   private at = "";
 
-  constructor(private readonly world: World, library: Library, plants: Plant[]) {
+  constructor(private readonly world: World, library: Library, plants: Plant[], private readonly planted: Planted) {
     const { room, reach } = LIMITS[world.tier];
     for (const p of plants) {
       if (p.trunk === 0) continue;
@@ -49,13 +55,17 @@ export class Litter {
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    this.mesh.name = "litter";
   }
 
   update(): void {
-    const { reach, room } = LIMITS[this.world.tier];
+    const { reach, room, full } = LIMITS[this.world.tier];
     const eye = viewer.value;
     const [ci, cj] = [Math.floor(eye.x / CELL), Math.floor(eye.z / CELL)];
-    const key = `${ci},${cj}`;
+    // Leaves that do not lie there in this season are left out of the list, a few percent at a time.
+    const { autumn, leaves } = shared;
+    const fallen = Math.ceil(lying(autumn.value, leaves.value) * 20) / 20;
+    const key = `${ci},${cj},${fallen}`;
     this.mesh.visible = eye.y - this.world.heightAt(eye.x, eye.z) < reach && this.geometry.instanceCount > 0;
     if (key === this.at) return;
     this.at = key;
@@ -69,9 +79,11 @@ export class Litter {
         wanted.add(name);
         let cell = this.cells.get(name);
         if (!cell) this.cells.set(name, (cell = this.scatter(i, j)));
-        for (let k = 0; k < cell.length && count < room; k += 8, count++) {
+        const near = Math.hypot((i + 0.5) * CELL - eye.x, (j + 0.5) * CELL - eye.z) < full + CELL;
+        for (let k = 0; k < cell.length && count < room && cell[k + 7]! <= fallen; k += near ? 8 : 24, count++) {
           spot.set(cell.subarray(k, k + 4), count * 4);
           sort.set(cell.subarray(k + 4, k + 8), count * 4);
+          if (!near) spot[count * 4 + 3]! *= 1.6;
         }
       }
     }
@@ -84,20 +96,36 @@ export class Litter {
     }
   }
 
-  /** Everything lying in one cell, eight numbers each: x, y, z, size; turn, thing, kind of tree, random. */
+  /**
+   * Everything lying in one cell, eight numbers each: x, y, z, size; turn, thing, kind of tree, random. What lies there
+   * all year comes first, with a negative random number, then the leaves by theirs.
+   */
   private scatter(i: number, j: number): Float32Array {
     const { ground, heightAt, tier } = this.world;
     const random = seeded(i * 7919 + j * 104729 + 17);
     const [tx, tz] = [Math.floor((i * CELL) / 8), Math.floor((j * CELL) / 8)];
     const near: Plant[] = [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.push(...(this.trees.get(`${tx + a},${tz + b}`) ?? []));
-    if (!near.length) return new Float32Array(0);
-    const out: number[] = [];
+    const bed = [0, 0.5, 1].some((a) => [0, 0.5, 1].some((b) => this.planted.bark((i + a) * CELL, (j + b) * CELL)));
+    if (!near.length && !bed) return new Float32Array(0);
+    const always: number[] = [];
+    const leaves: number[][] = [];
     for (let k = 0; k < LIMITS[tier].tries; k++) {
       let x = (i + random()) * CELL;
       let z = (j + random()) * CELL;
-      const tree = near[Math.floor(random() * near.length)]!;
       const [pick, luck, turn] = [random(), random(), random() * 6.283];
+      if (bed && luck < 0.8 && this.planted.bark(x, z)) {
+        always.push(x, heightAt(x, z) + 0.004 + random() * 0.016, z, 0.025 + random() * 0.06, turn, BARK, 0, -pick);
+        continue;
+      }
+      // The tree whose crown is closest overhead.
+      let tree: Plant | undefined;
+      let under = 0;
+      for (const t of near) {
+        const here = 1 - Math.hypot(x - t.x, z - t.z) / (t.spread * 1.7 + 1);
+        if (here > under) (under = here), (tree = t);
+      }
+      if (!tree) continue;
       const kind = ground.kindAt(x, z);
       if (kind === "building" || kind === "water") continue;
       // Wind carries leaves until something stops them: a wall, or the curb at the side of a road.
@@ -109,14 +137,17 @@ export class Litter {
         x += dx * 0.35 * random();
         z += dz * 0.35 * random();
       }
-      const under = Math.max(0, 1 - Math.hypot(x - tree.x, z - tree.z) / (tree.spread * 1.7 + 1));
-      const chance = tree.evergreen ? under * 0.4 : (0.05 + 0.75 * under) * (kind === "grass" ? 1 : 0.4) + (stopped ? 0.75 : 0);
+      const chance = tree.evergreen ? under * 0.12 : (0.012 + 0.75 * under ** 1.5) * (kind === "grass" ? 1 : 0.35) + (stopped ? 0.4 : 0);
       if (pick > chance) continue;
       const thing = tree.evergreen ? (luck < 0.45 ? CONE : TWIG) : luck < 0.05 ? TWIG : LEAF;
       const size = thing === TWIG ? 0.1 + random() * 0.28 : thing === CONE ? 0.05 + random() * 0.035 : 0.05 + random() * 0.045;
-      out.push(x, heightAt(x, z) + 0.006 + (stopped ? random() * 0.02 : 0), z, size, turn, thing, tree.kind, random());
+      // On a lawn leaves rest on the blades, twigs and cones sink between them.
+      const rest = kind === "grass" && thing === LEAF ? 0.025 + random() * 0.04 : 0;
+      const piece = [x, heightAt(x, z) + 0.006 + rest + (stopped ? random() * 0.02 : 0), z, size, turn, thing, tree.kind];
+      if (thing === LEAF) leaves.push([...piece, random()]);
+      else always.push(...piece, -random());
     }
-    return Float32Array.from(out);
+    return Float32Array.from([...always, ...leaves.sort((a, b) => a[7]! - b[7]!).flat()]);
   }
 }
 
@@ -128,27 +159,26 @@ function litterParts(library: Library, reach: number): { position: V3; uv: V2; t
   const tint = varyingProperty("vec3", "vLitterTint");
   const position = Fn(() => {
     const isLeaf = sort.y.lessThan(0.5);
-    const isCone = sort.y.greaterThan(1.5);
+    const isBark = sort.y.greaterThan(2.5);
+    const isCone = sort.y.greaterThan(1.5).and(isBark.not());
     // A kite: stem, two sides that curl up, tip.
     const side = select(corner.equal(1), float(-1), select(corner.equal(2), float(1), float(0)));
     const along = select(corner.equal(0), float(0), select(corner.equal(3), float(1), float(0.42)));
-    const luck = sort.w;
-    // Few leaves lie about in summer, most in autumn, and a brown rest until spring.
-    const lying = shared.autumn.mul(shared.leaves.oneMinus().mul(0.75).add(0.35)).max(shared.leaves.oneMinus().mul(0.4)).max(0.05);
-    const there = select(isLeaf, luck.lessThan(lying), sort.w.greaterThan(-1));
-    const size = spot.w.mul(smoothstep(reach, reach * 0.75, length(viewer.sub(spot.xyz)))).mul(select(there, float(1), float(0)));
-    const wide = size.mul(select(isLeaf, float(0.36), select(isCone, float(0.24), float(0.02))));
+    const luck = sort.w.abs();
+    const size = spot.w.mul(smoothstep(reach, reach * 0.75, length(viewer.sub(spot.xyz))));
+    const wide = size.mul(select(isLeaf, float(0.36), select(isCone, float(0.24), select(isBark, fract(luck.mul(19)).mul(0.16).add(0.12), float(0.02)))));
     const way = vec3(cos(sort.x), 0, sin(sort.x));
     const over = vec3(sin(sort.x).negate(), 0, cos(sort.x));
-    const curl = select(isLeaf, fract(luck.mul(17)).mul(0.3).add(0.05), float(0));
-    const tip = along.mul(fract(luck.mul(29)).sub(0.3)).mul(select(isLeaf, float(0.25), float(0.05))).max(0);
+    const curl = select(isLeaf, fract(luck.mul(17)).mul(0.2).add(0.04), float(0));
+    const tip = along.mul(fract(luck.mul(29)).sub(0.3)).mul(select(isLeaf, float(0.14), float(0.05))).max(0);
     const lift = side.abs().mul(curl).add(tip).add(select(isCone, along.mul(along.oneMinus()).mul(1.6), float(0)));
     normalLocal.assign(normalize(vec3(0, 1, 0).add(over.mul(side.mul(select(isCone, float(1), curl.negate()))))));
     uv.assign(vec2(side, along));
     const fresh = library.kind(int(sort.z).mul(4).add(3)).rgb;
     const brown = mix(vec3(0.13, 0.075, 0.035), vec3(0.24, 0.16, 0.08), fract(luck.mul(53)));
     const old = shared.leaves.oneMinus().mul(0.75).add(fract(luck.mul(71)).mul(0.5)).clamp(0, 1);
-    const colour = select(isLeaf, mix(fresh, brown, old), select(isCone, vec3(0.16, 0.095, 0.05), vec3(0.09, 0.07, 0.055)));
+    const chip = mix(vec3(0.075, 0.04, 0.026), vec3(0.2, 0.1, 0.055), fract(luck.mul(61)));
+    const colour = select(isLeaf, mix(fresh, brown, old), select(isCone, vec3(0.16, 0.095, 0.05), select(isBark, chip, vec3(0.09, 0.07, 0.055))));
     tint.assign(colour.mul(fract(luck.mul(37)).mul(0.5).add(0.75)));
     return settle(spot.xyz.add(way.mul(along.sub(0.5).mul(size))).add(over.mul(side.mul(wide))).add(vec3(0, lift.mul(size), 0)));
   })();

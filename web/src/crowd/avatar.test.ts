@@ -8,7 +8,7 @@ describe("the visitor's own body", () => {
   it.each([["f", 1.6], ["m", 1.6], ["f", 3.8], ["m", 3.8], ["f", 5.8], ["m", 5.8]] as const)("%s at %s m/s: planted feet stay put", (sex, speed) => {
     const out = new Float32Array(POSE);
     const clip = motion.clip(sex, "breathe");
-    const pose: Pose = { sex, x: 0, y: 0, z: 0, heading: 180, height: 1, girth: 1, clip, phase: 0, before: null, beforePhase: 0, fade: 0, upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0 };
+    const pose: Pose = { sex, x: 0, y: 0, z: 0, heading: 180, height: 1, girth: 1, clip, phase: 0, before: null, beforePhase: 0, fade: 0, upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0, seat: 0, short: 0, snow: 0 };
     let worst = 0;
     for (const foot of [BONE.leftFoot + 1, BONE.rightFoot + 1]) {
       const path: [number, number, number][] = [];

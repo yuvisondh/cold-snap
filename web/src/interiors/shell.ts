@@ -1,39 +1,66 @@
-import { Builder, type Baked, type LightAt, type V3 } from "./build";
+import { Builder, chance, Spot, type Baked, type Surface, type UV, type V3, type XZ } from "./build";
+import { along, thing, THINGS } from "./dress";
+import { furnish, REACH } from "./furnish";
+import { liftDoors, type LiftDoor } from "./lifts";
+import { RoomLight } from "./light";
+import { BRIDGE, lookOf, type Look } from "./looks";
 import { boxOf, Edge, heightOf, type Floors, type Piece, type Plan, type Wall } from "./plan";
-import { triangles } from "./solids";
+import { Rink } from "./rink";
+import type { Sheet } from "./sheet";
+import { triangles, type Block } from "./solids";
 
 /** Metres per cell. Cells near the person are drawn. */
 export const CELL = 16;
+/** One ceiling tile, the measure of everything overhead. */
+const TILE = 0.61;
 const RISER = 0.165;
-const FLOOR = "terrazzo";
-const WALL = "paint#d9d4c6";
-const BASE = "rubber#3a3a3c";
-const CEILING = "ceiling";
-const LAMP = "light#fff1d8";
-const TREAD = "terrazzo#8f8a80";
-const FRAME = "metal#8d9094";
+const FRAME: Surface = ["metal", 0x5d6165];
+const RAIL: Surface = ["metal", 0xb4b7b9];
+/** Things a phone does without. */
+const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
+
+type Grid = { x: number; z: number; ux: number; uz: number };
+type Window = { from: number; to: number; sill: number; head: number };
+interface Cell { pieces: number[]; walls: number[]; doors: number[]; signs: number[]; lifts: number[] }
 
 export const cellOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
-/** Makes the rooms of one cell at a time. */
-export class Shell {
-  /** Pieces, walls and doors by cell. */
-  private readonly cells = new Map<string, { pieces: number[]; walls: Wall[]; doors: number[] }>();
-  /** Where floor patterns begin and which way they run, one per building. */
-  private readonly grids = new Map<string | null, { x: number; z: number; ux: number; uz: number }>();
+export interface Options {
+  /** Height of the ground outside. */
+  ground: (x: number, z: number) => number;
+  names: Map<string, string>;
+  /** Phones get fewer families and simpler furniture. */
+  simple: boolean;
+  /** 0 to 1: snow and salt that people carry in. */
+  slush: () => number;
+}
 
-  constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly light: LightAt) {
+/** Makes the rooms of one cell at a time: `shell` is floor, walls, ceiling and stairs, `things` all that stands or hangs in them. */
+export class Shell {
+  readonly light: RoomLight;
+  readonly lifts: LiftDoor[];
+  /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
+  sheet: Sheet | null = null;
+  private readonly cells = new Map<string, Cell>();
+  /** Where floor patterns begin and which way they run, one per building. */
+  private readonly grids = new Map<string | null, Grid>();
+  /** Windows and things of each wall, by wall number. */
+  private readonly windows = new Map<number, Window[]>();
+  private readonly things = new Map<number, { word: string; from: number }[]>();
+  private readonly rinks = new Map<Piece, Rink>();
+  private readonly bridges = new Set<Piece>();
+
+  constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly options: Options) {
     const longest = new Map<string | null, number>();
-    for (const w of plan.walls) {
-      const [i, x1, z1, x2, z2] = w;
-      this.cell((x1 + x2) / 2, (z1 + z2) / 2).walls.push(w);
+    plan.walls.forEach(([i, x1, z1, x2, z2], n) => {
+      this.cell((x1 + x2) / 2, (z1 + z2) / 2).walls.push(n);
       const { place } = plan.pieces[i]!;
       const m = Math.hypot(x2 - x1, z2 - z1);
       if (m > (longest.get(place) ?? 0)) {
         longest.set(place, m);
         this.grids.set(place, { x: x1, z: z1, ux: (x2 - x1) / m, uz: (z2 - z1) / m });
       }
-    }
+    });
     plan.pieces.forEach(({ rings }, i) => {
       const [minX, maxX, minZ, maxZ] = boxOf(rings[0]!);
       for (let x = Math.floor(minX / CELL); x <= Math.floor(maxX / CELL); x++) {
@@ -41,12 +68,36 @@ export class Shell {
       }
     });
     plan.doors.forEach((d, i) => this.cell(d.x, d.z).doors.push(i));
+    plan.signs.forEach((s, i) => this.cell(s.x, s.z).signs.push(i));
+    this.lifts = liftDoors(plan);
+    this.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
+    this.findBridges();
+    plan.walls.forEach((w, n) => this.arrange(w, n));
+    for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
+
+    this.light = new RoomLight(plan);
+    for (const piece of plan.pieces) {
+      const { lamp, bright } = this.look(piece);
+      const colour = [16, 8, 0].map((shift) => (((lamp >> shift) & 255) / 255) ** 2.2) as unknown as V3;
+      for (const { spot, power } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright });
+      for (const [x, z] of this.skylights(piece)) this.light.addOpening({ x, y: piece.y! + piece.h, z, nx: 0, ny: -1, nz: 0, area: 6 });
+    }
+    for (const [n, list] of this.windows) {
+      const [i, x1, z1, x2, z2] = plan.walls[n]!;
+      const m = Math.hypot(x2 - x1, z2 - z1);
+      const s = this.spot(plan.walls[n]!);
+      for (const w of list) {
+        const [x, y, z] = s.at((w.from + w.to) / 2, (w.sill + w.head) / 2, 0);
+        this.light.addOpening({ x, y: y - s.y + heightOf(plan.pieces[i]!, x, z), z, nx: -(z2 - z1) / m, ny: 0, nz: (x2 - x1) / m, area: (w.to - w.from) * (w.head - w.sill) });
+      }
+    }
+    for (const d of plan.doors) this.light.addOpening({ x: d.x, y: d.y + 1.2, z: d.z, nx: -d.ax, ny: 0, nz: -d.az, area: 5 });
   }
 
-  private cell(x: number, z: number) {
+  private cell(x: number, z: number): Cell {
     const name = cellOf(x, z);
     let cell = this.cells.get(name);
-    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], doors: [] }));
+    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], doors: [], signs: [], lifts: [] }));
     return cell;
   }
 
@@ -54,127 +105,475 @@ export class Shell {
     return this.cells.has(name);
   }
 
-  make(name: string): Baked {
+  shell(name: string): Baked {
     const { pieces, walls, doors } = this.cells.get(name)!;
     const [column, row] = name.split(",").map(Number) as [number, number];
-    const build = new Builder(this.light);
+    const build = new Builder(this.light.at, this.options.simple);
     for (const i of pieces) this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL]);
-    for (const w of walls) this.wall(build, w);
-    for (const i of doors) this.door(build, i);
+    for (const n of walls) this.wall(build, n);
+    for (const i of doors) this.entrance(build, i);
     return build.done();
   }
 
-  private room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number]): void {
-    const { x: ox, z: oz, ux, uz } = this.grids.get(piece.place)!;
-    const grid = ([x, , z]: V3) => [(x - ox) * ux + (z - oz) * uz, (z - oz) * ux - (x - ox) * uz] as const;
-    const back = ([u, v]: readonly [number, number]) => [ox + u * ux - v * uz, oz + u * uz + v * ux] as const;
-    const inCell = (area: Flat) => clip(clip(clip(clip(area, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
-    for (const triangle of triangles(piece)) {
-      const area = inCell(triangle);
-      if (area.length < 3) continue;
-      build.polygon(CEILING, area.map(([x, z]): V3 => [x, heightOf(piece, x, z) + piece.h, z]), grid);
-      if (piece.kind === "stairs") this.steps(build, piece, area, grid);
-      else build.polygon(FLOOR, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), grid);
+  details(name: string): Baked {
+    const { pieces, walls, signs, lifts } = this.cells.get(name)!;
+    const build = new Builder(this.light.at, this.options.simple, 2.5);
+    for (const n of walls) {
+      const s = this.spot(this.plan.walls[n]!);
+      const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
+      for (const { word, from } of this.things.get(n) ?? []) thing(build, word, s.moved(from), look, this.sheet!);
     }
+    for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
+      if (cellOf(spot.x, spot.z) === name) furnish(build, use, spot, this.options.simple);
+    }
+    if (!this.options.simple) for (const i of pieces) this.overhead(build, this.plan.pieces[i]!, name);
+    for (const i of signs) this.sign(build, i);
+    for (const i of lifts) this.lift(build, i);
+    return build.done();
+  }
 
-    // Lamps sit in the ceiling grid, one panel of 0.61 by 1.22 m about every four metres.
-    if (piece.kind === "stairs" || piece.kind === "ramp") return;
-    const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
-    const corners = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => grid([x!, 0, z!]));
-    const T = 0.61;
-    const range = (k: 0 | 1, step: number) => {
-      const all = corners.map((c) => c[k]);
-      return [Math.floor(Math.min(...all) / step), Math.ceil(Math.max(...all) / step)] as const;
-    };
-    const [a0, a1] = range(0, 6 * T);
-    const [b0, b1] = range(1, 6 * T);
-    for (let a = a0; a <= a1; a++) {
-      for (let b = b0; b <= b1; b++) {
-        const [u, v] = [a * 6 * T, b * 6 * T];
-        const [x, z] = back([u + T, v + T / 2]);
-        if (x < minX || x >= maxX || z < minZ || z >= maxZ) continue;
-        const spots = [[u, v], [u + 2 * T, v], [u + 2 * T, v + T], [u, v + T]].map((p) => back(p as [number, number]));
-        const y = piece.y! + piece.h;
-        if (spots.every(([sx, sz]) => this.plan.pieces[this.floors.under(sx, sz, piece.y!)] === piece)) {
-          build.polygon(LAMP, spots.map(([sx, sz]): V3 => [sx, y - 0.012, sz]), grid);
-        }
+  /** Everything people bump into, as boxes. */
+  *blocks(): Generator<Block> {
+    for (const rink of this.rinks.values()) yield* rink.blocks();
+    for (const [n, list] of this.things) {
+      const s = this.spot(this.plan.walls[n]!);
+      for (const { word, from } of list) {
+        const { wide, deep, tall } = THINGS[word]!;
+        if (tall) yield { ...s.moved(from + wide / 2, 0, deep / 2), wide, deep, tall };
+      }
+    }
+    for (const piece of this.plan.pieces) {
+      for (const { use, spot } of this.furniture(piece)) {
+        const r = REACH[use];
+        if (r) yield { ...spot, wide: use === "library" || use === "study" ? 2 : r * 2, deep: r * 2, tall: 0.8 };
       }
     }
   }
 
+  // --- What goes where ---------------------------------------------------------------------------------------------
+
+  /** The corner where a wall begins, at floor height. */
+  private spot([i, x1, z1, x2, z2]: Wall): Spot {
+    const m = Math.hypot(x2 - x1, z2 - z1);
+    return new Spot(x1, heightOf(this.plan.pieces[i]!, x1, z1), z1, (x2 - x1) / m, (z2 - z1) / m);
+  }
+
+  private look(piece: Piece): Look {
+    return this.bridges.has(piece) ? BRIDGE : lookOf(piece.place);
+  }
+
+  /** A corridor with open air along most of both sides and nothing below it. */
+  private findBridges(): void {
+    const sides = new Map<Piece, [air: number, all: number]>();
+    for (const wall of this.plan.walls) {
+      const [i, x1, z1, x2, z2, kind] = wall;
+      const piece = this.plan.pieces[i]!;
+      if (piece.kind !== "floor" || piece.use || kind === Edge.Step || kind === Edge.Header) continue;
+      const m = Math.hypot(x2 - x1, z2 - z1);
+      const [x, , z] = this.spot(wall).at(m / 2, 0, -1.5);
+      const side = sides.get(piece) ?? [0, 0];
+      side[1] += m;
+      if (kind === Edge.Outer && this.options.ground(x, z) < piece.y! - 2.5) side[0] += m;
+      sides.set(piece, side);
+    }
+    for (const [piece, [air, all]] of sides) if (air > 12 && air > all * 0.6) this.bridges.add(piece);
+  }
+
+  private arrange(wall: Wall, n: number): void {
+    const [i, x1, z1, x2, z2, kind] = wall;
+    const piece = this.plan.pieces[i]!;
+    const m = Math.hypot(x2 - x1, z2 - z1);
+    if (piece.kind === "stairs" || kind === Edge.Step || kind === Edge.Jamb || kind === Edge.Header) return;
+    const s = this.spot(wall);
+    if (kind === Edge.Outer && m > 1.3) {
+      const [x, , z] = s.at(m / 2, 0, -1.5);
+      if (this.options.ground(x, z) < s.y + 0.75) {
+        const head = piece.h > 3.5 ? piece.h - 0.7 : 2.38;
+        const count = Math.max(1, Math.round((m - 0.3) / (this.bridges.has(piece) ? 1.8 : 2.3)));
+        const bay = (m - 0.3) / count;
+        this.windows.set(n, Array.from({ length: count }, (_, k) => ({ from: 0.15 + bay * k + 0.13, to: 0.15 + bay * (k + 1) - 0.13, sill: piece.use ? 0.45 : 0.85, head })));
+        if (piece.use) return;
+      }
+    }
+    // Slopes stay free, and so do walls close to a public door.
+    if (piece.slope || m < 1.6 || this.plan.doors.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) return;
+    const { walls, sills } = this.look(piece);
+    let words = (this.windows.has(n) ? sills : walls).split(" ").filter(Boolean);
+    if (piece.use === "food") words = ["stall"];
+    if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
+    if (piece.use === "ice") words = [];
+    if (this.options.simple) words = words.filter((word) => !SMALL.has(word));
+    const lifts = this.lifts.filter((l) => l.wall === n);
+    const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1))
+      // A clock fits on every short wall, but one in sight is enough.
+      .filter(({ word, from }) => word !== "clock" || chance(x1 + from, z1, 44) < 0.25);
+    if (free.length) this.things.set(n, free);
+  }
+
+  private *furniture({ use, spots, way, y }: Piece): Generator<{ use: NonNullable<Piece["use"]>; spot: Spot }> {
+    for (let k = 0; use && spots && k < spots.length; k += 2) yield { use, spot: new Spot(spots[k]!, y!, spots[k + 1]!, way![0], way![1]) };
+  }
+
+  /** Building measures: metres along and across from the building's own corner. */
+  private grid(place: string | null) {
+    const { x: ox, z: oz, ux, uz } = this.grids.get(place)!;
+    return {
+      to: ([x, , z]: V3): UV => [(x - ox) * ux + (z - oz) * uz, (z - oz) * ux - (x - ox) * uz],
+      back: (u: number, v: number): XZ => [ox + u * ux - v * uz, oz + u * uz + v * ux],
+    };
+  }
+
+  /** Grid points every `step` metres that lie on a level piece with some room around them. */
+  private *points(piece: Piece, step: number, half: UV): Generator<{ u: number; v: number; x: number; z: number }> {
+    if (piece.slope) return;
+    const { to, back } = this.grid(piece.place);
+    const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
+    const corners = ([[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const).map(([x, z]) => to([x, 0, z]));
+    const [us, vs] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
+    for (let a = Math.floor(Math.min(...us) / step); a <= Math.max(...us) / step; a++) {
+      for (let b = Math.floor(Math.min(...vs) / step); b <= Math.max(...vs) / step; b++) {
+        const [u, v] = [a * step + half[0], b * step + half[1]];
+        const free = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).every(([p, q]) => {
+          const [x, z] = back(u + p * half[0], v + q * half[1]);
+          return this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
+        });
+        const [x, z] = back(u, v);
+        if (free) yield { u, v, x, z };
+      }
+    }
+  }
+
+  /** Ceiling panels of 0.61 by 1.22 m along the corridors, pendants in high rooms, round lamps over stairs. */
+  private *lamps(piece: Piece): Generator<{ spot: Spot; power: number; kind: "panel" | "pendant" | "round" }> {
+    const { ux, uz } = this.grids.get(piece.place)!;
+    if (piece.slope) {
+      const [ax, az, , bx, bz] = piece.slope;
+      const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
+      const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      const along = Math.abs(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / Math.hypot(bx - ax, bz - az));
+      const nth = piece.kind === "stairs" ? Math.floor(along / 1.3) : 1;
+      const y = heightOf(piece, x, z);
+      if (nth % 2 === 1 && this.plan.pieces[this.floors.under(x, z, y)] === piece) yield { spot: new Spot(x, y + piece.h, z, ux, uz), power: 1, kind: "round" };
+      return;
+    }
+    const [y, high] = [piece.y!, piece.h > 5];
+    const rink = this.rinks.get(piece);
+    if (piece.use) {
+      for (const { x, z } of this.points(piece, (rink ? 10 : high ? 5 : 6) * TILE, [TILE, TILE / 2])) {
+        if (rink) yield { spot: new Spot(x, rink.roof(x, z) - 0.9, z, ux, uz), power: 0, kind: "round" };
+        else yield { spot: new Spot(x, y + (high ? 3.4 : piece.h), z, ux, uz), power: high ? 1.5 : 1.9, kind: high ? "pendant" : "panel" };
+      }
+      return;
+    }
+    const { lamps = [] } = piece;
+    for (let k = 0; k < lamps.length; k += 4) yield { spot: new Spot(lamps[k]!, y + piece.h, lamps[k + 1]!, lamps[k + 2]!, lamps[k + 3]!), power: 1.05, kind: "panel" };
+  }
+
+  /** Middles of the glass fields in the roof of an atrium. */
+  private *skylights(piece: Piece): Generator<XZ> {
+    if (piece.use !== "food" && piece.use !== "atrium") return;
+    for (const { x, z } of this.points(piece, 6 * TILE, [2 * TILE, 2 * TILE])) yield [x, z];
+  }
+
+  // --- Rooms -------------------------------------------------------------------------------------------------------
+
+  private room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number]): void {
+    const look = this.look(piece);
+    const { to, back } = this.grid(piece.place);
+    const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
+    const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
+    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xdad9d3] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
+    const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
+    const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
+    const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
+    const dirt = this.dirt(piece);
+    const rink = this.rinks.get(piece);
+    const step = TILE * (rink ? 8 : 2);
+
+    for (const triangle of triangles(piece)) {
+      let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
+      if (area.length < 3) continue;
+      const top = (p: XZ): V3 => [p[0], rink?.roof(p[0], p[1]) ?? heightOf(piece, p[0], p[1]) + piece.h, p[1]];
+      if (piece.kind === "stairs") {
+        build.polygon(overhead, area.map(top), to);
+        this.steps(build, piece, area, look);
+        continue;
+      }
+      // Squares of two tiles, so that light and dirt can change across the floor.
+      const flat = area.map((p) => to([p[0], 0, p[1]]));
+      const [u0, u1] = [Math.min(...flat.map((p) => p[0])), Math.max(...flat.map((p) => p[0]))];
+      for (let a = Math.floor(u0 / step); a * step < u1; a++) {
+        const band = clip(clip(flat, 1, 0, a * step), -1, 0, -(a + 1) * step);
+        if (band.length < 3) continue;
+        const [v0, v1] = [Math.min(...band.map((p) => p[1])), Math.max(...band.map((p) => p[1]))];
+        for (let b = Math.floor(v0 / step); b * step < v1; b++) {
+          const square = clip(clip(band, 0, 1, b * step), 0, -1, -(b + 1) * step);
+          if (square.length < 3) continue;
+          area = square.map((p) => back(p[0], p[1]));
+          const m = [square.reduce((s, p) => s + p[0], 0) / square.length, square.reduce((s, p) => s + p[1], 0) / square.length] as const;
+          build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirt, 0.35 * chance(m[0], m[1], 3));
+          if (!open(m[0], m[1])) build.polygon(overhead, area.map(top), to, overhead[0] === "ceiling" ? stain : 0);
+        }
+      }
+    }
+
+    rink?.draw(build, within);
+
+    const roof = piece.slope ? 0 : piece.y! + piece.h;
+    for (const [u, v] of glass) {
+      const [x, z] = back(u, v);
+      if (!within(x, z)) continue;
+      // The frame of one glass field, with a cross in it. The sky itself shows through.
+      const { ux, uz } = this.grids.get(piece.place)!;
+      const s = new Spot(x, roof, z, ux, uz);
+      const r = 2 * TILE;
+      s.box(build, ["paint", 0xe9e7e0], -r, r, 0, 0.5, r - 0.02, r, "k");
+      s.box(build, ["paint", 0xe9e7e0], -r, r, 0, 0.5, -r, -r + 0.02, "f");
+      s.box(build, ["paint", 0xe9e7e0], r - 0.02, r, 0, 0.5, -r, r, "l");
+      s.box(build, ["paint", 0xe9e7e0], -r, -r + 0.02, 0, 0.5, -r, r, "r");
+      s.box(build, FRAME, -r, r, 0.42, 0.5, -0.04, 0.04, "fkb");
+      s.box(build, FRAME, -0.04, 0.04, 0.42, 0.5, -r, r, "lrb");
+    }
+    const lamp: Surface = ["light", look.lamp];
+    for (const { spot: s, kind } of this.lamps(piece)) {
+      if (!within(s.x, s.z)) continue;
+      if (kind === "round") s.box(build, lamp, -0.2, 0.2, -0.08, 0, -0.2, 0.2, "fklrb");
+      else if (kind === "panel") {
+        s.box(build, lamp, -TILE + 0.03, TILE - 0.03, -0.012, 0, -TILE / 2 + 0.03, TILE / 2 - 0.03, "b");
+        s.box(build, ["paint", 0xf2f1ec], -TILE, TILE, -0.008, 0, -TILE / 2, TILE / 2, "b");
+      } else {
+        // A bowl on a cable.
+        s.box(build, ["metal", look.accent], -0.24, 0.24, 0, 0.22, -0.24, 0.24, "fklrt");
+        s.box(build, lamp, -0.22, 0.22, -0.01, 0, -0.22, 0.22, "b");
+        s.box(build, FRAME, -0.008, 0.008, 0.22, roof - s.y, -0.008, 0.008, "fklr");
+      }
+    }
+  }
+
+  /** Air vents, sprinklers and speakers between the lamps, and club banners in high halls. */
+  private overhead(build: Builder, piece: Piece, name: string): void {
+    if (piece.slope || piece.use === "ice") return;
+    const roof = piece.y! + piece.h;
+    const mine = ({ x, z }: Spot) => cellOf(x, z) === name && this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
+    for (const { spot, kind } of this.lamps(piece)) {
+      if (kind === "panel") {
+        const [vent, sprinkler] = [spot.moved(3 * TILE), spot.moved(1.5 * TILE, 0, 0.5 * TILE)];
+        if (mine(vent)) {
+          if (chance(vent.x, vent.z, 31) < 0.55) for (const [k, r] of [0.29, 0.22, 0.15, 0.08].entries()) vent.box(build, ["paint", k % 2 ? 0x77756f : 0xeceae4], -r, r, -0.006 - k * 0.003, 0, -r, r, "b");
+          else vent.box(build, ["paint", 0x8d8b85], -0.12, 0.12, -0.008, 0, -0.12, 0.12, "b");
+        }
+        if (mine(sprinkler)) sprinkler.box(build, RAIL, -0.018, 0.018, -0.06, 0, -0.018, 0.018, "fklrb");
+      } else if (kind === "pendant" && chance(spot.x, spot.z, 32) < 0.25) {
+        const s = spot.moved(2 * TILE, roof - spot.y);
+        if (!mine(s) || piece.h < 5) continue;
+        const poster = this.sheet!.posters[Math.floor(chance(s.x, s.z, 33) * this.sheet!.posters.length)];
+        const low = 3 - piece.h;
+        for (const side of [s, s.turned(180)]) side.sheet(build, ["print", 0xffffff], -0.55, 0.55, low, low + 1.5, 0.004, poster);
+        for (const u of [-0.5, 0.48]) s.box(build, FRAME, u, u + 0.02, low + 1.5, 0, -0.005, 0.005, "fk");
+        s.box(build, ["wood", 0x6e4a30], -0.58, 0.58, low + 1.5, low + 1.53, -0.012, 0.012, "fkb");
+      }
+    }
+  }
+
+  /** Salt, slush and footprints: strong inside the doors, thinning out over some fifteen metres. */
+  private dirt(piece: Piece): (p: V3) => number {
+    const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
+    const doors = this.plan.doors.filter((d) => Math.abs(d.y - (piece.y ?? piece.slope![2])) < 2 && d.x > x0 - 16 && d.x < x1 + 16 && d.z > z0 - 16 && d.z < z1 + 16);
+    const slush = this.options.slush();
+    return ([x, , z]) => {
+      const near = doors.reduce((best, d) => Math.min(best, Math.hypot(d.x - x, d.z - z)), 99);
+      return Math.min(0.08 + 0.1 * chance(x, z, 8) + slush * Math.exp(-near / 5.5) * (0.6 + 0.7 * chance(x, z, 9)), 1);
+    };
+  }
+
   /** Treads at half height above and below the smooth slope that feet follow, so a foot never sinks in far. */
-  private steps(build: Builder, piece: Piece, area: Flat, grid: (p: V3) => readonly [number, number]): void {
+  private steps(build: Builder, piece: Piece, area: XZ[], look: Look): void {
+    const { to } = this.grid(piece.place);
+    const tread: Surface = ["terrazzo", 0x968f84];
     const [ax, az, ay, bx, bz, by] = piece.slope!;
     const run = Math.hypot(bx - ax, bz - az);
     const [dx, dz] = [(bx - ax) / run, (bz - az) / run];
     const count = Math.max(1, Math.round(Math.abs(by - ay) / RISER));
+    const up = by > ay ? 1 : -1;
     const at = ([x, z]: XZ) => (((x - ax) * dx + (z - az) * dz) / run) * count + 0.5;
     const first = Math.max(0, Math.floor(Math.min(...area.map(at)) + 1e-6));
     const last = Math.min(count, Math.ceil(Math.max(...area.map(at)) - 1e-6) - 1);
     for (let k = first; k <= last; k++) {
       const s = ax * dx + az * dz;
-      const [from, to] = [s + ((k - 0.5) / count) * run, s + ((k + 0.5) / count) * run];
-      const tread = clip(clip(area, dx, dz, from), -dx, -dz, -to);
+      const [from, end] = [s + ((k - 0.5) / count) * run, s + ((k + 0.5) / count) * run];
+      const step = clip(clip(area, dx, dz, from), -dx, -dz, -end);
       const y = ay + ((by - ay) * k) / count;
-      if (tread.length > 2) build.polygon(TREAD, tread.toReversed().map(([x, z]): V3 => [x, y, z]), grid, 0, 0.4);
+      const lay = (part: XZ[], surface: Surface, lift: number) => part.length > 2 && build.polygon(surface, part.toReversed().map(([x, z]): V3 => [x, y + lift, z]), to, 0.1, 0.3);
+      lay(step, tread, 0);
+      // A dark strip on the edge of every step.
+      const nose = up > 0 ? clip(step, -dx, -dz, -(from + 0.05)) : clip(step, dx, dz, end - 0.05);
+      if (up > 0 ? k > 0 : k < count) lay(nose, ["rubber", 0x2c2c2e], 0.002);
       if (!k) continue;
-      const edge = area.flatMap((p, i) => {
+      const edge = area.flatMap((p, i): XZ[] => {
         const q = area[(i + 1) % area.length]!;
         const [d, e] = [p[0] * dx + p[1] * dz - from, q[0] * dx + q[1] * dz - from];
-        return d < 0 === e < 0 ? [] : [[p[0] + ((q[0] - p[0]) * d) / (d - e), p[1] + ((q[1] - p[1]) * d) / (d - e)] as XZ];
+        return d < 0 === e < 0 ? [] : [[p[0] + ((q[0] - p[0]) * d) / (d - e), p[1] + ((q[1] - p[1]) * d) / (d - e)]];
       });
       if (edge.length < 2) continue;
       const below = y - (by - ay) / count;
       // The front of a step looks down the stairs.
       let [p, q] = edge as [XZ, XZ];
-      const looks = (-(q[1] - p[1]) * dx + (q[0] - p[0]) * dz) * (by - ay);
-      if (looks > 0) [p, q] = [q, p];
-      build.upright(TREAD, p[0], p[1], q[0], q[1], [Math.min(y, below), Math.min(y, below)], [Math.max(y, below), Math.max(y, below)], 0, 0.15);
+      if ((-(q[1] - p[1]) * dx + (q[0] - p[0]) * dz) * up > 0) [p, q] = [q, p];
+      const [low, high] = [Math.min(y, below), Math.max(y, below)];
+      // Social Sciences has painted steps, like the stairs that tell the frog's story there.
+      build.upright(piece.place === "SS" ? ["paint", [0x6aa84f, 0xe0a526, 0x5f8f86, 0xc75b39][k % 4]!] : ["terrazzo", look === lookOf("ST") ? 0x7a5a45 : 0x8a8378], p[0], p[1], q[0], q[1], [low, low], [high, high], 0, 0.15);
     }
   }
 
-  private wall(build: Builder, [i, x1, z1, x2, z2, kind]: Wall): void {
+  private wall(build: Builder, n: number): void {
+    const wall = this.plan.walls[n]!;
+    const [i, x1, z1, x2, z2, kind] = wall;
     const piece = this.plan.pieces[i]!;
-    const low: [number, number] = [heightOf(piece, x1, z1), heightOf(piece, x2, z2)];
-    const high: [number, number] = [low[0] + piece.h, low[1] + piece.h];
-    if (kind === Edge.Step) {
-      // Out of the room is where the higher floor lies.
-      const m = Math.hypot(x2 - x1, z2 - z1);
+    const look = this.look(piece);
+    const m = Math.hypot(x2 - x1, z2 - z1);
+    const low: UV = [heightOf(piece, x1, z1), heightOf(piece, x2, z2)];
+    const high: UV = [low[0] + piece.h, low[1] + piece.h];
+    if (kind === Edge.Step || kind === Edge.Header) {
+      // Out of the room is where the higher floor or the lower ceiling lies.
       const [ox, oz] = [((z2 - z1) / m) * 0.03, (-(x2 - x1) / m) * 0.03];
-      const next = this.plan.pieces[this.floors.under((x1 + x2) / 2 + ox, (z1 + z2) / 2 + oz, (low[0] + low[1]) / 2 + 0.1)];
+      const next = this.plan.pieces[this.floors.under((x1 + x2) / 2 + ox, (z1 + z2) / 2 + oz, (low[0] + low[1]) / 2)];
       if (!next) return;
-      const up: [number, number] = [heightOf(next, x1 + ox, z1 + oz), heightOf(next, x2 + ox, z2 + oz)];
-      build.upright(TREAD, x1, z1, x2, z2, low, up);
-      build.upright(WALL, x2, z2, x1, z1, [high[1], high[0]], [up[1] + next.h, up[0] + next.h]);
+      const over: UV = [heightOf(next, x1 + ox, z1 + oz), heightOf(next, x2 + ox, z2 + oz)];
+      if (kind === Edge.Step) build.upright(["terrazzo", 0x8a8378], x1, z1, x2, z2, low, over);
+      else build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], high);
       return;
     }
-    const drop = piece.kind === "stairs" ? RISER : 0;
-    const base: [number, number] = [low[0] + 0.1, low[1] + 0.1];
-    build.upright(WALL, x1, z1, x2, z2, base, high);
-    build.upright(BASE, x1, z1, x2, z2, [low[0] - drop, low[1] - drop], base);
+
+    const s = this.spot(wall);
+    const slope = (low[1] - low[0]) / m;
+    /** A strip of wall between two heights above the floor, from `a` to `b` metres along. */
+    const strip = (surface: Surface, a: number, b: number, from: number, to: number, out = 0, dirt: number | ((p: V3) => number) = 0) => {
+      if (b - a < 0.01 || to - from < 0.01) return;
+      const [p, q] = [s.at(a, 0, out), s.at(b, 0, out)];
+      build.upright(surface, p[0], p[2], q[0], q[2], [p[1] + slope * a + from, p[1] + slope * b + from], [p[1] + slope * a + to, p[1] + slope * b + to], a, dirt);
+    };
+    const smudge = (p: V3) => 0.05 + 0.18 * chance(p[0], p[2], 21) * (p[1] < s.y + 1.3 ? 1 : 0.3);
+    const cover = (a: number, b: number, from: number, to: number) => {
+      const split = look.lower && piece.use !== "food" && piece.use !== "library" ? look.split! : 0;
+      if (split > from) strip(look.lower!, a, b, from, Math.min(split, to), 0, smudge);
+      if (to > split) strip(look.wall, a, b, Math.max(split, from), to, 0, smudge);
+    };
+    const drop = piece.kind === "stairs" ? -RISER : 0;
+    strip(["rubber", look.base], 0, m, drop, 0.1, 0.008, 0.25);
+    const list = this.windows.get(n) ?? [];
+    let at = 0;
+    for (const w of list) {
+      cover(at, w.from, 0.1, piece.h);
+      cover(w.from, w.to, 0.1, w.sill);
+      cover(w.from, w.to, w.head, piece.h);
+      this.window(build, s, w);
+      at = w.to;
+    }
+    cover(at, m, 0.1, piece.h);
+    if (this.bridges.has(piece) && list.length) {
+      const brown: Surface = ["metal", 0x3d2a20];
+      for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
+        s.box(build, brown, u - 0.07, u + 0.07, 0, piece.h, 0, 0.1, "flr");
+        // Half a beam: the other half comes from the wall across.
+        s.box(build, brown, u - 0.07, u + 0.07, piece.h - 0.2, piece.h, 0.1, 1.8, "lrb");
+      }
+      s.box(build, ["wood", 0x8a5b38], 0, m, 0.9, 0.95, 0.1, 0.16, "ftb");
+    }
+    if (look.lower && look.lower[0] === "wood" && !list.length) strip(["wood", 0x6e4a30], 0, m, look.split! - 0.02, look.split! + 0.03, 0.015);
+
+    // Rails along stairs and ramps.
+    if (piece.slope && m > 0.5 && Math.abs(slope) > 0.03) {
+      const rail = (from: number, to: number, o0: number, o1: number, sides: "front" | "top") => {
+        const [a, b, c, d] = sides === "front"
+          ? [s.at(0, from, o1), s.at(m, from + slope * m, o1), s.at(m, to + slope * m, o1), s.at(0, to, o1)]
+          : [s.at(0, to, o1), s.at(m, to + slope * m, o1), s.at(m, to + slope * m, o0), s.at(0, to, o0)];
+        build.polygon(piece.place === "SS" || look.lower?.[0] === "wood" ? ["wood", 0x8a5b38] : RAIL, [a!, b!, c!, d!], (p) => [p[0], p[1]]);
+      };
+      rail(0.88, 0.93, 0.05, 0.1, "front");
+      rail(0.88, 0.93, 0.05, 0.1, "top");
+      for (let u = 0.3; u < m; u += 1.2) s.moved(u, slope * u).box(build, RAIL, -0.015, 0.015, 0.82, 0.88, 0, 0.08, "flrb");
+    }
   }
 
-  /** A frame around the way out. */
-  private door(build: Builder, i: number): void {
+  /** A frame of 0.18 m deep with a bar in the middle. There is no pane: the campus outside shows as it is. */
+  private window(build: Builder, s: Spot, { from, to, sill, head }: Window): void {
+    const white: Surface = ["paint", 0xe4e1d8];
+    const depth = -0.18;
+    s.box(build, white, from, to, head - 0.001, head, depth, 0, "b");
+    s.box(build, white, from - 0.001, from, sill, head, depth, 0, "r");
+    s.box(build, white, to, to + 0.001, sill, head, depth, 0, "l");
+    s.box(build, ["wood", 0xa9835a], from - 0.02, to + 0.02, sill - 0.03, sill, depth, 0.06, "ftlr", 0.1);
+    const t = 0.05;
+    s.box(build, FRAME, from, from + t, sill, head, depth, depth + 0.06, "fr");
+    s.box(build, FRAME, to - t, to, sill, head, depth, depth + 0.06, "fl");
+    s.box(build, FRAME, from, to, head - t, head, depth, depth + 0.06, "fb");
+    s.box(build, FRAME, from, to, sill, sill + t, depth, depth + 0.06, "ft");
+    const middle = (from + to) / 2;
+    s.box(build, FRAME, middle - t / 2, middle + t / 2, sill, head, depth, depth + 0.06, "flr");
+    if (head - sill > 2.4) s.box(build, FRAME, from, to, sill + 1.1, sill + 1.1 + t, depth, depth + 0.06, "ftb");
+  }
+
+  // --- Doors, signs and lifts --------------------------------------------------------------------------------------
+
+  /** The mat, the sill and the green sign above the way out. Frames and moving glass are in doors.ts. */
+  private entrance(build: Builder, i: number): void {
     const { x, y, z, ax, az } = this.plan.doors[i]!;
-    const at = (side: number, out: number): XZ => [x - az * side + ax * out, z + ax * side + az * out];
-    const box = (s0: number, s1: number, o0: number, o1: number, y0: number, y1: number) => {
-      const c = [at(s0, o0), at(s1, o0), at(s1, o1), at(s0, o1)] as const;
-      for (let k = 0; k < 4; k++) build.upright(FRAME, ...c[k]!, ...c[(k + 1) % 4]!, [y0, y0], [y1, y1]);
-      build.polygon(FRAME, c.map((p): V3 => [p[0], y0, p[1]]), (p) => [p[0], p[2]]);
-    };
-    box(-1.25, -1.17, -0.06, 0.06, y, y + 2.4);
-    box(1.17, 1.25, -0.06, 0.06, y, y + 2.4);
-    box(-1.25, 1.25, -0.06, 0.06, y + 2.3, y + 2.8);
+    const s = new Spot(x, y, z, -az, ax);
+    const [w, d] = [1.25, 0.15];
+    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, -d, d, "fkb");
+    s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
+    s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
+    s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
+    // In snow the caretakers put out a yellow sign: two boards that lean together.
+    if (this.options.slush() < 0.5 || chance(x, z, 41) > 0.6) return;
+    const sign = s.moved(chance(x, z, 42) < 0.5 ? -0.95 : 0.95, 0, 2.5).turned((chance(x, z, 43) - 0.5) * 50);
+    for (const side of [sign, sign.turned(180)]) {
+      const board = (w0: number, w1: number, low: number, high: number, out: number) => {
+        const lean = (up: number) => 0.15 - up * 0.22 + out;
+        return [side.at(-w0, low, lean(low)), side.at(w0, low, lean(low)), side.at(w1, high, lean(high)), side.at(-w1, high, lean(high))];
+      };
+      build.polygon(["paint", 0xf2c21c], board(0.15, 0.11, 0, 0.62, 0), (p) => [p[0], p[1]], 0.1);
+      build.polygon(["paint", 0x1d1d1d], board(0.09, 0.082, 0.2, 0.3, 0.003), (p) => [p[0], p[1]]);
+      build.polygon(["paint", 0x1d1d1d], board(0.05, 0.05, 0.36, 0.5, 0.003), (p) => [p[0], p[1]]);
+    }
+  }
+
+  /** A hanging sign that tells people walking towards it where the ways lead. */
+  private sign(build: Builder, i: number): void {
+    const { x, y, z, ax, az, lines } = this.plan.signs[i]!;
+    const [sheet, { names }] = [this.sheet!, this.options];
+    const h = lines.length > 3 ? 0.15 : 0.17;
+    const rows = lines.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) }));
+    const wide = Math.max(...rows.map((r) => r.wide * h)) + h + 0.06;
+    const s = new Spot(x, y, z, az, -ax).moved(-wide / 2);
+    const [top, low] = [2.72, 2.72 - rows.length * h - 0.04];
+    s.box(build, ["paint", 0x20262c], 0, wide, low, top, -0.02, 0.02, "fklrtb");
+    rows.forEach(({ arrow, frame, wide: w }, k) => {
+      const at = top - 0.02 - (k + 1) * h;
+      s.sheet(build, ["print", 0xffffff], 0.03, 0.03 + h, at, at + h, 0.023, sheet.arrows[arrow]);
+      s.sheet(build, ["print", 0xffffff], 0.03 + h, 0.03 + h + w * h, at, at + h, 0.023, frame);
+    });
+    for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, 2.8, -0.01, 0.01, "fklr");
+  }
+
+  /** Steel doors in a frame, a call button, and a light that shows the floor. */
+  private lift(build: Builder, i: number): void {
+    const { x, y, z, ax, az } = this.lifts[i]!;
+    const s = new Spot(x, y, z, az, -ax);
+    s.box(build, FRAME, -0.7, -0.55, 0, 2.25, 0, 0.06, "flr");
+    s.box(build, FRAME, 0.55, 0.7, 0, 2.25, 0, 0.06, "flr");
+    s.box(build, FRAME, -0.7, 0.7, 2.1, 2.25, 0, 0.06, "ftb");
+    s.sheet(build, ["metal", 0xb9bcbe], -0.55, -0.003, 0, 2.1, 0.012, undefined, 0.12);
+    s.sheet(build, ["metal", 0xb4b7b9], 0.003, 0.55, 0, 2.1, 0.012, undefined, 0.12);
+    s.box(build, RAIL, 0.8, 0.9, 1.0, 1.2, 0, 0.03, "flrtb");
+    s.sheet(build, ["light", 0xffb347], 0.835, 0.865, 1.08, 1.11, 0.033);
+    s.sheet(build, ["light", 0xffb347], -0.06, 0.06, 2.15, 2.2, 0.063);
   }
 }
 
-type XZ = readonly [number, number];
-type Flat = XZ[];
-
 /** Keeps the part of a convex area where x * nx + z * nz is at least `least`. */
-function clip(area: Flat, nx: number, nz: number, least: number): Flat {
-  const out: Flat = [];
+function clip(area: XZ[], nx: number, nz: number, least: number): XZ[] {
+  const out: XZ[] = [];
   area.forEach((p, i) => {
     const q = area[(i + 1) % area.length]!;
     const d = p[0] * nx + p[1] * nz - least;

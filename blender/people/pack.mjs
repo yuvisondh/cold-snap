@@ -9,11 +9,11 @@ import { MeshoptSimplifier } from "meshoptimizer";
 
 const RAW = "data/raw/people/";
 const OUT = "web/public/people/";
-/** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,500 and 260. */
+/** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,300 and 230. */
 const WANT = {
-  body: [4400, 900, 170], head: [2600, 460, 100], toque: [2700, 500, 120], pompom: [2800, 540, 130], legs: [1100, 280, 84], hands: [800, 110, 16],
-  gloves: [640, 100, 16], jacket: [1900, 420, 84], hood: [400, 90, 18], hooded: [620, 130, 28], scarf: [500, 90, 14], gaiter: [220, 50, 12],
-  boots: [640, 130, 32], pack: [700, 120, 26], phone: [32, 12, 12],
+  body: [4400, 800, 120], head: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
+  gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
+  boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2],
 };
 const SPAN = 3.4; // metres covered by 16 bits, from -1.2
 
@@ -53,6 +53,39 @@ function simplify(mesh, tri, triangles, loose) {
   if (out.length > triangles * 4.5) [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, null, triangles * 3, 1, ["Permissive", ...prune]);
   if (out.length > triangles * 5) [out] = MeshoptSimplifier.simplifySloppy(tri, mesh.pos, 3, null, triangles * 3, 1);
   return out;
+}
+
+/**
+ * Leaves out skin that only looks at other skin a finger away: gums, teeth, the backs of eyelids.
+ * Seen from a few metres they are hidden, and shrinking would pull them through the lips as dark spots.
+ */
+function open(mesh, tri) {
+  const skin = [];
+  for (let t = 0; t < tri.length; t += 3) if (mesh.tag[tri[t] * 2] === 0) skin.push(t);
+  const at = (i) => mesh.pos.subarray(i * 3, i * 3 + 3);
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const faces = skin.map((t) => {
+    const [a, b, c] = [at(tri[t]), at(tri[t + 1]), at(tri[t + 2])];
+    const [e1, e2] = [minus(b, a), minus(c, a)];
+    const n = cross(e1, e2), size = Math.hypot(...n) || 1;
+    return { t, a, e1, e2, n: n.map((v) => v / size), middle: [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3) };
+  });
+  const hidden = new Set();
+  for (const face of faces) {
+    for (const wall of faces) {
+      if (wall === face || Math.hypot(...minus(wall.middle, face.middle)) > 0.045) continue;
+      const p = cross(face.n, wall.e2), det = dot(wall.e1, p);
+      if (Math.abs(det) < 1e-12) continue;
+      const s = minus(face.middle, wall.a), u = dot(s, p) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(s, wall.e1), v = dot(face.n, q) / det;
+      const far = dot(wall.e2, q) / det;
+      if (v >= 0 && u + v <= 1 && far > 1e-4 && far < 0.03) { hidden.add(face.t); break; }
+    }
+  }
+  return tri.filter((_, i) => !hidden.has(i - (i % 3)));
 }
 
 const HAT = rest.slots.indexOf("hat");
@@ -119,7 +152,8 @@ const totals = {};
 const index = parts.map((part) => {
   const mesh = weld(part);
   const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part.kind);
-  const mid = shrink(mesh, near, WANT[part.kind][1], part.kind);
+  const outside = ["head", "toque", "pompom", "body"].includes(part.kind) ? open(mesh, near) : near;
+  const mid = shrink(mesh, outside, WANT[part.kind][1], part.kind);
   const far = shrink(mesh, mid, WANT[part.kind][2], part.kind);
   const local = new Map();
   const start = [lowPoints[0].length, nearPoints[0].length];

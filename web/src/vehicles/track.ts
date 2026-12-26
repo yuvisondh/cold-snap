@@ -60,21 +60,22 @@ export function redLine(heightAt: (x: number, z: number) => number): { north: Li
   });
   return { north, south, crossovers };
 }
+type Detail = "laptop" | "phone";
 type Near = { l: Line; s: number; distance: number };
 
 export const platformHeight = (a: number) => PLATFORM.y + (Math.min(Math.max(a, PLATFORM.start), PLATFORM.end) - PLATFORM.start) * PLATFORM.slope;
 
 const PIECE = 330;
 
-/** Rails, sleepers, poles and wires (`trim`, for the "tinted" look) and crushed stone, cut into lengths so that far ones can be skipped. */
-export function trackPieces(north: Line, south: Line, crossovers: Line[], heightAt: (x: number, z: number) => number, detail: "laptop" | "phone") {
+/** `shadow` gets the poles near the station. Rails, sleepers, poles and wires (`trim`, for the "tinted" look) and crushed stone, cut into lengths so that far ones can be skipped. */
+export function trackPieces(north: Line, south: Line, crossovers: Line[], heightAt: (x: number, z: number) => number, detail: Detail, shadow?: Builder) {
   const pieces: { trim: Builder; ballast: Builder }[] = [];
   const piece = (s: number) => (pieces[Math.floor(s / PIECE)] ??= { trim: new Builder(), ballast: new Builder() });
   // Real spacing near the station; every second one where nobody gets close.
   const sleepers = (b: Builder, line: Line, from: number, to: number) => {
     const { x, z } = line.at(from);
     const every = detail === "laptop" && Math.abs(across(x, z)[0]) < 200 ? 0.75 : 1.5;
-    for (let s = Math.ceil(from / every) * every; s < to; s += every) sleeper(b, line, s);
+    for (let s = Math.ceil(from / every) * every; s < to; s += every) sleeper(b, line, s, detail);
   };
 
   for (const line of [north, south]) {
@@ -82,17 +83,17 @@ export function trackPieces(north: Line, south: Line, crossovers: Line[], height
     for (let s = 0; s < line.length - 0.5; s += 6) {
       const to = Math.min(s + 6, line.length);
       const { trim, ballast } = piece(reversed ? line.length - s - 1 : s);
-      rails(trim, line, s, to);
-      bed(ballast, line, s, to, heightAt);
+      rails(trim, line, s, to, detail);
+      bed(ballast, line, s, to, heightAt, detail);
       sleepers(trim, line, s, to);
     }
   }
   for (const line of crossovers) {
     const s = north.nearest(line.at(line.length / 2).x, line.at(line.length / 2).z).s;
-    for (let t = 0; t < line.length - 0.5; t += 6) rails(piece(s).trim, line, t, Math.min(t + 6, line.length));
+    for (let t = 0; t < line.length - 0.5; t += 6) rails(piece(s).trim, line, t, Math.min(t + 6, line.length), detail);
     sleepers(piece(s).trim, line, 6, line.length - 6);
   }
-  overhead(north, south, piece);
+  overhead(north, south, piece, detail, shadow);
   return pieces.filter(Boolean);
 }
 
@@ -102,10 +103,10 @@ function beside(line: Line, s: number, side: number, up: number): V3 {
   return [p.x - p.dz * side, p.y + up, p.z + p.dx * side];
 }
 
-function rails(b: Builder, line: Line, from: number, to: number): void {
+function rails(b: Builder, line: Line, from: number, to: number, detail: Detail): void {
   for (const centre of [-GAUGE / 2 - 0.035, GAUGE / 2 + 0.035]) {
     // Head and web of the rail; the foot is under the stones.
-    const profile: [number, number, Look][] = [[0.02, -0.15, RAIL_SIDE], [0.036, -0.035, RAIL_SIDE], [0.036, 0, RAIL_TOP], [-0.036, 0, RAIL_SIDE], [-0.036, -0.035, RAIL_SIDE], [-0.02, -0.15, RAIL_SIDE]];
+    const profile: [number, number, Look][] = detail === "phone" ? [[0.036, -0.15, RAIL_SIDE], [0.036, 0, RAIL_TOP], [-0.036, 0, RAIL_SIDE], [-0.036, -0.15, RAIL_SIDE]] : [[0.02, -0.15, RAIL_SIDE], [0.036, -0.035, RAIL_SIDE], [0.036, 0, RAIL_TOP], [-0.036, 0, RAIL_SIDE], [-0.036, -0.035, RAIL_SIDE], [-0.02, -0.15, RAIL_SIDE]];
     for (let i = 0; i < profile.length - 1; i++) {
       const [x0, y0, look] = profile[i]!;
       const [x1, y1] = profile[i + 1]!;
@@ -114,16 +115,17 @@ function rails(b: Builder, line: Line, from: number, to: number): void {
   }
 }
 
-function sleeper(b: Builder, line: Line, s: number): void {
+function sleeper(b: Builder, line: Line, s: number, detail: Detail): void {
   const corner = (along: number, side: number, up: number) => beside(line, s + along, side, up);
   const [w, top, low] = [0.12, -0.165, -0.27];
-  b.quad(corner(-w, 1.25, top), corner(-w, -1.25, top), corner(w, -1.25, top), corner(w, 1.25, top), SLEEPER);
+  b.quad(corner(-w, -1.25, top), corner(-w, 1.25, top), corner(w, 1.25, top), corner(w, -1.25, top), SLEEPER);
+  if (detail === "phone") return;
   b.quad(corner(w, -1.25, low), corner(w, 1.25, low), corner(w, 1.25, top), corner(w, -1.25, top), SLEEPER);
   b.quad(corner(-w, 1.25, low), corner(-w, -1.25, low), corner(-w, -1.25, top), corner(-w, 1.25, top), SLEEPER);
 }
 
 /** Crushed stone: a slightly uneven top and a slope down to the ground. */
-function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: number, z: number) => number): void {
+function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: number, z: number) => number, detail: Detail): void {
   const look: Look = { tint: 0x8f8b84, rough: 1, metal: 0 };
   const offsets = [-3.1, -1.75, -0.72, 0, 0.72, 1.75, 3.1];
   const point = (s: number, i: number): V3 => {
@@ -137,15 +139,15 @@ function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: num
     return p;
   };
   const here = line.at(from);
-  const step = Math.abs(across(here.x, here.z)[0]) < 200 ? 3 : 6;
+  const step = detail === "laptop" && Math.abs(across(here.x, here.z)[0]) < 200 ? 3 : 6;
   for (let s = from; s < to - 0.1; s += step) {
     const next = Math.min(s + step, to);
-    for (let i = 0; i < offsets.length - 1; i++) b.quad(point(s, i + 1), point(s, i), point(next, i), point(next, i + 1), look);
+    for (let i = 0; i < offsets.length - 1; i++) b.quad(point(s, i), point(s, i + 1), point(next, i + 1), point(next, i), look);
   }
 }
 
 /** Steel poles between the tracks (outside them at the platform) with brackets, a carrying wire, droppers and the contact wire. */
-function overhead(north: Line, south: Line, piece: (s: number) => { trim: Builder }): void {
+function overhead(north: Line, south: Line, piece: (s: number) => { trim: Builder }, detail: Detail, shadow?: Builder): void {
   const spans: { s: number; other: number }[] = [];
   for (let s = 8; s < north.length; s += POLE_SPACING) {
     const p = north.at(s);
@@ -167,8 +169,9 @@ function overhead(north: Line, south: Line, piece: (s: number) => { trim: Builde
       const side = atPlatform ? 2.35 : -Math.min(gap / 2, 2.6);
       const foot = beside(line, at, side, -0.3);
       if (atPlatform || line === north || gap > 5.4) {
-        trim.tube([foot[0], foot[1] - 0.5, foot[2]], [foot[0], foot[1] + 0.45, foot[2]], 0.34, 10, CONCRETE, true);
-        trim.tube([foot[0], foot[1] + 0.4, foot[2]], [foot[0], foot[1] + 7.6, foot[2]], 0.13, 8, STEEL, true, 0.1);
+        trim.tube([foot[0], foot[1] - 0.5, foot[2]], [foot[0], foot[1] + 0.45, foot[2]], 0.34, detail === "phone" ? 6 : 10, CONCRETE, true);
+        trim.tube([foot[0], foot[1] + 0.4, foot[2]], [foot[0], foot[1] + 7.6, foot[2]], 0.13, detail === "phone" ? 5 : 8, STEEL, true, 0.1);
+        if (Math.abs(a) < 160) shadow?.tube(foot, [foot[0], foot[1] + 7.6, foot[2]], 0.13, 4, STEEL);
       }
       const inner = side > 0 ? side - 0.12 : side + 0.12;
       const top = beside(line, at, inner, h.contact + h.carry + 0.2);
@@ -180,7 +183,7 @@ function overhead(north: Line, south: Line, piece: (s: number) => { trim: Builde
       const next = spans[i + 1];
       if (!next) continue;
       const end = line === north ? next.s : next.other;
-      const parts = 8;
+      const parts = detail === "phone" ? 4 : 8;
       const contact = (t: number) => beside(line, at + (end - at) * t, zigzag * (1 - 2 * t), h.contact + (h1.contact - h.contact) * t);
       const carry = (t: number) => beside(line, at + (end - at) * t, zigzag * 0.3 * (1 - 2 * t), h.contact + h.carry + (h1.contact + h1.carry - h.contact - h.carry) * t - 4 * 0.55 * Math.min(h.carry, h1.carry) * t * (1 - t));
       for (let k = 0; k < parts; k++) {

@@ -9,12 +9,13 @@ const STOREY = 3.9;
 const CEILING = 3;
 
 /**
- * Glass with rooms behind it. The rooms are not geometry: each pixel follows the line of sight into a box
+ * Double glazing with rooms behind it. The rooms are not geometry: each pixel follows the line of sight into a box
  * and paints the wall, floor, ceiling or desk it meets.
  * `glass`: u = metres from the left of the room, v = metres above the floor, wear alpha = one number per room.
+ *   Green runs from 0 to 1 across each pane and blue from 0.35 at its foot to 0.1 at its top.
  * `curtainwall`: continuous metres along and up the wall; frames, spandrels and rooms are laid out here.
  */
-export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
+export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): SurfaceMaterial {
   const colourNode = Fn(() => {
     const coord = surfaceUv().toVar();
     const wear = surfaceWear().toVar();
@@ -29,8 +30,19 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     const inside = (framed ? vec2(fract(coord.x.div(wide)).mul(wide), fract(coord.y.div(STOREY)).mul(STOREY)) : vec2(coord.x.max(0.02), fract(coord.y.div(STOREY)).mul(STOREY))).toVar();
     const seed = wear.a.mul(255).round().mul(61).add(room.x.mul(7919)).add(room.y.mul(104729)).add(1e6).toVar();
     const luck = (k: number): F => hash(seed.add(k * 1013));
-    const pane = framed ? vec2(floor(coord.x.div(1.5)), floor(coord.y.div(STOREY))) : vec2(floor(coord.x.div(1.6)), room.y);
-    const paneLuck = hash(pane.x.add(pane.y.mul(331)).add(seed)).toVar();
+    // Where in its pane: 0 to 1 from left to right and from foot to top, and the pane's size in metres.
+    const change = (x: F) => vec2(dFdx(x), dFdy(x)).length();
+    const known = framed ? null : change(wear.g).greaterThan(1e-5).toVar();
+    const width = known ? select(known, change(coord.x).div(change(wear.g).max(1e-5)), float(1.6)).toVar() : float(1.5);
+    const climb = float(0.35).sub(wear.b).div(0.25).toVar();
+    const height = known ? select(known, change(coord.y).div(change(climb).max(1e-5)), float(STOREY)).toVar() : float(3.05);
+    const spot = (known
+      ? select(known, vec2(wear.g, climb), fract(coord.div(vec2(1.6, STOREY))))
+      : vec2(fract(coord.x.div(1.5)), fract(coord.y.div(STOREY)).mul(STOREY / 3.05))).clamp(0, 1).toVar();
+    // Two numbers for each pane, from -1 to 1. They follow from its middle, so small errors in its size do no harm.
+    const middle = coord.x.add(float(0.5).sub(spot.x).mul(width)).add(room.y.mul(5.3));
+    const own = vec2(middle.mul(2.3).add(seed.mul(0.37)).sin(), middle.mul(3.7).add(seed.mul(0.71)).sin()).toVar();
+    const paneLuck = own.x.mul(0.5).add(0.5).toVar();
 
     // --- The room, in metres: x right, y up, z inwards. ---
     const view = positionViewDirection.negate();
@@ -97,18 +109,42 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     glow.mulAssign(see);
     glow.addAssign(cloth.mul(warm).mul(power).mul(sheet).mul(0.22).mul(slat));
 
+    // Panes between rooms (red 0.2 or less) get no frost, no mist and no dried rain.
+    const outside = smoothstep(0.2, 0.3, wear.r).toVar();
     const dust = tex.noise(coord, 2.3).toVar();
     const smear = tex.noise(coord.mul(vec2(1, 0.5)), 5.1).toVar();
-    const film = smoothstep(0.55, 0.95, dust.b.mul(0.6).add(smear.g.mul(0.45)).add(wear.b.mul(0.5))).mul(0.03).add(0.008).add(wear.b.mul(0.04)).toVar();
-    // Tinted panes colour what is behind them and the light bounced off their back face.
-    const pass = mix(vec3(0.82, 0.88, 0.86), tint.div(tint.r.max(tint.g).max(tint.b).max(0.02)), 0.72).mul(0.8);
-    const colour = cloth.mul(slat).mul(sheet).mul(0.6).mul(pass).add(tint.mul(0.22)).add(vec3(0.45, 0.43, 0.4).mul(film)).toVar();
-    glow.mulAssign(pass);
+    const near2 = tex.noise(coord, 0.61).toVar();
+    // Metres from the frame at the sides, the foot and the nearest edge.
+    const [aside, foot] = [spot.x.min(spot.x.oneMinus()).mul(width).toVar(), spot.y.mul(height).toVar()];
+    const frameGap = aside.min(foot).min(spot.y.oneMinus().mul(height)).toVar();
 
-    // Every pane sits slightly crooked and bows a little, so reflections break from pane to pane.
-    const bow = (framed ? fract(coord.div(vec2(1.5, STOREY))) : fract(coord.div(vec2(1.6, STOREY)))).sub(0.5);
-    const lean = vec2(paneLuck.sub(0.5), hash(paneLuck.mul(65536)).sub(0.5)).mul(0.016).add(bow.mul(0.01)).add(smear.rg.sub(0.5).mul(0.006)).toVar();
-    const rough = float(0.035).add(film.mul(2.2)).toVar();
+    // --- Dirt: a thin film, more along the frame where no rain rinses, and runs that dry on the way down. ---
+    const runs = smoothstep(0.56, 0.9, dust.b.mul(0.7).add(tex.noise(coord.mul(vec2(1, 0.22)), 1.3).b.mul(0.35))).mul(spot.y.mul(0.6).add(0.4));
+    const settled = smoothstep(0.16, 0, frameGap.add(near2.g.sub(0.5).mul(0.12))).mul(smear.g.mul(0.8).add(0.3)).add(smoothstep(0.3, 0, foot).mul(0.35));
+    const film = runs.mul(outside).mul(0.05).add(settled.mul(0.09)).add(smoothstep(0.45, 0.9, smear.g).mul(0.025)).add(0.008).toVar();
+
+    // --- Coating: the colour in the name is what the building's glass mirrors; dark glass also swallows more. ---
+    const most = tint.r.max(tint.g).max(tint.b).max(0.02).toVar();
+    const hue = tint.div(most).toVar();
+    const coloured = smoothstep(0.12, 0.6, most.sub(tint.r.min(tint.g).min(tint.b)).div(most)).toVar();
+    const dark = smoothstep(0.13, 0.02, tint.dot(vec3(0.2126, 0.7152, 0.0722))).toVar();
+    // The outer face mirrors in plain white, so even strongly coloured glass keeps some of the sky's own colour.
+    const coat = mix(vec3(0.125, 0.135, 0.13), hue.mul(0.55).add(0.45).mul(0.17), coloured).toVar();
+    const pass = mix(vec3(0.82, 0.88, 0.86), hue, 0.55).mul(mix(float(0.82), float(0.34), dark)).toVar();
+    // What is mirrored cannot shine through: from the side the room disappears behind the reflection.
+    const facing = view.dot(plain).abs().clamp(0, 1);
+    const through = mix(coat, vec3(1), facing.oneMinus().pow(5)).oneMinus().toVar();
+    const colour = cloth.mul(slat).mul(sheet).mul(0.6).mul(pass).mul(through).add(tint.mul(0.1)).add(vec3(0.47, 0.44, 0.4).mul(film)).toVar();
+    glow.mulAssign(pass.mul(through).mul(film.mul(1.5).oneMinus()));
+
+    // --- Shape: each pane is set slightly crooked, rolled slightly wavy, and bows with the air shut between the two. ---
+    const fine = smoothstep(0.12, 0.02, pixel);
+    const swell = spot.sub(0.5).mul(mix(float(-0.013), float(0.009), shared.leaves)).mul(own.y.mul(0.3).add(1)).toVar();
+    // Clear old glass is wavier than coated glass.
+    const waves = vec2(smear.r.sub(0.5).mul(0.011), coord.y.mul(21).add(own.x.mul(9)).sin().mul(0.0011).mul(fine).add(smear.g.sub(0.5).mul(0.008))).mul(coloured.mul(-0.55).add(1)).toVar();
+    const lean = own.mul(0.0045).add(swell).add(waves).toVar();
+    const behind = own.yx.mul(vec2(0.004, -0.004)).sub(swell).add(waves.mul(0.6)).toVar();
+    const rough = float(0.03).add(film.mul(1.4)).toVar();
     const metal = float(0).toVar();
     const gloss = float(1).toVar();
 
@@ -125,15 +161,23 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
       rough.assign(mix(rough, float(0.42), frame));
       metal.assign(frame.mul(0.7));
       lean.mulAssign(frame.oneMinus());
+      behind.assign(mix(behind, lean, frame));
+      coat.assign(mix(coat, vec3(0.04), frame));
       lean.addAssign(vec2(smoothstep(0.02, 0.034, grid2.x).mul(select(fract(coord.x.div(1.5)).lessThan(0.5), float(0.5), float(-0.5))).mul(upright), 0));
     }
 
     // Weather on the outside: drops and film when wet, frost ferns creeping in from the corners when cold.
     const beads = smoothstep(0.7, 0.82, dust.a.mul(0.45).add(dust.g.mul(0.6))).mul(shared.wetness).mul(wear.r).mul(smoothstep(0.012, 0.003, pixel));
     lean.addAssign(dust.ba.sub(0.5).mul(beads).mul(0.35));
-    const fern = tex.noise(coord.mul(1.7), 6).a.mul(0.5).add(dust.g.mul(0.5));
-    const corner = smoothstep(0.5, 0, inside.y.sub(0.85).max(0)).mul(0.5).add(wear.r.oneMinus().mul(0.5)).mul(0.75);
-    const frost = local.frost.mul(smoothstep(0.5, 1, corner.add(fern.mul(0.75)))).mul(0.55).toVar();
+    // Frost grows as feathers from the frame, thickest at the foot; above it the pane is misted from inside.
+    const vein = (n: F) => n.sub(0.5).abs().mul(-5).add(1).max(0);
+    const feather = vein(near2.r).mul(0.5).add(vein(tex.noise(coord.yx, 0.27).g).mul(0.35).mul(fine)).add(dust.g.mul(0.35));
+    const corner = smoothstep(0.42, 0, aside).mul(0.45).add(smoothstep(0.75, 0, foot).mul(0.75)).add(own.y.mul(0.12));
+    const cold = local.frost.mul(outside).toVar();
+    const frost = cold.mul(smoothstep(0.62, 1.05, corner.add(feather.mul(0.6)))).mul(0.8).toVar();
+    const mist = cold.mul(smoothstep(0.55, 0.05, foot.add(smear.r.sub(0.5).mul(0.5)))).mul(0.35).toVar();
+    glow.assign(mix(glow, glow.mul(0.6).add(vec3(0.02).mul(daylight)), mist));
+    colour.addAssign(vec3(0.3).mul(mist).mul(0.35));
     const up = upward(plain).toVar();
     const lying = snowMask(up, up, wear.r, smear.g, float(0.5));
     colour.assign(mix(colour, SNOW, frost.max(lying)));
@@ -141,7 +185,11 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     rough.assign(mix(rough, float(0.7), frost.max(lying)));
     gloss.mulAssign(lying.mul(0.8).oneMinus());
 
-    out.normal.assign(plain.add(t.mul(lean.x)).add(b.mul(lean.y)).normalize());
+    const tipped = (by: V2) => plain.add(t.mul(by.x)).add(b.mul(by.y)).normalize();
+    out.normal.assign(tipped(lean));
+    out.inner.assign(tipped(behind));
+    // Three.js multiplies this with the 4 % that plain glass mirrors.
+    out.coat.assign(coat.div(0.04));
     out.rough.assign(rough.clamp(0.03, 1));
     out.metal.assign(metal);
     out.gloss.assign(gloss);
@@ -150,9 +198,10 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     return colour.clamp(0, 0.85);
   })();
   const material = connect(new SurfaceMaterial(), colourNode, { glow: true });
-  // Double glazing reflects about twice as much as one plain surface.
-  material.ior = 1.85;
+  material.ior = 1.5;
+  material.specularColorNode = out.coat;
   material.specularIntensityNode = out.gloss;
+  if (laptop) material.innerNode = out.inner;
   return material;
 }
 

@@ -2,7 +2,8 @@ import { CustomBlending, OneFactor, Vector3, type WebGPURenderer } from "three/w
 import { Break, float, floor, Fn, fract, If, Loop, luminance, max, mix, select, texture, uv, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import { mapUv, type CampusMap } from "./campus";
-import { aside, Pass, perFrame, swappable, target, type Float, type Vec3, type Vec4 } from "./gpu";
+import type { Cover } from "./cover";
+import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import type { Lamps } from "./lamps";
 import type { SkyView } from "./sky";
 
@@ -20,7 +21,7 @@ const LOOKS = 64;
  */
 export class Bounce {
   // The part of campus with places to walk, and room around it.
-  private readonly cols = 390;
+  private readonly cols = 408;
   private readonly rows = 218;
   private readonly corner = vec2(-1120, -430);
   private readonly seen;
@@ -36,7 +37,7 @@ export class Bounce {
   /** How many full looks are still needed until the light has settled. */
   private owed = 3;
 
-  constructor(private readonly campus: CampusMap, private readonly sky: SkyView, private readonly lamps: Lamps) {
+  constructor(private readonly campus: CampusMap, private readonly cover: Cover, private readonly sky: SkyView, private readonly lamps: Lamps) {
     const { cols, rows } = this;
     this.seen = target("probe look", cols * 2, rows * 2);
     this.adding = target("probes next", cols * 3, rows * 4);
@@ -70,9 +71,18 @@ export class Bounce {
         colour.assign(this.sky.soft(d, float(0.62)));
         // Steps grow with distance, uneven from probe to probe so that no rings appear.
         const travelled = fract(cell.x.mul(0.7548).add(cell.y.mul(0.5698))).mul(0.5).add(1).toVar();
+        const before = vec3(eye).toVar();
         Loop(16, () => {
           const p = eye.add(d.mul(travelled)).toVar();
           const under = campus.map.sample(mapUv(p.xz)).level(BASE).toVar();
+          const roof = this.cover.above(p.xz as unknown as Vec2).toVar();
+          If(p.y.greaterThan(roof).and(before.y.lessThan(roof)), () => {
+            // The underside of a canopy sends back what the ground below it gives.
+            const below = vec3(p.x, roof.sub(0.5), p.z);
+            colour.assign(mix(this.open(vec3(0, -1, 0)).mul(0.3), this.at(below, vec3(0, -1, 0)).rgb, this.started).mul(0.4 / Math.PI));
+            Break();
+          });
+          before.assign(p);
           If(p.y.lessThan(under.b), () => {
             colour.assign(this.surface(eye.add(d.mul(travelled.mul(0.8))), p, under, d));
             Break();
@@ -129,6 +139,10 @@ export class Bounce {
           own.addAssign(next.sample(place).level(BASE).mul(select(floor(place.x.mul(3)).equal(block), 0.004, 0)));
         }
       });
+      // The last block has room to spare: whether a low roof hides the probes above from the ones below.
+      const xz = this.corner.add(vec2(fract(uv().x.mul(3)).mul(this.cols), fract(uv().y.mul(4)).mul(this.rows)).mul(GAP));
+      const headroom = this.cover.above(xz as unknown as Vec2).sub(this.campus.map.sample(mapUv(xz)).level(BASE).a);
+      own.g.assign(select(block.greaterThan(1.5), headroom.lessThan(HEIGHTS[1] + 0.7).select(1, 0), own.g));
       return own;
     })();
   }
@@ -156,6 +170,9 @@ export class Bounce {
         const spot = grid.clamp(vec2(0.5), vec2(cols - 0.5, rows - 0.5)).toVar();
         const read = (block: number, layer: Float) =>
           this.shownMap.sample(vec2(spot.x.add(block * cols).div(cols * 3), spot.y.add(layer.mul(rows)).div(rows * 4))).level(BASE);
+        If(level.lessThan(1), () => {
+          level.mulAssign(read(2, float(0)).g.oneMinus());
+        });
         const [low, up] = [floor(level).toVar(), fract(level).toVar()];
         const block = (i: number) => mix(read(i, low), read(i, low.add(1)), up);
         const [a, b, c] = [block(0).toVar(), block(1).toVar(), block(2).toVar()];

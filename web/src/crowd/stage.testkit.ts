@@ -13,12 +13,14 @@ const raw = file("motion.bin");
 export const motion = new Motion(JSON.parse(file("motion.json").toString()), new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
 
 const all = [...places.map(({ id, use, x, z }) => ({ id, use, x, z })), { id: "STATION", use: "station", x: 434, z: -226 }];
+const benches = (JSON.parse(readFileSync(new URL("../../../data/osm/streets.json", import.meta.url), "utf8")) as { things: { k: string; x: number; z: number; h: number }[] }).things.filter((t) => t.k.startsWith("bench"));
+const seats = benches.map(({ x, z, h }) => ({ x, y: 0.46, z, heading: h, table: false }));
 let ways: Ways | null = null;
 
 export function stage(most: number, seed = 5): Crowd {
   ways ??= new Ways(nav, kindAt, all.map((p) => p.id));
   const figures = Array.from({ length: 64 }, (_, i) => ({ sex: i % 2 ? "f" : "m", person: `${i % 2 ? "f" : "m"}${i % 20}`, wears: [], jacket: null, bag: false, phone: i % 5 === 0, lists: [] }) as Figure);
-  return new Crowd(ways, all, { kindAt, heightAt: () => 0, posts: [] }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
+  return new Crowd(ways, all, { kindAt, heightAt: () => 0, snowAt: () => 0, posts: [], seats }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
 }
 
 export function sceneAt(when: string, x: number, z: number, most: number, more: Partial<Scene> = {}): Scene {

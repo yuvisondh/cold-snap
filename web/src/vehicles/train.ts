@@ -13,19 +13,19 @@ import { Builder, type Look, type V3 } from "./mesh";
 export type TrainKind = "s200" | "sd160";
 
 const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
-const WHITE = M(0xe4e4df, 0.32, 0.05, { dirt: 0.25 });
-const RED = M(0xb3131f, 0.3, 0.05, { dirt: 0.2 });
-const SKIRT = M(0x8f8676, 0.42, 0.25, { dirt: 0.6 });
+const WHITE = M(0xe4e4df, 0.32, 0.05, { dirt: 0.07 });
+const RED = M(0xb3131f, 0.3, 0.05, { dirt: 0.06 });
+const SKIRT = M(0x8f8676, 0.42, 0.25, { dirt: 0.17 });
 const BLACK = M(0x0b0d10, 0.12, 0.1);
 const TRIM = M(0x17191c, 0.55);
-const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.5 });
-const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.8 });
-const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.5 });
+const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.14 });
+const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.22 });
+const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.14 });
 /** Inside surfaces carry a little of the ceiling light themselves, because no lamp in the game lights a moving cabin. */
-const FLOOR = M(0x3b3d40, 0.8, 0, { open: 0.4, lamp: [2, 0.25] });
-const LINING = M(0xd2d0c8, 0.6, 0, { open: 0.45, lamp: [2, 0.3] });
-const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.4] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.3] });
+const FLOOR = M(0x46494d, 0.8, 0, { open: 0.5, lamp: [2, 0.12] });
+const LINING = M(0xd6d6d2, 0.6, 0, { open: 0.6, lamp: [2, 0.2] });
+const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
 const STEEL = M(0x9b9fa2, 0.35, 0.8);
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.2, 0, { lamp: [0, 1] });
@@ -304,7 +304,7 @@ export function trainJoint(): Builder {
   const b = new Builder();
   const ring = (z: number, grow: number): V3[] => [[1.2, 0.75], [1.24, 2.9], [0.9, 3.3], [-0.9, 3.3], [-1.24, 2.9], [-1.2, 0.75]].map(([x, y]): V3 => [x! * grow, y! + (grow - 1) * 1.5, z]);
   const folds = 7;
-  const rubber = M(0x1f2123, 0.85, 0, { dirt: 0.4 });
+  const rubber = M(0x1f2123, 0.85, 0, { dirt: 0.11 });
   for (let i = 0; i < folds; i++) {
     const [a, c] = [ring(-0.36 + (0.72 * i) / folds, i % 2 ? 1.03 : 0.98), ring(-0.36 + (0.72 * (i + 1)) / folds, i % 2 ? 0.98 : 1.03)];
     for (let k = 0; k < 5; k++) b.quad(a[k]!, a[k + 1]!, c[k + 1]!, c[k]!, rubber);

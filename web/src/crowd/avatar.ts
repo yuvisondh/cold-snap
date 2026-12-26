@@ -20,6 +20,7 @@ export function follow(pose: Pose, body: Body, stride: number, moves: Moves, dt:
   pose.x = body.x;
   pose.y = body.y - body.sink;
   pose.z = body.z;
+  pose.snow = body.sink;
   pose.heading = body.heading;
   pose.leanSide = body.leanSide;
   pose.leanForward = body.leanForward + body.stumble * 0.12;

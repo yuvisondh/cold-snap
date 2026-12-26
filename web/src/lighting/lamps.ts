@@ -11,9 +11,9 @@ type Lamp = World["lamps"][number];
 const WEST = -1120;
 const NORTH = -430;
 const SQUARE = 16;
-const [COLS, ROWS] = [98, 55];
+const [COLS, ROWS] = [102, 55];
 const FINE = 4;
-const [WIDE, DEEP] = [390, 218];
+const [WIDE, DEEP] = [408, 218];
 /** The most lamps one surface answers to, and how far a lamp reaches. */
 const MOST = 6;
 const REACH = 34;

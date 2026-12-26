@@ -8,7 +8,7 @@ const motion = new Motion(JSON.parse(readFileSync(new URL("motion.json", folder)
 
 const pose = (clip: Clip, more: Partial<Pose> = {}): Pose => ({
   sex: clip.sex, x: 0, y: 0, z: 0, heading: 180, height: 1, girth: 1, clip, phase: 0, before: null, beforePhase: 0, fade: 0,
-  upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0, ...more,
+  upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0, seat: 0, short: 0, snow: 0, ...more,
 });
 
 /** Longest slide of a planted foot, metres, over three rounds of a clip. */
@@ -48,7 +48,7 @@ describe("movement", () => {
     for (const clip of motion.clips) {
       motion.write(pose(clip, { heading: 90, x: 5, y: 2, z: 7 }), out, 0);
       const [head, left, right, hips] = [BONE.head, BONE.leftFoot, BONE.rightFoot, BONE.pelvis].map((b) => motion.jointAt(clip.sex, b, out, 0));
-      if (clip.name !== "sit") expect(head![1] - 2).toBeGreaterThan(1.35);
+      if (!["sit", "brush"].includes(clip.name)) expect(head![1] - 2).toBeGreaterThan(1.35);
       expect(Math.min(left![1], right![1]) - 2).toBeGreaterThan(0.02);
       expect(Math.min(left![1], right![1]) - 2).toBeLessThan(0.18);
       // Facing east, the left hip is to the north (-z).
@@ -68,4 +68,18 @@ describe("movement", () => {
     expect(gap(7, 8)).toBeGreaterThan(0.2);
     expect(gap(7, 8)).toBeLessThan(0.3);
   });
+});
+
+it.each(["f", "m"] as const)("%s: hands reach pockets, straps and tables without stretching an arm", (sex) => {
+  const out = new Float32Array(POSE);
+  const joint = (clip: Clip, bone: number, phase = 0) => (motion.write(pose(clip, { phase }), out, 0), motion.jointAt(sex, bone, out, 0));
+  const far = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+  const plain = motion.clip(sex, "breathe");
+  for (const name of ["pockets", "strap", "desk", "brush"] as const) for (const phase of [0, 0.3, 0.7]) for (const upper of [7, 11]) {
+    const clip = motion.clip(sex, name);
+    for (const bone of [upper, upper + 1]) expect(far(joint(clip, bone, phase), joint(clip, bone + 1, phase))).toBeCloseTo(far(joint(plain, bone), joint(plain, bone + 1)), 2);
+  }
+  const hips = joint(plain, BONE.pelvis);
+  for (const hand of [9, 13]) expect(far(joint(motion.clip(sex, "pockets"), hand), hips)).toBeLessThan(0.24);
+  expect(joint(motion.clip(sex, "brush"), 13)[1]).toBeLessThan(0.78);
 });

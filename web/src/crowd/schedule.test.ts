@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busy, calgary, changeover, late } from "./schedule";
+import { busy, calgary, changeover, commute, late } from "./schedule";
 
 const at = (text: string) => calgary(Date.parse(text));
 
@@ -25,6 +25,12 @@ describe("the university day", () => {
     expect(busy(at("2026-10-10T13:00:00-06:00"))).toBeLessThan(0.16);
     expect(busy(at("2026-12-25T10:54:00-06:00"))).toBeLessThan(0.13);
     expect(busy(at("2027-01-20T10:54:00-06:00"), -32)).toBeLessThan(0.5);
+  });
+
+  it("brings people by train in the morning and takes them home in the afternoon", () => {
+    const [morning, afternoon] = [commute(at("2026-10-07T08:30:00-06:00")), commute(at("2026-10-07T16:30:00-06:00"))];
+    expect(morning.off).toBeGreaterThan(morning.on * 3);
+    expect(afternoon.on).toBeGreaterThan(afternoon.off * 3);
   });
 
   it("knows when people are running late", () => {

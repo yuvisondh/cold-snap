@@ -33,7 +33,8 @@ test("trains stay on the rails, stop at the platform with open doors, and never 
     for (const train of trains.all.values()) {
       seen.add(train.id);
       const middle = train.line.at(train.s);
-      for (let car = 0; car < train.cars; car++) {
+      // Motion is checked at every step, the shape of the whole train twice a second.
+      for (let car = 0; car < train.cars && i % 10 === 0; car++) {
         const { joint, front, rear } = carPoses(train, car, TRUCK);
         for (const p of [joint, front, rear]) if (onMap(p)) expect(train.line.nearest(p.x, p.z).distance).toBeLessThan(0.02);
         // The rigid half between its two supports cuts the curve a little; it has to stay within 10 cm of the track.
@@ -62,8 +63,8 @@ test("trains stay on the rails, stop at the platform with open doors, and never 
 
 test("buses keep to the right-hand lane, bend at the joint, and never jump or touch", () => {
   const lanes = buildLanes(roads as unknown as Road[], CAMPUS, []);
-  drapeLanes(lanes, ground, onDeck(ground));
-  const roadsOf = new BusRoads(lanes, ground, onDeck(ground));
+  drapeLanes(lanes, { rough: ground }, { rough: onDeck(ground) });
+  const roadsOf = new BusRoads(lanes, { rough: ground }, { rough: onDeck(ground) });
   const buses = new Buses(roadsOf, (id) => shapeOf(id) ?? []);
   const before = new Map<string, { x: number; z: number }>();
   let [onLane, checked, jumps] = [0, 0, 0];

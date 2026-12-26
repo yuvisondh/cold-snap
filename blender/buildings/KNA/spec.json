@@ -124,7 +124,15 @@
   ],
   "assumptions": [
     "Which gym sits under the wedge roof is not stated anywhere found.",
-    "The painted roof band may have been repainted since the aerial."
+    "The painted roof band may have been repainted since the aerial.",
+    "The band over the brick gym is ribbed pale metal, set back 1.5 m from the brick, as the City roofs show.",
+    "The low wing has the photographed windows beside the entrance on all its outer sides.",
+    "The court in the low wing is glazed all round.",
+    "Service doors and air hoods on the street side are placed by eye from a winter aerial."
   ],
-  "unseen": ["south-west side at ground level", "wall material of the red gym part"]
+  "unseen": [
+    "south-west side at ground level",
+    "north wing",
+    "street side at ground level"
+  ]
 }

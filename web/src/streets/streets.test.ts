@@ -1,0 +1,303 @@
+import { readFileSync } from "node:fs";
+import { Matrix4, PerspectiveCamera, Ray, Vector3, Vector4 } from "three";
+import { describe, expect, test, vi } from "vitest";
+import frame from "../../../data/city/terrain.json";
+import { seeded } from "../world/random";
+import { Terrain } from "../world/terrain";
+import { Decks } from "./decks";
+import { KINDS } from "./furniture";
+import { ringGrid } from "./ground";
+import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { Line } from "./lines";
+import { Maker } from "./maker";
+import { sectorsSeen, SECTORS } from "./sectors";
+import { pack, Shape } from "./shape";
+import { SIGN_KINDS } from "./signs";
+import { Runs } from "./stage";
+import { Tiles } from "./tiles";
+
+// The first test of a file builds many ground tiles, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 120000 });
+
+const data = new URL("../../../data/", import.meta.url);
+const read = <T>(path: string) => JSON.parse(readFileSync(new URL(path, data), "utf8")) as T;
+const bytes = readFileSync(new URL("city/terrain.bin", data));
+const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
+const mapped = read<MappedStreets>("osm/streets.json");
+const tiles = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"));
+const rough = tiles.rough();
+const grid = gridOf(terrain, frame);
+const maker = new Maker(read<CityStreets>("city/streets.json"), mapped, tiles, frame, grid, 4);
+const { heights, steps } = maker;
+
+describe("ground grid", () => {
+  test("has no gaps between its rings", () => {
+    const { position, index } = ringGrid(16, 0.125, 5);
+    const at = (i: number) => `${position[i * 3]},${position[i * 3 + 1]}`;
+    const open = new Map<string, number>();
+    for (const list of index) {
+      for (let i = 0; i < list.length; i += 3) {
+        const [a, b, c] = [at(list[i]!), at(list[i + 1]!), at(list[i + 2]!)];
+        // Rim points folded onto their neighbour leave triangles without an area.
+        if (a === b || b === c || a === c) continue;
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+          if (open.get(`${q}>${p}`)) open.delete(`${q}>${p}`);
+          else open.set(`${p}>${q}`, 1);
+        }
+      }
+    }
+    const edge = 8 * 0.125 * 2 ** 4;
+    for (const name of open.keys()) {
+      const [p, q] = name.split(">").map((v) => v.split(",").map(Number)) as [[number, number], [number, number]];
+      expect(Math.max(Math.abs(p[0]), Math.abs(p[1])), name).toBe(edge);
+      expect(Math.max(Math.abs(q[0]), Math.abs(q[1])), name).toBe(edge);
+    }
+  });
+});
+
+describe("ground slices", () => {
+  test("hold every point a camera can see", () => {
+    const random = seeded(5);
+    const camera = new PerspectiveCamera(62, 1.75, 0.1, 6000);
+    const { position, index } = ringGrid(32, 0.25, 6);
+    const hole = 16 * 0.25;
+    let least = SECTORS;
+    for (let i = 0; i < 300; i++) {
+      const [x, z] = [random() * 2 - 1, random() * 2 - 1];
+      camera.position.set(x, 1.7, z);
+      const [yaw, pitch] = [random() * 7, (random() ** 2) * 1.5 * (i & 1 ? 1 : -1)];
+      camera.lookAt(x + Math.sin(yaw) * Math.cos(pitch), 1.7 + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch));
+      camera.updateMatrixWorld();
+      const [first, count] = sectorsSeen(camera, 0, 0, hole, 3 / 32);
+      least = Math.min(least, count);
+      const drawn = new Set(Array.from({ length: count }, (_, k) => (first + k) % SECTORS));
+      const view = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      index.slice(1).forEach((list, sector) => {
+        if (drawn.has(sector)) return;
+        for (const corner of list) {
+          const p = new Vector4(position[corner * 3]!, 0, position[corner * 3 + 1]!, 1).applyMatrix4(view);
+          expect(p.w > 0 && Math.abs(p.x) < p.w && Math.abs(p.y) < p.w, `slice ${sector} of picture ${i}`).toBe(false);
+        }
+      });
+    }
+    // Looking ahead, most of the circle is left out.
+    expect(least).toBeLessThan(SECTORS / 2);
+  });
+});
+
+describe("heights", () => {
+  test("a full curb is about 15 cm and a ramp nearly none", () => {
+    expect(kerb(-0.15, 1) - kerb(0.02, 1)).toBeCloseTo(0.145, 1);
+    expect(Math.abs(kerb(-0.15, 0.5) - kerb(0.02, 0.5))).toBeLessThan(0.035);
+    expect(kerb(-0.15, 0)).toBeCloseTo(0);
+  });
+
+  test("stay close to the City's terrain away from stairs and holes", () => {
+    const off: number[] = [];
+    for (let x = -500; x < 400; x += 17.3) {
+      for (let z = -400; z < 400; z += 16.1) {
+        const s = heights.sample(x, z)!;
+        if (s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
+        off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
+      }
+    }
+    off.sort((a, b) => a - b);
+    // Smoothing rounds off sharp banks in the 2 m grid, so single points may be further away.
+    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.16);
+    expect(off.at(-1)).toBeLessThan(0.7);
+  });
+
+  test("have no steps higher than a person can climb on walks and roads", () => {
+    const random = seeded(3);
+    for (let i = 0; i < 4000; i++) {
+      const [x, z, a] = [random() * 320 - 160, random() * 320 - 160, random() * 6.28];
+      const s = heights.sample(x, z)!;
+      if (s.wall < 0.5 || s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
+      const [x2, z2] = [x + Math.cos(a) * 0.1, z + Math.sin(a) * 0.1];
+      if (heights.sample(x2, z2)!.sink > 0.004 || steps.heightAt(x2, z2) !== null) continue;
+      expect(Math.abs(heights.heightAt(x2, z2) - heights.heightAt(x, z))).toBeLessThan(0.35);
+    }
+  });
+
+  test("are nearly the same from the rough map, which never waits for a tile", () => {
+    const page = new Heights(frame, grid, noiseTile(), 4);
+    page.rough = rough;
+    page.over = heights.over;
+    expect(page.sample(0, 0)).toBeNull();
+    const random = seeded(8);
+    const off: number[] = [];
+    for (let i = 0; i < 3000; i++) {
+      const [x, z] = [random() * 320 - 160, random() * 320 - 160];
+      if (heights.sample(x, z)!.sink < 0.004) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
+    }
+    off.sort((a, b) => a - b);
+    expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.05);
+    expect(off.at(-1)).toBeLessThan(0.16);
+  });
+
+  test("snow lies on lawns, not on cleared walks, and banks along full curbs", () => {
+    const lawn = { low: -4, clear: -1.6, wall: 1.6, curb: 0 };
+    expect(lying(lawn, 0.2, 0, 0, 0)).toBeGreaterThan(0.15);
+    expect(lying({ ...lawn, clear: 1.2 }, 0.2, 0, 0, 0)).toBeLessThanOrEqual(0);
+    expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 1 }, 0.2, 0, 0, 0)).toBeGreaterThan(0.25);
+    expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 0.5 }, 0.2, 0, 0, 0)).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("stairs", () => {
+  test("climb evenly from the ground at one end to the ground at the other", () => {
+    expect(steps.stairs.length).toBeGreaterThan(25);
+    for (const { treads, bottom, line } of steps.stairs) {
+      let below = bottom;
+      for (const [from, to, y] of treads) {
+        expect(to).toBeGreaterThan(from);
+        expect(y - below).toBeGreaterThan(0.05);
+        expect(y - below).toBeLessThan(0.25);
+        below = y;
+      }
+      expect(treads.at(-1)![1]).toBeCloseTo(line.length);
+      const { x, z } = line.spot(line.length / 2);
+      expect(heights.heightAt(x, z)).toBeGreaterThan(bottom);
+    }
+  });
+});
+
+test("runs of a list are handed out, taken back and joined", () => {
+  const runs = new Runs(100);
+  const [a, b, c] = [runs.take(40), runs.take(30), runs.take(20)];
+  expect([a, b, c, runs.take(20), runs.end]).toEqual([0, 40, 70, -1, 90]);
+  runs.give(b!, 30);
+  runs.give(a!, 40);
+  expect(runs.take(70)).toBe(0);
+  runs.give(c!, 20);
+  expect([runs.end, runs.take(30)]).toEqual([70, 70]);
+});
+
+test("lines know their own points", () => {
+  const line = new Line([0, 0, 10, 0, 10, 5]);
+  const q = line.spot(12);
+  expect([q.x, q.z]).toEqual([10, 2]);
+  expect(line.near(10.5, 2)).toMatchObject({ s: 12 });
+  // Walking east, left is north, which is negative z.
+  expect(line.spot(3)).toMatchObject({ lx: 0, lz: -1 });
+});
+
+test("the bridge walk rises evenly to the terrace, faces up and out, and people stand on it", () => {
+  const { p, y, w, doors } = mapped.decks[0]!;
+  const [ax, az, bx, bz] = p as [number, number, number, number];
+  const at = (t: number) => heights.heightAt(ax + (bx - ax) * t, az + (bz - az) * t);
+  expect(at(0.999)).toBeCloseTo(y, 1);
+  for (let t = 0.05; t < 0.95; t += 0.05) expect(at(t + 0.05) - at(t)).toBeCloseTo((y - at(0.01)) / 20, 1);
+  // Level with the paving in front of it.
+  const long = Math.hypot(bx - ax, bz - az);
+  const before = heights.heightAt(ax - (bx - ax) / long, az - (bz - az) / long);
+  expect(Math.abs(at(0.01) - before)).toBeLessThan(0.12);
+  for (const near of [true, false]) {
+    const shape = new Shape(near, seeded(3));
+    new Decks(mapped.decks, heights, () => "0,0").build("0,0", shape);
+    const { position, normal, index } = shape.parts.get("concrete")!;
+    // Lines through the door in the side wall, and one just over it.
+    const line = new Line(p);
+    const [dx, dz, floor, , tall] = doors[0]!;
+    const { s, left } = line.near(dx, dz);
+    const { x: mx, z: mz, lx, lz } = line.spot(s);
+    const rays = [0.1, tall / 2, tall - 0.1, tall + 0.2].map((up) => new Ray(new Vector3(mx + lx * Math.sign(left) * 6, floor + up, mz + lz * Math.sign(left) * 6), new Vector3(-lx, 0, -lz).multiplyScalar(Math.sign(left))));
+    const hits = rays.map(() => 0);
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+      rays.forEach((ray, k) => { if (ray.intersectTriangle(a, b, c, true, new Vector3())) hits[k]!++; });
+      const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const middle = a.clone().add(b).add(c).divideScalar(3);
+      const out = new Vector3(middle.x - (ax + bx) / 2, 0, middle.z - (az + bz) / 2);
+      const across = Math.abs(out.x * (bz - az) - out.z * (bx - ax)) / long;
+      if (across > w / 2 - 0.01) expect(face.dot(out)).toBeGreaterThan(0);
+      else expect(face.y).toBeGreaterThan(0.99);
+      expect(face.dot(new Vector3().fromArray(normal, index[i]! * 3))).toBeGreaterThan(0.99);
+    }
+    expect(hits).toEqual([0, 0, 0, 1]);
+  }
+});
+
+  test("a person can walk the bridge walk from both ends, with no hole and no wall in the way", () => {
+    // The mapped path: from the mall up the walk, over the terrace and along it.
+    const way = [[78, 38.3], [84.6, 50.7], [94.5, 68.6], [97.5, 73.8], [100.6, 84.2], [101.9, 92.7]] as const;
+    const spots: [number, number, number][] = [];
+    way.slice(1).forEach(([bx, bz], i) => {
+      const [ax, az] = way[i]!;
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25);
+      for (let k = 0; k < n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        spots.push([x, heights.heightAt(x, z), z]);
+      }
+    });
+    // A step this small works up and down alike.
+    for (let i = 1; i < spots.length; i++) expect(Math.abs(spots[i]![1] - spots[i - 1]![1]), `at ${spots[i]}`).toBeLessThan(0.13);
+    // Also at arm's length to both sides on the walk and where it meets the terrace.
+    const line = new Line(mapped.decks[0]!.p);
+    for (let s = 0.2; s < line.length + 3; s += 0.25) {
+      const { x, z, lx, lz } = line.spot(line.length);
+      const past = s - line.length;
+      for (const side of [-3, -1.5, 1.5, 3]) {
+        const [px, pz] = [x - lz * past + lx * side, z + lx * past + lz * side];
+        const ahead = heights.heightAt(px - lz * 0.25, pz + lx * 0.25);
+        expect(Math.abs(ahead - heights.heightAt(px, pz)), `at ${px}, ${pz}`).toBeLessThan(0.13);
+      }
+    }
+    // Upright faces of City buildings and our own solids, against a body from a step's height to head height.
+    const city = read<{ id: string; faces: [number, number, number][][] }[]>("city/buildings.json");
+    const flat = (f: [number, number, number][]) => Math.abs(f.reduce((sum, [x, , z], i) => { const [u, , v] = f[(i + 1) % f.length]!; return sum + x * v - u * z; }, 0)) > 0.6;
+    const walls = city.flatMap((b) => b.faces.map((f) => ({ id: b.id, f }))).filter(({ f }) => !flat(f) && f.some(([x, , z]) => x > 70 && x < 112 && z > 35 && z < 100));
+    expect(walls.length).toBeGreaterThan(20);
+    for (let i = 1; i < spots.length; i++) {
+      const [[ax, y, az], [bx, , bz]] = [spots[i - 1]!, spots[i]!];
+      for (const { id, f } of walls) {
+        const [low, high] = [Math.min(...f.map((q) => q[1])), Math.max(...f.map((q) => q[1]))];
+        if (high < y + 0.35 || low > y + 1.9 || high - low < 0.3) continue;
+        f.forEach(([cx, , cz], k) => {
+          const [dx, , dz] = f[(k + 1) % f.length]!;
+          const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number) => (qx - px) * (z - pz) - (qz - pz) * (x - px);
+          const crossed = side(ax, az, bx, bz, cx, cz) * side(ax, az, bx, bz, dx, dz) < 0 && side(cx, cz, dx, dz, ax, az) * side(cx, cz, dx, dz, bx, bz) < 0;
+          expect(crossed, `City wall of ${id} across the way at ${ax}, ${az}`).toBe(false);
+        });
+      }
+    }
+    for (const [x, y, z, w, h, d, t] of maker.plan(rough).blocks) {
+      for (const [px, py, pz] of spots) {
+        const [ox, oz] = [px - x, pz - z];
+        const [u, v] = [ox * Math.cos(t) - oz * Math.sin(t), ox * Math.sin(t) + oz * Math.cos(t)];
+        const hit = Math.abs(u) < w / 2 + 0.25 && Math.abs(v) < d / 2 + 0.25 && y + h / 2 > py + 0.35 && y - h / 2 < py + 1.9;
+        expect(hit, `solid at ${x}, ${z}`).toBe(false);
+      }
+    }
+  });
+
+test("chunks have one part per look, near and far", () => {
+  for (const near of [true, false]) {
+    const parts = maker.chunk("3,4", near);
+    expect(new Set(parts.map(([look]) => look)).size).toBe(parts.length);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const [, { position, index }] of parts) expect(index.reduce((most, i) => Math.max(most, i), 0)).toBeLessThan(position.length / 3);
+  }
+});
+
+describe("furniture", () => {
+  const all = { ...KINDS, ...SIGN_KINDS };
+  test.each(Object.keys(all))("%s is a clean model that stands on the ground", (k) => {
+    for (const near of [true, false]) {
+      const shape = new Shape(near, seeded(5));
+      all[k]!.make(shape, { k, x: 0, z: 0, h: 0, t: k === "sign" ? "stop:0:|name:1.57:MAIN ST NW" : "Science Theatres", c: k === "monolith" ? "ST" : undefined });
+      let [low, corners] = [9, 0];
+      for (const part of pack(shape).values()) {
+        corners += part.index.length;
+        expect(part.position.every(Number.isFinite) && part.normal.every(Number.isFinite)).toBe(true);
+        expect(Math.max(...part.index)).toBeLessThan(part.position.length / 3);
+        for (let i = 1; i < part.position.length; i += 3) low = Math.min(low, part.position[i]!);
+        for (let i = 0; i < part.normal.length; i += 3) expect(Math.hypot(part.normal[i]!, part.normal[i + 1]!, part.normal[i + 2]!)).toBeCloseTo(1, 1);
+      }
+      expect(corners).toBeGreaterThan(0);
+      expect(corners / 3).toBeLessThan(near ? 16000 : 4200);
+      expect(low).toBeGreaterThan(-0.2);
+      expect(low).toBeLessThan(0.13);
+    }
+  });
+});

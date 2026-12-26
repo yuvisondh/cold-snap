@@ -1,12 +1,12 @@
 import { Color, type Node } from "three/webgpu";
 import {
-  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
+  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, frameId, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
   positionWorld, screenCoordinate, smoothstep, step, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import {
   connect, instanceShift, local, look, luminance, out, plainNormal, snowMask, SNOW, soak, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear,
-  tangents, upward, type Sampler, type V2, type V3, type V4,
+  tangents, upward, type F, type Sampler, type V2, type V3, type V4,
 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
 
@@ -31,6 +31,8 @@ export interface Look {
   /** Large soft blotches and run-off streaks. */
   blotch: number;
   streak: number;
+  /** 1: indoors, where openness is 0.2 or less, it looks freshly painted: no run-off, few blotches, little grain. */
+  tidy?: number;
   /** Colour under the surface where edges wear through. Without one, worn edges are only paler. */
   edge?: number;
   /** Colour of mortar or joint sand in the deepest parts. */
@@ -39,7 +41,7 @@ export interface Look {
   fuzz?: number;
 }
 
-export type Kind = "plain" | "relief" | "bark" | "skin" | "paint";
+export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint";
 
 const DIRT = vec3(0.105, 0.088, 0.066);
 
@@ -49,7 +51,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const a = look("a"); // layer, repeats per metre, bump, relief
     const b = look("b"); // roughness, metalness, porous, fuzz
     const c = look("c"); // unit width, height, joint, row shift
-    const d = look("d"); // uneven, blotch, streak
+    const d = look("d"); // uneven, blotch, streak, tidy
     const e = look("e"); // edge colour, amount
     const f = look("f"); // fill colour, amount
     const layer = int(a.x);
@@ -93,7 +95,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     const place = coord.add(instanceShift).toVar();
     const broad = tex.noise(place, 23).toVar();
-    const grain = (kind === "plain" ? tex.loose(layer, coord.mul(a.y), broad.r, dx, dy) : tex.at(layer, coord.mul(a.y), dx, dy)).toVar();
+    const grain = (kind === "plain" || kind === "polished" ? tex.loose(layer, coord.mul(a.y), broad.r, dx, dy) : tex.at(layer, coord.mul(a.y), dx, dy)).toVar();
     const mid = tex.noise(place.yx, 3.1).toVar();
     // Whole bays differ a little: this is what is left to see of a wall from far away.
     const vast = tex.noise(place.add(vec2(3.7, 8.1)), 71).toVar();
@@ -104,13 +106,24 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const row = coord.y.div(c.y).floor();
     const cell = vec2(coord.x.div(c.x).add(row.mul(c.w)), coord.y.div(c.y)).toVar();
     const lot = hash(cell.x.floor().add(cell.y.floor().mul(157)).add(20000)).toVar();
-    const colour = tint.mul(grain.r.mul(2)).toVar();
+    const tidy = d.w.mul(smoothstep(0.3, 0.2, wear.r)).toVar();
+    const colour = tint.mul(mix(grain.r.mul(2), float(1), tidy.mul(0.67))).toVar();
     colour.mulAssign(lot.sub(0.5).mul(d.x).add(1));
     const nearby = smoothstep(60, 12, away).toVar();
     const tone = vast.r.sub(0.5).mul(1.1).add(broad.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.5).mul(nearby));
-    colour.mulAssign(tone.mul(d.y).mul(2).add(1));
-    colour.mulAssign(mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1)));
+    const blotch = d.y.mul(tidy.mul(-0.75).add(1)).toVar();
+    colour.mulAssign(tone.mul(blotch).mul(2).add(1));
+    const warmth = mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1));
+    colour.mulAssign(mix(warmth, vec3(1), tidy.mul(0.75)));
 
+    if (kind === "polished") {
+      // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
+      const chip = smoothstep(0.36, 0.46, grain.a).toVar();
+      const pale = mix(tint, vec3(0.7, 0.67, 0.62), 0.4);
+      const kinds = mix(mix(tint.mul(0.42), tint.mul(vec3(0.84, 0.76, 0.67)), smoothstep(0.3, 0.38, grain.r)), pale, smoothstep(0.62, 0.7, grain.r));
+      const veins = tex.noise(place, 0.19).g.mul(0.24).add(0.88);
+      colour.assign(mix(tint.mul(0.86).mul(mid.r.mul(0.1).add(0.95)), kinds.mul(veins), chip).mul(tone.mul(d.y).mul(2).add(1)));
+    }
     if (kind === "bark") {
       // Pale bark is birch or aspen: smooth, with dark marks across and black scars.
       const pale = smoothstep(0.42, 0.6, luminance(tint)).toVar();
@@ -132,6 +145,9 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const rough = b.x.add(mid.r.sub(0.5).mul(0.22)).add(grain.a.oneMinus().mul(0.06)).toVar();
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
 
+    // Shoes dull the polish along the middle of a floor and leave faint scuffs.
+    if (kind === "polished") rough.assign(b.x.add(smoothstep(0.35, 0.75, broad.g).mul(0.12)).add(smoothstep(0.6, 0.8, mid.b).mul(0.08)).add(deep.mul(0.3)));
+
     // Edges wear through first where the grain stands proud. Paint can go altogether; the rest only in chips.
     const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
     const worn = smoothstep(0.42, 0.72, reach.add(mid.g.sub(0.5).mul(0.85)).add(grain.a.sub(0.5).mul(0.25)).mul(step(0.01, wear.g))).toVar();
@@ -143,13 +159,13 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
     metal.mulAssign(grime.mul(0.7).oneMinus());
 
-    const slopes = grain.gb.sub(0.5).mul(a.z).toVar();
+    const slopes = grain.gb.sub(0.5).mul(a.z).mul(tidy.mul(-0.67).add(1)).toVar();
     const n = plain.add(t.mul(slopes.x.mul(2))).add(bi.mul(slopes.y.mul(2))).normalize().toVar();
 
     if (kind !== "skin") {
@@ -200,7 +216,7 @@ export function dress(material: SurfaceMaterial, l: Look, graph: Node<"vec3">, k
   material.a.set(layer, 1 / (l.size ?? size), l.bump, l.relief ?? 0);
   material.b.set(l.rough, l.metal ?? 0, l.porous, l.fuzz ?? 0);
   material.c.set(width, height, joint, shift);
-  material.d.set(l.uneven ?? 0, l.blotch, l.streak, 0);
+  material.d.set(l.uneven ?? 0, l.blotch, l.streak, l.tidy ?? 0);
   linear(l.edge ?? 0, material.e, l.edge === undefined ? 0 : 1);
   linear(l.fill ?? 0x808080, material.f, l.fill === undefined ? 0 : 1);
   return connect(material, graph, { scatter: kind === "skin" });
@@ -230,8 +246,8 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     const open = finish.z;
 
     // Road spray climbs from the sills; the roof gathers dust.
-    const splash = smoothstep(1.5, 0.15, p.y.add(patch.g.sub(0.5).mul(1.1)));
-    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.22))) : float(0)).clamp(0, 0.92).toVar();
+    const splash = smoothstep(0.95, 0.15, p.y.add(patch.g.sub(0.5).mul(0.3)));
+    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.06))) : float(0)).clamp(0, 0.92).toVar();
     colour.assign(mix(colour, vec3(0.19, 0.17, 0.145).mul(fine.g.mul(0.5).add(0.75)), dirt));
     rough.assign(mix(rough, float(0.93), dirt));
     metal.mulAssign(dirt.oneMinus());
@@ -255,13 +271,28 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
 }
 
 /** Chain-link or punched sheet: a pattern of holes that turns into an even dither when it gets too fine to see. */
-export function fenceMask(coord: V2): Node<"bool"> {
+export function fenceMask(coord: V2, moving: boolean): Node<"bool"> {
   const p = vec2(coord.x.add(coord.y), coord.x.sub(coord.y)).div(0.05 * Math.SQRT2);
   const wire = fract(p).sub(0.5).abs();
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  const share = mix(solid, float(0.16), smoothstep(0.012, 0.035, pixel));
-  const dither = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-  return share.greaterThan(mix(float(0.5), dither, smoothstep(0.012, 0.035, pixel)));
+  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel), moving);
+}
+
+/** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
+export function meshMask(coord: V2, moving: boolean): Node<"bool"> {
+  const row = coord.y.div(0.01);
+  const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
+  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()), moving);
+}
+
+/**
+ * Shows the pattern near by, and further away a steady share of the pixels. With `moving`, other pixels are chosen in every
+ * frame: laptops blend frames, which turns the dots into an even veil. Phones do not, so there the dots stay where they are.
+ */
+function cover(pattern: F, share: number, far: F, moving: boolean): Node<"bool"> {
+  const spot = moving ? screenCoordinate.add(float(frameId.mod(64)).mul(5.588238)) : screenCoordinate;
+  const dither = fract(fract(spot.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+  return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
 }

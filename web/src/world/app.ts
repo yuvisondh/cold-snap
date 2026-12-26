@@ -1,6 +1,8 @@
 import { WebGPURenderer } from "three/webgpu";
 import { create as buildings } from "../buildings";
 import { create as crowd } from "../crowd";
+import { create as distance } from "../distance";
+import { create as dressing } from "../dressing";
 import { create as interiors } from "../interiors";
 import { create as lighting } from "../lighting";
 import { create as materials } from "../materials";
@@ -17,7 +19,7 @@ type Create = (world: World) => Promise<Module>;
 
 /** Load order matters: looks and light first, then the place, then who and what is in it. */
 const MODULES: Record<string, Create> = {
-  materials, lighting, weather, buildings, interiors, streets, nature, vehicles, crowd, player, ui,
+  materials, lighting, weather, buildings, interiors, streets, dressing, nature, vehicles, crowd, player, ui, distance,
 };
 
 export async function start(canvas: HTMLCanvasElement): Promise<void> {
@@ -25,7 +27,8 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
   const only = query.get("only")?.split(",");
   const tier = query.get("tier") === "phone" || (!query.has("tier") && matchMedia("(pointer: coarse)").matches) ? "phone" : "laptop";
 
-  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance" });
+  // Reversed depth keeps roofs apart from the ground 8 km away, while hands and door frames may still be 10 cm away.
+  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
   await renderer.init();
   renderer.info.autoReset = false;
   const world = await createWorld(renderer, tier);
@@ -36,7 +39,10 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
     // Materials and lighting always run, because nothing can be seen without them.
     if (only && !only.includes(name) && name !== "materials" && name !== "lighting") continue;
     const module = await create(world);
-    if (module.objects) world.scene.add(...module.objects);
+    for (const object of module.objects ?? []) {
+      object.userData.module = name; // For qa/cost.mjs.
+      world.scene.add(object);
+    }
     running.push(module);
   }
 
