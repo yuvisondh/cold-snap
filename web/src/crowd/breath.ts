@@ -1,7 +1,8 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, PlaneGeometry, type Node } from "three/webgpu";
-import { cameraProjectionMatrix, cameraViewMatrix, instancedBufferAttribute, luminance, mrt, smoothstep, uv, vec3, vec4 } from "three/tsl";
+import { cameraProjectionMatrix, cameraViewMatrix, instancedBufferAttribute, luminance, smoothstep, uv, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
+import { keepBelow } from "./marks";
 import type { Actor } from "./renderer";
 
 const MOST = 14;
@@ -34,7 +35,7 @@ export class Breath {
     material.colorNode = vec3(luminance(shared.skyLight).add(luminance(shared.sunColour).mul(0.35)).div(Math.PI).add(0.03));
     const soft = uv().sub(0.5).length().mul(2).oneMinus().clamp(0, 1).pow(1.6);
     material.opacityNode = soft.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.3)).mul(0.34);
-    material.mrtNode = mrt({ velocity: vec4(0) });
+    material.mrtNode = keepBelow();
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
