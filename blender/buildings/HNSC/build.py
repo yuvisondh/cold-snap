@@ -406,7 +406,6 @@ def build(b):
     for i, face in enumerate(faces):
         if face[0].startswith("glass"):
             faces[i] = (face[0], face[1], [(u, storey(p[1] - b.ground)) for (u, _), p in zip(face[2], face[1])], *face[3:])
-    b.rest()
 
 
 def _cross(p, d, q, e):
