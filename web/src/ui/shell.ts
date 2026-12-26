@@ -162,8 +162,8 @@ export function say(text: string, now = false): void {
 }
 
 /** A short card at the top that leaves on its own. */
-export function card(code: string, title: string, text: string, action?: { label: string; run: () => void }): void {
-  const element = h("div", { class: "card" }, h("span", { class: "code" }, code), h("div", {}, h("h3", {}, title), h("p", { class: "small mute" }, text)),
+export function card(code: string, title: string, text: string, action?: { label: string; run: () => void }, source?: string): void {
+  const element = h("div", { class: "card" }, h("span", { class: "code" }, code), h("div", {}, h("h3", {}, title), h("p", { class: "small mute" }, text, source && h("a", { href: source, target: "_blank", rel: "noreferrer" }, " Source"))),
     action ? button(action.label, { class: "plain", onclick: () => { element.remove(); action.run(); } }) : iconButton("Close", "close", { onclick: () => element.remove() }));
   cards.append(element);
   while (cards.children.length > 2) cards.firstElementChild!.remove();

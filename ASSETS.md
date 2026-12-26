@@ -10,6 +10,9 @@ Every file shipped with the project that is not original code is listed here.
 | `data/city/surfaces.json` | City of Calgary, Impervious Surface 2021 (`rgsu-3v7u`) | Open Government Licence - City of Calgary | Roads, sidewalks, paths, parking |
 | `data/city/transit.json`, `web/src/transit/fixtures/` | City of Calgary, Calgary Transit Scheduling Data (`npk7-z3bj`) and Realtime GTFS-RT (`am7c-qe3u`, `gs4m-mdc2`, `jhgn-ynqj`) | Open Government Licence - City of Calgary | Timetables, route lines, live buses |
 | `data/osm/*.json` | © OpenStreetMap contributors, through the Overpass API, 26 December 2026 | ODbL 1.0, see `data/osm/LICENSE.md` | Walking routes, doors, stairs, tracks, roads, street things |
+| `web/src/ui/map/campus.json` | City of Calgary, 3D Buildings and Impervious Surface (as above), simplified by `web/src/ui/map/build.py` | Open Government Licence - City of Calgary | Campus map |
+| `web/src/ui/fonts/overpass.woff2` | Overpass by Delve Fonts and Red Hat, from the Google Fonts repository | SIL Open Font License 1.1, see `overpass-OFL.txt` | Text |
+| `web/src/ui/fonts/sofia-sans-extra-condensed.woff2` | Sofia Sans Extra Condensed by Lettersoup, from the Google Fonts repository | SIL Open Font License 1.1, see `sofia-sans-extra-condensed-OFL.txt` | Figures |
 
 Contains information licensed under the Open Government Licence - City of Calgary.
 

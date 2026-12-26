@@ -120,7 +120,9 @@ export class CampusMap {
 
   /** The heart of campus, for the first look. */
   home(still = true): void {
-    this.fit([{ x: -480, z: -350 }, { x: 440, z: 340 }], still);
+    // A narrow screen cannot hold all of it, so it keeps the station, where most people arrive.
+    const west = this.size.w < 600 ? -280 : -480;
+    this.fit([{ x: west, z: -350 }, { x: 440, z: 340 }], still);
   }
 
   /** The closest view that is filled by the map. */

@@ -34,7 +34,7 @@ const WORLD = {
   "3d-walk": async (p) => { await in3d(p); await p.evaluate(() => (location.hash = "")); await FLOWS.route(p); await p.locator(".steps").waitFor(); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(1500); await p.getByRole("button", { name: "Walk for me" }).click(); await p.waitForTimeout(6000); },
   "3d-count": async (p) => { await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForSelector(".count:not([hidden])"); await p.waitForTimeout(900); },
   "3d-race": async (p) => { await WORLD["3d-count"](p); await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 15000 }); await p.keyboard.down("w"); await p.waitForTimeout(5000); await p.keyboard.up("w"); },
-  "3d-cold": async (p) => { await in3d(p); await p.locator(".now").click(); await p.getByText("Deep cold").click(); await p.keyboard.press("Escape"); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForFunction(() => window.world.race?.warmth < 0.32, null, { timeout: 120000 }); },
+  "3d-cold": async (p) => { await in3d(p); await p.locator(".now").click(); await p.check("input[value=cold]"); await p.keyboard.press("Escape"); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForFunction(() => window.world.race?.warmth < 0.32, null, { timeout: 120000 }); },
   // Runs today's ranked race to the end along the real route. Needs the development server for its modules and leaderboard.
   "dev-finish": async (p) => {
     await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Race", exact: true }).click();
@@ -49,7 +49,7 @@ const WORLD = {
     await p.screenshot({ path: `${folder}/dev-midrace-${p.viewportSize().width}.png` });
     await p.waitForSelector(".time", { timeout: 200000 });
   },
-  "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.getByText("Blizzard").click(); await p.waitForTimeout(2500); },
+  "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
 
