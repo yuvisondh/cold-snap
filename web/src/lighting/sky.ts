@@ -53,7 +53,7 @@ export class SkyView {
 
     const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
     material.colorNode = vec4(this.radiance(normalize(positionWorld.sub(cameraPosition)), true), 1);
-    this.mesh = new Mesh(new SphereGeometry(3600, 24, 12), material);
+    this.mesh = new Mesh(new SphereGeometry(18_000, 24, 12), material);
     this.mesh.name = "Sky";
     this.mesh.frustumCulled = false;
     // Drawn after solid things, so only visible sky costs anything.
@@ -110,26 +110,12 @@ export class SkyView {
     })() as unknown as Vec3;
   }
 
-  /** The Rockies to the west, low hills all round, and hazy plain below the horizon. */
+  /** Hazy plain below the horizon. Hills and mountains are real; see web/src/distance. */
   private land(d: Vec3, colour: Vec3, air: Vec3): Vec3 {
-    const angle = atan(d.x, d.z.negate()).toVar();
-    // Waves of falling size, each folded to a crest: jagged ridges, no picture needed.
-    const crest = (rate: number, shift: number) => float(1).sub(sin(angle.mul(rate).add(shift)).abs());
-    const west = smoothstep(-2.75, -2.3, angle).mul(fall(-1.15, -0.75, angle));
-    const peaks = crest(11, 0.4).mul(0.45).add(crest(29, 1.7).mul(0.28)).add(crest(67, 0.2).mul(0.17)).add(crest(151, 2.1).mul(0.1));
-    const ridge = peaks.mul(0.0145).add(0.0035).mul(west);
-    const hills = sin(angle.mul(5).add(1)).mul(0.0012).add(sin(angle.mul(23)).mul(0.0007)).add(sin(angle.mul(71).add(2)).mul(0.0004)).add(0.0035);
-    const edge = d.y.fwidth().max(0.0004);
     const plain = shared.groundLight.div(Math.PI);
-    const snowy = smoothstep(0.004, 0.012, d.y).mul(0.75).add(0.25);
-    const face = light.clearSun.mul(sin(angle.mul(83)).mul(0.12).add(0.3)).add(shared.skyLight.mul(0.6)).div(Math.PI).mul(snowy);
-    const far = mix(air.mul(vec3(0.86, 0.94, 1.02)), face, 0.24);
-    const withPeaks = mix(colour, far, smoothstep(edge.negate(), edge, ridge.sub(d.y)).mul(fall(0.0004, 0.0012, light.haze)));
-    const near = mix(air, plain.mul(vec3(0.7, 0.72, 0.75)), 0.35);
-    const withHills = mix(withPeaks, near, smoothstep(edge.negate(), edge, hills.sub(d.y)));
     // Below the horizon the ground runs out to where the haze takes it.
     const reach = cameraPosition.y.add(20).max(2).div(d.y.negate().max(0.0005));
-    return mix(withHills, mix(plain, air, reach.div(-5000).exp().oneMinus()), smoothstep(0, 0.004, d.y.negate())) as unknown as Vec3;
+    return mix(colour, mix(plain, air, reach.div(-5000).exp().oneMinus()), smoothstep(0, 0.004, d.y.negate())) as unknown as Vec3;
   }
 
   /**
