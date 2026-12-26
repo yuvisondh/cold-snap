@@ -49,6 +49,7 @@ class Entrance:
     def dress(self, floor):
         """`floor` is the height of the doorstep."""
         b, facing = self.b, "SE" if self.way > 0 else "NW"
+        slide = 0.07 if self.way > 0 else -0.27  # So that the doors stand in data/osm/openings.json's holes.
         for wall in self.glass.side(facing):
             # Flat glass on both sides of the drum, with double doors in each.
             gap, middle = 3.98, abs(wall.points[0][0] * E[0] + wall.points[0][1] * E[1] + 149.7)
@@ -62,7 +63,7 @@ class Entrance:
                 top.fill(FRAME)
                 for row in rows:
                     row.curtain(GLASS, FRAME, cols=row.w / 4, out=0.1, plate=True)
-                side, doors, rest = low.cols(1.3, 2.4, None) if cell is not left and cell.u0 < wall.width / 2 else low.cols(None, 2.4, 1.3)
+                side, doors, rest = low.cols(1.3 + slide, 2.4, None) if cell is not left and cell.u0 < wall.width / 2 else low.cols(None, 2.4, 1.3 - slide)
                 for part in (side, rest):
                     part.curtain(GLASS, FRAME, cols=1.2, out=0.1, plate=True)
                 doors.doors(FRAME, DARK)
@@ -127,7 +128,7 @@ def ribbons(wall, top, glazed=()):
         below, doors, above = bay.rows(sill - bay.v0, head - sill, None)
         below.fill()
         inner = doors.recess(0.9, CONCRETE)
-        side, pair, rest = inner.cols(None, 2.4, None)
+        side, pair, rest = inner.cols((inner.w - 2.4) / 2 + 0.18, 2.4, None)
         low, light = pair.rows(2.4, None)
         low.doors(FRAME, DARK)
         for part in (side, light, rest):

@@ -4,7 +4,8 @@ import math
 
 from kit.building import Block
 
-BRICK, DARK, GREY, BRONZE = "brick#2f2c2c", "metal#25282a", "metal#74838a", "metal#a99770"
+BRICK, DARK, GREY, BRONZE = "brick#2f2c2c", "metal#25282a", "metal#56646b", "metal#a99770"
+SLATE, COPPER = "metal#3d4650", "metal#6e4229"
 GLASS, CLEAR, WOOD, PALE = "glass#4f6b80", "glass#5d6f74", "wood#b9793f", "concrete#b9b6ae"
 ROOF, WHITE = "concrete#a3a19a", "metal#e8e8e4"
 TOP, ABOVE, LOW, STEP = 17.7, 1.15, 10.9, 1.5  # Roof, parapet, underside of the box, panel width.
@@ -16,9 +17,9 @@ def cut(cell, *heights):
     return cell.rows(*[b - a for a, b in zip([cell.v0, *marks], marks)], None)
 
 
-def sawtooth(cell, metal, share, bars, out=0.28):
+def sawtooth(cell, metal, share, bars, out=0.28, fin=DARK, thick=0.07, closed=()):
     """Upright panels, each turned a few degrees, with a dark fin at its outer edge. `share` of them are ribbed metal,
-    the others glass divided at the heights in `bars`."""
+    the others glass divided at the heights in `bars`; the parts numbered in `closed` are slate instead of glass."""
     wall, b = cell.wall, cell.wall.b
     if cell.hidden:
         return
@@ -27,21 +28,21 @@ def sawtooth(cell, metal, share, bars, out=0.28):
         cell.used = True
         for i in range(n):
             u, solid = cell.u0 + cell.w * i / n, b.chance(wall.points[0][0], i) < share
-            wall.sheet(u, u + cell.w / n, cell.v0, cell.v1, 0, metal if solid else GLASS, rnd=b.chance(i, 7))
+            wall.sheet(u, u + cell.w / n, cell.v0, cell.v1, 0, metal if solid else SLATE if closed else GLASS, rnd=b.chance(i, 7))
         return
     cell.used = True
     w, v0, v1 = cell.w / n, cell.v0, cell.v1
     for i in range(n):
-        u, e = cell.u0 + w * i, cell.u0 + w * (i + 1) - 0.07
+        u, e = cell.u0 + w * i, cell.u0 + w * (i + 1) - thick
         solid, rnd = b.chance(wall.points[0][0], i) < share, b.chance(i // 2, 7)
-        marks = [v0, v1] if solid or b.level else [v0, *[v for v in bars if v0 < v < v1], v1]
-        for low, high in zip(marks, marks[1:]):
+        marks = [v0, v1] if solid or b.level and not closed else [v0, *[v for v in bars if v0 < v < v1], v1]
+        for j, (low, high) in enumerate(zip(marks, marks[1:])):
             points = [wall.at(u, low, 0), wall.at(e, low, out), wall.at(e, high, out), wall.at(u, high, 0)]
             left, floor = cell.u0 + w * (i - i % 2), max(f for f in (-99, 3.4, 8.0, 10.95, 14.9) if f <= low + 0.05)
-            b.mesh.face(metal if solid else GLASS, points, ((u - left, low - floor), (e - left, low - floor), (e - left, high - floor), (u - left, high - floor)),
+            b.mesh.face(metal if solid else SLATE if j in closed else GLASS, points, ((u - left, low - floor), (e - left, low - floor), (e - left, high - floor), (u - left, high - floor)),
                         0, 0.2, rnd, None, True)
         if b.level == 0:
-            wall.post(v0, v1, [(e, 0), (e, out + 0.1), (e + 0.07, out + 0.1), (e + 0.07, 0)], DARK, top=True, bottom=True)
+            wall.post(v0, v1, [(e, 0), (e, out + 0.1), (e + thick, out + 0.1), (e + thick, 0)], fin, top=True, bottom=True)
             tilt = lambda v, d: [(u, v, d), (e, v, out + d), (e, v + 0.05, out + d), (u, v + 0.05, d)]
             for v in marks[1:-1]:
                 wall.plate(tilt(v - 0.025, 0.02), DARK)
@@ -51,7 +52,7 @@ def sawtooth(cell, metal, share, bars, out=0.28):
                     x, d = u + (e - u) * t, out * t
                     wall.post(v0, v1, [(x - 0.03, d - 0.006), (x, d + 0.035), (x + 0.03, d + 0.006)], metal)
         else:
-            wall.post(v0, v1, [(e, out), (e + 0.07, 0)], DARK, body=True)
+            wall.post(v0, v1, [(e, out), (e + thick, out), (e + thick, 0)], fin, body=True)
         wall.plate([(u, v1, 0), (e, v1, out), (e, v1, 0)], DARK)
         wall.plate([(u, v0, 0), (e, v0, 0), (e, v0, out)], DARK)
 
@@ -128,7 +129,7 @@ def build(b):
                 wall.box(0.95, 1.12, 15.05, 16.5, 0, 0.05, "metal#b8261f")
     for wall in box.walls:
         if b.share(wall.cell) > 0.5 and wall.facing in ("NE", "E", "SE", "S") and wall.width > 10:
-            sawtooth(wall.cell, GREY, 0.42, (12.0, 14.9, 16.9))
+            sawtooth(wall.cell, GREY, 0.5, (12.2, 15.2, 16.9), fin=COPPER, thick=0.16, closed=(0, 2, 3))
         else:
             wall.cell.fill(GREY)
     box.soffit(WOOD)

@@ -7,8 +7,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kit import city
 from pitched import above, roof_edges, sides
 
-BRICK, BOARDS, WHITE, DOOR = "brick#8b5a45", "wood#46503f", "paint#dcdad2", "wood#7d6650"
-SHINGLE, GREY, GLASS, FLUE = "roof#6a5c4f", "roof#7c7d7c", "glass#59656a", "metal#b4b7b8"
+BRICK, BOARDS, WHITE, DOOR = "brick#8f5b3e", "wood#474a31", "paint#dcdad2", "wood#7d6650"
+SHINGLE, GREY, GLASS, FLUE = "roof#6a5c4f", "roof#676561", "glass#59656a", "metal#b4b7b8"
 GROUND, BAY = 2.6, 3.3  # Height of the brick, and the width of one room.
 
 
@@ -39,7 +39,7 @@ def lines(wall, low, high):
     """The shadow under every third board, close up."""
     if wall.b.level == 0:
         for i in range(1, int((high - low) / 0.6)):
-            wall.sheet(0, wall.width, low + 0.6 * i, low + 0.6 * i + 0.014, 0.022, "wood#343c30", body=False)
+            wall.sheet(0, wall.width, low + 0.6 * i, low + 0.6 * i + 0.014, 0.022, "wood#33361f", body=False)
 
 
 def dress(b, side):
