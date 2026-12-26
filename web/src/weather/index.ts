@@ -20,23 +20,26 @@ const ANOTHER_DAY = 48 * HOUR;
  * Writes world.weather, world.weatherReport and the weather values in shared.ts.
  */
 export async function create(world: World): Promise<Module> {
-  const picture = new URLSearchParams(location.search).has("at");
+  const query = new URLSearchParams(location.search);
+  const picture = query.has("at");
+  // world.time holds a picture's own date only from the first frame, too late for the weather it starts in.
+  const start = (picture && Date.parse(query.get("time") ?? "")) || world.time;
   const laptop = world.tier === "laptop";
   const cover = new Cover(world.terrain, world.buildings, CAMPUS, laptop ? 1 : 2);
   const air = new Air(world, cover);
   // At most 60,000 on a laptop and 12,000 on a phone. Drift needs cold and splashes need rain or thaw,
   // so never more than four of these five are drawn at once.
-  const fall = new Fall(air, laptop ? 42_000 : 9000);
-  const drift = new Drift(air, laptop ? 13_000 : 2000);
+  const fall = new Fall(air, laptop ? 44_000 : 9000);
+  const drift = new Drift(air, laptop ? 12_000 : 2000);
   const splashes = new Splashes(air, world, eaves(world.buildings, cover), laptop ? 3600 : 900);
   const fallen = new Leaves(air, laptop ? 2600 : 500);
   const breath = new Breath(air, world);
 
   /** The real or typical weather, moving on between two reports. */
-  let real = typicalWeather(world.time);
+  let real = typicalWeather(start);
   let gustiness = 1.4;
   let elsewhere = picture;
-  let lastTime = world.time;
+  let lastTime = start;
   let wished = false;
   /** Seconds left in which changes happen quickly, after a wish or a jump in time. */
   let hurry = 0;

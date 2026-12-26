@@ -2,7 +2,7 @@ import {
   BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, GreaterDepth, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SRGBColorSpace,
   type Object3D,
 } from "three/webgpu";
-import { abs, attribute, float, floor, fract, max, min, mix, mod, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
+import { abs, attribute, cameraPosition, float, floor, fract, max, min, mix, mod, positionWorld, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
 import type { Route } from "../contracts";
 import { outlineOf, placeById } from "../game";
 import { shared } from "../world/shared";
@@ -87,8 +87,8 @@ function routeMaterial(behindWalls: boolean): MeshBasicNodeMaterial {
   const inside = step(0.5, data.z).mul(step(data.z, 1.5));
   const stairs = step(1.5, data.z);
   // Arrow heads every five metres, sliding slowly the way to go.
-  const arrow = fract(along.sub(flow).add(side.mul(0.42)).div(5));
-  const head = step(arrow, 0.075).mul(step(side, 0.62));
+  const arrow = fract(along.sub(flow).add(side.mul(0.75)).div(5));
+  const head = step(arrow, 0.085).mul(step(side, 0.6));
   const edge = smoothstep(0.7, 0.78, side);
   // Inside the line is broken, and stairs are bars, so the kinds differ without colour.
   const dash = step(fract(along.div(1.6)), 0.68);
@@ -97,8 +97,13 @@ function routeMaterial(behindWalls: boolean): MeshBasicNodeMaterial {
   material.colorNode = mix(paint, WHITE, max(edge, head)).mul(overlayLight).mul(1.15);
   const shape = min(mix(float(1), dash, inside), mix(float(1), bars, stairs));
   const ahead = smoothstep(-0.5, 1.5, along.sub(passed));
-  material.opacityNode = shape.mul(mix(float(0.12), 0.92, ahead)).mul(behindWalls ? 0.3 : 1);
-  if (behindWalls) material.depthFunc = GreaterDepth;
+  const opacity = shape.mul(mix(float(0.12), 0.92, ahead));
+  material.opacityNode = opacity;
+  if (behindWalls) {
+    // Seen through walls: only the part inside, and not so close that it covers the person.
+    material.opacityNode = opacity.mul(step(0.5, data.z)).mul(smoothstep(8, 16, cameraPosition.distance(positionWorld))).mul(0.4);
+    material.depthFunc = GreaterDepth;
+  }
   return material;
 }
 

@@ -147,6 +147,10 @@ class Area {
   private readonly rows = new Map<number, number[]>();
 
   constructor(shapes: number[][][]) {
+    this.add(shapes);
+  }
+
+  add(shapes: number[][][]): void {
     for (const rings of shapes) for (const ring of rings) this.ring(ring);
   }
 
@@ -195,8 +199,7 @@ export class Heights {
   private readonly tiles = new Map<number, Int16Array>();
   private lastKey = NaN;
   private lastTile!: Int16Array;
-  /** Steps add their own height; set by `steps.ts`. */
-  over: ((x: number, z: number) => number | null) | null = null;
+  private over: ((x: number, z: number) => number | null) | null = null;
 
   constructor(
     terrain: Terrain,
@@ -204,7 +207,6 @@ export class Heights {
     city: CityStreets,
     mapped: MappedStreets,
     tracks: Tracks | null,
-    sunk: number[][][] = [],
     perMetre = 4,
   ) {
     this.size = TILE * perMetre;
@@ -217,7 +219,7 @@ export class Heights {
     this.low = new Area(city.low);
     this.clear = new Area(city.clear);
     this.built = new Area(city.built);
-    this.sunk = new Area([...sunk, ...(tracks?.platforms ?? []).map((p) => [p.ring.flat()])]);
+    this.sunk = new Area((tracks?.platforms ?? []).map((p) => [p.ring.flat()]));
     for (const curb of mapped.curbs) {
       for (let i = 0; i + 5 < curb.length; i += 3) {
         this.curbs.add(curb[i]!, curb[i + 1]!, curb[i + 3]!, curb[i + 4]!, curb[i + 2]!, curb[i + 5]!);
@@ -230,6 +232,14 @@ export class Heights {
       const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
       this.holes.set(key, [...(this.holes.get(key) ?? []), x, z, radius]);
     }
+  }
+
+  /** Puts steps on the ground: their own height wins, and the ground below `holes` is pressed down. */
+  cover(holes: number[][][], over: (x: number, z: number) => number | null): void {
+    this.sunk.add(holes);
+    this.over = over;
+    this.tiles.clear();
+    this.lastKey = NaN;
   }
 
   /** B-spline height of the bare terrain, easing into made-up gentle hills beyond the City's grid. */

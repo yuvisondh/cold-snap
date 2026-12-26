@@ -29,7 +29,7 @@ export function actions(spot: Spot, room: string | null = null): HTMLElement {
 function row({ spot, via, room }: Hit): HTMLElement {
   const about = [room ? `Room ${room} is in this building` : via ? `Also called ${via}` : USE_NAMES[spot.use], roughWalk(spot)];
   return h("li", { class: "hit" }, code(spot),
-    h("div", {}, h("h3", {}, spot.name), h("p", { class: "small mute" }, about.join(" · "))),
+    h("div", {}, h("h3", {}, spot.name), h("p", { class: "small mute" }, `${about.join(". ")}.`)),
     actions(spot, room));
 }
 
@@ -88,7 +88,7 @@ export async function placePanel(): Promise<Panel> {
   const stamp = stampOf(spot.id);
   const about = [USE_NAMES[spot.use], roughWalk(spot), spot.also.length ? `Also called ${spot.also.join(", ")}` : ""];
   const body = h("div", {},
-    h("p", { class: "mute" }, about.filter(Boolean).join(" · ")),
+    h("p", { class: "mute" }, `${about.filter(Boolean).join(". ")}.`),
     actions(spot),
     services.length > 0 && h("p", {}, h("b", {}, "Inside: "), services.map((s) => s.name).join(", ")),
     fact && h("p", {}, fact.text, " ", h("a", { href: fact.source, target: "_blank", rel: "noreferrer" }, "Source")),

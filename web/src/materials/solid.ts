@@ -31,8 +31,8 @@ export interface Look {
   /** Large soft blotches and run-off streaks. */
   blotch: number;
   streak: number;
-  /** Colour under the surface where edges wear through. */
-  edge: number;
+  /** Colour under the surface where edges wear through. Without one, worn edges are only paler. */
+  edge?: number;
   /** Colour of mortar or joint sand in the deepest parts. */
   fill?: number;
   /** Fuzz seen at grazing angles. */
@@ -50,7 +50,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const b = look("b"); // roughness, metalness, porous, fuzz
     const c = look("c"); // unit width, height, joint, row shift
     const d = look("d"); // uneven, blotch, streak
-    const e = look("e"); // edge colour
+    const e = look("e"); // edge colour, amount
     const f = look("f"); // fill colour, amount
     const layer = int(a.x);
 
@@ -136,14 +136,14 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
     const worn = smoothstep(0.42, 0.72, reach.add(mid.g.sub(0.5).mul(0.85)).add(grain.a.sub(0.5).mul(0.25)).mul(step(0.01, wear.g))).toVar();
     if (kind === "paint") Discard(worn.greaterThan(0.6));
-    colour.assign(mix(colour, e.rgb.mul(mid.r.mul(0.5).add(0.75)), worn.mul(0.75)));
+    colour.assign(mix(colour, mix(colour.mul(1.3).add(0.015), e.rgb.mul(mid.r.mul(0.5).add(0.75)), e.w), worn.mul(0.75)));
     rough.assign(mix(rough, float(0.8), worn.mul(0.4)));
 
     // Run-off streaks and soot, stronger in corners. The mesh says where water runs (blue); a plain wall gets a few of its own.
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(1.1)).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.22)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(1.1)).add(streaks.mul(wall).mul(few).mul(d.z)).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
@@ -154,14 +154,15 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     if (kind !== "skin") {
       const ledge = upward(n);
-      // Tops are soaked. Walls are wet in broad patches with a few runs below ledges, and stay drier under cover.
-      const wet = shared.wetness.mul(wear.r).mul(mix(smoothstep(0.3, 0.7, broad.g.mul(0.55).add(vast.r.mul(0.45)).add(streaks.mul(0.18))).mul(0.6), float(1), smoothstep(0.2, 0.7, up))).clamp(0, 1).toVar();
+      // Openness of 0.2 and less never sees weather, which is how rooms stay dry. Tops are soaked. Walls are wet in broad patches with a few runs below ledges, and stay drier under cover.
+      const sky = wear.r.mul(1.25).sub(0.25).clamp(0, 1);
+      const wet = shared.wetness.mul(sky).mul(mix(smoothstep(0.3, 0.7, broad.g.mul(0.55).add(vast.r.mul(0.45)).add(streaks.mul(0.18))).mul(0.6), float(1), smoothstep(0.2, 0.7, up))).clamp(0, 1).toVar();
       soak(colour, rough, wet, b.z);
       const film = wet.mul(smoothstep(0.85, 0.98, up)).mul(smoothstep(0.62, 0.4, grain.a.mul(0.5).add(broad.g.mul(0.5)))).toVar();
       rough.assign(mix(rough, float(0.07), film));
       n.assign(mix(n, plain, film.mul(0.8)).normalize());
 
-      const rime = local.frost.mul(smoothstep(0.35, 0.75, mid.a.mul(0.5).add(up.mul(0.3)).add(wear.g.mul(0.3)).add(0.12))).mul(wear.r).mul(0.35);
+      const rime = local.frost.mul(smoothstep(0.35, 0.75, mid.a.mul(0.5).add(up.mul(0.3)).add(wear.g.mul(0.3)).add(0.12))).mul(sky).mul(0.35);
       colour.assign(mix(colour, SNOW, rime));
       rough.assign(mix(rough, float(0.85), rime));
 
@@ -200,7 +201,7 @@ export function dress(material: SurfaceMaterial, l: Look, graph: Node<"vec3">, k
   material.b.set(l.rough, l.metal ?? 0, l.porous, l.fuzz ?? 0);
   material.c.set(width, height, joint, shift);
   material.d.set(l.uneven ?? 0, l.blotch, l.streak, 0);
-  linear(l.edge, material.e, 1);
+  linear(l.edge ?? 0, material.e, l.edge === undefined ? 0 : 1);
   linear(l.fill ?? 0x808080, material.f, l.fill === undefined ? 0 : 1);
   return connect(material, graph, { scatter: kind === "skin" });
 }
