@@ -217,7 +217,7 @@ export interface Where {
   next: number | null;
   metres: number;
   secondsLeft: number;
-  /** The way ahead, for an arrow. */
+  /** The way ahead, or back to the way, for an arrow. */
   ahead: Point;
 }
 
@@ -249,10 +249,13 @@ export function follow(seconds: number): Where | "arrived" | null {
   // Early enough for the pace, and a few steps longer than the turn itself.
   const soon = at.next && left < Math.max(9, speed * 4);
   const just = at.step > 0 && route.steps[at.step]!.metres - left < 3;
+  const lost = strayed > 1.2;
+  const away = (p: Point) => Math.hypot(p.x - x, p.z - z);
+  const back = lost ? route.steps.flatMap((s) => s.points).reduce((a, b) => (away(b) < away(a) ? b : a)) : null;
   return {
-    ride, reach, lost: strayed > 1.2, secondsLeft: at.secondsLeft,
-    cue: soon ? at.step + 1 : just ? at.step : null, next: at.next ? at.step + 1 : null, metres: just && !soon ? 0 : left,
-    ahead: pointAt(route, at.along + 8),
+    ride, reach, lost, secondsLeft: at.secondsLeft,
+    cue: soon ? at.step + 1 : just ? at.step : null, next: at.next ? at.step + 1 : null, metres: back ? away(back) : just && !soon ? 0 : left,
+    ahead: back ?? pointAt(route, at.along + 8),
   };
 }
 

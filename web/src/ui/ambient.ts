@@ -124,8 +124,10 @@ function show(moment: Moment, where: Where | null): void {
   const put = (key: string, make: () => Face) => bring(key, () => (current = make()));
   const stopKey = stop ? `${stop.stop.id} ${due(stop.next.at, now())}` : "";
   switch (moment) {
-    case "arrive":
-      return put(`arrival ${!!world}`, () => pilled("arrive", faces.arrive(!!world && !saved.hinted && !matchMedia("(pointer: coarse)").matches)));
+    case "arrive": {
+      const keys = !!world && inWorld() && !saved.hinted && !matchMedia("(pointer: coarse)").matches;
+      return put(`arrival ${keys}`, () => pilled("arrive", faces.arrive(keys)));
+    }
     case "rest":
       return put(`rest ${stopKey}`, () => pilled("rest", stop ? leaves() : h("div", {})));
     case "stop":
@@ -133,7 +135,8 @@ function show(moment: Moment, where: Where | null): void {
     case "note":
       return put(`note ${note!.until}`, () => note!.face);
     case "lost":
-      return put("lost", () => { say("Off the way"); return { name: "lost", map: true, body: faces.lost() }; });
+      put("lost", () => { say("Off the way. Turn back"); return { name: "lost", map: true, body: faces.lost(where!.metres) }; });
+      return figure(where!.metres);
     case "ride": {
       const { ride, reach } = where!;
       const words = rideWords(ride!.from, ride!.to);
@@ -178,9 +181,9 @@ const ask = () => open(choices());
 /** Keeps the arrow and the time right wherever they show. */
 function steer({ ahead, secondsLeft }: Where): void {
   for (const face of [current, opened()]) {
-    if (face?.name !== "way" && face?.name !== "pause") continue;
+    if (!face || !/^(way|pause|lost)$/.test(face.name)) continue;
     face.body.querySelector<SVGElement>(".steer")!.style.rotate = `${turnTo(ahead)}deg`;
-    setText(face.body.querySelector(".figure")!, walk(secondsLeft));
+    if (face.name !== "lost") setText(face.body.querySelector(".figure")!, walk(secondsLeft));
   }
 }
 
