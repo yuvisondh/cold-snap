@@ -13,7 +13,7 @@ const [CLOSE, GONE] = [60, 600];
 /** Loads of snow ploughs leave at the corners of parking lots: lumpy, dirty, and as high as the winter was snowy. */
 export function createHeaps(world: World, heaps: [number, number, number][], heights: Heights) {
   const phone = world.tier === "phone";
-  const [close, away] = [phone ? 5 : 11, 2].map((detail) => {
+  const [close, away] = [phone ? 5 : 11, phone ? 2 : 5].map((detail) => {
     const mesh = new InstancedMesh(mound(detail), world.material("snow"), heaps.length);
     mesh.name = "streets heaps";
     mesh.castShadow = mesh.receiveShadow = true;
