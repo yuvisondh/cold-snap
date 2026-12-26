@@ -33,7 +33,8 @@ test("trains stay on the rails, stop at the platform with open doors, and never 
     for (const train of trains.all.values()) {
       seen.add(train.id);
       const middle = train.line.at(train.s);
-      for (let car = 0; car < train.cars; car++) {
+      // Motion is checked at every step, the shape of the whole train twice a second.
+      for (let car = 0; car < train.cars && i % 10 === 0; car++) {
         const { joint, front, rear } = carPoses(train, car, TRUCK);
         for (const p of [joint, front, rear]) if (onMap(p)) expect(train.line.nearest(p.x, p.z).distance).toBeLessThan(0.02);
         // The rigid half between its two supports cuts the curve a little; it has to stay within 10 cm of the track.

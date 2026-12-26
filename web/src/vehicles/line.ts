@@ -69,6 +69,11 @@ export class Line {
     return this;
   }
 
+  /** Asks for the heights again: the ground is only exact near the camera. For lines made with `drapeLater`. */
+  remeasure(): void {
+    if (this.measure) this.y.fill(NaN);
+  }
+
   private height(i: number): number {
     const y = this.y[i]!;
     return y === y || !this.measure ? y : this.measure(i);
