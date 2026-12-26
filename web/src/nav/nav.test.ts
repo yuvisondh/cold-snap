@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import places from "../../../data/campus/places.json";
+import type { Route, RouteOptions } from "../contracts";
+import { Terrain } from "../world/terrain";
+import { isIndoors, makeNav, STATION } from "./index";
+
+const data = new URL("../../../data/", import.meta.url);
+const nav = makeNav(JSON.parse(readFileSync(new URL("osm/paths.json", data), "utf8")));
+const bytes = readFileSync(new URL("city/terrain.bin", data));
+const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
+const ids = [...places.map((p) => p.id), STATION];
+
+const plain: RouteOptions = { preferIndoor: false, stepFree: false };
+const indoor: RouteOptions = { preferIndoor: true, stepFree: false };
+const wheels: RouteOptions = { preferIndoor: false, stepFree: true };
+
+/** Straight distance between the two ends a route really has. */
+function crow(route: Route): number {
+  const points = route.steps.flatMap((s) => s.points);
+  const a = points[0]!;
+  const b = points.at(-1)!;
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/** Every pair of places, or an even sample of one in `skip`. */
+function eachPair(options: RouteOptions, skip: number, visit: (route: Route | null, from: string, to: string) => void) {
+  ids.forEach((from, i) => ids.forEach((to, j) => {
+    if (i !== j && (i + 2 * j) % skip === 0) visit(nav.route(from, to, options), from, to);
+  }));
+}
+
+test("every place reaches every other place, close to the straight line", { timeout: 60_000 }, () => {
+  const outliers: string[] = [];
+  let count = 0;
+  eachPair(plain, 1, (route, from, to) => {
+    expect(route, `${from} to ${to}`).not.toBeNull();
+    const straight = crow(route!);
+    expect(route!.metres, `${from} to ${to}`).toBeGreaterThanOrEqual(straight - 0.5);
+    count++;
+    if (straight > 40 && route!.metres > 2.5 * straight) outliers.push(`${from}-${to} ${route!.metres.toFixed(0)}/${straight.toFixed(0)} m`);
+  });
+  console.log(`${count} routes, ${outliers.length} longer than 2.5 times the straight line: ${outliers.join(", ")}`);
+  expect(count).toBe(70 * 69);
+  expect(outliers.length).toBeLessThan(count * 0.01);
+});
+
+test("steps join up, add up and read like plain instructions", { timeout: 60_000 }, () => {
+  eachPair(indoor, 5, (route, from, to) => {
+    const where = `${from} to ${to}`;
+    const { steps, metres, seconds } = route!;
+    expect(steps.length, where).toBeGreaterThan(0);
+    expect(steps.reduce((sum, s) => sum + s.metres, 0), where).toBeCloseTo(metres, 3);
+    expect(steps.reduce((sum, s) => sum + s.seconds, 0), where).toBeCloseTo(seconds, 3);
+    steps.forEach((step, i) => {
+      expect(step.text, where).toMatch(/^[A-Z].{5,150}$/);
+      expect(step.text, where).not.toMatch(/undefined|null|NaN|\d{4,}|STATION| 0 m/);
+      if (i > 0) expect(step.points[0], where).toEqual(steps[i - 1]!.points.at(-1));
+      if (i > 0 && !/ m /.test(step.text)) expect(step.text, where).not.toBe(steps[i - 1]!.text);
+    });
+  });
+});
+
+test("the station to ICT walk matches the known 730 m and 9 minutes", () => {
+  const route = nav.route(STATION, "ICT", plain)!;
+  expect(Math.abs(route.metres - 730) / 730).toBeLessThan(0.25);
+  expect(Math.abs(route.seconds - 540) / 540).toBeLessThan(0.25);
+});
+
+test("preferring indoors keeps Science Theatres to ICT inside", () => {
+  expect(nav.route("ST", "ICT", indoor)!.indoorShare).toBeGreaterThan(0.9);
+});
+
+test("preferring indoors never means more time outside", { timeout: 60_000 }, () => {
+  const outside = (r: Route) => r.seconds * (1 - r.indoorShare);
+  eachPair(indoor, 5, (route, from, to) => {
+    expect(outside(route!), `${from} to ${to}`).toBeLessThanOrEqual(outside(nav.route(from, to, plain)!) + 0.01);
+  });
+});
+
+test("step-free routes have no stairs, and say so when there is none", { timeout: 60_000 }, () => {
+  const none = new Set<string>();
+  eachPair(wheels, 5, (route, from, to) => {
+    if (route) expect(route.steps.some((s) => s.kind === "stairs" || /stairs/.test(s.text)), `${from} to ${to}`).toBe(false);
+    else none.add(`${from}-${to}`);
+  });
+  console.log(`${none.size} pairs have no known step-free route`);
+  // Trailer B and CCIT: every mapped public way in has steps.
+  for (const pair of none) expect(pair).toMatch(/TRB|CCIT/);
+});
+
+test("one route takes under 20 ms", () => {
+  const start = performance.now();
+  for (let i = 0; i < 20; i++) nav.route("VCG", "MTH", indoor);
+  expect((performance.now() - start) / 20).toBeLessThan(20);
+});
+
+test("routes start and end at any position", () => {
+  const here = { x: 60, z: -20 };
+  const route = nav.route(here, "ICT", plain, (x, z) => terrain.heightAt(x, z))!;
+  const first = route.steps[0]!.points[0]!;
+  expect([first.x, first.z]).toEqual([60, -20]);
+  expect(first.y).toBeCloseTo(terrain.heightAt(60, -20), 5);
+  const back = nav.route("ICT", here, plain)!;
+  expect(back.metres).toBeGreaterThan(150);
+  // Two positions on the same path do not go round the block.
+  expect(nav.route({ x: 60, z: -20 }, { x: 62, z: -22 }, plain)!.metres).toBeLessThan(12);
+});
+
+test("heights follow the ground, and bridge decks stay above the road", () => {
+  const route = nav.route(STATION, "ICT", plain, (x, z) => terrain.heightAt(x, z))!;
+  const points = route.steps.flatMap((s) => s.points);
+  for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.01);
+});
+
+test("isIndoors is true in corridors and false outside", () => {
+  let wrong = 0;
+  for (const e of nav.edges) {
+    if (e.layer || e.on === "tunnel" || e.m < 12 || e.pts) continue;
+    const a = nav.nodes[e.a]!;
+    const b = nav.nodes[e.b]!;
+    if (isIndoors(nav, (a.x + b.x) / 2, (a.z + b.z) / 2) !== (e.in !== undefined)) wrong++;
+  }
+  expect(wrong).toBeLessThan(10);
+  expect(isIndoors(nav, 60, -20)).toBe(false);
+  const start = performance.now();
+  for (let i = 0; i < 10_000; i++) isIndoors(nav, (i % 400) - 200, (i % 300) - 200);
+  expect((performance.now() - start) / 10_000).toBeLessThan(0.02);
+});
+
+test("nearest finds the closest node, and entrances list the best door first", () => {
+  const door = nav.entrances("ICT")[0]!;
+  expect(nav.nearest(door.x, door.z)).toBe(door.node);
+  for (const id of ids) expect(nav.entrances(id).length, id).toBeGreaterThan(0);
+});
+
+test("unknown places are an error, and a place to itself is an empty route", () => {
+  expect(() => nav.route("NOPE", "ICT", plain)).toThrow(/NOPE/);
+  expect(nav.route("ICT", "ICT", plain)!.metres).toBe(0);
+});

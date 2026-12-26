@@ -1,0 +1,133 @@
+"""The walking graph must be one connected piece that agrees with the City's own maps."""
+import collections
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from shapely import STRtree
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+DATA = Path(__file__).parents[1]
+sys.path.insert(0, str(DATA))
+from fetch_paths import footprint  # noqa: E402
+
+GRAPH = json.loads((DATA / "osm" / "paths.json").read_text())
+RAIL = json.loads((DATA / "osm" / "rail.json").read_text())
+ROADS = json.loads((DATA / "osm" / "roads.json").read_text())
+PLACES = json.loads((DATA / "campus" / "places.json").read_text())
+CITY = {b["id"]: b for b in json.loads((DATA / "city" / "buildings.json").read_text())}
+NODES, EDGES = GRAPH["nodes"], GRAPH["edges"]
+
+
+def xz(node):
+    return NODES[node]["x"], NODES[node]["z"]
+
+
+def reach(start, usable=lambda e: True):
+    """Every node that can be walked to from `start` using only usable edges."""
+    near = collections.defaultdict(list)
+    for e in EDGES:
+        if usable(e):
+            near[e["a"]].append(e["b"])
+            near[e["b"]].append(e["a"])
+    seen, todo = {start}, [start]
+    while todo:
+        for n in near[todo.pop()]:
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def places_reached(place, usable):
+    """Places with a usable edge that can be walked to from inside this place."""
+    seen = set().union(*(reach(e["a"], usable) for e in EDGES if e.get("in") == place))
+    return {e["in"] for e in EDGES if e.get("in") and e["a"] in seen}
+
+
+def test_graph_is_one_piece():
+    assert len(NODES) > 1500 and len(EDGES) > 2000
+    assert len(reach(0)) == len(NODES)
+
+
+def test_edges_are_as_long_as_their_drawing():
+    for e in EDGES:
+        assert e["kind"] in ("outdoor", "indoor", "stairs") and e["a"] != e["b"]
+        line = np.array([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
+        assert e["m"] == pytest.approx(length, abs=0.1 + 0.01 * len(line)), e
+
+
+def test_every_place_and_the_station_has_a_way_in():
+    assert set(GRAPH["places"]) == {p["id"] for p in PLACES} | {"STATION"}
+    for place, value in GRAPH["places"].items():
+        assert value["entrances"], place
+
+
+def test_entrances_sit_on_the_walls_of_the_city_shapes():
+    """Entrances come from OpenStreetMap and walls from the City, so agreement checks both."""
+    distance = []
+    for place in PLACES:
+        shape = [footprint(CITY[s]) for s in place["shapes"]]
+        for door in GRAPH["places"][place["id"]]["entrances"]:
+            if "guess" not in door:
+                x, z = xz(door["node"])
+                distance.append(min(f.boundary.distance(Point(x, z)) for f in shape))
+    print(f"{len(distance)} entrances, median {np.median(distance):.2f} m from a wall, 90% within {np.percentile(distance, 90):.2f} m")
+    assert np.median(distance) < 0.8 and np.percentile(distance, 90) < 4
+
+
+def test_paths_run_on_paved_ground_in_the_city_map():
+    """Our outdoor paths are from OpenStreetMap; the City surveyed paving on its own."""
+    kinds = ("sidewalk", "path", "concrete", "road", "paved")
+    paved = [Polygon(s["rings"][0], s["rings"][1:]).buffer(0)
+             for s in json.loads((DATA / "city" / "surfaces.json").read_text()) if s["kind"] in kinds]
+    tree = STRtree(paved)
+    middles = [np.mean([xz(e["a"]), xz(e["b"])], axis=0)
+               for e in EDGES if e["kind"] == "outdoor" and "pts" not in e and e["m"] > 5]
+    on = sum(len(tree.query(Point(m), predicate="within")) > 0 for m in middles)
+    print(f"{on} of {len(middles)} path middles are on paved ground")
+    assert on / len(middles) > 0.8
+
+
+# From the university's public Indoor Routes information.
+CONNECTED = [
+    "BI SS ST MS ES ICT ENA ENB ENC END ENE ENF ENG CCIT",
+    "SS SA SB MH MSC KNA KNB OO",
+    "SS AD PF MFH MT HNSC TFDL",
+    "MFH CHC CHD CHE CHF CHG",
+    "PF EDC EDT SH MTH",
+]
+
+
+@pytest.mark.parametrize("group", CONNECTED)
+def test_known_indoor_connections(group):
+    ids = group.split()
+    reached = places_reached(ids[0], lambda e: "in" in e)
+    assert set(ids) <= reached, f"not connected indoors: {sorted(set(ids) - reached)}"
+
+
+def test_eeel_and_ti_are_not_connected_indoors():
+    reached = places_reached("ICT", lambda e: "in" in e)
+    assert not reached & {"EEEL", "TI"}
+
+
+def test_hand_added_links_are_marked_and_stay_inside_buildings():
+    hand = [e for e in EDGES if e.get("byHand")]
+    listed = json.loads((DATA / "osm" / "links_by_hand.json").read_text())
+    assert len(hand) == len(listed["links"]) and "not verified on site" in GRAPH["about"]["byHand"]
+    inside = unary_union([footprint(b) for b in CITY.values()]).buffer(0.5)
+    for e in hand:
+        line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        assert e["kind"] == "indoor" and line.length - line.intersection(inside).length < 1.5, e
+
+
+def test_rail_has_the_station_platform_and_both_tracks():
+    platform = Polygon(RAIL["platforms"][0]["ring"])
+    assert 300 < platform.area < 3000
+    close = [t for t in RAIL["tracks"] if min(np.hypot(*(np.array(p) - platform.centroid.coords[0])) for p in t["points"]) < 80]
+    assert len(close) >= 2
+    assert {r["kind"] for r in ROADS} >= {"service", "tertiary", "motorway"}

@@ -1,0 +1,223 @@
+{
+  "id": "TFDL",
+  "name": "Taylor Family Digital Library",
+  "shapes": ["1383022", "2675945"],
+  "year": 2011,
+  "architect": "Kasian Architecture Interior Design and Planning",
+  "height_note": "35 m is the rooftop plant; the main roof is 30.5 m above City ground.",
+  "parts": [
+    {"name": "tower", "roof_m": 30.5, "storeys": 6, "floor_m": 5.1, "ground_floor_m": 5.0},
+    {
+      "name": "screen",
+      "roof_m": 12.3,
+      "storeys": 2,
+      "floor_m": 7.8,
+      "ground_floor_m": 4.5,
+      "height_note": "Two levels: 4.5 m clear glass at the ground, then one tall level behind the metal mesh."
+    },
+    {"name": "wing", "roof_m": 12.3, "storeys": 2, "floor_m": 6.3, "ground_floor_m": 6.0},
+    {
+      "name": "bridge",
+      "roof_m": 11.0,
+      "storeys": 1,
+      "floor_m": 4.5,
+      "ground_floor_m": 4.5,
+      "shape": "2675945",
+      "height_note": "Enclosed bridge to the Hunter Student Commons link: floor about 6 m up, roof at 11 m, open below."
+    }
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["W", "SW"],
+      "azimuth": 248,
+      "wall": "metal#e6eaec",
+      "trim": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 4.6,
+        "sill_m": 0.2,
+        "recess_m": 0.12,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560",
+        "note": "widths vary: 0.6, 1.2, 1.8 or 2.4 m; full storey height; each pane has a darker 0.7 m opaque strip at its foot"
+      },
+      "rhythm": "About 106 m long, pointing west-south-west. Every storey is an independent random row of upright white panels and blue glass, about half and half. Joints never line up between storeys. A white panel is 0.6 to 2.4 m wide and split by two thin horizontal joints.",
+      "features": [
+        "No visible columns: the skin is flush, windows sit 10 to 15 cm behind the panel face so each has one hard shadow edge",
+        "About 5 bays (12 m) near the middle, above the main doors, are continuous clear curtain wall from the ground to the third floor",
+        "Thin flat white coping, no overhang"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["N", "NW"],
+      "azimuth": 337,
+      "wall": "metal#e6eaec",
+      "trim": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 4.6,
+        "sill_m": 0.2,
+        "recess_m": 0.12,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560",
+        "note": "widths vary: 0.6, 1.2, 1.8 or 2.4 m; full storey height; each pane has a darker 0.7 m opaque strip at its foot"
+      },
+      "rhythm": "27 m end wall. Same random pattern but mostly glass (about 70 percent).",
+      "features": ["Corner panes are glass on both sides, no corner post"],
+      "confidence": 4
+    },
+    {
+      "part": "tower",
+      "sides": ["E", "NE"],
+      "azimuth": 68,
+      "wall": "metal#e6eaec",
+      "trim": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 4.6,
+        "sill_m": 0.2,
+        "recess_m": 0.12,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560",
+        "note": "widths vary: 0.6, 1.2, 1.8 or 2.4 m; full storey height; each pane has a darker 0.7 m opaque strip at its foot"
+      },
+      "rhythm": "Same random pattern, slightly more glass than white. Steps in and out twice where City walls step.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "tower",
+      "sides": ["S", "SE"],
+      "azimuth": 158,
+      "wall": "metal#e6eaec",
+      "trim": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 4.6,
+        "sill_m": 0.2,
+        "recess_m": 0.12,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560",
+        "note": "widths vary: 0.6, 1.2, 1.8 or 2.4 m; full storey height; each pane has a darker 0.7 m opaque strip at its foot"
+      },
+      "rhythm": "20 m end wall, same random pattern, about half glass.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "screen",
+      "sides": ["W", "NW", "S", "N", "NE"],
+      "wall": "metal#c9ccce",
+      "trim": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.3,
+        "sill_m": 0.05,
+        "recess_m": 0.1,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560"
+      },
+      "rhythm": "Bottom 4.5 m: clear glass in 1.5 m panes with a rail at 2.2 m. Above: woven stainless mesh stretched over a white tube frame 1.2 m in front of a glass wall.",
+      "features": [
+        "Mesh hangs from 4.5 m to 13 m in panels about 4.5 m wide with thin dark joints; it is see-through, more at night",
+        "White steel tubes behind the mesh: posts, a truss at the top, diagonal struts at the corners",
+        "The mesh box overhangs the glass by about 1.2 m; its south end is cut on a slant towards the main doors"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "wing",
+      "sides": ["SW", "SE", "NW", "NE"],
+      "wall": "concrete#c4c2bd",
+      "window": {"type": "none"},
+      "rhythm": "Smooth pale cast concrete, no windows, faint panel joints every 1.5 m up and 3 m along. Folds outward beside the main doors.",
+      "features": [
+        "Three upright red banners (about 0.7 x 5 m) stand on brackets about 6 m up on the west face near the doors; hang plain red ones without a crest"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "bridge",
+      "sides": ["S", "N", "SE", "NW", "NE", "E", "W", "SW"],
+      "wall": "metal#4a5560",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.0,
+        "sill_m": 0.4,
+        "recess_m": 0.1,
+        "glass": "glass#2c4a6e",
+        "frame": "metal#4a5560"
+      },
+      "rhythm": "Assumed: plain glazed bridge with metal floor and roof edges.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#8d8f90",
+    "parapet_m": 0.6,
+    "edge": "thin white metal coping",
+    "equipment": [
+      "White louvred plant room about 40 x 25 m and 4 to 5 m high, set back from the edges",
+      "Four clusters of white phone antennas on the west and south rims of the plant room"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "W",
+      "type": "bank of glass doors in a recessed glazed lobby",
+      "canopy": "flat white slab 12 m wide, 3 m deep, 3.6 m up",
+      "note": "Main doors, between the mesh box and the concrete wing, facing the Taylor Quadrangle"
+    },
+    {
+      "side": "E",
+      "type": "glass doors",
+      "canopy": "small flat canopy",
+      "note": "Towards MacKimmie Tower; position assumed"
+    }
+  ],
+  "ground_floor": "Clear glass on the north and west with a cafe inside (red wall, orange chairs, white columns). Blank concrete south of the main doors, against the University Theatre.",
+  "surroundings": [
+    "Taylor Quadrangle to the west: pale concrete paths, a band of two-tone grey pavers, lawn, a sunken reflecting pool with timber deck and cable railing",
+    "Low clipped green shrubs and boulders along the glass; young maples and aspens in the lawn; two tall spruces at the south-west"
+  ],
+  "signs": ["No large sign seen on the walls"],
+  "night": "The mesh turns nearly invisible and the lit floors show through. Tower panes glow warm white in a random pattern, about 60 percent lit. One orange lamp washes the concrete wall by the theatre.",
+  "notes": [
+    "This model stands on two City shapes: 1383022 (library) and 2675945 (bridge).",
+    "The low rough concrete building touching the south-west corner is the University Theatre (Craigie Hall G), not part of the library."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/taylor-family-digital-library",
+    "https://kasian.com/project/taylor-family-digital-library",
+    "https://www.constructioncanada.net/hitting-the-books-at-the-taylor-family-digital-library/",
+    "https://www.cambridgearchitectural.com/project/university-of-calgary-taylor-family-library/"
+  ],
+  "assumptions": [
+    "Six storeys is published; storey heights are the City height divided evenly.",
+    "Panel widths are read from photos against the 5.1 m storey height, about 10 percent uncertain."
+  ],
+  "unseen": ["bridge, all sides", "ground level on the east side"]
+}

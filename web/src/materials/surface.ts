@@ -1,0 +1,219 @@
+import {
+  DoubleSide, MeshPhysicalNodeMaterial, PhysicalLightingModel, Vector4,
+  type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder,
+} from "three/webgpu";
+import {
+  attribute, cameraViewMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
+} from "three/tsl";
+import { shared } from "../world/shared";
+import { LAYERS, type LayerName } from "./textures";
+
+export type F = Node<"float">;
+export type V2 = Node<"vec2">;
+export type V3 = Node<"vec3">;
+export type V4 = Node<"vec4">;
+
+/** What a mesh can feed a surface instead of its attributes. Colours are linear albedo. */
+export interface Inputs {
+  uv?: V2;
+  tint?: V3;
+  autumn?: V3;
+  /** Red openness to the sky, green worn edges, blue dirt, alpha a random number. */
+  wear?: V4;
+  /** Leaves only: replaces the leaf picture. Red brightness, green twig 0 to leaf 1, blue thickness, alpha coverage. */
+  leaf?: V4;
+}
+
+/** Every material this folder returns. Clones share textures and shader programs. */
+export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
+  uvNode: V2 | null = null;
+  tintNode: V3 | null = null;
+  autumnNode: V3 | null = null;
+  wearNode: V4 | null = null;
+  leafNode: V4 | null = null;
+  /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
+  scatterNode: V4 | null = null;
+  /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
+  maskFor: ((material: SurfaceMaterial) => Node<"bool">) | null = null;
+  /** Numbers for the shared shader; see `Look` in solid.ts. */
+  readonly a = new Vector4();
+  readonly b = new Vector4();
+  readonly c = new Vector4();
+  readonly d = new Vector4();
+  readonly e = new Vector4();
+  readonly f = new Vector4();
+
+  /** A copy that reads the given nodes instead of the mesh's attributes. */
+  with(inputs: Inputs): SurfaceMaterial {
+    const copy = this.clone();
+    copy.uvNode = inputs.uv ?? this.uvNode;
+    copy.tintNode = inputs.tint ?? this.tintNode;
+    copy.autumnNode = inputs.autumn ?? this.autumnNode;
+    copy.wearNode = inputs.wear ?? this.wearNode;
+    copy.leafNode = inputs.leaf ?? this.leafNode;
+    if (this.maskFor) copy.maskNode = this.maskFor(copy);
+    return copy;
+  }
+
+  override setupLightingModel(): PhysicalLightingModel {
+    return this.scatterNode ? new ScatterModel() : new PhysicalLightingModel();
+  }
+}
+
+/** Snow, ice, skin and leaves: light bends round the shadow line and shines through from behind. */
+class ScatterModel extends PhysicalLightingModel {
+  override direct(light: LightingModelDirectInput, builder: NodeBuilder): void {
+    const scatter = (builder.material as SurfaceMaterial).scatterNode!;
+    const facing = normalView.dot(light.lightDirection as V3);
+    const wrapped = facing.add(0.5).div(1.5).clamp(0, 1).pow(2).sub(facing.clamp(0, 1)).max(0);
+    const against = positionViewDirection.negate().dot(light.lightDirection as V3).clamp(0, 1).pow(4).mul(1.5).add(0.6);
+    const through = facing.negate().clamp(0, 1).mul(scatter.a).mul(against);
+    (light.reflectedLight.directDiffuse as V3).addAssign((light.lightColor as V3).mul(scatter.rgb).mul(diffuseColor.rgb).mul(wrapped.add(through)).div(Math.PI));
+    super.direct(light, builder);
+  }
+}
+
+// --- Results of a surface's main function, read by the material's other slots. ---
+
+export const out = {
+  rough: property("float", "sRough"),
+  metal: property("float", "sMetal"),
+  normal: property("vec3", "sNormal"),
+  open: property("float", "sOpen"),
+  glow: property("vec3", "sGlow"),
+  scatter: property("vec4", "sScatter"),
+  /** Strength of reflections, for materials that draw some of their own. */
+  gloss: property("float", "sGloss"),
+};
+
+/** Connects a function that returns the colour and fills `out`. */
+export function connect(material: SurfaceMaterial, colour: Node<"vec3"> | Node<"vec4">, uses: { glow?: boolean; scatter?: boolean } = {}): SurfaceMaterial {
+  material.colorNode = colour;
+  material.roughnessNode = out.rough;
+  material.metalnessNode = out.metal;
+  material.normalNode = out.normal;
+  material.aoNode = out.open;
+  if (uses.glow) material.emissiveNode = out.glow;
+  if (uses.scatter) material.scatterNode = out.scatter;
+  return material;
+}
+
+// --- What the mesh or a clone supplies. ---
+
+const surfaceOf = (builder: NodeBuilder) => builder.material as SurfaceMaterial;
+
+/** Metres along the surface. Meshes without uvs are mapped from their own axes. */
+export const surfaceUv = /*@__PURE__*/ Fn((builder: NodeBuilder): V2 => {
+  const given = surfaceOf(builder).uvNode;
+  if (given) return vec2(given);
+  if (builder.geometry!.hasAttribute("uv")) return uv();
+  const n = normalGeometry.abs();
+  const p = positionGeometry;
+  return select(n.y.greaterThan(0.7), p.xz, select(n.x.greaterThan(n.z), p.zy, p.xy));
+});
+
+/** Base colour: a node, the mesh's `tint` (three linear numbers, or four bytes to be squared), or the name's colour. */
+export const surfaceTint = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 => {
+  const given = surfaceOf(builder).tintNode;
+  if (given) return vec3(given);
+  const tint = builder.geometry!.getAttribute("tint");
+  if (!tint) return (materialColor as unknown as V4).rgb;
+  if (tint.itemSize === 3) return attribute<"vec3">("tint", "vec3");
+  const packed = attribute<"vec4">("tint", "vec4").rgb;
+  return packed.mul(packed);
+});
+
+export const surfaceWear = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
+  const given = surfaceOf(builder).wearNode;
+  if (given) return vec4(given);
+  const colour = builder.geometry!.getAttribute("color");
+  if (!colour) return vec4(1, 0, 0, 0.5);
+  return colour.itemSize === 4 ? attribute<"vec4">("color", "vec4") : vec4(attribute<"vec3">("color", "vec3"), 0.5);
+});
+
+/** Moves noise per copy, so instanced things are not stained alike. */
+export const instanceShift = vec2(float(instanceIndex).mul(3.71), float(instanceIndex).mul(1.37));
+
+export const look = (name: "a" | "b" | "c" | "d" | "e" | "f") => materialReference(name, "vec4") as unknown as V4;
+
+// --- Sampling. ---
+
+export type Sampler = ReturnType<typeof sampler>;
+
+/** Reads a layer at a position in metres. Give the slopes `dx` and `dy` inside a branch or loop. */
+export function sampler(layers: DataArrayTexture) {
+  const at = (layer: Node<"int">, coord: V2, dx?: V2, dy?: V2): V4 => {
+    const sample = texture(layers, coord).depth(layer);
+    return (dx && dy ? sample.grad(dx, dy) : sample) as unknown as V4;
+  };
+  return {
+    at,
+    /**
+     * Reads a layer from two shifted places and swaps between them along `drift` (slow noise, 0 to 1), so its repeat
+     * cannot be seen on a long wall. Shifts are eighths of a tile, which keeps boards in line.
+     */
+    loose(layer: Node<"int">, coord: V2, drift: F, dx: V2, dy: V2): V4 {
+      const k = drift.mul(9);
+      const shifted = (n: F) => at(layer, coord.add(fract(n.mul(vec2(0.375, 0.625)))), dx, dy).toVar();
+      const [one, two] = [shifted(floor(k)), shifted(floor(k).add(1))];
+      return mix(one, two, smoothstep(0.25, 0.75, fract(k).sub(one.r.sub(two.r).mul(0.3))));
+    },
+    layer(name: LayerName, metres: V2, dx?: V2, dy?: V2): V4 {
+      const [index, size] = LAYERS[name];
+      return at(int(index), metres.div(size), dx?.div(size), dy?.div(size));
+    },
+    /** Four soft patterns: broad, medium, vertical streaks, fine. `size` is the metres one repeat covers. */
+    noise: (metres: V2, size: number): V4 => at(int(LAYERS.noise[0]), metres.div(size)),
+  };
+}
+
+/** Two directions along the surface, following growing u and v, in view space. Correct for any uvs. */
+export const tangents = (coord: V2, normal: V3): { t: V3; b: V3 } => {
+  const [px, py, sx, sy] = [dFdx(positionView), dFdy(positionView), dFdx(coord), dFdy(coord)];
+  const across = cross(py, normal);
+  const along = cross(normal, px);
+  const t = across.mul(sx.x).add(along.mul(sy.x)).toVar();
+  const b = across.mul(sx.y).add(along.mul(sy.y)).toVar();
+  const scale = t.dot(t).max(b.dot(b)).max(1e-20).inverseSqrt().toVar();
+  return { t: t.mul(scale), b: b.mul(scale) };
+};
+
+/** Tilts the surface by packed slopes (0.5 is flat). */
+export const bump = (normal: V3, t: V3, b: V3, slopes: V2, strength: F | number): V3 => {
+  const s = slopes.sub(0.5).mul(2).mul(strength);
+  return normal.add(t.mul(s.x)).add(b.mul(s.y)).normalize();
+};
+
+/** The mesh's own normal, facing the viewer on two-sided surfaces. */
+export const plainNormal = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 =>
+  builder.material!.side === DoubleSide ? normalViewGeometry.mul(faceDirection) : normalViewGeometry.toVec3());
+
+/** How much a view-space direction points up, -1 to 1. */
+export const upward = (direction: V3): F => direction.dot(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
+
+export const luminance = (colour: V3): F => colour.dot(vec3(0.2126, 0.7152, 0.0722));
+
+// --- Weather that only surfaces need, set by index.ts each frame. ---
+
+export const local = {
+  /** 0 to 1: rime on cold surfaces, puddles frozen over, rain falling now. */
+  frost: uniform(0),
+  frozen: uniform(0),
+  rain: uniform(0),
+};
+
+export const SNOW = vec3(0.79, 0.81, 0.84);
+
+/** Snow lying on things: thick on open tops, thin at edges and under cover, caught on ledges of rough walls. */
+export function snowMask(up: F, ledge: F, open: F, noise: F, height: F): F {
+  const shelf = smoothstep(0.3, 0.8, mix(up, ledge, 0.3));
+  const amount = shared.snowCover.mul(1.5).mul(shelf).mul(open.mul(1.25).sub(0.25).clamp(0, 1));
+  return smoothstep(0.12, 0.36, amount.sub(noise.mul(0.42)).sub(height.mul(0.16)));
+}
+
+/** Water darkens open-grained materials and makes everything smoother. Changes `colour` and `rough`. */
+export function soak(colour: V3, rough: F, wet: F, porous: F): void {
+  colour.mulAssign(mix(float(1), mix(float(0.92), float(0.42), porous), wet));
+  rough.assign(mix(rough, mix(float(0.12), float(0.42), porous), wet.mul(0.85)));
+}
