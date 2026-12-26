@@ -152,7 +152,7 @@ def build(b):
                 low, louvre = wall.cell.rows(None, 3.6)
                 low.fill(WHITE)
                 louvre.louvres(WHITE, pitch=0.2)
-                if wall.facing in ("SW", "SE") and wall.width > 12 and block.top < main.top + 4.5:
+                if wall.facing in ("SW", "W", "S", "SE") and wall.width > 20:
                     for u in (0.8, 1.7, 2.6, wall.width - 2.6, wall.width - 1.7, wall.width - 0.8):  # Phone antennas.
                         wall.tube([(u, wall.top - 0.9, 0.0), (u, wall.top - 0.9, 0.22), (u, wall.top + 2.3, 0.22)], 0.045, FRAME)
                         wall.box(u - 0.15, u + 0.15, wall.top + 0.3, wall.top + 2.2, 0.27, 0.42, WHITE, back=True)
