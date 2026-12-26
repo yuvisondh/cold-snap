@@ -290,7 +290,7 @@ def build(b):
                 near.fill()
                 far.fill()
                 x = wall.points[0][0]
-                bay(glass, floor, 0.8 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
+                bay(glass, floor, 1.84 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
             else:
                 wall.cell.fill()
     for tooth in teeth:
@@ -374,7 +374,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.5, None, 0.5)
                 start.fill()
                 end.fill()
-                bay(glass, floor, (glass.w - 2.4) / 2)
+                bay(glass, floor, (glass.w - 2.4) / 2 + 0.16)
             else:
                 wall.cell.fill()
 
@@ -427,7 +427,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.9, None, 0.9)
                 floor = highest(wall) + 0.05
                 low, high = glass.rows(4.9 - FLOOR - glass.v0, None)
-                bay(low, floor, (low.w - 2.4) / 2)
+                bay(low, floor, (low.w - 2.4) / 2 - 0.43)
                 reader(wall, glass.u1 + 0.25, floor + 1.05)
                 high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
                 start.fill(PINK)
