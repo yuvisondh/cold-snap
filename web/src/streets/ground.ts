@@ -186,7 +186,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const low = m.x;
       const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).min(1)).mul(keep);
       const hole = max(m.z, 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
-      groundWear.assign(vec4(1, 0, gutter.mul(0.8), max(gutter.mul(0.55), hole)));
+      // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
+      const n = bumps(p as unknown as V2);
+      const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
+      groundWear.assign(vec4(1, track.mul(1.1), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
     positionPrevious.assign(world3);
@@ -202,7 +205,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
     const m = around(p).toVar();
-    return snowOn(p, m as unknown as V4).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
+    // Grass is covered right up to the edge of a walk, where the bank is still too low to count.
+    const film = shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03));
+    return snowOn(p, m as unknown as V4).max(film).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
   });
 
   /**

@@ -163,6 +163,33 @@ describe("heights", () => {
 });
 
 describe("stairs", () => {
+  test("carry snow in their corners, trodden thin in the middle, never through the step", () => {
+    for (const stair of steps.stairs) {
+      for (const near of [true, false]) {
+        const shape = new Shape(near, seeded(4));
+        steps.build(stair, shape);
+        const { position, index } = shape.parts.get("snow")!;
+        const highest = { middle: 0, side: 0 };
+        for (let i = 0; i < index.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+          expect(b.clone().sub(a).cross(c.clone().sub(a)).y).toBeGreaterThan(0);
+          for (const q of [a, b, c]) {
+            const { s, left } = stair.line.near(q.x, q.z);
+            // The back edge reaches 2 mm into the riser.
+            const tread = stair.treads.find(([, to]) => s < to + 0.004)!;
+            const over = q.y - tread[2];
+            expect(over).toBeGreaterThan(0);
+            expect(over).toBeLessThan(0.14);
+            const part = Math.abs(left) < stair.half * 0.4 ? "middle" : Math.abs(left) > stair.half * 0.97 ? "side" : null;
+            if (part) highest[part] = Math.max(highest[part], over);
+          }
+        }
+        expect(highest.middle).toBeLessThan(0.02);
+        expect(highest.side).toBeGreaterThan(0.05);
+      }
+    }
+  });
+
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {
