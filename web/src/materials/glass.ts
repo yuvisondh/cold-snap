@@ -137,11 +137,11 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const colour = cloth.mul(slat).mul(sheet).mul(0.6).mul(pass).mul(through).add(tint.mul(0.1)).add(vec3(0.47, 0.44, 0.4).mul(film)).toVar();
     glow.mulAssign(pass.mul(through).mul(film.mul(1.5).oneMinus()));
 
-    // --- Shape: each pane is set slightly crooked, rolled slightly wavy, and bows with the air shut between the two. ---
+    // --- Shape: each pane is set slightly crooked, rolled ever so slightly wavy, and bows with the air shut between the two. ---
     const fine = smoothstep(0.12, 0.02, pixel);
     const swell = spot.sub(0.5).mul(mix(float(-0.013), float(0.009), shared.leaves)).mul(own.y.mul(0.3).add(1)).toVar();
-    // Clear old glass is wavier than coated glass.
-    const waves = vec2(smear.r.sub(0.5).mul(0.011), coord.y.mul(21).add(own.x.mul(9)).sin().mul(0.0011).mul(fine).add(smear.g.sub(0.5).mul(0.008))).mul(coloured.mul(-0.55).add(1)).toVar();
+    // Rollers leave faint, even waves. Anything uneven inside a pane would fold straight lines in the mirror into marble.
+    const waves = vec2(0, coord.y.mul(21).add(own.x.mul(9)).sin().mul(0.0004).mul(fine)).toVar();
     const lean = own.mul(0.0045).add(swell).add(waves).toVar();
     const behind = own.yx.mul(vec2(0.004, -0.004)).sub(swell).add(waves.mul(0.6)).toVar();
     const rough = float(0.03).add(film.mul(1.4)).toVar();
