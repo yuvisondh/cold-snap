@@ -1,0 +1,220 @@
+import grid from "../../../data/city/terrain.json";
+import type { Building } from "../world/buildings";
+import type { Surface as CitySurface } from "../world/ground";
+import type { Rect } from "../world/terrain";
+
+// No three.js in here: this runs in a worker (see worker.ts).
+
+/** What streets adds to the City's list: mapped courts with pavers, and lawns cut out of old paving. */
+type Surface = Omit<CitySurface, "kind"> & { kind: CitySurface["kind"] | "grass"; pavers?: true };
+
+const WIDTH = 2048;
+/** The same height as `Terrain.heightAt`, which would bring all of three.js into the worker. */
+export function heightReader(samples: Uint16Array): (x: number, z: number) => number {
+  const cell = (col: number, row: number) =>
+    samples[Math.min(Math.max(row, 0), grid.rows - 1) * grid.cols + Math.min(Math.max(col, 0), grid.cols - 1)]! * grid.scale + grid.base;
+  return (x, z) => {
+    const [col, row] = [(x - grid.x) / grid.cell, (z - grid.z) / grid.cell];
+    const [c, r] = [Math.floor(col), Math.floor(row)];
+    const [u, v] = [col - c, row - r];
+    return (cell(c, r) * (1 - u) + cell(c + 1, r) * u) * (1 - v) + (cell(c, r + 1) * (1 - u) + cell(c + 1, r + 1) * u) * v;
+  };
+}
+
+/** One picture, or one size of it. */
+export interface Picture {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export interface Maps {
+  /** Asphalt, concrete, pavers, gravel. */
+  cover: Picture;
+  /** Low spots, closeness to paths, closeness to buildings. */
+  around: Picture;
+  /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. One channel. */
+  across: Picture;
+  /** See `laneMap`. */
+  lanes: Picture;
+}
+
+/** Paints the maps of the whole campus from City data. Phones get a cover map of half the size. */
+export function paintMaps(
+  surfaces: Surface[], buildings: Building[], heightAt: (x: number, z: number) => number, roads: RoadLine[], rect: Rect, phone: boolean,
+): Maps {
+  const scale = WIDTH / (rect.maxX - rect.minX);
+  const height = Math.round((rect.maxZ - rect.minZ) * scale);
+  const paint = (draw: (fill: (colour: string, rings: (readonly number[])[][], z: number) => void) => void) => {
+    const context = new OffscreenCanvas(WIDTH, height).getContext("2d", { willReadFrequently: true })!;
+    draw((colour, rings, z) => {
+      context.fillStyle = colour;
+      context.beginPath();
+      for (const ring of rings) {
+        ring.forEach((p, i) => context[i ? "lineTo" : "moveTo"]((p[0]! - rect.minX) * scale, (p[z]! - rect.minZ) * scale));
+        context.closePath();
+      }
+      context.fill("evenodd");
+    });
+    return context.getImageData(0, 0, WIDTH, height).data;
+  };
+  const hard = paint((fill) => surfaces.forEach((s) => {
+    if (s.kind === "water") return;
+    fill(s.kind === "gravel" || s.kind === "grass" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : s.pavers ? "#00f" : "#0f0", s.rings, 1);
+  }));
+  const loose = paint((fill) => {
+    for (const s of surfaces) fill(s.kind === "gravel" ? "#f00" : s.kind === "path" || s.kind === "sidewalk" ? "#0f0" : "#000", s.rings, 1);
+    for (const b of buildings) for (const face of b.faces) fill("#00f", [face], 2);
+  });
+
+  const count = WIDTH * height;
+  const cover = new Uint8Array(count * 4);
+  for (let channel = 0; channel < 4; channel++) {
+    const plane = new Float32Array(count);
+    const from = channel === 3 ? loose : hard;
+    const at = channel === 3 ? 0 : channel;
+    for (let i = 0; i < count; i++) plane[i] = from[i * 4 + at]!;
+    // Two small blurs turn the edge into a slope about two metres wide; the shader cuts it sharp again.
+    box(plane, WIDTH, height, 1);
+    box(plane, WIDTH, height, 1);
+    for (let i = 0; i < count; i++) cover[i * 4 + channel] = plane[i]!;
+  }
+
+  const [w, h] = [WIDTH / 2, height >> 1];
+  const cell = 2 / scale;
+  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      const j = (y * 2 * WIDTH + x * 2) * 4;
+      planes[0][i] = heightAt(rect.minX + (x + 0.5) * cell, rect.minZ + (y + 0.5) * cell);
+      planes[1][i] = loose[j + 1]! * 1.6;
+      planes[2][i] = loose[j + 2]!;
+    }
+  }
+  // Low spots: how far the ground lies below its surroundings, 128 is level, 0.25 m deep is full.
+  const level = planes[0].slice();
+  box(level, w, h, 4);
+  box(level, w, h, 4);
+  for (let i = 0; i < level.length; i++) planes[0][i] = 128 + (level[i]! - planes[0][i]!) * 510;
+  for (const plane of [planes[1], planes[1], planes[2], planes[2]]) box(plane, w, h, 1);
+  const around = new Uint8Array(w * h * 4);
+  planes.forEach((plane, c) => { for (let i = 0; i < w * h; i++) around[i * 4 + c] = Math.min(255, Math.max(0, plane[i]!)); });
+  return {
+    cover: phone ? half(cover, WIDTH, height) : { data: cover, width: WIDTH, height },
+    around: { data: around, width: w, height: h },
+    across: { data: directions(cover, w, h), width: w, height: h },
+    lanes: { data: laneMap(roads, heightAt, rect, w, h), width: w, height: h },
+  };
+}
+
+/** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */
+function directions(cover: Uint8Array, w: number, h: number): Uint8Array {
+  const [even, odd] = [new Float32Array(w * h), new Float32Array(w * h)];
+  const at = (x: number, y: number) => { const j = (y * 2 * w * 2 + x * 2) * 4; return cover[j + 1]! + cover[j + 2]!; };
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const [gx, gy] = [at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)];
+      even[y * w + x] = gx * gx - gy * gy;
+      odd[y * w + x] = 2 * gx * gy;
+    }
+  }
+  const angle = new Uint8Array(w * h);
+  for (const plane of [even, odd]) for (let i = 0; i < 2; i++) box(plane, w, h, 2);
+  for (let i = 0; i < w * h; i++) angle[i] = ((Math.round((Math.atan2(odd[i]!, even[i]!) / 2 / Math.PI) * 16) + 16) % 16) * 16;
+  return angle;
+}
+
+/** A row of data/osm/roads.json. */
+export interface RoadLine {
+  kind: string;
+  service?: string;
+  oneway?: boolean;
+  lanes?: number;
+  points: [x: number, z: number][];
+}
+
+export const LANE = 3.5;
+const REACH = 8;
+
+/**
+ * Where wheels run, from the mapped road lines. Red: metres across the road, counted so that lanes start at multiples
+ * of `LANE` (128 is 0, 12 steps per metre). Green: how lane-like the place is. Open parts of parking lots have none.
+ * Blue and alpha: x and z of the way water runs along the road, 128 is still, longer where it is steeper.
+ */
+export function laneMap(roads: RoadLine[], heightAt: (x: number, z: number) => number, rect: Rect, width: number, height: number): Uint8Array {
+  const cell = (rect.maxX - rect.minX) / width;
+  const best = new Float32Array(width * height).fill(REACH);
+  const data = new Uint8Array(width * height * 4).fill(128);
+  for (let i = 1; i < data.length; i += 4) data[i] = 0;
+  for (const { kind, service, oneway, lanes, points } of roads) {
+    if (kind === "track") continue;
+    const count = lanes ?? (kind === "service" ? 1 : oneway ? (kind === "secondary" || kind === "motorway" ? 2 : 1) : 2);
+    const shift = count % 2 ? LANE / 2 : 0;
+    const strength = service === "parking_aisle" ? 0.55 : kind === "service" ? 0.8 : 1;
+    for (let p = 1; p < points.length; p++) {
+      const [[ax, az], [bx, bz]] = [points[p - 1]!, points[p]!];
+      const [dx, dz] = [bx - ax, bz - az];
+      const length = Math.hypot(dx, dz);
+      if (!length) continue;
+      const fall = (heightAt(ax, az) - heightAt(bx, bz)) / length;
+      const run = (Math.sign(fall) * Math.min(1, 0.25 + Math.abs(fall) * 15) * 127) / length;
+      const range = (a: number, b: number, from: number, limit: number) =>
+        [Math.max(0, Math.floor((Math.min(a, b) - REACH - from) / cell)), Math.min(limit - 1, Math.ceil((Math.max(a, b) + REACH - from) / cell))] as const;
+      const [x0, x1] = range(ax, bx, rect.minX, width);
+      const [y0, y1] = range(az, bz, rect.minZ, height);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const [px, pz] = [rect.minX + (x + 0.5) * cell - ax, rect.minZ + (y + 0.5) * cell - az];
+          const along = (px * dx + pz * dz) / length;
+          // Past the end of the whole line there is no road; at a bend the nearest corner counts.
+          if ((along < 0 && p === 1) || (along > length && p === points.length - 1)) continue;
+          const beyond = Math.max(0, -along, along - length);
+          const side = (px * dz - pz * dx) / length;
+          const far = Math.hypot(side, beyond);
+          const i = y * width + x;
+          if (far >= best[i]!) continue;
+          best[i] = far;
+          data[i * 4] = 128 + (Math.sign(side) * far + shift) * 12;
+          data[i * 4 + 1] = 255 * strength * Math.min(1, Math.max(0, (count * LANE) / 2 + 1 - far));
+          data[i * 4 + 2] = 128 + dx * run;
+          data[i * 4 + 3] = 128 + dz * run;
+        }
+      }
+    }
+  }
+  return data;
+}
+
+/** Mean over a square of 2 * reach + 1 cells, in place. */
+export function box(plane: Float32Array, width: number, height: number, reach: number): void {
+  const line = new Float32Array(Math.max(width, height));
+  const pass = (start: number, stride: number, count: number) => {
+    let sum = 0;
+    for (let i = 0; i < count; i++) line[i] = plane[start + i * stride]!;
+    const get = (i: number) => line[Math.min(Math.max(i, 0), count - 1)]!;
+    for (let i = -reach; i <= reach; i++) sum += get(i);
+    for (let i = 0; i < count; i++) {
+      plane[start + i * stride] = sum / (2 * reach + 1);
+      sum += get(i + reach + 1) - get(i - reach);
+    }
+  };
+  for (let y = 0; y < height; y++) pass(y * width, 1, width);
+  for (let x = 0; x < width; x++) pass(x, width, height);
+}
+
+/** An RGBA picture at half the size: every new pixel is the mean of four. */
+export function half(data: Uint8Array, width: number, height: number): Picture {
+  const [w, h] = [width >> 1, height >> 1];
+  const small = new Uint8Array(w * h * 4);
+  const below = width * 4;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const from = (y * 2 * width + x * 2) * 4;
+      for (let c = 0; c < 4; c++) {
+        const a = from + c;
+        small[(y * w + x) * 4 + c] = (data[a]! + data[a + 4]! + data[a + below]! + data[a + below + 4]!) / 4;
+      }
+    }
+  }
+  return { data: small, width: w, height: h };
+}

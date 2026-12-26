@@ -147,3 +147,9 @@ export function contains(rings: number[][], x: number, z: number): boolean {
   }
   return inside;
 }
+
+/** What a camera can see of the rooms: it is in a "room", close enough to a "door" to look in, or out on the "street" with nothing to draw. */
+export function sight(floors: Floors, doors: Door[], camera: { x: number; y: number; z: number }, indoors: boolean, doorstep: number): "room" | "door" | "street" {
+  if (indoors || floors.floorAt(camera.x, camera.z, camera.y - 1.6) !== null) return "room";
+  return doors.some((d) => Math.hypot(d.x - camera.x, d.z - camera.z) < doorstep && Math.abs(d.y - camera.y) < 12) ? "door" : "street";
+}

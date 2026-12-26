@@ -21,10 +21,12 @@ const spans = DECKS.map(({ from, to, half, lanes }) => {
   return { from, half, lanes, length, dx: (to[0] - from[0]) / length, dz: (to[1] - from[1]) / length };
 });
 
-/** Height of roads that use the bridge: the deck on it, the ground elsewhere. */
-export function onDeck(heightAt: HeightAt): HeightAt {
+/** Height of roads that use the bridge: the deck on it, which hangs from `heightAt` at both ends, and `beside` elsewhere. */
+export function onDeck(heightAt: HeightAt): HeightAt;
+export function onDeck<T>(heightAt: HeightAt, beside: (x: number, z: number) => T): (x: number, z: number) => number | T;
+export function onDeck(heightAt: HeightAt, beside: (x: number, z: number) => unknown = heightAt) {
   const ends = spans.map((s) => [-REACH, s.length + REACH].map((t) => heightAt(s.from[0] + s.dx * t, s.from[1] + s.dz * t)) as [number, number]);
-  return (x, z) => {
+  return (x: number, z: number) => {
     for (const [i, s] of spans.entries()) {
       const [ox, oz] = [x - s.from[0], z - s.from[1]];
       const t = ox * s.dx + oz * s.dz;
@@ -32,7 +34,7 @@ export function onDeck(heightAt: HeightAt): HeightAt {
       const [a, b] = ends[i]!;
       return a + ((b - a) * (t + REACH)) / (s.length + 2 * REACH);
     }
-    return heightAt(x, z);
+    return beside(x, z);
   };
 }
 

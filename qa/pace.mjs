@@ -1,11 +1,12 @@
 /*
- * Measures the real site, one page at a time: seconds until the first and the 60th frame, then frames per second.
+ * Measures the real site, one page at a time: seconds until the first and the 60th frame and until everything is loaded, then frame times.
  *   node qa/pace.mjs "view=tower&weather=snowy" ["view=mall&tier=phone" ...]
  * Close other heavy programs first, or the numbers only say how busy the machine was. Uses the last `vite build`.
  */
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { chromium } from "playwright-core";
+import { settled } from "./settled.mjs";
 
 const views = JSON.parse(readFileSync(new URL("views.json", import.meta.url), "utf8"));
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
@@ -27,6 +28,7 @@ try {
     const first = since();
     const ready = await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }).then(() => true, () => false);
     const sixty = ready ? `${since()} s` : "not within a minute";
+    const complete = ready && (await settled(page)) ? `${since()} s` : "not within 30 s";
     const gaps = await page.evaluate(() => new Promise((done) => {
       const times = [];
       const step = (now) => { times.push(now); if (now - times[0] < 6000) requestAnimationFrame(step); else done(times.slice(1).map((t, i) => t - times[i])); };
@@ -35,7 +37,7 @@ try {
     gaps.sort((a, b) => a - b);
     const at = (share) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * share))].toFixed(1);
     const cost = await page.evaluate(() => { const r = window.world.renderer.info.render; return `${r.drawCalls} draws, ${(r.triangles / 1e6).toFixed(2)}M triangles`; });
-    console.log(`${options}\n  started ${first} s, 60 frames ${sixty}; frame ${at(0.5)} ms middle, ${at(0.95)} ms slow; ${cost}`);
+    console.log(`${options}\n  started ${first} s, 60 frames ${sixty}, everything loaded ${complete}; frame ${at(0.5)} ms middle, ${at(0.95)} ms slow; ${cost}`);
     await page.close();
   }
 } finally {
