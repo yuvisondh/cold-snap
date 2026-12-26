@@ -37,6 +37,9 @@ const SHAPES: Record<BusPart, Shape> = {
   rear: { nose: 4.4, tail: -3, wheels: [0], doors: [[2, 1.3]], open: { front: true, back: false }, seats: [3.6, 0.6, -0.4, -1.4, -2.2], driver: false },
 };
 
+/** Middle of each door on the right side, metres from the part's rear axle. */
+export const busDoors = (part: BusPart) => SHAPES[part].doors.map(([middle]) => middle);
+
 const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
 const WHITE = M(0xe2e3e0, 0.32, 0.05, { dirt: 0.4 });
 const RED = M(0xb3131f, 0.32, 0.05, { dirt: 0.4 });

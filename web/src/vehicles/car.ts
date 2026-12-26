@@ -102,7 +102,12 @@ export function car(kind: CarKind, coarse = false): Builder {
     for (const p of shape.pillars) for (const d of [-0.04, 0.04]) cuts.add(p + d);
     for (const a of axles) for (let i = 0; i <= 8; i++) cuts.add(a - arch * Math.cos((i / 8) * Math.PI));
   }
-  const at = [...cuts].sort((p, q) => p - q).filter((s, i, all) => i === 0 || s - all[i - 1]! > 0.004);
+  let last = -1;
+  const at = [...cuts].sort((p, q) => p - q).filter((s) => {
+    if (s - last < (coarse && s < length ? 0.18 : 0.004)) return false;
+    last = s;
+    return true;
+  });
   const lower = (s: number) => {
     const end = s < 0.3 ? (0.3 - s) * 0.25 : s > length - 0.3 ? (s - length + 0.3) * 0.35 : 0;
     let y = sill + end;
@@ -141,10 +146,11 @@ export function car(kind: CarKind, coarse = false): Builder {
     }
     return PAINT;
   };
-  b.sheet(at.length, 10, (k, j) => {
-    const [x, y] = sections[k]![j]!;
+  const rows = coarse ? [0, 3, 5, 7, 9] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  b.sheet(at.length, rows.length, (k, j) => {
+    const [x, y] = sections[k]![rows[j]!]!;
     return [x, y, zAt(at[k]!)];
-  }, look, true);
+  }, (k, j) => look(k, coarse && j === 0 ? 1 : rows[j]!), true);
 
   // Close both ends.
   for (const [k, back] of [[0, false], [at.length - 1, true]] as const) {
@@ -177,7 +183,7 @@ export function car(kind: CarKind, coarse = false): Builder {
       const [x0, x1] = [side * (half * 0.95 - 0.23), side * (half * 0.95 + 0.005)];
       const z = zAt(a);
       if (coarse) {
-        b.tube([x0, wheel, z], [x1, wheel, z], wheel, 7, TYRE, true);
+        b.tube([x1 - side * 0.01, wheel, z], [x1 + side * 0.02, wheel, z], wheel, 8, TYRE, true, wheel * 0.97);
         continue;
       }
       b.tube([x0, wheel, z], [x1, wheel, z], wheel, 16, TYRE, true);

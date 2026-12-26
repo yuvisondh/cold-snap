@@ -1,12 +1,12 @@
-import { Matrix4, Mesh, MeshBasicNodeMaterial, type BufferGeometry, type InstancedMesh, type Material } from "three/webgpu";
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type BufferGeometry, type Material } from "three/webgpu";
 import crossingsAndMore from "../../../data/osm/street.json";
 import roads from "../../../data/osm/roads.json";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { headsignOf, shapeOf, stopOf, vehiclesAt } from "../transit";
-import { BUS } from "./bus";
-import { ahead, Buses, BusRoads, busLength, discs, type Bus } from "./buses";
+import { BUS, busDoors } from "./bus";
+import { ahead, busAt, Buses, BusRoads, busLength, busPoses, discs, type Bus } from "./buses";
 import { carSize } from "./car";
 import { dress, Fleet, type Parked } from "./fleet";
 import { buildLanes, drapeLanes, type Road } from "./lanes";
@@ -14,17 +14,14 @@ import { compass, type Pose, type XZ } from "./line";
 import { look, surface, thinWires } from "./looks";
 import { buildOverpass, onDeck } from "./overpass";
 import { Signs } from "./signs";
-import { buildStation } from "./station";
-import { redLine, trackPieces } from "./track";
-import { Trains } from "./trains";
+import { PLATFORM, STATION } from "./place";
+import { buildStation, CLOSED } from "./station";
+import { platformHeight, redLine, trackPieces } from "./track";
+import { TRUCK, trainDoors } from "./train";
+import { carPoses, Trains, type Train } from "./trains";
 import { Traffic, type Disc } from "./traffic";
 
 export { underStationRoof } from "./station";
-
-/** Rectangles on the map of everything on wheels, for people who must not walk into them. Refreshed every frame. */
-export interface VehicleBox { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }
-let boxes: VehicleBox[] = [];
-export const vehicleBoxes = (): VehicleBox[] => boxes;
 
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
 
@@ -53,6 +50,10 @@ export async function create(world: World): Promise<Module> {
   shadow.layers.set(1);
   shadow.castShadow = true;
   world.lamps.push(...station.lamps);
+  world.platform = {
+    ...PLATFORM, closed: CLOSED, things: station.things,
+    point: (a, b) => ({ x: STATION.x + STATION.along[0] * a + STATION.across[0] * b, y: platformHeight(a), z: STATION.z + STATION.along[1] * a + STATION.across[1] * b }),
+  };
   world.solids.push(new Mesh(station.solid.surfaceGeometry()));
   // From far away the station's railings and window bars are too fine to see; the simple model stands in.
   const plain = phone ? null : add(buildStation(heightAt, "phone").trim.geometry(), tinted);
@@ -104,11 +105,12 @@ export async function create(world: World): Promise<Module> {
       grip: 1 - 0.4 * shared.snowCover.value,
       things: [...running.flatMap(discs), ...(onRoad ? [person] : [])],
       soon: running.flatMap(ahead),
-      walkers: onRoad ? [player] : [],
+      walkers: onRoad ? [player, ...world.walkers] : world.walkers,
       hidden: (x, z) => Math.hypot(x - at.x, z - at.z) > 170 || (x - at.x) * camera.matrixWorld.elements[8]! + (z - at.z) * camera.matrixWorld.elements[10]! > 6,
     });
 
     // Stalls appear when streets has loaded; the choice of cars only changes when the visitor moves on.
+    if (world.stalls.length && !parkedFrom) world.solids.push(parkedBoxes(world));
     if (world.stalls.length !== parkedFrom || Math.hypot(at.x - parkedAt.x, at.z - parkedAt.z) > 8) {
       parkedFrom = world.stalls.length;
       parkedAt = { x: at.x, z: at.z };
@@ -126,20 +128,21 @@ export async function create(world: World): Promise<Module> {
     for (const bus of running) next = busSigns(signs, next, bus, at);
     signs.mesh.count = next;
 
+    world.doors = [...trains.all.values()].flatMap(openTrainDoors).concat(running.flatMap(openBusDoors));
     breathe(dt);
     if (plain) {
       const far = Math.hypot(at.x - 434.5, at.z + 226.5) > 130;
       plain.visible = far;
       trim.visible = !far;
     }
-    boxes = running.map((bus): VehicleBox => {
+    world.traffic = running.map((bus) => {
       const length = busLength(bus.long);
-      const p = bus.line.at(bus.s - length / 2);
+      const p = busAt(bus, length / 2);
       return { x: p.x, y: p.y, z: p.z, heading: compass(p.dx, p.dz), length, width: 2.6, speed: bus.v };
     });
     for (const car of traffic.cars) {
       const p = traffic.at(car, car.length / 2, pose());
-      boxes.push({ x: p.x, y: p.y, z: p.z, heading: compass(p.dx, p.dz), length: car.length, width: carSize(car.kind).width, speed: car.v });
+      world.traffic.push({ x: p.x, y: p.y, z: p.z, heading: compass(p.dx, p.dz), length: car.length, width: carSize(car.kind).width, speed: car.v });
     }
   };
 
@@ -166,7 +169,7 @@ export async function create(world: World): Promise<Module> {
       }
     };
     for (const car of traffic.cars) give(traffic.at(car, car.length - 0.1, pose()), car.v, 1.85, 1, 0.3);
-    for (const bus of buses.all.values()) give(bus.line.at(bus.s - busLength(bus.long)), bus.v, 2.5, 1.6, 0.45);
+    for (const bus of buses.all.values()) give(busAt(bus, busLength(bus.long)), bus.v, 2.5, 1.6, 0.45);
     // Trains stir up the snow between the rails.
     for (const train of trains.all.values()) if (train.v > 5 && snowy) for (let i = 0; i < 3; i++) give(train.line.at(train.s + (random() - 0.6) * train.cars * 26), train.v * 0.7, 3.2, 0, 0.3);
     puffs.update(dt, shared.wind.value.x, shared.wind.value.y);
@@ -176,10 +179,38 @@ export async function create(world: World): Promise<Module> {
   return { objects, update };
 }
 
+type Door = World["doors"][number];
+
+/** Threshold `along` metres from `from` towards `to`, on the left (1) or right (-1) side. */
+function threshold(id: string, vehicle: string, from: Pose, to: Pose, along: number, side: 1 | -1, out: number, floor: number): Door {
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  const [dx, dz] = [(to.x - from.x) / length, (to.z - from.z) / length];
+  const [nx, nz] = [dz * side, -dx * side];
+  return { id, vehicle, x: from.x + dx * along + nx * out, y: from.y + floor, z: from.z + dz * along + nz * out, heading: compass(nx, nz) };
+}
+
+function openTrainDoors(train: Train): Door[] {
+  if (train.doors < 0.9) return [];
+  return Array.from({ length: train.cars }, (_, car) => {
+    const { joint, front, rear } = carPoses(train, car, TRUCK);
+    const left = train.platformLeft ? 1 : -1;
+    return trainDoors(train.kind).flatMap((z, i) => [
+      threshold(`${train.id}/${car}f${i}`, train.id, joint, front, z, left, 1.36, 0.98),
+      // The rear half points backwards, so its left is the train's right.
+      threshold(`${train.id}/${car}r${i}`, train.id, joint, rear, z, left === 1 ? -1 : 1, 1.36, 0.98),
+    ]);
+  }).flat();
+}
+
+function openBusDoors(bus: Bus): Door[] {
+  if (bus.doors < 0.9) return [];
+  return busPoses(bus).flatMap(({ part, back, front }) => busDoors(part).map((z, i) => threshold(`${bus.key}/${part}${i}`, bus.key, back, front, z, -1, 1.32, 0.4)));
+}
+
 /** Route number and destination above the windscreen, by the front door and at the back. */
 function busSigns(signs: Signs, next: number, bus: Bus, eye: { x: number; z: number }): number {
   const main = bus.long ? BUS.front : BUS.city;
-  const [front, back] = [bus.line.at(bus.s - main.nose + main.base), bus.line.at(bus.s - main.nose)];
+  const [front, back] = [busAt(bus, main.nose - main.base), busAt(bus, main.nose)];
   if (Math.hypot(front.x - eye.x, front.z - eye.z) > 110) return next;
   const length = Math.hypot(front.x - back.x, front.y - back.y, front.z - back.z);
   const [fx, fy, fz] = [(front.x - back.x) / length, (front.y - back.y) / length, (front.z - back.z) / length];
@@ -203,12 +234,29 @@ function busyness(time: number): number {
   return share * (day.startsWith("S") ? 0.7 : 1);
 }
 
-/** Cars in the stalls around the visitor. Every stall always gets the same car, or none. */
+/** Every stall always gets the same car, or none. */
+const taken = (i: number) => seeded(i * 7919 + 3)() < 0.46;
+
+/** What people bump into: one box for every parked car on campus, never drawn. */
+function parkedBoxes(world: World): InstancedMesh {
+  const cars = world.stalls.flatMap((stall, i) => (taken(i) ? [parkedCar(world, stall, i)] : []));
+  const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), undefined, cars.length);
+  const turn = new Matrix4();
+  cars.forEach(({ kind, back: p }, i) => {
+    const { length, width, height, back } = carSize(kind);
+    const ahead = length / 2 - back;
+    turn.makeRotationY(Math.atan2(p.dx, p.dz)).setPosition(p.x + p.dx * ahead, p.y + height / 2, p.z + p.dz * ahead).scale(new Vector3(width, height, length));
+    mesh.setMatrixAt(i, turn);
+  });
+  return mesh;
+}
+
+/** Cars in the stalls around the visitor. */
 function nearestParked(world: World, most: number, reach: number): Parked[] {
   const { x, z } = world.camera.position;
   return world.stalls
     .map((stall, i) => ({ stall, i, away: Math.hypot(stall.x - x, stall.z - z) }))
-    .filter(({ away, i }) => away < reach && seeded(i * 7919 + 3)() < 0.46)
+    .filter(({ away, i }) => away < reach && taken(i))
     .sort((a, b) => a.away - b.away)
     .slice(0, most)
     .map(({ stall, i }) => parkedCar(world, stall, i));

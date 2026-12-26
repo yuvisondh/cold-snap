@@ -84,6 +84,11 @@ const SD160: Shape = {
 
 const SHAPES: Record<TrainKind, Shape> = { s200: S200, sd160: SD160 };
 export const carLength = (kind: TrainKind) => SHAPES[kind].length * 2;
+/** Middle of each door along one half, metres from the joint. */
+export const trainDoors = (kind: TrainKind) => {
+  const { side } = SHAPES[kind];
+  return side.flatMap(([z, part], i) => (part === "door" ? [(z + side[i - 1]![0]) / 2] : []));
+};
 /** Distance from the joint to the wheel set under the cab end. */
 export const TRUCK = 8.7;
 

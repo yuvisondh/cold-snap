@@ -4,7 +4,7 @@ import { CAMPUS, type World } from "../world/world";
 import { Beams, Puffs } from "./air";
 import { Batch, type Trim } from "./batch";
 import { bus, BUS, farBus } from "./bus";
-import { busPoses, type Bus } from "./buses";
+import { busAt, busPoses, type Bus } from "./buses";
 import { car, carSize, type CarKind } from "./car";
 import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
@@ -152,7 +152,7 @@ export class Fleet {
       const away = this.away(x, z);
       const key = `${vehicle.key}/${part}`;
       if (away < 150) this.shade(key, this.matrix, length, 2.55, 3.05, middle);
-      if (part !== "rear" && night > 0.05 && away < 160) this.beam(vehicle.line.at(vehicle.s - 0.3));
+      if (part !== "rear" && night > 0.05 && away < 160) this.beam(busAt(vehicle, 0.3));
       if (!this.seen(x, back.y + 1.5, z, 7)) continue;
       const doors = [vehicle.doors * BUS_DOOR, 0] as const;
       const brake = (vehicle.braking ? 5 : 1) + night;

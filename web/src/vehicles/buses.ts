@@ -15,10 +15,35 @@ export interface Bus {
   /** Front end, metres along the line, and speed. */
   s: number;
   v: number;
+  /** Where the timetable wants its front end. */
+  goal: number;
   doors: number;
   stood: number;
   braking: boolean;
+  /** Stretch of the line where it drives one lane to the left, round a bus that waits at a stop. */
+  pass: { from: number; to: number; round: Bus } | null;
 }
+
+/** How far to the left it goes, and the metres it takes to get there. */
+const ASIDE = 3.4;
+const SWING = 14;
+
+/** Position on the bus's path, metres behind its front end. */
+export function busAt(bus: Bus, behind: number, out: Pose = pose()): Pose {
+  const s = bus.s - behind;
+  bus.line.at(s, out);
+  if (bus.pass) {
+    const aside = ASIDE * ease((s - bus.pass.from) / SWING) * (1 - ease((s - bus.pass.to) / SWING));
+    out.x += out.dz * aside;
+    out.z -= out.dx * aside;
+  }
+  return out;
+}
+
+const ease = (t: number) => {
+  const c = Math.min(Math.max(t, 0), 1);
+  return c * c * (3 - 2 * c);
+};
 
 const CELL = 8;
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
@@ -80,7 +105,23 @@ export class BusRoads {
       const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       return [x - ((b.z - a.z) / length) * side[i]!, z + ((b.x - a.x) / length) * side[i]!];
     });
-    return new Line(points, 2).drape(motorway ? this.heightAt : this.onBridge, 2, 0);
+    roundOff(points);
+    return new Line(points, 2).drapeLater(motorway ? this.heightAt : this.onBridge);
+  }
+}
+
+/** Widens corners tighter than a bus can turn, about 9 m; points are 3 m apart. */
+function roundOff(points: XZ[]): void {
+  for (let round = 0; round < 60; round++) {
+    let sharp = false;
+    for (let i = 1; i < points.length - 1; i++) {
+      const [a, p, b] = [points[i - 1]!, points[i]!, points[i + 1]!];
+      const [ux, uz, vx, vz] = [p[0] - a[0], p[1] - a[1], b[0] - p[0], b[1] - p[1]];
+      if (Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) < 0.32) continue;
+      sharp = true;
+      points[i] = [p[0] * 0.5 + (a[0] + b[0]) * 0.25, p[1] * 0.5 + (a[1] + b[1]) * 0.25];
+    }
+    if (!sharp) return;
   }
 }
 
@@ -129,17 +170,19 @@ export class Buses {
         const index = gone.findIndex((b) => b.long === isLong(vehicle.route) && distance(b, vehicle) < 25);
         const before = index < 0 ? null : gone.splice(index, 1)[0]!;
         const target = line.nearest(vehicle.x, vehicle.z).s;
-        bus = { key: before?.key ?? `bus${this.made++}`, id, route: vehicle.route, long: isLong(vehicle.route), line, s: target, v: 0, doors: 0, stood: 0, braking: true };
+        bus = { key: before?.key ?? `bus${this.made++}`, id, route: vehicle.route, long: isLong(vehicle.route), line, s: target + 5, goal: target + 5, v: 0, doors: 0, stood: 0, braking: true, pass: null };
         if (before) {
-          const p = before.line.at(before.s);
+          const p = busAt(before, 0);
           this.all.delete(before.id);
           bus.s = line.nearest(p.x, p.z).s;
         } else this.makeRoom(bus);
         this.all.set(id, bus);
       } else if (bus.line !== line) {
-        const p = bus.line.at(bus.s);
+        const p = busAt(bus, 0);
+        bus.pass = null;
         bus.line = line;
         bus.s = line.nearest(p.x, p.z).s;
+        bus.goal = line.nearest(vehicle.x, vehicle.z).s;
       }
       this.move(bus, vehicle, dt, cars);
     }
@@ -148,23 +191,43 @@ export class Buses {
 
   private move(bus: Bus, vehicle: Vehicle, dt: number, cars: Disc[]): void {
     const { line } = bus;
-    const target = line.nearest(vehicle.x, vehicle.z, bus.s - 40, bus.s + 140).s + 5;
+    // Looks only around the last place, because some lines use the same street twice.
+    let near = line.nearest(vehicle.x, vehicle.z, bus.goal - 25, bus.goal + 30);
+    if (near.distance > 14) near = line.nearest(vehicle.x, vehicle.z);
+    // The timetable moves the middle of a bus; `s` is its front end.
+    bus.goal = near.s + 5;
+    const target = bus.goal;
     const gap = target - bus.s;
     const before = bus.v;
-    if (gap > 110 || gap < -45) {
+    if (gap > 160 || gap < -60) {
       bus.s = target;
       bus.v = 0;
+      bus.pass = null;
       this.makeRoom(bus);
       return;
     }
     let v = Math.min(Math.max(gap * 0.9, 0), 18, bus.v + 1.6 * dt);
-    const things = [...cars, ...this.others(bus)];
-    const sight = 6 + v * 2.2;
+    if (bus.pass && bus.s < bus.pass.to + 1) {
+      // The other bus may have rolled on a little: merge only in front of it.
+      const front = busAt(bus.pass.round, 0);
+      const near = line.nearest(front.x, front.z, bus.s - 20, bus.pass.to + 20);
+      if (near.distance < 2.5) bus.pass.to = Math.max(bus.pass.to, near.s + 3);
+    }
+    if (bus.pass && bus.s - busLength(bus.long) > bus.pass.to + SWING) bus.pass = null;
+    const others = [...this.all.values()].filter((b) => b !== bus && Math.abs(b.line.at(b.s).x - line.at(bus.s).x) < 60);
+    // Lets a bus that is passing go first.
+    if (!bus.pass && others.some((b) => b.pass?.round === bus && b.goal - b.s > 5 && b.s < b.pass.to + SWING + busLength(b.long))) v = 0;
+    const sight = 14 + v * 2.4;
     const p = pose();
+    const blocks = (t: Disc) => (t.x - p.x) ** 2 + (t.z - p.z) ** 2 < (t.radius + 1.45) ** 2;
+    const buses = others.map((b) => ({ b, discs: discs(b) }));
     for (let d = 0; d < sight; d += 1.2) {
-      line.at(bus.s + d, p);
-      if (!things.some((t) => (t.x - p.x) ** 2 + (t.z - p.z) ** 2 < (t.radius + 1.45) ** 2)) continue;
-      v = Math.min(v, Math.max(0, (d - 1.8) / 1.6));
+      busAt(bus, -d, p);
+      const other = buses.find((o) => o.discs.some(blocks))?.b;
+      if (!other && !cars.some(blocks)) continue;
+      const room = other && !bus.pass ? 12 : 1.8;
+      v = Math.min(v, Math.max(0, (d - room) / 1.6));
+      if (other && !bus.pass && other.v < 0.2 && gap > 14 && d > 10) this.overtake(bus, other, d, cars, buses);
       break;
     }
     bus.v = v;
@@ -173,6 +236,20 @@ export class Buses {
     bus.stood = v < 0.05 && gap < 4 ? bus.stood + dt : 0;
     const open = bus.stood > 0.8 && bus.stood < 9;
     bus.doors = Math.min(Math.max(bus.doors + (open ? dt : -dt) / 1.4, 0), 1);
+  }
+
+  /** Pulls out when the lane beside the waiting bus is free. */
+  private overtake(bus: Bus, round: Bus, distance: number, cars: Disc[], buses: { b: Bus; discs: Disc[] }[]): void {
+    const length = busLength(round.long);
+    bus.pass = { from: bus.s - 1, to: bus.s + distance + length + 3, round };
+    const p = pose();
+    const things = [...cars, ...buses.flatMap((o) => o.discs)];
+    for (let d = 2; d < distance + length + 3 + SWING * 2; d += 1.5) {
+      busAt(bus, -d, p);
+      if (!things.some((t) => (t.x - p.x) ** 2 + (t.z - p.z) ** 2 < (t.radius + 1.45) ** 2)) continue;
+      bus.pass = null;
+      return;
+    }
   }
 
   private others(bus: Bus): Disc[] {
@@ -195,7 +272,7 @@ function nearestPath(paths: Path[], { x, z }: { x: number; z: number }): Path | 
 }
 
 const distance = (bus: Bus, { x, z }: { x: number; z: number }) => {
-  const p = bus.line.at(bus.s);
+  const p = busAt(bus, 0);
   return Math.hypot(p.x - x, p.z - z);
 };
 
@@ -203,7 +280,7 @@ const distance = (bus: Bus, { x, z }: { x: number; z: number }) => {
 export function discs(bus: Bus): Disc[] {
   const length = busLength(bus.long);
   return Array.from({ length: Math.ceil(length / 2) }, (_, i) => {
-    const p = bus.line.at(bus.s - 1.2 - (i * (length - 2.4)) / (Math.ceil(length / 2) - 1));
+    const p = busAt(bus, 1.2 + (i * (length - 2.4)) / (Math.ceil(length / 2) - 1));
     return { x: p.x, z: p.z, radius: 1.35 };
   });
 }
@@ -212,14 +289,14 @@ export function discs(bus: Bus): Disc[] {
 export function ahead(bus: Bus): Disc[] {
   if (bus.v < 0.3) return [];
   return Array.from({ length: Math.ceil((bus.v * 3.2) / 2) }, (_, i) => {
-    const p = bus.line.at(bus.s + 1 + i * 2);
+    const p = busAt(bus, -1 - i * 2);
     return { x: p.x, z: p.z, radius: 1.35 };
   });
 }
 
 /** Rear axle and front axle (or joint) of each rigid part. */
 export function busPoses(bus: Bus): { part: "city" | "front" | "rear"; back: Pose; front: Pose }[] {
-  const at = (behind: number) => bus.line.at(bus.s - behind, pose());
+  const at = (behind: number) => busAt(bus, behind);
   const main = bus.long ? BUS.front : BUS.city;
   const parts: ReturnType<typeof busPoses> = [{ part: bus.long ? "front" : "city", back: at(main.nose), front: at(main.nose - main.base) }];
   if (bus.long) {
