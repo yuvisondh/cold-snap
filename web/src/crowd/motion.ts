@@ -71,6 +71,7 @@ export interface Pose {
 
 export class Motion {
   readonly clips: Clip[];
+  private readonly named: Record<Sex, Partial<Record<ClipName, Clip>>> = { f: {}, m: {} };
   private readonly joints: Record<Sex, Float32Array>;
   private readonly along: Record<Sex, Float32Array>;
   /** Seven numbers per bone and frame: turn (xyzw) and place of the joint. */
@@ -169,9 +170,11 @@ export class Motion {
   }
 
   clip(sex: Sex, name: ClipName): Clip {
+    const known = this.named[sex][name];
+    if (known) return known;
     const found = this.clips.find((c) => c.sex === sex && c.name === name);
     if (!found) throw new Error(`No clip ${name}`);
-    return found;
+    return (this.named[sex][name] = found);
   }
 
   private sample(clip: Clip, phase: number, into: Float32Array): void {
@@ -209,14 +212,14 @@ export class Motion {
       graft(now, other, p.upperShare, p.upper.name === "pockets" || p.upper.name === "strap" ? 0.45 : 1);
     }
     if (p.look || p.nod) {
-      turnAbout(now, NAMES.neck, p.look * 0.4, p.nod * 0.4, [NAMES.neck, NAMES.head]);
-      turnAbout(now, NAMES.head, p.look * 0.6, p.nod * 0.6, [NAMES.head]);
+      turnAbout(now, NAMES.neck, p.look * 0.4, p.nod * 0.4, NECK_UP);
+      turnAbout(now, NAMES.head, p.look * 0.6, p.nod * 0.6, HEAD_ONLY);
     }
-    // The whole body: heading, lean and size.
+    // The whole body: heading, lean and size. This runs for every bone of everybody, so nothing here makes an array.
     const yaw = Math.PI - (p.heading * Math.PI) / 180;
-    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
-    const [cf, sf] = [Math.cos(p.leanForward), Math.sin(p.leanForward)];
-    const [cs, ss] = [Math.cos(p.leanSide), Math.sin(p.leanSide)];
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cf = Math.cos(p.leanForward), sf = Math.sin(p.leanForward);
+    const cs = Math.cos(p.leanSide), ss = Math.sin(p.leanSide);
     // Lean forward turns about x, lean to the side about z (towards the person's right, which is -x here).
     const w00 = cy * cs + sy * sf * ss, w01 = -cy * ss + sy * sf * cs, w02 = sy * cf;
     const w10 = cf * ss, w11 = cf * cs, w12 = -sf;
@@ -226,14 +229,14 @@ export class Motion {
     const extra = p.girth - 1;
     for (let b = 0; b < BONES; b++) {
       const i = b * 7;
-      const [x, y, z, w] = [now[i]!, now[i + 1]!, now[i + 2]!, now[i + 3]!];
+      const x = now[i]!, y = now[i + 1]!, z = now[i + 2]!, w = now[i + 3]!;
       const m00 = 1 - 2 * (y * y + z * z), m01 = 2 * (x * y - z * w), m02 = 2 * (x * z + y * w);
       const m10 = 2 * (x * y + z * w), m11 = 1 - 2 * (x * x + z * z), m12 = 2 * (y * z - x * w);
       const m20 = 2 * (x * z - y * w), m21 = 2 * (y * z + x * w), m22 = 1 - 2 * (x * x + y * y);
-      const [jx, jy, jz] = [joints[b * 3]!, joints[b * 3 + 1]!, joints[b * 3 + 2]!];
+      const jx = joints[b * 3]!, jy = joints[b * 3 + 1]!, jz = joints[b * 3 + 2]!;
       // Grow around the bone: I + extra * (I - a a'). Heads, hands and feet hardly change.
       const e = b === NAMES.head || b === NAMES.neck ? extra * 0.3 : b === 9 || b === 13 || b === 16 || b === 17 || b === 20 || b === 21 ? 0 : b >= NAMES.legsFrom ? extra * 0.7 : extra;
-      const [ax, ay, az] = [along[b * 3]!, along[b * 3 + 1]!, along[b * 3 + 2]!];
+      const ax = along[b * 3]!, ay = along[b * 3 + 1]!, az = along[b * 3 + 2]!;
       const g00 = 1 + e * (1 - ax * ax), g01 = -e * ax * ay, g02 = -e * ax * az;
       const g11 = 1 + e * (1 - ay * ay), g12 = -e * ay * az, g22 = 1 + e * (1 - az * az);
       const a00 = m00 * g00 + m01 * g01 + m02 * g02, a01 = m00 * g01 + m01 * g11 + m02 * g12, a02 = m00 * g02 + m01 * g12 + m02 * g22;
@@ -262,10 +265,13 @@ export class Motion {
   }
 
   /** Where a joint is in the world after `write`. */
-  jointAt(sex: Sex, bone: number, out: Float32Array, at: number): [number, number, number] {
-    const [x, y, z] = [0, 1, 2].map((k) => this.joints[sex][bone * 3 + k]!) as [number, number, number];
-    const o = at + bone * 12;
-    return [0, 4, 8].map((r) => out[o + r]! * x + out[o + r + 1]! * y + out[o + r + 2]! * z + out[o + r + 3]!) as [number, number, number];
+  jointAt(sex: Sex, bone: number, out: Float32Array, at: number, into: [number, number, number] = [0, 0, 0]): [number, number, number] {
+    const joints = this.joints[sex];
+    for (let r = 0; r < 3; r++) {
+      const o = at + bone * 12 + r * 4;
+      into[r] = out[o]! * joints[bone * 3]! + out[o + 1]! * joints[bone * 3 + 1]! + out[o + 2]! * joints[bone * 3 + 2]! + out[o + 3]!;
+    }
+    return into;
   }
 }
 
@@ -285,21 +291,22 @@ function mix(a: Float32Array, ai: number, b: Float32Array, bi: number, t: number
 /** Puts the upper body of one pose on the hips of another. */
 function graft(onto: Float32Array, from: Float32Array, arms: number, back: number): void {
   // delta = hips of `onto` * inverse(hips of `from`), keeping only its heading would lose sway, so take it whole.
-  const [ax, ay, az, aw] = [onto[0]!, onto[1]!, onto[2]!, onto[3]!];
-  const [bx, by, bz, bw] = [-from[0]!, -from[1]!, -from[2]!, from[3]!];
+  const ax = onto[0]!, ay = onto[1]!, az = onto[2]!, aw = onto[3]!;
+  const bx = -from[0]!, by = -from[1]!, bz = -from[2]!, bw = from[3]!;
   const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx;
   const z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
+  const torso = arms * back;
   for (let b = NAMES.armsFrom; b < NAMES.legsFrom; b++) {
     const i = b * 7;
-    const share = b < NAMES.arms ? arms * back : arms;
-    const [px, py, pz, pw] = [from[i]!, from[i + 1]!, from[i + 2]!, from[i + 3]!];
+    const share = b < NAMES.arms ? torso : arms;
+    const px = from[i]!, py = from[i + 1]!, pz = from[i + 2]!, pw = from[i + 3]!;
     let qx = w * px + x * pw + y * pz - z * py, qy = w * py - x * pz + y * pw + z * px, qz = w * pz + x * py - y * px + z * pw, qw = w * pw - x * px - y * py - z * pz;
     const same = qx * onto[i]! + qy * onto[i + 1]! + qz * onto[i + 2]! + qw * onto[i + 3]!;
     const s = same < 0 ? -share : share, r = 1 - share;
     qx = onto[i]! * r + qx * s; qy = onto[i + 1]! * r + qy * s; qz = onto[i + 2]! * r + qz * s; qw = onto[i + 3]! * r + qw * s;
     const n = 1 / Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
     onto[i] = qx * n; onto[i + 1] = qy * n; onto[i + 2] = qz * n; onto[i + 3] = qw * n;
-    const [dx, dy, dz] = [from[i + 4]! - from[4]!, from[i + 5]! - from[5]!, from[i + 6]! - from[6]!];
+    const dx = from[i + 4]! - from[4]!, dy = from[i + 5]! - from[5]!, dz = from[i + 6]! - from[6]!;
     const tx = 2 * (y * dz - z * dy), ty = 2 * (z * dx - x * dz), tz = 2 * (x * dy - y * dx);
     onto[i + 4] = onto[i + 4]! * r + (onto[4]! + dx + w * tx + y * tz - z * ty) * share;
     onto[i + 5] = onto[i + 5]! * r + (onto[5]! + dy + w * ty + z * tx - x * tz) * share;
@@ -308,21 +315,22 @@ function graft(onto: Float32Array, from: Float32Array, arms: number, back: numbe
 }
 
 const NECK_UP = [NAMES.neck, NAMES.head] as const;
+const HEAD_ONLY = [NAMES.head] as const;
 
 /** Turns some bones about one joint: left and right about the upright, then up and down. */
 function turnAbout(pose: Float32Array, joint: number, yaw: number, pitch: number, bones: readonly number[]): void {
-  const [cy, sy, cp, sp] = [Math.cos(yaw / 2), Math.sin(yaw / 2), Math.cos(pitch / 2), Math.sin(pitch / 2)];
-  const [x, y, z, w] = [cy * sp, sy * cp, -sy * sp, cy * cp];
+  const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
+  const x = cy * sp, y = sy * cp, z = -sy * sp, w = cy * cp;
   const o = joint * 7 + 4;
-  const [ox, oy, oz] = [pose[o]!, pose[o + 1]!, pose[o + 2]!];
+  const ox = pose[o]!, oy = pose[o + 1]!, oz = pose[o + 2]!;
   for (const b of bones) {
     const i = b * 7;
-    const [px, py, pz, pw] = [pose[i]!, pose[i + 1]!, pose[i + 2]!, pose[i + 3]!];
+    const px = pose[i]!, py = pose[i + 1]!, pz = pose[i + 2]!, pw = pose[i + 3]!;
     pose[i] = w * px + x * pw + y * pz - z * py;
     pose[i + 1] = w * py - x * pz + y * pw + z * px;
     pose[i + 2] = w * pz + x * py - y * px + z * pw;
     pose[i + 3] = w * pw - x * px - y * py - z * pz;
-    const [dx, dy, dz] = [pose[i + 4]! - ox, pose[i + 5]! - oy, pose[i + 6]! - oz];
+    const dx = pose[i + 4]! - ox, dy = pose[i + 5]! - oy, dz = pose[i + 6]! - oz;
     const tx = 2 * (y * dz - z * dy), ty = 2 * (z * dx - x * dz), tz = 2 * (x * dy - y * dx);
     pose[i + 4] = ox + dx + w * tx + y * tz - z * ty;
     pose[i + 5] = oy + dy + w * ty + z * tx - x * tz;
