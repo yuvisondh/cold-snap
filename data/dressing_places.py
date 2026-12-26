@@ -2,7 +2,8 @@
 
 Every row: kind, x, z, the direction it faces, and how sure the place is, 1 (a guess) to 5 (seen in two pictures that
 agree, or on the map). Kinds are those of web/src/dressing. Extra values: n and w sizes, y height where the ground
-below is not what it stands on, c colour or version, t words.
+below is not what it stands on, c colour or version, t words, s when it is out: "winter" (November to 10 April) or
+"warm" (the rest of the year); without it always. web/src/dressing/season.ts has the dates.
 
 Only positions were read off the pictures. No picture, or part of one, is in this repository.
 """
@@ -10,7 +11,10 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
     (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (115, -77, 10),
-    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-171, -213, 14), (-208, -66, 10),
+    (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-160, 12, 8), (-171, -213, 14),
+    (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4),
+    # In front of the wooden doors of Craigie Hall G.
+    (-77.5, 70.5, 3.5),
 ]
 
 # The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
@@ -39,7 +43,7 @@ SWANN_MALL = [
     # Beside the bridge: benches on the zigzag path, blocks to sit on in the lower court.
     ("block_bench", 63.6, 61.9, 65, 4, dict(n=3)),
     ("block_bench", 68.6, 66.2, 65, 4, dict(n=3)),
-    ("grit", 93.3, 72.4, 60, 3, dict(y=1.42)),
+    ("grit", 93.3, 72.4, 60, 3, dict(y=1.42, s="winter")),
     ("cube", 78.6, 74.6, 150, 2, {}), ("cube", 79.7, 75.1, 158, 2, {}), ("cube", 82.4, 75.4, 172, 2, {}), ("cube", 83.6, 75.3, 180, 2, {}),
 ]
 
@@ -50,25 +54,35 @@ LANDMARKS = [
 ]
 
 QUAD = [
-    # A row of benches between the court by the student centre and the lawn.
-    ("quad_bench", -155.9, 30.6, 330, 4, dict(c="back")), ("quad_bench", -152.2, 28.4, 330, 4, {}),
-    ("quad_bench", -148.4, 26.2, 330, 4, {}), ("quad_bench", -144.7, 24.0, 330, 4, dict(c="back")),
+    # A row of five benches between the court by the student centre and the lawn, each a little further back than the last.
+    # Bicycles against the round end of Craigie Hall G.
+    ("rack", -86.2, 83.7, 316, 4, dict(n=3, c="black")),
+    ("quad_bench", -159.34, 25.94, 330, 4, {}), ("quad_bench", -157.4, 25.0, 330, 4, {}), ("quad_bench", -155.45, 24.06, 330, 4, {}),
+    ("quad_bench", -153.52, 23.12, 330, 4, {}), ("quad_bench", -151.57, 22.18, 330, 4, dict(c="back")),
 ]
 
 ENGINEERING = [
     ("bins", -176.4, -214.8, 180, 4, dict(c="black")),
     ("block_bench", -177.6, -211.6, 90, 3, dict(n=2.4, w=0.5)), ("block_bench", -177.6, -206.6, 90, 3, dict(n=2.4, w=0.5)), ("block_bench", -177.6, -201.6, 90, 3, dict(n=2.4, w=0.5)),
     ("rack", -161.2, -220.4, 180, 3, dict(n=7, c="black")),
-    ("grit", -164.4, -219.4, 180, 4, {}),
+    ("grit", -164.4, -219.4, 180, 4, dict(s="winter")),
 ]
 
 STUDENT_CENTRE = [
-    # North door: long low benches by the road, a bollard at their end, boxes and an ash can by the round glass front.
-    ("quad_bench", -215.6, -71.0, 150, 3, {}), ("quad_bench", -210.4, -73.6, 150, 3, {}),
-    ("bollard", -208.6, -73.2, 0, 3, dict(c="dark")),
-    ("bins", -209.8, -62.6, 300, 4, dict(c="black")), ("bins", -198.9, -67.6, 330, 3, dict(c="black")),
-    ("ash", -216.9, -60.4, 0, 3, {}),
+    # Court at the south-east door. All places are worked out from one photograph, whose camera stood at (-150, 18):
+    # the two doors, the big round vent and the direction of the paving fit within a few pixels.
+    ("bollard", -158.6, 24.4, 0, 4, dict(c="cast")), ("ash", -156.4, 11.7, 120, 4, dict(c="grey")), ("pedestal", -155.6, 11.2, 330, 4, {}),
+    ("bins", -164.0, 10.0, 118, 4, dict(c="pair")), ("bins", -173.4, 13.6, 150, 4, dict(c="pair")),
+    ("vent", -151.0, 12.5, 0, 3, dict(n=2.4)), ("island", -156.3, 20.7, 0, 4, dict(n=3.3)),
+    # The words are made up; the chalk is in the photograph.
+    ("chalk", -155.1, 15.3, 118, 4, dict(t="YOU GOT|THIS", c="#d98fa6 #e2b9a0", s="warm")),
 ]
+
+# The air shaft with two red plates on its side, from the same photograph.
+RED_PLATES = (-162.6, 17.5)
+
+# Planted islands in the paving that no map has: x, z, radius. Juniper round a small tree, from the same photograph.
+ISLANDS = [(x, z, more["n"] / 2) for k, x, z, _, _, more in STUDENT_CENTRE if k == "island"]
 
 SCIENCE = [
     # Walk along Science A: two bicycle racks by the wall, low lights along the juniper bed on the other side.
@@ -76,7 +90,29 @@ SCIENCE = [
     ("bollard_lit", 63.2, -92.2, 332, 3, {}), ("bollard_lit", 75.5, -99.2, 332, 3, {}), ("bollard_lit", 88.5, -107.0, 332, 3, {}), ("bollard_lit", 101.5, -114.4, 332, 3, {}),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE]
+EDUCATION = [
+    # Court between the education blocks, 9 July 2025: red chairs along the wall.
+    ("red_chair", 201.4, 122.6, 66, 4, dict(s="warm")), ("red_chair", 202.2, 124.0, 60, 4, dict(s="warm")), ("red_chair", 204.0, 126.6, 330, 4, dict(s="warm")),
+]
+
+HOMES = [
+    # Cascade Hall: a pair of boxes on each side of the porch. Olympus Hall: one bin and a small rack by the porch.
+    ("bins", -583.5, 229.3, 180, 3, dict(c="pair")), ("bins", -591.2, 229.3, 180, 3, dict(c="pair")),
+    ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -447.6, 309.4, 82, 3, dict(n=3, c="black")),
+]
+
+# Red garden chairs, more than 200 of them since April 2026, "in high-traffic areas" (University news, 29 April 2026).
+# The photograph (11 April 2026) shows groups of two to five on the lawn beside a walk. Which lawns is not said, so these
+# are guesses (2): x, z, how many. The script moves each group to free ground close by and turns it to the walk.
+RED_CHAIRS = [
+    (-104, 44, 4), (-88, 58, 3), (-122, 40, 3), (-138, 58, 2), (-146, 44, 4), (-100, 28, 2),
+    (30, 22, 3), (22, 8, 2), (60, 6, 4), (92, 12, 3), (98, -24, 2), (128, -44, 3),
+    (150, -92, 3), (36, -78, 4), (-22, -88, 3), (-160, 40, 3), (-206, 32, 2),
+    (-104, -128, 3), (-150, -196, 4), (-92, -210, 3), (-40, -218, 2), (12, -300, 3),
+    (300, 62, 3), (196, -14, 2), (-326, 186, 4), (-376, 214, 3), (-214, 96, 2), (-52, 84, 3),
+]
+
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *EDUCATION, *HOMES]
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.
@@ -88,6 +124,11 @@ MAPPED = [
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
+    # Study patio by the Dining Centre (built 2024, photographs of October 2024): stones at its north-east end, two sets
+    # of tables, a wave to lie on, lights round the rim, boxes across the walk behind it.
+    ("stone_circle", -353.6, 222.6, 216, 4, {}), ("patio_set", -356.13, 226.08, 216, 4, {}), ("patio_set", -357.83, 228.42, 216, 4, {}),
+    ("wave", -359.6, 230.85, 36, 4, {}), ("bins", -353.0, 231.2, 315, 4, dict(c="black")),
+    ("path_light", -355.7, 219.9, 0, 4, {}), ("path_light", -358.5, 223.7, 0, 4, {}), ("path_light", -361.2, 227.5, 0, 4, {}), ("path_light", -358.6, 232.6, 0, 3, {}),
 ]
 
 # Rails and fences: kind, points, how sure, extra. `y` is the height of what they stand on at every point.
@@ -96,13 +137,13 @@ RUNS = [
     ("bridge", [(78.4, 47.55), (91.7, 70.74)], 5, dict(y=[0.1, 1.23])),
     ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[0.1, 1.23])),
     # Yellow rope behind the bicycles by the engineering doors.
-    ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, {}),
+    ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, dict(s="winter")),
 ]
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
 MAPPED_RUNS = [
     # Boards 3 to 7 cm above the ground, so that no grass comes through.
-    ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.61])),
+    ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.625])),
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
     ("cable", [(-122.85, 66.31), (-126.05, 80.25)], 5, {}),
     ("cable", [(-127.35, 66.01), (-129.9, 77.34)], 3, {}),

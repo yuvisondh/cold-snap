@@ -71,41 +71,50 @@ export class Line {
     return this;
   }
 
-  private height(i: number): number {
-    if (this.heights && !this.exact![i]) {
-      const { rough, exact } = this.heights;
-      const y = exact ? this.around(i, exact) : null;
-      if (y !== null) [this.y[i], this.exact![i]] = [y, 1];
-      else if (Number.isNaN(this.y[i]!)) this.y[i] = this.around(i, rough)!;
-    }
-    return this.y[i]!;
+  /** Makes sure that a sample has a height, and the exact one if that is known by now. */
+  private look(i: number): void {
+    if (this.exact![i]) return;
+    const { rough, exact } = this.heights!;
+    const y = exact ? this.around(i, exact) : null;
+    if (y !== null) {
+      this.y[i] = y;
+      this.exact![i] = 1;
+    } else if (Number.isNaN(this.y[i]!)) this.y[i] = this.around(i, rough)!;
   }
 
   /** Height at a sample and its neighbours, averaged, or null as soon as one is not known. */
   private around(i: number, heightAt: (x: number, z: number) => number | null): number | null {
-    let sum = 0;
-    for (const [step, weight] of [[0, 2], [-1, 1], [1, 1]] as const) {
-      const k = Math.min(Math.max(i + step, 0), this.count - 1);
-      const y = heightAt(this.x[k]!, this.z[k]!);
-      if (y === null) return null;
-      sum += y * weight;
-    }
-    return sum / 4;
+    const [a, b] = [Math.max(i - 1, 0), Math.min(i + 1, this.count - 1)];
+    const here = heightAt(this.x[i]!, this.z[i]!);
+    if (here === null) return null;
+    const before = heightAt(this.x[a]!, this.z[a]!);
+    if (before === null) return null;
+    const after = heightAt(this.x[b]!, this.z[b]!);
+    return after === null ? null : (here * 2 + before + after) / 4;
   }
 
   /** Position at `s` metres. Beyond either end the line goes straight on. */
   at(s: number, out: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }): Pose {
     const f = s / this.step;
     const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2);
+    if (this.heights) {
+      this.look(i);
+      this.look(i + 1);
+    }
+    out.y = this.y[i]! + (this.y[i + 1]! - this.y[i]!) * Math.min(Math.max(f - i, 0), 1);
+    return this.on(s, out);
+  }
+
+  /** Like `at`, but leaves the height alone, which costs far less. For everything that only needs the map. */
+  on(s: number, out: Pose): Pose {
+    const f = s / this.step;
+    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2);
     const t = f - i;
     const dx = this.x[i + 1]! - this.x[i]!;
     const dz = this.z[i + 1]! - this.z[i]!;
-    const flat = Math.min(Math.max(t, 0), 1);
-    const length = Math.hypot(dx, dz) || 1;
+    const length = Math.sqrt(dx * dx + dz * dz) || 1;
     out.x = this.x[i]! + dx * t;
     out.z = this.z[i]! + dz * t;
-    const low = this.height(i);
-    out.y = low + (this.height(i + 1) - low) * flat;
     out.dx = dx / length;
     out.dz = dz / length;
     return out;

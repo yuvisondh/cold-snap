@@ -1,4 +1,5 @@
 """The land beyond campus must meet the campus ground, look like the real one and stay small."""
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -15,13 +16,43 @@ from geo import ORIGIN_ELEV, lonlat_to_world  # noqa: E402
 SHAPE = json.loads((DATA / "distance" / "shape.json").read_text())
 
 
+class Near:
+    """The first blocks, in the order `pack` puts them. Positions in world metres."""
+
+    def __init__(self, data, n):
+        at = 0
+
+        def shorts(*shape):
+            nonlocal at
+            count = int(np.prod(shape))
+            low, high = np.frombuffer(data, "u1", count, at), np.frombuffer(data, "i1", count, at + count)
+            at += 2 * count
+            return (low + 256.0 * high).reshape(shape)
+
+        def rings(points, sizes, owner):
+            ends = np.cumsum(sizes)
+            return [(b, np.cumsum(points[:, e - s:e], 1).T / 20 + (self.x[b], self.foot[b], self.z[b])) for e, s, b in zip(ends, sizes, owner)]
+
+        place = shorts(3, n["blocks"])
+        self.x, self.z, self.foot = place[0] + SHAPE["middle"][0], place[1] + SHAPE["middle"][1], place[2] / 20
+        self.door = shorts(4, n["blocks"]) / 20
+        roofs, lines, self.steps, fence = shorts(3, n["roofPoints"]), shorts(3, n["linePoints"]), shorts(7, n["steps"]) / 20, shorts(6, n["fence"]) / 10
+        self.kind, planes, walls, _ = np.frombuffer(data, "u1", 4 * n["blocks"], at).reshape(4, -1).astype(int)
+        at += 4 * n["blocks"]
+        sizes = np.frombuffer(data, "u1", n["roofs"] + n["lines"], at).astype(int)
+        assert at + len(sizes) == len(data)
+        self.roofs = rings(roofs, sizes[:n["roofs"]], np.repeat(np.arange(n["blocks"]), planes))
+        self.lines = rings(lines, sizes[n["roofs"]:], np.repeat(np.arange(n["blocks"]), walls))
+        self.fence = fence.T + (*SHAPE["middle"], 0, *SHAPE["middle"], 0)
+
+
 class Tier:
     """The numbers of one file, in the order `write` puts them."""
 
     def __init__(self, name):
         n = SHAPE[name]
         every = made.TIERS[name]["every"]
-        data, at = (DATA / "distance" / f"{name}.bin").read_bytes(), 0
+        data, at = gzip.decompress((DATA / "distance" / f"{name}.bin").read_bytes()), 0
 
         def take(kind, *shape):
             nonlocal at
@@ -36,7 +67,7 @@ class Tier:
         self.bearing = take("<u2", n["bearings"]) / 65535 * 360
         self.wild = take("u1", n["spokes"], n["rings"]) / 255
         self.size = take("u1", roofs, 4) / 255
-        assert at == len(data)
+        self.near = Near(data[at:], n["near"])
         self.counts = n
         # The surface as drawn, so that heights can be asked for anywhere.
         self.land = made.Land.__new__(made.Land)
@@ -55,8 +86,9 @@ def tier(request):
 
 
 def test_files_are_small():
-    for name, most in (("laptop", 600_000), ("phone", 250_000)):
-        assert sum((DATA / "distance" / f"{name}.{end}").stat().st_size for end in ("bin", "webp")) < most
+    both = (DATA / "distance" / "ground.webp").stat().st_size + len(gzip.compress((DATA / "distance" / "trees.json").read_bytes()))
+    for name, most in (("laptop", 700_000), ("phone", 280_000)):
+        assert both + sum((DATA / "distance" / f"{name}.{end}").stat().st_size for end in ("bin", "webp")) < most
 
 
 def test_no_step_at_the_campus_edge(tier):
@@ -126,3 +158,55 @@ def test_cover_shows_the_real_city():
     assert share(-114.157, 51.0637, 300)["water"] > 0.1  # the Bow, 100 m wide in a box of 600 m
     assert share(-114.1475, 51.0915, 400)["roof"] > 0.1  # houses in Varsity and Brentwood
     assert share(-114.1553, 51.0853, 250)["paved"] > 0.25  # Market Mall's car parks
+
+
+def test_first_blocks_have_real_roofs_and_walls_that_reach_them(tier):
+    near = tier.near
+    for owner, ring in near.roofs:
+        assert np.abs(ring[:, 1] - near.foot[owner]).max() < 86 and np.ptp(ring[:, 0]) > 0.1
+    tops = {}
+    for owner, ring in near.roofs:
+        tops[owner] = max(tops.get(owner, -np.inf), ring[:, 1].max())
+    walled = set()
+    for owner, line in near.lines:
+        walled.add(owner)
+        assert line[:, 1].max() < tops[owner] + 0.3 and line[:, 1].min() > near.foot[owner] - 0.5
+        assert np.hypot(*(line[0] - line[-1])[[0, 2]]) < 0.7, "a wall must close"
+    assert walled == set(range(len(near.x)))
+    # Most houses have a gable or hip, so walls or roofs that are not level.
+    house = near.kind == 1
+    sloped = {owner for owner, ring in near.roofs if np.ptp(ring[:, 1]) > 0.8}
+    assert np.mean([i in sloped for i in np.flatnonzero(house)]) > 0.85
+    assert (np.abs(near.door[:, house]).max(0) > 0).mean() > 0.95
+
+
+def test_first_blocks_stand_on_the_land(tier):
+    near = tier.near
+    away = made.outside(near.x, near.z)
+    campus = made.Campus()
+    ground = np.where(away > 0, tier.land.height(near.x, near.z), campus(near.x, near.z))
+    small = near.kind < 2
+    assert np.abs(near.foot - ground)[small].max() < 6 and np.percentile(np.abs(near.foot - ground)[small], 90) < 1.6
+    assert made.outside(near.fence[:, 0], near.fence[:, 1]).max() < 420
+
+
+def test_no_building_is_drawn_twice(tier):
+    near = tier.near
+    plan = near.kind < 4
+    spots = np.stack([near.x, near.z], 1)[plan]
+    gap = np.hypot(*(tier.roofs[:, None, :2] - spots[None]).transpose(2, 0, 1)).min(1)
+    assert (gap < 3).sum() <= 2
+
+
+def test_trees_of_the_first_blocks_stand_on_open_ground():
+    rows = np.array(json.loads((DATA / "distance" / "trees.json").read_text())["rows"])
+    laptop = Tier("laptop")
+    away = made.outside(rows[:, 0], rows[:, 1])
+    assert len(rows) > 2000 and away.min() > 3 and away.max() < 305
+    assert np.abs(rows[:, 6] - laptop.land.height(rows[:, 0], rows[:, 1])).max() < 0.5
+    with rasterio.open(DATA / "distance" / "ground.webp") as source:
+        ground = source.read()
+    pixel = made.distance_near.PIXEL
+    west, north = made.MID[0] - made.HALF[0] - made.distance_near.MARGIN, made.MID[1] - made.HALF[1] - made.distance_near.MARGIN
+    on = ground[:, ((rows[:, 1] - north) / pixel).astype(int), ((rows[:, 0] - west) / pixel).astype(int)]
+    assert (on[1] > 0).mean() < 0.06, "trunks keep off the roads"

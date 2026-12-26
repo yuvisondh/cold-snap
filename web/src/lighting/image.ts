@@ -1,5 +1,5 @@
 import {
-  DepthTexture, FloatType, LinearSRGBColorSpace, Matrix4, NoToneMapping, Vector2, type PerspectiveCamera, type RenderTarget, type Scene,
+  DepthTexture, FloatType, LinearSRGBColorSpace, Matrix4, NoToneMapping, Scene, Vector2, type PerspectiveCamera, type RenderTarget,
   type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -36,6 +36,10 @@ export class Image {
   private readonly drawn: RenderTarget;
   private readonly depth = new DepthTexture(1, 1, FloatType);
   private readonly lit = target("lit", 1, 1);
+  /** Snowflakes, drops and leaves in the air, kept apart from the picture behind them. */
+  private readonly falling: RenderTarget;
+  private readonly fallScene = new Scene();
+  private readonly fallsNow = perFrame(0);
   private readonly history = [target("history a", 1, 1), target("history b", 1, 1)] as const;
   private readonly glows = Array.from({ length: 6 }, (_, i) => target(`glow ${i}`, 1, 1));
   private readonly meters = [target("meter a", 1, 1), target("meter b", 1, 1)] as const;
@@ -59,6 +63,8 @@ export class Image {
   private readonly jitter = perFrame(new Vector2());
   private readonly exposure = perFrame(1);
   private readonly fresh = perFrame(1);
+  /** Frames since the last cut. */
+  private since = 0;
   private readonly pace = perFrame(1);
   private readonly still = new Matrix4();
   private readonly shift = new Matrix4();
@@ -72,6 +78,8 @@ export class Image {
     this.drawn = target("scene", 1, 1, { count: temporal ? 2 : 1, samples: temporal ? 0 : 4, depthBuffer: true, ...(temporal && { depthTexture: this.depth }) });
     this.drawn.textures[0]!.name = "output";
     if (temporal) this.drawn.textures[1]!.name = "velocity";
+
+    this.falling = target("falling", 1, 1, temporal ? { depthBuffer: true, depthTexture: this.depth } : {});
 
     this.occlusion = parts.occlusion && temporal ? new Occlusion(this.depth, this.eye, this.drawn.textures[1]!) : null;
     this.beams = parts.beams && temporal ? parts.beams(this.depth, this.eye) : null;
@@ -100,7 +108,7 @@ export class Image {
           const shade = this.occlusion.at(place, distance).toVar();
           const clear = light.haze.mul(distance).negate().exp();
           // Creases keep a little light, because light also bounces around inside them.
-          const ambient = shade.x.mul(this.occlusion.touch(place, p as unknown as Vec3, distance).pow(1.5)).mul(0.9).add(0.1);
+          const ambient = shade.x.mul(this.occlusion.touchAt(distance).pow(1.5)).mul(0.9).add(0.1);
           colour.mulAssign(float(1).sub(share.x.mul(ambient.oneMinus()).mul(clear)).sub(share.y.mul(shade.y.oneMinus())).max(0));
         }
         if (this.beams) colour.addAssign(this.beams.at(place, distance));
@@ -219,6 +227,10 @@ export class Image {
       const crisp = this.parts.temporal ? c.add(c.sub(n.add(s).add(e).add(w).div(4)).mul(0.55)).clamp(least, most) : c;
       const colour = open(crisp as unknown as Vec3).toVar();
       if (bloom) colour.assign(mix(colour, this.source.sample(place).level(BASE).rgb, 0.045));
+      If(this.fallsNow.greaterThan(0), () => {
+        const air = texture(this.falling.texture).sample(place).level(BASE).toVar();
+        colour.assign(colour.mul(air.a.oneMinus()).add(air.rgb.mul(this.exposure)));
+      });
       colour.mulAssign(this.meterNow.sample(vec2(0.5)).level(BASE).r.exp2());
       // A lens passes a little less light towards its corners.
       const aside = place.sub(0.5).toVar();
@@ -232,15 +244,18 @@ export class Image {
   private resize(renderer: WebGPURenderer): boolean {
     const { width, height } = renderer.getDrawingBufferSize(this.size);
     const [w, h] = [Math.max(Math.round(width * this.scale), 8), Math.max(Math.round(height * this.scale), 8)];
-    if (this.drawn.width === w && this.drawn.height === h && this.history[0].width === width && this.history[0].height === height) return false;
+    const sameScreen = this.history[0].width === width && this.history[0].height === height;
+    if (sameScreen && this.drawn.width === w && this.drawn.height === h) return false;
     this.drawn.setSize(w, h);
     this.lit.setSize(w, h);
+    this.falling.setSize(w, h);
     this.occlusion?.setSize(w, h);
     this.beams?.setSize(w, h);
     this.eye.size.value.set(w, h);
     for (const each of this.history) each.setSize(width, height);
     this.glows.forEach((each, i) => each.setSize(Math.max(width >> (i + 1), 2), Math.max(height >> (i + 1), 2)));
-    return true;
+    // The picture so far has the size of the screen, so it still holds when only the drawn size changes.
+    return !sameScreen;
   }
 
   /** Share of the screen's width and height that is really drawn. The rest comes from earlier frames. */
@@ -248,13 +263,15 @@ export class Image {
     this.scale = scale;
   }
 
-  /** `jump` means the view or the light changed at once, so nothing old may be mixed in. */
-  render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, exposure: number, dt: number, jump: boolean): void {
+  /** `jump` means the view or the light changed at once, so nothing old may be mixed in. While `settling`, brightness follows at once. */
+  render(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, exposure: number, dt: number, jump: boolean, settling: boolean): void {
     const { temporal, bloom } = this.parts;
     const restart = this.resize(renderer) || jump;
     this.exposure.value = exposure;
-    this.fresh.value = restart ? 1 : 0;
-    this.pace.value = restart ? 1 : 1 - Math.exp(-dt / 0.9);
+    // After a cut the first frames count equally, so that a few of them already make a smooth picture.
+    this.since = restart ? 1 : this.since + 1;
+    this.fresh.value = this.since < 10 ? 1 / this.since : 0;
+    this.pace.value = restart || settling ? 1 : 1 - Math.exp(-dt / 0.9);
     this.turn++;
     light.frame.value = temporal ? this.turn % 64 : 0;
 
@@ -270,13 +287,27 @@ export class Image {
       }
       camera.updateMatrixWorld();
       this.eye.look(camera);
+      // What falls crosses the picture too fast for smoothing over time: it would leave no trace itself, and tear holes
+      // into whatever stands behind it. It is drawn on its own and laid over the finished picture.
+      const falls = temporal ? scene.children.filter((o) => o.visible && o.userData["weather"]) : [];
+      for (const each of falls) each.visible = false;
       renderer.setRenderTarget(this.drawn);
       renderer.render(scene, camera);
       renderer.setMRT(null);
+      for (const each of falls) each.visible = true;
       if (temporal) {
         velocity.setProjectionMatrix(null as unknown as Matrix4);
         camera.projectionMatrix.copy(this.still);
         camera.projectionMatrixInverse.copy(this.still).invert();
+      }
+
+      this.fallsNow.value = falls.length;
+      if (falls.length) {
+        this.fallScene.children = falls;
+        renderer.setRenderTarget(this.falling);
+        renderer.autoClearDepth = false;
+        renderer.render(this.fallScene, camera);
+        renderer.autoClearDepth = true;
       }
 
       this.occlusion?.run(renderer);

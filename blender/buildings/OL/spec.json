@@ -13,7 +13,7 @@
     {
       "part": "low wings",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",
@@ -38,7 +38,7 @@
     {
       "part": "high wings",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",
@@ -83,12 +83,24 @@
   ],
   "signs": ["\"Olympus Hall\" on the sign block"],
   "night": "Warm windows at random; the porch is lit.",
-  "notes": ["Built in 1987 for the 1988 Winter Olympics athletes."],
+  "notes": [
+    "Built in 1987 for the 1988 Winter Olympics athletes.",
+    "The hall closes for renovation in May 2027; it is modelled as it stands today, in December 2026."
+  ],
   "sources": [
     "https://www.ucalgary.ca/ancillary/residence/live-with-us/places-to-live/upper-year/olympus-hall",
     "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
     "https://ucalgary.ca/about-ucalgary/our-history/changing-face-campus"
   ],
-  "assumptions": ["Roof edges and gables follow the City roof heights.", "Architect not found."],
-  "unseen": ["back sides"]
+  "assumptions": [
+    "Roof edges and gables follow the City roof heights.",
+    "Architect not found.",
+    "The stucco bays stand exactly where the City shape has its small gables; the photo shows bays there.",
+    "Where the City has no small gable, the upper windows sit in a flat cream strip.",
+    "The City closes the porch down to the ground; here it is open, as on the photo."
+  ],
+  "unseen": [
+    "back sides",
+    "all sides but the eastern corner with the porch"
+  ]
 }

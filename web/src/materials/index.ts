@@ -6,7 +6,7 @@ import { glassMaterial, vehicleGlass } from "./glass";
 import { groundMaterial } from "./ground";
 import { loadTextures, type Textures } from "./load";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
-import { dress, fenceMask, meshMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
+import { dress, fenceShare, meshShare, sheer, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
 import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type Sampler, type V4 } from "./surface";
 
 export type { Inputs } from "./surface";
@@ -60,10 +60,11 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       const material = dress(new SurfaceMaterial(), known, graph, kind);
       if (kind === "paint") Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (family === "fence" || family === "mesh") {
-        const mask = family === "fence" ? fenceMask : meshMask;
-        material.side = 2;
-        material.maskFor = ({ uvNode }) => mask(uvNode ?? uv(), laptop);
-        material.maskNode = material.maskFor(material);
+        const share = family === "fence" ? fenceShare : meshShare;
+        // Mesh is a single sheet close to what it hides and counts as a wall. Fences bring a back of their own, stand in the open
+        // and must not hide things drawn after them.
+        Object.assign(material, { side: family === "mesh" ? 2 : 0, transparent: true, forceSinglePass: true, depthWrite: family === "mesh" });
+        sheer(material, share(uv()));
       }
       return material;
     }
@@ -81,7 +82,7 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       case "light": return lampMaterial(float(5));
       case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true });
       case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true });
-      case "vehicleglass": return vehicleGlass(tex, power, paint);
+      case "vehicleglass": return vehicleGlass(tex, power, paint, finish);
       default: throw new Error(`Unknown material family "${family}". Known: ${FAMILIES.join(", ")}`);
     }
   };

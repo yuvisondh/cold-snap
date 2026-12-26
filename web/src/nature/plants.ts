@@ -237,7 +237,7 @@ export function woodParts(library: Library): Parts {
     const flare = exp(here.y.max(0).div(here.w.mul(2).add(0.02)).negate()).mul(0.55).add(1);
     const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare)
       // Never much thinner than a pixel, or fine twigs break up into dots.
-      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00048).mul(smoothstep(0, 0.4, fade))).toVar();
+      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00025).mul(smoothstep(0, 0.4, fade))).toVar();
     const root = place.xyz;
     p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.25), float(0)));
@@ -358,11 +358,13 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const flutter = sin(time.mul(5).add(c.x.mul(90)).add(p.x.mul(2))).mul(min(length(shared.wind), 15)).mul(sheet ? 0.006 : 0.012).mul(along).mul(fall.w.mul(-0.7).add(1));
     // Lit as part of the round crown, a little bent at the edges so a card is no sheet of paper.
     normalLocal.assign(normalize(turned(unpack(c.zw)).add(side.mul(across.mul(0.28))).add(d.mul(along.sub(0.5).mul(0.3)))));
+    const bare = alive.lessThan(0.5);
+    // The bare twigs of a birch hang in narrow strands.
+    const half = b.w.mul(size).mul(sheet ? select(bare.and(leaf.w.equal(SPRIG.birch)), float(0.5), float(1)) : 1);
     const flip = select(fract(c.x.mul(57)).greaterThan(0.5), across, across.negate());
     const vary = fract(c.x.mul(31.7)).mul(0.35).add(0.8).mul(detail.z.mul(0.24).add(0.88));
     tintOut.assign(leaf.rgb.mul(vary));
     if (sheet) {
-      const bare = alive.lessThan(0.5);
       const cell = select(bare, float(BARE), leaf.w);
       uvOut.assign(twigAt(cell, flip, along));
       tintOut.assign(select(bare, library.kind(kind.add(1)).rgb.mul(detail.z.mul(0.3).add(0.85)), tintOut));
@@ -374,20 +376,21 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     luckOut.assign(fract(c.x.mul(91.3).add(detail.z)));
     // Leaves shade each other, so none is quite open: that also keeps the sky from shining in whole cards.
     wearOut.assign(vec4(c.y.mul(0.8), 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
-    const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(b.w.mul(size).mul(across).add(flutter.mul(a.w))));
+    const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(half.mul(across).add(flutter.mul(a.w))));
     // Snow rests on the upper side of a bough and leaves its underside dark.
     const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
     snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
-    if (sheet) snowOut.mulAssign(select(alive.lessThan(0.5), float(0.75), float(1)));
+    if (sheet) snowOut.mulAssign(select(bare, float(0.75), float(1)));
     const gone = index.greaterThanEqual(drawn);
     return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
   })();
   const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut, snow: snowOut };
   if (!sheet) return parts;
   // The sheet is multiplied by coverage. Edges and fine twigs are shown at some pixels and not at others.
-  const seen = texture(sheet, uvOut).toVar();
-  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze.
-  const enough = soft === "sharp" ? float(0.3) : fract(grain(soft === "moving").add(luckOut)).mul(0.75).add(0.01);
+  const seen = texture(sheet, uvOut).bias(float(-1)).toVar();
+  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze. Leaves have firmer edges.
+  const dots = fract(grain(soft === "moving").add(luckOut));
+  const enough = soft === "sharp" ? float(0.3) : mix(dots.mul(0.75).add(0.01), dots.mul(0.4).add(0.2), smoothstep(0.15, 0.3, seen.g.div(max(seen.a, 0.001))));
   return { ...parts, leaf: vec4(seen.rgb.div(max(seen.a, 0.001)), select(seen.a.greaterThan(enough), float(1), float(0))) as V4 };
 }
 
@@ -558,13 +561,15 @@ export class PlantField {
           const { reach } = this;
           // Close up every sprig is there; further away sprays of the same leaves take their place.
           const sprigs = 1 - smooth(1, 1.9, near / reach);
-          const thinned = Math.min(1, (3 * reach) / near);
+          const thinned = Math.min(1, (6 * reach) / near);
           // Bare ones only where single twigs no longer show, or they look like nests in the crown.
           const hasSprays = shape.sprays.length > 0;
           // A bare shrub is all stems: they cost little, and twigs would only be a haze between them.
           const stems = bare && !plant.evergreen && plant.trunk === 0 && hasSprays;
-          const sprays = stems ? 0 : (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
-          const spread = Math.min(1.8, thinned ** -0.5);
+          // Conifers keep half of them close up as well: they fill the inside of the crown and hide the trunk.
+          const taking = bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach);
+          const sprays = stems ? 0 : Math.max(taking, plant.evergreen ? 0.5 : 0) * thinned * leaving;
+          const spread = Math.min(1.3, thinned ** -0.5);
           const wood = (stems ? 1 : Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3))) * leaving;
           const leafy = plant.evergreen || !bare;
           this.ball.center.set(plant.x, plant.y + plant.height * 0.5, plant.z);

@@ -9,6 +9,7 @@ import { Terrain } from "../world/terrain";
 import { CHUNK, KINDS, Maker, REACH, turnOf, type Dressing, type Level } from "./maker";
 import type { Thing } from "./parts";
 import { handrail, pieces, RAIL, stairRails, STYLES } from "./rails";
+import { isOut, SEASONS, seasonOf, type Season } from "./season";
 
 const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, import.meta.url));
 const json = <T>(path: string) => JSON.parse(read(path).toString()) as T;
@@ -23,7 +24,7 @@ const paths = json<{
 }>("osm/paths.json");
 const bytes = read("city/terrain.bin");
 const terrain = new Terrain(new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
-const make = () => new Maker(files, mapped, frame, gridOf(terrain, frame));
+const make = (from = files) => new Maker(from, mapped, frame, gridOf(terrain, frame));
 const maker = make();
 const plan = maker.plan();
 
@@ -41,7 +42,11 @@ const within = (x: number, z: number, areas: number[][][]) => areas.some(([outli
 /** Corners and middle of what a thing takes up on the ground, a little inside its outline. */
 function footprint(thing: Thing): [number, number][] {
   const kind = KINDS[thing.k]!;
-  const [w, , d] = kind.box?.(thing) ?? [2 * (kind.post?.(thing) ?? 0.1), 0, 2 * (kind.post?.(thing) ?? 0.1)];
+  if (!kind.box) {
+    const r = Math.max((kind.post?.(thing) ?? 0.1) - 0.05, 0);
+    return Array.from({ length: 13 }, (_, i) => [thing.x + (i && r) * Math.cos(i * 0.524), thing.z + (i && r) * Math.sin(i * 0.524)]);
+  }
+  const [w, , d] = kind.box(thing);
   const turn = turnOf(thing.h);
   return ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => {
     const [a, b] = [u * (w / 2 - 0.05), v * (d / 2 - 0.05)];
@@ -78,7 +83,7 @@ describe("things", () => {
     const bad: string[] = [];
     solid.forEach((a, i) => {
       for (const b of solid.slice(i + 1)) {
-        if (Math.hypot(a.x - b.x, a.z - b.z) > 9 || allowed.has([a.k, b.k].sort().reverse().join(" "))) continue;
+        if ((a.s && b.s && a.s !== b.s) || Math.hypot(a.x - b.x, a.z - b.z) > 9 || allowed.has([a.k, b.k].sort().reverse().join(" "))) continue;
         const kind = KINDS[a.k]!;
         const [w, , d] = kind.box?.(a) ?? [2 * kind.post!(a), 0, 2 * kind.post!(a)];
         const turn = turnOf(a.h);
@@ -98,10 +103,13 @@ describe("models", () => {
   for (const thing of maker.things) samples.set(`${thing.k} ${thing.c ?? ""}`, thing);
   for (const k of Object.keys(KINDS)) if (![...samples.keys()].some((name) => name.startsWith(`${k} `))) samples.set(`${k} `, { k, x: 0, z: 0, h: 0 });
 
+  const views = [true, false].flatMap((near) => SEASONS.map((season) => [near, season] as const));
+
   it.each([...samples])("%s is sound and stands on the ground", (_, thing) => {
-    for (const near of [true, false]) {
+    for (const [near, season] of views) {
+      if (season !== "summer" && !KINDS[thing.k]!.turns) continue;
       const shape = new Shape(near, seeded(5));
-      KINDS[thing.k]!.make(shape, thing);
+      KINDS[thing.k]!.make(shape, thing, season);
       let [lowest, corners] = [Infinity, 0];
       for (const [look, part] of pack(shape)) {
         corners += part.index.length;
@@ -149,26 +157,70 @@ describe("rails", () => {
   });
 });
 
+describe("the seasons", () => {
+  it.each([[1, 14, "winter"], [4, 10, "winter"], [4, 11, "spring"], [7, 15, "summer"], [10, 10, "autumn"], [11, 1, "winter"], [12, 26, "winter"]] as const)("month %i, day %i is %s", (month, date, season) => {
+    expect(seasonOf({ month, date })).toBe(season);
+  });
+
+  const winter = new Set(["grit", "shovel", "rope"]);
+  const warm = new Set(["cafe", "red_chair", "chalk", "bag"]);
+
+  it("are written on everything that belongs to one of them", () => {
+    const all = files.flatMap((f) => [...f.things, ...f.runs]);
+    for (const kind of [...winter, ...warm]) expect(all.some((t) => t.k === kind), kind).toBe(true);
+    const bad = all.filter((t) => t.s !== (winter.has(t.k) ? "winter" : warm.has(t.k) ? "warm" : undefined));
+    expect(bad.map((t) => `${t.k} ${t.s}`)).toEqual([]);
+  });
+
+  // The squares must look as if the things of the other seasons had never been in the data.
+  it.each([["summer", "winter"], ["autumn", "winter"], ["spring", "winter"], ["winter", "warm"]] as const)("leave no trace in %s of what belongs to %s", (season, other) => {
+    const without = make(files.map((f) => ({ ...f, things: f.things.filter((t) => t.s !== other), runs: f.runs.filter((r) => r.s !== other) })));
+    const known = new Set(without.plan().chunks);
+    const count = (m: Maker, name: string) => m.chunk(name, 3, season).reduce((sum, [, p]) => sum + p.index.length, 0);
+    for (const name of plan.changing) expect(count(maker, name), name).toBe(known.has(name) ? count(without, name) : 0);
+    const left = without.plan();
+    expect(left.posts).toEqual(plan.posts);
+    expect(left.blocks).toEqual(plan.blocks);
+    expect(left.out[other]).toEqual({ blocks: [], seats: [], loose: [] });
+    expect(isOut(other, season)).toBe(false);
+  });
+
+  it("bring flowers only in summer and most bicycles in autumn", () => {
+    const size = (thing: Thing, season: Season) => {
+      const shape = new Shape(true, seeded(5));
+      KINDS[thing.k]!.make(shape, thing, season);
+      return [...pack(shape).values()].reduce((sum, p) => sum + p.index.length, 0);
+    };
+    const tub = maker.things.find((t) => t.k === "tub")!;
+    for (const season of ["winter", "spring", "autumn"] as const) expect(size(tub, season)).toBeLessThan(size(tub, "summer") * 0.8);
+    const racks = maker.things.filter((t) => t.k === "rack");
+    const bikes = SEASONS.map((season) => racks.reduce((sum, t) => sum + size(t, season), 0));
+    expect(bikes[0]!).toBeLessThan(bikes[1]!);
+    expect(bikes[1]!).toBeLessThan(bikes[3]!);
+    expect(bikes[2]!).toBeLessThan(bikes[3]!);
+  });
+});
+
 describe("the whole layer", () => {
-  const triangles = (m: Maker, name: string, level: Level) => m.chunk(name, level).reduce((sum, [, p]) => sum + p.index.length / 3, 0);
+  const triangles = (m: Maker, name: string, level: Level, season: Season) => m.chunk(name, level, season).reduce((sum, [, p]) => sum + p.index.length / 3, 0);
 
   it("comes out the same every time", () => {
     const again = make();
     expect(again.plan()).toEqual(plan);
-    for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3)).toEqual(maker.chunk(name, 3));
+    for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3, "summer")).toEqual(maker.chunk(name, 3, "summer"));
   });
 
   // In the worst frame every shadow map is drawn at once: three on a laptop, two on a phone.
-  it.each([["laptop", 3, 200_000], ["phone", 2, 67_000]] as const)("stays inside its budget on a %s", (tier, maps, most) => {
+  it.each(SEASONS.flatMap((season) => [["laptop", season, 3, 200_000], ["phone", season, 2, 67_000]] as const))("stays inside its budget on a %s in %s", (tier, season, maps, most) => {
     const [near, shaded, middle, far] = REACH[tier];
-    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100]] as const) {
+    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100], [-357, 227]] as const) {
       let [drawn, again] = [0, 0];
       for (const name of plan.chunks) {
         const [c, r] = name.split(",").map(Number) as [number, number];
         const away = Math.hypot(Math.max(c * CHUNK - x, 0, x - c * CHUNK - CHUNK), Math.max(r * CHUNK - z, 0, z - r * CHUNK - CHUNK));
         const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && plan.tall.includes(name) ? 0 : null;
         if (level === null) continue;
-        const count = triangles(maker, name, level);
+        const count = triangles(maker, name, level, season);
         drawn += count;
         if (level > 1) again += count;
       }
@@ -180,6 +232,6 @@ describe("the whole layer", () => {
     expect(plan.seats.length).toBeGreaterThan(300);
     const seat = plan.seats.find((s) => Math.hypot(s.x - 81.4, s.z - 30.35) < 2.4)!;
     expect(Math.abs(seat.heading - 199)).toBeLessThan(1);
-    for (const s of plan.seats) expect(s.y - maker.floor(s.x, s.z)).toBeGreaterThan(0.2);
+    for (const s of [...plan.seats, ...plan.out.warm.seats]) expect(s.y - maker.floor(s.x, s.z)).toBeGreaterThan(0.2);
   });
 });

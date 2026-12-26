@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
-import { Matrix4, PerspectiveCamera, Ray, Vector3, Vector4 } from "three";
+import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { Decks } from "./decks";
 import { KINDS } from "./furniture";
+import { heapHeights, heapPlace, mound } from "./heaps";
 import { ringGrid } from "./ground";
 import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
@@ -52,6 +53,48 @@ describe("ground grid", () => {
       expect(Math.max(Math.abs(p[0]), Math.abs(p[1])), name).toBe(edge);
       expect(Math.max(Math.abs(q[0]), Math.abs(q[1])), name).toBe(edge);
     }
+  });
+});
+
+describe("ploughed heaps", () => {
+  const { heaps } = read<CityStreets>("city/streets.json");
+  const base = (x: number, z: number) => heights.base(x, z);
+  const heapAt = heapHeights(heaps, base);
+
+  test("are as high for feet as they are drawn", () => {
+    const random = seeded(8);
+    const mesh = new Mesh(mound(11), new MeshBasicMaterial({ side: DoubleSide }));
+    mesh.matrixAutoUpdate = false;
+    const down = new Raycaster();
+    for (const depth of [0.05, 0.2, 0.5]) {
+      let [sum, count] = [0, 0];
+      heaps.forEach((heap, i) => {
+        const [x, z, radius] = heap;
+        mesh.matrixWorld.copy(heapPlace(heap, i, depth, base)!);
+        for (let k = 0; k < 12; k++) {
+          const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * radius];
+          const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
+          // Another heap beside it may be higher here.
+          if (heaps.some((h) => h !== heap && Math.hypot(h[0] - px, h[1] - pz) < h[2] * 1.4)) continue;
+          down.set(new Vector3(px, base(x, z) + 9, pz), new Vector3(0, -1, 0));
+          const drawn = Math.max((down.intersectObject(mesh)[0]?.point.y ?? -99) - base(px, pz), 0);
+          const off = Math.abs(drawn - heapAt(px, pz, depth));
+          expect(off, `${heap} at ${px}, ${pz}`).toBeLessThan(0.3 * radius);
+          sum += off;
+          count++;
+        }
+      });
+      expect(count).toBeGreaterThan(500);
+      expect(sum / count, `depth ${depth}`).toBeLessThan(0.03);
+    }
+  });
+
+  test("are gone without snow", () => {
+    for (const [x, z] of heaps) {
+      expect(heapAt(x, z, 0)).toBe(0);
+      expect(heapAt(x, z, 0.2)).toBeGreaterThan(0.4);
+    }
+    expect(heapAt(60, -20, 0.2)).toBe(0);
   });
 });
 

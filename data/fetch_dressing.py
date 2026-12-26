@@ -35,6 +35,8 @@ nwr[leisure=picnic_table];nwr[emergency=phone];);out body geom;"""
 PAVED = {18157471: 1.6, 18112239: 2.3, 18376160: 1.6}
 # All bands of dark pavers run the same way, square to the long side of the library (aerial photo of 2011, photos of 2021 to 2025).
 BANDS = {"along": 150.2, "band": 0.85, "gap": 0.9}
+# Built after the City's survey: the study patio by the Dining Centre.
+PATIOS = {1327647048}
 # Lawns left to grow long.
 PRAIRIE = {666661612, 666439763, 1323366083, 1323366084, 1323366085, 1323366086, 1323366087, 1323366088}
 
@@ -75,6 +77,7 @@ def ground(parts):
     shape = lambda key, *values: [(e["id"], area(world(e["geometry"]))) for e in ways.values()
                                   if e.get("tags", {}).get(key) in values and e["geometry"][0] == e["geometry"][-1] and e["tags"].get("indoor") != "yes"]
     beds, ponds, reeds = shape("leisure", "garden"), shape("natural", "water"), shape("natural", "wetland")
+    beds += [(0, Point(x, z).buffer(r, 8)) for x, z, r in studied.ISLANDS]
     planted = unary_union([s for _, s in beds])
     lawns, pavers, walks = [], [], []
     for e in parts:
@@ -82,13 +85,15 @@ def ground(parts):
             continue
         lines = {role: [area(world(m["geometry"])) for m in e["members"] if m["role"] == role and "geometry" in m] for role in ("outer", "inner")}
         holes = unary_union(lines["inner"])
-        paved = unary_union(lines["outer"]).difference(holes)
+        paved = unary_union(lines["outer"]).difference(holes).difference(unary_union([Point(x, z).buffer(r, 8) for x, z, r in studied.ISLANDS]))
         half = PAVED[e["id"]]
         wide = paved.buffer(-half).buffer(half * 1.02, join_style="mitre").intersection(paved)
         pavers += [{"rings": r, **BANDS} for r in rings(wide)]
         walks += rings(paved.difference(wide.buffer(0.02)))
         water = unary_union([s for _, s in ponds])
         lawns += [p for p in polygons(holes.difference(planted).difference(water)) if p.area > 2]
+    # The map itself says that this outline is rough; the photographs show a wide round one.
+    pavers += [{"rings": r, **BANDS} for i in PATIOS for r in rings(area(world(ways[i]["geometry"])).buffer(1.4, 6))]
     prairie = unary_union([area(world(ways[i]["geometry"])) for i in PRAIRIE])
     mown = unary_union([p for p in lawns if p.intersection(prairie).area < p.area / 2])
     return {
@@ -242,7 +247,7 @@ def mapped_things(site, parts):
                 continue  # square ones belong to a building
             x, z = shape.centroid.coords[0]
             site.busy.append((x, z, math.sqrt(shape.area / math.pi)))
-            site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1))
+            site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1), **({"c": "plates"} if shape.contains(Point(studied.RED_PLATES)) else {}))
 
 
 def at_doors(site):
@@ -267,8 +272,8 @@ def at_doors(site):
                     site.put("tub" if building == "SB" else "planter", *spot(2, k * 3.6), 0.6, e["facing"], tries=1.2)
             if not site.near(("rack",), x, z, 34):
                 site.put("rack", *spot(3.2, -side * 5.5), 1.7, e["facing"], tries=5, n=random.randint(3, 6), c="black")
-            if random.random() < 0.5 and site.put("grit", *spot(0.9, -side * 2.6), 0.55, e["facing"], tries=1.6):
-                site.put("shovel", *spot(0.35, -side * 3.6), 0.15, e["facing"], tries=0.8)
+            if random.random() < 0.5 and site.put("grit", *spot(0.9, -side * 2.6), 0.55, e["facing"], tries=1.6, s="winter"):
+                site.put("shovel", *spot(0.35, -side * 3.6), 0.15, e["facing"], tries=0.8, s="winter")
             if random.random() < 0.3:
                 site.put("ash", *spot(4.5, side * 3.4), 0.15, e["facing"], tries=1.2)
 
@@ -294,6 +299,46 @@ def along_walks(site):
             s += 26
     for x, z in ((-20, 20), (-190, 60), (90, -90), (-95, -120), (-60, 180)):
         site.put("notice", x, z, 0.75, None, tries=16)
+
+
+def frange(a, b, step):
+    return [a + step * (i + 0.5) for i in range(max(int((b - a) / step), 1))]
+
+
+def warm_half(site, parts):
+    """What is only out between the winters: tables where the map has seats outside, and the red garden chairs."""
+    luck = random.Random(26)
+    for e in parts:
+        tags = e.get("tags", {})
+        if tags.get("leisure") != "outdoor_seating" or tags.get("outdoor_seating") == "roof" or e["id"] in PATIOS:
+            continue
+        shape = Point(world([e])[0]).buffer(2.5) if e["type"] == "node" else area(world(e["geometry"])).buffer(-0.6)
+        left, top, right, low = shape.bounds
+        room = 5
+        for x, z in ((x, z) for x in frange(left, right, 0.5) for z in frange(top, low, 0.5) if shape.contains(Point(x, z))):
+            if room and site.put("cafe", x, z, 1.05, luck.uniform(0, 359), tries=0, way=0.45, n=luck.choice((2, 3, 3, 4)), s="warm"):
+                room -= 1
+    for x, z, count in studied.RED_CHAIRS:
+        size = {2: 1.15, 3: 1.65, 4: 1.8}[count]
+        ring = ((x + r * 0.5 * math.cos(a * math.pi / 8), z + r * 0.5 * math.sin(a * math.pi / 8)) for r in range(26) for a in range(16))
+        at = next((p for p in ring if site.free(*p, size, 0.9) and not site.clear.intersects(Point(p).buffer(0.8))), None)
+        if not at:
+            print(f"no room for red chairs at {x}, {z}")
+            continue
+        site.busy.append((*at, size))
+        walk = math.radians(site.facing(*at))
+        out, side = (math.sin(walk), -math.cos(walk)), (math.cos(walk), math.sin(walk))
+        # Two or three side by side, turned a little to each other; four face each other in pairs.
+        if count < 4:
+            spots = [(o, 0, -o * 14) for o in ((-0.55, 0.55) if count == 2 else (-1.1, 0, 1.1))]
+        else:
+            spots = [(o, d, turn) for d, turn in ((-0.95, 0), (0.95, 180)) for o in (-0.52, 0.52)]
+        for o, d, turn in spots:
+            o, d = o + luck.uniform(-0.06, 0.06), d + luck.uniform(-0.08, 0.08)
+            site.add("red_chair", at[0] + side[0] * o + out[0] * d, at[1] + side[1] * o + out[1] * d, math.degrees(walk) + turn + luck.uniform(-9, 9), s="warm")
+        if luck.random() < 0.4:
+            o = size - 0.15
+            site.add("bag", at[0] + side[0] * o - out[0] * 0.2, at[1] + side[1] * o - out[1] * 0.2, luck.uniform(0, 359), s="warm")
 
 
 def digging(site):
@@ -362,6 +407,7 @@ def main():
     at_doors(site)
     along_walks(site)
     digging(site)
+    warm_half(site, parts)
     site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK]
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",

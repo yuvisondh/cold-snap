@@ -20,7 +20,7 @@
     {
       "part": "wings",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",
@@ -40,12 +40,12 @@
         "Gables about 5 m wide with brown boards",
         "Bays stand out about 0.6 m"
       ],
-      "confidence": 4
+      "confidence": 2
     },
     {
       "part": "ridges",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",
@@ -65,7 +65,7 @@
         "Gables about 5 m wide with brown boards",
         "Bays stand out about 0.6 m"
       ],
-      "confidence": 4
+      "confidence": 2
     }
   ],
   "roof": {
@@ -92,13 +92,22 @@
   "night": "Warm windows at random; the porch is lit.",
   "notes": [
     "Built in 1987 for the 1988 Winter Olympics athletes; same family as Olympus Hall.",
-    "No photo of Glacier Hall itself was found: it is modelled on Olympus Hall and an aerial."
+    "No photo of Glacier Hall itself was found: it is modelled on Olympus Hall and an aerial.",
+    "The hall closes for renovation in May 2027; it is modelled as it stands today, in December 2026."
   ],
   "sources": [
     "https://www.ucalgary.ca/ancillary/residence/live-with-us/places-to-live/upper-year/olympus-hall",
     "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
     "https://ucalgary.ca/about-ucalgary/our-history/changing-face-campus"
   ],
-  "assumptions": ["Roof edges and gables follow the City roof heights.", "Architect not found."],
-  "unseen": ["back sides"]
+  "assumptions": [
+    "Roof edges and gables follow the City roof heights.",
+    "Architect not found.",
+    "Everything but the plan and the roofs is taken over from Olympus Hall.",
+    "The porch on the north-west wing is open on two columns, like that of Olympus Hall; the City shows only its roof."
+  ],
+  "unseen": [
+    "back sides",
+    "every side: there is no photo"
+  ]
 }

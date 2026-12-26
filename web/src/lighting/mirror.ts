@@ -102,8 +102,17 @@ export class Mirror {
     this.stale = true;
   }
 
+  /** The viewer or the season has jumped, so the old picture is wrong: reflect only sky until there is a new one. */
+  restart(): void {
+    this.next = 0;
+    this.wait = 0;
+    this.known.value = 0;
+    this.stale = true;
+  }
+
   /** Draws the next side when one is due. Call after the main picture, which must see things' last places first. */
   update(renderer: WebGPURenderer, scene: Scene, outputs: Parameters<WebGPURenderer["setMRT"]>[0], eye: Vector3): void {
+    if (this.spot.distanceTo(eye) > 100) this.restart();
     if (this.next === 0) {
       if (!this.stale && this.spot.distanceTo(eye) < 5) return;
       this.spot.copy(eye);

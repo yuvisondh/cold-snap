@@ -1,0 +1,90 @@
+import type { BufferGeometry } from "three/webgpu";
+import { Builder, chance, join, Spot, type Surface, type UV, type V3, type XZ } from "./build";
+import type { Plan } from "./plan";
+import { triangles } from "./solids";
+
+/** Craigie Hall's own materials: the longest of these passages leads there. No photo shows any of them. */
+const WALL: Surface = ["concrete#b3a58d", 0xb3a58d];
+const GLASS: Surface = ["glass#4e585c", 0x4e585c];
+const ROOF: Surface = ["roof#b9b2a3", 0xb9b2a3];
+/** Metres of floor and roof beyond the room itself. */
+const UNDER = 0.35;
+const OVER = 0.35;
+/** The outer wall stands this far behind the inner one, as in data/build_interiors.py. */
+const SKIN = 0.22;
+
+/** A window of the room: its lower left corner on the inner wall, seen from inside. */
+export interface Pane { spot: Spot; wide: number; high: number }
+
+/**
+ * The outside of passages that stand free between two buildings and belong to neither: walls, windows, underside,
+ * roof and piers, one geometry per material. All sheets look outwards, so people inside never see them.
+ */
+export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: number, z: number) => number): Map<string, BufferGeometry> {
+  const build = new Builder(() => [0, 0, 0, 0]);
+  const flat = (p: V3): UV => [p[0], p[2]];
+  for (const { y, h, ring, ends, frames } of outsides) {
+    const corners = Array.from({ length: ring.length / 2 }, (_, k): XZ => [ring[k * 2]!, ring[k * 2 + 1]!]);
+    const [low, top] = [y - UNDER, y + h + OVER];
+    corners.forEach((p, k) => {
+      if (ends.includes(k)) return;
+      const q = corners[(k + 1) % corners.length]!;
+      const m = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      // Against the outline, so that the open air is on the left.
+      const s = new Spot(q[0], 0, q[1], (p[0] - q[0]) / m, (p[1] - q[1]) / m);
+      build.open = 0.6;
+      build.upright(WALL, q[0], q[1], p[0], p[1], [low, low], [top, top], 0, (v) => 0.15 + 0.2 * chance(v[0], v[2], 5));
+      build.open = 1;
+      s.box(build, ROOF, -0.06, m + 0.06, top - 0.02, top + 0.1, -0.12, 0.06, "fktb", 0.2, 0.4);
+    });
+    for (const [a, b, c] of triangles([ring])) {
+      const at = ([x, z]: XZ, up: number): V3 => [x, up, z];
+      build.open = 1;
+      build.polygon(ROOF, [at(c, top), at(b, top), at(a, top)], flat, 0.2);
+      build.open = 0.25;
+      build.polygon(WALL, [at(a, low), at(b, low), at(c, low)], flat, 0.35);
+    }
+    for (let k = 0; k < frames.length; k += 5) {
+      const s = new Spot(frames[k]!, 0, frames[k + 1]!, frames[k + 2]!, frames[k + 3]!);
+      const half = frames[k + 4]!;
+      build.open = 0.5;
+      for (const o of [-half, half]) {
+        const foot = s.moved(0, 0, o);
+        s.box(build, WALL, -0.18, 0.18, ground(foot.x, foot.z) - 0.4, low, o - 0.15, o + 0.15, "fklr", 0.35, 0.3);
+      }
+      s.box(build, WALL, -0.18, 0.18, low - 0.35, low, -half - 0.15, half + 0.15, "fklrb", 0.3, 0.3);
+      s.box(build, WALL, -0.18, 0.18, low, low + 0.01, -half - 0.15, half + 0.15, "t", 0.3, 0.3);
+    }
+  }
+  for (const { spot, wide, high } of panes) {
+    if (!outsides.some(({ y, ring }) => Math.abs(y - spot.y) < 3 && near(ring, spot.x, spot.z))) continue;
+    const s = spot.moved(wide, 0, -SKIN - 0.03).turned(180);
+    const random = Math.floor(chance(spot.x, spot.z, 6) * 255) / 255;
+    build.open = 0.6;
+    for (const half of [0, 1]) {
+      const [a, b] = [(half * wide) / 2, ((half + 1) * wide) / 2];
+      build.polygon(GLASS, [s.at(a, 0, 0), s.at(b, 0, 0), s.at(b, high, 0), s.at(a, high, 0)], (p, i) => [i === 1 || i === 2 ? b : a, 0.85 + p[1] - s.y], (p) => (p[1] - s.y > high / 2 ? 0.1 : 0.35), [0, 1, 1, 0], random);
+    }
+    // A frame in front, with a bar in the middle and a sill.
+    for (const u of [-0.06, wide / 2 - 0.03, wide]) s.box(build, WALL, u, u + 0.06, -0.06, high + 0.06, -0.03, 0.03, "flr", 0.1, 0.4);
+    s.box(build, WALL, 0, wide, high, high + 0.06, -0.03, 0.03, "fb", 0.1, 0.4);
+    s.box(build, WALL, -0.1, wide + 0.1, -0.08, 0, -0.03, 0.08, "flrtb", 0.2, 0.5);
+  }
+  return new Map([...build.done()].map(([name, part]) => {
+    const geometry = join([part]);
+    // Only rooms carry their own light.
+    geometry.deleteAttribute("indoor");
+    return [name, geometry];
+  }));
+}
+
+/** Whether a point lies within half a metre of an outline. */
+function near(ring: readonly number[], x: number, z: number): boolean {
+  for (let k = 0; k < ring.length; k += 2) {
+    const [ax, az, bx, bz] = [ring[k]!, ring[k + 1]!, ring[(k + 2) % ring.length]!, ring[(k + 3) % ring.length]!];
+    const [dx, dz] = [bx - ax, bz - az];
+    const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 0.5) return true;
+  }
+  return false;
+}

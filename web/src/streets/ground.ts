@@ -241,7 +241,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
 
   /**
    * Paved courts: x is dark instead of pale stone, y the flush concrete strip where paving meets a
-   * lawn. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide, up to 12 m
+   * lawn. For all ground: z is metres from the edge of the paving, negative in the lawn, and w how far
+   * that is known, fading out with the detailed map. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide, up to 12 m
    * long, and end row by row at whole pavers.
    */
   const lay = Fn(() => {
@@ -265,7 +266,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const m = around(p).toVar();
     const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(within(p));
     // Finer than a pixel, bands become their average.
-    return vec2(mix(dark, 0.36, smoothstep(0.7, 2, pixel)), strip);
+    const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
+    // Beside a wall the map already leads into the building.
+    const known = smoothstep(94, 74, max(sx, sz)).mul(smoothstep(0.25, 0.45, m.z.negate()));
+    return vec4(mix(dark, 0.36, smoothstep(0.7, 2, pixel)), strip, m.y.clamp(-2, 2), known);
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {

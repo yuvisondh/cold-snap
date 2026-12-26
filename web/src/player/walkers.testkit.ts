@@ -13,7 +13,9 @@ import { waysFrom } from "./ways";
 const data = new URL("../../../data/", import.meta.url);
 const bytes = readFileSync(new URL("city/terrain.bin", data));
 export const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
-export const buildings: Building[] = JSON.parse(readFileSync(new URL("city/buildings.json", data), "utf8"));
+const city: Building[] = JSON.parse(readFileSync(new URL("city/buildings.json", data), "utf8"));
+/** Without bridges the City drew with walls down to the street: people walk below them. */
+export const buildings = city.filter((b) => b.over === undefined);
 export const roofs = new Roofs(buildings);
 
 export const paths: PathsFile = JSON.parse(readFileSync(new URL("osm/paths.json", data), "utf8"));
@@ -23,10 +25,10 @@ export const campusWays = waysFrom(nav, places, false);
 /** Doorways as the site has them, where modelled interiors take over behind every door. */
 const withInteriors = waysFrom(nav, places, true);
 
-export async function campus(options: { heightAt?: Footing["heightAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; traffic?: Footing["traffic"]; interiors?: boolean; snow?: number; slip?: number } = {}) {
+export async function campus(options: { heightAt?: Footing["heightAt"]; heapAt?: Footing["heapAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; traffic?: Footing["traffic"]; interiors?: boolean; snow?: number; slip?: number } = {}) {
   const heightAt = options.heightAt ?? ((x: number, z: number) => terrain.heightAt(x, z));
   const source = { buildings: options.buildings ?? (options.bare ? [] : buildings), solids: options.solids ?? [], posts: options.posts ?? [], replaced: options.replaced, heightAt, terrain: { heightAt } };
   const obstacles = await Obstacles.load(source, options.interiors ? withInteriors : campusWays, ["1371864"]);
-  const footing: Footing = { heightAt, traffic: options.traffic, snowAt: () => options.snow ?? 0, slipAt: () => options.slip ?? 0, floorAt: options.floorAt ?? (() => null), roofedAt: (x, z) => !options.bare && !options.interiors && roofs.at(x, z) !== null };
+  const footing: Footing = { heightAt, heapAt: options.heapAt, traffic: options.traffic, snowAt: () => options.snow ?? 0, slipAt: () => options.slip ?? 0, floorAt: options.floorAt ?? (() => null), roofedAt: (x, z) => !options.bare && !options.interiors && roofs.at(x, z) !== null };
   return { obstacles, footing, walker: new Walker(obstacles, footing) };
 }

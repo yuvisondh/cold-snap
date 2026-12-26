@@ -37,7 +37,7 @@ export class GroundMap {
       context.fill("evenodd");
     };
     for (const surface of surfaces) fill(surface.kind, surface.rings, 1);
-    for (const building of buildings) for (const face of building.faces) fill("building", [face], 2);
+    for (const { faces, over } of buildings) if (over === undefined) for (const face of faces) fill("building", [face], 2);
     const pixels = context.getImageData(0, 0, this.cols, this.rows).data;
     this.kinds = Uint8Array.from({ length: this.cols * this.rows }, (_, i) => Math.round(pixels[i * 4]! / 28));
   }

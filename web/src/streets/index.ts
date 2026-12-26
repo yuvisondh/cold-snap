@@ -6,7 +6,7 @@ import type { Module, World } from "../world/world";
 import type { Block } from "./blocks";
 import { Decks } from "./decks";
 import { createGround } from "./ground";
-import { createHeaps } from "./heaps";
+import { createHeaps, heapHeights } from "./heaps";
 import { gridOf, Heights, TILE } from "./heights";
 import { Pools } from "./pools";
 import { chunkOf } from "./shape";
@@ -46,6 +46,8 @@ export async function create(world: World): Promise<Module> {
   heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z);
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
+  const heapAt = heapHeights(plan.heaps, world.heightAt, (x, z) => heights.base(x, z));
+  world.heapAt = (x, z) => heapAt(x, z, shared.snowDepth.value);
   world.stalls.push(...plan.stalls.map(([x, z, heading]) => ({ x, z, heading })));
   world.lamps.push(...plan.lamps);
   world.posts.push(...plan.posts);

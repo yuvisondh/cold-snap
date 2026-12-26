@@ -652,6 +652,30 @@ class Cell:
             self._child(u0, u1, v0, v1).fill(material, dirt)
         return self._child(u, u + w, v, v + h)
 
+    def fit(self, places, fill):
+        """Several unlike openings in one wall: fills the cell with `fill(cell)` except for the `places`, each
+        (left, sill, width, height, dress) with `left` from the cell's left edge and `sill` over the wall's zero
+        level, where the ground is. `dress(cell)` fills the opening."""
+        sizes, u, places = [], 0.0, sorted(places, key=lambda p: p[0])
+        for left, _, w, _, _ in places:
+            if left < u - 1e-6:
+                raise ValueError(f"The opening at {left:.2f} m overlaps the one before it, which ends at {u:.2f} m, in {self!r}")
+            sizes += [left - u, w]
+            u = left + w
+        for i, column in enumerate(self.cols(*sizes, None)):
+            low = over = None
+            if i % 2:
+                _, sill, _, h, dress = places[i // 2]
+                if sill < column.v0 - 1e-6:
+                    raise ValueError(f"The opening at sill {sill:.2f} m starts below {self!r}")
+                low, column, over = column.rows(sill - column.v0, h, None)
+                dress(column)
+            for cell in (low, over) if i % 2 else (column,):
+                if min(cell.w, cell.h) > 1e-3:
+                    fill(cell)
+                else:
+                    cell.used = True
+
     def recess(self, depth, material=None, slope=0.0, splay=0.0, bevel=0.0):
         """Pushes the cell into the wall and draws the sides. `slope` raises the inner sill, `splay` narrows
         the inner opening on both sides, `bevel` chamfers the outer edge close up. Returns the inner cell."""
@@ -715,6 +739,7 @@ class Cell:
         if not self._ready():
             return
         self._use()
+        self.wall.b.frames[frame] += 1
         level, blind, room = self.wall.b.level, blind or {}, room or (self.u0, self.chance)
         if level and not blind:
             inner = self._child(self.u0, self.u1, self.v0, self.v1)
@@ -755,6 +780,7 @@ class Cell:
         self._use()
         if self.hidden:
             return
+        self.wall.b.frames[frame] += 1
         wall, b, level = self.wall, self.wall.b, self.wall.b.level
         if isinstance(cols, (int, float)):
             cols = [self.w / max(1, round(self.w / cols))] * max(1, round(self.w / cols))
@@ -821,8 +847,8 @@ class Cell:
         wall, level = self.wall, self.wall.b.level
         n = max(1, round(self.w / spacing))
         middles = [min(max(self.u0 + self.w * i / n, self.u0 + width / 2), self.u1 - width / 2) for i in range(n + 1)]
-        if level == 0 and width > 0.15:
-            # Only between the fins: a sheet that runs on behind wide ones would take its shade from inside them.
+        if level == 0:
+            # Only between the fins: a sheet that runs on behind them can take its shade from inside one.
             self._use()
             for a, e in zip(middles, middles[1:]):
                 self._child(a + width / 2, e - width / 2, self.v0, self.v1).fill(back)
@@ -877,6 +903,7 @@ class Cell:
             return
         if self.wall.b.level:
             return self.glass(glass)
+        self.wall.b.frames[frame] += 1
         door = self
         if self.h > height + 0.3:
             door, above = self.rows(height, None)
@@ -896,3 +923,29 @@ class Cell:
             u = u0 + 0.04 if hinge else u1 - 0.34
             wall.box(u, u + 0.3, kick.v0 + leaf.h - 0.08, kick.v0 + leaf.h - 0.02, d, d + 0.06, steel)
         self.wall.run(self.u0, self.u1, [(self.v0, self.d + 0.1), (self.v0 + 0.022, self.d + 0.09), (self.v0 + 0.022, self.d)], steel, 0.4, 0.4)
+
+    def steel_doors(self, material, leaves=1, frame=None, steel="metal#b4b6b6"):
+        """Plain steel doors in a pressed frame, filling the cell: a lever and hinges on every leaf, and a threshold."""
+        if not self._ready():
+            return
+        if self.wall.b.level:
+            return self.fill(material)
+        wall, frame = self.wall, frame or material
+        wall.b.frames[frame] += 1
+        door, head = self.recess(0.06, frame).rows(None, 0.05)
+        left, door, right = door.cols(0.05, None, 0.05)
+        for part in (head, left, right):
+            part.fill(frame)
+        parts = door.recess(0.025, frame).cols(*["1x", 0.008] * (leaves - 1), "1x")
+        for gap in parts[1::2]:
+            gap.fill("metal#1d1e1f")
+        for i, leaf in enumerate(parts[::2]):
+            leaf.fill(material)
+            left, d = i % 2 == 0, leaf.d
+            u, v = leaf.u1 - 0.09 if left else leaf.u0 + 0.09, leaf.v0 + 1.03
+            wall.box(u - 0.025, u + 0.025, v - 0.1, v + 0.1, d, d + 0.012, steel)
+            wall.tube([(u, v, d), (u, v, d + 0.06), (u + (-0.12 if left else 0.12), v, d + 0.06)], 0.011, steel, 5)
+            hinge = leaf.u0 if left else leaf.u1 - 0.025
+            for v in (0.2, leaf.h / 2, leaf.h - 0.3):
+                wall.box(hinge, hinge + 0.025, leaf.v0 + v, leaf.v0 + v + 0.1, d, d + 0.03, frame)
+        wall.run(self.u0, self.u1, [(self.v0, self.d + 0.05), (self.v0 + 0.02, self.d + 0.04), (self.v0 + 0.02, door.d - 0.025)], steel, 0.4, 0.4)
