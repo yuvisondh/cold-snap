@@ -117,7 +117,7 @@ export function jump(): void {
   const { world, route, to } = state;
   const end = route?.steps.at(-1)?.points.at(-1);
   if (!world || !end || !to) return;
-  world.teleport = { x: end.x, z: end.z, heading: bearing(end, to) };
+  world.teleport = { x: end.x, y: end.y, z: end.z, heading: bearing(end, to) };
   clearRoute();
   view("world");
   say(`You are at ${to.name}`);
@@ -149,7 +149,7 @@ export function startGuide(): void {
   if (!route) return;
   if (world && from !== "here") {
     const [start, then] = route.steps.flatMap((s) => s.points);
-    world.teleport = { x: start!.x, z: start!.z, heading: bearing(start!, then ?? start!) };
+    world.teleport = { x: start!.x, y: start!.y, z: start!.z, heading: bearing(start!, then ?? start!) };
   }
   if (world) state.from = "here";
   state.following = true;

@@ -12,6 +12,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
+    "models": "node blender/models.mjs",
     "data": "uv run --python 3.13 --with-requirements data/requirements.txt python data/build.py",
     "test:data": "uv run --python 3.13 --with-requirements data/requirements.txt pytest -q data/tests"
   },

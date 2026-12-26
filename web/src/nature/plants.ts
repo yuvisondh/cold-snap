@@ -1,16 +1,20 @@
 import {
-  BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh,
-  MeshStandardNodeMaterial, NearestFilter, RGBAFormat, Sphere, Vector3, type Node, type NodeMaterial, type Object3D,
+  BufferAttribute, DataTexture, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, RGBAFormat, Sphere,
+  Vector3, type Node, type NodeMaterial, type Object3D, type Texture,
 } from "three/webgpu";
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cross, float, floor, Fn, int, ivec2, length, max, min, mix, normalLocal, normalize,
-  positionPrevious, select, sin, smoothstep, textureLoad, time, varyingProperty, vec2, vec3, vec4, vertexIndex, cos, exp, fract, texture, uniform,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, normalLocal,
+  normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
+import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { LIMB, SPRIG_HALF, type Shape } from "./grow";
+import { photograph, twigAt } from "./pictures";
 import type { Plant } from "./place";
-import type { Kind } from "./species";
+import { CELL as SPRIG, type Kind } from "./species";
+
+const BARE = SPRIG.bare;
 
 export type F = Node<"float">;
 export type I = Node<"int">;
@@ -18,13 +22,13 @@ export type V2 = Node<"vec2">;
 export type V3 = Node<"vec3">;
 export type V4 = Node<"vec4">;
 
-/** Row 0 or 1 of a shape's numbers in the library. */
-export const shapeOf = (library: Library, shape: F, row: 0 | 1): V4 => library.shape(int(shape).mul(2).add(row));
+/** Row 0, 1 or 2 of a shape's numbers in the library. */
+export const shapeOf = (library: Library, shape: F, row: 0 | 1 | 2): V4 => library.shape(int(shape).mul(3).add(row));
 
 /** What nature may spend, by device. Triangles count the main picture and shadows together. */
 export const BUDGET = {
-  laptop: { full: 8, triangles: 520_000, shadow: 26, impostor: 52, tile: 112 },
-  phone: { full: 3, triangles: 130_000, shadow: 9, impostor: 20, tile: 64 },
+  laptop: { full: 8, triangles: 520_000, shadow: 26, impostor: 56, tile: 112, twig: 512, steps: { wood: 5, leaves: 3, sprays: 4, shadow: 3 } },
+  phone: { full: 3, triangles: 130_000, shadow: 9, impostor: 20, tile: 64, twig: 256, steps: { wood: 3, leaves: 2, sprays: 2, shadow: 2 } },
 };
 
 /** Where the viewer is, also while shadows are drawn from the light's side. */
@@ -52,39 +56,52 @@ export class Library {
   readonly wood: (index: I) => V4;
   readonly limbs: (index: I) => V4;
   readonly leaves: (index: I) => V4;
-  /** Two rows per shape: wood start and count, leaf start and count; height, spread, limb start and count. */
+  readonly sprays: (index: I) => V4;
+  /** Three rows per shape: wood start and count, leaf start and count; height, spread, limb start and count; spray start and count. */
   readonly shape: (index: I) => V4;
   /** Four rows per kind: bark; twig; leaf and atlas cell; autumn and 1 for evergreens. */
   readonly kind: (index: I) => V4;
   /** For each shape, how much wider its thin wood must be when only part of the list is drawn, in 32 steps. */
   readonly widen: Float32Array[] = [];
 
-  constructor(readonly kinds: Record<string, Kind>) {
+  /** The atlas cell of each shape's sprigs. */
+  readonly cells: number[] = [];
+  /** The longest list among all shapes. */
+  readonly most = { wood: 0, limbs: 0, leaves: 0, sprays: 0 };
+
+  /** `twigs` are the shapes photographed for the sprays. They sit in the tables after the plants. */
+  constructor(readonly kinds: Record<string, Kind>, readonly twigs: Shape[]) {
     this.names = Object.keys(kinds);
-    const table4: number[] = [];
     const looks: number[] = [];
-    const lists = { wood: [] as Float32Array[], limbs: [] as Float32Array[], leaves: [] as Float32Array[] };
-    const start = { wood: 0, limbs: 0, leaves: 0 };
-    const known = new Map<Shape, number>();
     for (const kind of Object.values(kinds)) {
       looks.push(...kind.bark, 0, ...kind.twig, 0, ...kind.leaf, kind.cell, ...kind.autumn, kind.evergreen ? 1 : 0);
-      this.first.push(known.get(kind.shapes[0]!) ?? this.shapes.length);
+      const known = this.shapes.indexOf(kind.shapes[0]!);
+      this.first.push(known < 0 ? this.shapes.length : known);
+      if (known >= 0) continue;
       for (const shape of kind.shapes) {
-        if (known.has(shape)) continue;
-        known.set(shape, this.shapes.length);
         this.shapes.push(shape);
-        this.widen.push(widening(shape.wood));
-        table4.push(start.wood, shape.wood.length / 8, start.leaves, shape.leaves.length / 12, shape.height, shape.spread, start.limbs, shape.limbs.length / 12);
-        for (const list of ["wood", "limbs", "leaves"] as const) {
-          lists[list].push(shape[list]);
-          start[list] += shape[list].length / 4;
-        }
+        this.cells.push(kind.cell);
+        // Sprays carry the fine twigs themselves, so little is missing when the thin wood is left out.
+        this.widen.push(widening(shape.wood).map((w) => Math.min(w, shape.sprays.length ? 1.5 : 4.5)));
+      }
+    }
+    const rows: number[] = [];
+    const lists = { wood: [] as Float32Array[], limbs: [] as Float32Array[], leaves: [] as Float32Array[], sprays: [] as Float32Array[] };
+    const start = { wood: 0, limbs: 0, leaves: 0, sprays: 0 };
+    for (const shape of [...this.shapes, ...twigs]) {
+      const count = { wood: shape.wood.length / 8, limbs: shape.limbs.length / 12, leaves: shape.leaves.length / 12, sprays: shape.sprays.length / 12 };
+      rows.push(start.wood, count.wood, start.leaves, count.leaves, shape.height, shape.spread, start.limbs, count.limbs, start.sprays, count.sprays, 0, 0);
+      for (const list of ["wood", "limbs", "leaves", "sprays"] as const) {
+        lists[list].push(shape[list]);
+        start[list] += shape[list].length / 4;
+        this.most[list] = Math.max(this.most[list], count[list]);
       }
     }
     this.wood = table(join(lists.wood));
     this.limbs = table(join(lists.limbs));
     this.leaves = table(join(lists.leaves));
-    this.shape = table(Float32Array.from(table4));
+    this.sprays = table(join(lists.sprays));
+    this.shape = table(Float32Array.from(rows));
     this.kind = table(Float32Array.from(looks));
   }
 
@@ -118,7 +135,7 @@ function widening(wood: Float32Array): Float32Array {
       all += area(i);
       if (wood[i * 8 + 3]! < LIMB) thin += area(i);
     }
-    out[step] = Math.min(4.5, 1 + (total - all) / Math.max(thin, total * 0.02));
+    out[step] = 1 + (total - all) / Math.max(thin, total * 0.02);
   }
   out[0] = out[1]!;
   return out;
@@ -132,7 +149,7 @@ export const across = float(corner.bitAnd(1)).mul(2).sub(1);
 export const along = float(corner.shiftRight(1));
 export const quad = int(vertexIndex).shiftRight(2);
 
-/** x y z and turn; width scale, height scale, shape, kind; share of parts to draw, thickness of thin wood, luck 0..1, 1 to leave out thick wood. */
+/** x y z and turn; width scale, height scale, shape, kind; share of parts to draw, size of cards or thickness of thin wood, luck 0..1, 1 to leave out thick wood. */
 const place = attribute<"vec4">("place", "vec4");
 const form = attribute<"vec4">("form", "vec4");
 const detail = attribute<"vec4">("detail", "vec4");
@@ -185,9 +202,12 @@ export interface Parts {
 
 const HIDDEN = vec3(0, -1e4, 0);
 
+/** Wood inside an evergreen crown stands in the shade of its needles all day. */
+const inside = (evergreen: F, y: F, height: F): F => mix(float(1), float(0.4), evergreen.mul(smoothstep(0.06, 0.16, y.div(height))));
+
 /** Every branch and twig as a strip that turns to the eye, shaded as if round. */
 export function woodParts(library: Library): Parts {
-  const row = library.shape(int(form.z).mul(2)).toVar();
+  const row = shapeOf(library, form.z, 0).toVar();
   const at = int(row.x).add(quad.mul(2));
   const a = library.wood(at).toVar();
   const b = library.wood(at.add(1)).toVar();
@@ -203,10 +223,12 @@ export function woodParts(library: Library): Parts {
     const fade = drawn.sub(index).div(drawn.mul(0.25).add(1)).clamp(0, 1);
     const p = scaled(here.xyz).toVar();
     const axis = normalize(scaled(b.xyz.sub(a.xyz)));
-    const flare = exp(here.y.div(here.w.mul(2).add(0.02)).negate()).mul(0.55).add(1);
-    const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare).toVar();
+    const flare = exp(here.y.max(0).div(here.w.mul(2).add(0.02)).negate()).mul(0.55).add(1);
+    const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare)
+      // Never much thinner than a pixel, or fine twigs break up into dots.
+      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00048).mul(smoothstep(0, 0.4, fade))).toVar();
     const root = place.xyz;
-    p.addAssign(swayed(p, row.y.mul(0).add(library.shape(int(form.z).mul(2).add(1)).x.mul(form.y))));
+    p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.25), float(0)));
     const eye = facing(p.add(root)).toVar();
     const side = normalize(cross(axis, eye)).toVar();
@@ -217,8 +239,9 @@ export function woodParts(library: Library): Parts {
     normalLocal.assign(normalize(side.mul(across).add(front.mul(0.4)).add(vec3(0, lift.mul(60), 0))));
     uvOut.assign(vec2(across.mul(r).mul(1.57), here.y.add(length(here.xz).mul(0.7)).mul(form.y)));
     const kind = int(form.w).mul(4);
-    tintOut.assign(mix(library.kind(kind.add(1)).rgb, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)));
-    wearOut.assign(vec4(1, 0, 0, detail.z));
+    const dark = inside(library.kind(kind.add(3)).w, here.y, shapeOf(library, form.z, 1).x);
+    tintOut.assign(mix(library.kind(kind.add(1)).rgb, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
+    wearOut.assign(vec4(dark, 0, 0, detail.z));
     return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))));
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
@@ -229,7 +252,7 @@ export const SIDES = 12;
 
 /** The thick wood as round tubes with a root flare, for trees within reach. */
 export function limbParts(library: Library): Parts {
-  const row = library.shape(int(form.z).mul(2).add(1)).toVar();
+  const row = shapeOf(library, form.z, 1).toVar();
   const segment = quad.div(SIDES);
   const at = int(row.z).add(segment.mul(3));
   const a = library.limbs(at).toVar();
@@ -249,7 +272,7 @@ export function limbParts(library: Library): Parts {
     const out = side.mul(cos(angle)).add(other.mul(sin(angle))).toVar();
     // Roots spread in five or so ridges where the trunk meets the ground; the trunk is never quite round.
     const world = angle.add(detail.z.mul(6.3));
-    const root = exp(here.y.div(here.w.mul(2)).negate()).mul(smoothstep(0.03, 0.08, here.w));
+    const root = exp(here.y.max(0).div(here.w.mul(2)).negate()).mul(smoothstep(0.03, 0.08, here.w));
     const ridge = sin(world.mul(5)).mul(0.28).add(sin(world.mul(3).add(1.3)).mul(0.2)).add(0.55);
     const lump = sin(world.mul(2).add(here.y.mul(1.7))).mul(0.035).add(sin(world.mul(4).sub(here.y.mul(3.1))).mul(0.02));
     const r = here.w.mul(root.mul(ridge).add(lump).add(1));
@@ -261,9 +284,10 @@ export function limbParts(library: Library): Parts {
     const round = exp(floor(a.w.log2()).mul(Math.LN2)).mul(1.4);
     uvOut.assign(vec2(angle.mul(round).mul(form.x), here.y.add(length(here.xz).mul(0.7)).mul(form.y)));
     const kind = int(form.w).mul(4);
-    tintOut.assign(library.kind(kind).rgb.mul(detail.z.mul(0.3).add(0.85)));
+    const dark = inside(library.kind(kind.add(3)).w, here.y, row.x);
+    tintOut.assign(library.kind(kind).rgb.mul(detail.z.mul(0.3).add(0.85)).mul(dark));
     // Dirt and shade gather at the foot.
-    wearOut.assign(vec4(float(1).sub(root.mul(0.45)), ridge.mul(root).mul(0.5), root.mul(0.6), detail.z));
+    wearOut.assign(vec4(float(1).sub(root.mul(0.45)).mul(dark), ridge.mul(root).mul(0.5), root.mul(0.6), detail.z));
     return settle(select(segment.greaterThanEqual(int(row.w)), HIDDEN, p.add(place.xyz)));
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
@@ -272,88 +296,100 @@ export function limbParts(library: Library): Parts {
 /** How many leaves a tree still has: each turns at its own time, and conifers always keep theirs. */
 export const leafiness = (evergreen: F, luck: F): F => max(evergreen, shared.leaves.mul(1.25).sub(luck.mul(0.12)).clamp(0, 1));
 
-/** Sprigs of leaves or needles as cards that half turn to the eye, so none is ever seen edge on. */
-export function leafParts(library: Library): Parts {
-  const row = library.shape(int(form.z).mul(2)).toVar();
-  const at = int(row.z).add(quad.mul(3));
-  const a = library.leaves(at).toVar();
-  const b = library.leaves(at.add(1)).toVar();
-  const c = library.leaves(at.add(2)).toVar();
-  const uvOut = varyingProperty("vec2", "vLeafUv");
-  const tintOut = varyingProperty("vec3", "vLeafTint");
-  const autumnOut = varyingProperty("vec3", "vLeafAutumn");
-  const wearOut = varyingProperty("vec4", "vLeafWear");
+/** Noise that is different at every pixel, and every frame when the picture is smoothed over time. */
+export const grain = (moving: boolean): F => interleavedGradientNoise(moving ? screenCoordinate.xy.add(float(frameId).mod(32).mul(5.588238)) : screenCoordinate.xy);
+
+/**
+ * Sprigs of leaves or needles as cards that half turn to the eye, so none is ever seen edge on. With `sheet`, the
+ * same for sprays: pictures of whole twigs, which stay on as bare wood when their leaves have fallen.
+ */
+export function leafParts(library: Library, sheet: Texture | null, soft: "moving" | "still" | "sharp"): Parts & { leaf?: V4; snow: F } {
+  const row = shapeOf(library, form.z, sheet ? 2 : 0).toVar();
+  const list = sheet ? library.sprays : library.leaves;
+  const count = sheet ? row.y : row.w;
+  const at = int(sheet ? row.x : row.z).add(quad.mul(3));
+  const a = list(at).toVar();
+  const b = list(at.add(1)).toVar();
+  const c = list(at.add(2)).toVar();
+  const name = sheet ? "vSpray" : "vLeaf";
+  const uvOut = varyingProperty("vec2", `${name}Uv`);
+  const tintOut = varyingProperty("vec3", `${name}Tint`);
+  const autumnOut = varyingProperty("vec3", `${name}Autumn`);
+  const wearOut = varyingProperty("vec4", `${name}Wear`);
+  const luckOut = varyingProperty("float", `${name}Luck`);
+  const snowOut = varyingProperty("float", `${name}Snow`);
   const position = Fn(() => {
-    const drawn = row.w.mul(detail.x);
+    const drawn = count.mul(detail.x);
     const index = float(quad);
     const kind = int(form.w).mul(4);
     const leaf = library.kind(kind.add(2)).toVar();
     const fall = library.kind(kind.add(3)).toVar();
     const alive = smoothstep(c.x.mul(0.85), c.x.mul(0.85).add(0.15), leafiness(fall.w, detail.z)).toVar();
-    const fade = drawn.sub(index).div(drawn.mul(0.25).add(1)).clamp(0, 1);
-    const size = alive.mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(detail.x.inverseSqrt().min(2.7)).mul(form.x.add(form.y).mul(0.5)).toVar();
+    const left = drawn.sub(index).div(drawn.mul(0.25).add(1)).clamp(0, 1);
+    // The last bit of a shrinking card would hang in the air as a dot.
+    const fade = select(left.lessThan(0.2), float(0), left);
+    const size = select(detail.x.lessThan(0.999), fade, float(1)).mul(detail.y).mul(form.x.add(form.y).mul(0.5)).toVar();
+    if (!sheet) size.mulAssign(alive);
     const p = scaled(a.xyz).toVar();
-    p.addAssign(swayed(p, library.shape(int(form.z).mul(2).add(1)).x.mul(form.y)));
+    p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
     p.addAssign(place.xyz);
     const d = normalize(turned(b.xyz)).toVar();
     const eye = facing(p);
     const best = normalize(cross(d, eye)).toVar();
     const spin = c.x.mul(43.7);
-    const own = normalize(cross(d, vec3(sin(spin), cos(spin.mul(1.7)), cos(spin)))).toVar();
+    // Fans of needles lie flat, everything else is turned at random.
+    const loose = vec3(sin(spin), cos(spin.mul(1.7)), cos(spin));
+    const own = normalize(cross(d, sheet ? mix(loose, loose.mul(0.35).add(vec3(0, 1, 0)), fall.w) : loose)).toVar();
     own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
     const side = normalize(mix(own, best, 0.55));
-    const flutter = sin(time.mul(5).add(c.x.mul(90)).add(p.x.mul(2))).mul(min(length(shared.wind), 15)).mul(0.012).mul(along).mul(fall.w.mul(-0.7).add(1));
-    normalLocal.assign(normalize(turned(unpack(c.zw))));
+    const flutter = sin(time.mul(5).add(c.x.mul(90)).add(p.x.mul(2))).mul(min(length(shared.wind), 15)).mul(sheet ? 0.006 : 0.012).mul(along).mul(fall.w.mul(-0.7).add(1));
+    // Lit as part of the round crown, a little bent at the edges so a card is no sheet of paper.
+    normalLocal.assign(normalize(turned(unpack(c.zw)).add(side.mul(across.mul(0.28))).add(d.mul(along.sub(0.5).mul(0.3)))));
     const flip = select(fract(c.x.mul(57)).greaterThan(0.5), across, across.negate());
-    const cell = vec2(leaf.w.mod(4), select(leaf.w.lessThan(4), float(1), float(0)));
-    uvOut.assign(cell.add(vec2(flip.mul(SPRIG_HALF).add(0.5), along.mul(0.985).add(0.005))).mul(vec2(0.25, 0.5)));
     const vary = fract(c.x.mul(31.7)).mul(0.35).add(0.8).mul(detail.z.mul(0.24).add(0.88));
     tintOut.assign(leaf.rgb.mul(vary));
+    if (sheet) {
+      const bare = alive.lessThan(0.5);
+      const cell = select(bare, float(BARE), leaf.w);
+      uvOut.assign(twigAt(cell, flip, along));
+      tintOut.assign(select(bare, library.kind(kind.add(1)).rgb.mul(detail.z.mul(0.3).add(0.85)), tintOut));
+    } else {
+      const cell = vec2(leaf.w.mod(4), select(leaf.w.lessThan(4), float(1), float(0)));
+      uvOut.assign(cell.add(vec2(flip.mul(SPRIG_HALF).add(0.5), along.mul(0.985).add(0.005))).mul(vec2(0.25, 0.5)));
+    }
     autumnOut.assign(fall.rgb.mul(vary));
-    wearOut.assign(vec4(c.y, 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
+    luckOut.assign(fract(c.x.mul(91.3).add(detail.z)));
+    // Leaves shade each other, so none is quite open: that also keeps the sky from shining in whole cards.
+    wearOut.assign(vec4(c.y.mul(0.8), 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
     const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(b.w.mul(size).mul(across).add(flutter.mul(a.w))));
-    return settle(select(index.greaterThanEqual(drawn).or(alive.lessThan(0.02)), HIDDEN, point));
+    // Snow rests on the upper side of a bough and leaves its underside dark.
+    const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
+    snowOut.assign(above.mul(1.1).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
+    if (sheet) snowOut.mulAssign(select(alive.lessThan(0.5), float(0.75), float(1)));
+    const gone = index.greaterThanEqual(drawn);
+    return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
   })();
-  return { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut };
+  const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut, snow: snowOut };
+  if (!sheet) return parts;
+  // The sheet is multiplied by coverage. Edges and fine twigs are shown at some pixels and not at others.
+  const seen = texture(sheet, uvOut).toVar();
+  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze.
+  const enough = soft === "sharp" ? float(0.3) : fract(grain(soft === "moving").add(luckOut)).mul(0.75).add(0.01);
+  return { ...parts, leaf: vec4(seen.rgb.div(max(seen.a, 0.001)), select(seen.a.greaterThan(enough), float(1), float(0))) as V4 };
+}
+
+/** The sheet of twig pictures, four across and two down, in atlas cell order. */
+export function photographTwigs(world: World, library: Library): Texture {
+  const size = BUDGET[world.tier].twig;
+  const shots = library.twigs.map((_, i) => ({ shape: library.shapes.length + i, column: i % 4, row: Math.floor(i / 4), cell: i, angle: 0, pitch: 0 }));
+  return photograph(world, library, shots, 4, 2, size, size, "leaf").texture;
 }
 
 /** A surface from the materials module that reads our parts instead of mesh attributes. */
-export function surface(world: World, name: string, parts: Parts): NodeMaterial {
-  const base = world.material(name) as NodeMaterial & { with?: (inputs: Omit<Parts, "position">) => NodeMaterial };
-  let material: NodeMaterial;
-  if (base.with) material = base.with(parts);
-  else {
-    // The plain stand-in library: enough to see shapes with.
-    const plain = new MeshStandardNodeMaterial({ roughness: 0.9 });
-    plain.colorNode = mix(parts.tint, parts.autumn, shared.autumn).mul(parts.wear.x);
-    if (name === "leaf") plain.maskNode = standInLeaf(parts.uv).greaterThan(0.5);
-    material = plain;
-  }
-  if (name === "leaf") material.side = DoubleSide;
+export function surface(world: World, name: string, parts: Parts & { leaf?: V4; snow?: F }): NodeMaterial {
+  const material = (world.material(name) as SurfaceMaterial).with(parts);
   material.positionNode = parts.position;
   return material;
-}
-
-let sheet: DataTexture | null = null;
-function standInLeaf(at: V2): F {
-  if (!sheet) {
-    const [w, h] = [512, 512];
-    const data = new Uint8Array(w * h * 4);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const [u, v] = [((x / w) * 4) % 1, ((y / h) * 2) % 1];
-        const needles = y < h / 2 && x < w / 2;
-        const s = Math.abs(u - 0.5) * 2;
-        const leaf = Math.sin(v * 26 + (u > 0.5 ? 1.6 : 0)) * 0.5 + 0.5;
-        const on = needles ? s < 0.85 * (1 - v * 0.7) && (Math.sin((v - s * 0.35) * 150) > 0 || s < 0.06) : s < 0.95 * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.1)) && (leaf > s * 0.9 || s < 0.04);
-        data[(y * w + x) * 4 + 3] = on ? 255 : 0;
-      }
-    }
-    sheet = new DataTexture(data, w, h);
-    sheet.generateMipmaps = true;
-    sheet.needsUpdate = true;
-  }
-  return texture(sheet, at).a as unknown as F;
 }
 
 // --- Drawing. ---
@@ -365,7 +401,10 @@ export function cornerGeometry(parts: number): { index: BufferAttribute; blank: 
   return { index: new BufferAttribute(index, 1), blank: new BufferAttribute(new Float32Array(parts * 12), 3) };
 }
 
-/** Instances of any shape that need at most `parts` parts each: one draw. */
+/**
+ * Instances of any shape that need at most `parts` parts each: one draw. The buffers are not marked dynamic,
+ * because three.js uploads dynamic ones in full every frame, changed or not.
+ */
 class Batch {
   readonly mesh: Mesh;
   private readonly data: InstancedBufferAttribute[];
@@ -378,7 +417,6 @@ class Batch {
     this.geometry.setAttribute("normal", corners.blank);
     this.data = ["place", "form", "detail"].map((name) => {
       const attribute = new InstancedBufferAttribute(new Float32Array(room * 4), 4);
-      attribute.setUsage(DynamicDrawUsage);
       this.geometry.setAttribute(name, attribute);
       return attribute;
     });
@@ -423,7 +461,7 @@ export class PlantField {
   readonly objects: Object3D[] = [];
   /** Metres at which pictures take over from built plants, for a plant 13 m tall. */
   readonly impostorFrom: number;
-  private readonly batches: { wood: Batch[]; leaves: Batch[]; limbs: Batch; shadowWood: Batch[]; shadowLeaves: Batch[] };
+  private readonly batches: { wood: Batch[]; leaves: Batch[]; sprays: Batch[]; limbs: Batch; shadowWood: Batch[]; shadowSprays: Batch[] };
   private readonly cells = new Map<number, Plant[]>();
   private readonly frustum = new Frustum();
   private readonly matrix = new Matrix4();
@@ -431,8 +469,10 @@ export class PlantField {
   private readonly eye = new Vector3();
   /** Full detail reaches this far for a tall tree; shrinks when a thicket would cost too much. */
   private reach: number;
+  /** Set while `reach` still moves: the lists need another round although the view stands still. */
+  settling = true;
 
-  constructor(private readonly world: World, private readonly library: Library, plants: Plant[]) {
+  constructor(private readonly world: World, private readonly library: Library, plants: Plant[], sheet: Texture) {
     const budget = BUDGET[world.tier];
     this.reach = budget.full;
     this.impostorFrom = budget.impostor;
@@ -442,20 +482,23 @@ export class PlantField {
       if (cell) cell.push(plant);
       else this.cells.set(key, [plant]);
     }
-    const most = (list: "wood" | "leaves", numbers: number) => Math.max(...library.shapes.map((s) => s[list].length / numbers));
-    const limbs = Math.max(...library.shapes.map((s) => s.limbs.length / 12)) * SIDES;
-    const corners = cornerGeometry(Math.max(most("wood", 8), most("leaves", 12), limbs));
+    const { most } = library;
+    const corners = cornerGeometry(Math.max(most.wood, most.leaves, most.limbs * SIDES));
     const wood = surface(world, "bark", woodParts(library));
-    const leaves = surface(world, "leaf", leafParts(library));
+    const leaves = surface(world, "leaf", leafParts(library, null, "sharp"));
+    const sprays = surface(world, "leaf", leafParts(library, sheet, world.tier === "laptop" ? "moving" : "sharp"));
+    const shade = surface(world, "leaf", leafParts(library, sheet, "still"));
     const round = surface(world, "bark", limbParts(library));
     const ladder = (top: number, steps: number, material: NodeMaterial, layer: number) =>
-      Array.from({ length: steps }, (_, i) => new Batch(Math.ceil(top / 2.2 ** i), i === 0 ? 24 : 40 * 2 ** i, material, corners, layer));
+      Array.from({ length: steps }, (_, i) => new Batch(Math.ceil(top / 2.2 ** i), i === 0 ? 24 : 48 * 2 ** i, material, corners, layer));
+    const { steps } = budget;
     this.batches = {
-      wood: ladder(most("wood", 8), 6, wood, 0),
-      leaves: ladder(most("leaves", 12), 6, leaves, 0),
-      limbs: new Batch(limbs, 24, round, corners, 0),
-      shadowWood: ladder(most("wood", 8) / 4, 4, wood, 1),
-      shadowLeaves: ladder(most("leaves", 12) / 3, 4, leaves, 1),
+      wood: ladder(most.wood, steps.wood, wood, 0),
+      leaves: ladder(most.leaves, steps.leaves, leaves, 0),
+      sprays: ladder(most.sprays, steps.sprays, sprays, 0),
+      limbs: new Batch(most.limbs * SIDES, 24, round, corners, 0),
+      shadowWood: ladder(most.wood / 8, steps.shadow, wood, 1),
+      shadowSprays: ladder(most.sprays / 1.5, steps.shadow, shade, 1),
     };
     this.objects = Object.values(this.batches).flat().map((b) => b.mesh);
   }
@@ -463,7 +506,6 @@ export class PlantField {
   update(): void {
     const { camera, tier } = this.world;
     const budget = BUDGET[tier];
-    camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     viewer.value.copy(this.eye);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -481,24 +523,30 @@ export class PlantField {
           const near = distance / plant.importance;
           if (near > far) continue;
           const shape = this.library.shapes[plant.shape]!;
-          const share = Math.min(1, (this.reach / Math.max(near, 0.1)) ** 1.55);
           // Hand over to the picture: its fade is finished at 1.2, so thin out after that.
           const leaving = 1 - smooth(1.2, 1.35, near / this.impostorFrom);
-          const evergreen = plant.evergreen;
+          const { reach } = this;
+          // Close up every sprig is there; further away sprays of the same leaves take their place.
+          const sprigs = 1 - smooth(1, 1.9, near / reach);
+          const thinned = Math.min(1, (3 * reach) / near);
+          const sprays = smooth(0.8, 1.6, near / reach) * thinned * leaving;
+          const spread = Math.min(1.8, thinned ** -0.5);
+          const hasSprays = shape.sprays.length > 0;
+          const wood = Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3)) * leaving;
+          const leafy = plant.evergreen || !bare;
           this.ball.center.set(plant.x, plant.y + plant.height * 0.5, plant.z);
           this.ball.radius = Math.hypot(plant.height * 0.5, plant.spread) * 1.05;
           if (this.frustum.intersectsSphere(this.ball)) {
-            const round = near < this.reach * 1.6 && shape.limbs.length > 0;
+            const round = near < reach * 1.6 && shape.limbs.length > 0;
             if (round) this.batches.limbs.push(plant, 1, 1, false);
-            // Leaves hide most twigs, so leafy trees can do with fewer.
-            const woodShare = share * leaving * (evergreen || !bare ? 0.7 : 1);
-            this.add(this.batches.wood, plant, shape.wood.length / 8, woodShare, round);
-            if (evergreen || !bare) this.add(this.batches.leaves, plant, shape.leaves.length / 12, share * leaving, false);
+            this.add(this.batches.wood, plant, shape.wood.length / 8, wood * (leafy && hasSprays ? 0.7 : 1), 0, round);
+            if (leafy) this.add(this.batches.leaves, plant, shape.leaves.length / 12, sprigs, 1, false);
+            this.add(this.batches.sprays, plant, shape.sprays.length / 12, sprays, spread, false);
           }
           if (near < budget.shadow) {
-            const shadow = Math.min(0.3, share * 0.45) * (1 - smooth(0.85, 1, near / budget.shadow));
-            this.add(this.batches.shadowWood, plant, shape.wood.length / 8, shadow * (evergreen || !bare ? 0.5 : 1), false);
-            if (evergreen || !bare) this.add(this.batches.shadowLeaves, plant, shape.leaves.length / 12, shadow, false);
+            const kept = 1 - smooth(0.85, 1, near / budget.shadow);
+            this.add(this.batches.shadowWood, plant, shape.wood.length / 8, Math.min(0.12, wood * 0.3) * kept, 0, false);
+            this.add(this.batches.shadowSprays, plant, shape.sprays.length / 12, Math.min(0.6, thinned) * kept, 1.2, false);
           }
         }
       }
@@ -508,17 +556,19 @@ export class PlantField {
     const cost = all.reduce((sum, b) => sum + b.triangles * (b.mesh.layers.mask === 2 ? 2 : 1), 0);
     // More detail where there are few trees, less in a thicket. Moves slowly, and detail is seamless, so nobody sees it.
     const wish = this.reach * Math.min(Math.max((budget.triangles / Math.max(cost, 1)) ** 0.5, 0.8), 1.25);
-    this.reach += (Math.min(Math.max(wish, budget.full * 0.6), budget.full * 4) - this.reach) * 0.15;
+    const change = (Math.min(Math.max(wish, budget.full * 0.6), budget.full * 4) - this.reach) * 0.15;
+    this.reach += change;
+    this.settling = Math.abs(change) > this.reach * 0.004;
   }
 
-  private add(ladder: Batch[], plant: Plant, count: number, share: number, round: boolean): void {
+  /** `grow` is the size of the parts, or 0 for wood, which is thickened to make up for what is left out. */
+  private add(ladder: Batch[], plant: Plant, count: number, share: number, grow: number, round: boolean): void {
     const parts = count * share;
-    if (parts < 4) return;
+    if (parts < 3) return;
     let batch = ladder[0]!;
     for (const step of ladder) if (step.parts >= parts) batch = step;
     const s = Math.min(share, batch.parts / count);
-    const widen = this.library.widen[plant.shape]!;
-    batch.push(plant, s, widen[Math.max(1, Math.round(s * 32))]!, round);
+    batch.push(plant, s, grow || this.library.widen[plant.shape]![Math.max(1, Math.round(s * 32))]!, round);
   }
 }
 

@@ -101,3 +101,13 @@ describe("station", () => {
     expect(Object.values(counts).reduce((a, b) => a + b)).toBeLessThan(75000);
   });
 });
+
+test("the spiral ramp opens onto the footpath at its lower end", () => {
+  const { solid } = buildStation(heightAt, "laptop");
+  let fences = 0;
+  faces(solid.geometry(), (centre, normal) => {
+    const [a, b] = across(centre.x, centre.z);
+    if (Math.abs(normal.y) < 0.5 && a > -22.5 && a < -18.2 && b > -36.2 && b < -35.2 && centre.y < 6) fences++;
+  });
+  expect(fences).toBe(0);
+});

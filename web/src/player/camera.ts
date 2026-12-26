@@ -36,6 +36,8 @@ export class PersonCamera {
     private readonly camera: PerspectiveCamera,
     private readonly obstacles: () => Obstacles | null,
     private readonly heightAt: (x: number, z: number) => number,
+    /** Whether a spot is inside a building. The camera stays on the person's side of every door. */
+    private readonly inside: (x: number, z: number) => boolean = () => false,
   ) {}
 
   /** Jumps to a new place without gliding there. */
@@ -107,7 +109,9 @@ export class PersonCamera {
     const [ox, oy, oz] = [x - pivot.x, y - pivot.y, z - pivot.z];
     const length = Math.hypot(ox, oy, oz);
     const seen = obstacles && length > 0.1 ? Math.min(1, obstacles.clearance(pivot.x, pivot.y, pivot.z, ox / length, oy / length, oz / length, length) / length) : 1;
-    this.nearer = seen < this.nearer ? seen : this.nearer + (seen - this.nearer) * ease(dt, 3);
+    const near = Math.min(seen, this.sameSide(ox, oz, length * seen) / Math.max(length, 0.1));
+    // At a door the camera glides in quickly. Behind a corner it must be there at once.
+    this.nearer = Math.min(seen, this.nearer + (near - this.nearer) * (near < this.nearer && !calm ? ease(dt, 14) : near < this.nearer ? 1 : ease(dt, 3)));
     x = pivot.x + ox * this.nearer;
     y = pivot.y + oy * this.nearer;
     z = pivot.z + oz * this.nearer;
@@ -134,6 +138,26 @@ export class PersonCamera {
       camera.fov = base;
       camera.updateProjectionMatrix();
     }
+  }
+
+  /** Metres from the head towards an offset before the way crosses a building's outline, at most `far`. */
+  private sameSide(ox: number, oz: number, far: number): number {
+    const { x, z } = this.pivot;
+    const length = Math.hypot(ox, oz);
+    const here = this.inside(x, z);
+    if (length < 0.1) return far;
+    const crossed = (d: number) => this.inside(x + (ox / length) * d, z + (oz / length) * d) !== here;
+    for (let d = 0.3; d < far + 0.3; d += 0.3) {
+      if (!crossed(Math.min(d, far))) continue;
+      let [from, to] = [d - 0.3, Math.min(d, far)];
+      for (let i = 0; i < 5; i++) {
+        const middle = (from + to) / 2;
+        if (crossed(middle)) to = middle;
+        else from = middle;
+      }
+      return Math.max(0, from - 0.15);
+    }
+    return far;
   }
 
   /** Drifts round behind the person when they walk and nobody is steering the view. */

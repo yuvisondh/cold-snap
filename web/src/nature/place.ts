@@ -76,7 +76,8 @@ export function plant(
     // Keep crowns within a third of the shape's own proportions, or branches look stretched.
     const wide = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
     plants.push({
-      x, y: ground(x, z) - 0.03, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
+      // Sunk a little, so no trunk hovers where the drawn ground dips below the City's heights.
+      x, y: ground(x, z) - 0.06, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
       shape: chosen.shape, evergreen: chosen.evergreen, importance: Math.min(1.15, Math.max(0.2, (height / 13) ** 0.62)),
     });
   }

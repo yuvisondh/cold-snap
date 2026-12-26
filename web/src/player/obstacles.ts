@@ -48,6 +48,8 @@ interface Light {
 }
 
 type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
+  /** For walls far from the person: `heightAt` draws a piece of detailed ground for every new place it is asked about. */
+  terrain: Pick<World["terrain"], "heightAt">;
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
 };
@@ -248,7 +250,7 @@ export class Obstacles {
     let shape: RAPIER.ColliderDesc | null | undefined;
     const prepare = () => {
       if (shape !== undefined) return;
-      const { vertices, indices } = wallMesh(building, nearby(box), this.source.heightAt);
+      const { vertices, indices } = wallMesh(building, nearby(box), (x, z) => this.source.terrain.heightAt(x, z));
       shape = indices.length ? RAPIER.ColliderDesc.trimesh(vertices, indices).setCollisionGroups(groups(WALL, LIGHT)) : null;
     };
     this.unprepared.push(prepare);

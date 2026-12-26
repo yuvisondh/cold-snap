@@ -12,6 +12,8 @@ export interface Shape {
   limbs: Float32Array;
   /** Leaf or needle sprigs, 12 numbers each: stem x y z, length, direction x y z, half width, rank 0..1, shade 0..1, crown normal, packed. */
   leaves: Float32Array;
+  /** Whole twigs with all their sprigs as one flat picture each, same numbers as `leaves`. They stand in for sprigs further away. */
+  sprays: Float32Array;
   height: number;
   /** Greatest distance of any part from the trunk line. */
   spread: number;
@@ -48,31 +50,52 @@ export function pack([x, y, z]: V): [number, number] {
 /** Sprig pictures are square; this much of the width either side of the stem holds anything. */
 export const SPRIG_HALF = 0.38;
 
+/** How slim a needle-covered twig is compared with its picture. */
+const FINGER = 0.42;
+
+/** The same for the pictures of whole twigs. */
+export const SPRAY_HALF = 0.46;
+
 /** Wood thicker than this is drawn as a round tube close up. */
 export const LIMB = 0.022;
 
+interface Card {
+  at: V;
+  along: V;
+  length: number;
+  /** Width compared with the picture's own: needles stand close round their twig. */
+  slim: number;
+}
+
 class Plant {
-  readonly wood: number[][] = [];
+  readonly wood: { w: number[]; key: number }[] = [];
   readonly limbs: number[][] = [];
-  readonly sprigs: { at: V; along: V; length: number; width: number }[] = [];
+  readonly sprigs: Card[] = [];
+  readonly sprays: Card[] = [];
 
   constructor(readonly random: Random) {}
 
-  piece(a: V, ra: number, b: V, rb: number, da?: V, db?: V): void {
-    this.wood.push([...a, ra, ...b, rb]);
+  /** `key` says how early this piece is drawn. A branch must never come before the wood it grows from. */
+  piece(a: V, ra: number, b: V, rb: number, key: number, da?: V, db?: V): void {
+    this.wood.push({ w: [...a, ra, ...b, rb], key });
     const along = unit(add(b, a, -1));
     if (Math.max(ra, rb) > LIMB) this.limbs.push([...a, ra, ...b, rb, ...pack(da ?? along), ...pack(db ?? along)]);
   }
 
-  sprig(at: V, along: V, length: number): void {
-    this.sprigs.push({ at, along: unit(along), length, width: length * SPRIG_HALF });
+  sprig(at: V, along: V, length: number, slim = 1): void {
+    this.sprigs.push({ at, along: unit(along), length, slim });
+  }
+
+  spray(at: V, along: V, length: number): void {
+    this.sprays.push({ at, along: unit(along), length, slim: 1 });
   }
 
   /**
    * A bending shoot of `steps` pieces that can carry smaller shoots. `pull` bends it up (positive) or down.
-   * Returns its points.
+   * `after` is the key of the wood it grows from. Returns its points and its own key.
    */
-  shoot(from: V, along: V, length: number, radius: number, steps: number, pull: number, wobble = 0.16): V[] {
+  shoot(from: V, along: V, length: number, radius: number, steps: number, pull: number, after: number, wobble = 0.16): { points: V[]; key: number } {
+    const key = Math.min(after * 0.99, radius * (0.7 + this.random() * 0.6));
     const points: V[] = [from];
     let at = from;
     let direction = unit(along);
@@ -80,30 +103,33 @@ class Plant {
       direction = unit(add(add(direction, around(this.random), wobble), [0, 1, 0], pull / steps));
       const next = add(at, direction, length / steps);
       const taper = (k: number) => radius * (1 - 0.6 * (k / steps));
-      this.piece(at, taper(i), next, taper(i + 1));
+      this.piece(at, taper(i), next, taper(i + 1), key * (1 - 0.001 * i));
       points.push(next);
       at = next;
     }
-    return points;
+    return { points, key };
   }
 
   /** Orders everything by how much of it can be seen, and works out how the crown catches light. */
   finish(centre: V, reach: V, most = Infinity): Shape {
     const { random } = this;
-    const visible = (w: number[]) => Math.max(w[3]!, w[7]!);
-    const wood = this.wood
-      .map((w) => ({ w, key: visible(w) * (0.75 + random() * 0.5) }))
-      .sort((a, b) => b.key - a.key)
-      .map(({ w }) => w);
-    const chosen = this.sprigs.map((s) => ({ s, key: random() })).sort((a, b) => a.key - b.key).slice(0, most).map(({ s }) => s);
-    const leaves = chosen.map(({ at, along, length, width }) => {
-      const middle = add(at, along, length * 0.5);
-      const out: V = [(middle[0] - centre[0]) / reach[0], (middle[1] - centre[1]) / reach[1], (middle[2] - centre[2]) / reach[2]];
-      const deep = Math.min(1, size(out));
-      const shade = (0.35 + 0.65 * deep ** 1.6) * (0.8 + 0.2 * Math.min(1, Math.max(0, out[1] * 0.5 + 0.6)));
-      const normal = unit(add(add(unit([out[0], out[1] + 0.35, out[2]]), along, 0.35), around(random), 0.35));
-      return [...at, length, ...along, width, random(), shade, ...pack(normal)];
-    });
+    const wood = this.wood.sort((a, b) => b.key - a.key).map(({ w }) => w);
+    const lay = (cards: Card[], half: number, limit: number) => {
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [cards[i], cards[j]] = [cards[j]!, cards[i]!];
+      }
+      return cards.slice(0, limit).map(({ at, along, length, slim }) => {
+        const middle = add(at, along, length * 0.5);
+        const out: V = [(middle[0] - centre[0]) / reach[0], (middle[1] - centre[1]) / reach[1], (middle[2] - centre[2]) / reach[2]];
+        const deep = Math.min(1, size(out));
+        const shade = (0.35 + 0.65 * deep ** 1.6) * (0.8 + 0.2 * Math.min(1, Math.max(0, out[1] * 0.5 + 0.6)));
+        const normal = unit(add(add(unit([out[0], out[1] + 0.35, out[2]]), along, 0.35), around(random), 0.35));
+        return [...at, length, ...along, length * half * slim, random(), shade, ...pack(normal)];
+      });
+    };
+    const leaves = lay(this.sprigs, SPRIG_HALF, most);
+    const sprays = lay(this.sprays, SPRAY_HALF, Infinity);
     let height = 0;
     let spread = 0;
     for (const w of wood) {
@@ -114,7 +140,7 @@ class Plant {
       height = Math.max(height, l[1]! + Math.max(0, l[5]!) * l[3]!);
       spread = Math.max(spread, Math.hypot(l[0]! + l[4]! * l[3]!, l[2]! + l[6]! * l[3]!));
     }
-    return { wood: Float32Array.from(wood.flat()), limbs: Float32Array.from(this.limbs.flat()), leaves: Float32Array.from(leaves.flat()), height, spread };
+    return { wood: Float32Array.from(wood.flat()), limbs: Float32Array.from(this.limbs.flat()), leaves: Float32Array.from(leaves.flat()), sprays: Float32Array.from(sprays.flat()), height, spread };
   }
 }
 
@@ -143,7 +169,9 @@ export interface Broadleaf {
   buds: number;
   step: number;
   sprig: number;
+  /** Most sprigs, and the length of a whole twig picture. */
   leaves: number;
+  spray: number;
   /** Several trunks from one root, as birch and crab apple often have. */
   stems?: number;
 }
@@ -274,7 +302,7 @@ export function broadleaf(seed: number, form: Broadleaf): Shape {
     const from = parent[i]!;
     if (from < 0) return;
     const main = children[from]!.reduce((a, b) => (radius[b]! > radius[a]! ? b : a)) === i;
-    plant.piece(at[from]!, main ? radius[from]! : Math.min(radius[from]! * 0.8, radius[i]! * 1.2), p, radius[i]!, main ? direction[from] : direction[i], direction[i]);
+    plant.piece(at[from]!, main ? radius[from]! : Math.min(radius[from]! * 0.8, radius[i]! * 1.2), p, radius[i]!, radius[i]!, main ? direction[from] : direction[i], direction[i]);
   });
 
   // Twigs on all thin wood, smaller twigs on those, and sprigs of leaves along them.
@@ -285,16 +313,20 @@ export function broadleaf(seed: number, form: Broadleaf): Shape {
     const from = at[parent[i]!]!;
     const end = children[i]!.length === 0;
     const count = end ? 4 : radius[i]! < 0.016 ? 2 : 1;
+    // One picture of a whole twig stands for all of these.
+    const hang: V = [0, form.pull < -0.6 ? -0.9 : form.pull * 0.25, 0];
+    if (end) plant.spray(from, add(direction[i]!, hang), form.spray * (0.85 + random() * 0.4));
+    if (radius[i]! < 0.02 && (!end || random() < 0.5)) plant.spray(p, add(lean(direction[i]!, 0.6 + random() * 0.5, i * 2.4), hang), form.spray * (0.7 + random() * 0.4));
     for (let k = 0; k < count; k++) {
       side += 2.4;
       const start = mix(from, p, end && k === 0 ? 1 : 0.2 + random() * 0.8);
       const tilt = end && k === 0 ? 0.15 : 0.55 + random() * 0.5;
       const length = form.twig * (0.55 + random() * 0.7);
-      const points = plant.shoot(start, lean(direction[i]!, tilt, side), length, 0.0042, form.pull < -0.6 ? 4 : 3, form.pull);
+      const { points, key } = plant.shoot(start, lean(direction[i]!, tilt, side), length, 0.0042, form.pull < -0.6 ? 4 : 3, form.pull, radius[i]!);
       for (let j = 1; j < points.length; j++) {
         const along = unit(add(points[j]!, points[j - 1]!, -1));
         if (random() < 0.8) {
-          const small = plant.shoot(points[j]!, lean(along, 0.5 + random() * 0.5, side + j * 2.4), length * (0.3 + random() * 0.25), 0.0024, 1, form.pull * 0.5);
+          const small = plant.shoot(points[j]!, lean(along, 0.5 + random() * 0.5, side + j * 2.4), length * (0.3 + random() * 0.25), 0.0024, 1, form.pull * 0.5, key).points;
           plant.sprig(small[0]!, add(add(small[1]!, small[0]!, -1), [0, -0.15, 0], length * 0.3), form.sprig * (0.75 + random() * 0.5));
         }
         plant.sprig(points[j]!, add(lean(along, 0.7, side + j), [0, -0.2, 0]), form.sprig * (0.75 + random() * 0.5));
@@ -321,6 +353,7 @@ export interface Conifer {
   high: number;
   sprig: number;
   leaves: number;
+  spray: number;
   /** Needles only in tufts at the bough ends, as on pines. */
   tufts: boolean;
 }
@@ -346,7 +379,7 @@ export function conifer(seed: number, form: Conifer): Shape {
     return mix(spine[Math.floor(s)]!, spine[Math.floor(s) + 1]!, s % 1);
   };
   const way = spine.map((_, i) => unit(add(spine[Math.min(i + 1, steps)]!, spine[Math.max(i - 1, 0)]!, -1)));
-  spine.slice(1).forEach((p, i) => plant.piece(spine[i]!, thickness(spine[i]![1]), p, thickness(p[1]), way[i], way[i + 1]));
+  spine.slice(1).forEach((p, i) => plant.piece(spine[i]!, thickness(spine[i]![1]), p, thickness(p[1]), 1, way[i], way[i + 1]));
 
   let turn = random() * 6;
   for (let y = height * form.clear; y < height * 0.985; y += form.ring * (0.75 + random() * 0.5) * (1 - 0.45 * (y / height))) {
@@ -360,17 +393,25 @@ export function conifer(seed: number, form: Conifer): Shape {
       const slope = form.low + (form.high - form.low) * t ** 0.8 + (random() - 0.5) * 0.22;
       const from = spineAt(y + (random() - 0.5) * form.ring * 0.5);
       bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.006 + long * 0.009));
+      // Short boughs between the long ones close the view of the trunk.
+      if (!form.tufts && long > 0.7) bough(plant, form, spineAt(y + random() * form.ring), spin + 0.5 + random() * 0.4, slope + 0.1, long * (0.35 + random() * 0.2), 0.008);
+      // Twigs that hang close to the trunk, in front of it from every side.
+      if (!form.tufts && y > 1 && b % 2) {
+        const hang: V = [Math.cos(spin + 0.5), 0, Math.sin(spin + 0.5)];
+        plant.spray(add(spineAt(y + 0.2), hang, 0.16 * long + 0.05), add([0, -0.8, 0], hang, 0.5), Math.min(form.spray * 0.75, 0.3 + long * 0.6));
+      }
     }
   }
   if (form.tufts) {
     // Dead stubs on the bare trunk.
     for (let y = height * 0.12; y < height * form.clear; y += 0.3 + random() * 0.4) {
       const spin = random() * 6.3;
-      plant.shoot(spineAt(y), [Math.cos(spin), -0.15, Math.sin(spin)], 0.25 + random() * 0.6, 0.009, 2, -0.1);
+      plant.shoot(spineAt(y), [Math.cos(spin), -0.15, Math.sin(spin)], 0.25 + random() * 0.6, 0.009, 2, -0.1, 1);
     }
   }
   const top = spineAt(height);
-  for (let i = 0; i < 5; i++) plant.sprig(add(top, [0, 1, 0], -0.12 * i), i ? lean([0, 1, 0], 0.5, i * 2.4) : [0, 1, 0], form.sprig * 0.9);
+  for (let i = 0; i < 5; i++) plant.sprig(add(top, [0, 1, 0], -0.12 * i), i ? lean([0, 1, 0], 0.5, i * 2.4) : [0, 1, 0], form.sprig * 0.9, form.tufts ? 1 : FINGER);
+  for (let i = 0; i < 3; i++) plant.spray(add(top, [0, 1, 0], -form.spray * (0.55 + 0.1 * i)), i ? lean([0, 1, 0], 0.25, i * 3.1) : [0, 1, 0], form.spray * 0.6);
   const middle = form.tufts ? 0.72 : 0.42;
   return plant.finish([0, height * middle, 0], [spread, height * (form.tufts ? 0.35 : 0.6), spread], form.leaves);
 }
@@ -381,12 +422,15 @@ function bough(plant: Plant, form: Conifer, from: V, spin: number, slope: number
   const flat: V = [Math.cos(spin), 0, Math.sin(spin)];
   const across: V = [-flat[2], 0, flat[0]];
   const parts = Math.max(2, Math.min(7, Math.round(long / 0.42)));
+  const key = radius * (0.7 + random() * 0.6);
   const points: V[] = [from];
   for (let i = 1; i <= parts; i++) {
     const s = i / parts;
     const sag = -0.32 * long * s * s * (1 - 0.75 * s) * 1.6;
-    points.push(add(add(from, flat, long * s * Math.cos(slope)), [across[0] * (random() - 0.5) * 0.12, long * s * Math.sin(slope) + sag, across[2] * (random() - 0.5) * 0.12]));
-    plant.piece(points[i - 1]!, radius * (1 - 0.8 * ((i - 1) / parts)), points[i]!, radius * (1 - 0.8 * s));
+    const next = add(add(from, flat, long * s * Math.cos(slope)), [across[0] * (random() - 0.5) * 0.12, long * s * Math.sin(slope) + sag, across[2] * (random() - 0.5) * 0.12]);
+    // The lowest boughs rest on the ground.
+    points.push([next[0], Math.max(next[1], 0.1), next[2]]);
+    plant.piece(points[i - 1]!, radius * (1 - 0.8 * ((i - 1) / parts)), points[i]!, radius * (1 - 0.8 * s), key * (1 - 0.001 * i));
   }
   const pointAt = (s: number) => mix(points[Math.min(Math.floor(s * parts), parts - 1)]!, points[Math.min(Math.floor(s * parts) + 1, parts)]!, s >= 1 ? 1 : (s * parts) % 1);
   const alongAt = (s: number) => {
@@ -400,32 +444,40 @@ function bough(plant: Plant, form: Conifer, from: V, spin: number, slope: number
       const s = 0.35 + 0.65 * ((i + random()) / twigs);
       const side = i % 2 ? 1 : -1;
       const along = unit(add(add(alongAt(s), across, side * (0.5 + random() * 0.5)), [0, 0.35 + random() * 0.4, 0]));
-      const end = plant.shoot(pointAt(s), along, 0.2 + random() * 0.3, 0.005, 1, 0.1)[1]!;
+      const end = plant.shoot(pointAt(s), along, 0.2 + random() * 0.3, 0.005, 1, 0.1, key).points[1]!;
+      if (i % 2) plant.spray(pointAt(s), along, form.spray * (0.8 + random() * 0.4));
       for (let k = 0; k < 3; k++) plant.sprig(end, lean(along, k ? 0.6 : 0.1, k * 3 + random() * 2), form.sprig * (0.8 + random() * 0.4));
     }
     return;
   }
-  // Inside the crown it is too dark for needles, so they start part of the way out.
-  const bare = Math.min(0.28, 0.35 / long);
-  const gap = form.sprig * 0.24;
-  for (let d = long * bare, i = 0; d < long; d += gap, i++) {
+  // Pictures of whole fans, overlapping like shingles from the trunk to the tip.
+  const cards = Math.max(1, Math.round(long / (form.spray * 0.5)));
+  for (let i = 0; i < cards; i++) {
+    const s = Math.max(0, 1 - (form.spray * 0.8) / long) * (cards > 1 ? i / (cards - 1) : 0);
+    const side = i === cards - 1 ? 0 : i % 2 ? 0.4 : -0.4;
+    plant.spray(pointAt(s), add(alongAt(Math.min(1, s + 0.2)), across, side), Math.min(form.spray, long * 1.25) * (0.9 + random() * 0.25));
+  }
+  // Twigs leave the bough on both sides like fingers, longer in the middle, and hang a little.
+  const gap = form.sprig * 0.3;
+  for (let d = Math.min(0.1, long * 0.1), i = 0; d < long; d += gap * (0.75 + random() * 0.5), i++) {
     const s = d / long;
     const side = i % 2 ? 1 : -1;
-    const reach = Math.min(form.sprig * 1.5, Math.max(form.sprig * 0.6, (1 - s) * long * 0.62));
-    const along = unit(add(add(alongAt(s), across, side * (0.75 + random() * 0.4)), [0, -0.12 - random() * 0.22, 0]));
+    const reach = Math.max(form.sprig * 0.55, Math.min(form.sprig * 2.1, (1 - s) * long * 0.6 + form.sprig * 0.3));
+    const along = unit(add(add(alongAt(s), across, side * (0.75 + random() * 0.5)), [0, -0.16 - random() * 0.3, 0]));
     const at = pointAt(s);
     if (reach > form.sprig * 1.05) {
       const middle = add(at, along, reach - form.sprig);
-      plant.piece(at, 0.004, middle, 0.0025);
-      plant.sprig(middle, add(along, [0, 0.15, 0]), form.sprig * (0.9 + random() * 0.3));
-      plant.sprig(add(at, along, (reach - form.sprig) * 0.35), lean(along, 0.45, random() * 6), form.sprig * 0.8);
+      plant.piece(at, 0.004, middle, 0.0025, Math.min(key * 0.99, 0.004 * (0.7 + random() * 0.6)));
+      plant.sprig(middle, add(along, [0, 0.12, 0]), form.sprig * (0.9 + random() * 0.3), FINGER);
+      plant.sprig(at, along, Math.min(form.sprig, reach - form.sprig * 0.4), FINGER);
+      plant.sprig(add(at, along, (reach - form.sprig) * 0.6), lean(along, 0.6, random() * 6), form.sprig * 0.7, FINGER);
     } else {
-      plant.sprig(at, along, reach * (0.95 + random() * 0.25));
+      plant.sprig(at, along, reach * (0.95 + random() * 0.25), FINGER);
     }
     // Needles on top of the bough hide the wood.
-    if (i % 3 === 0) plant.sprig(at, add(alongAt(s), [0, 0.35, 0]), form.sprig * 0.75);
+    if (i % 2 === 0) plant.sprig(at, add(alongAt(s), [0, 0.25, 0]), form.sprig * 0.7, FINGER);
   }
-  plant.sprig(points[parts]!, add(alongAt(1), [0, 0.12, 0]), form.sprig * 0.9);
+  plant.sprig(points[parts]!, add(alongAt(1), [0, 0.12, 0]), form.sprig * 0.9, FINGER);
 }
 
 // --- Shrubs, hedges and tall grasses. ---
@@ -442,6 +494,7 @@ export interface Shrub {
   shoots: number;
   sprig: number;
   leaves: number;
+  spray: number;
   /** Share of each stem below the first leaves. */
   bare: number;
   needles?: boolean;
@@ -460,23 +513,24 @@ export function shrub(seed: number, form: Shrub): Shape {
     const aim = unit([Math.cos(spin) * Math.sin(out * form.splay), along[1], Math.sin(spin) * Math.sin(out * form.splay)]);
     const long = Math.min(height / Math.max(aim[1], 0.2), spread / Math.max(Math.hypot(aim[0], aim[2]), 0.05)) * (0.62 + random() * 0.3);
     const steps = 5;
-    const points = plant.shoot(foot, aim, long, form.radius * (0.7 + random() * 0.6), steps, form.pull, 0.13);
+    const { points, key } = plant.shoot(foot, aim, long, form.radius * (0.7 + random() * 0.6), steps, form.pull, 1, 0.13);
     for (let i = 0; i < form.shoots; i++) {
       const t = form.bare + (1 - form.bare) * ((i + random()) / form.shoots);
       const k = Math.min(Math.floor(t * steps), steps - 1);
       const start = mix(points[k]!, points[k + 1]!, (t * steps) % 1);
       const way = unit(add(points[k + 1]!, points[k]!, -1));
-      const shoot = plant.shoot(start, lean(way, 0.45 + random() * 0.45, i * 2.4 + s), long * (0.42 - 0.26 * t) * (0.7 + random() * 0.6), form.radius * 0.45, 2, form.pull * 0.6);
+      const { points: shoot, key: next } = plant.shoot(start, lean(way, 0.45 + random() * 0.45, i * 2.4 + s), long * (0.42 - 0.26 * t) * (0.7 + random() * 0.6), form.radius * 0.45, 2, form.pull * 0.6, key);
+      if (i % 2 === 0) plant.spray(start, add(shoot[2]!, start, -1), form.spray * (0.8 + random() * 0.4));
       for (let j = 1; j < shoot.length; j++) {
-        const next = unit(add(shoot[j]!, shoot[j - 1]!, -1));
-        if (form.leaves) {
-          plant.sprig(shoot[j]!, lean(next, 0.5, j * 2.4 + i), form.sprig * (0.75 + random() * 0.5));
-          plant.sprig(mix(shoot[j - 1]!, shoot[j]!, random()), lean(next, 0.9, j * 1.4 + i), form.sprig * (0.75 + random() * 0.5));
-        }
-        if (!form.needles) plant.shoot(shoot[j]!, lean(next, 0.6, j * 3.1 + i), long * 0.09, form.radius * 0.28, 1, form.pull);
+        const onward = unit(add(shoot[j]!, shoot[j - 1]!, -1));
+        plant.sprig(shoot[j]!, lean(onward, 0.5, j * 2.4 + i), form.sprig * (0.75 + random() * 0.5));
+        plant.sprig(mix(shoot[j - 1]!, shoot[j]!, random()), lean(onward, 0.9, j * 1.4 + i), form.sprig * (0.75 + random() * 0.5));
+        if (!form.needles) plant.shoot(shoot[j]!, lean(onward, 0.6, j * 3.1 + i), long * 0.09, form.radius * 0.28, 1, form.pull, next);
       }
     }
-    if (form.leaves) plant.sprig(points[steps]!, unit(add(points[steps]!, points[steps - 1]!, -1)), form.sprig);
+    const tip = unit(add(points[steps]!, points[steps - 1]!, -1));
+    plant.sprig(points[steps]!, tip, form.sprig);
+    plant.spray(points[steps - 1]!, tip, form.spray);
   }
   return plant.finish([0, height * 0.35, 0], [spread, height * 0.65, spread], form.leaves);
 }
@@ -492,13 +546,102 @@ export function reed(seed: number, height: number, spread: number): Shape {
     const stalk = i % 3 === 0;
     const aim: V = [Math.cos(spin) * out * (stalk ? 0.2 : 0.55), 1, Math.sin(spin) * out * (stalk ? 0.2 : 0.55)];
     const long = stalk ? height * (0.8 + random() * 0.2) : height * (0.45 + random() * 0.25);
-    const points = plant.shoot(foot, aim, long, stalk ? 0.0028 : 0.0042, 3, stalk ? 0.05 : -0.35, 0.05);
+    const { points, key } = plant.shoot(foot, aim, long, stalk ? 0.0028 : 0.0042, 3, stalk ? 0.05 : -0.35, 1, 0.05);
     if (stalk) {
       const tip = points[3]!;
       const way = unit(add(tip, points[2]!, -1));
-      plant.piece(add(tip, way, -height * 0.2), 0.004, add(tip, way, -height * 0.08), 0.014);
-      plant.piece(add(tip, way, -height * 0.08), 0.014, add(tip, way, height * 0.05), 0.002);
+      plant.piece(add(tip, way, -height * 0.2), 0.004, add(tip, way, -height * 0.08), 0.014, key);
+      plant.piece(add(tip, way, -height * 0.08), 0.014, add(tip, way, height * 0.05), 0.002, key);
     }
   }
   return plant.finish([0, height * 0.4, 0], [spread, height * 0.6, spread], 0);
+}
+
+// --- Single twigs with everything on them, to photograph for `sprays`. ---
+
+export interface Spray {
+  length: number;
+  sprig: number;
+  /** Side shoots, and how far they lean out in radians. */
+  shoots: number;
+  splay: number;
+  /** Sprigs on each side shoot, 0 for bare wood. */
+  sprigs: number;
+}
+
+/** Stands upright in the xy plane, 1 high and at most SPRAY_HALF to either side. */
+export function spray(seed: number, form: Spray): Shape {
+  const random = seeded(seed);
+  const plant = new Plant(random);
+  const L = form.length;
+  const room = L - form.sprig * 0.8 * (form.sprigs ? 1 : 0);
+  const steps = 5;
+  const { points } = plant.shoot([0, 0, 0], [0, 1, 0], room, 0.0055, steps, 0, 1, 0.1);
+  const at = (t: number) => mix(points[Math.min(Math.floor(t * steps), steps - 1)]!, points[Math.min(Math.floor(t * steps) + 1, steps)]!, t >= 1 ? 1 : (t * steps) % 1);
+  for (let i = 0; i < form.shoots; i++) {
+    const t = 0.1 + 0.88 * ((i + random() * 0.8) / form.shoots);
+    const side = i % 2 ? 1 : -1;
+    const tilt = form.splay * (0.8 + random() * 0.4);
+    const reach = Math.min((SPRAY_HALF * L) / Math.sin(tilt), (L * (1.02 - t)) / Math.max(Math.cos(tilt), 0.2)) * (0.8 + random() * 0.2);
+    const wood = Math.max(0.05 * L, reach - form.sprig * (form.sprigs ? 0.85 : 0));
+    const shoot = plant.shoot(at(t), [Math.sin(tilt) * side, Math.cos(tilt), (random() - 0.5) * 0.4], wood, 0.0034, 3, 0, 1, 0.12).points;
+    for (let k = 0; k < 4; k++) {
+      const from = mix(shoot[Math.min(k, 2)]!, shoot[Math.min(k, 2) + 1]!, k === 3 ? 1 : random());
+      const turn = (k % 2 ? 1 : -1) * (0.5 + random() * 0.4) * (k === 3 ? 0.2 : 1);
+      const [s, c] = [Math.sin(tilt * side + turn), Math.cos(tilt * side + turn)];
+      if (form.sprigs === 0) {
+        const small = plant.shoot(from, [s, c, 0], wood * (0.35 + random() * 0.3), 0.0028, 2, 0, 1, 0.15).points;
+        for (let j = 0; j < 4; j++) plant.shoot(small[1 + (j % 2)]!, [s + (random() - 0.5) * 1.6, c + (random() - 0.5) * 0.6, 0], wood * (0.12 + random() * 0.12), 0.0022, 1, 0, 1);
+      }
+    }
+    for (let k = 0; k < form.sprigs; k++) {
+      const u = form.sprigs === 1 ? 1 : k / (form.sprigs - 1);
+      const from = add(mix(shoot[Math.min(Math.floor(u * 3), 2)]!, shoot[Math.min(Math.floor(u * 3) + 1, 3)]!, u >= 1 ? 1 : (u * 3) % 1), [0, 0, (random() - 0.5) * 0.24 * L]);
+      const turn = u >= 1 ? 0 : (k % 2 ? 1 : -1) * (0.45 + random() * 0.5);
+      plant.sprig(from, [Math.sin(tilt * side + turn), Math.cos(tilt * side + turn), (random() - 0.3) * 0.7], form.sprig * (0.75 + random() * 0.4));
+    }
+  }
+  if (form.sprigs) {
+    for (const t of [0.35, 0.6, 0.8, 1]) plant.sprig(at(t), [(random() - 0.5) * 0.7 * (1.2 - t), 1, 0.3], form.sprig * (0.8 + random() * 0.3));
+  }
+  return fit(plant.finish([0, L * 0.4, -L * 0.3], [L * 0.45, L * 0.6, L * 0.4]));
+}
+
+/** The same for a needle tree: a fan of fingers on both sides of the bough, longest near its foot. */
+export function fan(seed: number, length: number, sprig: number): Shape {
+  const random = seeded(seed);
+  const plant = new Plant(random);
+  const { points } = plant.shoot([0, 0, 0], [0, 1, 0], length - sprig * 0.8, 0.007, 5, 0, 1, 0.05);
+  const at = (t: number) => mix(points[Math.min(Math.floor(t * 5), 4)]!, points[Math.min(Math.floor(t * 5) + 1, 5)]!, t >= 1 ? 1 : (t * 5) % 1);
+  const count = Math.round(length / 0.034);
+  for (let i = 0; i < count; i++) {
+    const t = (i + random() * 0.7) / count;
+    const side = i % 2 ? 1 : -1;
+    const tilt = (0.95 - 0.35 * t) * (0.8 + random() * 0.35);
+    const reach = Math.max(sprig * 0.5, SPRAY_HALF * length * (0.95 - 0.75 * t) * Math.min(1, 0.45 + t * 3) * (0.65 + random() * 0.45));
+    const way: V = unit([Math.sin(tilt) * side, Math.cos(tilt), (random() - 0.7) * 0.5]);
+    for (let d = Math.max(0, reach - sprig); ; d -= sprig * 0.62) {
+      const from = add(at(t), way, Math.max(d, 0));
+      plant.sprig(from, add(way, around(random), 0.12), Math.min(sprig, reach) * (0.9 + random() * 0.2), FINGER);
+      if (d > 0 && random() < 0.75) plant.sprig(from, lean(way, 0.55, random() * 6.3), sprig * (0.4 + random() * 0.35), FINGER);
+      if (d <= 0) break;
+    }
+    plant.piece(at(t), 0.0035, add(at(t), way, reach * 0.7), 0.002, 0.003);
+    if (i % 3 === 0) plant.sprig(at(t), [(random() - 0.5) * 0.4, 1, 0.35], sprig * 0.7, FINGER);
+  }
+  plant.sprig(at(1), [0, 1, 0], sprig, FINGER);
+  return fit(plant.finish([0, length * 0.4, -length * 0.25], [length * 0.45, length * 0.7, length * 0.3]));
+}
+
+/** Scales a twig to fill its frame: 1 high, SPRAY_HALF to either side. */
+function fit(shape: Shape): Shape {
+  let wide = 0;
+  let tall = 0;
+  const see = (x: number, y: number) => ((wide = Math.max(wide, Math.abs(x))), (tall = Math.max(tall, y)));
+  for (let i = 0; i < shape.wood.length; i += 8) see(shape.wood[i + 4]!, shape.wood[i + 5]!);
+  for (let i = 0; i < shape.leaves.length; i += 12) see(shape.leaves[i]! + shape.leaves[i + 4]! * shape.leaves[i + 3]!, shape.leaves[i + 1]! + shape.leaves[i + 5]! * shape.leaves[i + 3]!);
+  const scale = Math.min(1 / tall, SPRAY_HALF / wide) * 0.97;
+  shape.wood.forEach((v, i) => (shape.wood[i] = v * scale));
+  shape.leaves.forEach((v, i) => [0, 1, 2, 3, 7].includes(i % 12) && (shape.leaves[i] = v * scale));
+  return { ...shape, height: 1, spread: SPRAY_HALF };
 }

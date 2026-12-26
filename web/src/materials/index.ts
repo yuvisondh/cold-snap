@@ -1,9 +1,10 @@
 import { type Color, type Node } from "three/webgpu";
 import { attribute, float, Fn, uv, vec3 } from "three/tsl";
+import roadsUrl from "../../../data/osm/roads.json?url";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, paintMaps, type Mirror } from "./ground";
+import { groundMaterial, paintMaps, type Mirror, type RoadLine } from "./ground";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
 import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type V4 } from "./surface";
@@ -119,10 +120,10 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const textures = await loadTextures(world.tier);
+  const [textures, roads] = await Promise.all([loadTextures(world.tier), fetch(roadsUrl).then((r) => r.json() as Promise<RoadLine[]>)]);
   let mirror: Mirror | undefined;
   world.material = createLibrary(textures, laptop, () => {
-    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, CAMPUS), CAMPUS, laptop);
+    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, roads, CAMPUS), CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });
@@ -133,8 +134,10 @@ export async function create(world: World): Promise<Module> {
     update() {
       const { temperature, precipitation, intensity } = world.weather;
       const { x, z } = world.camera.position;
-      local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2));
-      local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8;
+      // No frost or ice while trees are in leaf, even if a chosen date and today's temperature disagree.
+      const bare = 1 - shared.leaves.value;
+      local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
+      local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8 * bare;
       local.rain.value = precipitation === "rain" ? intensity : 0;
       mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },

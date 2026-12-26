@@ -4,6 +4,7 @@ import surfacesUrl from "../../../data/city/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
+import type { Indoor } from "../interiors";
 import type { Report } from "../weather/live";
 import type { Building } from "./buildings";
 import { GroundMap, type Surface } from "./ground";
@@ -57,12 +58,36 @@ export interface World {
   paused: boolean;
   /** The race being run, or null. `count` is seconds left before the start, `warmth` is 0 (frozen) to 1. Owner: ui. */
   race: { phase: "countdown" | "running" | "finished"; count: number; warmth: number } | null;
+  /** Floors and light of the modelled corridors, or null without them. Owner: interiors. */
+  indoor: Indoor | null;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
+  /** Buses and cars on the roads right now, refilled every frame. Heading is compass degrees. Owner: vehicles. */
+  traffic: { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }[];
+  /** Vehicle doors that are open right now: outer edge of the threshold, heading when stepping out. Owner: vehicles. */
+  doors: { id: string; vehicle: string; x: number; y: number; z: number; heading: number }[];
+  /** University station's platform, or null before it loads. Owner: vehicles. */
+  platform: Platform | null;
+  /** People on a crossing or about to step onto one, for drivers to stop for; refilled every frame. Owner: crowd. */
+  walkers: { x: number; z: number }[];
   /** Lamp light sources. Colour is linear and includes strength: irradiance = colour / distance². Owner: streets. */
   lamps: { x: number; y: number; z: number; colour: [number, number, number] }[];
+}
+
+/** `a` runs along the platform towards downtown, `b` across it to the east; both in metres. */
+export interface Platform {
+  start: number;
+  end: number;
+  west: number;
+  east: number;
+  /** World position on the platform's surface. */
+  point: (a: number, b: number) => Point;
+  /** Lamps, benches and signs to walk round. */
+  things: { a: number; b: number; radius: number }[];
+  /** Taken up by the station house and the shelter. */
+  closed: { a0: number; a1: number; b0: number; b1: number }[];
 }
 
 export interface Settings {
@@ -118,8 +143,13 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     flyover: null,
     paused: false,
     race: null,
+    indoor: null,
     solids: [],
     posts: [],
+    traffic: [],
+    doors: [],
+    platform: null,
+    walkers: [],
     lamps: [],
   };
 }
