@@ -22,6 +22,9 @@ export interface Input {
 export const STAND: Input = { angle: 0, push: 0, pace: 1, jump: false };
 
 /** What the ground is like. All in metres and 0 to 1. */
+/** The middle of a vehicle, metres, m/s and compass degrees. */
+export interface Vehicle { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }
+
 export interface Footing {
   heightAt(x: number, z: number): number;
   /** Depth of loose snow. */
@@ -33,6 +36,8 @@ export interface Footing {
    * the only floor: the terrain, decks and City walls do not count, so tunnels and upper floors work.
    */
   floorAt(x: number, z: number, y: number): number | null;
+  /** Cars and buses. The person walks round a standing one and steps out of the way of a moving one. */
+  traffic?(): readonly Vehicle[];
   /** Whether somebody outside every modelled interior is still under a roof. */
   roofedAt(x: number, z: number): boolean;
 }
@@ -141,6 +146,7 @@ export class Walker {
     }
     if (!this.grounded) this.vy -= GRAVITY * TICK;
     this.move();
+    if (!this.obstacles.indoors) for (const vehicle of this.footing.traffic?.() ?? []) this.avoid(vehicle);
     this.obstacles.follow(this.x, this.y, this.z);
     this.lookAround();
 
@@ -234,6 +240,31 @@ export class Walker {
     const length = Math.sqrt(dx * dx + dz * dz);
     const reach = 1 + 0.25 / length;
     return this.tooHigh(this.x + dx, this.z + dz) || this.tooHigh(this.x + dx * reach, this.z + dz * reach);
+  }
+
+  /** Leaves the outline of a vehicle, at most 12 cm a tick, which is faster than anybody runs into it. */
+  private avoid({ x, y, z, heading, length, width, speed }: Vehicle): void {
+    const [dx, dz] = [this.x - x, this.z - z];
+    const reach = length / 2 + PERSON.radius;
+    if (Math.abs(dx) > reach + 1 || Math.abs(dz) > reach + 1 || Math.abs(this.y - y) > 3) return;
+    const angle = Math.round((heading / 360) * 256) & 255;
+    const [fx, fz] = [EAST[angle]!, SOUTH[angle]!];
+    const ahead = dx * fx + dz * fz;
+    const beside = dz * fx - dx * fz;
+    const inAhead = reach - Math.abs(ahead);
+    const inBeside = width / 2 + PERSON.radius - Math.abs(beside);
+    if (inAhead <= 0 || inBeside <= 0) return;
+    // Aside when it is moving, or it would shove the person along the road.
+    const aside = speed > 0.8 || inBeside < inAhead;
+    const sign = (aside ? beside : ahead) < 0 ? -1 : 1;
+    const [nx, nz] = aside ? [-fz * sign, fx * sign] : [fx * sign, fz * sign];
+    const out = Math.min(aside ? inBeside : inAhead, 0.12);
+    this.obstacles.sweep(this.x, this.y, this.z, nx * out, 0, nz * out, this.moved);
+    this.x += this.moved.x;
+    this.z += this.moved.z;
+    const into = Math.min(0, this.vx * nx + this.vz * nz);
+    this.vx -= into * nx;
+    this.vz -= into * nz;
   }
 
   private tooHigh(x: number, z: number): boolean {

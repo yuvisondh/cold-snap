@@ -307,7 +307,7 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
 
     lay(hard.mul(float(1).sub(max(isConcrete, isPaver, isGravel))), () => {
       const grain = loose("asphalt", xz, mid.r, dx, dy).toVar();
-      const cracks = tex.layer("masks", xz.add(broad.gr.mul(2)).div(1.7), dx.div(1.7), dy.div(1.7)).toVar();
+      const cracks = tex.layer("masks", xz.add(vast.gr.mul(3)).div(1.7), dx.div(1.7), dy.div(1.7)).toVar();
       // Resurfaced strips and square repairs, each with its own age.
       const block = xz.div(vec2(23, 17)).add(vec2(broad.g, broad.r).mul(0.05));
       const age = hash(floor(block.x).add(floor(block.y).mul(71)).add(9000)).toVar();
