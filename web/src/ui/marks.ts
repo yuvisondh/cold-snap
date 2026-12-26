@@ -3,7 +3,7 @@ import {
   type Object3D,
 } from "three/webgpu";
 import { abs, attribute, cameraPosition, float, floor, fract, max, min, mix, mod, positionWorld, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
-import type { Route } from "../contracts";
+import type { Point, Route } from "../contracts";
 import { outlineOf, placeById } from "../game";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
@@ -48,17 +48,18 @@ function ribbon(points: { x: number; y: number; z: number; along: number; kind: 
 }
 
 /** Extra points so no gap is longer than GRAIN, with corners cut round. */
-function dense(points: { x: number; z: number }[]): { x: number; z: number }[] {
-  const out: { x: number; z: number }[] = [];
+function dense(points: Point[]): Point[] {
+  const out: Point[] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!, b = points[i]!;
     const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / GRAIN));
-    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
   }
   if (points.length) out.push(points.at(-1)!);
   for (let round = 0; round < 3; round++) {
     for (let i = 1; i < out.length - 1; i++) {
-      out[i] = { x: (out[i - 1]!.x + 2 * out[i]!.x + out[i + 1]!.x) / 4, z: (out[i - 1]!.z + 2 * out[i]!.z + out[i + 1]!.z) / 4 };
+      const [a, b, c] = [out[i - 1]!, out[i]!, out[i + 1]!];
+      out[i] = { x: (a.x + 2 * b.x + c.x) / 4, y: (a.y + 2 * b.y + c.y) / 4, z: (a.z + 2 * b.z + c.z) / 4 };
     }
   }
   return out;
@@ -66,12 +67,16 @@ function dense(points: { x: number; z: number }[]): { x: number; z: number }[] {
 
 function routeGeometry(route: Route, world: World): BufferGeometry {
   let along = 0;
-  let last: { x: number; z: number } | null = null;
+  let last: Point | null = null;
+  let height = 0;
   const points = route.steps.flatMap((s) => dense(s.points).map((p) => {
     if (last) along += Math.hypot(p.x - last.x, p.z - last.z);
     last = p;
-    // Bridges and upper floors are above the ground, and the route knows their height only at its own points.
-    return { ...p, y: world.heightAt(p.x, p.z), along, kind: KINDS[s.kind] };
+    const ground = world.heightAt(p.x, p.z);
+    // Bridges have the route's own height. Inside, the floor is found by following it from the door.
+    const deck = p.y - ground > 1 ? p.y : ground;
+    height = (s.kind === "outdoor" ? null : world.indoor?.floorAt(p.x, p.z, height || ground)) ?? deck;
+    return { ...p, y: height, along, kind: KINDS[s.kind] };
   }));
   return ribbon(points, HALF);
 }

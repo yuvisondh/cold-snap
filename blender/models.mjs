@@ -83,7 +83,7 @@ while (stale.length) {
       if (bytes[0] > most) problems.push(`the near file is ${Math.round(bytes[0] / 1000)} KB (at most ${most / 1000})`);
       writeFileSync(join(out, `${id}.json`), JSON.stringify({ ...info, bytes, stamp: stamp(id), problems }));
       console.log(`${id}: ${info.triangles.join(" / ")} triangles, ${bytes.map((b) => Math.round(b / 1000)).join(" / ")} KB, ${seconds} s, ` +
-        `footprint ${numbers.footprint} (+${numbers.outside}), height error ${numbers.height_error} m, ${numbers.materials} families, ${info.openings} openings` +
+        `footprint ${numbers.footprint} (+${numbers.outside}), height error ${numbers.height_error} m, ${numbers.materials} families, ${info.doors.length} doors` +
         [...problems.map((p) => `\n  PROBLEM: ${p}`), ...warnings.slice(0, 6).map((w) => `\n  note: ${w}`), warnings.length > 6 ? `\n  and ${warnings.length - 6} more notes` : ""].join(""));
       failed ||= problems.length > 0;
     }

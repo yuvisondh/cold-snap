@@ -151,7 +151,10 @@
   ],
   "assumptions": [
     "Storeys: City height divided by about 4.7 m; the entrance drum shows three upper levels.",
-    "Pane sizes read against people and doors, about 15 percent uncertain."
+    "Pane sizes read against people and doors, about 15 percent uncertain.",
+    "The top storey is drawn as a band of dark glass under a beige edge, as aerial photos suggest.",
+    "The north-west entrance copies the plaza entrance, because the City shape shows the same drum and fins there.",
+    "Ribbon windows on sides no photo shows repeat the strips seen beside the plaza entrance."
   ],
-  "unseen": ["north-west side", "south-west side", "link"]
+  "unseen": ["north-west side", "south-west side", "link", "north-east court beside MacEwan Hall"]
 }

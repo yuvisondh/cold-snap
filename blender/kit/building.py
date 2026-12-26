@@ -192,8 +192,8 @@ class Building:
 
     def city_blocks(self, step=1.0, least=12.0, tolerance=0.35, parapet=0.6, above=2.0):
         """Blocks made from the City shape, biggest first. `step` joins roofs of similar height, `least` drops
-        small ones (m2), `tolerance` straightens small jogs, `above` drops anything lower than this."""
-        found = [(o, t) for o, t in city.masses(self.faces, step, least, tolerance) if t - self.ground > above]
+        small ones (m2), `tolerance` straightens small jogs, `above` drops anything lower than this over its ground."""
+        found = [(o, t) for o, t in city.masses(self.faces, step, least, tolerance) if t - min(city.ground_at(*p) for p in o) > above]
         kept = []
         for i, (outline, top) in enumerate(found):
             higher = [o for o, t in found if t > top + 0.05]

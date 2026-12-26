@@ -1,6 +1,7 @@
 import type { Building } from "../world/buildings";
 import { seeded } from "../world/random";
 import type { Terrain } from "../world/terrain";
+import { holesIn, without } from "./openings";
 import { join, tintOf, type Part } from "./parts";
 
 type V3 = [number, number, number];
@@ -137,7 +138,12 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
   }
   for (const face of walls) {
     const n = normalOf(face);
-    const along = face.map(([px, , pz]) => px * n[2] - pz * n[0]);
+    // Upright even where the City's wall leans a little, so that lengths along it are true metres.
+    const flat = Math.hypot(n[0], n[2]);
+    n[0] /= flat;
+    n[2] /= flat;
+    const across = ([px, , pz]: V3) => px * n[2] - pz * n[0];
+    const along = face.map(across);
     const start = Math.min(...along);
     const width = Math.max(...along) - start;
     const origin = face[along.indexOf(start)]!;
@@ -145,8 +151,11 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
     const end = at(width, 0, 0);
     const floor = Math.min(terrain.heightAt(origin[0], origin[2]), terrain.heightAt(end[0], end[2]));
     const sheet = face.map(([px, py, pz]): V3 => [px, Math.max(py, floor - 0.4), pz]);
-    faces.add(wall, sheet, sheet.map(([, y], i) => [along[i]! - start, y - ground]),
-      sheet.map(([, y]) => 0.7 + 0.3 * Math.min(Math.max(y - floor, 0) / 3, 1)), sheet.map(([, y]) => 0.12 + 0.6 * Math.max(0, 1 - (y - floor) / 1.2)));
+    const holes = holesIn(origin, n[2], -n[0], width);
+    for (const piece of without(sheet, holes, (p) => across(p) - start)) {
+      faces.add(wall, piece, piece.map((p) => [across(p) - start, p[1] - ground]),
+        piece.map(([, y]) => 0.7 + 0.3 * Math.min(Math.max(y - floor, 0) / 3, 1)), piece.map(([, y]) => 0.12 + 0.6 * Math.max(0, 1 - (y - floor) / 1.2)));
+    }
 
     // The roof edge: a shallow band that throws a line of shadow.
     const heights = sheet.map((p) => p[1]);
@@ -156,7 +165,7 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
       sheet.forEach((p, i) => {
         const j = (i + 1) % sheet.length;
         const q = sheet[j]!;
-        if (p[1] <= middle || q[1] <= middle) return;
+        if (p[1] <= middle || q[1] <= middle || holes.some((o) => o.high > p[1] - t)) return;
         const [a, b] = along[i]! < along[j]! ? [p, q] : [q, p];
         const push = ([px, py, pz]: V3, out: number, up: number): V3 => [px + n[0] * out, py + up, pz + n[2] * out];
         const span: V2[] = [[0, 0], [width, 0], [width, 0.3], [0, 0.3]];
@@ -173,6 +182,7 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
       const u = (width * (i + 0.5)) / columns;
       for (let y = floor + sill + 0.2; y + h < top - t; y += look.storey) {
         if (y < Math.min(...heights) + 0.3 || random() < look.gaps) continue;
+        if (holes.some((o) => u + w / 2 > o.u0 - 0.1 && u - w / 2 < o.u1 + 0.1 && y + h > o.low - 0.1 && y < o.high + 0.1)) continue;
         const pane = (grow: number, out: number): V3[] =>
           [at(u - w / 2 - grow, y - grow, out), at(u + w / 2 + grow, y - grow, out), at(u + w / 2 + grow, y + h + grow, out), at(u - w / 2 - grow, y + h + grow, out)];
         const uv: V2[] = [[0, sill], [w, sill], [w, sill + h], [0, sill + h]];

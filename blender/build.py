@@ -63,15 +63,14 @@ def build(name, out, pictures):
             result["ground"] = building.ground
             result["low"], result["high"] = arrays["pos"].min(0).round(2).tolist(), arrays["pos"].max(0).round(2).tolist()
             # After the checks, which take a look through an open door for a hole.
-            result["openings"] = cut(building)
-            if result["openings"]:
-                arrays = building.mesh.arrays()
+            result["doors"] = cut(building)
+            arrays = building.mesh.arrays()
         result["triangles"].append(write(building, bake(arrays, level), out / f"{name}-{level}"))
         if pictures and level == 0:
             import preview
             preview.pictures(building, arrays, pictures, getattr(module, "VIEWS", None))
     near, middle, far = result["triangles"]
-    if near > 8000 and middle > 0.3 * near:
+    if middle > 6000 and middle > 0.3 * near:
         result["problems"].append(f"the middle level has {middle} triangles, over 30% of the near level ({near}); aim for 15%")
     if far > 6000:
         result["problems"].append(f"the far level has {far} triangles (at most 6000)")
