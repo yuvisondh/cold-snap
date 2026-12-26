@@ -7,7 +7,7 @@ import { Terrain } from "../world/terrain";
 import { Decks } from "./decks";
 import { KINDS } from "./furniture";
 import { ringGrid } from "./ground";
-import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
 import { sectorsSeen, SECTORS } from "./sectors";
@@ -133,6 +133,24 @@ describe("heights", () => {
     off.sort((a, b) => a - b);
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.05);
     expect(off.at(-1)).toBeLessThan(0.16);
+  });
+
+  test("a pond is level water between upright banks", () => {
+    expect(mapped.pools.length).toBeGreaterThan(0);
+    for (const { p, y } of mapped.pools) {
+      const n = p.length / 2;
+      const [cx, cz] = [0, 1].map((k) => p.reduce((sum, v, i) => sum + (i % 2 === k ? v : 0), 0) / n) as [number, number];
+      expect(heights.heightAt(cx, cz)).toBe(y);
+      expect(heights.sample(cx, cz)!.clear).toBeGreaterThan(HIDE);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = [p[i * 2]!, p[i * 2 + 1]!];
+        const away = Math.hypot(x - cx, z - cz);
+        const [ox, oz] = [x + ((x - cx) / away) * 0.7, z + ((z - cz) / away) * 0.7];
+        if (heights.heightAt(ox, oz) === y) continue;
+        expect(heights.sample(ox, oz)!.clear).toBeLessThan(HIDE);
+        expect(heights.heightAt(ox, oz) - y).toBeGreaterThan(0.2);
+      }
+    }
   });
 
   test("snow lies on lawns, not on cleared walks, and banks along full curbs", () => {

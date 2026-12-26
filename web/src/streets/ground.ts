@@ -3,7 +3,7 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, Fn, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, step, texture,
+  abs, attribute, clamp, float, floor, Fn, hash, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, step, texture,
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -14,6 +14,9 @@ import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
 type V4 = Node<"vec4">;
+
+/** Direction of all bands of dark pavers, from +x towards +z. */
+const BANDS = (150.2 * Math.PI) / 180;
 
 /** Rings of ever larger cells around the camera. Each ring is `CELLS` cells wide. */
 const CELLS = 128;
@@ -230,11 +233,43 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return yes.greaterThan(0.5);
   });
 
+  /**
+   * Paved courts: x is dark instead of pale stone, y the flush concrete strip where paving meets a
+   * lawn. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide, up to 12 m
+   * long, and end row by row at whole pavers.
+   */
+  const lay = Fn(() => {
+    const p = positionWorld.xz as unknown as V2;
+    const [c, s] = [Math.cos(BANDS), Math.sin(BANDS)];
+    const u = p.x.mul(c).add(p.y.mul(s));
+    const v = p.y.mul(c).sub(p.x.mul(s)).toVar();
+    const pixel = p.fwidth().length().mul(0.6).max(0.004).toVar();
+    const edge = (d: Float): Float => smoothstep(pixel.mul(-0.5), pixel.mul(0.5), d) as unknown as Float;
+    const chance = (seed: Float): Float => hash(seed) as unknown as Float;
+    const row = floor(v.div(0.3)).toVar();
+    const band = floor(row.div(6)).toVar();
+    const seed = band.add(4000).toVar();
+    const inside = v.sub(band.mul(6).add(floor(chance(seed).mul(3))).mul(0.3));
+    const wide = floor(chance(seed.add(9000)).mul(3)).add(2).mul(0.3);
+    const stone = floor(u.div(0.6).add(row.mul(0.5))).add(0.5).sub(row.mul(0.5)).mul(0.6);
+    const t = stone.div(12).add(chance(seed.add(18000))).add(chance(row.add(30000)).mul(0.12)).toVar();
+    const own = chance(floor(t).mul(61).add(seed.mul(7)).add(60000)).toVar();
+    const long = step(own.mul(0.3), fract(t)).mul(step(fract(t), fract(own.mul(7.3)).mul(-0.3).add(1)));
+    const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(long);
+    const m = around(p).toVar();
+    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(within(p));
+    // Finer than a pixel, bands become their average.
+    return vec2(mix(dark, 0.36, smoothstep(0.7, 2, pixel)), strip);
+  });
+
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
-    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
+    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown; layNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
-    if (!snow) material.maskNode = there() as never;
+    if (!snow) {
+      material.maskNode = there() as never;
+      material.layNode = lay();
+    }
     else {
       material.maskNode = lies() as never;
       material.polygonOffset = true;
