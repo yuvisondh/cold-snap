@@ -1,5 +1,5 @@
 import { chance, type Builder, type Spot, type Surface } from "./build";
-import { books, plant } from "./dress";
+import { books, cup, plant } from "./dress";
 import type { Piece } from "./plan";
 
 const LEG: Surface = ["metal", 0x55595d];
@@ -19,6 +19,14 @@ export function furnish(build: Builder, use: NonNullable<Piece["use"]>, s: Spot,
       const seats = simple ? [0, 180] : [0, 90, 180, 270];
       const colour = SEATS[Math.floor(roll * SEATS.length)]!;
       for (const turn of seats) chair(build, s.turned(turn + (chance(s.x, s.z, turn) - 0.5) * 34).moved(0, 0, 0.62 + chance(s.z, s.x, turn) * 0.16), colour, simple);
+      // Somebody's lunch: a tray with a bowl and a cup.
+      if (!simple && roll > 0.45) {
+        const tray = s.turned(roll * 720).moved(0.04, 0.745, 0.14);
+        tray.box(build, ["plastic", 0x6b3a2c], -0.2, 0.2, 0, 0.014, -0.14, 0.14, "fklrt");
+        tray.box(build, ["paint", 0xf4f1e8], -0.13, 0.03, 0.014, 0.06, -0.08, 0.08, "fklr");
+        tray.box(build, ["fabric", [0xc77a35, 0x6f8f3f, 0xb04a2c][Math.floor(roll * 30) % 3]!], -0.12, 0.02, 0.05, 0.052, -0.07, 0.07, "t");
+        cup(build, tray.moved(0.12, 0.014, 0.03));
+      }
       return;
     }
     case "library":

@@ -16,6 +16,8 @@ export interface Look {
   accent: number;
   /** How often things stand along the walls, from the words in dress.ts. */
   walls: string;
+  /** The same under windows. */
+  sills: string;
 }
 
 const WARM = 0xffe9c9;
@@ -25,29 +27,29 @@ const COOL = 0xeef4ff;
 /** Concrete and block buildings of the sixties and seventies. */
 const OLD: Look = {
   floor: ["terrazzo", 0xb4ab9c], wall: ["paint", 0xd9d2c0], base: 0x3b3a38, ceiling: "tiles", lamp: NEUTRAL, bright: 1,
-  door: 0x8a5f3c, accent: 0xa3322b, walls: "door door board poster locker bench door fountain bins",
+  door: 0x8a5f3c, accent: 0xa3322b, walls: "door door board poster locker bench door clock fountain safety bins", sills: "radiator radiator bench radiator",
 };
 /** Bright buildings since 2000. */
 const NEW: Look = {
   floor: ["terrazzo", 0xc9c6bf], wall: ["paint", 0xeceae4], base: 0x8f9296, ceiling: "tiles", lamp: COOL, bright: 1.15,
-  door: 0xc49a68, accent: 0xb3262e, walls: "door screen door bench board door fountain bins",
+  door: 0xc49a68, accent: 0xb3262e, walls: "glass screen door bench glass board safety door fountain clock bins", sills: "ledge radiator bench ledge",
 };
 
 const LOOKS: Record<string, Look> = {
   // Student centre: colourful, busy, posters everywhere.
   MSC: { ...OLD, floor: ["terrazzo", 0xc2b7a4], wall: ["paint", 0xe4dccb], lower: ["paint", 0xc0392f], split: 1.05, lamp: WARM, bright: 1.05, door: 0x2f5d7c, accent: 0xe0a526,
-    walls: "board poster vending door mural poster bench board bins fountain door" },
-  MH: { ...OLD, floor: ["terrazzo", 0xbfb3a0], wall: ["brick", 0xa2694c], lamp: WARM, door: 0x3c4a52, accent: 0xe0a526, walls: "poster board door bench poster vending bins" },
+    walls: "board glass poster vending glass mural bench clock board glass bins safety fountain door", sills: "ledge bench ledge radiator" },
+  MH: { ...OLD, floor: ["terrazzo", 0xbfb3a0], wall: ["brick", 0xa2694c], lamp: WARM, door: 0x3c4a52, accent: 0xe0a526, walls: "poster board door bench glass poster safety vending clock bins", sills: "ledge bench radiator" },
   // Red-brown brick, brown tile.
-  ST: { ...OLD, floor: ["tile", 0x7a5a45], wall: ["brick", 0x8c5038], base: 0x2e2622, lamp: WARM, bright: 0.95, door: 0x5b3a26, walls: "arch board arch door poster bench bins fountain" },
-  SS: { ...OLD, wall: ["paint", 0xddd6c2], lower: ["paint", 0x5f8f86], split: 1.2, door: 0xa06a3e, accent: 0x5f8f86, walls: "door board door poster locker door bench fountain bins" },
+  ST: { ...OLD, floor: ["tile", 0x7a5a45], wall: ["brick", 0x8c5038], base: 0x2e2622, lamp: WARM, bright: 0.95, door: 0x5b3a26, walls: "arch board clock arch door poster bench bins safety fountain", sills: "bench radiator bench" },
+  SS: { ...OLD, wall: ["paint", 0xddd6c2], lower: ["paint", 0x5f8f86], split: 1.2, door: 0xa06a3e, accent: 0x5f8f86, walls: "door board frog door poster locker door clock bench safety fountain bins" },
   ICT: { ...NEW, floor: ["terrazzo", 0xaeb4ba], lower: ["wood", 0xb98a58], split: 1.0, accent: 0x2d6a9f },
   CCIT: { ...NEW, floor: ["terrazzo", 0xa9aeb2], accent: 0x2d6a9f },
-  ES: { ...OLD, wall: ["concrete", 0xbfb6a6], floor: ["terrazzo", 0xa89c8a], accent: 0x8a6d3b, walls: "case door board case door poster bench fountain bins" },
-  TFDL: { ...NEW, floor: ["carpet", 0x4b5661], wall: ["paint", 0xf1efe9], accent: 0xd0502f, bright: 1.2, walls: "screen bench door screen door fountain bins" },
-  HNSC: { ...NEW, floor: ["terrazzo", 0xbdb9b0], lower: ["wood", 0xc09a6a], split: 1.1, accent: 0xd8a024, walls: "screen bench board door bench bins fountain" },
+  ES: { ...OLD, wall: ["concrete", 0xbfb6a6], floor: ["terrazzo", 0xa89c8a], accent: 0x8a6d3b, walls: "case door board case clock door poster bench safety fountain bins", sills: "ledge radiator bench" },
+  TFDL: { ...NEW, floor: ["carpet", 0x4b5661], wall: ["paint", 0xf1efe9], accent: 0xd0502f, bright: 1.2, walls: "glass screen glass bench door safety glass fountain bins", sills: "ledge ledge bench" },
+  HNSC: { ...NEW, floor: ["terrazzo", 0xbdb9b0], lower: ["wood", 0xc09a6a], split: 1.1, accent: 0xd8a024, walls: "glass screen bench board glass safety door bench bins clock fountain" },
   MT: { ...NEW, accent: 0xd0502f },
-  AD: { ...OLD, wall: ["paint", 0xe6e0d2], lower: ["wood", 0x7d5436], split: 1.1, lamp: WARM, walls: "door plant door board door bench" },
+  AD: { ...OLD, wall: ["paint", 0xe6e0d2], lower: ["wood", 0x7d5436], split: 1.1, lamp: WARM, walls: "door plant door board door clock bench safety" },
   EDC: { ...OLD, wall: ["concrete", 0xb9b1a3], lower: ["paint", 0xd49a3a], split: 1.0, accent: 0xd49a3a },
   EDT: { ...OLD, wall: ["concrete", 0xb7afa2], accent: 0xd49a3a },
   SH: { ...NEW, wall: ["paint", 0xe9e2d4], lower: ["wood", 0x8a5b38], split: 1.1, lamp: WARM },
