@@ -13,6 +13,7 @@ import { challengeFor, dayOf, FIRST_DAY } from "../web/src/game/challenge";
 import { checkRun } from "../web/src/game/check";
 import { cleanNickname, FRIEND_CODE, friendCode, MAX_FRIENDS, nicknameProblem } from "../web/src/game/people";
 import { MAX_RECORDING } from "../web/src/game/recording";
+import { weatherOfTheDay } from "../web/src/weather/live";
 
 /** Bytes: the longest recording, a nickname in any script, and the rest of the form. */
 export const MAX_BODY = MAX_RECORDING + 512;
@@ -206,18 +207,12 @@ export function memoryStore(now: () => number = Date.now): ScoreStore {
 //   const handler = createScores({ store: databaseStore(), weather: async (noon) => (await weatherOfTheDay(noon)).weather });
 //   export { handler as GET, handler as POST };
 
-/** Stand-in until web/src/weather/live.ts is merged: then use its `weatherOfTheDay`, as in the lines above. */
-const STAND_IN_WEATHER: Weather = {
-  temperature: -8, feelsLike: -13, windSpeed: 3, windFrom: 290, cloudCover: 0.4,
-  precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0,
-};
-
 let local: ReturnType<typeof createScores> | null = null;
 
 /** Scores in memory would vanish and differ between servers, so anywhere but in development this refuses to be the board. */
 async function temporary(request: Request): Promise<Response> {
   if (process.env.NODE_ENV !== "development") return reply(503, { error: "The leaderboard is not set up yet." });
-  local ??= createScores({ store: memoryStore(), weather: async () => STAND_IN_WEATHER });
+  local ??= createScores({ store: memoryStore(), weather: async (noon) => (await weatherOfTheDay(noon)).weather });
   return local(request);
 }
 
