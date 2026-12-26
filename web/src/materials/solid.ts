@@ -118,9 +118,9 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     if (kind === "polished") {
       // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
-      const chip = smoothstep(0.36, 0.46, grain.a).toVar();
-      const pale = mix(tint, vec3(0.7, 0.67, 0.62), 0.4);
-      const kinds = mix(mix(tint.mul(0.42), tint.mul(vec3(0.84, 0.76, 0.67)), smoothstep(0.3, 0.38, grain.r)), pale, smoothstep(0.62, 0.7, grain.r));
+      const chip = smoothstep(0.44, 0.52, grain.a).toVar();
+      const pale = mix(tint, vec3(0.74, 0.71, 0.66), 0.5);
+      const kinds = mix(mix(tint.mul(0.42), tint.mul(vec3(0.84, 0.76, 0.67)), smoothstep(0.35, 0.41, grain.r)), pale, smoothstep(0.57, 0.63, grain.r));
       const veins = tex.noise(place, 0.19).g.mul(0.24).add(0.88);
       colour.assign(mix(tint.mul(0.86).mul(mid.r.mul(0.1).add(0.95)), kinds.mul(veins), chip).mul(tone.mul(d.y).mul(2).add(1)));
     }
