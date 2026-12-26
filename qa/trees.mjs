@@ -1,7 +1,7 @@
 /*
  * Checks that the pictures drawn for far plants have leaves in them, and not only bare wood.
  *   node qa/trees.mjs ["tier=phone" ...]        uses the last `vite build`
- * Reads the sheet of pictures itself, so light, weather and view do not matter. Fails when any kind has too few leaves.
+ * Reads the sheet of pictures itself, so light, weather and view do not matter. Fails when any kind has too few leaves. Reeds have none, only blades.
  */
 import { preview } from "vite";
 import { chromium } from "playwright-core";
@@ -33,7 +33,7 @@ try {
       // Two kinds may share their shapes: a kind ends where the next other shape begins.
       return names.map((name, i) => [name, Math.min(...leaves.slice(first[i], first.slice(i).find((f) => f > first[i])))]);
     });
-    const bare = kinds.filter(([, share]) => share < LEAST).map(([name]) => name);
+    const bare = kinds.filter(([name, share]) => share < LEAST && name !== "reed").map(([name]) => name);
     console.log(`${options || "laptop"}: ${kinds.map(([name, share]) => `${name} ${(share * 100).toFixed(0)}%`).join(", ")}${bare.length ? `\n  too few leaves: ${bare.join(", ")}` : ""}`);
     failed ||= bare.length > 0;
     await page.close();

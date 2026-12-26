@@ -1,3 +1,4 @@
+import type { Mesh } from "three/webgpu";
 import groundUrl from "../../../data/osm/ground.json?url";
 import plantingUrl from "../../../data/osm/planting.json?url";
 import osmUrl from "../../../data/osm/trees.json?url";
@@ -9,8 +10,8 @@ import { Grass } from "./grass";
 import { Impostors } from "./impostors";
 import { Litter } from "./litter";
 import { sprigSheet } from "./pictures";
-import { plant, withMapped, without, type OsmFile, type PlantingFile, type TreeFile } from "./place";
-import { Library, photographTwigs, PlantField } from "./plants";
+import { hedges, plant, withMapped, without, type OsmFile, type PlantingFile, type TreeFile } from "./place";
+import { cost, Library, photographTwigs, PlantField } from "./plants";
 import { Rocks } from "./rocks";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
@@ -26,7 +27,7 @@ export async function create(world: World): Promise<Module> {
   const city = without(all, planting.gone);
   const planted = new Planted(outlines, planting.rounds);
   const library = new Library(growAll(), growSprays());
-  const rows = [...withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass"), ...planting.rows];
+  const rows = [...withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass"), ...planting.rows, ...hedges(planting.hedges, city.kinds.indexOf("hedge"))];
   // Plain terrain: streets' `heightAt` builds a detailed map tile per call, 11 s for every plant, and differs by 1 cm on lawns.
   const plants = plant(rows, (x, z) => world.terrain.heightAt(x, z), (kind, height, luck) => {
     const known = library.names.indexOf(city.kinds[kind]!);
@@ -54,8 +55,9 @@ export async function create(world: World): Promise<Module> {
     return true;
   };
   let pictured = false;
+  const others = [...far.objects, ...grass.objects, tussocks.mesh, litter.mesh, ...rocks.objects] as Mesh[];
   return {
-    objects: [...field.objects, ...far.objects, ...grass.objects, tussocks.mesh, litter.mesh, ...rocks.objects],
+    objects: [...field.objects, ...others],
     update() {
       shared.straw.value = straw(world.time);
       if (!pictured) {
@@ -67,7 +69,7 @@ export async function create(world: World): Promise<Module> {
       }
       const moved = changed();
       // The field first: it tells the others where the viewer is.
-      if (moved || field.settling) field.update();
+      if (moved || field.settling) field.update(others.reduce((sum, o) => sum + cost(o), 0));
       far.update(world.camera.position);
       if (moved) grass.update();
       tussocks.update();

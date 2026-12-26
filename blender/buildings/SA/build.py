@@ -27,7 +27,7 @@ def strip(cell, stairs=False):
 
 
 def entrance(cell, b):
-    """A coloured screen of upright strips between white fins, over dark doors and a pale canopy."""
+    """A coloured screen of upright strips between white fins, over dark doors and a dark canopy."""
     doors, band, screen = cell.rows(2.4, 0.6, None)
     colours, rng = {}, b.rng("screen")
     for i in range(10):
@@ -42,8 +42,9 @@ def entrance(cell, b):
     door.doors(BROWN, DARK)
     for part in (left, right):
         part.curtain(DARK, BROWN, cols=1.5, rows=(2.1,))
-    cell.wall.canopy(cell.u0 - 0.6, cell.u1 + 0.6, 2.45, 1.9, 0.17, "precast#d8d6cc", lights=1.6)
-    cell.wall.sign("SCIENCE A", cell.u0 + 0.3, 2.7, 0.2, WHITE, d=0.02)
+    # The canopy runs on to the left past the next strip, with the name on its end.
+    cell.wall.canopy(cell.u0 - 7.5, cell.u1 + 0.3, 2.68, 1.9, 0.32, BROWN, soffit=OLIVE, lights=2.0)
+    cell.wall.sign("SCIENCE A", cell.u0 - 7.2, 2.74, 0.2, WHITE, d=1.92)
 
 
 def side(wall, b, doors):

@@ -62,3 +62,13 @@ def test_letters_at_hnsc_stay_in_view():
     letters = LineString([(47, -6), (36.5, 0.5)])
     for row, point in zip(ROWS, points(ROWS)):
         assert point.distance(letters) > (0.5 if row[3] < 0.5 else 1.5)
+
+
+def test_hedges_are_clear():
+    """The mapped hedges cross no building, and nothing else that grows low stands in them."""
+    lines = [LineString(h) for h in FILE["hedges"]]
+    assert len(lines) == 16
+    buildings = json.loads((DATA / "city/buildings.json").read_text())
+    faces = [make_valid(Polygon([(x, z) for x, _, z in f])) for b in buildings for f in b["faces"]]
+    assert len(STRtree(faces).query([h.buffer(0.5) for h in lines], predicate="intersects")[0]) == 0
+    assert inside([h.buffer(1.4) for h in lines], [r for r in LEFT if r[5] == 0]) == 0

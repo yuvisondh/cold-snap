@@ -182,13 +182,29 @@ def door_line(node, door):
     return points, out
 
 
+def doorstep(node, door):
+    """The spot that gives a door its height. Doors behind the City's wall keep the height of the ground before that wall."""
+    return door.get("step") or door_line(node, door)[0][-1]
+
+
 MOVED = [
     ("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2),
     ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
     # No photo shows this one. The building model has its east doors here.
     ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
+    # Here it fills one strip of windows in the building model.
+    ("SA", (107.29, -126.33), (106.46, -125.89), 152),
 ]
 """Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
+
+SET_BACK = [
+    # Engineering, CCIT and ICT
+    (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
+    # Social Sciences, Science Theatres, Taylor Institute
+    (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
+]
+"""Doors in glass that stands behind the City's wall line, as measured on the finished building models: spot on the City wall,
+metres behind it, and metres to the right as seen from outside."""
 
 
 @functools.cache
@@ -227,6 +243,10 @@ def open_doors(graph, nodes):
                     hits = [end.interpolate(end.project(h.representative_point())) for h in (end.intersection(w) for w, _ in city_walls()) if not h.is_empty]
                     spot = min(hits, key=lambda h: math.dist((h.x, h.y), (x, z)), default=Point(x, z))
                     d = {**d, "wall": [spot.x, spot.y], "facing": math.degrees(math.atan2(ox, -oz))}
+            (*_, step), (ax, az) = door_line(nodes[d["node"]], d)
+            for px, pz, back, right in SET_BACK:
+                if math.dist(d["wall"], (px, pz)) < 0.1:
+                    d = {**d, "wall": [px - ax * back + az * right, pz - az * back - ax * right], "step": step}
             out.append((place, d))
     return out
 
@@ -290,7 +310,7 @@ def heights(graph, buildings, ground):
     fixed = {n: start[n] for n in ids & outside}
     for _, door in open_doors(graph, nodes):
         if door["node"] in fixed:
-            fixed[door["node"]] = ground(*door_line(nodes[door["node"]], door)[0][-1]) + 0.05
+            fixed[door["node"]] = ground(*doorstep(nodes[door["node"]], door)) + 0.05
     # Bends were added in the same order as the edges, so a bridge finds its own nodes again.
     extra = len(graph["nodes"])
     for e in graph["edges"]:
@@ -751,9 +771,9 @@ def list_doors(graph, nodes, floor, ground):
     for place, d in open_doors(graph, nodes):
         if d["node"] not in floor:
             continue
-        (_, wall, porch), out = door_line(nodes[d["node"]], d)
+        (_, wall, _), out = door_line(nodes[d["node"]], d)
         # A bridge end is no door to the street below it.
-        if abs(floor[d["node"]] - ground(*porch)) > 0.5:
+        if abs(floor[d["node"]] - ground(*doorstep(nodes[d["node"]], d))) > 0.5:
             continue
         doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
     return doors

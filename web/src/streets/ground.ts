@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DataTexture, DataUtils, FloatType, HalfFloatType, Mesh, NearestFilter, LinearFilter, RedFormat, RepeatWrapping, RGBAFormat, Sphere,
+  BufferAttribute, BufferGeometry, DataTexture, DataUtils, FloatType, HalfFloatType, Mesh, NearestFilter, LinearFilter, RedFormat, RepeatWrapping, RGBAFormat,
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
@@ -9,6 +9,7 @@ import {
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
 import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, WINDOW } from "./heights";
+import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
@@ -243,11 +244,37 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return material;
   };
 
-  const ground = quadrants(cells, first, rings, materialFor("ground", false));
+  /** The innermost ring and, as a second mesh, the others, of which each camera draws only the slices it sees. */
+  const aroundCamera = (rings: number, material: NodeMaterial): Mesh[] => {
+    const { position, index } = ringGrid(cells, first, rings);
+    const points = new BufferAttribute(new Float32Array(position), 3);
+    const [inner, ...slices] = index as [number[], ...number[][]];
+    // Half the circle comes twice, so that any run of slices up to half a circle is one piece of the list.
+    const round = [...slices, ...slices.slice(0, SECTORS / 2)];
+    const starts = [0];
+    for (const list of round) starts.push(starts.at(-1)! + list.length);
+    return [inner, round.flat()].map((list, i) => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", points);
+      geometry.setAttribute("normal", points);
+      geometry.setIndex(list);
+      const mesh = new Mesh(geometry, material);
+      mesh.matrixAutoUpdate = mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      if (i) {
+        const hole = (cells / 2) * first;
+        mesh.onBeforeRender = (_renderer, _scene, camera) => {
+          const [from, count] = sectorsSeen(camera, centre.value.x, centre.value.y, hole * grow.value, 3 / cells);
+          geometry.setDrawRange(starts[from]!, starts[from + count]! - starts[from]!);
+        };
+      }
+      return mesh;
+    });
+  };
+  const ground = aroundCamera(rings, materialFor("ground", false));
   // Raised snow stops where the detailed map stops.
   const snowRings = Math.min(rings, Math.round(Math.log2(128 / (first * cells / 2))) + 1);
-  const snow = quadrants(cells, first, snowRings, materialFor("snow", true));
-  for (const mesh of [...ground, ...snow]) mesh.receiveShadow = true;
+  const snow = aroundCamera(snowRings, materialFor("snow", true));
 
   // ---- moving along with the camera
 
@@ -263,6 +290,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const waiting = new Map<string, Uint16Array>();
   const corner = new Vector2();
   const at = new Vector3();
+  let lying = true;
 
   function show(slot: number, name: string, floats: Uint16Array): void {
     loaded.set(slot, name);
@@ -311,23 +339,17 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     }
     if (waiting.size > 80) waiting.delete(waiting.keys().next().value!);
 
-    const covered = shared.snowDepth.value > 0.004;
-    for (const mesh of snow) mesh.visible = covered && grow.value < 4;
-    for (const mesh of [...ground, ...snow]) {
-      const sphere = mesh.geometry.boundingSphere!;
-      const wide = (mesh.userData.half as number) * grow.value;
-      sphere.center.set(centre.value.x + (mesh.userData.x as number) * wide * 0.5, at.y, centre.value.y + (mesh.userData.z as number) * wide * 0.5);
-      sphere.radius = wide * 0.75;
-    }
+    const covered = shared.snowDepth.value > 0.004 && grow.value < 4;
+    if (covered !== lying) for (const mesh of snow) mesh.visible = lying = covered;
     return missing.sort((a, b) => a[0] - b[0]).map(([, col, row]) => [col, row]);
   }
   return { objects: [...ground, ...snow], update, receive };
 }
 
-/** Points (x, z, cell size) and triangles of the rings, in four corner pieces. */
+/** Points (x, z, cell size) and triangles of the rings: the innermost first, then the others by slice of the circle. */
 export function ringGrid(cells: number, first: number, rings: number): { position: number[]; index: number[][] } {
   const position: number[] = [];
-  const index: number[][] = [[], [], [], []];
+  const index: number[][] = Array.from({ length: SECTORS + 1 }, () => []);
   const half = cells / 2;
   for (let ring = 0; ring < rings; ring++) {
     const h = first * 2 ** ring;
@@ -348,7 +370,7 @@ export function ringGrid(cells: number, first: number, rings: number): { positio
       for (let c = -half; c < half; c++) {
         if (hole && r >= -hole && r < hole && c >= -hole && c < hole) continue;
         const a = start + (r + half) * wide + c + half;
-        const list = index[(r < 0 ? 0 : 2) + (c < 0 ? 0 : 1)]!;
+        const list = index[ring ? sectorOf(c + 0.5, r + 0.5) + 1 : 0]!;
         // Alternate the diagonal so slopes look the same in every direction.
         if ((r + c) & 1) list.push(a, a + wide, a + 1, a + 1, a + wide, a + wide + 1);
         else list.push(a, a + wide, a + wide + 1, a, a + wide + 1, a + 1);
@@ -357,22 +379,3 @@ export function ringGrid(cells: number, first: number, rings: number): { positio
   }
   return { position, index };
 }
-
-/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
-function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
-  const { position, index } = ringGrid(cells, first, rings);
-  const half = cells / 2;
-  const shared = new BufferAttribute(new Float32Array(position), 3);
-  return index.map((list, i) => {
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", shared);
-    geometry.setAttribute("normal", shared);
-    geometry.setIndex(list);
-    geometry.boundingSphere = new Sphere(new Vector3(), 1);
-    const mesh = new Mesh(geometry, material);
-    mesh.matrixAutoUpdate = false;
-    mesh.userData = { x: i & 1 ? 1 : -1, z: i & 2 ? 1 : -1, half: half * first * 2 ** (rings - 1) };
-    return mesh;
-  });
-}
-

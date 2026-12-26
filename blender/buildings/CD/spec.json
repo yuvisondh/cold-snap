@@ -106,6 +106,12 @@
     "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
     "https://commons.wikimedia.org/wiki/File:Cascade_Hall,_U_of_C.jpg"
   ],
-  "assumptions": ["Architect not found.", "The outline has more folds than one photo shows; every fold gets the same brick piece."],
+  "assumptions": [
+    "Architect not found.",
+    "The outline has more folds than one photo shows; every fold gets the same brick piece.",
+    "The parts of a wall follow its width: wide folds get the glazed bay between two window columns, narrow ones plain windows. Only the inner side of the V is on the photo.",
+    "The outer sides repeat the inner side.",
+    "The two flared glass towers stand where the City has the two raised roofs."
+  ],
   "unseen": ["outer (north) side of the V"]
 }

@@ -7,6 +7,7 @@ fills the City's canopy outlines by rule:
 
 gone     rows of data/city/trees.json that are not there: on paving, or where photos show something else
 rounds   x, z and radius of rounds of bark under trees that stand in a lawn
+hedges   lines of clipped hedge as mapped; the map gives no height, so the site draws them 1 m high
 rows     plants to add, in the same columns; reeds have a seventh number, the metres they stand below the bank
 """
 import json
@@ -127,6 +128,11 @@ def main():
             for x, z in scatter(inner.buffer(-0.4), 1.15, random):
                 rows.append(low_shrub(main_kind if random.random() < 0.75 else "rose", x, z, random))
 
+    # The car parks in the west and the lane in the south have mapped hedges between them.
+    street = json.loads((HERE / "osm" / "street.json").read_text())
+    hedges = [e["points"] for e in street if e["kind"] == "barrier=hedge"]
+    clear(unary_union([LineString(h) for h in hedges]).buffer(1.6), lambda r: r[5] == 0)
+
     for reeds in map(area, ground["reeds"]):
         clear(reeds.buffer(0.3))
         rows += [plant("reed", x, z, random.uniform(1.2, 1.6), 0.42) for x, z in scatter(reeds.buffer(-0.2), 0.62, random)]
@@ -154,7 +160,7 @@ def main():
             rows.append(plant("elm", x, z, height, height * 0.3, height * 0.0125))
             rounds.append([x, z, 0.6])
 
-    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds}
+    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges}
     lines = ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows)
     OUT.write_text(json.dumps(head, separators=(",", ":"))[:-1] + ',"rows":[\n' + lines + "\n]}\n")
     print(f"{len(gone)} removed, {len(rows)} added, {len(rounds)} rounds of bark, {OUT.stat().st_size / 1e3:.0f} kB")
