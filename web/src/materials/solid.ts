@@ -1,6 +1,6 @@
 import { Color, type Node } from "three/webgpu";
 import {
-  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, frameId, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
+  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
   positionWorld, screenCoordinate, smoothstep, step, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -270,29 +270,27 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
   })();
 }
 
-/** Chain-link or punched sheet: a pattern of holes that turns into an even dither when it gets too fine to see. */
-export function fenceMask(coord: V2, moving: boolean): Node<"bool"> {
+/** Chain-link or punched sheet: how much of each point is wire. Holes too fine to see become their average. */
+export function fenceShare(coord: V2): F {
   const p = vec2(coord.x.add(coord.y), coord.x.sub(coord.y)).div(0.05 * Math.SQRT2);
   const wire = fract(p).sub(0.5).abs();
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel), moving);
+  return mix(solid, float(0.16), smoothstep(0.012, 0.035, pixel));
 }
 
 /** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
-export function meshMask(coord: V2, moving: boolean): Node<"bool"> {
+export function meshShare(coord: V2): F {
   const row = coord.y.div(0.01);
   const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
-  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()), moving);
+  return mix(slot.oneMinus(), float(0.68), smoothstep(0.0015, 0.004, coord.fwidth().length()));
 }
 
-/**
- * Shows the pattern near by, and further away a steady share of the pixels. With `moving`, other pixels are chosen in every
- * frame: laptops blend frames, which turns the dots into an even veil. Phones do not, so there the dots stay where they are.
- */
-function cover(pattern: F, share: number, far: F, moving: boolean): Node<"bool"> {
-  const spot = moving ? screenCoordinate.add(float(frameId.mod(64)).mul(5.588238)) : screenCoordinate;
-  const dither = fract(fract(spot.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-  return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
+/** Lets what is behind show through the open share. A shadow map holds no halves, so there the share becomes dots that never move. */
+export function sheer(material: SurfaceMaterial, share: F): void {
+  const dots = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+  material.opacityNode = share;
+  material.maskNode = share.greaterThan(0.02);
+  material.maskShadowNode = share.greaterThan(dots);
 }
