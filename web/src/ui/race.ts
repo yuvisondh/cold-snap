@@ -84,7 +84,7 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   racing(true);
   active = { challenge, mode, weather, run: null, rivals: [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
-  world.teleport = { x: challenge.from.x, z: challenge.from.z, heading: bearing(challenge.from, challenge.to) };
+  world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, challenge.to) };
   world.paused = true;
   world.race = { phase: "countdown", count: 3, warmth: 1 };
   setText(goal, challenge.to.name);
