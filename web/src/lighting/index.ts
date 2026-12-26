@@ -149,7 +149,7 @@ export async function create(world: World): Promise<Module> {
       light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
       const wanted = room ? indoorExposure(room, next) : next.exposure;
       exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
-      clouds.drift(dt);
+      clouds.drift(dt, time);
       lamps.update(world);
       camera.getWorldPosition(eye);
       view.mesh.position.copy(eye);
