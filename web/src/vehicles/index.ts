@@ -6,7 +6,7 @@ import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { headsignOf, shapeOf, stopOf, vehiclesAt } from "../transit";
 import { BUS, busDoors } from "./bus";
-import { ahead, busAt, Buses, BusRoads, busLength, busPoses, discs, type Bus } from "./buses";
+import { ahead, busAt, Buses, busOn, BusRoads, busLength, busPoses, discs, type Bus } from "./buses";
 import { carSize } from "./car";
 import { dress, Fleet, type Parked } from "./fleet";
 import { Ground } from "./ground";
@@ -14,17 +14,19 @@ import { buildLanes, drapeLanes, type Road } from "./lanes";
 import { compass, type Pose, type XZ } from "./line";
 import { look, surface, thinWires } from "./looks";
 import { buildOverpass, onDeck } from "./overpass";
-import { Signs } from "./signs";
+import { Signs, type Sign } from "./signs";
 import { PLATFORM, STATION } from "./place";
 import { buildStation, CLOSED } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
 import { TRUCK, trainDoors } from "./train";
 import { carPoses, Trains, type Train } from "./trains";
-import { Traffic, type Disc } from "./traffic";
+import { Traffic, type Disc, type Scene } from "./traffic";
 
 export { underStationRoof } from "./station";
 
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
+/** For places that are used at once and not kept. */
+const HERE = pose();
 
 export async function create(world: World): Promise<Module> {
   const phone = world.tier === "phone";
@@ -92,72 +94,128 @@ export async function create(world: World): Promise<Module> {
   objects.push(signs.mesh);
 
   let clock = 0;
+  // Lists that are refilled in place every frame. Long ones are read by index: `for of` makes an object per step at first.
+  const cars: Disc[] = [];
+  const person: Disc = { x: 0, z: 0, radius: 0.6 };
+  const doorsOf = new Map<Train | Bus, { s: number; doors: Door[] }>();
+  const { matrixWorld, position: eye } = world.camera;
+  const scene: Scene = {
+    x: 0, z: 0, wanted: 0, grip: 1, reach: phone ? 220 : 420, things: [], soon: [], walkers: [],
+    hidden: (x, z) => (x - eye.x) ** 2 + (z - eye.z) ** 2 > 170 ** 2 || (x - eye.x) * matrixWorld.elements[8]! + (z - eye.z) * matrixWorld.elements[10]! > 6,
+  };
+  let share = 1;
+  let shareAt = NaN;
   let parked: Parked[] = [];
   let parkedFrom = 0;
   let parkedAt = { x: Infinity, z: 0 };
-  /** Parked cars that already stand on the exact ground. */
-  const settled = new Map<string, Parked>();
+  /** Every parked car made so far, by stall. */
+  const known = new Map<number, Parked>();
+  let turn = 0;
 
   const update = (dt: number) => {
     clock += dt;
-    const { camera, player } = world;
-    const at = camera.position;
+    const { player } = world;
+    const at = eye;
     const vehicles = vehiclesAt(world.time);
     ground.begin(at.x, at.z);
     trains.update(vehicles, dt);
 
-    const cars: Disc[] = traffic.cars.flatMap((car) => [0.9, car.length / 2, car.length - 0.9].map((back) => ({ ...traffic.at(car, back, pose()), radius: 0.95 })));
-    const person = { x: player.x, z: player.z, radius: 0.6 };
     const onRoad = !player.indoors;
-    buses.update(vehicles, dt, onRoad ? [...cars, person] : cars);
-    const running = [...buses.all.values()];
-    traffic.update(dt, {
-      x: at.x, z: at.z,
-      reach: phone ? 220 : 420,
-      wanted: (phone ? 14 : 52) * busyness(world.time),
-      grip: 1 - 0.4 * shared.snowCover.value,
-      things: [...running.flatMap(discs), ...(onRoad ? [person] : [])],
-      soon: running.flatMap(ahead),
-      walkers: onRoad ? [player, ...world.walkers] : world.walkers,
-      hidden: (x, z) => Math.hypot(x - at.x, z - at.z) > 170 || (x - at.x) * camera.matrixWorld.elements[8]! + (z - at.z) * camera.matrixWorld.elements[10]! > 6,
-    });
+    person.x = player.x;
+    person.z = player.z;
+    let n = 0;
+    for (let i = 0; i < traffic.cars.length; i++) for (let k = 0; k < 3; k++) cars[n++] = traffic.cars[i]!.body[k]!;
+    if (onRoad) cars[n++] = person;
+    cars.length = n;
+    buses.update(vehicles, dt, cars);
+
+    // How busy the roads are changes by the hour.
+    if (Math.floor(world.time / 600_000) !== shareAt) {
+      shareAt = Math.floor(world.time / 600_000);
+      share = busyness(world.time);
+    }
+    scene.x = at.x;
+    scene.z = at.z;
+    scene.wanted = (phone ? 14 : 52) * share;
+    scene.grip = 1 - 0.4 * shared.snowCover.value;
+    n = 0;
+    let soon = 0;
+    for (const bus of buses.list) {
+      const body = discs(bus);
+      for (let i = 0; i < body.length; i++) scene.things[n++] = body[i]!;
+      soon = ahead(bus, scene.soon, soon);
+    }
+    if (onRoad) scene.things[n++] = person;
+    scene.things.length = n;
+    scene.soon.length = soon;
+    scene.walkers = onRoad ? [player, ...world.walkers] : world.walkers;
+    traffic.update(dt, scene);
 
     // Stalls appear when streets has loaded; the choice of cars only changes when the visitor moves on.
     if (world.stalls.length && !parkedFrom) world.solids.push(parkedBoxes(world));
     if (world.stalls.length !== parkedFrom || Math.hypot(at.x - parkedAt.x, at.z - parkedAt.z) > 8) {
       parkedFrom = world.stalls.length;
       parkedAt = { x: at.x, z: at.z };
-      parked = nearestParked(world, phone ? 40 : 150, phone ? 90 : 220).map((car) => settled.get(car.key) ?? car);
+      parked = nearestParked(world, known, phone ? 40 : 150, phone ? 90 : 220);
     }
-    for (const car of parked) if (!settled.has(car.key) && settle(car, ground)) settled.set(car.key, car);
+    // A few cars per frame ask for the exact ground, until they have it.
+    for (let i = 0; i < 10 && parked.length; i++) settle(parked[turn++ % parked.length]!, ground);
 
     fleet.begin();
-    for (const train of trains.all.values()) fleet.drawTrain(train, clock);
-    for (const bus of running) fleet.drawBus(bus);
-    for (const car of traffic.cars) fleet.drawCar(car, traffic, clock);
-    for (const car of parked) fleet.drawParked(car);
+    for (const train of trains.list) fleet.drawTrain(train, clock);
+    for (const bus of buses.list) fleet.drawBus(bus);
+    for (let i = 0; i < traffic.cars.length; i++) fleet.drawCar(traffic.cars[i]!, traffic, clock);
+    for (let i = 0; i < parked.length; i++) fleet.drawParked(parked[i]!);
     fleet.end();
 
     let next = station.signs.length;
-    for (const bus of running) next = busSigns(signs, next, bus, at);
+    for (const bus of buses.list) next = busSigns(signs, next, bus, at);
     signs.mesh.count = next;
 
-    world.doors = [...trains.all.values()].flatMap(openTrainDoors).concat(running.flatMap(openBusDoors));
+    openDoors();
     breathe(dt);
     if (plain) {
       const far = Math.hypot(at.x - 434.5, at.z + 226.5) > 130;
       plain.visible = far;
       trim.visible = !far;
     }
-    world.traffic = running.map((bus) => {
+    let count = 0;
+    for (const bus of buses.list) {
       const length = busLength(bus.long);
-      const p = busAt(bus, length / 2);
-      return { x: p.x, y: p.y, z: p.z, heading: compass(p.dx, p.dz), length, width: 2.6, speed: bus.v };
-    });
-    for (const car of traffic.cars) {
-      const p = traffic.at(car, car.length / 2, pose());
-      world.traffic.push({ x: p.x, y: p.y, z: p.z, heading: compass(p.dx, p.dz), length: car.length, width: carSize(car.kind).width, speed: car.v });
+      report(count++, busAt(bus, length / 2, HERE), length, 2.6, bus.v);
     }
+    for (let i = 0; i < traffic.cars.length; i++) {
+      const car = traffic.cars[i]!;
+      report(count++, traffic.at(car, car.length / 2, HERE), car.length, carSize(car.kind).width, car.v);
+    }
+    world.traffic.length = count;
+  };
+
+  /** Fills in one row of `world.traffic`. */
+  const report = (i: number, p: Pose, length: number, width: number, speed: number) => {
+    const row = (world.traffic[i] ??= { x: 0, y: 0, z: 0, heading: 0, length: 0, width: 0, speed: 0 });
+    row.x = p.x;
+    row.y = p.y;
+    row.z = p.z;
+    row.heading = compass(p.dx, p.dz);
+    row.length = length;
+    row.width = width;
+    row.speed = speed;
+  };
+
+  /** Lists the open doors anew when one opens, shuts or moves. */
+  const openDoors = () => {
+    let changed = false;
+    const check = <T extends Train | Bus>(vehicle: T, doors: (vehicle: T) => Door[]) => {
+      const known = doorsOf.get(vehicle);
+      if (vehicle.doors < 0.9 ? !known : known && Math.abs(known.s - vehicle.s) < 0.01) return;
+      changed = true;
+      if (vehicle.doors < 0.9) doorsOf.delete(vehicle); else doorsOf.set(vehicle, { s: vehicle.s, doors: doors(vehicle) });
+    };
+    for (const train of trains.list) check(train, trainDoorsOf);
+    for (const bus of buses.list) check(bus, busDoorsOf);
+    for (const vehicle of doorsOf.keys()) if (trains.all.get(vehicle.id) !== vehicle && buses.all.get(vehicle.id) !== vehicle) changed = doorsOf.delete(vehicle);
+    if (changed) world.doors = [...doorsOf.values()].flatMap(({ doors }) => doors);
   };
 
   /** Exhaust in the cold, and what the tyres throw up. */
@@ -168,10 +226,9 @@ export async function create(world: World): Promise<Module> {
     const loose = Math.max(shared.wetness.value * 0.8, shared.snowCover.value);
     const snowy = shared.snowCover.value > shared.wetness.value * 0.8;
     const reach = phone ? 35 : 80;
+    const near = (x: number, z: number) => (x - at.x) * (x - at.x) + (z - at.z) * (z - at.z) < reach * reach;
+    const j = () => random() - 0.5;
     const give = (p: Pose, v: number, width: number, exhaust: number, height: number) => {
-      const away = Math.hypot(p.x - at.x, p.z - at.z);
-      if (away > reach) return;
-      const j = () => random() - 0.5;
       if (cold > 0 && random() < dt * exhaust * (v < 2 ? 7 : 4)) {
         const side = -width * 0.28;
         const [x, z] = [p.x + p.dz * side, p.z - p.dx * side];
@@ -182,10 +239,13 @@ export async function create(world: World): Promise<Module> {
         puffs.add(p.x + p.dz * side, p.y + 0.2, p.z - p.dx * side, p.dx * v * 0.45 + j(), 0.5 + random() * 0.4, p.dz * v * 0.45 + j(), 0.25, snowy ? 0.9 : 0.6, (snowy ? 0.2 : 0.13) * Math.min(v / 14, 1) * loose, 0.8 + random() * 0.7);
       }
     };
-    for (const car of traffic.cars) give(traffic.at(car, car.length - 0.1, pose()), car.v, 1.85, 1, 0.3);
-    for (const bus of buses.all.values()) give(busAt(bus, busLength(bus.long)), bus.v, 2.5, 1.6, 0.45);
+    for (const car of traffic.cars) if (near(car.body[2]!.x, car.body[2]!.z)) give(traffic.at(car, car.length - 0.1, HERE), car.v, 1.85, 1, 0.3);
+    for (const bus of buses.list) if (near(discs(bus).at(-1)!.x, discs(bus).at(-1)!.z)) give(busAt(bus, busLength(bus.long), HERE), bus.v, 2.5, 1.6, 0.45);
     // Trains stir up the snow between the rails.
-    for (const train of trains.all.values()) if (train.v > 5 && snowy) for (let i = 0; i < 3; i++) give(train.line.at(train.s + (random() - 0.6) * train.cars * 26), train.v * 0.7, 3.2, 0, 0.3);
+    if (snowy) for (const train of trains.list) if (train.v > 5) for (let i = 0; i < 3; i++) {
+      const p = train.line.at(train.s + (random() - 0.6) * train.cars * 26, HERE);
+      if (near(p.x, p.z)) give(p, train.v * 0.7, 3.2, 0, 0.3);
+    }
     puffs.update(dt, shared.wind.value.x, shared.wind.value.y);
   };
 
@@ -208,8 +268,7 @@ function threshold(id: string, vehicle: string, from: Pose, to: Pose, along: num
   return { id, vehicle, x: from.x + dx * along + nx * out, y: from.y + floor, z: from.z + dz * along + nz * out, heading: compass(nx, nz) };
 }
 
-function openTrainDoors(train: Train): Door[] {
-  if (train.doors < 0.9) return [];
+function trainDoorsOf(train: Train): Door[] {
   return Array.from({ length: train.cars }, (_, car) => {
     const { joint, front, rear } = carPoses(train, car, TRUCK);
     const left = train.platformLeft ? 1 : -1;
@@ -221,29 +280,37 @@ function openTrainDoors(train: Train): Door[] {
   }).flat();
 }
 
-function openBusDoors(bus: Bus): Door[] {
-  if (bus.doors < 0.9) return [];
+function busDoorsOf(bus: Bus): Door[] {
   return busPoses(bus).flatMap(({ part, back, front }) => busDoors(part).map((z, i) => threshold(`${bus.key}/${part}${i}`, bus.key, back, front, z, -1, 1.32, 0.4)));
 }
 
 /** Route number and destination above the windscreen, by the front door and at the back. */
 function busSigns(signs: Signs, next: number, bus: Bus, eye: { x: number; z: number }): number {
   const main = bus.long ? BUS.front : BUS.city;
-  const [front, back] = [busAt(bus, main.nose - main.base), busAt(bus, main.nose)];
-  if (Math.hypot(front.x - eye.x, front.z - eye.z) > 110) return next;
+  busOn(bus, main.nose - main.base, FRONT);
+  if (Math.hypot(FRONT.x - eye.x, FRONT.z - eye.z) > 110) return next;
+  const [front, back] = [busAt(bus, main.nose - main.base, FRONT), busAt(bus, main.nose, HERE)];
   const length = Math.hypot(front.x - back.x, front.y - back.y, front.z - back.z);
   const [fx, fy, fz] = [(front.x - back.x) / length, (front.y - back.y) / length, (front.z - back.z) / length];
   const flat = Math.hypot(fx, fz);
   const [lx, lz] = [fz / flat, -fx / flat];
-  const body = new Matrix4().set(lx, -fx * fy / flat, fx, back.x, 0, flat, fy, back.y, lz, -fz * fy / flat, fz, back.z, 0, 0, 0, 1);
-  const put = (x: number, y: number, z: number, turn: number, width: number, height: number, text: string) =>
-    signs.set(next++, { matrix: new Matrix4().makeRotationY(turn).setPosition(x, y, z).premultiply(body), width, height, text, style: "led" });
-  const words = `${bus.route} ${headsignOf(bus.id)}`.toUpperCase();
+  BODY.set(lx, -fx * fy / flat, fx, back.x, 0, flat, fy, back.y, lz, -fz * fy / flat, fz, back.z, 0, 0, 0, 1);
+  const put = (x: number, y: number, z: number, turn: number, width: number, height: number, text: string) => {
+    SIGN.matrix.makeRotationY(turn).setPosition(x, y, z).premultiply(BODY);
+    signs.set(next++, Object.assign(SIGN, { width, height, text }));
+  };
+  let words = WORDS.get(bus.id);
+  if (!words) WORDS.set(bus.id, (words = `${bus.route} ${headsignOf(bus.id)}`.toUpperCase()));
   put(-0.85, 2.56, main.nose - 0.055, 0, 1.7, 0.24, words);
   put(-1.292, 2.42, main.nose - 2.75, -Math.PI / 2, 0.95, 0.17, words);
   if (!bus.long) put(0.35, 2.42, main.tail - 0.006, Math.PI, 0.7, 0.22, bus.route);
   return next;
 }
+const FRONT = pose();
+const BODY = new Matrix4();
+const SIGN: Sign = { matrix: new Matrix4(), width: 0, height: 0, text: "", style: "led" };
+/** What the signs of each trip say. */
+const WORDS = new Map<string, string>();
 
 /** Share of the usual traffic by hour in Calgary. */
 function busyness(time: number): number {
@@ -271,14 +338,18 @@ function parkedBoxes(world: World): InstancedMesh {
 }
 
 /** Cars in the stalls around the visitor. */
-function nearestParked(world: World, most: number, reach: number): Parked[] {
+function nearestParked(world: World, known: Map<number, Parked>, most: number, reach: number): Parked[] {
   const { x, z } = world.camera.position;
-  return world.stalls
-    .map((stall, i) => ({ stall, i, away: Math.hypot(stall.x - x, stall.z - z) }))
-    .filter(({ away, i }) => away < reach && taken(i))
-    .sort((a, b) => a.away - b.away)
-    .slice(0, most)
-    .map(({ stall, i }) => parkedCar(world, stall, i));
+  const near: { i: number; away: number }[] = [];
+  world.stalls.forEach((stall, i) => {
+    const away = Math.hypot(stall.x - x, stall.z - z);
+    if (away < reach && taken(i)) near.push({ i, away });
+  });
+  return near.sort((a, b) => a.away - b.away).slice(0, most).map(({ i }) => {
+    const car = known.get(i) ?? parkedCar(world, world.stalls[i]!, i);
+    known.set(i, car);
+    return car;
+  });
 }
 
 function parkedCar(world: World, stall: World["stalls"][number], i: number): Parked {
@@ -293,17 +364,19 @@ function parkedCar(world: World, stall: World["stalls"][number], i: number): Par
   const aside = (random() - 0.5) * 0.24;
   const [bx, bz] = [stall.x + dx * shift - dz * aside, stall.z + dz * shift + dx * aside];
   const y = world.terrain.heightAt(bx, bz);
-  return { key: `p${i}`, kind, paint, back: { x: bx, y, z: bz, dx, dz }, rise: (world.terrain.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
+  return { key: `p${i}`, kind, paint, stood: null, settled: false, back: { x: bx, y, z: bz, dx, dz }, rise: (world.terrain.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
 }
 
-/** Puts a parked car on the exact ground. False while that is not known. */
-function settle(car: Parked, ground: Ground): boolean {
+/** Puts a parked car on the exact ground as soon as that is known. */
+function settle(car: Parked, ground: Ground): void {
+  if (car.settled) return;
   const { back } = car;
   const { wheelbase } = carSize(car.kind);
   const y = ground.exact(back.x, back.z);
   const front = ground.exact(back.x + back.dx * wheelbase, back.z + back.dz * wheelbase);
-  if (y === null || front === null) return false;
+  if (y === null || front === null) return;
   back.y = y;
   car.rise = (front - y) / wheelbase;
-  return true;
+  car.settled = true;
+  car.stood = null;
 }
