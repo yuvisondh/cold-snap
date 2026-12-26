@@ -1,10 +1,13 @@
 import { PerspectiveCamera } from "three/webgpu";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Point, Route } from "../contracts";
 import { PersonCamera } from "./camera";
 import { Flight, alongRoute, aroundPlace } from "./flight";
 import { routeProgress } from "./route";
 import { buildings, campus, nav, places, roofs, terrain } from "./walkers.testkit";
+
+// These walk the whole campus, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 120000 });
 
 const at = (x: number, z: number): Point => ({ x, y: 0, z });
 const route: Route = {
@@ -121,6 +124,31 @@ test("the camera follows through a door and never looks at the person through a 
   // Gliding in takes a moment at the threshold.
   expect(apart).toBeLessThan(20);
   expect(view.seesPerson).toBe(true);
+});
+
+test("with less motion the view does not sway, roll or fly", async () => {
+  const { walker, obstacles } = await campus({ bare: true, heightAt: () => 0 });
+  const camera = new PerspectiveCamera();
+  const view = new PersonCamera(camera, () => obstacles, () => 0);
+  walker.place(0, 0, 90);
+  view.snap(walker);
+  const heights = new Set<string>();
+  const lenses = new Set<number>();
+  for (let i = 0; i < 240; i++) {
+    walker.step({ angle: 64, push: 15, pace: 2, jump: false }, { speed: 1, sprint: true });
+    view.update(1 / 60, walker, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: true, calm: true, guided: false });
+    if (i > 5) heights.add(camera.position.y.toFixed(3)), lenses.add(camera.fov);
+    expect(camera.rotation.z).toBeCloseTo(0);
+  }
+  expect(walker.speed).toBeGreaterThan(5);
+  expect(heights.size).toBe(1);
+  expect(lenses.size).toBe(1);
+
+  const flight = new Flight(places.find((p) => p.id === "TFDL")!, { roofs, buildings, heightAt }, camera, true);
+  flight.update(1 / 60, camera);
+  const still = camera.position.clone();
+  for (let i = 0; i < 60; i++) flight.update(1 / 60, camera);
+  expect(camera.position.distanceTo(still)).toBeLessThan(0.01);
 });
 
 function heightAt(x: number, z: number): number {

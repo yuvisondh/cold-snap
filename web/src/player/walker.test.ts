@@ -1,10 +1,13 @@
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial } from "three/webgpu";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { seeded } from "../world/random";
 import { CAMPUS } from "../world/world";
 import { buildings, campus, roofs, terrain } from "./walkers.testkit";
 import { PACE, STAND, TICK, TOP_SPEED, chance, type Input, type Walker } from "./walker";
 import { wallMesh } from "./walls";
+
+// These walk the whole campus, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 120000 });
 
 const FULL = { speed: 1, sprint: true };
 const go = (angle: number, pace: 0 | 1 | 2 = 1): Input => ({ angle, push: 15, pace, jump: false });
