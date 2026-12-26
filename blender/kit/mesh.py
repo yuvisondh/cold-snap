@@ -72,7 +72,8 @@ def bvh(a, with_ground=False):
             for j in range(w - 1):
                 k = base + i * w + j
                 polys += [(k, k + 1, k + w), (k + 1, k + w + 1, k + w)]
-    return BVHTree.FromPolygons(points, polys, all_triangles=True), face
+    # Without a little slack, rays now and then slip through level and upright faces.
+    return BVHTree.FromPolygons(points, polys, all_triangles=True, epsilon=0.002), face
 
 
 def hemisphere(n):

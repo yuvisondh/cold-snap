@@ -1,6 +1,6 @@
 """Runs inside Blender: builds every level of the named buildings and writes plain arrays for pack.mjs.
 
-blender --background --python blender/build.py -- <output folder> <ID> [<ID> ...]
+blender --background --python blender/build.py -- <output folder> [--pictures <folder>] <ID> [<ID> ...]
 """
 import importlib.util
 import json
@@ -40,7 +40,7 @@ def write(building, arrays, out):
     return len(index)
 
 
-def build(name, out):
+def build(name, out, pictures):
     folder = HERE / "buildings" / name
     spec = importlib.util.spec_from_file_location(f"building_{name}", folder / "build.py")
     module = importlib.util.module_from_spec(spec)
@@ -57,6 +57,9 @@ def build(name, out):
             result["ground"] = building.ground
             result["low"], result["high"] = arrays["pos"].min(0).round(2).tolist(), arrays["pos"].max(0).round(2).tolist()
         result["triangles"].append(write(building, bake(arrays, level), out / f"{name}-{level}"))
+        if pictures and level == 0:
+            import preview
+            preview.pictures(building, arrays, pictures, getattr(module, "VIEWS", None))
     near, middle, far = result["triangles"]
     if near > 8000 and middle > 0.3 * near:
         result["problems"].append(f"the middle level has {middle} triangles, over 30% of the near level ({near}); aim for 15%")
@@ -67,10 +70,13 @@ def build(name, out):
 
 def main():
     out, *names = sys.argv[sys.argv.index("--") + 1:]
+    pictures = None
+    if names[0] == "--pictures":
+        pictures, names = names[1], names[2:]
     for name in names:
         start = time.time()
         try:
-            result = build(name, Path(out))
+            result = build(name, Path(out), pictures)
         except Exception:
             result = {"id": name, "error": traceback.format_exc(limit=-4)}
         result["seconds"] = round(time.time() - start, 1)

@@ -3,25 +3,31 @@
  *   npm run models                      everything that changed
  *   npm run models -- ES SA             only these, if they changed
  *   npm run models -- ES --force        even if nothing changed
+ *   npm run models -- ES --pictures <folder>   also draws quick pictures (always rebuilds)
  *   npm run models -- --copy <folder>   also copies the finished files there
- * Output: web/public/models/<ID>-0.glb (near), -1 (middle), -2 (far) and index.json for the site.
+ * Output: web/public/models/<ID>-0.glb.gz (near), -1 (middle), -2 (far) and index.json for the site.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { pack } from "./pack.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "web/public/models");
 const blender = process.env.BLENDER ?? "/Applications/Blender.app/Contents/MacOS/Blender";
 const args = process.argv.slice(2);
-const force = args.includes("--force");
-const copyAt = args.indexOf("--copy");
-const copy = copyAt >= 0 ? args[copyAt + 1] : null;
-const asked = args.filter((a, i) => !a.startsWith("--") && !(copyAt >= 0 && i === copyAt + 1));
+const take = (name) => {
+  const at = args.indexOf(name);
+  return at < 0 ? null : args.splice(at, 2)[1];
+};
+const copy = take("--copy");
+const pictures = take("--pictures");
+const force = args.includes("--force") || pictures !== null;
+const asked = args.filter((a) => !a.startsWith("--"));
 
 const folder = (id) => join(root, "blender/buildings", id);
 const every = readdirSync(join(root, "blender/buildings")).filter((id) => existsSync(join(folder(id), "build.py")));
@@ -43,7 +49,7 @@ let failed = false;
 if (stale.length) {
   const work = mkdtempSync(join(tmpdir(), "models-"));
   try {
-    const run = spawnSync(blender, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", join(root, "blender/build.py"), "--", work, ...stale], { encoding: "utf8" });
+    const run = spawnSync(blender, ["--background", "--factory-startup", "--python-exit-code", "1", "--python", join(root, "blender/build.py"), "--", work, ...(pictures ? ["--pictures", resolve(pictures)] : []), ...stale], { encoding: "utf8" });
     for (const id of stale) {
       const file = join(work, `${id}.result.json`);
       const result = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { error: `${run.stdout}\n${run.stderr}`.slice(-3000) };
@@ -54,8 +60,8 @@ if (stale.length) {
       }
       const bytes = [];
       for (const level of [0, 1, 2]) {
-        const glb = await pack(join(work, `${id}-${level}`));
-        writeFileSync(join(out, `${id}-${level}.glb`), glb);
+        const glb = gzipSync(await pack(join(work, `${id}-${level}`)), { level: 9 });
+        writeFileSync(join(out, `${id}-${level}.glb.gz`), glb);
         bytes.push(glb.length);
       }
       const { problems, warnings, numbers, seconds, ...info } = result;
@@ -77,7 +83,7 @@ const list = readdirSync(out).filter((f) => f.endsWith(".json") && f !== "index.
 writeFileSync(join(out, "index.json"), JSON.stringify(list.map(({ id, shapes, ground, low, high, triangles, bytes }) => ({ id, shapes, ground, low, high, triangles, bytes }))));
 if (copy) {
   mkdirSync(copy, { recursive: true });
-  for (const id of names) for (const f of [`${id}-0.glb`, `${id}-1.glb`, `${id}-2.glb`, `${id}.json`]) if (existsSync(join(out, f))) copyFileSync(join(out, f), join(copy, f));
+  for (const id of names) for (const f of [`${id}-0.glb.gz`, `${id}-1.glb.gz`, `${id}-2.glb.gz`, `${id}.json`]) if (existsSync(join(out, f))) copyFileSync(join(out, f), join(copy, f));
 }
 console.log(`${stale.length ? "" : "Nothing changed. "}${list.length} models in web/public/models`);
 process.exit(failed ? 1 : 0);
