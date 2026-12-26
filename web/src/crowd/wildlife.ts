@@ -65,6 +65,8 @@ export interface Around {
 
 const RAD = Math.PI / 180;
 const REACH = 85;
+/** How quickly a moving animal follows the height of the ground, per second. */
+const FOLLOW = 12;
 const COUNTS = { laptop: { hare: 5, magpie: 7, goose: 8, squirrel: 4 }, phone: { hare: 2, magpie: 3, goose: 5, squirrel: 2 } };
 /** Metres at which each notices people, and at which it leaves. */
 const SHY: Record<Kind, [number, number]> = { hare: [9, 5], magpie: [6, 3.6], goose: [6, 3], squirrel: [8, 4.5] };
@@ -161,15 +163,19 @@ export class Wildlife {
 
   // --- Moving ---
 
-  /** The ground under an animal. Looked up again once it has moved a little, or after a while in case snow fell. */
+  /** The ground for an animal. Looked up again once it has moved a little, or after a while in case snow fell. */
   private floor(b: Beast): number {
     const { under } = b;
     const dx = b.x - under.x, dz = b.z - under.z;
-    if (this.clock > under.until || dx * dx + dz * dz > 0.0036) {
+    const moves = b.v > 0.05;
+    const step = moves ? 0.06 : 0.005; // where it stops, it looks once more
+    if (this.clock > under.until || dx * dx + dz * dz > step * step) {
       under.x = b.x;
       under.z = b.z;
       under.until = this.clock + 2;
-      under.y = this.land.heightAt(b.x, b.z);
+      // Its height follows with a delay, so it looks that far ahead, and half the way to its next look.
+      const ahead = moves ? b.v / FOLLOW + step / 2 : 0;
+      under.y = this.land.heightAt(b.x + Math.sin(b.heading * RAD) * ahead, b.z - Math.cos(b.heading * RAD) * ahead);
     }
     return under.y;
   }
@@ -183,7 +189,7 @@ export class Wildlife {
     const step = Math.min(b.v * dt, far);
     b.x += Math.sin(b.heading * RAD) * step;
     b.z -= Math.cos(b.heading * RAD) * step;
-    b.y += (this.floor(b) - b.y) * Math.min(dt * 12, 1);
+    b.y += (this.floor(b) - b.y) * Math.min(dt * FOLLOW, 1);
     return far < Math.max(0.12, b.v * dt * 1.5);
   }
 
