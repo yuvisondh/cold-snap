@@ -1,10 +1,10 @@
 import {
   BufferAttribute, DataTexture, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NearestFilter, RGBAFormat, Sphere,
-  Vector3, type Node, type NodeMaterial, type Object3D, type Texture,
+  Vector3, type InstancedMesh, type Node, type NodeMaterial, type Object3D, type Texture,
 } from "three/webgpu";
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, normalLocal,
-  normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, mrt, normalLocal,
+  normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, velocity, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
@@ -25,10 +25,10 @@ export type V4 = Node<"vec4">;
 /** Row 0, 1 or 2 of a shape's numbers in the library. */
 export const shapeOf = (library: Library, shape: F, row: 0 | 1 | 2): V4 => library.shape(int(shape).mul(3).add(row));
 
-/** What nature may spend, by device. Triangles count the main picture and shadows together. */
+/** What nature may spend, by device. Triangles count everything nature draws, the main picture and shadows together. */
 export const BUDGET = {
-  laptop: { full: 8, triangles: 520_000, shadow: 26, impostor: 56, tile: 112, twig: 512, steps: { wood: 5, leaves: 3, sprays: 4, shadow: 3 } },
-  phone: { full: 3, triangles: 130_000, shadow: 9, impostor: 20, tile: 64, twig: 256, steps: { wood: 3, leaves: 2, sprays: 2, shadow: 1 } },
+  laptop: { full: 8, triangles: 470_000, shadow: 26, impostor: 56, tile: 112, twig: 512, steps: { wood: 7, leaves: 4, sprays: 5, shadow: 4 } },
+  phone: { full: 3, triangles: 200_000, shadow: 9, impostor: 20, tile: 64, twig: 256, steps: { wood: 3, leaves: 2, sprays: 2, shadow: 1 } },
 };
 
 /** Where the viewer is, also while shadows are drawn from the light's side. */
@@ -59,7 +59,7 @@ export class Library {
   readonly sprays: (index: I) => V4;
   /** Three rows per shape: wood start and count, leaf start and count; height, spread, limb start and count; spray start and count. */
   readonly shape: (index: I) => V4;
-  /** Four rows per kind: bark; twig; leaf and atlas cell; autumn and 1 for evergreens. */
+  /** Four rows per kind: bark; twig and 1 for green stems; leaf and atlas cell; autumn and 1 for evergreens. */
   readonly kind: (index: I) => V4;
   /** For each shape, how much wider its thin wood must be when only part of the list is drawn, in 32 steps. */
   readonly widen: Float32Array[] = [];
@@ -74,7 +74,7 @@ export class Library {
     this.names = Object.keys(kinds);
     const looks: number[] = [];
     for (const kind of Object.values(kinds)) {
-      looks.push(...kind.bark, 0, ...kind.twig, 0, ...kind.leaf, kind.cell, ...kind.autumn, kind.evergreen ? 1 : 0);
+      looks.push(...kind.bark, 0, ...kind.twig, kind.juicy ? 1 : 0, ...kind.leaf, kind.cell, ...kind.autumn, kind.evergreen ? 1 : 0);
       const known = this.shapes.indexOf(kind.shapes[0]!);
       this.first.push(known < 0 ? this.shapes.length : known);
       if (known >= 0) continue;
@@ -108,10 +108,10 @@ export class Library {
   /** The shape whose natural height is closest to a plant's. */
   shapeFor(kind: number, height: number, luck: number): number {
     const shapes = this.kinds[this.names[kind]!]!.shapes;
-    let best = 0;
-    if (shapes[0]!.height === shapes.at(-1)!.height || Math.abs(shapes[0]!.height - shapes.at(-1)!.height) < 0.6) best = Math.floor(luck * shapes.length);
-    else shapes.forEach((s, i) => Math.abs(Math.log(s.height / height)) < Math.abs(Math.log(shapes[best]!.height / height)) && (best = i));
-    return this.first[kind]! + best;
+    const off = shapes.map((s) => Math.abs(Math.log(s.height / height)));
+    // Shapes of about the same size take turns.
+    const best = off.flatMap((o, i) => (o < Math.min(...off) + 0.13 ? [i] : []));
+    return this.first[kind]! + best[Math.floor(luck * best.length)]!;
   }
 }
 
@@ -158,7 +158,15 @@ export const turned = (p: V3): V3 => {
   const [s, c] = [sin(place.w), cos(place.w)];
   return vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s)));
 };
-const scaled = (p: V3): V3 => turned(p.mul(vec3(form.x, form.y, form.x)));
+/** No tree stands quite upright: how far one leans over for each metre up, by its own random number. */
+export const leaning = (luck: F): V3 => {
+  const turn = luck.mul(83.7);
+  return vec3(cos(turn), 0, sin(turn)).mul(fract(luck.mul(29.3)).pow(2).mul(0.06));
+};
+const scaled = (p: V3): V3 => {
+  const q = turned(p.mul(vec3(form.x, form.y, form.x)));
+  return q.add(leaning(detail.z).mul(q.y));
+};
 
 export const column = (matrix: unknown, i: number) => (matrix as { element(i: I): V4 }).element(int(i));
 
@@ -205,6 +213,9 @@ const HIDDEN = vec3(0, -1e4, 0);
 /** Wood inside an evergreen crown stands in the shade of its needles all day. */
 const inside = (evergreen: F, y: F, height: F): F => mix(float(1), float(0.4), evergreen.mul(smoothstep(0.06, 0.16, y.div(height))));
 
+/** How green the stems are: reeds are until they dry with the prairie grass. `green` is 1 for such plants. */
+export const juicy = (green: F): F => green.mul(shared.straw.oneMinus());
+
 /** Every branch and twig as a strip that turns to the eye, shaded as if round. */
 export function woodParts(library: Library): Parts {
   const row = shapeOf(library, form.z, 0).toVar();
@@ -240,7 +251,9 @@ export function woodParts(library: Library): Parts {
     uvOut.assign(vec2(across.mul(r).mul(1.57), here.y.add(length(here.xz).mul(0.7)).mul(form.y)));
     const kind = int(form.w).mul(4);
     const dark = inside(library.kind(kind.add(3)).w, here.y, shapeOf(library, form.z, 1).x);
-    tintOut.assign(mix(library.kind(kind.add(1)).rgb, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
+    const twig = library.kind(kind.add(1)).toVar();
+    const stem = mix(twig.rgb, library.kind(kind.add(2)).rgb, juicy(twig.w).mul(smoothstep(0.007, 0.005, here.w)));
+    tintOut.assign(mix(stem, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
     wearOut.assign(vec4(dark, 0, 0, detail.z));
     return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))));
   })();
@@ -364,7 +377,7 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(b.w.mul(size).mul(across).add(flutter.mul(a.w))));
     // Snow rests on the upper side of a bough and leaves its underside dark.
     const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
-    snowOut.assign(above.mul(1.1).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
+    snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
     if (sheet) snowOut.mulAssign(select(alive.lessThan(0.5), float(0.75), float(1)));
     const gone = index.greaterThanEqual(drawn);
     return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
@@ -385,11 +398,20 @@ export function photographTwigs(world: World, library: Library): Pictures {
   return photograph(world, library, shots, 4, 2, size, size, "leaf");
 }
 
+/**
+ * Limits how much the lighting module's search for corners may darken a plant. It takes every gap between blades and
+ * needles for a deep hole, and left black specks; blades and leaves let light through. `most` is the share it may take.
+ */
+export function airy<M extends NodeMaterial>(world: World, material: M, most: number): M {
+  if (world.tier === "laptop") material.mrtNode = mrt({ velocity: vec4(velocity.xy, most * 0.7, most * 0.3) });
+  return material;
+}
+
 /** A surface from the materials module that reads our parts instead of mesh attributes. */
 export function surface(world: World, name: string, parts: Parts & { leaf?: V4; snow?: F }): NodeMaterial {
   const material = (world.material(name) as SurfaceMaterial).with(parts);
   material.positionNode = parts.position;
-  return material;
+  return name === "leaf" ? airy(world, material, 0.6) : material;
 }
 
 // --- Drawing. ---
@@ -399,6 +421,14 @@ export function cornerGeometry(parts: number): { index: BufferAttribute; blank: 
   const index = new Uint32Array(parts * 6);
   for (let q = 0; q < parts; q++) index.set([0, 1, 2, 2, 1, 3].map((c) => c + q * 4), q * 6);
   return { index: new BufferAttribute(index, 1), blank: new BufferAttribute(new Float32Array(parts * 12), 3) };
+}
+
+/** Triangles a mesh adds to a frame. Things that only cast shadows are drawn for two of the three shadow distances. */
+export function cost(mesh: Mesh): number {
+  const { geometry, visible, layers, castShadow } = mesh;
+  if (!visible || !geometry.index) return 0;
+  const many = (mesh as Partial<InstancedMesh>).isInstancedMesh ? mesh.count : (geometry as InstancedBufferGeometry).instanceCount;
+  return (Math.min(geometry.index.count, geometry.drawRange.count) / 3) * many * (layers.mask === 2 ? 2 : castShadow ? 3 : 1);
 }
 
 /**
@@ -448,10 +478,6 @@ class Batch {
       }
     }
   }
-
-  get triangles(): number {
-    return this.count * this.parts * 2;
-  }
 }
 
 const CELL = 16;
@@ -490,8 +516,10 @@ export class PlantField {
     const shade = surface(world, "leaf", leafParts(library, sheet, "still"));
     const round = surface(world, "bark", limbParts(library));
     const ladder = (top: number, steps: number, material: NodeMaterial, layer: number) =>
-      Array.from({ length: steps }, (_, i) => new Batch(Math.ceil(top / 2.2 ** i), i === 0 ? 24 : 48 * 2 ** i, material, corners, layer));
+      Array.from({ length: steps }, (_, i) => new Batch(Math.ceil(top / finer ** i), i === 0 ? 24 : Math.round(48 * 1.8 ** i), material, corners, layer));
     const { steps } = budget;
+    // A plant is drawn with the next larger size that holds its parts. Finer steps waste fewer triangles for a few more draws.
+    const finer = world.tier === "laptop" ? 1.7 : 2.2;
     this.batches = {
       wood: ladder(most.wood, steps.wood, wood, 0),
       leaves: ladder(most.leaves, steps.leaves, leaves, 0),
@@ -504,7 +532,8 @@ export class PlantField {
     this.objects = Object.values(this.batches).flat().map((b) => b.mesh);
   }
 
-  update(): void {
+  /** `others` is what the rest of nature draws at the moment: trees near by make do with what is left. */
+  update(others = 0): void {
     const { camera, tier } = this.world;
     const budget = BUDGET[tier];
     this.eye.setFromMatrixPosition(camera.matrixWorld);
@@ -530,7 +559,8 @@ export class PlantField {
           // Close up every sprig is there; further away sprays of the same leaves take their place.
           const sprigs = 1 - smooth(1, 1.9, near / reach);
           const thinned = Math.min(1, (3 * reach) / near);
-          const sprays = smooth(0.8, 1.6, near / reach) * thinned * leaving;
+          // Bare ones only where single twigs no longer show, or they look like nests in the crown.
+          const sprays = (bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach)) * thinned * leaving;
           const spread = Math.min(1.8, thinned ** -0.5);
           const hasSprays = shape.sprays.length > 0;
           const wood = Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3)) * leaving;
@@ -553,11 +583,11 @@ export class PlantField {
       }
     }
     for (const batch of all) batch.done();
-    // Shadow copies are drawn for two of the three shadow distances.
-    const cost = all.reduce((sum, b) => sum + b.triangles * (b.mesh.layers.mask === 2 ? 2 : 1), 0);
+    const now = all.reduce((sum, b) => sum + cost(b.mesh), 0);
     // More detail where there are few trees, less in a thicket. Moves slowly, and detail is seamless, so nobody sees it.
-    const wish = this.reach * Math.min(Math.max((budget.triangles / Math.max(cost, 1)) ** 0.5, 0.8), 1.25);
-    const change = (Math.min(Math.max(wish, budget.full * 0.6), budget.full * 4) - this.reach) * 0.15;
+    const left = Math.max(budget.triangles - others, budget.triangles * 0.25);
+    const wish = this.reach * Math.min(Math.max((left / Math.max(now, 1)) ** 0.5, 0.8), 1.25);
+    const change = (Math.min(Math.max(wish, budget.full * 0.4), budget.full * 4) - this.reach) * 0.15;
     this.reach += change;
     this.settling = Math.abs(change) > this.reach * 0.004;
   }

@@ -143,6 +143,11 @@
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/rozsa-centre",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["The official photo is an oblique aerial; wall material (white render or painted block) is a judgement."],
+  "assumptions": [
+    "The official photo is an oblique aerial; wall material (white render or painted block) is a judgement.",
+    "Windows on the south-east side repeat those on the south-west side.",
+    "The grey foot ends 2.1 m above the map's zero height all around.",
+    "The door beside the eight-sided pavilion follows the campus map."
+  ],
   "unseen": ["walls facing Reeve Theatre"]
 }

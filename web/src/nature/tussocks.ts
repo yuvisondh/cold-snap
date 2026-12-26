@@ -7,12 +7,12 @@ import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import type { Planted } from "./areas";
-import { settle, viewer, type F, type V2, type V3, type V4 } from "./plants";
+import { airy, settle, viewer, type F, type V2, type V3, type V4 } from "./plants";
 
 const CELL = 8;
 /** `from`: where the single blades of grass.ts begin to shrink. Beyond `full` fewer and wider tussocks stand in. */
 const LIMITS = {
-  laptop: { from: 19, full: 26, reach: 95, room: 9000, blades: 9 },
+  laptop: { from: 19, full: 26, reach: 85, room: 6000, blades: 7 },
   phone: { from: 7, full: 10, reach: 42, room: 1800, blades: 6 },
 };
 
@@ -34,7 +34,7 @@ export class Tussocks {
     this.geometry.setAttribute("spot", this.spots);
     this.geometry.instanceCount = 0;
     const parts = fan(LIMITS[world.tier]);
-    const material = (world.material("grass") as SurfaceMaterial).with(parts);
+    const material = airy(world, (world.material("grass") as SurfaceMaterial).with(parts), 0.4);
     material.positionNode = parts.position;
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
@@ -62,7 +62,7 @@ export class Tussocks {
           let cell = this.cells.get(name);
           if (!cell) this.cells.set(name, (cell = this.scatter(n, i, j)));
           // The first ones of a cell are as evenly spread as all of them.
-          const share = Math.min(1, (full / Math.max(away, 1)) ** 1.3);
+          const share = Math.min(1, (full / Math.max(away, 1)) ** 1.7);
           for (let k = 0; k < cell.length * share && count < room; k += 4) spots.set(cell.subarray(k, k + 4), count++ * 4);
         }
       }
@@ -101,7 +101,7 @@ function fan({ blades, from, full, reach }: (typeof LIMITS)["laptop"]): { positi
     const away = length(eye).toVar();
     const size = smoothstep(from, full, away).mul(smoothstep(reach, reach * 0.8, away));
     // Broader where fewer stand, so the lawn stays as full.
-    const stand = max(away.div(full), 1).pow(0.65).toVar();
+    const stand = max(away.div(full), 1).pow(0.8).toVar();
     const turn = blade.div(blades).add(spot.w).mul(6.2832).add(luck).toVar();
     const lean = vec3(cos(turn), 0, sin(turn));
     const tall = luck.mul(0.22).add(0.3).mul(spot.w.mul(0.4).add(0.8)).mul(shared.leaves.mul(0.22).add(0.78)).mul(size).toVar();
