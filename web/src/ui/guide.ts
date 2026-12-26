@@ -5,7 +5,7 @@ import { h, replace } from "./dom";
 import * as faces from "./faces";
 import { metres, minutes } from "./format";
 import { rideHere, type Ride } from "./heights";
-import { close, inWorld, map, open, refresh, say, sheet, showRoute, view, type Face } from "./screen";
+import { close, inWorld, map, open, refresh, say, sheet, showRoute, trouble, view, type Face } from "./screen";
 import { nearestSpot, STATION, type Spot } from "./search";
 import { awaySeconds, here, now, save, saved, startPoint, state } from "./state";
 
@@ -213,6 +213,8 @@ export interface Where {
   lost: boolean;
   /** The step whose turn, door or stair is close, and metres to it. */
   cue: number | null;
+  /** The step after this one, and metres to whichever of the two counts. */
+  next: number | null;
   metres: number;
   secondsLeft: number;
   /** The way ahead, for an arrow. */
@@ -231,7 +233,12 @@ export function follow(seconds: number): Where | "arrived" | null {
   if (strayed > 6) {
     strayed = 0;
     say("Finding a new way from here");
-    void plan().then(() => { state.following = state.route !== null; });
+    void plan().then(() => {
+      const { problem } = state;
+      if (!problem) return;
+      state.following = false;
+      trouble(problem.text, problem.fix, problem.run);
+    });
     return null;
   }
   // The way on often doubles back at an elevator, so being near it looks like being past it. Only the floor tells.
@@ -244,7 +251,7 @@ export function follow(seconds: number): Where | "arrived" | null {
   const just = at.step > 0 && route.steps[at.step]!.metres - left < 3;
   return {
     ride, reach, lost: strayed > 1.2, secondsLeft: at.secondsLeft,
-    cue: soon ? at.step + 1 : just ? at.step : null, metres: soon ? left : 0,
+    cue: soon ? at.step + 1 : just ? at.step : null, next: at.next ? at.step + 1 : null, metres: just && !soon ? 0 : left,
     ahead: pointAt(route, at.along + 8),
   };
 }

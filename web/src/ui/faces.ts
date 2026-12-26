@@ -23,20 +23,22 @@ const course = (race: Pick<Challenge, "from" | "to">) =>
 
 /* ---- Finding a place ---- */
 
-export function pill({ menu, campus }: { menu: Run; campus: Run }) {
+export function pill({ menu, campus, race }: { menu: Run; campus: Run; race: Run }) {
   const input = h("input", {
     type: "search", id: "where", placeholder: "Where to?", autocomplete: "off", spellcheck: false, enterKeyHint: "go",
     "aria-label": "Where to? A building, a code or a use", "aria-controls": "surface",
   });
   const more = iconButton("Menu", "menu", { onclick: menu });
   const back = button("Campus", { class: "side", hidden: true, onclick: campus }, "campus");
+  const today = button("Race", { class: "side", hidden: true, title: "Today's race", "aria-label": "Today's race", onclick: race }, "flag");
   return {
-    row: h("form", { class: "pill", role: "search", onsubmit: (e: Event) => e.preventDefault() }, icon("search"), input, back, more),
+    row: h("form", { class: "pill", role: "search", onsubmit: (e: Event) => e.preventDefault() }, icon("search"), input, back, today, more),
     input,
     /** While someone types, only the places found matter. On the map there is a way back to the campus. */
-    set(typing: boolean, onMap: boolean) {
-      more.hidden = typing;
-      back.hidden = typing || !onMap;
+    set(face: string, onMap: boolean) {
+      more.hidden = face === "search";
+      back.hidden = more.hidden || !onMap;
+      today.hidden = face !== "arrive" || onMap;
     },
   };
 }
@@ -50,18 +52,20 @@ export const departure = ({ next, now, open }: { next: Departure; now: number; o
 const raceLine = (race: Challenge, open: Run) =>
   h("button", { type: "button", class: "line", onclick: open }, icon("flag"), h("span", {}, "Today's race"), course(race));
 
-export const arrive = ({ race, keys, open }: { race: Challenge | null; keys: boolean; open: Run }): HTMLElement =>
-  h("div", { class: "lines" }, race && raceLine(race, open),
-    h("p", { class: "notice" }, keys && h("span", { class: "keys", role: "img", "aria-label": "Walk with W A S D" }, ..."WASD".split("").map((k) => h("kbd", {}, k))), h("span", {}, "Unofficial student project")));
+export const arrive = (keys: boolean): HTMLElement =>
+  h("p", { class: "notice" }, keys && h("span", { class: "keys", role: "img", "aria-label": "Walk with W A S D" }, ..."WASD".split("").map((k) => h("kbd", {}, k))), h("span", {}, "Unofficial student project"));
 
 export const openers = ({ race, next, now, openRace, openTrain }: { race: Challenge; next: Departure | null; now: number; openRace: Run; openTrain: Run }): HTMLElement =>
   h("div", { class: "lines" }, raceLine(race, openRace), next && departure({ next, now, open: openTrain }));
 
+/** One name for each place: the one that was typed, when it is known by that and nothing else here is. */
+const known = ({ spot, via, room }: Hit, found: Hit[]) =>
+  room ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
+
 export function hits(found: Hit[], pick: (hit: Hit) => void, seconds?: (spot: Spot) => number): HTMLElement {
   if (!found.length) return h("p", { class: "quiet" }, "Nothing found. Try “food” or a code.");
   return h("div", { class: "lines" }, ...found.slice(0, 4).map((hit) =>
-    h("button", { type: "button", class: "line", onclick: () => pick(hit) }, code(hit.spot.id),
-      name(hit.room ? `${hit.spot.name}, ${hit.room}` : hit.via && !hit.spot.name.includes(hit.via) ? `${hit.spot.name}, ${hit.via}` : hit.spot.name),
+    h("button", { type: "button", class: "line", title: hit.spot.name, onclick: () => pick(hit) }, code(hit.spot.id), name(known(hit, found)),
       seconds ? h("span", { class: "when" }, walk(seconds(hit.spot))) : null)));
 }
 
@@ -91,19 +95,25 @@ export const stamp = (spot: Spot, open: Run): HTMLElement =>
 
 /* ---- On the way ---- */
 
-const steer = (glyph: Icon, turned = 0) => {
+const steer = (glyph: Icon) => {
   const arrow = icon(glyph);
-  arrow.style.rotate = `${turned}deg`;
+  arrow.classList.add("steer");
   return arrow;
 };
 
-export const cue = ({ glyph, words, name: at, metres: far }: Cue): HTMLElement =>
-  h("div", { class: "cue" }, steer(glyph), h("div", {}, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)));
+/** The next turn, door or stair. A tap on it asks what else there is to do. */
+export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
+  h(open ? "button" : "div", { class: "cue", ...(open && { type: "button", onclick: open }) },
+    steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)));
 
-export const pause = ({ seconds, spot, walking, turned = 0, walk: walkOn, more, end }: {
-  seconds: number; spot: Spot; walking: boolean; turned?: number; walk: Run | null; more: Run; end: Run;
+/** Between turns: which way, and how long. */
+export const way = ({ seconds, open }: { seconds: number; open: Run }): HTMLElement =>
+  h("button", { type: "button", class: "cue way", onclick: open }, steer("arrow"), h("span", { class: "figure" }, walk(seconds)));
+
+export const pause = ({ seconds, spot, walking, walk: walkOn, more, end }: {
+  seconds: number; spot: Spot; walking: boolean; walk: Run | null; more: Run; end: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow", turned), h("div", {}, name(spot.name)), h("span", { class: "figure" }, walk(seconds))),
+  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, name(spot.name)), h("span", { class: "figure" }, walk(seconds))),
     row(walkOn && main(walking ? "Stop" : "Walk me", walkOn), side("Steps", more), side("End", end)));
 
 /** Before 3D runs, people tap through the way themselves. */

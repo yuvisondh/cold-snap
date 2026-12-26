@@ -9,7 +9,7 @@ import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
 import { openToday, raceFace } from "./race";
 import { save as record } from "./saves";
-import { bring, close, inWorld, map, opened, say, sheet, type Face } from "./screen";
+import { bring, close, inWorld, map, open, opened, say, sheet, type Face } from "./screen";
 import { STATION, type Spot } from "./search";
 import { now, save, saved, state } from "./state";
 
@@ -42,7 +42,7 @@ export const tellStamp = (spot: Spot): void => tell(plainNote(faces.stamp(spot, 
 
 /* ---- The beat ---- */
 
-let still = 0, touched = 0, second = 0, walked = 0, paused = false;
+let still = 0, touched = 0, second = 0, walked = 0, gone = 0, paused = false, openFor = 0;
 let stop: { stop: Stop; next: Departure } | null = null;
 let last: { x: number; z: number } | null = null;
 
@@ -66,15 +66,18 @@ function beat(): void {
   const me = world?.player;
   const moving = !!me && inWorld() && me.speed > 0.3;
   still = moving ? 0 : still + BEAT;
-  if (me && last && moving) walked += Math.hypot(me.x - last.x, me.z - last.z);
+  const moved = me && last && moving ? Math.hypot(me.x - last.x, me.z - last.z) : 0;
+  walked += moved;
+  gone = state.following ? gone + moved : 0;
   last = me ? { x: me.x, z: me.z } : null;
   if (moving && !saved.hinted && walked > 3) save({ hinted: true });
 
   // Something small that a person opened leaves when they walk on. After a sprint to the finish they stop first.
   const held = opened();
+  openFor = held ? openFor + BEAT : 0;
   if (!held) paused = false;
   else if (still > 0.4) paused = true;
-  else if (paused && moving && !held.title && held.name !== "search") { close(); paused = false; }
+  else if (moving && !held.title && held.name !== "search" && (paused || (held.name === "pause" && openFor > 5))) { close(); paused = false; }
 
   if ((second += BEAT) > 1) {
     second = 0;
@@ -87,6 +90,8 @@ function beat(): void {
     if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room) }), 5); say(`You have arrived at ${to.name}${room ? `. Look for room ${room}` : ""}`); }
     return;
   }
+  // A new way is on its way: what shows stays until it is here.
+  if (state.following && !state.route) return;
   const race = raceFace();
   if (note && note.until < Date.now()) note = null;
   if (!note && waiting.length && !race && !held && !state.following) {
@@ -95,10 +100,11 @@ function beat(): void {
   }
   const moment = momentOf({
     racing: race !== null, ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
-    guided: state.following, still: !inWorld() || touched > Date.now() ? 99 : still, stepped: walked > 1, stop: stop !== null,
+    guided: state.following, gone: gone > 1, still: !inWorld() || (touched > Date.now() && !state.following) ? 99 : still, stepped: walked > 1, stop: stop !== null,
   });
   if (moment === "race") return bring(race!.name, () => race!);
   show(moment, where);
+  if (where && !where.ride) steer(where);
 }
 
 /** The station, or the bus stop someone stands at, with what leaves from it next. */
@@ -114,12 +120,12 @@ const leaves = () => faces.departure({ next: stop!.next, now: now(), open: stop!
 
 let current: Face | null = null;
 function show(moment: Moment, where: Where | null): void {
-  const { to, route, world, step } = state;
+  const { route, world, step } = state;
   const put = (key: string, make: () => Face) => bring(key, () => (current = make()));
   const stopKey = stop ? `${stop.stop.id} ${due(stop.next.at, now())}` : "";
   switch (moment) {
     case "arrive":
-      return put(`arrival ${!!world}`, () => pilled("arrive", faces.arrive({ race: challengeFor(Date.now()), keys: !!world && !saved.hinted && !matchMedia("(pointer: coarse)").matches, open: openToday })));
+      return put(`arrival ${!!world}`, () => pilled("arrive", faces.arrive(!!world && !saved.hinted && !matchMedia("(pointer: coarse)").matches)));
     case "rest":
       return put(`rest ${stopKey}`, () => pilled("rest", stop ? leaves() : h("div", {})));
     case "stop":
@@ -133,33 +139,48 @@ function show(moment: Moment, where: Where | null): void {
       const words = rideWords(ride!.from, ride!.to);
       put(`ride ${ride!.step}`, () => {
         say(`Take the elevator ${words}`);
-        return { name: "cue", body: faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }) };
+        return { name: "cue", body: faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask) };
       });
       return figure(reach);
     }
-    case "cue":
-      put(`cue ${where!.cue}`, () => {
-        say(route!.steps[where!.cue!]!.text);
-        return { name: "cue", body: faces.cue(cueAt(where!.cue!, where!.metres)) };
-      });
-      return figure(where!.metres);
-    case "pause": {
+    case "cue": {
       if (!world) {
         const last = step === route!.steps.length - 1;
         return put(`step ${step}`, () => ({ name: "hand", body: faces.byHand({
           cue: cueAt(step, route!.steps[step]!.metres), first: step === 0, last, back: () => setStep(step - 1), next: () => setStep(step + 1), end: clearRoute,
         }) }));
       }
-      const walking = walker.walking();
-      put(`pause ${to!.id} ${walking}`, () => ({ name: "pause", body: faces.pause({
-        seconds: where?.secondsLeft ?? route!.seconds, spot: to!, walking, walk: walker.walkTo && walkForMe, more: () => void sheet("place", to!), end: clearRoute,
-      }) }));
-      if (!where || !current) return;
-      current.body.querySelector<SVGElement>(".cue .icon")!.style.rotate = `${turnTo(where.ahead)}deg`;
-      return setText(current.body.querySelector(".figure")!, walk(where.secondsLeft));
+      const next = where?.cue ?? where?.next ?? null;
+      if (next === null) return put("way", way);
+      put(`cue ${next}`, () => {
+        say(route!.steps[next]!.text);
+        return { name: "cue", body: faces.cue(cueAt(next, where!.metres), ask) };
+      });
+      return figure(where!.metres);
     }
+    case "way":
+      return put("way", way);
+    case "pause":
+      return put(`pause ${walker.walking()}`, choices);
     default:
       return bring("clear");
+  }
+}
+
+const way = (): Face => ({ name: "way", body: faces.way({ seconds: state.route!.seconds, open: ask }) });
+/** What someone on the way can do besides walking on. */
+const choices = (): Face => ({ name: "pause", body: faces.pause({
+  seconds: state.route!.seconds, spot: state.to!, walking: walker.walking(),
+  walk: walker.walkTo && (() => { walkForMe(); close(); }), more: () => void sheet("place", state.to!), end: clearRoute,
+}) });
+const ask = () => open(choices());
+
+/** Keeps the arrow and the time right wherever they show. */
+function steer({ ahead, secondsLeft }: Where): void {
+  for (const face of [current, opened()]) {
+    if (face?.name !== "way" && face?.name !== "pause") continue;
+    face.body.querySelector<SVGElement>(".steer")!.style.rotate = `${turnTo(ahead)}deg`;
+    setText(face.body.querySelector(".figure")!, walk(secondsLeft));
   }
 }
 

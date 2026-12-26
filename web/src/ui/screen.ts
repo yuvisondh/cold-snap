@@ -36,7 +36,9 @@ map.canvas.setAttribute("aria-label", "Campus map. Arrow keys move, plus and min
 const pill = faces.pill({
   menu: () => open({ name: "menu", body: faces.menu({ map: () => { close(); view("map"); }, passport: () => void sheet("passport"), settings: () => void sheet("settings") }) }),
   campus: () => view("world"),
+  race: () => keys.r?.(),
 });
+let keys: Record<string, () => void> = {};
 const slot = h("div", { class: "face" });
 const surface = h("section", { id: "surface", "aria-label": "Cold Snap" }, pill.row, slot);
 const mapBox = h("div", { class: "map" }, map.canvas);
@@ -137,7 +139,7 @@ function fill(face: Face | null): void {
   root.dataset.face = face?.name ?? "";
   surface.dataset.sheet = String(!!face?.title);
   pill.row.hidden = face !== null && !face.pill;
-  pill.set(face?.name === "search", inMap() && state.world !== null);
+  pill.set(face?.name ?? "", inMap() && state.world !== null);
   replace(slot,
     face?.title && h("div", { class: "top" }, h("h2", { tabIndex: -1 }, face.title), iconButton("Close", "close", { onclick: close })),
     face?.body);
@@ -206,7 +208,8 @@ export const loading = (on: boolean): void => { root.dataset.loading = String(on
 
 export interface Doors { search: () => Face; enter: () => void; pick: (spot: Spot) => void; keys: Record<string, () => void>; escape: () => void }
 
-export function start({ search, enter, pick, keys, escape }: Doors): void {
+export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): void {
+  keys = shortcuts;
   root.dataset.view = "map";
   theme();
   document.body.append(root);
@@ -218,7 +221,11 @@ export function start({ search, enter, pick, keys, escape }: Doors): void {
   pill.input.addEventListener("input", find);
   pill.row.addEventListener("submit", enter);
 
+  // The ring around what has focus helps those who move it with keys, and nobody else.
+  const ring = (on: boolean) => { root.dataset.ring = String(on); };
+  addEventListener("pointerdown", () => ring(false), true);
   addEventListener("keydown", (e) => {
+    if (e.key === "Tab" || (surface.contains(e.target as Node) && /^(Arrow|Enter|Escape)/.test(e.key))) ring(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape") { e.preventDefault(); return held ? close() : escape(); }
     const target = e.target as HTMLElement;

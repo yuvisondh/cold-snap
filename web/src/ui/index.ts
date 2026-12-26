@@ -49,7 +49,7 @@ export async function create(world: World): Promise<Module> {
         if (map.mini) map.follow(x, z);
         map.draw();
       }
-      marks.update(dt, state.route && state.following ? player.routeProgress(state.route, x, z).along : -100);
+      marks.update(dt, state.route && state.following ? player.routeProgress(state.route, x, z).along : 0);
       // The V key belongs to the player module, so remember what it chose.
       if (world.settings.camera !== camera) {
         camera = world.settings.camera;

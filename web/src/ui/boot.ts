@@ -45,7 +45,7 @@ if (!picture) {
       r: () => void race().then((m) => m.openToday()),
     },
   });
-  bring("arrive", () => ({ name: "arrive", pill: true, body: faces.arrive({ race: null, keys: false, open: () => {} }) }));
+  bring("arrive", () => ({ name: "arrive", pill: true, body: faces.arrive(false) }));
   shown = map.load().then(() => { map.home(); performance.mark("map"); }, () => say("The map did not load. Search and directions still work.", true));
   void document.fonts.ready.then(() => map.draw());
   const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());

@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from "vitest";
-import { STATION, spotById } from "./search";
-import { fakePage, look } from "./page.testkit";
+import { search, STATION, spotById } from "./search";
+import { fakePage, look, type Tag } from "./page.testkit";
 import * as faces from "./faces";
 import { momentOf, type Now } from "./moments";
 
@@ -13,29 +13,30 @@ const nothing = () => {};
 const tfdl = spotById("TFDL")!;
 const ict = spotById("ICT")!;
 const train = { route: "201", headsign: "Tuscany", stopId: "6816", at: 240_000, source: "scheduled" as const };
-const pill = (typing = false, onMap = false) => {
-  const made = faces.pill({ menu: nothing, campus: nothing });
-  made.set(typing, onMap);
+const pill = (face = "rest", onMap = false) => {
+  const made = faces.pill({ menu: nothing, campus: nothing, race: nothing });
+  made.set(face, onMap);
   return made.row;
 };
 const race = { number: 1, date: "2026-12-26", from: ict, to: tfdl, metres: 420 };
 
 /** Every state of the table in the brief, at its fullest. */
 const STATES: Record<string, () => unknown[]> = {
-  "arriving on the site": () => [pill(), faces.arrive({ race, keys: true, open: nothing })],
+  "arriving on the site": () => [pill("arrive"), faces.arrive(true)],
   "standing still": () => [pill()],
-  "standing still, reading the map": () => [pill(false, true)],
+  "standing still, reading the map": () => [pill("rest", true)],
   "standing near the station": () => [pill(), faces.departure({ next: train, now: 0, open: nothing })],
   "passing a stop": () => [faces.departure({ next: train, now: 0, open: nothing })],
-  "about to type": () => [pill(true), faces.openers({ race, next: train, now: 0, openRace: nothing, openTrain: nothing })],
-  "nothing found": () => [pill(true), faces.hits([], nothing)],
+  "about to type": () => [pill("search"), faces.openers({ race, next: train, now: 0, openRace: nothing, openTrain: nothing })],
+  "nothing found": () => [pill("search"), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
   "the station chosen": () => [faces.place({ spot: STATION, room: null, seconds: 360, route: null, trains: [train, train], now: 0, go: nothing, race: null, more: nothing })],
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],
-  "guided, at a turn": () => [faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 })],
+  "guided, at a turn": () => [faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 }, nothing)],
   "guided, at a door": () => [faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 })],
   "guided, at an elevator": () => [faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 })],
+  "guided, between turns": () => [faces.way({ seconds: 240, open: nothing })],
   "guided, standing still": () => [faces.pause({ seconds: 240, spot: tfdl, walking: false, walk: nothing, more: nothing, end: nothing })],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
@@ -73,6 +74,15 @@ test("search shows four places at most, each with a name and minutes only", () =
   expect(seen.words).toEqual(["min", "min", "min", "min"]);
 });
 
+test("search shows one name for a place, the one people know", () => {
+  const shown = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).children.map((line) => (line as Tag).children.map((c) => c.textContent).join(" "));
+  expect(shown("library")).toEqual(["TFDL Taylor Family Digital Library", "HNSC MacKimmie Library"]);
+  expect(shown("ict 121")).toEqual(["ICT Room 121"]);
+  expect(shown("tower")[0]).toBe("EDT Education Tower");
+  // Both halls are known as Mac Hall, so their own names tell them apart.
+  expect(shown("mac hall")).toEqual(expect.arrayContaining(["MH MacEwan Hall", "MSC MacEwan Student Centre"]));
+});
+
 test("buttons have one or two words", () => {
   const buttons = (part: unknown): unknown[] => {
     const { tagName, children = [] } = part as { tagName?: string; children?: unknown[] };
@@ -83,7 +93,7 @@ test("buttons have one or two words", () => {
   }
 });
 
-const calm: Now = { racing: false, ride: false, lost: false, turning: false, note: false, guided: false, still: 0, stepped: true, stop: false };
+const calm: Now = { racing: false, ride: false, lost: false, turning: false, note: false, guided: false, gone: false, still: 0, stepped: true, stop: false };
 
 test("the moment brings what is needed, and nothing else", () => {
   expect(momentOf({ ...calm, stepped: false })).toBe("arrive");
@@ -96,16 +106,18 @@ test("the moment brings what is needed, and nothing else", () => {
 });
 
 test("being guided stays quiet until something changes", () => {
-  const guided = { ...calm, guided: true };
-  expect(momentOf(guided)).toBe("clear");
+  const guided = { ...calm, guided: true, gone: true };
+  // Someone who has yet to set off sees where to go, not what else to press.
+  expect(momentOf({ ...guided, gone: false, still: 9 })).toBe("cue");
+  expect(momentOf(guided)).toBe("way");
   expect(momentOf({ ...guided, turning: true })).toBe("cue");
   expect(momentOf({ ...guided, turning: true, ride: true })).toBe("ride");
   expect(momentOf({ ...guided, still: 2.1 })).toBe("pause");
   expect(momentOf({ ...guided, lost: true, turning: true })).toBe("lost");
   // Trains and stamps can wait until one has arrived.
-  expect(momentOf({ ...guided, stop: true, note: true })).toBe("clear");
+  expect(momentOf({ ...guided, stop: true, note: true })).toBe("way");
 });
 
 test("in a race only the clock is on screen", () => {
-  expect(momentOf({ racing: true, ride: true, lost: true, turning: true, note: true, guided: false, still: 9, stepped: true, stop: true })).toBe("race");
+  expect(momentOf({ racing: true, ride: true, lost: true, turning: true, note: true, guided: false, gone: false, still: 9, stepped: true, stop: true })).toBe("race");
 });
