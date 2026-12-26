@@ -11,6 +11,7 @@ import { card, map, open, say, type Panel } from "../shell";
 import { shareImage } from "../share";
 import { startPoint } from "../state";
 import { words } from "../words";
+import { credit } from "./weather";
 
 const short = (id: string) => (id === "STATION" ? "C-Train" : id);
 
@@ -70,7 +71,7 @@ export function racePanel(): Panel {
       ranked && button("Race", { class: "go grow", onclick: () => void startRace(race, "ranked") }, "flag"),
       button(ranked ? "Practise first" : "Practise", { class: `${ranked ? "plain" : "go"} grow`, onclick: () => void startRace({ ...race }, "practice") }),
       !race.number && button("Today's race", { class: "plain grow", onclick: () => void open("race") })),
-    unsent, table);
+    unsent, table, h("p", { class: "small mute" }, ...credit("Open-Meteo"), ", fixed the day before."));
   return { title: race.number ? "Race of the day" : "Practice race", body, tone: "board" };
 }
 
