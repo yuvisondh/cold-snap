@@ -5,7 +5,7 @@ import { PersonCamera } from "./camera";
 import { Controls } from "./controls";
 import { Figure, type Pose } from "./figure";
 import { Flight } from "./flight";
-import { footingOf, soundUnder } from "./footing";
+import { footingOf, soundUnder, underOf } from "./footing";
 import type { Obstacles } from "./obstacles";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
@@ -99,10 +99,7 @@ export async function create(world: World): Promise<Module> {
   const figure = new Figure(world.material);
   const marker = makeMarker();
   const walk = new Walk(world);
-  // In a tunnel the lawn above is not in the camera's way.
-  const floorForCamera = (x: number, z: number) => (walk.obstacles?.indoors ? footing.floorAt(x, z, body.y) ?? -Infinity : world.heightAt(x, z));
-  const inside = (x: number, z: number) => footing.floorAt(x, z, body.y) !== null || footing.roofedAt(x, z);
-  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera, inside);
+  const view = new PersonCamera(camera, () => walk.obstacles, underOf(footing));
   let ways: Nav | null = null;
   let flight: Flight | null = null;
   let flown: World["flyover"] = null;

@@ -11,8 +11,30 @@ export interface Subject {
   leanSide: number;
 }
 
+/** What lies below a point: the height of the ground with its snow, or of an indoor floor. */
+export type Under = (x: number, y: number, z: number) => { top: number; room: boolean };
+
 const EYE = 1.64;
 const DEGREES = Math.PI / 180;
+/** The camera stays this far above the ground. */
+const ABOVE = 0.22;
+/** With less room than this behind the person, the camera swings to where they came from, or rises and looks down at them. */
+const NEED = 1.7;
+/** Radians to rise, in the order they are tried. */
+const RISES = [0.35, 0.7, 1.05, 1.3];
+/** Metres back along the person's own way that are certainly free, and the space between two marks on it. */
+const TRAIL = 2;
+const MARK = 0.25;
+/** Fastest move towards the person when something comes in between, metres a second. */
+const PULL = 14;
+/** Furthest it swings aside, radians. Further round, people would lose their bearings. */
+const SWING = 1.2;
+/** Fastest swing and rise, radians a second. */
+const RATE = 2.4;
+/** Metres between two looks at the ground on the way to the camera. */
+const STEP = 0.4;
+/** Seconds the camera looks ahead, so that it comes closer before a wall is in between. */
+const AHEAD = 0.3;
 
 /** Follows a person from behind, or looks through their eyes. */
 export class PersonCamera {
@@ -25,31 +47,31 @@ export class PersonCamera {
   private distance = 3.6;
   private reach = 3.6;
   private shoulder = 0;
-  /** Share of the way from the head to the camera that is used. Below 1 when a corner is in between. */
-  private nearer = 1;
+  /** Radians it stands above and beside its normal place, for want of room. */
+  private rise = 0;
+  private swing = 0;
+  private readonly trail: { x: number; z: number }[] = [];
   private first = 0;
   private sinceLook = 10;
   private pace = 0;
   private readonly pivot = { x: 0, y: 0, z: 0 };
 
-  constructor(
-    private readonly camera: PerspectiveCamera,
-    private readonly obstacles: () => Obstacles | null,
-    private readonly heightAt: (x: number, z: number) => number,
-    /** Whether a spot is inside a building. The camera stays on the person's side of every door. */
-    private readonly inside: (x: number, z: number) => boolean = () => false,
-  ) {}
+  constructor(private readonly camera: PerspectiveCamera, private readonly obstacles: () => Obstacles | null, private readonly under: Under) {}
 
   /** Jumps to a new place without gliding there. */
   snap({ x, y, z, heading }: Subject): void {
     this.yaw = heading * DEGREES;
     this.pitch = -0.1;
-    this.reach = this.distance;
-    this.nearer = 1;
     this.pivot.x = x, this.pivot.y = y + 1.5, this.pivot.z = z;
+    this.shoulder = 0.12 * this.distance;
+    this.trail.length = 0;
+    [this.swing, this.rise] = this.wayOut(this.room(this.pivot, this.yaw, this.shoulder, 0));
+    this.reach = this.room(this.pivot, this.yaw + this.swing, this.shoulder, this.rise);
   }
 
   update(dt: number, person: Subject, look: { turn: number; tilt: number; zoom: number }, options: { firstPerson: boolean; calm: boolean; guided: boolean }): void {
+    const { pivot, camera } = this;
+    const before = { ...pivot, yaw: this.yaw };
     this.yaw += look.turn;
     this.pitch = clamp(this.pitch + look.tilt, -1.35, 1.2);
     this.distance = clamp(this.distance * look.zoom, 1.7, 9);
@@ -59,62 +81,51 @@ export class PersonCamera {
     this.pace += (person.speed - this.pace) * ease(dt, 4);
     this.swingBehind(dt, person, guided, calm);
 
-    const { pivot, camera } = this;
-    const follow = ease(dt, calm ? 40 : 16);
-    pivot.x += (person.x - pivot.x) * follow;
-    pivot.y += (person.y + 1.5 - pivot.y) * follow;
-    pivot.z += (person.z - pivot.z) * follow;
+    // Only the height lags, for stairs. A head that lags sideways would cut corners and end up in the wall.
+    pivot.x = person.x, pivot.z = person.z;
+    pivot.y += (person.y + 1.5 - pivot.y) * ease(dt, calm ? 40 : 16);
+    const mark = this.trail[0];
+    if (!mark || Math.hypot(pivot.x - mark.x, pivot.z - mark.z) > MARK) this.trail.unshift({ x: pivot.x, z: pivot.z });
+    if (this.trail.length > TRAIL / MARK) this.trail.pop();
 
+    // Third person: over a shoulder. A wall on the right leaves no room there: move to the middle or the other side.
+    const wide = 0.12 * this.distance;
+    let aim = wide;
+    let flat = this.room(pivot, this.yaw, this.shoulder, 0);
+    if (flat < this.distance * 0.7) {
+      const [a, b, c] = [this.room(pivot, this.yaw, wide, 0), this.room(pivot, this.yaw, 0, 0) - 0.3, this.room(pivot, this.yaw, -wide, 0) - 0.5];
+      if (Math.max(b, c) > a) aim = b >= c ? 0 : -wide;
+    }
+    if (Math.abs(aim - this.shoulder) > 0.01) {
+      this.shoulder += (aim - this.shoulder) * ease(dt, 6);
+      flat = this.room(pivot, this.yaw, this.shoulder, 0);
+    }
+
+    // Where the person will be in a moment. A wall that will be in the way then counts a little now.
+    const soon = {
+      x: pivot.x + clamp((pivot.x - before.x) / dt, -7, 7) * AHEAD,
+      y: pivot.y,
+      z: pivot.z + clamp((pivot.z - before.z) / dt, -7, 7) * AHEAD,
+    };
+    const turning = clamp((this.yaw - before.yaw) / dt, -3, 3) * AHEAD;
+    const there = this.open(pivot, soon) ? this.room(soon, this.yaw + this.swing + turning, this.shoulder, this.rise) : this.distance;
+    const [swing, rise] = Math.min(flat, there) < NEED ? this.wayOut(flat) : [0, 0];
+    this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);
+    this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? 9 : 3), -RATE * dt, RATE * dt);
+    const aside = Math.abs(this.swing) + this.rise > 0.01;
+    const room = aside ? this.room(pivot, this.yaw + this.swing, this.shoulder, this.rise) : flat;
+    if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - PULL * dt);
+    else this.reach += (Math.max(Math.min(room, there), Math.min(room, NEED)) - this.reach) * ease(dt, there < this.reach ? 7 : 3);
+
+    const [dx, dy, dz] = this.back(this.yaw + this.swing, this.shoulder, this.rise);
+    let x = pivot.x + dx * this.reach;
+    let y = pivot.y + dy * this.reach;
+    let z = pivot.z + dz * this.reach;
     const cos = Math.cos(this.pitch);
     const fx = Math.sin(this.yaw) * cos;
-    const fy = Math.sin(this.pitch);
     const fz = -Math.cos(this.yaw) * cos;
     const rx = Math.cos(this.yaw);
     const rz = Math.sin(this.yaw);
-
-    // Third person: over a shoulder, pulled in when something is in the way.
-    const obstacles = this.obstacles();
-    const behind = (side: number): number => {
-      const x = pivot.x + rx * side;
-      const z = pivot.z + rz * side;
-      let room = obstacles ? obstacles.clearance(x, pivot.y, z, -fx, -fy, -fz, this.distance) : this.distance;
-      for (let d = 0.5; d < room; d += 0.5) {
-        if (pivot.y - fy * d < this.heightAt(x - fx * d, z - fz * d) + 0.22) room = Math.max(0.4, d - 0.5);
-      }
-      return room;
-    };
-    const beside = (side: number): number => {
-      const sign = Math.sign(side);
-      // Stop short of a wall beside the person, or the way back would count as blocked too.
-      return obstacles && side ? sign * Math.max(0, obstacles.clearance(pivot.x, pivot.y, pivot.z, rx * sign, 0, rz * sign, Math.abs(side) + 0.1) - 0.1) : side;
-    };
-    const wide = 0.12 * this.distance;
-    let aim = beside(wide);
-    if (behind(aim) < this.distance * 0.7) {
-      // A wall on the right leaves no room there: move to the middle or the other shoulder.
-      const left = beside(-wide);
-      const [a, b, c] = [behind(aim), behind(0) - 0.3, behind(left) - 0.5];
-      if (Math.max(b, c) > a) aim = b >= c ? 0 : left;
-    }
-    this.shoulder += (aim - this.shoulder) * ease(dt, 6);
-    const side = beside(this.shoulder);
-    const room = behind(side);
-    // In at once, so it never shows the inside of a wall; out slowly, so it does not pump.
-    this.reach = room < this.reach ? room : this.reach + (room - this.reach) * ease(dt, 3);
-    let x = pivot.x + rx * side - fx * this.reach;
-    // With no room behind, look over the head instead of into the back.
-    let y = pivot.y - fy * this.reach + Math.max(0, 1.5 - this.reach) * 0.22;
-    let z = pivot.z + rz * side - fz * this.reach;
-    // Going round a shoulder first can put a corner between the head and the camera. Come forward past it.
-    const [ox, oy, oz] = [x - pivot.x, y - pivot.y, z - pivot.z];
-    const length = Math.hypot(ox, oy, oz);
-    const seen = obstacles && length > 0.1 ? Math.min(1, obstacles.clearance(pivot.x, pivot.y, pivot.z, ox / length, oy / length, oz / length, length) / length) : 1;
-    const near = Math.min(seen, this.sameSide(ox, oz, length * seen) / Math.max(length, 0.1));
-    // At a door the camera glides in quickly. Behind a corner it must be there at once.
-    this.nearer = Math.min(seen, this.nearer + (near - this.nearer) * (near < this.nearer && !calm ? ease(dt, 14) : near < this.nearer ? 1 : ease(dt, 3)));
-    x = pivot.x + ox * this.nearer;
-    y = pivot.y + oy * this.nearer;
-    z = pivot.z + oz * this.nearer;
 
     // First person: a little life in the head, none when the visitor asked for less motion.
     let roll = 0;
@@ -128,10 +139,12 @@ export class PersonCamera {
       z += (person.z + rz * sway + fz * 0.1 - z) * k;
       roll = calm ? 0 : -person.leanSide * 0.12 * k;
     }
-    this.seesPerson = this.first < 0.6 && this.reach * this.nearer > 0.75;
+    this.seesPerson = this.first < 0.6 && this.reach > 0.75;
 
     camera.position.set(x, y, z);
-    camera.rotation.set(this.pitch, -this.yaw, roll, "YXZ");
+    // Up there it looks down a little less than it rose, to keep some of the way ahead in the picture.
+    const third = 1 - smooth(this.first);
+    camera.rotation.set(Math.max(this.pitch - this.rise * 0.8 * third, -1.4), -this.yaw - this.swing * third, roll, "YXZ");
     // Phones held upright need a taller view to show enough to the sides.
     const base = (camera.aspect < 1 ? 68 : 54) + 10 * smooth(this.first) + (calm ? 0 : clamp(this.pace - 3.8, 0, 2.4) * 2);
     if (Math.abs(camera.fov - base) > 0.02) {
@@ -140,24 +153,66 @@ export class PersonCamera {
     }
   }
 
-  /** Metres from the head towards an offset before the way crosses a building's outline, at most `far`. */
-  private sameSide(ox: number, oz: number, far: number): number {
-    const { x, z } = this.pivot;
-    const length = Math.hypot(ox, oz);
-    const here = this.inside(x, z);
-    if (length < 0.1) return far;
-    const crossed = (d: number) => this.inside(x + (ox / length) * d, z + (oz / length) * d) !== here;
-    for (let d = 0.3; d < far + 0.3; d += 0.3) {
-      if (!crossed(Math.min(d, far))) continue;
-      let [from, to] = [d - 0.3, Math.min(d, far)];
-      for (let i = 0; i < 5; i++) {
-        const middle = (from + to) / 2;
-        if (crossed(middle)) to = middle;
-        else from = middle;
-      }
-      return Math.max(0, from - 0.15);
+  /** Unit direction from the head to the camera. */
+  private back(yaw: number, side: number, rise: number): [number, number, number] {
+    const pitch = clamp(this.pitch - rise, -1.45, 1.2);
+    const cos = Math.cos(pitch);
+    const x = -Math.sin(yaw) * cos * this.distance + Math.cos(yaw) * side;
+    const y = -Math.sin(pitch) * this.distance;
+    const z = Math.cos(yaw) * cos * this.distance + Math.sin(yaw) * side;
+    const length = Math.sqrt(x * x + y * y + z * z);
+    return [x / length, y / length, z / length];
+  }
+
+  /** How far to swing and rise when there is only `flat` metres of room behind the person. The way they came is free, so that goes first. */
+  private wayOut(flat: number): [swing: number, rise: number] {
+    let best: [number, number] = [0, 0];
+    let most = flat;
+    const attempt = (swing: number, rise: number) => {
+      if (most >= NEED) return;
+      const room = this.room(this.pivot, this.yaw + swing, this.shoulder, rise);
+      if (room > most + 0.1) [best, most] = [[swing, rise], room];
+    };
+    const old = this.trail.at(-1);
+    if (old) {
+      const [x, z] = [this.pivot.x - old.x, this.pivot.z - old.z];
+      if (Math.hypot(x, z) > 0.8) attempt(clamp(turn(this.yaw / DEGREES, Math.atan2(x, -z) / DEGREES) * DEGREES, -SWING, SWING), 0);
     }
-    return far;
+    for (const rise of RISES) attempt(0, rise);
+    return best;
+  }
+
+  /** Metres the camera can stand away from a head at `from` before something is in between. */
+  private room(from: { x: number; y: number; z: number }, yaw: number, side: number, rise: number): number {
+    const [dx, dy, dz] = this.back(yaw, side, rise);
+    return this.free(from, dx, dy, dz, this.distance);
+  }
+
+  private open(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
+    const [x, z] = [to.x - from.x, to.z - from.z];
+    const length = Math.sqrt(x * x + z * z);
+    return length < 0.05 || this.free(from, x / length, 0, z / length, length) > length - 0.01;
+  }
+
+  /** Metres along a unit direction to the first wall, thing or ground, at most `max`. Follows the way through doors. */
+  private free({ x, y, z }: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, max: number): number {
+    const obstacles = this.obstacles();
+    let { room } = this.under(x, y, z);
+    let from = 0;
+    // Rooms stop the camera inside, outer walls outside. At a door the way is checked in two parts.
+    const part = (to: number) => (obstacles ? from + obstacles.clearance(x + dx * from, y + dy * from, z + dz * from, dx, dy, dz, to - from, room) : to);
+    for (let d = STEP; ; d += STEP) {
+      const at = Math.min(d, max);
+      const below = this.under(x + dx * at, y + dy * at, z + dz * at);
+      const low = y + dy * at < below.top + ABOVE;
+      if (low || below.room !== room) {
+        const end = part(at);
+        if (end < at) return end;
+        if (low) return Math.max(0, at - STEP);
+        [from, room] = [at, below.room];
+      }
+      if (at >= max) return part(max);
+    }
   }
 
   /** Drifts round behind the person when they walk and nobody is steering the view. */
