@@ -5,7 +5,7 @@ Doors stand at ground height, bridges at the height of the City shape, and every
 graph's stairs and floors allow.
 
 indoor.json    pieces: floor areas {place, kind, rings, y or slope, h}; walls: [piece, x1, z1, x2, z2, kind];
-               doors, lifts. See web/src/interiors/plan.ts for the exact shape.
+               doors, lifts; nodes: [index in paths.json, floor height]. See web/src/interiors/plan.ts for the exact shape.
 openings.json  holes the buildings need in their walls, as boxes.
 """
 import json
@@ -307,6 +307,10 @@ def lay_floors(graph, nodes, edges, y, inner):
             continue
         a, b, w = nodes[e["a"]][:2], nodes[e["b"]][:2], half(e)
         rise = y[e["b"]] - y[e["a"]]
+        # Corridors that end in a room go on a little, so that the mapped end is not inside the wall.
+        for n, here, other in ((e["a"], a, b), (e["b"], b, a)):
+            if len(near[n]) == 1 and n not in leads_out:
+                flat(e["place"], y[n], [along(other, here, e["m"] - 0.3), along(other, here, e["m"] + 0.7)], max(w, 1.2))
         if abs(rise) < 0.03:
             flat(e["place"], y[e["a"]], [a, b], w)
             reach[k] = (e["m"], e["m"])
@@ -388,12 +392,19 @@ def apart(pieces):
     return out
 
 
-def raise_walls(pieces, land):
-    """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors."""
+def raise_walls(pieces, land, doors):
+    """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors,
+    3 the sides of a public door, which nobody sees."""
     tree = STRtree([p.shape for p in pieces])
+    ends = [LineString([(d["x"] + d["ax"] * PORCH + d["az"] * s, d["z"] + d["az"] * PORCH - d["ax"] * s) for s in (-2, 2)]).buffer(0.02) for d in doors]
+    porches = [strip([(d["x"], d["z"]), (d["x"] + d["ax"] * PORCH, d["z"] + d["az"] * PORCH)], DOOR + 0.05) for d in doors]
+    open_air = STRtree(porches)
     walls = []
     for i, p in enumerate(pieces):
         rest = p.shape.boundary
+        for d in open_air.query(p.shape):
+            if abs(p.y(doors[d]["x"], doors[d]["z"]) - doors[d]["y"]) < 0.1:
+                rest = rest.difference(ends[d])
         for j in sorted(tree.query(p.shape.buffer(0.02))):
             q = pieces[j]
             if j == i:
@@ -421,7 +432,8 @@ def raise_walls(pieces, land):
                 if p.shape.contains(Point(x + nx * 0.02, z + nz * 0.02)):
                     nx, nz, a, b = -nx, -nz, b, a
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
-                walls.append([i, *a, *b, int(outside)])
+                jamb = any(porches[d].covers(Point(x, z)) for d in open_air.query(Point(x, z)))
+                walls.append([i, *a, *b, 3 if jamb else int(outside)])
     return walls
 
 
@@ -538,9 +550,10 @@ def build(graph, buildings, ground):
             {"place": p.place, "kind": p.kind, "h": p.h, "rings": [[c for x, z in r.coords[:-1] for c in (x, z)] for r in (p.shape.exterior, *p.shape.interiors)],
              **({"y": p.y0} if p.y1 is None else {"slope": [*p.line[0], p.y0, *p.line[1], p.y1]})}
             for p in pieces],
-        "walls": raise_walls(pieces, land),
+        "walls": raise_walls(pieces, land, doors),
         "doors": doors,
         "lifts": list_lifts(nodes, edges, y),
+        "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
     holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
     holes += [{"kind": "passage", **o, "height": HIGH + 0.1, "depth": 2.0} for o in passages]
