@@ -350,20 +350,8 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
       };
     });
 
-    // The step down to a road is a concrete curb, mapped from the side and scuffed by tyres and ploughs.
-    const curb = smoothstep(0.97, 0.88, plain.y).mul(smoothstep(0.42, 0.25, cover.r.sub(0.5).abs())).toVar();
-    lay(curb, () => {
-      const side = (v: V3): V2 => vec2(v.x.add(v.z), v.y);
-      const grain = tex.layer("concrete", side(positionWorld), side(dFdx(positionWorld)), side(dFdy(positionWorld))).toVar();
-      const scuff = smoothstep(0.45, 0.75, mid.g.mul(0.5).add(fine.r.mul(0.5)));
-      return {
-        colour: vec3(0.37, 0.35, 0.315).mul(grain.r.mul(2)).mul(scuff.mul(-0.4).add(1)),
-        slopes: vec2(0.5), height: grain.a.mul(0.3).add(0.6), rough: float(0.86), porous: float(0.7),
-      };
-    });
-
     // Soil and pebbles kicked out of the lawn lie along its edge, thinner further out.
-    const strewn = smoothstep(0.02, 0.1, fine.a.mul(0.5).add(mid.a.mul(0.3)).add(mid.r.mul(0.25)).sub(0.62).add(smoothstep(-0.3, 0, shore).mul(0.24))).mul(hard).mul(curb.oneMinus()).mul(smoothstep(-0.32, -0.2, shore)).toVar();
+    const strewn = smoothstep(0.02, 0.1, fine.a.mul(0.5).add(mid.a.mul(0.3)).add(mid.r.mul(0.25)).sub(0.62).add(smoothstep(-0.3, 0, shore).mul(0.24))).mul(hard).mul(smoothstep(-0.32, -0.2, shore)).toVar();
     colour.assign(mix(colour, vec3(0.16, 0.13, 0.095).mul(fine.g.mul(0.9).add(0.55)), strewn.mul(0.85)));
     height.addAssign(strewn.mul(0.15));
 

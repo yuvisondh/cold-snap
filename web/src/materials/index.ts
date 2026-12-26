@@ -26,16 +26,16 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   wood: { colour: 0x8b5e3c, layer: "wood", bump: 1, rough: 0.72, porous: 0.7, blotch: 0.12, streak: 0.16, edge: 0x9c9184 },
   tile: { colour: 0xdcdcd6, layer: "metal", bump: 0.3, rough: 0.22, porous: 0.05, units: [0.2, 0.1, 0.004, 0], uneven: 0.1, blotch: 0.05, streak: 0.1, edge: 0xb0a89c, fill: 0x8a857c },
   asphalt: { colour: 0x55534f, layer: "asphalt", bump: 1, rough: 0.88, porous: 0.85, blotch: 0.2, streak: 0, edge: 0x7a766f },
-  rubber: { colour: 0x353536, layer: "concrete", size: 0.6, bump: 0.5, rough: 0.82, porous: 0.1, blotch: 0.08, streak: 0.05, edge: 0x5a5a5a },
-  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1, edge: 0xdedede },
-  fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, edge: 0x9a9a9a, fuzz: 0.55 },
+  rubber: { colour: 0x353536, layer: "concrete", size: 0.6, bump: 0.5, rough: 0.82, porous: 0.1, blotch: 0.08, streak: 0.05 },
+  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1 },
+  fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, fuzz: 0.55 },
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
   // Indoors.
   terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0.02, rough: 0.24, porous: 0.1, units: [1.2, 1.2, 0.005, 0], uneven: 0.04, blotch: 0.06, streak: 0, edge: 0x9c958a, fill: 0x7d6540 },
   ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.9, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.07, blotch: 0.04, streak: 0, edge: 0xb5a88c, fill: 0xe2e2de },
-  carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, edge: 0x8b8984, fill: 0x33353a, fuzz: 0.35 },
+  carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, fill: 0x33353a, fuzz: 0.35 },
   bark: { colour: 0x6b5d4f, layer: "bark", bump: 1, rough: 0.95, porous: 0.8, blotch: 0.16, streak: 0.05, edge: 0x8a7a66, kind: "bark" },
-  skin: { colour: 0xc58c6d, layer: "concrete", size: 0.14, bump: 0.35, rough: 0.52, porous: 0, blotch: 0.08, streak: 0, edge: 0xc58c6d, fuzz: 0.15, kind: "skin" },
+  skin: { colour: 0xc58c6d, layer: "concrete", size: 0.14, bump: 0.35, rough: 0.52, porous: 0, blotch: 0.08, streak: 0, fuzz: 0.15, kind: "skin" },
   paint: { colour: 0xe6e4de, layer: "concrete", size: 1.2, bump: 0.5, rough: 0.55, porous: 0.2, blotch: 0.08, streak: 0.14, edge: 0x8a857c, kind: "paint" },
 };
 

@@ -31,8 +31,8 @@ export interface Look {
   /** Large soft blotches and run-off streaks. */
   blotch: number;
   streak: number;
-  /** Colour under the surface where edges wear through. */
-  edge: number;
+  /** Colour under the surface where edges wear through. Without one, worn edges are only paler. */
+  edge?: number;
   /** Colour of mortar or joint sand in the deepest parts. */
   fill?: number;
   /** Fuzz seen at grazing angles. */
@@ -50,7 +50,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const b = look("b"); // roughness, metalness, porous, fuzz
     const c = look("c"); // unit width, height, joint, row shift
     const d = look("d"); // uneven, blotch, streak
-    const e = look("e"); // edge colour
+    const e = look("e"); // edge colour, amount
     const f = look("f"); // fill colour, amount
     const layer = int(a.x);
 
@@ -136,7 +136,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
     const worn = smoothstep(0.42, 0.72, reach.add(mid.g.sub(0.5).mul(0.85)).add(grain.a.sub(0.5).mul(0.25)).mul(step(0.01, wear.g))).toVar();
     if (kind === "paint") Discard(worn.greaterThan(0.6));
-    colour.assign(mix(colour, e.rgb.mul(mid.r.mul(0.5).add(0.75)), worn.mul(0.75)));
+    colour.assign(mix(colour, mix(colour.mul(1.3).add(0.015), e.rgb.mul(mid.r.mul(0.5).add(0.75)), e.w), worn.mul(0.75)));
     rough.assign(mix(rough, float(0.8), worn.mul(0.4)));
 
     // Run-off streaks and soot, stronger in corners. The mesh says where water runs (blue); a plain wall gets a few of its own.
@@ -201,7 +201,7 @@ export function dress(material: SurfaceMaterial, l: Look, graph: Node<"vec3">, k
   material.b.set(l.rough, l.metal ?? 0, l.porous, l.fuzz ?? 0);
   material.c.set(width, height, joint, shift);
   material.d.set(l.uneven ?? 0, l.blotch, l.streak, 0);
-  linear(l.edge, material.e, 1);
+  linear(l.edge ?? 0, material.e, l.edge === undefined ? 0 : 1);
   linear(l.fill ?? 0x808080, material.f, l.fill === undefined ? 0 : 1);
   return connect(material, graph, { scatter: kind === "skin" });
 }

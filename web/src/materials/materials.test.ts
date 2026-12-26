@@ -45,7 +45,7 @@ test("there are fewer than 25 shader programs", () => {
 
 test("base colours stay between fresh asphalt and fresh snow", () => {
   for (const [family, { colour, edge }] of Object.entries(LOOKS)) {
-    for (const hex of [colour, edge]) {
+    for (const hex of [colour, edge ?? colour]) {
       const { r, g, b } = new Color(hex);
       const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       expect(light, family).toBeGreaterThan(0.03);
