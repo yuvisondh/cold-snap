@@ -5,30 +5,27 @@ import type { Shape } from "./shape";
 
 type P3 = [number, number, number];
 
-/** A straight piece of retaining wall or fence, no longer than 24 m. */
+/** A straight piece of retaining wall, no longer than 24 m. */
 interface Piece {
-  kind: string;
   line: Line;
   from: number;
   to: number;
 }
 
-const TALL: Record<string, number> = { chain_link: 1.8, metal: 1.8, wire: 1.2, railing: 1.05 };
-
-/** Retaining walls and fences from the map. */
-export class Barriers {
+/** Retaining walls from the map. */
+export class Walls {
   private readonly pieces = new Map<string, Piece[]>();
   private readonly all: Piece[] = [];
 
-  constructor({ walls, fences }: Pick<MappedStreets, "walls" | "fences">, private readonly heights: Pick<Heights, "base">, chunkOf: (x: number, z: number) => string) {
-    for (const { p, k } of [...walls, ...fences]) {
+  constructor(walls: MappedStreets["walls"], private readonly heights: Pick<Heights, "base">, chunkOf: (x: number, z: number) => string) {
+    for (const { p } of walls) {
       const line = new Line(p);
       const stops = line.stops(24);
       stops.slice(1).forEach((to, i) => {
         const from = stops[i]!;
         if (to - from < 0.15) return;
         const { x, z } = line.spot((from + to) / 2);
-        const piece = { kind: k, line, from, to };
+        const piece = { line, from, to };
         this.pieces.set(chunkOf(x, z), [...(this.pieces.get(chunkOf(x, z)) ?? []), piece]);
         this.all.push(piece);
       });
@@ -49,7 +46,7 @@ export class Barriers {
   }
 
   build(chunk: string, shape: Shape): void {
-    for (const piece of this.pieces.get(chunk) ?? []) piece.kind === "wall" ? this.wall(piece, shape) : this.fence(piece, shape);
+    for (const piece of this.pieces.get(chunk) ?? []) this.wall(piece, shape);
   }
 
   private wall({ line, from, to }: Piece, shape: Shape): void {
@@ -71,53 +68,11 @@ export class Barriers {
     }
   }
 
-  private fence({ kind, line, from, to }: Piece, shape: Shape): void {
-    const tall = TALL[kind] ?? 1.2;
-    const chain = kind === "chain_link";
-    const posts = Math.max(Math.round((to - from) / (chain ? 3 : 2)), 1);
-    const steel = kind === "railing" ? ["#2a1614", 0.45, 0.3] as const : chain ? ["#9da1a2", 0.45, 0.65] as const : ["#232628", 0.5, 0.35] as const;
-    const spots = Array.from({ length: posts + 1 }, (_, i) => {
-      const q = line.spot(from + ((to - from) * i) / posts);
-      return [q.x, this.heights.base(q.x, q.z), q.z] as P3;
-    });
-    const up = ([x, y, z]: P3, h: number): P3 => [x, y + h, z];
-    shape.use("tinted", steel[0], { rough: steel[1], metal: steel[2], dirt: 0.12 }).at();
-    for (const p of spots) shape.tube([up(p, -0.1), up(p, tall)], chain ? 0.028 : 0.022, 7);
-    if (kind === "wire") {
-      for (const h of [0.35, 0.7, 1.05]) shape.tube(spots.map((p) => up(p, h)), 0.004, 3);
-      return;
-    }
-    shape.tube(spots.map((p) => up(p, tall)), 0.022, 7);
-    if (chain) {
-      shape.use("fence", "#9da1a2").at();
-      spots.slice(1).forEach((b, i) => {
-        const a = spots[i]!;
-        const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
-        const uv = [[i * l, 0], [(i + 1) * l, 0], [(i + 1) * l, tall], [i * l, tall]] as const;
-        const quad = [up(a, 0.03), up(b, 0.03), up(b, tall), up(a, tall)];
-        shape.face(quad, uv).face([...quad].reverse(), [...uv].reverse());
-      });
-      return;
-    }
-    shape.tube(spots.map((p) => up(p, 0.12)), 0.014, 5);
-    if (!shape.near) return;
-    // Upright bars, 11 cm apart.
-    spots.slice(1).forEach((b, i) => {
-      const a = spots[i]!;
-      const bars = Math.max(Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.115), 1);
-      for (let k = 1; k < bars; k++) {
-        const p = a.map((v, q) => v + ((b[q]! - v) * k) / bars) as P3;
-        shape.tube([up(p, 0.12), up(p, tall)], 0.007, 4);
-      }
-    });
-  }
-
   solids(): Block[] {
-    return this.all.map(({ kind, line, from, to }) => {
+    return this.all.map(({ line, from, to }) => {
       const [a, b] = [line.spot(from), line.spot(to)];
       const low = Math.min(this.sides(line, from)[0], this.sides(line, to)[0]) - 0.2;
-      const high = kind === "wall" ? this.top(line, from, to) : Math.max(this.sides(line, from)[1], this.sides(line, to)[1]) + (TALL[kind] ?? 1.2);
-      return block(a.x, a.z, b.x, b.z, kind === "wall" ? 0.3 : 0.08, low, high);
+      return block(a.x, a.z, b.x, b.z, 0.3, low, this.top(line, from, to));
     });
   }
 }
