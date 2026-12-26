@@ -173,6 +173,10 @@
     "https://haskayne.ucalgary.ca/mathison-hall/features",
     "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/mathison-hall"
   ],
-  "assumptions": ["The roof material is not visible; the plant screen colour is used."],
+  "assumptions": [
+    "The roof material is not visible; the plant screen colour is used.",
+    "MTH.jpg is an architect's rendering. The real photos show the same shapes with less light and more reflections.",
+    "Which panels are metal and which are glass is random; about 42 percent are metal on the box and 28 percent on the bronze wall."
+  ],
   "unseen": ["roof", "north-west wall"]
 }
