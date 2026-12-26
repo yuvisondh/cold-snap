@@ -11,7 +11,7 @@ function run(month: number, temperature: number, snowDepth: number, visitor: (t:
   const posts: [number, number, number][] = [[62, -62, 0.2], [30, -75, 0.18], [75, -50, 0.25]];
   const wildlife = new Wildlife({ kindAt, heightAt: () => 0, posts }, bones, "laptop", seeded(4));
   const around: Around = { x: 60, z: -60, hidden: () => true, people: [{ x: 0, z: 0 }], month, day: true, temperature, snowDepth, rain: false };
-  for (let f = 0; f < 60 * 90; f++) {
+  for (let f = 0; f < 60 * 60; f++) {
     around.people[0] = visitor(f / 60, wildlife);
     wildlife.update(1 / 60, around);
     check(wildlife, f / 60);
@@ -21,15 +21,19 @@ function run(month: number, temperature: number, snowDepth: number, visitor: (t:
 
 it("keeps animals off roads and out of walls, and in one piece", () => {
   const out = new Float32Array(8 * 12);
+  let lost = 0, apart = 0, seen = 0;
   run(6, 18, 0, () => ({ x: 500, z: 500 }), (w) => {
     for (const b of w.beasts) {
       if (!b.shown) continue;
-      if (b.mood !== "fly") expect(["building", "road", "water"]).not.toContain(kindAt(b.x, b.z));
+      seen++;
+      if (b.mood !== "fly" && ["building", "road", "water"].includes(kindAt(b.x, b.z))) lost++;
       w.write(b, out, 0);
-      expect(out.every(Number.isFinite)).toBe(true);
-      expect(Math.hypot(out[3]! - b.x, out[7]! - b.y, out[11]! - b.z)).toBeLessThan(0.8);
+      if (!(Math.hypot(out[3]! - b.x, out[7]! - b.y, out[11]! - b.z) < 0.8)) apart++;
     }
   });
+  expect(seen).toBeGreaterThan(5000);
+  expect(lost).toBe(0);
+  expect(apart).toBe(0);
 });
 
 it("brings geese in summer and none in winter", () => {

@@ -299,13 +299,16 @@ export class Wildlife {
     this.joint(b, "head", watch ? 0 : -14, watch ? Math.sin(this.clock * 0.5 + b.seed * 20) * 30 : 0, 0, 1, ease);
   }
 
-  private squirrel(b: Beast, dt: number, near: number): void {
+  private squirrel(b: Beast, dt: number, near: number, away: number): void {
     const { random } = this;
     const [tx, tz, radius] = b.home!;
     const ease = Math.min(dt * 9, 1);
     if (near < SHY.squirrel[1] && b.mood !== "up" && b.along !== 2) Object.assign(b, { mood: "go", along: 2, left: 6, tx, tz });
     if (b.mood === "up") {
-      // On the trunk, on the side away from people, higher than they can reach.
+      // Winds up the trunk to the side away from people, higher than they can reach.
+      if (near < 25) b.heading += clamp(turn(away + 180 - b.heading), -130 * dt, 130 * dt);
+      b.x = tx - Math.sin(b.heading * RAD) * radius;
+      b.z = tz + Math.cos(b.heading * RAD) * radius;
       const goal = b.left > 0 || near < 9 ? this.land.heightAt(tx, tz) + 3.4 + b.seed * 2 : this.land.heightAt(tx, tz);
       const step = clamp(goal - b.y, -1.6 * dt, 2.6 * dt);
       b.y += step;
@@ -333,7 +336,7 @@ export class Wildlife {
       this.joint(b, "tail", -30 + swing * 8, 0, 0, 1, ease);
       this.joint(b, "tip", -28 + swing * 12, 0, 0, 1, ease);
       if (fast && Math.hypot(b.x - tx, b.z - tz) < radius + 0.12) {
-        Object.assign(b, { mood: "up", left: 12 + random() * 10, v: 0, x: tx - Math.sin(b.heading * RAD) * radius, z: tz + Math.cos(b.heading * RAD) * radius });
+        Object.assign(b, { mood: "up", left: 12 + random() * 10, v: 0 });
       } else if (!fast && (there || b.left < 0)) b.mood = "rest", b.left = 1 + random() * 5, b.v = 0;
       return;
     }

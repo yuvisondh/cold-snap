@@ -108,6 +108,8 @@ const HALF_PAIR = 0.36;
 /** How much a place draws people, by what it is for. */
 const DRAW: Record<string, number> = { library: 3, food: 2.2, academic: 1, arts: 0.6, athletics: 0.9, residence: 0.7, services: 0.35, station: 1.3 };
 
+const rides = (p: Person) => p.deck || !!p.stop;
+
 export class Crowd {
   readonly people: Person[] = [];
   /** Everybody on a crossing or about to step onto one. Refilled every update. */
@@ -169,17 +171,23 @@ export class Crowd {
   // --- Who is here ---
 
   private leave(scene: Scene, jumped: boolean): void {
-    let surplus = this.people.length - this.wanted;
+    let surplus = this.strollers - this.wanted;
     for (let i = this.people.length - 1; i >= 0; i--) {
       const p = this.people[i]!;
       const { x, z } = p.pose;
       const off = Math.hypot(x - scene.x, z - scene.z);
       const home = p.track && p.then === "vanish" && p.s >= p.track.length - 0.05;
-      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || surplus > 4 || p.stuck > 12) && scene.hidden(x, z)) || (jumped && surplus > 0);
+      const extra = !rides(p) && (jumped ? surplus > 0 : surplus > 4 && scene.hidden(x, z));
+      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || p.stuck > 12) && scene.hidden(x, z)) || extra;
       if (!home && !gone) continue;
-      surplus--;
+      if (!rides(p)) surplus--;
       this.remove(i);
     }
+  }
+
+  /** People other than those who wait for or leave a train or bus. */
+  private get strollers(): number {
+    return this.people.reduce((n, p) => n + (rides(p) ? 0 : 1), 0);
   }
 
   private remove(i: number): void {
@@ -193,14 +201,15 @@ export class Crowd {
   }
 
   private arrive(scene: Scene, moment: Moment, fresh: boolean): void {
-    const missing = this.wanted - this.people.length;
+    const missing = this.wanted - this.strollers;
     if (missing <= 0) return;
     const tries = fresh ? Math.min(missing * 5, 300) : 3;
     const warm = clamp((scene.weather.feelsLike + 12) / 26, 0, 1);
     const standing = this.wanted * (0.05 + 0.11 * warm);
     const mild = scene.weather.feelsLike > 7 && scene.weather.precipitation === "none" && scene.weather.snowDepth < 0.01 && scene.weather.wetness < 0.2;
-    let still = this.people.reduce((n, p) => n + (p.track ? 0 : 1), 0);
-    for (let i = 0; i < tries && this.people.length < this.wanted; i++) {
+    let still = this.people.reduce((n, p) => n + (p.track || rides(p) ? 0 : 1), 0);
+    const full = this.people.length + missing;
+    for (let i = 0; i < tries && this.people.length < full; i++) {
       if (still < standing && this.random() < 0.3) still += mild && this.random() < 0.45 ? this.rest(scene, fresh) : this.gather(scene, fresh);
       else this.set(scene, moment, fresh);
     }
