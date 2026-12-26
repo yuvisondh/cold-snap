@@ -313,7 +313,7 @@ def fabric():
 
 
 def masks():
-    """Not a surface: fine cracks, long sealed cracks, ice fractures, frost feathers."""
+    """Not a surface: crazed asphalt, long sealed cracks, ice fractures, long open cracks."""
     _, edge, _ = cells(131, 26, warp=0.5)
     fatigue = ramp(0.05, 0.012, edge) * ramp(0.1, 1.1, spectrum(134, 1.8, 1, 8))
 
@@ -323,15 +323,14 @@ def masks():
         return np.abs(p) / np.hypot(np.roll(p, 1, 0) - np.roll(p, -1, 0), np.roll(p, 1, 1) - np.roll(p, -1, 1)) * 2
 
     where = ramp(-0.4, 0.2, spectrum(137, 2, 1, 5))
-    fine = np.maximum(fatigue, ramp(1.9, 0.7, lines(136)) * (1 - 0.8 * where))
+    split = ramp(1.7, 0.6, lines(136) + 0.4 * spectrum(146, 1.0, 20, 300)) * ramp(-0.6, 0.6, spectrum(147, 2, 1, 6))
     sealed = ramp(6.5, 5.0, lines(135) + 1.2 * spectrum(145, 1.0, 20, 200)) * where
     _, f_edge, f_id = cells(138, 7, warp=0.16)
     _, f_edge2, _ = cells(139, 19, warp=0.14)
     fracture = np.maximum(ramp(0.03, 0.0, f_edge), 0.6 * ramp(0.03, 0.0, f_edge2) * (f_id > 0.5))
     bubble, _, b_id = cells(140, 90)
     fracture = np.maximum(fracture, 0.7 * ramp(0.2, 0.12, bubble) * (b_id > 0.9))
-    frost = unit(np.abs(spectrum(141, 1.0, 8, 300)) * (0.5 + unit(spectrum(142, 1.6, 2, 20))))
-    return [fine, sealed, fracture, frost]
+    return [fatigue, sealed, fracture, split]
 
 
 def noise():

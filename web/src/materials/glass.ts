@@ -131,7 +131,7 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     // Weather on the outside: drops and film when wet, frost ferns creeping in from the corners when cold.
     const beads = smoothstep(0.7, 0.82, dust.a.mul(0.45).add(dust.g.mul(0.6))).mul(shared.wetness).mul(wear.r).mul(smoothstep(0.012, 0.003, pixel));
     lean.addAssign(dust.ba.sub(0.5).mul(beads).mul(0.35));
-    const fern = tex.layer("masks", coord.mul(1.7)).a;
+    const fern = tex.noise(coord.mul(1.7), 6).a.mul(0.5).add(dust.g.mul(0.5));
     const corner = smoothstep(0.5, 0, inside.y.sub(0.85).max(0)).mul(0.5).add(wear.r.oneMinus().mul(0.5)).mul(0.75);
     const frost = local.frost.mul(smoothstep(0.5, 1, corner.add(fern.mul(0.75)))).mul(0.55).toVar();
     const up = upward(plain).toVar();

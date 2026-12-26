@@ -56,8 +56,8 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: () =>
       if (kind === "paint") Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (family === "fence") {
         material.side = 2;
-        material.maskFor = (given) => fenceMask(given ?? uv());
-        material.maskNode = material.maskFor(null, null);
+        material.maskFor = ({ uvNode }) => fenceMask(uvNode ?? uv());
+        material.maskNode = material.maskFor(material);
       }
       return material;
     }

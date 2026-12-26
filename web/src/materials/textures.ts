@@ -4,7 +4,7 @@ import {
 
 /** Layer numbers, in the order of LAYERS in textures/bake.py, with the metres one repeat covers. */
 export const LAYERS = {
-  concrete: [0, 2.4], asphalt: [1, 1.6], gravel: [2, 1], turf: [3, 1.6], soil: [4, 1.6], brick: [5, 0.8128],
+  concrete: [0, 2.4], asphalt: [1, 1.6], gravel: [2, 1], turf: [3, 1.2], soil: [4, 1.6], brick: [5, 0.8128],
   paver: [6, 1.6], stone: [7, 2], wood: [8, 1], bark: [9, 1], snow: [10, 2], metal: [11, 1], fabric: [12, 0.25],
   masks: [13, 6], noise: [14, 8],
 } as const;

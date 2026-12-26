@@ -91,11 +91,12 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
       }
     }
 
-    const grain = tex.at(layer, coord.mul(a.y), dx, dy).toVar();
     const place = coord.add(instanceShift).toVar();
     const broad = tex.noise(place, 13).toVar();
+    const grain = (kind === "plain" ? tex.loose(layer, coord.mul(a.y), broad.r, dx, dy) : tex.at(layer, coord.mul(a.y), dx, dy)).toVar();
     const mid = tex.noise(place.yx, 3.1).toVar();
-    const runs = tex.noise(place.mul(vec2(1, 0.4)), 4.3).b.toVar();
+    // Streaks at two unrelated widths, so long walls do not show a rhythm.
+    const runs = tex.noise(place.mul(vec2(1, 0.35)), 5.3).b.mul(0.55).add(tex.noise(place.mul(vec2(1, 0.21)), 17.9).b.mul(0.45)).toVar();
 
     // Base colour, unit by unit, with slow drifts in brightness and warmth.
     const tint = surfaceTint().toVar();

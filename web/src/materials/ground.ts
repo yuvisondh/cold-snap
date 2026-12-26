@@ -1,6 +1,6 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Node, type Texture } from "three/webgpu";
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Node } from "three/webgpu";
 import {
-  Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
+  Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
   reflector, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4,
 } from "three/tsl";
 import type { Building } from "../world/buildings";
@@ -8,6 +8,7 @@ import type { Surface } from "../world/ground";
 import { shared } from "../world/shared";
 import type { Rect, Terrain } from "../world/terrain";
 import { connect, local, out, SNOW, SurfaceMaterial, surfaceWear, type F, type Sampler, type V2, type V3 } from "./surface";
+import { LAYERS, type LayerName } from "./textures";
 
 // --- Maps of the whole campus, painted from City data when the page loads. ---
 
@@ -18,8 +19,16 @@ const isPaved = (s: Surface, i: number) => s.kind === "concrete" && area(s.rings
 const area = (ring: [number, number][]) =>
   Math.abs(ring.reduce((sum, [x, z], i) => { const [a, b] = ring[(i + 1) % ring.length]!; return sum + x * b - a * z; }, 0) / 2);
 
-/** `cover`: asphalt, concrete, pavers, gravel. `around`: low spots, closeness to paths, to buildings, to roads. */
-export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: Terrain, rect: Rect): { cover: DataTexture; around: DataTexture } {
+export interface Maps {
+  /** Asphalt, concrete, pavers, gravel. */
+  cover: DataTexture;
+  /** Low spots, closeness to paths, to buildings, to roads. */
+  around: DataTexture;
+  /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. */
+  across: DataTexture;
+}
+
+export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: Terrain, rect: Rect): Maps {
   const scale = WIDTH / (rect.maxX - rect.minX);
   const height = Math.round((rect.maxZ - rect.minZ) * scale);
   const paint = (draw: (fill: (colour: string, rings: (readonly number[])[][], z: number) => void) => void) => {
@@ -80,7 +89,26 @@ export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: T
   }
   const around = new Uint8Array(w * h * 4);
   planes.forEach((plane, c) => { for (let i = 0; i < w * h; i++) around[i * 4 + c] = Math.min(255, Math.max(0, plane[i]!)); });
-  return { cover: map(cover, WIDTH, height), around: map(around, w, h) };
+  return { cover: map(cover, WIDTH, height), around: map(around, w, h), across: directions(cover, w, h) };
+}
+
+/** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */
+function directions(cover: Uint8Array, w: number, h: number): DataTexture {
+  const [even, odd] = [new Float32Array(w * h), new Float32Array(w * h)];
+  const at = (x: number, y: number) => { const j = (y * 2 * w * 2 + x * 2) * 4; return cover[j + 1]! + cover[j + 2]!; };
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const [gx, gy] = [at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)];
+      even[y * w + x] = gx * gx - gy * gy;
+      odd[y * w + x] = 2 * gx * gy;
+    }
+  }
+  const angle = new Uint8Array(w * h * 4);
+  for (const plane of [even, odd]) for (let i = 0; i < 2; i++) box(plane, w, h, 2);
+  for (let i = 0; i < w * h; i++) angle[i * 4] = ((Math.round((Math.atan2(odd[i]!, even[i]!) / 2 / Math.PI) * 16) + 16) % 16) * 16;
+  const texture = new DataTexture(angle, w, h);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Mean over a square of 2 * reach + 1 cells, in place. */
@@ -132,7 +160,7 @@ export interface Mirror {
   place(y: number, on: boolean): void;
 }
 
-export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Texture }, rect: Rect, laptop: boolean): { material: SurfaceMaterial; mirror: Mirror } {
+export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boolean): { material: SurfaceMaterial; mirror: Mirror } {
   const mirror = laptop ? reflector({ resolutionScale: 0.5, bounces: false }) : null;
   const mirrorOn = uniform(0);
   if (mirror) {
@@ -156,8 +184,12 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     const fine = tex.noise(xz, 1.7).toVar();
 
     // --- Which surface is where. Slopes about 2 m wide are cut into sharp, ragged edges. ---
-    const ragged = mid.g.sub(0.5).mul(0.1).add(fine.g.sub(0.5).mul(0.075)).toVar();
+    const ragged = mid.g.sub(0.5).mul(0.045).add(fine.g.sub(0.5).mul(0.05)).toVar();
     const cut = (x: F, softness = 0.02): F => { const e = max(x.fwidth().mul(0.75), softness); return smoothstep(e.negate(), e, x); };
+    // Slabs and pavers turn with their path.
+    const angle = texture(maps.across, spot).level(int(0)).r.mul(255 / 256 * Math.PI).toVar();
+    const turn = (v: V2): V2 => vec2(v.x.mul(angle.cos()).add(v.y.mul(angle.sin())), v.y.mul(angle.cos()).sub(v.x.mul(angle.sin())));
+    const [laid, lx, ly] = [turn(xz).toVar(), turn(dx).toVar(), turn(dy).toVar()];
     const paved = cover.r.add(cover.g).add(cover.b).add(cover.a);
     // Feet cut corners: where two paths meet, bare earth reaches further into the lawn.
     const trodden = smoothstep(0.42, 0.95, around.g.mul(1.15).add(mid.r.sub(0.5).mul(0.7)).add(wear.g.mul(0.9))).toVar();
@@ -173,6 +205,10 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     const rough = float(0.9).toVar();
     const porous = float(0.7).toVar();
 
+    const loose = (name: LayerName, at: V2, drift: F, gx: V2, gy: V2) => {
+      const [index, size] = LAYERS[name];
+      return tex.loose(int(index), at.div(size), drift, gx.div(size), gy.div(size));
+    };
     const lay = (amount: F, body: () => { colour: V3; slopes: V2; height: F; rough: F; porous: F }) => {
       If(amount.greaterThan(0.004), () => {
         const s = body();
@@ -186,7 +222,7 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     const hard = lawn.oneMinus();
 
     lay(hard.mul(float(1).sub(max(isConcrete, isPaver, isGravel))), () => {
-      const grain = tex.layer("asphalt", xz, dx, dy).toVar();
+      const grain = loose("asphalt", xz, mid.r, dx, dy).toVar();
       const cracks = tex.layer("masks", xz.add(broad.gr.mul(2)), dx, dy).toVar();
       // Resurfaced strips and square repairs, each with its own age.
       const block = xz.div(vec2(23, 17)).add(vec2(broad.g, broad.r).mul(0.05));
@@ -201,7 +237,7 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
       const lane = smoothstep(0.25, 0.75, tex.noise(xz.mul(vec2(1, 1)), 61).g);
       const oil = smoothstep(0.7, 0.9, mid.g.mul(0.7).add(fine.r.mul(0.35))).mul(isRoad);
       base.mulAssign(mix(float(1), float(0.8), lane.mul(isRoad)).mul(oil.mul(-0.4).add(1)));
-      const crack = cracks.r.mul(smoothstep(0.35, 0.6, age.add(broad.g).mul(0.6))).mul(repair.oneMinus()).toVar();
+      const crack = cracks.r.max(cracks.a).mul(smoothstep(0.35, 0.6, age.add(broad.g).mul(0.6))).mul(repair.oneMinus()).toVar();
       const seal = cracks.g.mul(step(0.35, age)).mul(repair.oneMinus()).toVar();
       const tone = base.mul(grain.r.mul(2).sub(1).mul(repair.mul(-0.4).add(1)).add(1));
       return {
@@ -214,17 +250,17 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     });
 
     lay(hard.mul(isConcrete), () => {
-      const grain = tex.layer("concrete", xz, dx, dy).toVar();
+      const grain = loose("concrete", laid, mid.r, lx, ly).toVar();
       const cracks = tex.layer("masks", xz.yx.add(broad.rg), dx.yx, dy.yx).toVar();
       // Poured slabs, 1.5 m square: every slab cured a little differently, some have sunk.
-      const slab = xz.div(1.5);
+      const slab = laid.div(1.5);
       const lot = hash(floor(slab.x).add(floor(slab.y).mul(311)).add(40000)).toVar();
       const from = fract(slab).sub(0.5).abs().mul(-1).add(0.5).mul(1.5);
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.004));
       const pixel = xz.fwidth().length().mul(0.6);
       const joint = smoothstep(pixel.add(0.006), 0.002, gap).mul(float(0.012).div(pixel.add(0.012))).toVar();
       const chip = smoothstep(0.035, 0.012, gap.add(mid.g.mul(0.03))).mul(smoothstep(0.6, 0.75, fine.r));
-      const crack = cracks.r.mul(step(0.55, lot)).toVar();
+      const crack = cracks.a.mul(step(0.4, lot)).toVar();
       const base = vec3(0.4, 0.375, 0.335).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
@@ -236,9 +272,9 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     });
 
     lay(hard.mul(isPaver), () => {
-      const coord = xz.toVar();
-      if (laptop) relief(tex, "paver", coord, dx, dy, away, 0.009);
-      const grain = tex.layer("paver", coord, dx, dy).toVar();
+      const coord = laid.toVar();
+      if (laptop) relief(tex, "paver", coord, lx, ly, away, 0.009, turn);
+      const grain = tex.layer("paver", coord, lx, ly).toVar();
       // Bands of light and dark stone, as in the MacEwan plaza.
       const band = smoothstep(0.02, 0, fract(coord.x.div(9.6)).sub(0.5).abs().sub(0.25)).toVar();
       const tone = mix(vec3(0.33, 0.3, 0.265), vec3(0.17, 0.16, 0.155), band).mul(broad.r.mul(0.35).add(0.83));
@@ -251,7 +287,7 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
 
     lay(hard.mul(isGravel), () => {
       const coord = xz.toVar();
-      if (laptop) relief(tex, "gravel", coord, dx, dy, away, 0.022);
+      if (laptop) relief(tex, "gravel", coord, dx, dy, away, 0.022, (v) => v);
       const grain = tex.layer("gravel", coord, dx, dy).toVar();
       const packed = smoothstep(0.4, 0.7, broad.g);
       const stones = vec3(0.27, 0.245, 0.21).mul(grain.r.mul(2)).mul(mid.r.mul(0.35).add(0.8));
@@ -262,22 +298,18 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     });
 
     lay(lawn, () => {
-      const turned = vec2(xz.x.mul(0.8).add(xz.y.mul(0.6)), xz.y.mul(0.8).sub(xz.x.mul(0.6)));
-      const [tx, ty] = [vec2(dx.x.mul(0.8).add(dx.y.mul(0.6)), dx.y.mul(0.8).sub(dx.x.mul(0.6))), vec2(dy.x.mul(0.8).add(dy.y.mul(0.6)), dy.y.mul(0.8).sub(dy.x.mul(0.6)))];
-      const near = tex.layer("turf", xz, dx, dy).toVar();
-      const far = tex.layer("turf", turned.mul(0.31), tx.mul(0.31), ty.mul(0.31)).toVar();
-      const blades = mix(near, far, 0.35).toVar();
+      const blades = loose("turf", xz, mid.g, dx, dy).toVar();
       const earth = tex.layer("soil", xz, dx, dy).toVar();
-      // Bare earth on shortcuts, at building walls and in odd patches; blades stand above it.
-      const thin = max(trodden, smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.85), smoothstep(0.7, 0.85, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.8));
-      const bare = smoothstep(-0.12, 0.12, thin.sub(0.42).add(earth.a.sub(blades.a).mul(0.45))).toVar();
-      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.25));
-      const soil = vec3(0.13, 0.1, 0.07).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
+      // Bare earth on shortcuts, at building walls and in odd patches; blades thin out towards it.
+      const thin = max(trodden, smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
+      const bare = smoothstep(-0.3, 0.3, thin.sub(0.56).add(earth.a.sub(blades.a).mul(0.7))).toVar();
+      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1));
+      const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
       return {
         colour: mix(grass, soil, bare),
-        slopes: mix(blades.gb.sub(0.5).mul(1.25).add(0.5), earth.gb, bare),
+        slopes: mix(blades.gb.sub(0.5).mul(1.1).add(0.5), earth.gb, bare),
         height: mix(blades.a.mul(0.7).add(0.3), earth.a.mul(0.5), bare),
-        rough: float(0.95), porous: mix(float(0.45), float(0.95), bare),
+        rough: float(0.95), porous: mix(float(0.45), float(0.9), bare),
       };
     });
 
@@ -290,8 +322,8 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
     const mirrored = float(0).toVar();
 
     // --- Water: fills low spots first, soaks a ring around itself, freezes in the cold. ---
-    const basin = around.r.sub(0.5).mul(0.9).add(broad.g.mul(0.62)).add(mid.r.mul(0.3)).add(wear.a.mul(0.5)).add(isRoad.mul(0.03)).toVar();
-    const waterline = basin.add(shared.wetness.mul(0.36)).sub(0.94).add(height.sub(0.5).mul(-0.07)).sub(lawn.mul(0.13)).sub(isGravel.mul(0.05)).toVar();
+    const basin = around.r.sub(0.5).clamp(-0.3, 0.2).mul(0.55).add(broad.g.mul(0.62)).add(mid.r.mul(0.3)).add(wear.a.mul(0.5)).add(isRoad.mul(0.03)).toVar();
+    const waterline = basin.add(shared.wetness.mul(0.3)).sub(0.94).add(height.sub(0.5).mul(-0.07)).sub(lawn.mul(0.32)).sub(isGravel.mul(0.08)).toVar();
     const puddle = smoothstep(0, 0.02, waterline).mul(smoothstep(0.03, 0.2, shared.wetness)).toVar();
     const damp = shared.wetness.mul(wear.r).mul(smoothstep(-0.42, -0.02, waterline).mul(0.75).add(0.35)).clamp(0, 1).toVar();
     colour.mulAssign(mix(float(1), mix(float(0.85), float(0.4), porous), damp));
@@ -380,11 +412,11 @@ export function groundMaterial(tex: Sampler, maps: { cover: Texture; around: Tex
 }
 
 /** Shifts `coord` along the line of sight so stones and joints have real depth near the viewer. */
-function relief(tex: Sampler, layer: "paver" | "gravel", coord: V2, dx: V2, dy: V2, away: F, depth: number): void {
+function relief(tex: Sampler, layer: "paver" | "gravel", coord: V2, dx: V2, dy: V2, away: F, depth: number, turn: (v: V2) => V2): void {
   If(away.lessThan(9), () => {
     const view = positionViewDirection.transformDirection(cameraViewMatrix.transpose() as never) as unknown as V3;
     const steps = 8;
-    const drop = view.xz.div(view.y.max(0.2)).mul(depth / steps).mul(smoothstep(9, 4, away)).negate().toVar();
+    const drop = turn(view.xz).div(view.y.max(0.2)).mul(depth / steps).mul(smoothstep(9, 4, away)).negate().toVar();
     const line = float(1).toVar();
     Loop(steps, () => {
       If(tex.layer(layer, coord, dx, dy).a.greaterThanEqual(line), () => { Break(); });

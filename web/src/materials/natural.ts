@@ -114,9 +114,9 @@ export function waterMaterial(tex: Sampler): SurfaceMaterial {
 /** Sprigs from the leaf picture: glow against the light, turn with the year, carry snow and frost. */
 export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial {
   const material = connect(new SurfaceMaterial({ color: 0x5f7f2f, side: DoubleSide }), Fn((builder) => {
-    const given = (builder.material as SurfaceMaterial).autumnNode;
+    const { autumnNode, leafNode } = builder.material as SurfaceMaterial;
     const coord = surfaceUv();
-    const leaf = texture(leaves, coord).toVar();
+    const leaf = (leafNode ? vec4(leafNode) : texture(leaves, coord)).toVar();
     const wear = surfaceWear().toVar();
     const plain = plainNormal().toVar();
     const isLeaf = smoothstep(0.15, 0.3, leaf.g).toVar();
@@ -124,9 +124,9 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
     const own = leaf.g.sub(0.35).div(0.65).clamp(0, 1).toVar();
     const vary = wear.a.sub(0.5).toVar();
     const turned = smoothstep(0, 0.35, shared.autumn.mul(1.35).sub(own.mul(0.55)).sub(vary.mul(0.3))).toVar();
-    const gold: V3 = given ? vec3(given) : mix(vec3(0.62, 0.36, 0.035), vec3(0.5, 0.15, 0.03), own.mul(own));
+    const gold: V3 = autumnNode ? vec3(autumnNode) : mix(vec3(0.62, 0.36, 0.035), vec3(0.5, 0.15, 0.03), own.mul(own));
     const green = surfaceTint().mul(mix(vec3(0.82, 0.92, 0.75), vec3(1.22, 1.08, 1.05), own)).mul(vary.mul(0.35).add(1));
-    const twig = vec3(0.115, 0.09, 0.07);
+    const twig = leafNode ? surfaceTint() : vec3(0.115, 0.09, 0.07);
     const colour = mix(twig, mix(green, gold.mul(vary.mul(0.4).add(1)), turned), isLeaf).mul(leaf.r.mul(2)).toVar();
     const up = upward(plain).abs();
     const patch = tex.noise(coord.mul(5).add(positionWorld.xz), 3).toVar();
@@ -142,8 +142,8 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
     out.scatter.assign(vec4(mix(vec3(0.95, 1.2, 0.35), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
     return colour.clamp(0.01, 0.85);
   })(), { scatter: true });
-  material.maskFor = (given) => texture(leaves, given ?? uv()).a.greaterThan(0.5);
-  material.maskNode = material.maskFor(null, null);
+  material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : texture(leaves, uvNode ?? uv())).a.greaterThan(0.5);
+  material.maskNode = material.maskFor(material);
   return material;
 }
 

@@ -3,7 +3,7 @@ import {
   type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
-  attribute, cameraViewMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, Fn, instanceIndex, int, materialColor, materialReference, mix,
+  attribute, cameraViewMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
   normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -21,6 +21,8 @@ export interface Inputs {
   autumn?: V3;
   /** Red openness to the sky, green worn edges, blue dirt, alpha a random number. */
   wear?: V4;
+  /** Leaves only: replaces the leaf picture. Red brightness, green twig 0 to leaf 1, blue thickness, alpha coverage. */
+  leaf?: V4;
 }
 
 /** Every material this folder returns. Clones share textures and shader programs. */
@@ -29,10 +31,11 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   tintNode: V3 | null = null;
   autumnNode: V3 | null = null;
   wearNode: V4 | null = null;
+  leafNode: V4 | null = null;
   /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
   scatterNode: V4 | null = null;
-  /** Rebuilds `maskNode` for other uvs. Shadows use the mask too, where no material is at hand. */
-  maskFor: ((uv: V2 | null, wear: V4 | null) => Node<"bool">) | null = null;
+  /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
+  maskFor: ((material: SurfaceMaterial) => Node<"bool">) | null = null;
   /** Numbers for the shared shader; see `Look` in solid.ts. */
   readonly a = new Vector4();
   readonly b = new Vector4();
@@ -48,7 +51,8 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
     copy.tintNode = inputs.tint ?? this.tintNode;
     copy.autumnNode = inputs.autumn ?? this.autumnNode;
     copy.wearNode = inputs.wear ?? this.wearNode;
-    if (this.maskFor) copy.maskNode = this.maskFor(copy.uvNode, copy.wearNode);
+    copy.leafNode = inputs.leaf ?? this.leafNode;
+    if (this.maskFor) copy.maskNode = this.maskFor(copy);
     return copy;
   }
 
@@ -145,6 +149,16 @@ export function sampler(layers: DataArrayTexture) {
   };
   return {
     at,
+    /**
+     * Reads a layer from two shifted places and swaps between them along `drift` (slow noise, 0 to 1), so its repeat
+     * cannot be seen on a long wall. Shifts are eighths of a tile, which keeps boards in line.
+     */
+    loose(layer: Node<"int">, coord: V2, drift: F, dx: V2, dy: V2): V4 {
+      const k = drift.mul(9);
+      const shifted = (n: F) => at(layer, coord.add(fract(n.mul(vec2(0.375, 0.625)))), dx, dy).toVar();
+      const [one, two] = [shifted(floor(k)), shifted(floor(k).add(1))];
+      return mix(one, two, smoothstep(0.25, 0.75, fract(k).sub(one.r.sub(two.r).mul(0.3))));
+    },
     layer(name: LayerName, metres: V2, dx?: V2, dy?: V2): V4 {
       const [index, size] = LAYERS[name];
       return at(int(index), metres.div(size), dx?.div(size), dy?.div(size));
