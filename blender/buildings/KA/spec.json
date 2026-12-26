@@ -29,7 +29,7 @@
       },
       "rhythm": "Three wings about 23 m long meet in a Y. Cream precast: flat upright piers 0.5 m wide every 4 m, plain bands between floors, dark window strips on seven storeys, all in one plane but the piers 0.15 m proud.",
       "features": [
-        "The inner corners of the Y are gently rounded with the same bands",
+        "The inner corners of the Y are cut off by a short straight wall with the same bands",
         "Wing ends are blank with a set-back dark slot"
       ],
       "confidence": 5
@@ -77,15 +77,19 @@
   ],
   "signs": ["\"Kananaskis Hall\" on a low brown sign block"],
   "night": "Window strips lit at random; warm porch.",
-  "notes": ["Kananaskis and Rundle are twins turned by about 120 degrees: build once, place twice.", "First-year halls."],
+  "notes": ["Kananaskis and Rundle are twins turned by exactly 180 degrees (City shapes): both are made by blender/buildings/twin_halls.py.", "First-year halls. Seven rows of windows 2.7 m apart stand over a half-buried row."],
   "sources": [
     "https://www.ucalgary.ca/ancillary/residence/live-us/places-live/first-year/kananaskis-and-rundle-halls",
     "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
   "assumptions": [
-    "Which inner corner holds the main door was judged from one photo that does not name the hall.",
-    "Architect not found."
+    "The only photo shows Rundle Hall: its name is over the door.",
+    "Architect not found.",
+    "The main door is in the east inner corner, where the walking map has a door; the south-west corner has a plain door.",
+    "The inner corners are straight walls of three bays, 9 m long.",
+    "Wing ends are peach-coloured and blank, with one tall slot of stair windows; only the edge of one shows on the photo.",
+    "The steps at the door are left out, because the mapped door is level with the ground."
   ],
-  "unseen": ["two of the three inner corners"]
+  "unseen": ["two of the three inner corners, all wing ends"]
 }
