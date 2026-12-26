@@ -56,9 +56,9 @@ const APART = "EEEL TI RC AB DC IH CR KA GL".split(" ");
  * Measured once on the path graph of December 2026 and written down, because the race must not change with the map.
  */
 const WRONG_LENGTH = new Set((
-  "STATION>HNSC ICT>OO ICT>AB ENA>EDC CCIT>MTH ST>KNA ST>KNB ST>AB SA>OO SA>DC SB>OO TFDL>GL HNSC>OO HNSC>KA MT>OO " +
-  "MT>KA AD>DC PF>OO MFH>OO MTH>MSC EDC>KNB CHC>OO OO>SA EEEL>KNA AB>CR DC>SA DC>AD DC>PF IH>SS CR>MFH CR>AB KA>HNSC " +
-  "KA>EEEL GL>HNSC GL>MFH GL>EEEL").split(" "));
+  "STATION>HNSC ICT>OO ENA>EDC CCIT>SH CCIT>MTH ST>KNA ST>KNB ST>AB SA>OO SA>DC SB>OO TFDL>GL HNSC>OO HNSC>KA " +
+  "MT>OO MT>KA AD>DC PF>OO MFH>OO MFH>CR SH>MSC SH>AB MTH>MSC EDC>KNB CHC>OO OO>SA EEEL>KNA AB>CR IH>SS " +
+  "CR>MFH CR>AB KA>HNSC KA>EEEL GL>HNSC GL>MFH GL>EEEL").split(" "));
 
 /** Every start and finish the daily race may use. The order matters: it is part of what makes each day's race. */
 export function racePairs(routeMetres?: RouteMetres): Pair[] {
