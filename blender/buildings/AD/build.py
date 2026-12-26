@@ -112,7 +112,7 @@ def roof(b, main):
     around = [(a[0] + (c[0] - a[0]) * k / 8, a[1] + (c[1] - a[1]) * k / 8) for a, c in zip(main.outline, main.outline[1:] + main.outline[:1]) for k in range(8)]
     plate = city.offset(around, OUT)
     b.flat(main.outline, main.top, ROOF, body=True)
-    b.slab(plate, main.top - THICK, main.top - 0.005, CREAM, upper=ROOF)
+    b.slab(plate, main.top - THICK, main.top - 0.03, CREAM, upper=ROOF)
     for i, (a, c) in enumerate(zip(main.outline, main.outline[1:] + main.outline[:1])):
         if b.level:
             break
