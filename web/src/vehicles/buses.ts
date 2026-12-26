@@ -80,12 +80,24 @@ export class BusRoads {
   }
 
   line(path: Path): Line {
+    const work = this.lay(path);
+    for (;;) {
+      const step = work.next();
+      if (step.done) return step.value;
+    }
+  }
+
+  /** Makes a line in steps of well under a millisecond, for doing a few of them in every frame. */
+  *lay(path: Path): Generator<undefined, Line> {
     const middle = new Line(path.points, 3, false);
     const count = Math.max(4, Math.round(middle.length / 3) + 1);
     const step = middle.length / (count - 1);
     const at = Array.from({ length: count }, (_, i) => middle.at(i * step));
     let motorway = false;
-    const offsets = at.map((p) => {
+    yield;
+    const offsets: (number | null)[] = [];
+    for (const p of at) {
+      if (offsets.length % 50 === 49) yield;
       let best: number | null = null;
       for (let i = -CELL; i <= CELL; i += CELL) for (let k = -CELL; k <= CELL; k += CELL) for (const lane of this.cells.get(cellOf(p.x + i, p.z + k)) ?? NO_LANES) {
         if (lane.dx * p.dx + lane.dz * p.dz < 0.85) continue;
@@ -97,8 +109,9 @@ export class BusRoads {
         if (best === null || right > best) best = right;
         motorway ||= lane.motorway;
       }
-      return best;
-    });
+      offsets.push(best);
+    }
+    yield;
     const filled = fill(offsets);
     const reach = 4;
     const average = (values: number[], i: number) => {
@@ -120,7 +133,8 @@ export class BusRoads {
       const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       return [x - ((b.z - a.z) / length) * side[i]!, z + ((b.x - a.x) / length) * side[i]!];
     });
-    roundOff(points);
+    yield;
+    yield* roundOff(points);
     return new Line(points, 2).drapeLater(motorway ? this.ground : this.bridge);
   }
 }
@@ -130,11 +144,12 @@ const NO_LANES: never[] = [];
 const BEND = Math.tan(0.32);
 
 /** Widens corners tighter than a bus can turn, about 9 m; points are 3 m apart. */
-function roundOff(points: XZ[]): void {
+function* roundOff(points: XZ[]): Generator<undefined, void> {
   // Only a point that has moved, or whose neighbour has, needs another look.
   const again = new Uint8Array(points.length).fill(1);
   for (let round = 0, sharp = true; sharp && round < 60; round++) {
     sharp = false;
+    if (round % 8 === 7) yield;
     for (let i = 1; i < points.length - 1; i++) {
       if (!again[i]) continue;
       again[i] = 0;
@@ -181,6 +196,9 @@ export class Buses {
   list: Bus[] = [];
   private made = 0;
   private readonly lines = new Map<Path, Line>();
+  /** Lines being made for buses that are about to appear. */
+  private readonly work = new Map<Path, Generator<undefined, Line>>();
+  private started = false;
   /** What may be in the way of the bus that is moving, refilled for each. */
   private readonly near: Disc[] = [];
   private readonly others: Bus[] = [];
@@ -189,6 +207,7 @@ export class Buses {
 
   /** `cars` are the things on the road that buses must not hit. */
   update(vehicles: Vehicle[], dt: number, cars: Disc[]): void {
+    this.lay();
     const gone = this.list.filter((bus) => !vehicles.some((v) => v.id === bus.id));
     for (const vehicle of vehicles) {
       if (vehicle.kind !== "bus") continue;
@@ -197,11 +216,21 @@ export class Buses {
       const path = nearestPath(this.shapeOf(id), vehicle);
       if (!path) continue;
       let line = this.lines.get(path);
-      if (!line) this.lines.set(path, (line = this.roads.line(path)));
+      if (!line && !this.started) this.lines.set(path, (line = this.roads.line(path)));
+      if (!line) {
+        if (!this.work.has(path)) this.work.set(path, this.roads.lay(path));
+        // Until its line is ready a bus keeps to the old one, and a new bus is not there yet.
+        if (!known) {
+          const waiting = sameBus(gone, vehicle);
+          if (waiting >= 0) gone.splice(waiting, 1);
+          continue;
+        }
+        line = known.line;
+      }
       let bus = known;
       if (!bus) {
         // A bus at the end of its trip becomes the next trip on the same spot.
-        const index = gone.findIndex((b) => b.long === isLong(vehicle.route) && distance(b, vehicle) < 25);
+        const index = sameBus(gone, vehicle);
         const before = index < 0 ? null : gone.splice(index, 1)[0]!;
         const target = line.nearest(vehicle.x, vehicle.z).s;
         const long = isLong(vehicle.route);
@@ -225,9 +254,23 @@ export class Buses {
       }
       this.move(bus, vehicle, dt, cars);
     }
+    this.started = true;
     if (!gone.length) return;
     for (const bus of gone) this.all.delete(bus.id);
     this.list = [...this.all.values()];
+  }
+
+  /** Two steps of work on the next line. */
+  private lay(): void {
+    if (!this.work.size) return;
+    const [path, work] = this.work.entries().next().value!;
+    for (let i = 0; i < 2; i++) {
+      const step = work.next();
+      if (!step.done) continue;
+      this.lines.set(path, step.value);
+      this.work.delete(path);
+      return;
+    }
   }
 
   private move(bus: Bus, vehicle: Vehicle, dt: number, cars: Disc[]): void {
@@ -330,6 +373,9 @@ function nearestPath(paths: Path[], { x, z }: { x: number; z: number }): Path | 
   }
   return best;
 }
+
+/** Which of the buses whose trip has ended goes on as this one, or -1. */
+const sameBus = (gone: Bus[], vehicle: Vehicle) => gone.findIndex((b) => b.long === isLong(vehicle.route) && distance(b, vehicle) < 25);
 
 const distance = (bus: Bus, { x, z }: { x: number; z: number }) => {
   const p = busOn(bus, 0, HERE);
