@@ -11,13 +11,12 @@
 import type { Weather } from "../web/src/contracts";
 import { challengeFor, dayOf, FIRST_DAY } from "../web/src/game/challenge";
 import { checkRun } from "../web/src/game/check";
-import { cleanNickname, FRIEND_CODE, friendCode, nicknameProblem } from "../web/src/game/people";
+import { cleanNickname, FRIEND_CODE, friendCode, MAX_FRIENDS, nicknameProblem } from "../web/src/game/people";
 import { MAX_RECORDING } from "../web/src/game/recording";
 
 /** Bytes: the longest recording, a nickname in any script, and the rest of the form. */
 export const MAX_BODY = MAX_RECORDING + 512;
 const TOP = 50;
-const MAX_FRIENDS = 51;
 /** A run that began before midnight may arrive this much after it. */
 const GRACE_MS = 15 * 60_000;
 /** Tries in ten minutes. The university's Wi-Fi puts thousands of people behind one address, so that limit is wide. */
@@ -58,7 +57,7 @@ export function createScores(options: Options): (request: Request) => Promise<Re
   const { store, weather, now = Date.now, address = firstForwarded } = options;
 
   async function limit(kind: keyof typeof TRIES, who: string): Promise<void> {
-    // Hashed with the date, so no list of addresses is ever kept.
+    // Only a short hash is counted, and the store forgets it after ten minutes.
     const key = `${kind}:${await friendCode(`${dayOf(now())} ${who}`)}`;
     if ((await store.count(key, WINDOW_S)) > TRIES[kind]) throw new Refusal(429, "Too many tries. Wait ten minutes and try again.");
   }
@@ -83,7 +82,7 @@ export function createScores(options: Options): (request: Request) => Promise<Re
       return { nickname: entry.nickname, ms: entry.ms, recording: entry.recording };
     }
 
-    const codes = (url.searchParams.get("friends") ?? "").split(",").filter((c) => FRIEND_CODE.test(c)).slice(0, MAX_FRIENDS);
+    const codes = (url.searchParams.get("friends") ?? "").split(",").filter((c) => FRIEND_CODE.test(c)).slice(0, MAX_FRIENDS + 1); // and yourself
     const row = ({ rank, nickname, ms, indoorShare, code }: Ranked) =>
       ({ rank, nickname, ms, indoorShare, code: codes.includes(code) ? code : null });
     const [top, friends, dayWeather] = await Promise.all([

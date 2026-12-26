@@ -63,6 +63,8 @@ export async function submitRun(save: Save, send: Send = fetch): Promise<Submitt
       save.markSent(today.day);
       return { ok: true, ms: answer.ms, rank: answer.rank, code: answer.code };
     }
+    // 409: this run already arrived, or its day is over. Either way there is nothing left to send.
+    if (reply.status === 409) save.markSent(today.day);
     return { ok: false, reason: answer.error ?? "The leaderboard did not accept this run.", retry: reply.status === 429 || reply.status >= 500 };
   } catch {
     return { ok: false, reason: "The leaderboard cannot be reached. Your run is kept; try again later.", retry: true };

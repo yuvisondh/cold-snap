@@ -1,18 +1,18 @@
 import { seeded } from "../world/random";
-import { placeById, startOf } from "./places";
+import { hasReached, placeById, startOf } from "./places";
 
 /** Race number 1. Set this to the launch day before going public: it also decides every race after it. */
 export const FIRST_DAY = "2026-12-25";
 export const NO_REPEAT_DAYS = 60;
 
 /**
- * Straight-line metres from the start to the middle of the finish. Paths on campus are about 1.35 times longer,
- * so this is a run of 560 to 850 m: 2 to 3 minutes for someone who jogs (3.8 m/s) and sometimes sprints (5.8 m/s).
+ * Straight-line metres from the start to the middle of the finish. Campus paths are about 1.15 times longer (measured
+ * on the path graph), so these are runs of 540 to 900 m: 2 to 3 minutes jogging at 3.8 m/s with some 5.8 m/s sprints.
  */
-export const MIN_METRES = 415;
-export const MAX_METRES = 630;
-/** The same band measured along a route, used when a route-length function is given. */
-export const MIN_ROUTE = 560;
+export const MIN_METRES = 470;
+export const MAX_METRES = 780;
+/** The band measured along the route itself, used when a route-length function is given. */
+export const MIN_ROUTE = 540;
 export const MAX_ROUTE = 900;
 
 export interface Stop {
@@ -48,8 +48,8 @@ export const dayOf = (now: number): string => new Date(now - OFFSET).toISOString
 
 /** Buildings joined by indoor corridors: between two of these there is always a warm way to weigh up. */
 const JOINED = "ICT ENA CCIT BI MS ES ST SA SB SS MH MSC TFDL HNSC MT AD PF MFH SH MTH EDC CHC KNA KNB OO".split(" ");
-/** Well-known places with an outdoor stretch at one end. */
-const APART = "EEEL TI RC AB DC".split(" ");
+/** Well-known places with an outdoor stretch at one end, and where many students set out from in the morning. */
+const APART = "EEEL TI RC AB DC IH CR KA GL".split(" ");
 
 /** Every start and finish the daily race may use. The order matters: it is part of what makes each day's race. */
 export function racePairs(routeMetres?: RouteMetres): Pair[] {
@@ -96,12 +96,13 @@ function pick(pairs: Pair[], past: Pair[]): Pair {
   return open.find((p) => (point -= p.weight) < 0) ?? open.at(-1)!;
 }
 
-/** A practice race between any two places, or null when an id is unknown or both are the same. */
+/** A practice race between any two places, or null when an id is unknown or the start already touches the finish. */
 export function raceBetween(fromId: string, toId: string, now = Date.now()): Challenge | null {
   const from = placeById(fromId);
   const to = placeById(toId);
   if (!from || !to || from === to) return null;
   const start = startOf(from);
+  if (hasReached(to.id, start.x, start.z)) return null;
   return {
     number: 0,
     date: dayOf(now),

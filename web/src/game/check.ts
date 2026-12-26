@@ -19,8 +19,9 @@ export type Check = { ok: true; progress: Progress } | { ok: false; reason: stri
  * a time that follows from the recording itself, and "indoors" only close to a building.
  *
  * It cannot prove a person played. It knows nothing of walls or doors, so a made-up path that keeps to the speed
- * limit, cuts through a locked building, or copies a friend's ghost with small changes will pass. Someone can also
- * clear their browser and race again as a new player. That is fine for a friendly leaderboard with nothing to win.
+ * limit, cuts through a locked building, or copies a friend's ghost with small changes will pass. Time is counted in
+ * the game's own steps, so pausing the page to think, or a machine that runs in slow motion, does not show. Someone
+ * can also clear their browser and race again as a new player. Good enough for a friendly board with nothing to win.
  */
 export function checkRun(challenge: Challenge, weather: Weather, recording: string): Check {
   const no = (reason: string): Check => ({ ok: false, reason });

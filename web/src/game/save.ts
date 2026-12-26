@@ -1,4 +1,5 @@
 import { dayOf, type Challenge } from "./challenge";
+import { FRIEND_CODE, MAX_FRIENDS } from "./people";
 import { decode } from "./recording";
 
 /** One text slot that may be missing, full or broken. `set` says whether it worked. */
@@ -12,7 +13,7 @@ export function browserDisk(key = "cold-snap"): Disk {
 }
 
 export interface Best { ms: number; day: string; /** Missing for older bests, to save space. */ recording?: string }
-export interface Today { day: string; recording: string | null; /** Reached the leaderboard. */ sent: boolean }
+export interface Today { day: string; recording: string | null; /** Reached the leaderboard, or can no longer do so. */ sent: boolean }
 
 interface Data {
   /** Secret random id. It proves a leaderboard entry is yours, so never show it; show the friend code instead. */
@@ -59,7 +60,13 @@ export class Save {
   hasRacedToday(now = Date.now()): boolean { return this.data.today?.day === dayOf(now); }
 
   setNickname(name: string): void { this.change((d) => { d.nickname = name; }); }
-  addFriend(code: string): void { this.change((d) => { if (!d.friends.includes(code)) d.friends.push(code); }); }
+  /** Takes a code as people type it, such as "abcd-2345". False when it is not a friend code. */
+  addFriend(typed: string): boolean {
+    const code = typed.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!FRIEND_CODE.test(code)) return false;
+    this.change((d) => { if (!d.friends.includes(code)) d.friends = [...d.friends, code].slice(-MAX_FRIENDS); });
+    return true;
+  }
   removeFriend(code: string): void { this.change((d) => { d.friends = d.friends.filter((c) => c !== code); }); }
   /** Returns false when the place already had its stamp. */
   addStamp(placeId: string, at = Date.now()): boolean {
@@ -154,7 +161,7 @@ function tidy(raw: unknown): Data {
   return {
     player: typeof from.player === "string" && /^[0-9a-f]{32}$/.test(from.player) ? from.player : newPlayer(),
     nickname: typeof from.nickname === "string" ? from.nickname.slice(0, 40) : "",
-    friends: Array.isArray(from.friends) ? from.friends.filter((c) => typeof c === "string").slice(0, 50) : [],
+    friends: Array.isArray(from.friends) ? from.friends.filter((c) => FRIEND_CODE.test(c)).slice(-MAX_FRIENDS) : [],
     daysPlayed: Math.floor(count(from.daysPlayed) ?? 0),
     lastDay: day(from.lastDay) ?? "",
     today: todayDay ? { day: todayDay, recording: run(today.recording), sent: today.sent === true } : null,

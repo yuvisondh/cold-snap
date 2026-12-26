@@ -160,6 +160,17 @@ test("the day's weather is fixed by the first request, and a failed lookup is no
   expect(await ask()).toEqual([200, 2]);
 });
 
+test("the longest recording is checked quickly", async () => {
+  // Ten minutes at a shuffle, all of it marked indoors along the longest building.
+  const recorder = new Recorder();
+  const { x, z } = race.from;
+  for (let i = 0; i <= 3000; i++) recorder.add({ x: x + Math.sin(i / 20) * 8, y: 0, z: z + Math.cos(i / 20) * 8 - 8, indoors: true });
+  const { post, run } = setup();
+  const began = performance.now();
+  expect((await post(run({ recording: recorder.text }))).status).toBe(422);
+  expect(performance.now() - began).toBeLessThan(150);
+});
+
 test("nicknames: friendly to names, not to abuse", () => {
   for (const fine of ["Kestrel", "Zoë", "李雷", "Scunthorpe", "J. O'Neil-2", "Cassidy", "Nigeria fan", "Essex"]) expect(nicknameProblem(fine), fine).toBeNull();
   for (const bad of ["", " ", "x", "a".repeat(17), "<b>hi</b>", "a\u202Eb", "sh1thead", "F.U.C.K", "C U N T", "fuuuck you", "Admin", "...", "Z\u0300\u0301\u0302\u0303\u0304a"]) {
@@ -180,6 +191,7 @@ test("the page side: submits once, retries after a failure, and survives a missi
   const done = await submitRun(save, online);
   expect(done).toMatchObject({ ok: true, rank: 1 });
   expect(save.today?.sent).toBe(true);
+  expect(await submitRun(save, online)).toMatchObject({ ok: false, retry: false });
   const board = await loadScores(save, online);
   expect(board?.friends).toHaveLength(1);
   expect((await loadGhost((done as { code: string }).code, race.date, online))?.nickname).toBe("Kestrel");

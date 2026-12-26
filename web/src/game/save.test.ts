@@ -82,3 +82,9 @@ test("a practice race between chosen places can never be ranked", () => {
   const save = openSave(disk());
   expect(runRace(raceBetween("STATION", "ICT")!, MILD, { save, mode: "ranked" }).mode).toBe("practice");
 });
+
+test("friend codes are accepted the way people type them", () => {
+  const save = openSave(disk());
+  expect([save.addFriend("abcd-2345"), save.addFriend("ABCD2345"), save.addFriend("hello"), save.addFriend("ABCD10OI")]).toEqual([true, true, false, false]);
+  expect(save.friends).toEqual(["ABCD2345"]);
+});

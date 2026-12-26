@@ -32,6 +32,7 @@ export function nicknameProblem(text: string): string | null {
 /** No 0, 1, I or O, so a code can be read aloud. 32 letters, so 5 bits each. */
 const LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const FRIEND_CODE = /^[2-9A-HJ-NP-Z]{8}$/;
+export const MAX_FRIENDS = 50;
 
 /** The code a player gives to friends. It follows from the secret id, but the id cannot be worked out from it. */
 export async function friendCode(player: string): Promise<string> {

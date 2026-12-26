@@ -6,7 +6,7 @@ uv run --python 3.13 --with-requirements data/requirements.txt python web/src/ga
 import json
 from pathlib import Path
 
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -29,6 +29,9 @@ walls = [footprint(b) for b in buildings.values()]
 wall_tree = STRtree(walls)
 paved = [Polygon(s["rings"][0], s["rings"][1:]).buffer(0) for s in surfaces if s["kind"] in PAVED]
 paved_tree = STRtree(paved)
+# Ground you can walk to from Swann Mall through gaps at least 2 m wide: leaves out closed courtyards.
+blocked = unary_union([w.buffer(1) for w in walls])
+open_ground = next(p for p in box(-1248, -744, 600, 848).difference(blocked).geoms if p.contains(Point(60, -20)))
 
 outlines = {}
 for shape, area in prints.items():
@@ -50,6 +53,8 @@ def start_beside(place):
         if min(sharing, key=lambda p: spot.distance(Point(p["x"], p["z"]))) is not place:
             continue
         if any(walls[i].distance(spot) < 3 for i in wall_tree.query(spot.buffer(3))):
+            continue
+        if not open_ground.contains(spot):
             continue
         on_paving = any(paved[i].contains(spot.buffer(1)) for i in paved_tree.query(spot))
         score = spot.distance(Point(0, 0)) + 0.5 * spot.distance(here) + (0 if on_paving else 1000)
