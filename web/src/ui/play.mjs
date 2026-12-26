@@ -309,6 +309,12 @@ try {
       await page.waitForSelector('[data-face="today"]');
       expect("the ranked run is used up", (await page.locator("#surface").getByRole("button", { name: "Race", exact: true }).count()) === 0);
       expect("practice stays open", await page.locator("#surface").getByRole("button", { name: "Practise", exact: true }).isEnabled());
+    } else {
+      // The same race again: the best run so far sets off alone while this one stays at the start.
+      await press("Again");
+      await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
+      await page.waitForTimeout(1200);
+      await shoot("own-ghost");
     }
   }
 } catch (error) {

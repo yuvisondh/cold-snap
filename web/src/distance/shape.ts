@@ -1,9 +1,12 @@
 import { BufferAttribute, BufferGeometry } from "three/webgpu";
 import meta from "../../../data/distance/shape.json";
 import { seeded } from "../world/random";
+import type { Piece } from "./arc";
+import { readNear, type Near } from "./near";
 
 /*
- * The land beyond campus as three plain meshes: ground with mountains, roofs, trees.
+ * The land beyond campus as plain meshes: ground with mountains, roofs, trees. The first blocks are in near.ts.
+ * Each geometry carries `userData.pieces`, the parts that arc.ts puts in order of direction.
  * `data/fetch_distance.py` writes the numbers and explains their order.
  */
 
@@ -27,6 +30,7 @@ export interface Data {
   clumps: Int16Array;
   houses: number;
   tents: number;
+  near: Near;
 }
 
 export function read(bytes: ArrayBuffer, tier: Tier): Data {
@@ -39,7 +43,7 @@ export function read(bytes: ArrayBuffer, tier: Tier): Data {
     at += length * Kind.BYTES_PER_ELEMENT;
     return part;
   };
-  const data: Data = {
+  const data: Omit<Data, "near"> = {
     spokes: spokes(every),
     rings: meta.rings.filter((_, i) => i % every === 0),
     land: take(Int16Array, n.spokes * n.rings),
@@ -53,8 +57,9 @@ export function read(bytes: ArrayBuffer, tier: Tier): Data {
     houses: n.houses,
     tents: n.tents,
   };
-  if (at !== bytes.byteLength) throw new Error(`The ${tier} land file has ${bytes.byteLength} bytes instead of ${at}`);
-  return data;
+  const { near, end } = readNear(new Uint8Array(bytes), at, n.near);
+  if (end !== bytes.byteLength) throw new Error(`The ${tier} land file has ${bytes.byteLength} bytes instead of ${end}`);
+  return { ...data, near };
 }
 
 /** Directions through evenly spaced points on the sides of the campus rectangle, corners included. */
@@ -94,21 +99,25 @@ export function landGeometry(data: Data, campusHeight: (x: number, z: number) =>
     for (let k = 0; k < bands; k++) put(angle, data.reach[i * bands + k]! * 4, data.ridges[i * bands + k]! / 10, 255);
   }
   const index: number[] = [];
-  const fan = (start: number, around: number, out: number) => {
+  const pieces: Piece[] = [];
+  const fan = (start: number, around: number, out: number, angles: (i: number) => number) => {
     for (let i = 0; i < around; i++) {
+      const from = index.length;
       for (let k = 0; k < out - 1; k++) {
         const [a, b] = [start + i * out + k, start + ((i + 1) % around) * out + k];
         index.push(a, b, a + 1, a + 1, b, b + 1);
       }
+      pieces.push({ angle: angles(i), from, to: index.length });
     }
   };
-  fan(0, n, rows + 1);
-  fan(n * (rows + 1), m, bands);
+  fan(0, n, rows + 1, (i) => data.spokes[i]!);
+  fan(n * (rows + 1), m, bands, (i) => (data.bearings[i]! / 65535) * 2 * Math.PI);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(position, 3));
   geometry.setAttribute("wild", new BufferAttribute(wild, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  geometry.userData.pieces = pieces;
   return geometry;
 }
 
@@ -121,6 +130,7 @@ class Faces {
   private readonly index: Uint32Array;
   private v = 0;
   private i = 0;
+  private readonly pieces: Piece[] = [];
 
   constructor(points: number, triangles: number) {
     this.position = new Float32Array(points * 3);
@@ -149,6 +159,11 @@ class Faces {
     this.i += d ? 6 : 3;
   }
 
+  /** Everything added since the last call lies in this direction. */
+  piece(angle: number): void {
+    this.pieces.push({ angle, from: this.pieces.at(-1)?.to ?? 0, to: this.i });
+  }
+
   geometry(): BufferGeometry {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(this.position, 3));
@@ -156,6 +171,7 @@ class Faces {
     geometry.setAttribute("tint", new BufferAttribute(this.tint, 4, true));
     geometry.setAttribute("uv", new BufferAttribute(this.uv, 2));
     geometry.setIndex(new BufferAttribute(this.index, 1));
+    geometry.userData.pieces = this.pieces;
     return geometry;
   }
 }
@@ -199,6 +215,7 @@ export function roofGeometry(data: Data): BufferGeometry {
     }
     if (block) {
       faces.add(plan.map(([u, v]) => point(u, eave, v)), [...pick(FLAT), 0]);
+      faces.piece(Math.atan2(x - cx, cz - z));
       continue;
     }
     // Ridge along the longer side; hipped or gabled.
@@ -218,13 +235,14 @@ export function roofGeometry(data: Data): BufferGeometry {
     faces.add([e, f, p, q], colour, rise);
     faces.add([b, e, q], colour, rise);
     faces.add([f, a, p], colour, rise);
+    faces.piece(Math.atan2(x - cx, cz - z));
   }
   return faces.geometry();
 }
 
-const SIDES = 4;
+const SIDES = 3;
 
-/** Two trees per clump, each a cone with rounded shading. The `tint` alpha is 1 for spruce, 0 for trees that drop their leaves. */
+/** Two trees per clump, more than 300 m away, each a cone with rounded shading. The `tint` alpha is 1 for spruce, 0 for trees that drop their leaves. */
 export function treeGeometry(data: Data): BufferGeometry {
   const [cx, cz] = meta.middle as [number, number];
   const count = (data.clumps.length / 3) * 2;
@@ -233,6 +251,7 @@ export function treeGeometry(data: Data): BufferGeometry {
   const tint = new Uint8Array(count * (SIDES + 1) * 4);
   const index = new Uint32Array(count * SIDES * 3);
   const random = seeded(5);
+  const pieces: Piece[] = [];
   let v = 0;
   let o = 0;
   for (let i = 0; i < count; i++) {
@@ -257,12 +276,14 @@ export function treeGeometry(data: Data): BufferGeometry {
       index.set([top, top + 1 + j, top + 1 + ((j + 1) % SIDES)], o);
       o += 3;
     }
+    pieces.push({ angle: Math.atan2(x - cx, cz - z), from: o - SIDES * 3, to: o });
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(position, 3));
   geometry.setAttribute("normal", new BufferAttribute(normal, 4, true));
   geometry.setAttribute("tint", new BufferAttribute(tint, 4, true));
   geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.userData.pieces = pieces;
   return geometry;
 }
 

@@ -6,6 +6,7 @@ import { RoomLight } from "./light";
 import { BRIDGE, lookOf, type Look } from "./looks";
 import { boxOf, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
+import type { Pane } from "./outside";
 import type { Sheet } from "./sheet";
 import { triangles, type Block } from "./solids";
 
@@ -132,6 +133,11 @@ export class Shell {
     return build.done();
   }
 
+  /** Every window, for walls that are seen from outside too. */
+  panes(): Pane[] {
+    return [...this.windows].flatMap(([n, list]) => list.map(({ from, to, sill, head }) => ({ spot: this.spot(this.plan.walls[n]!).moved(from, sill), wide: to - from, high: head - sill })));
+  }
+
   /** Everything people bump into, as boxes. */
   *blocks(): Generator<Block> {
     for (const rink of this.rinks.values()) yield* rink.blocks();
@@ -195,6 +201,8 @@ export class Shell {
         if (piece.use) return;
       }
     }
+    // Where a bridge meets a building without rooms of ours, it ends at closed doors.
+    if (this.bridges.has(piece) && kind === Edge.Inner && m > 2.4 && m < 4) return void this.things.set(n, [{ word: "doors", from: m / 2 - THINGS.doors!.wide / 2 }]);
     // Slopes stay free, and so do walls close to a public door.
     if (piece.slope || m < 1.6 || this.plan.doors.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) return;
     const { walls, sills } = this.look(piece);
@@ -291,7 +299,7 @@ export class Shell {
     const step = TILE * (rink ? 8 : 2);
     const doors = this.plan.doors.filter((d) => within(d.x, d.z) || within(d.x + d.ax, d.z + d.az));
 
-    for (const triangle of triangles(piece)) {
+    for (const triangle of triangles(piece.rings)) {
       let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
       if (area.length < 3) continue;
       const top = (p: XZ): V3 => [p[0], rink?.roof(p[0], p[1]) ?? heightOf(piece, p[0], p[1]) + piece.h, p[1]];

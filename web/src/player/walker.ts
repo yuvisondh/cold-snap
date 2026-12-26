@@ -30,7 +30,10 @@ export const STAND: Input = { angle: 0, push: 0, pace: 1, jump: false };
 export interface Vehicle { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }
 
 export interface Footing {
+  /** The ground with everything on it that carries a person, ploughed heaps included. */
   heightAt(x: number, z: number): number;
+  /** How much of that height is a ploughed heap. Steep as they are, people climb over them. */
+  heapAt?(x: number, z: number): number;
   /** Depth of loose snow. */
   snowAt(x: number, z: number): number;
   /** 0 good grip, 1 polished ice. */
@@ -272,7 +275,8 @@ export class Walker {
   }
 
   private tooHigh(x: number, z: number): boolean {
-    return this.footing.heightAt(x, z) > this.y + PERSON.step && this.footing.floorAt(x, z, this.y) === null;
+    const { footing } = this;
+    return footing.heightAt(x, z) - (footing.heapAt?.(x, z) ?? 0) > this.y + PERSON.step && footing.floorAt(x, z, this.y) === null;
   }
 
   /** Slides along a slope or ledge that is too steep to climb. */

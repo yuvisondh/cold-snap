@@ -155,7 +155,7 @@
     "The top storey is drawn as a band of dark glass under a beige edge, as aerial photos suggest.",
     "The north-west entrance copies the plaza entrance, because the City shape shows the same drum and fins there.",
     "Ribbon windows on sides no photo shows repeat the strips seen beside the plaza entrance.",
-    "The two round concrete air shafts beside the entrance are placed one on each side of the doors, as both photos show; their distance is judged by eye.",
+    "The round concrete air shafts in the plaza are not part of this model: they are drawn from the map (data/osm/dressing.json, kind vent).",
     "Blinds hang at chance heights behind some of the ribbon windows."
   ],
   "unseen": ["north-west side", "south-west side", "link", "north-east court beside MacEwan Hall"]
