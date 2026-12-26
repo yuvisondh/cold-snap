@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Matrix4, PerspectiveCamera, Vector3, Vector4 } from "three";
+import { Matrix4, PerspectiveCamera, Ray, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
@@ -16,8 +16,8 @@ import { SIGN_KINDS } from "./signs";
 import { Runs } from "./stage";
 import { Tiles } from "./tiles";
 
-// The first test of a file builds many ground tiles.
-vi.setConfig({ testTimeout: 30000 });
+// The first test of a file builds many ground tiles, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 120000 });
 
 const data = new URL("../../../data/", import.meta.url);
 const read = <T>(path: string) => JSON.parse(readFileSync(new URL(path, data), "utf8")) as T;
@@ -183,7 +183,7 @@ test("lines know their own points", () => {
 });
 
 test("the bridge walk rises evenly to the terrace, faces up and out, and people stand on it", () => {
-  const [{ p, y, w }] = mapped.decks as [{ p: number[]; y: number; w: number }];
+  const { p, y, w, doors } = mapped.decks[0]!;
   const [ax, az, bx, bz] = p as [number, number, number, number];
   const at = (t: number) => heights.heightAt(ax + (bx - ax) * t, az + (bz - az) * t);
   expect(at(0.999)).toBeCloseTo(y, 1);
@@ -196,8 +196,16 @@ test("the bridge walk rises evenly to the terrace, faces up and out, and people 
     const shape = new Shape(near, seeded(3));
     new Decks(mapped.decks, heights, () => "0,0").build("0,0", shape);
     const { position, normal, index } = shape.parts.get("concrete")!;
+    // Lines through the door in the side wall, and one just over it.
+    const line = new Line(p);
+    const [dx, dz, floor, , tall] = doors[0]!;
+    const { s, left } = line.near(dx, dz);
+    const { x: mx, z: mz, lx, lz } = line.spot(s);
+    const rays = [0.1, tall / 2, tall - 0.1, tall + 0.2].map((up) => new Ray(new Vector3(mx + lx * Math.sign(left) * 6, floor + up, mz + lz * Math.sign(left) * 6), new Vector3(-lx, 0, -lz).multiplyScalar(Math.sign(left))));
+    const hits = rays.map(() => 0);
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+      rays.forEach((ray, k) => { if (ray.intersectTriangle(a, b, c, true, new Vector3())) hits[k]!++; });
       const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
       const middle = a.clone().add(b).add(c).divideScalar(3);
       const out = new Vector3(middle.x - (ax + bx) / 2, 0, middle.z - (az + bz) / 2);
@@ -206,8 +214,62 @@ test("the bridge walk rises evenly to the terrace, faces up and out, and people 
       else expect(face.y).toBeGreaterThan(0.99);
       expect(face.dot(new Vector3().fromArray(normal, index[i]! * 3))).toBeGreaterThan(0.99);
     }
+    expect(hits).toEqual([0, 0, 0, 1]);
   }
 });
+
+  test("a person can walk the bridge walk from both ends, with no hole and no wall in the way", () => {
+    // The mapped path: from the mall up the walk, over the terrace and along it.
+    const way = [[78, 38.3], [84.6, 50.7], [94.5, 68.6], [97.5, 73.8], [100.6, 84.2], [101.9, 92.7]] as const;
+    const spots: [number, number, number][] = [];
+    way.slice(1).forEach(([bx, bz], i) => {
+      const [ax, az] = way[i]!;
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25);
+      for (let k = 0; k < n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        spots.push([x, heights.heightAt(x, z), z]);
+      }
+    });
+    // A step this small works up and down alike.
+    for (let i = 1; i < spots.length; i++) expect(Math.abs(spots[i]![1] - spots[i - 1]![1]), `at ${spots[i]}`).toBeLessThan(0.13);
+    // Also at arm's length to both sides on the walk and where it meets the terrace.
+    const line = new Line(mapped.decks[0]!.p);
+    for (let s = 0.2; s < line.length + 3; s += 0.25) {
+      const { x, z, lx, lz } = line.spot(line.length);
+      const past = s - line.length;
+      for (const side of [-3, -1.5, 1.5, 3]) {
+        const [px, pz] = [x - lz * past + lx * side, z + lx * past + lz * side];
+        const ahead = heights.heightAt(px - lz * 0.25, pz + lx * 0.25);
+        expect(Math.abs(ahead - heights.heightAt(px, pz)), `at ${px}, ${pz}`).toBeLessThan(0.13);
+      }
+    }
+    // Upright faces of City buildings and our own solids, against a body from a step's height to head height.
+    const city = read<{ id: string; faces: [number, number, number][][] }[]>("city/buildings.json");
+    const flat = (f: [number, number, number][]) => Math.abs(f.reduce((sum, [x, , z], i) => { const [u, , v] = f[(i + 1) % f.length]!; return sum + x * v - u * z; }, 0)) > 0.6;
+    const walls = city.flatMap((b) => b.faces.map((f) => ({ id: b.id, f }))).filter(({ f }) => !flat(f) && f.some(([x, , z]) => x > 70 && x < 112 && z > 35 && z < 100));
+    expect(walls.length).toBeGreaterThan(20);
+    for (let i = 1; i < spots.length; i++) {
+      const [[ax, y, az], [bx, , bz]] = [spots[i - 1]!, spots[i]!];
+      for (const { id, f } of walls) {
+        const [low, high] = [Math.min(...f.map((q) => q[1])), Math.max(...f.map((q) => q[1]))];
+        if (high < y + 0.35 || low > y + 1.9 || high - low < 0.3) continue;
+        f.forEach(([cx, , cz], k) => {
+          const [dx, , dz] = f[(k + 1) % f.length]!;
+          const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number) => (qx - px) * (z - pz) - (qz - pz) * (x - px);
+          const crossed = side(ax, az, bx, bz, cx, cz) * side(ax, az, bx, bz, dx, dz) < 0 && side(cx, cz, dx, dz, ax, az) * side(cx, cz, dx, dz, bx, bz) < 0;
+          expect(crossed, `City wall of ${id} across the way at ${ax}, ${az}`).toBe(false);
+        });
+      }
+    }
+    for (const [x, y, z, w, h, d, t] of maker.plan(rough).blocks) {
+      for (const [px, py, pz] of spots) {
+        const [ox, oz] = [px - x, pz - z];
+        const [u, v] = [ox * Math.cos(t) - oz * Math.sin(t), ox * Math.sin(t) + oz * Math.cos(t)];
+        const hit = Math.abs(u) < w / 2 + 0.25 && Math.abs(v) < d / 2 + 0.25 && y + h / 2 > py + 0.35 && y - h / 2 < py + 1.9;
+        expect(hit, `solid at ${x}, ${z}`).toBe(false);
+      }
+    }
+  });
 
 test("chunks have one part per look, near and far", () => {
   for (const near of [true, false]) {

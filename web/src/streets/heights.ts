@@ -42,8 +42,8 @@ export interface MappedStreets {
   /** Lower end first where the map says so. */
   steps: { p: number[]; w: number; n: number; rail: boolean }[];
   walls: { p: number[]; k: string }[];
-  /** Raised walks up to a terrace: middle line from the low end, width, height of the high end. */
-  decks: { p: number[]; w: number; y: number }[];
+  /** Raised walks up to a terrace: middle line from the low end, width, height of the high end, doors in the side walls. */
+  decks: { p: number[]; w: number; y: number; doors: [x: number, z: number, floor: number, width: number, height: number][] }[];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
 }
