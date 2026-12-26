@@ -411,7 +411,7 @@ export function conifer(seed: number, form: Conifer): Shape {
       if (long < 0.08 || (form.tufts && random() < 0.3)) continue;
       const slope = form.low + (form.high - form.low) * t ** 0.8 + (random() - 0.5) * 0.22;
       const from = spineAt(y + (random() - 0.5) * form.ring * 0.5);
-      bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.006 + long * 0.009));
+      bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.005 + long * 0.005));
       // Short boughs between the long ones close the view of the trunk.
       if (!form.tufts && long > 0.7 && random() > form.ragged * 0.4) bough(plant, form, spineAt(y + random() * form.ring), spin + 0.5 + random() * 0.4, slope + 0.1, long * (0.35 + random() * 0.2), 0.008);
       // Twigs that hang close to the trunk, in front of it from every side.

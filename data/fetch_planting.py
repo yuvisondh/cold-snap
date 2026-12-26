@@ -33,6 +33,8 @@ ENGINEERING_LAWN = box(-222, -236, -140, -150)
 LIBRARY_QUAD = box(-150, 0, -60, 78)
 # A spruce in the paved lower court of engineering, older than the court. Photos show the glass cube behind it.
 NOT_THERE = [Point(-199.84, -217.9)]
+# The foot of MacKimmie Tower: since the rebuild there are steps, lawn and a path, and none of the shrubs the City still lists.
+TOWER_STEPS = LineString([(30.5, 30), (34.5, 36), (41, 47)])
 # Metres from the bank down to the water of the library pool.
 POOL_DEPTH = 0.8
 
@@ -91,6 +93,8 @@ def main():
         clear(area(rings), lambda r: r[2] >= SHRUB or r[2] in NEEDLES)
     # The walk across the mall is open: old trees keep their distance.
     clear(MAIN_WALK.buffer(8))
+
+    clear(TOWER_STEPS.buffer(1.6), lambda r: r[5] == 0)
 
     # Birches in groups of three, each group in a round of dark bark.
     lawn = next(a for a in map(area, ground["lawns"] + ground["prairie"]) if a.contains(COMMONS_LAWN))
