@@ -53,6 +53,8 @@ export interface World {
   flyover: Route | Place | null;
   /** True while a full panel or a countdown needs the person to stand still. Owner: ui. */
   paused: boolean;
+  /** The race being run, or null. `count` is seconds left before the start, `warmth` is 0 (frozen) to 1. Owner: ui. */
+  race: { phase: "countdown" | "running" | "finished"; count: number; warmth: number } | null;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
@@ -112,6 +114,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
     flyover: null,
     paused: false,
+    race: null,
     solids: [],
     posts: [],
     lamps: [],
