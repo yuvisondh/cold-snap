@@ -222,7 +222,7 @@ def base(b, block):
             if b.level == 0:  # The pale rail that the panes stand on.
                 wall.run(glass.u0, glass.u1, [(0.45, 0.07), (0.53, 0.07), (0.54, 0.0)], WHITE, dirt=0.4)
         for t in (0.35, 0.75):
-            wall.light(bay.u0 + bay.w * t, START - 0.05, 0.75, 0.9, 0.16)
+            wall.light(bay.u0 + bay.w * t, START - 0.025, 0.75, 0.9, 0.16)
 
 
 def doorway(wall, bay, glass):

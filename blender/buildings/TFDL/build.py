@@ -199,7 +199,7 @@ def build(b):
             door.doors(FRAME, BLUES[2], leaves=1, height=2.4)
             pane.curtain(BLUES[2], FRAME, cols=2.0, rows=(1.1, 2.2, 5.6), out=0.05)
             right.curtain(BLUES[2], FRAME, cols=2.0, rows=(foot - right.v0, 3.55 - right.v0, 4.65 - right.v0, 8.05 - right.v0), out=0.05)
-            wall.light(3.6, 3.3, 0.5, 0.2, 0.2, down=False)
+            wall.light(3.6, 3.3, 0.185, 0.2, 0.2, down=False)
             wall.box(3.32, 3.88, 3.16, 3.44, 0, 0.17, FRAME)
             if b.level == 0:
                 wall.box(4.42, 4.5, foot + 1.05, foot + 1.18, 0.0, 0.025, IRON)
@@ -220,6 +220,9 @@ def build(b):
             for t in (0.42, 0.6, 0.77):  # Three plain red banners beside the doors.
                 u = wall.width * t
                 wall.box(u - 0.35, u + 0.35, 5.2, 8.9, 0.22, 0.24, RED, back=True)
+                for v in (5.17, 8.9) if b.level == 0 else ():  # The arms that hold it.
+                    wall.box(u - 0.02, u + 0.02, v, v + 0.03, 0.0, 0.22, STEEL)
+                    wall.box(u - 0.37, u + 0.37, v, v + 0.03, 0.22, 0.24, STEEL, back=True)
                 for v in (5.17, 8.9):
                     wall.box(u - 0.4, u + 0.4, v, v + 0.03, 0, 0.26, FRAME)
     for wall in bridge.walls:
