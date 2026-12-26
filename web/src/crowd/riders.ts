@@ -15,6 +15,8 @@ const HOUSE_DOORS = [14.9, -2.6];
 const STRIP = { west: -1.5, east: 4.2 };
 /** Metres people will go for an open door. */
 const DASH = 24;
+/** Seconds between looks at who waits and which doors are open. */
+const PAUSE = 0.2;
 
 interface Boarding {
   door: string;
@@ -25,12 +27,15 @@ export class Riders {
   private readonly going = new Map<Person, Boarding>();
   /** Doors seen open, and the people still to come out of each. */
   private readonly open = new Map<string, { left: number; next: number }>();
+  private look = 0;
   private readonly spots = new Map<string, { x: number; z: number; heading: number }[]>();
 
   constructor(private readonly crowd: Crowd, private readonly ground: Ground, private readonly stops: { id: string; x: number; z: number }[], private readonly laptop: boolean) {}
 
   update(scene: Scene, platform: Platform | null, doors: readonly Door[]): void {
     const { crowd } = this;
+    if (crowd.clock < this.look) return;
+    this.look = crowd.clock + PAUSE;
     const { on, off } = commute(calgary(scene.time));
     const here = new Set(crowd.people);
     for (const p of this.going.keys()) if (!here.has(p)) this.going.delete(p);
@@ -73,7 +78,7 @@ export class Riders {
     const missing = wanted - waiting.filter((p) => p.deck).length;
     if (missing <= 0) return;
     const fresh = crowd.clock < 3;
-    if (!fresh && crowd.random() > 0.004 * missing) return;
+    if (!fresh && crowd.random() > 0.05 * missing) return;
     for (let i = 0; i < (fresh ? missing : 1); i++) {
       if (crowd.spare < 1) return;
       const side: Side = crowd.random() < 0.6 ? "west" : "east"; // more people go downtown
@@ -96,7 +101,7 @@ export class Riders {
   /** Comes out of the station house and walks to a place on the platform. */
   private fromHouse(p: Person, platform: Platform, side: Side, a: number, b: number): boolean {
     const door = HOUSE_DOORS[Math.floor(this.crowd.random() * HOUSE_DOORS.length)]!;
-    const track = trackAlong([[door, (STRIP.east + STRIP.west) / 2], [door, STRIP[side]], [clear(platform, a) ? door : a, STRIP[side]], [a, b]].map(([a, b]) => platform.point(a!, b!)), 0.25);
+    const track = trackAlong([[door, (STRIP.east + STRIP.west) / 2], [door, STRIP[side]], [a, STRIP[side]], [a, b]].map(([a, b]) => platform.point(a!, b!)), 0.25);
     if (!track) return false;
     const [from, to] = [platform.point(door, 0), platform.point(door, 1)];
     this.crowd.put(p, track.x[0]!, track.z[0]!, compass(to, from) + (side === "east" ? 0 : 180), track.y![0]!);
@@ -122,7 +127,7 @@ export class Riders {
 
   private fillStops(scene: Scene, waiting: Person[], share: number): void {
     const { crowd } = this;
-    if (crowd.clock > 3 && crowd.random() > 0.02) return;
+    if (crowd.clock > 3 && crowd.random() > 0.24) return;
     for (const stop of this.stops) {
       if (Math.hypot(stop.x - scene.x, stop.z - scene.z) > scene.reach) continue;
       const spots = this.spotsAt(stop);
@@ -242,6 +247,3 @@ function onPlatform(platform: Platform, at: { x: number; z: number }): boolean {
 }
 
 const sideOf = (platform: Platform, at: { x: number; z: number }): Side => (across(platform, at)[1] > (platform.west + platform.east) / 2 ? "east" : "west");
-
-/** True when nothing built stands at this distance along the platform. */
-const clear = (platform: Platform, a: number) => !platform.closed.some((c) => a > c.a0 - 0.6 && a < c.a1 + 0.6);

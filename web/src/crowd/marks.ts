@@ -17,7 +17,14 @@ export class Marks {
   private readonly prints: Flat | null;
   /** Phase of everybody's walk a moment ago, by row. */
   private readonly phases = new Float32Array(512).fill(NaN);
+  private lefts = false;
+  private rights = false;
   private next = 0;
+  // Room for sums, used again for everybody.
+  private readonly left: Sole = { x: 0.5, y: 0.5, z: 0.5 };
+  private readonly right: Sole = { x: 0.5, y: 0.5, z: 0.5 };
+  private readonly heel: [number, number, number] = [0.5, 0.5, 0.5];
+  private readonly ball: [number, number, number] = [0.5, 0.5, 0.5];
   private readonly clock = uniform(0);
 
   constructor(private readonly world: World, private readonly motion: Motion) {
@@ -38,33 +45,45 @@ export class Marks {
       if (distance > 45) break;
       const { pose } = actor;
       const near = distance < 25;
-      if (!visible && !near) continue;
-      const [left, right] = [BONE.leftFoot, BONE.rightFoot].map((foot) => {
-        const [heel, ball] = [people.jointOf(actor, foot), people.jointOf(actor, foot + 1)];
-        return { x: heel[0] * 0.35 + ball[0] * 0.65, y: Math.min(heel[1] - 0.09, ball[1] - 0.02) - pose.y, z: heel[2] * 0.35 + ball[2] * 0.65 };
-      }) as [Sole, Sole];
+      if (prints ? !near || !this.lands(actor) : !visible) continue;
+      const left = this.sole(people, actor, BONE.leftFoot, this.left), right = this.sole(people, actor, BONE.rightFoot, this.right);
       const top = pose.y + pose.snow;
-      const slope = near ? this.slope(pose.x, pose.y, pose.z) : [0, 0];
+      const slope = near ? this.slope(pose.x, pose.y, pose.z) : FLAT;
       const a = (pose.heading * Math.PI) / 180;
       if (visible && patches && patches.count < patches.most) {
         const sits = pose.clip.name === "sit";
         patches.set(patches.count++, [pose.x, top + 0.008 + distance * 0.0006, pose.z, a], [left.x - pose.x, left.z - pose.z, right.x - pose.x, right.z - pose.z],
           [slope[0]!, slope[1]!, left.y, right.y], [sits ? 0.35 : 1, Math.min((45 - distance) / 12, 1), 0, 0]);
       }
-      if (prints && near) this.stamp(actor, left, right, a, slope);
+      if (prints) this.stamp(left, right, a, slope);
     }
     patches?.end();
     prints?.end();
   }
 
-  /** Leaves a print once a foot rests on snow. */
-  private stamp({ row, pose }: Actor, left: Sole, right: Sole, a: number, slope: number[]): void {
+  /** The middle of a sole. */
+  private sole(people: CrowdRenderer, actor: Actor, foot: number, into: Sole): Sole {
+    const heel = people.jointOf(actor, foot, this.heel), ball = people.jointOf(actor, foot + 1, this.ball);
+    into.x = heel[0] * 0.35 + ball[0] * 0.65;
+    into.y = Math.min(heel[1] - 0.09, ball[1] - 0.02) - actor.pose.y;
+    into.z = heel[2] * 0.35 + ball[2] * 0.65;
+    return into;
+  }
+
+  /** Whether a foot of somebody who walks on snow has come down since the last frame. */
+  private lands({ row, pose }: Actor): boolean {
     const last = this.phases[row]!;
     const now = pose.phase - this.motion.landingOf(pose.clip) - 0.1;
     this.phases[row] = now;
-    if (!pose.clip.stride || pose.snow < 0.006 || !(now > last) || now - last > 0.3) return;
-    for (const [sole, at] of [[left, now], [right, now - 0.5]] as const) {
-      if (Math.floor(at) === Math.floor(at - (now - last))) continue;
+    this.lefts = Math.floor(now) !== Math.floor(last);
+    this.rights = Math.floor(now - 0.5) !== Math.floor(last - 0.5);
+    return pose.clip.stride > 0 && pose.snow >= 0.006 && now > last && now - last <= 0.3 && (this.lefts || this.rights);
+  }
+
+  /** Leaves a print where a foot has just come down. */
+  private stamp(left: Sole, right: Sole, a: number, slope: number[]): void {
+    for (const sole of [left, right]) {
+      if (!(sole === left ? this.lefts : this.rights)) continue;
       const { x, z } = sole;
       const snow = this.world.snowAt(x, z);
       if (snow < 0.012) continue;
@@ -91,6 +110,7 @@ interface Sole {
   z: number;
 }
 
+const FLAT: [number, number] = [0, 0];
 const PRINTS = 700;
 /** Seconds a print lasts in dry weather. */
 const LASTS = 260;
