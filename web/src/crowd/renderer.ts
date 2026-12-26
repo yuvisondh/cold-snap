@@ -30,6 +30,13 @@ export interface Actor {
   seed: number;
 }
 
+/** Somebody drawn this frame. */
+interface Seen {
+  actor: Actor;
+  distance: number;
+  visible: boolean;
+}
+
 const TEXELS = BONES * 3;
 /** Closest and middle distance in metres, and the most people drawn at each. */
 const LEVELS = {
@@ -61,12 +68,15 @@ export class CrowdRenderer {
   private readonly view = new Matrix4();
   private readonly ball = new Sphere(new Vector3(), 1.25);
   /** Everybody drawn this frame, nearest first. */
-  readonly seen: { actor: Actor; distance: number; visible: boolean }[] = [];
+  readonly seen: Seen[] = [];
+  /** One entry for each row, used again every frame. */
+  private readonly entries: Seen[];
   private readonly lately = new Uint8Array(512);
 
   constructor(private readonly world: World, private readonly library: Library, private readonly motion: Motion, private wardrobe: Wardrobe, readonly rows: number) {
     const laptop = world.tier === "laptop";
     this.levels = LEVELS[world.tier];
+    this.entries = Array.from({ length: rows }, () => ({ actor: null as unknown as Actor, distance: 0.5, visible: false }));
     const sheet = (wide: number) => {
       const t = new DataTexture(new Float32Array(wide * rows * 4), wide, rows, RGBAFormat, FloatType);
       t.needsUpdate = true;
@@ -124,7 +134,8 @@ export class CrowdRenderer {
     for (const actor of actors) {
       if (!actor.shown) continue;
       const { x, y, z } = actor.pose;
-      const distance = Math.hypot(x - camera.position.x, y + 1 - camera.position.y, z - camera.position.z) * zoom;
+      const dx = x - camera.position.x, dy = y + 1 - camera.position.y, dz = z - camera.position.z;
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz) * zoom;
       if (distance > FURTHEST) continue;
       this.ball.center.set(x, y + 0.95, z);
       const visible = this.frustum.intersectsSphere(this.ball);
@@ -137,7 +148,11 @@ export class CrowdRenderer {
         this.lately[actor.row] = 0;
         last.needsUpdate = true;
       }
-      seen.push({ actor, distance, visible });
+      const entry = this.entries[actor.row]!;
+      entry.actor = actor;
+      entry.distance = distance;
+      entry.visible = visible;
+      seen.push(entry);
     }
     now.needsUpdate = true;
     this.current.value = now;
@@ -165,9 +180,9 @@ export class CrowdRenderer {
     for (const draw of this.draws) draw.end();
   }
 
-  /** Where a joint of somebody in `seen` is. */
-  jointOf({ row, pose }: Actor, bone: number): [number, number, number] {
-    return this.motion.jointAt(pose.sex, bone, this.poses[this.flip]!.image.data as unknown as Float32Array, row * TEXELS * 4);
+  /** Where a joint of somebody in `seen` is, written to `into`. */
+  jointOf({ row, pose }: Actor, bone: number, into: [number, number, number]): [number, number, number] {
+    return this.motion.jointAt(pose.sex, bone, this.poses[this.flip]!.image.data as unknown as Float32Array, row * TEXELS * 4, into);
   }
 
   /** What is drawn now, for checks. */

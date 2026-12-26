@@ -45,6 +45,8 @@ export interface Planting {
   beds: [number, number][][][];
   /** x, z and radius in metres. */
   rounds: [number, number, number][];
+  /** Grates in the road from data/city/streets.json: x, z, direction. */
+  drains: [number, number, number][];
 }
 
 /** Paints the maps of the whole campus from City data. Phones get a cover map of half the size. */
@@ -108,11 +110,12 @@ export function paintMaps(
       planes[3][i]! += 128;
     }
   }
-  // Low spots: how far the ground lies below its surroundings, 128 is level, 0.25 m deep is full.
+  // Low spots: how far the ground lies below its surroundings, 128 is level. Wide dips count little, or half a square would fill up; drains count most.
   const level = planes[0].slice();
   box(level, w, h, 4);
   box(level, w, h, 4);
-  for (let i = 0; i < level.length; i++) planes[0][i] = 128 + (level[i]! - planes[0][i]!) * 510;
+  for (let i = 0; i < level.length; i++) planes[0][i] = 128 + Math.max(-77, Math.min(26, (level[i]! - planes[0][i]!) * 510));
+  sink(planes[0], w, h, planting.drains.map(([x, z]) => [(x - rect.minX) / cell - 0.5, (z - rect.minZ) / cell - 0.5]));
   for (const plane of [planes[1], planes[1], planes[2], planes[2]]) box(plane, w, h, 1);
   const around = new Uint8Array(w * h * 4);
   planes.forEach((plane, c) => { for (let i = 0; i < w * h; i++) around[i * 4 + c] = Math.min(255, Math.max(0, plane[i]!)); });
@@ -122,6 +125,15 @@ export function paintMaps(
     across: { data: directions(cover, w, h), width: w, height: h },
     lanes: { data: laneMap(roads, heightAt, rect, w, h), width: w, height: h },
   };
+}
+
+/** Lowers the ground around each point, given in cells. */
+export function sink(plane: Float32Array, w: number, h: number, points: [number, number][]): void {
+  for (const [x, y] of points) {
+    for (let j = Math.max(0, Math.ceil(y - 1)); j <= Math.min(h - 1, y + 1); j++) {
+      for (let i = Math.max(0, Math.ceil(x - 1)); i <= Math.min(w - 1, x + 1); i++) plane[j * w + i]! += 60 * (1 - Math.abs(i - x)) * (1 - Math.abs(j - y));
+    }
+  }
 }
 
 /** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */

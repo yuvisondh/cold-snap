@@ -97,15 +97,23 @@ export interface Person {
   /** Where the head turns to, and when it changes its mind. */
   gaze: number;
   gazeUntil: number;
+  /** The ground and the snow at the last look, where that was, and until when it holds. */
+  under: { x: number; z: number; until: number; floor: number; snow: number };
 }
 
 type XZ = { x: number; z: number };
 const CELL = 4;
 const cellOf = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
-const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
+/** Squares of the ground share a box with others 256 m away, who are too far to matter. */
+const BOXES = 64;
+const boxOf = (col: number, row: number) => (col & (BOXES - 1)) * BOXES + (row & (BOXES - 1));
+/** Short enough for the engine to always build it into its caller. Otherwise every call makes a number object. */
+const clamp = (v: number, low: number, high: number) => (v > high ? high : v < low ? low : v);
 /** Degrees, from -180 to 180. */
 const turn = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
 const RAD = Math.PI / 180;
+/** Math.hypot makes a new number object every time, which adds up in the loops below. */
+const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
 /** Metres between friends side by side, from the middle of the pair. */
 const HALF_PAIR = 0.36;
 
@@ -121,14 +129,28 @@ export class Crowd {
   readonly walkers: XZ[] = [];
   wanted = 0;
   clock = 0;
+  // The same for everybody in a frame: its length in seconds, how the cold bends people and fills pockets, and icy ground.
+  private dt = 0;
+  private cold = 0;
+  private chill = 0;
+  private slick = false;
   private readonly free: number[];
-  private readonly grid = new Map<number, Person[]>();
+  /** Who is in which square of the ground: the first person's place in the list, and for everybody who comes after them, or -1. */
+  private readonly first = new Int16Array(BOXES * BOXES);
+  private readonly after: Int16Array;
   private readonly posts = new Map<number, [number, number, number][]>();
   private postCount = -1;
   private lastTime = 0;
   private lastX = 0;
   private lastZ = 0;
   private readonly at = { x: 0, z: 0, dx: 0, dz: 0 };
+  /**
+   * What the person who is walking right now has to mind: which way is forward and right, how far left and right there is
+   * room, how fast to go, and how to get past `it`, somebody or something nearby. Kept in one place so that nothing
+   * new is made for each of the many pairs in every frame.
+   */
+  private readonly mind = { fx: 0, fz: 0, rx: 0, rz: 0, low: 0, high: 0, speed: 0, push: 0, urgent: 0, squeeze: false };
+  private readonly it = { x: 0, z: 0, vx: 0, vz: 0, radius: 0, friend: false };
 
   constructor(
     private readonly ways: Ways,
@@ -139,6 +161,7 @@ export class Crowd {
     readonly random: () => number,
   ) {
     this.free = Array.from({ length: rows }, (_, i) => rows - 1 - i);
+    this.after = new Int16Array(rows);
   }
 
   /** New clothes for everybody, for another season. */
@@ -153,8 +176,12 @@ export class Crowd {
 
   update(dt: number, scene: Scene): void {
     this.clock += dt;
-    const moment = calgary(scene.time);
     const { weather } = scene;
+    this.dt = dt;
+    this.cold = clamp((-2 - weather.feelsLike) / 25, 0, 1);
+    this.chill = clamp((8 - weather.feelsLike) / 16, 0, 1);
+    this.slick = slippery(weather);
+    const moment = calgary(scene.time);
     const share = busy(moment, weather.feelsLike, weather.precipitation === "rain" ? weather.intensity : 0);
     this.wanted = Math.round(scene.most * share * this.life(scene));
     // After a jump in time or place the campus is already full of people going about their day.
@@ -166,10 +193,11 @@ export class Crowd {
     this.arrive(scene, moment, fresh);
     this.sort();
     this.walkers.length = 0;
-    for (const p of this.people) {
-      if (p.track) this.walk(p, dt, scene);
-      else this.stand(p, dt, scene, moment);
-      this.move(p, dt, scene);
+    for (let i = 0; i < this.people.length; i++) {
+      const p = this.people[i]!;
+      if (p.track) this.walk(p, scene);
+      else this.stand(p, scene, moment);
+      this.move(p, scene);
     }
   }
 
@@ -180,7 +208,7 @@ export class Crowd {
     for (let i = this.people.length - 1; i >= 0; i--) {
       const p = this.people[i]!;
       const { x, z } = p.pose;
-      const off = Math.hypot(x - scene.x, z - scene.z);
+      const off = length(x - scene.x, z - scene.z);
       const home = p.track && p.then === "vanish" && p.s >= p.track.length - 0.05;
       const extra = !rides(p) && (jumped ? surplus > 0 : surplus > 4 && scene.hidden(x, z));
       const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || p.stuck > 12) && scene.hidden(x, z)) || extra;
@@ -192,7 +220,9 @@ export class Crowd {
 
   /** People other than those who wait for or leave a train or bus. */
   private get strollers(): number {
-    return this.people.reduce((n, p) => n + (rides(p) ? 0 : 1), 0);
+    let n = 0;
+    for (let i = 0; i < this.people.length; i++) if (!rides(this.people[i]!)) n++;
+    return n;
   }
 
   private remove(i: number): void {
@@ -226,7 +256,7 @@ export class Crowd {
     let sum = 0;
     for (const place of this.places) {
       const doors = this.ways.doors.get(place.id)?.length;
-      if (doors) sum += (DRAW[place.use] ?? 0.5) * Math.min(0.4 + doors * 0.2, 1.6) * Math.exp(-Math.hypot(place.x - scene.x, place.z - scene.z) / 170);
+      if (doors) sum += (DRAW[place.use] ?? 0.5) * Math.min(0.4 + doors * 0.2, 1.6) * Math.exp(-length(place.x - scene.x, place.z - scene.z) / 170);
     }
     return clamp(sum / 7, 0.2, 1);
   }
@@ -242,7 +272,7 @@ export class Crowd {
       let weight = (DRAW[place.use] ?? 0.5) * Math.min(0.4 + doors.length * 0.2, 1.6);
       if (place.use === "station" || place.use === "residence") weight *= (evening && arriving) || (morning && !arriving) ? 2.5 : evening || morning ? 0.5 : 0.8;
       if (place.use === "academic" && (evening || breaks(moment.day).length === 0)) weight *= 0.35;
-      weight *= Math.exp(-Math.hypot(place.x - scene.x, place.z - scene.z) / 260);
+      weight *= Math.exp(-length(place.x - scene.x, place.z - scene.z) / 260);
       total += weight;
       if (this.random() * total < weight) chosen = place.id;
     }
@@ -365,7 +395,9 @@ export class Crowd {
     if (!first || !this.free.length) return 0;
     const taken = (s: XZ) => this.people.some((p) => Math.hypot(p.pose.x - s.x, p.pose.z - s.z) < 0.4);
     const size = this.random() < (first.table ? 0.35 : 0.6) ? 1 : first.table ? 2 + Math.floor(this.random() * 2) : 2;
-    const seats = [first, ...this.ground.seats.filter((s) => s !== first && Math.abs(Math.hypot(s.x - first.x, s.z - first.z) - 1.05) < 0.6 && !taken(s))].slice(0, Math.min(size, this.free.length));
+    // Beside each other, or across a table, but not back to back on a wide platform.
+    const goes = (s: Seat) => Math.abs(Math.hypot(s.x - first.x, s.z - first.z) - 1.05) < 0.6 && (s.table || Math.abs(turn(s.heading - first.heading)) < 60);
+    const seats = [first, ...this.ground.seats.filter((s) => s !== first && goes(s) && !taken(s))].slice(0, Math.min(size, this.free.length));
     const group: Group | null = seats.length > 1 ? { members: [], speaker: 0, until: 0 } : null;
     const until = this.clock + 60 + this.random() * 400;
     for (const seat of seats) {
@@ -386,7 +418,7 @@ export class Crowd {
     const person: Person = {
       row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
       v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false, table: false, sweeping: false,
-      reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0,
+      reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0, under: { x, z, until: 0, floor: 0.5, snow: 0.5 },
     };
     group?.members.push(person);
     this.people.push(person);
@@ -401,6 +433,7 @@ export class Crowd {
 
   put(p: Person, x: number, z: number, heading: number, y = this.ground.heightAt(x, z)): void {
     Object.assign(p.pose, { x, y, z, heading });
+    p.under.until = 0;
   }
 
   /** Starts a walk. */
@@ -437,12 +470,12 @@ export class Crowd {
   // --- Around whom ---
 
   private sort(): void {
-    this.grid.clear();
-    for (const p of this.people) {
-      const cell = cellOf(p.pose.x, p.pose.z);
-      const list = this.grid.get(cell);
-      if (list) list.push(p);
-      else this.grid.set(cell, [p]);
+    this.first.fill(-1);
+    for (let i = 0; i < this.people.length; i++) {
+      const { x, z } = this.people[i]!.pose;
+      const box = boxOf(Math.floor(x / CELL), Math.floor(z / CELL));
+      this.after[i] = this.first[box]!;
+      this.first[box] = i;
     }
     const { posts } = this.ground;
     if (posts.length === this.postCount) return;
@@ -463,10 +496,13 @@ export class Crowd {
 
   // --- Walking ---
 
-  private room(p: Person): [number, number] {
-    const track = p.track!;
-    const i = clamp(Math.round((p.s + 0.8) / STEP), 0, track.x.length - 1);
-    return [track.low[i]!, track.high[i]!];
+  /** Where on a walk to look up how much room there is to the left and right. */
+  private spot(p: Person): number {
+    return clamp(Math.round((p.s + 0.8) / STEP), 0, p.track!.x.length - 1);
+  }
+
+  private flagAt(track: Track, s: number): number {
+    return track.flags[clamp(Math.round(s / STEP), 0, track.flags.length - 1)]!;
   }
 
   /** True where friends have to walk one after the other, here or in a few steps. */
@@ -481,7 +517,8 @@ export class Crowd {
 
   /** The lane a person would like: right of the middle, friends side by side where there is room. */
   private laneFor(p: Person): number {
-    const [low, high] = this.room(p);
+    const i = this.spot(p);
+    const low = p.track!.low[i]!, high = p.track!.high[i]!;
     const size = p.group?.members.length ?? 1;
     if (size === 1 || high - low < 2 * HALF_PAIR) return clamp(p.home, low, high);
     // The last of three walks alone behind the others.
@@ -490,12 +527,12 @@ export class Crowd {
     return middle + (p.rank % 2 ? paired : -paired);
   }
 
-  private walk(p: Person, dt: number, scene: Scene): void {
+  private walk(p: Person, scene: Scene): void {
     const track = p.track!;
+    const { dt } = this;
     const { pose } = p;
-    const flagAt = (s: number) => track.flags[clamp(Math.round(s / STEP), 0, track.flags.length - 1)]!;
-    let speed = p.pace * (flagAt(p.s + 0.5) & STAIRS ? 0.55 : 1);
-    const slick = !p.deck && slippery(scene.weather);
+    let speed = p.pace * (this.flagAt(track, p.s + 0.5) & STAIRS ? 0.55 : 1);
+    const slick = !p.deck && this.slick;
     if (slick) speed *= p.pace > 2 ? 0.85 : 0.9;
 
     // Friends keep level with the one who leads, who waits when they fall behind.
@@ -503,7 +540,11 @@ export class Crowd {
     const leader = friends?.[0];
     if (friends && leader && leader.track === track) {
       if (leader === p) {
-        const lag = Math.max(...friends.map((m) => (m.track === track ? p.s - m.s - Math.floor(m.rank / 2) : 0)));
+        let lag = 0;
+        for (let k = 0; k < friends.length; k++) {
+          const m = friends[k]!;
+          if (m.track === track) lag = Math.max(lag, p.s - m.s - Math.floor(m.rank / 2));
+        }
         if (lag > 1.2) speed *= 0.7;
       } else {
         // After a narrow place one steps out to the side first and draws level then.
@@ -513,62 +554,49 @@ export class Crowd {
       }
     }
 
+    const { mind, it } = this;
     const heading = pose.heading * RAD;
-    const [fx, fz] = [Math.sin(heading), -Math.cos(heading)];
-    const [rx, rz] = [-fz, fx];
-    let push = 0;
-    let urgent = 0;
-    let [low, high] = this.room(p);
+    mind.fx = Math.sin(heading);
+    mind.fz = -Math.cos(heading);
+    mind.rx = -mind.fz;
+    mind.rz = mind.fx;
+    mind.push = mind.urgent = 0;
+    mind.speed = speed;
+    const i = this.spot(p);
+    mind.low = track.low[i]!;
+    mind.high = track.high[i]!;
     // After a moment in a crush people turn their shoulders and slip through.
-    const squeeze = p.stuck > 1.5;
-    const meet = (x: number, z: number, vx: number, vz: number, radius: number, friend = false) => {
-      const [dx, dz] = [x - pose.x, z - pose.z];
-      const ahead = dx * fx + dz * fz;
-      if (ahead < -0.5 || ahead > 6) return;
-      const side = dx * rx + dz * rz;
-      const along = vx * fx + vz * fz;
-      // Shoulder to shoulder: no closer, and whoever is a little behind lets the other go first.
-      if (!squeeze && Math.abs(ahead) < 0.5 && Math.abs(side) < radius + 0.3) {
-        if (side > 0) high = Math.min(high, p.lane - Math.max(radius + 0.25 - side, 0));
-        else low = Math.max(low, p.lane + Math.max(radius + 0.25 + side, 0));
-        if (ahead > (friend ? 0.2 : 0.02) && along > 0) speed = Math.min(speed, along * 0.75);
-      }
-      if (friend || ahead < 0.05) return;
-      const closing = Math.max(p.v, 0.4) - along;
-      if (closing < 0.06) return;
-      const when = Math.max(ahead - radius - 0.25, 0) / closing;
-      if (when > 3.4) return;
-      const then = side + (vx * rx + vz * rz) * Math.min(when, 2);
-      const need = radius + 0.34;
-      if (Math.abs(then) < need) {
-        // Meeting people pass on the right, as they do here; a slower one is passed on the left.
-        const goRight = along < -0.3 ? then < 0.22 : then < -0.05;
-        const weight = 1 - when / 3.4;
-        if (weight > urgent) urgent = weight, push = goRight ? then + need : then - need;
-      }
-      // Somebody crossing from the right goes first.
-      const drift = vx * rx + vz * rz;
-      if (!squeeze && side > radius && drift < -0.3 && when < 1.6 && Math.abs(then) < need) speed = Math.min(speed, p.pace * 0.4);
-      if (when < 0.75 && Math.abs(side) < radius + 0.12) speed = Math.min(speed, squeeze ? 0.55 : Math.max(along, 0) * 0.95);
-    };
+    mind.squeeze = p.stuck > 1.5;
+    const col = Math.floor(pose.x / CELL), row = Math.floor(pose.z / CELL);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const cell = cellOf(pose.x + i * CELL, pose.z + j * CELL);
-      for (const q of this.grid.get(cell) ?? []) if (q !== p) meet(q.pose.x, q.pose.z, q.vx, q.vz, 0.3, !!q.group && q.group === p.group);
-      for (const [x, z, r] of this.posts.get(cell) ?? []) meet(x, z, 0, 0, r + 0.05);
+      for (let k = this.first[boxOf(col + i, row + j)]!; k >= 0; k = this.after[k]!) {
+        const q = this.people[k]!;
+        if (q === p) continue;
+        it.x = q.pose.x, it.z = q.pose.z, it.vx = q.vx, it.vz = q.vz, it.radius = 0.3, it.friend = !!q.group && q.group === p.group;
+        this.meet(p);
+      }
+      const posts = this.posts.get(cellOf(pose.x + i * CELL, pose.z + j * CELL));
+      if (posts) for (let k = 0; k < posts.length; k++) {
+        const post = posts[k]!;
+        it.x = post[0], it.z = post[1], it.vx = it.vz = 0, it.radius = post[2] + 0.05, it.friend = false;
+        this.meet(p);
+      }
     }
     if (scene.player) {
       const a = scene.player.heading * RAD;
-      meet(scene.player.x, scene.player.z, Math.sin(a) * scene.player.speed, -Math.cos(a) * scene.player.speed, 0.42);
+      it.x = scene.player.x, it.z = scene.player.z, it.vx = Math.sin(a) * scene.player.speed, it.vz = -Math.cos(a) * scene.player.speed, it.radius = 0.42, it.friend = false;
+      this.meet(p);
     }
-    if (low > high) low = high = p.lane;
-    const lane = clamp(urgent > 0 ? p.lane + push : this.laneFor(p), low, high);
-    p.lane += clamp(lane - p.lane, -dt * (0.35 + urgent), dt * (0.35 + urgent));
+    speed = mind.speed;
+    if (mind.low > mind.high) mind.low = mind.high = p.lane;
+    const lane = clamp(mind.urgent > 0 ? p.lane + mind.push : this.laneFor(p), mind.low, mind.high);
+    p.lane += clamp(lane - p.lane, -dt * (0.35 + mind.urgent), dt * (0.35 + mind.urgent));
 
     // Look before stepping off the curb.
-    if (!(flagAt(p.s) & CROSSING) && flagAt(p.s + 1.6) & CROSSING && p.stuck < 6) {
+    if (!(this.flagAt(track, p.s) & CROSSING) && this.flagAt(track, p.s + 1.6) & CROSSING && p.stuck < 6) {
       pointOn(track, p.s + 4, 0, this.at);
       for (const car of scene.traffic) {
-        const [dx, dz] = [this.at.x - car.x, this.at.z - car.z];
+        const dx = this.at.x - car.x, dz = this.at.z - car.z;
         const a = car.heading * RAD;
         const ahead = dx * Math.sin(a) - dz * Math.cos(a);
         if (car.speed > 1.5 && ahead > 0 && ahead < car.speed * 2.6 + 3 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 5) speed = 0;
@@ -591,19 +619,55 @@ export class Crowd {
     pose.heading += clamp(off * Math.min(dt * 5, 1), -most, most);
     if (Math.abs(off) > 60) p.v = Math.min(p.v, 0.7);
     const h = pose.heading * RAD;
-    [p.vx, p.vz] = [Math.sin(h) * p.v, -Math.cos(h) * p.v];
+    p.vx = Math.sin(h) * p.v;
+    p.vz = -Math.cos(h) * p.v;
     pose.x += p.vx * dt;
     pose.z += p.vz * dt;
     pointOn(track, p.s, 0, this.at);
     p.s += clamp((pose.x - this.at.x) * this.at.dx + (pose.z - this.at.z) * this.at.dz, 0, p.v * dt * 2.5 + 0.02);
 
-    if ((flagAt(p.s) | flagAt(p.s + 2.5)) & CROSSING) this.walkers.push(pose);
+    if ((this.flagAt(track, p.s) | this.flagAt(track, p.s + 2.5)) & CROSSING) this.walkers.push(pose);
     if (p.s < track.length - 0.15 || p.then === "vanish") return;
     p.track = null;
     p.until = p.then === "join" ? 0 : p.until;
   }
 
-  private stand(p: Person, dt: number, scene: Scene, moment: Moment): void {
+  /** How somebody who walks deals with `it`: a person, a post or the visitor. */
+  private meet(p: Person): void {
+    const { mind, it } = this;
+    const { radius, friend } = it;
+    const dx = it.x - p.pose.x, dz = it.z - p.pose.z;
+    const ahead = dx * mind.fx + dz * mind.fz;
+    if (ahead < -0.5 || ahead > 6) return;
+    const side = dx * mind.rx + dz * mind.rz;
+    const along = it.vx * mind.fx + it.vz * mind.fz;
+    // Shoulder to shoulder: no closer, and whoever is a little behind lets the other go first.
+    if (!mind.squeeze && Math.abs(ahead) < 0.5 && Math.abs(side) < radius + 0.3) {
+      if (side > 0) mind.high = Math.min(mind.high, p.lane - Math.max(radius + 0.25 - side, 0));
+      else mind.low = Math.max(mind.low, p.lane + Math.max(radius + 0.25 + side, 0));
+      if (ahead > (friend ? 0.2 : 0.02) && along > 0) mind.speed = Math.min(mind.speed, along * 0.75);
+    }
+    if (friend || ahead < 0.05) return;
+    const closing = Math.max(p.v, 0.4) - along;
+    if (closing < 0.06) return;
+    const when = Math.max(ahead - radius - 0.25, 0) / closing;
+    if (when > 3.4) return;
+    const drift = it.vx * mind.rx + it.vz * mind.rz;
+    const then = side + drift * Math.min(when, 2);
+    const need = radius + 0.34;
+    if (Math.abs(then) < need) {
+      // Meeting people pass on the right, as they do here; a slower one is passed on the left.
+      const goRight = along < -0.3 ? then < 0.22 : then < -0.05;
+      const weight = 1 - when / 3.4;
+      if (weight > mind.urgent) mind.urgent = weight, mind.push = goRight ? then + need : then - need;
+    }
+    // Somebody crossing from the right goes first.
+    if (!mind.squeeze && side > radius && drift < -0.3 && when < 1.6 && Math.abs(then) < need) mind.speed = Math.min(mind.speed, p.pace * 0.4);
+    if (when < 0.75 && Math.abs(side) < radius + 0.12) mind.speed = Math.min(mind.speed, mind.squeeze ? 0.55 : Math.max(along, 0) * 0.95);
+  }
+
+  private stand(p: Person, scene: Scene, moment: Moment): void {
+    const { dt } = this;
     p.v = Math.max(p.v - 2.6 * dt, 0);
     p.vx = p.vz = 0;
     if (p.face !== null) {
@@ -648,10 +712,10 @@ export class Crowd {
     pose.clip = clip;
   }
 
-  private move(p: Person, dt: number, scene: Scene): void {
+  private move(p: Person, scene: Scene): void {
+    const { dt } = this;
     const { pose, group } = p;
     const { sex } = p.figure;
-    const cold = clamp((-2 - scene.weather.feelsLike) / 25, 0, 1);
     const speaking = group ? this.speakerOf(group) === p : false;
     if (p.track ? p.v > 0.3 : p.v > 0.6) this.play(p, p.gait);
     else if (p.track) this.play(p, p.still);
@@ -663,22 +727,34 @@ export class Crowd {
     else this.play(p, p.still);
 
     const { clip } = pose;
-    const slick = !p.deck && slippery(scene.weather);
+    const slick = !p.deck && this.slick;
     if (clip.stride) {
       // Two steps at this speed, a little different for everybody. On snow they are short and flat.
       const wanted = (0.5 + 0.68 * p.v) * (0.95 + ((p.seed * 13.7) % 1) * 0.1) * (slick ? 0.8 : 1);
       const short = clamp(1 - wanted / clip.stride, 0, 0.55);
       pose.short += clamp(short - pose.short, -dt * 0.35, dt * 0.35);
     }
-    const round = (c: Clip) => c.stride * pose.height * (1 - pose.short);
-    pose.phase += clip.stride ? (p.v * dt) / round(clip) : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
+    // Rounds of a walking clip this frame, times its stride.
+    const steps = (p.v * dt) / (pose.height * (1 - pose.short));
+    pose.phase += clip.stride ? steps / clip.stride : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
     if (pose.before) {
-      pose.beforePhase += pose.before.stride ? (p.v * dt) / round(pose.before) : dt / pose.before.seconds;
+      pose.beforePhase += pose.before.stride ? steps / pose.before.stride : dt / pose.before.seconds;
       pose.fade -= dt / (pose.before.name === "sit" ? 1 : 0.4); // getting up takes a moment
       if (pose.fade <= 0) pose.before = null, pose.fade = 0;
     }
-    // Arms: reading a phone, talking with the hands, or kept warm in pockets.
-    const chill = clamp((8 - scene.weather.feelsLike) / 16, 0, 1);
+    this.arms(p, speaking);
+    // Heads turn to friends and now and then to something else, never for long.
+    if (this.clock > p.gazeUntil) this.glance(p, speaking, scene);
+    this.lean(p);
+    this.settle(p);
+  }
+
+  /** Reading a phone, talking with the hands, or kept warm in pockets. */
+  private arms(p: Person, speaking: boolean): void {
+    const { dt, cold, chill } = this;
+    const { pose } = p;
+    const { sex } = p.figure;
+    const { clip } = pose;
     const habit = (p.seed * 7.31) % 1;
     const rest = p.slip > 0 || p.sweeping ? null : habit < 0.12 + chill * 0.43 ? "pockets" : p.figure.bag && habit > 0.8 ? "strap" : null;
     const upper = p.seated ? (p.reading ? "phone" : p.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
@@ -690,25 +766,47 @@ export class Crowd {
     }
     if (!upper || pose.upper?.name === upper) pose.upperShare += clamp((upper ? (upper === "talk" ? 0.55 : 0.96) : 0) - pose.upperShare, -dt * 2.2, dt * 2.2);
     if (pose.upperShare < 0.002 && !upper) pose.upper = null;
+  }
 
-    // Heads turn to friends and now and then to something else, never for long.
-    if (this.clock > p.gazeUntil) this.glance(p, speaking, scene);
+  private lean(p: Person): void {
+    const { dt, cold } = this;
+    const { pose } = p;
     pose.look += ((p.reading ? 0 : p.gaze) - pose.look) * Math.min(dt * 4, 1);
     pose.nod += ((p.reading ? 0.12 : 0.02 + cold * 0.1) - pose.nod) * Math.min(dt * 3, 1);
     const wobble = p.slip > 0 ? Math.sin((1 - p.slip) * Math.PI) : 0;
     pose.leanForward = p.v * 0.012 + cold * 0.035 + (p.pace > 2 && p.v > 1.5 ? 0.05 : 0) - wobble * 0.2;
     pose.leanSide = wobble * 0.13 * p.slipSide * Math.cos((1 - p.slip) * 9);
     pose.drop = wobble * 0.05;
+  }
+
+  /** Puts the feet on the ground, or into the snow on it. */
+  private settle(p: Person): void {
+    const { pose } = p;
     let floor = pose.y;
     pose.snow = 0;
     if (p.track?.y) floor = p.track.y[clamp(Math.round(p.s / STEP), 0, p.track.y.length - 1)]!;
     else if (!p.deck && !p.seated) {
       // Boots press shallow snow halfway down and sink into deep snow.
-      const snow = this.ground.snowAt(pose.x, pose.z);
-      pose.snow = Math.min(snow * 0.55, 0.15);
-      floor = this.ground.heightAt(pose.x, pose.z) + snow - pose.snow;
+      const { under } = p;
+      this.feel(p);
+      pose.snow = Math.min(under.snow * 0.55, 0.15);
+      floor = under.floor + under.snow - pose.snow;
     }
-    pose.y += Math.abs(floor - pose.y) > 1.5 ? floor - pose.y : (floor - pose.y) * Math.min(dt * 9, 1);
+    pose.y += Math.abs(floor - pose.y) > 1.5 ? floor - pose.y : (floor - pose.y) * Math.min(this.dt * 9, 1);
+  }
+
+  /** Looks at the ground again after a short way. The streets take long to answer, so not in every frame. */
+  private feel(p: Person): void {
+    const { under, pose } = p;
+    const step = p.track && this.flagAt(p.track, p.s) & STAIRS ? 0.08 : 0.3;
+    if (this.clock < under.until && length(pose.x - under.x, pose.z - under.z) < step) return;
+    under.x = pose.x;
+    under.z = pose.z;
+    under.until = this.clock + 2;
+    // Half a step ahead, so that the height is right on average until the next look.
+    const ahead = p.v > 0.1 ? step / 2 / p.v : 0;
+    under.floor = this.ground.heightAt(pose.x + p.vx * ahead, pose.z + p.vz * ahead);
+    under.snow = this.ground.snowAt(pose.x + p.vx * ahead, pose.z + p.vz * ahead);
   }
 
   private glance(p: Person, speaking: boolean, scene: Scene): void {
