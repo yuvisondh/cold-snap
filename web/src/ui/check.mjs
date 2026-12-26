@@ -82,7 +82,8 @@ FLOWS.keys = async (p) => {
   if (!(await focused(p)).name.startsWith("Trains and buses")) throw new Error("focus did not return to the tab");
   await tabTo(p, "Passport");
   await p.keyboard.press("Enter");
-  await tabTo(p, "Administration");
+  await p.waitForSelector(".stamps button");
+  await tabTo(p, "Biological Sciences");
 };
 
 /** These load the 3D campus. Slow, so they only run when asked for by name. */
