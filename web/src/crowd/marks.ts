@@ -10,10 +10,10 @@ type V2 = Node<"vec2">;
 type V3 = Node<"vec3">;
 type V4 = Node<"vec4">;
 
-/** What people do to the ground they stand on: a soft dark patch under them, and prints in the snow. Two draws. */
+/** What people do to the ground they stand on. Laptops get prints in the snow; phones, which have no contact shading, a soft dark patch. One draw. */
 export class Marks {
   readonly meshes: Mesh[];
-  private readonly patches: Flat;
+  private readonly patches: Flat | null;
   private readonly prints: Flat | null;
   /** Phase of everybody's walk a moment ago, by row. */
   private readonly phases = new Float32Array(512).fill(NaN);
@@ -22,7 +22,7 @@ export class Marks {
 
   constructor(private readonly world: World, private readonly motion: Motion) {
     const laptop = world.tier === "laptop";
-    this.patches = new Flat(laptop ? 90 : 30, 4, ([spot, soles, slope, more]) => patch(spot!, soles!, slope!, more!));
+    this.patches = laptop ? null : new Flat(30, 4, ([spot, soles, slope, more]) => patch(spot!, soles!, slope!, more!));
     this.prints = laptop ? new Flat(PRINTS, 2, ([spot, more]) => print(spot!, more!, this.clock)) : null;
     if (this.prints) this.prints.count = PRINTS;
     this.meshes = [this.patches, this.prints].flatMap((f) => f?.mesh ?? []);
@@ -33,7 +33,7 @@ export class Marks {
     // Falling snow fills old prints.
     const { precipitation, intensity } = world.weather;
     this.clock.value += dt * (precipitation === "snow" ? 1 + intensity * 4 : 1);
-    patches.count = 0;
+    if (patches) patches.count = 0;
     for (const { actor, distance, visible } of people.seen) {
       if (distance > 45) break;
       const { pose } = actor;
@@ -46,14 +46,14 @@ export class Marks {
       const top = pose.y + pose.snow;
       const slope = near ? this.slope(pose.x, pose.y, pose.z) : [0, 0];
       const a = (pose.heading * Math.PI) / 180;
-      if (visible && patches.count < patches.most) {
+      if (visible && patches && patches.count < patches.most) {
         const sits = pose.clip.name === "sit";
         patches.set(patches.count++, [pose.x, top + 0.008 + distance * 0.0006, pose.z, a], [left.x - pose.x, left.z - pose.z, right.x - pose.x, right.z - pose.z],
           [slope[0]!, slope[1]!, left.y, right.y], [sits ? 0.35 : 1, Math.min((45 - distance) / 12, 1), 0, 0]);
       }
       if (prints && near) this.stamp(actor, left, right, a, slope);
     }
-    patches.end();
+    patches?.end();
     prints?.end();
   }
 
