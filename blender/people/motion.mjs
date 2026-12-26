@@ -20,7 +20,7 @@ export const BONES = [
   "L Thigh", "L Calf", "L Foot", "L Toe0", "R Thigh", "R Calf", "R Foot", "R Toe0",
 ];
 /** Frames per second kept: feet need more than standing still. */
-const FPS = { gait: 30, still: 10 };
+const FPS = { run: 60, gait: 30, still: 10 };
 /** name, file, seconds to keep (0 = all), looping kind. Still clips are cut where the pose returns closest to its start. */
 const CLIPS = [
   ["walk", "walk_neutral_01", 0], ["walk2", "walk_neutral_02", 0], ["stroll", "walk_stroll_01", 0], ["slow", "walk_slow_01", 0],
@@ -37,9 +37,42 @@ const place = (node) => {
   node.matrixWorld.decompose(at, turn, scale);
   return new Matrix4().compose(at, turn, new Vector3(1, 1, 1));
 };
+/**
+ * Recorded feet creep a little while they stand. Gives the forward shift of the whole body, per frame, that holds
+ * the standing foot still; frames without a standing foot lie between their neighbours.
+ */
+function steady(poses, travel) {
+  const n = poses.length;
+  const shift = Array(n).fill(null).map(() => []);
+  for (const toe of [BONES.indexOf("L Toe0"), BONES.indexOf("R Toe0")]) {
+    const path = poses.map((m, f) => [m[toe].elements[13], m[toe].elements[14]]);
+    const lowest = Math.min(...path.map((p) => p[0]));
+    const down = path.map((p) => p[0] < lowest + 0.008);
+    const first = down.findIndex((d, f) => d && !down[(f + n - 1) % n]);
+    for (let k = 0, run = []; k <= n; k++) {
+      const f = (first + k) % n;
+      if (k < n && down[f]) run.push([f, path[f][1] + (first + k >= n ? travel : 0)]);
+      else if (run.length) {
+        const middle = run.reduce((s, r) => s + r[1], 0) / run.length;
+        run.forEach(([g, z]) => shift[g].push(middle - z));
+        run = [];
+      }
+    }
+  }
+  const known = shift.map((s) => (s.length ? s.reduce((a, b) => a + b) / s.length : null));
+  return known.map((v, f) => {
+    if (v !== null) return v;
+    let [a, b] = [1, 1];
+    while (known[(f - a + n * 2) % n] === null) a++;
+    while (known[(f + b) % n] === null) b++;
+    return (known[(f - a + n * 2) % n] * b + known[(f + b) % n] * a) / (a + b);
+  });
+}
 const clips = [];
 const chunks = [];
 const fingers = {};
+/** Where every joint sits in the pose the bodies were modelled in, metres. */
+const joints = {};
 let row = 0;
 
 for (const sex of ["f", "m"]) {
@@ -59,6 +92,7 @@ for (const sex of ["f", "m"]) {
   doc.getRoot().getDefaultScene().listChildren().forEach((c) => build(c, top));
   top.updateMatrixWorld(true);
   const bones = BONES.map((b) => nodes.get(`Bip01_${b.replaceAll(" ", "_")}`));
+  joints[sex] = bones.map((b) => new Vector3().setFromMatrixPosition(place(b)).toArray().map((v) => +v.toFixed(4)));
   const unbind = bones.map((b) => place(b).invert());
   const fingerUnbind = new Map([...nodes].map(([n, o]) => [n, place(o).invert()]));
   const pelvis = nodes.get("Bip01_Pelvis");
@@ -97,7 +131,7 @@ for (const sex of ["f", "m"]) {
         if (gap < best) [best, seconds] = [gap, t];
       }
     }
-    const frames = Math.max(8, Math.round(seconds * (keep ? FPS.still : FPS.gait)));
+    const frames = Math.max(8, Math.round(seconds * (keep ? FPS.still : /jog|run/.test(name) ? FPS.run : FPS.gait)));
     const start = new Vector3().setFromMatrixPosition(pose(0)[0]);
     const travel = new Vector3().setFromMatrixPosition(pose(seconds)[0]).sub(start);
     const stride = keep ? 0 : Math.hypot(travel.x, travel.z);
@@ -105,13 +139,14 @@ for (const sex of ["f", "m"]) {
     const seam = pose(seconds).map((m, i) => new Quaternion().setFromRotationMatrix(m).invert().premultiply(new Quaternion().setFromRotationMatrix(poses[0][i])));
     const block = new Int16Array(frames * BONES.length * 7);
     const last = BONES.map(() => null);
+    const shift = keep ? null : steady(poses, travel.z);
     poses.forEach((matrices, f) => {
       const done = f / frames;
       matrices.forEach((m, b) => {
         // Spread what is left of the seam over the last third of a still clip.
         const fade = keep ? Math.max(0, (done - 0.66) / 0.34) : 0;
         const at = new Vector3().setFromMatrixPosition(m);
-        if (!keep) at.x -= travel.x * done, at.z -= travel.z * done;
+        if (!keep) at.x -= travel.x * done, at.z += shift[f] - travel.z * done;
         const turn = new Quaternion().setFromRotationMatrix(m);
         if (fade) turn.premultiply(new Quaternion().slerp(seam[b], fade * fade * (3 - 2 * fade)));
         const skin = new Matrix4().compose(at, turn, new Vector3(1, 1, 1)).multiply(unbind[b]);
@@ -144,5 +179,5 @@ for (const sex of ["f", "m"]) {
 writeFileSync(`${raw}fingers.json`, JSON.stringify(fingers));
 mkdirSync(out, { recursive: true });
 writeFileSync(`${out}motion.bin`, Buffer.concat(chunks.map((c) => Buffer.from(c.buffer))));
-writeFileSync(`${out}motion.json`, JSON.stringify({ bones: BONES, rows: row, clips }));
+writeFileSync(`${out}motion.json`, JSON.stringify({ bones: BONES, joints, rows: row, clips }));
 console.log(`${row} frames, ${((row * BONES.length * 14) / 1e3).toFixed(0)} kB`);
