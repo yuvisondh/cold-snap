@@ -78,7 +78,7 @@ export class Walker {
   leanForward = 0;
   /** How deep the feet sink into snow, in metres. */
   sink = 0;
-  /** True for the first tick after being placed somewhere. */
+  /** True for one tick after being placed somewhere, or rescued from more than 1.5 m away. */
   teleported = false;
   /** Called when a foot lands: how hard (0 to 1.5) and which one. */
   onFoot: (strength: number, left: boolean) => void = () => {};
@@ -269,9 +269,11 @@ export class Walker {
       if (this.grounded) this.safe = { x: this.x, y: this.y, z: this.z };
       return;
     }
+    const from = { x: this.x, z: this.z };
     const { x, y, z } = this.safe;
     this.place(x, z, this.heading, y);
-    this.teleported = false;
+    // A small nudge is not worth telling the game about.
+    this.teleported = !(Math.hypot(this.x - from.x, this.z - from.z) < 1.5);
   }
 
   private floorAt(x: number, z: number, y?: number): number {

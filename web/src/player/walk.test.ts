@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { seeded } from "../world/random";
 import { campus, paths } from "./walkers.testkit";
 import { Follow } from "./route";
 import { TICK } from "./walker";
@@ -63,5 +64,26 @@ test.skipIf(!paths)("walks from the station to every building without getting st
   times.sort((a, b) => a - b);
   const at = (share: number) => `${(times[Math.floor(share * (times.length - 1))]! * 1000).toFixed(0)}`;
   console.log(`${(ticks * TICK / 60).toFixed(0)} minutes of walking in ${((performance.now() - began) / 1000).toFixed(1)} s; one tick: median ${at(0.5)} us, 99% ${at(0.99)}, 99.99% ${at(0.9999)}, slowest ${at(1)}`);
+  expect(failures).toEqual([]);
+});
+
+test.skipIf(!paths)("sprints between random buildings without getting stuck", { timeout: 120000 }, async () => {
+  const { walker } = await campus();
+  const random = seeded(12);
+  const all = Object.entries(paths!.places).filter(([, p]) => p.entrances.length);
+  const failures: string[] = [];
+  for (let i = 0; i < Number(process.env.STARTS ?? 25); i++) {
+    const [fromId, from] = i === 0 ? ["BI", paths!.places.BI!] : all[Math.floor(random() * all.length)]!;
+    const routeTo = tree(from.entrances[0]!.node);
+    for (let k = 0; k < 4; k++) {
+      const [toId, to] = i === 0 && k === 0 ? ["CCIT", paths!.places.CCIT!] : all[Math.floor(random() * all.length)]!;
+      const points = routeTo(to.entrances[0]!.node);
+      if (points.length < 2) continue;
+      const follow = new Follow(points, 2);
+      walker.place(points[0]!.x, points[0]!.z);
+      for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) walker.step(input, FULL);
+      if (follow.left > 1.5) failures.push(`${fromId} to ${toId}: ${follow.left.toFixed(0)} m to go at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
+    }
+  }
   expect(failures).toEqual([]);
 });

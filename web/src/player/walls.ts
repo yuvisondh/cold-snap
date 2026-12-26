@@ -92,7 +92,12 @@ function findDoorways(building: Building, walls: Wall[], ways: Ways, groundAt: (
   // Only walls someone on foot would bump into.
   const blocking = walls.filter((w) => w.bottom < groundAt(w.x, w.z) + 1.9);
 
-  for (const [x1, z1, x2, z2] of ways.lines) {
+  for (const line of ways.lines) {
+    // A little longer at both ends: where two buildings touch, a corridor may start between their two walls.
+    const length = Math.hypot(line[2] - line[0], line[3] - line[1]) || 1;
+    const ex = ((line[2] - line[0]) / length) * 0.5;
+    const ez = ((line[3] - line[1]) / length) * 0.5;
+    const [x1, z1, x2, z2] = [line[0] - ex, line[1] - ez, line[2] + ex, line[3] + ez];
     for (const wall of blocking) {
       const before = (x1 - wall.x) * wall.nx + (z1 - wall.z) * wall.nz;
       const after = (x2 - wall.x) * wall.nx + (z2 - wall.z) * wall.nz;
