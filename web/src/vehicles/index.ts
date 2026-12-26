@@ -30,8 +30,11 @@ export async function create(world: World): Promise<Module> {
   const phone = world.tier === "phone";
   const random = seeded(2026);
   const objects: (Mesh | InstancedMesh)[] = [];
+  /** Meshes carry the name of their part, so look.mjs can tell what each part costs. */
+  let part = "station";
   const add = (geometry: BufferGeometry, material: Material) => {
     const mesh = new Mesh(geometry, material);
+    mesh.name = part;
     mesh.receiveShadow = true;
     objects.push(mesh);
     return mesh;
@@ -60,13 +63,16 @@ export async function create(world: World): Promise<Module> {
   // Tracks follow the City terrain: the drawn ground has a trench under them, which the bed of stones hides.
   const { north, south, crossovers } = redLine(land);
   const wires = thinWires(tinted);
+  part = "tracks";
   for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
     add(piece.trim.geometry(), wires);
     world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
   }
+  part = "shadows";
   const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
   shadow.layers.set(1);
   shadow.castShadow = true;
+  part = "overpass";
   add(buildOverpass(land).geometry(), tinted);
 
   // --- Things that move. ---
@@ -184,8 +190,8 @@ export async function create(world: World): Promise<Module> {
   };
 
   // For look.mjs, which takes the check pictures.
-  const show = (on: boolean) => {
-    for (const mesh of objects) mesh.layers.mask = on ? layers.get(mesh)! : 0;
+  const show = (on: boolean, name?: string) => {
+    for (const mesh of objects) if (!name || mesh.name === name) mesh.layers.mask = on ? layers.get(mesh)! : 0;
   };
   const layers = new Map(objects.map((mesh) => [mesh, mesh.layers.mask]));
   Object.assign(window, { vehicles: { trains, buses, traffic, lanes, show, parked: () => parked } });

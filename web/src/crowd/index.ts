@@ -1,6 +1,7 @@
 import { loadNav, STATION } from "../nav";
 import { body, strideLength } from "../player";
 import { stops } from "../transit";
+import { Group } from "three/webgpu";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
@@ -102,10 +103,11 @@ export async function create(world: World): Promise<Module> {
   const animals = await Animals.load(world, random);
   const breath = new Breath(world);
   const marks = new Marks(world, motion);
-  Object.assign(window, { crowd: { renderer, crowd, animals } });
+  Object.assign(window, { crowd: { renderer, crowd, animals, marks } });
 
   return {
-    objects: [...renderer.objects, ...animals.meshes, ...marks.meshes, breath.mesh],
+    // One group, so that all of it can be hidden at once to see what it costs.
+    objects: [new Group().add(...renderer.objects, ...animals.meshes, ...marks.meshes, breath.mesh)],
     update(dt) {
       const e = camera.matrixWorld.elements;
       // People live around the spot being looked at: ahead of the visitor, or below a camera in the air.

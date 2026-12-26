@@ -1,5 +1,5 @@
-import { chance, type Builder, type Spot, type Surface } from "./build";
-import { books, plant } from "./dress";
+import { chance, type Builder, type Spot, type Surface, type V3 } from "./build";
+import { books, cup, plant } from "./dress";
 import type { Piece } from "./plan";
 
 const LEG: Surface = ["metal", 0x55595d];
@@ -19,6 +19,14 @@ export function furnish(build: Builder, use: NonNullable<Piece["use"]>, s: Spot,
       const seats = simple ? [0, 180] : [0, 90, 180, 270];
       const colour = SEATS[Math.floor(roll * SEATS.length)]!;
       for (const turn of seats) chair(build, s.turned(turn + (chance(s.x, s.z, turn) - 0.5) * 34).moved(0, 0, 0.62 + chance(s.z, s.x, turn) * 0.16), colour, simple);
+      // Somebody's lunch: a tray with a bowl and a cup.
+      if (!simple && roll > 0.45) {
+        const tray = s.turned(roll * 720).moved(0.04, 0.745, 0.14);
+        tray.box(build, ["plastic", 0x6b3a2c], -0.2, 0.2, 0, 0.014, -0.14, 0.14, "fklrt");
+        tray.box(build, ["paint", 0xf4f1e8], -0.13, 0.03, 0.014, 0.06, -0.08, 0.08, "fklr");
+        tray.box(build, ["fabric", [0xc77a35, 0x6f8f3f, 0xb04a2c][Math.floor(roll * 30) % 3]!], -0.12, 0.02, 0.05, 0.052, -0.07, 0.07, "t");
+        cup(build, tray.moved(0.12, 0.014, 0.03));
+      }
       return;
     }
     case "library":
@@ -78,10 +86,41 @@ function table(build: Builder, s: Spot, wide: number, deep: number, top: Surface
 /** A chair whose sitter looks towards the spot's back, where the table is. */
 function chair(build: Builder, s: Spot, colour: number, simple: boolean): void {
   const shell: Surface = ["plastic", colour];
-  s.box(build, shell, -0.21, 0.21, 0.43, 0.46, -0.2, 0.22, "fklrtb");
-  s.box(build, shell, -0.2, 0.2, 0.56, 0.84, 0.2, 0.225, "fklrt");
-  if (simple) return s.box(build, LEG, -0.03, 0.03, 0, 0.43, -0.03, 0.03, "fklr");
-  for (const u of [-0.19, 0.165]) for (const o of [-0.18, 0.18]) s.box(build, LEG, u, u + 0.025, 0, o > 0 ? 0.58 : 0.43, o, o + 0.025, "fklr");
+  if (simple) {
+    s.box(build, shell, -0.21, 0.21, 0.43, 0.46, -0.2, 0.22, "fklrtb");
+    s.box(build, shell, -0.2, 0.2, 0.56, 0.84, 0.2, 0.225, "fklrt");
+    return s.box(build, LEG, -0.03, 0.03, 0, 0.43, -0.03, 0.03, "fklr");
+  }
+  // A moulded seat with cut corners, a back that bends around the sitter, and legs that lean outwards.
+  const rim: [number, number][] = [[-0.13, 0.21], [0.13, 0.21], [0.21, 0.13], [0.2, -0.14], [0.13, -0.21], [-0.13, -0.21], [-0.2, -0.14], [-0.21, 0.13]];
+  const flat = (p: V3) => [p[0], p[2]] as const;
+  build.polygon(shell, rim.map(([u, o]) => s.at(u, 0.455, o)), flat);
+  build.polygon(shell, rim.map(([u, o]) => s.at(u * 0.94, 0.425, o * 0.94)).reverse(), flat);
+  rim.forEach(([u, o], k) => {
+    const [v, q] = rim[(k + 1) % rim.length]!;
+    build.polygon(shell, [s.at(u * 0.94, 0.425, o * 0.94), s.at(v * 0.94, 0.425, q * 0.94), s.at(v, 0.455, q), s.at(u, 0.455, o)], (p) => [p[0] + p[2], p[1]]);
+  });
+  const bend = (k: number, up: number, thick: number): V3 => {
+    const u = -0.21 + k * 0.105;
+    return s.at(u * (up > 0.7 ? 1 : 0.92), up, 0.235 + (up - 0.55) * 0.16 - u * u * 1.5 + thick);
+  };
+  for (let k = 0; k < 4; k++) {
+    const side = (p: V3) => [p[0] + p[2], p[1]] as const;
+    build.polygon(shell, [bend(k + 1, 0.55, 0), bend(k, 0.55, 0), bend(k, 0.83, 0), bend(k + 1, 0.83, 0)], side);
+    build.polygon(shell, [bend(k, 0.55, 0.018), bend(k + 1, 0.55, 0.018), bend(k + 1, 0.83, 0.018), bend(k, 0.83, 0.018)], side);
+    build.polygon(shell, [bend(k, 0.83, 0.018), bend(k + 1, 0.83, 0.018), bend(k + 1, 0.83, 0), bend(k, 0.83, 0)], side);
+  }
+  for (const u of [-1, 1]) {
+    rod(build, LEG, s.at(u * 0.21, 0, -0.21), s.at(u * 0.16, 0.43, -0.16), 0.013);
+    rod(build, LEG, s.at(u * 0.21, 0, 0.23), s.at(u * 0.16, 0.44, 0.16), 0.013);
+    rod(build, LEG, s.at(u * 0.16, 0.43, 0.17), s.at(u * 0.17, 0.66, 0.235), 0.011);
+  }
+}
+
+/** A thin round bar between two points, with three sides. */
+function rod(build: Builder, surface: Surface, a: V3, b: V3, r: number): void {
+  const corner = (p: V3, k: number): V3 => [p[0] + Math.cos((k * 2 * Math.PI) / 3) * r, p[1], p[2] - Math.sin((k * 2 * Math.PI) / 3) * r];
+  for (let k = 0; k < 3; k++) build.polygon(surface, [corner(a, k), corner(a, k + 1), corner(b, k + 1), corner(b, k)], (p) => [p[0] + p[2], p[1]]);
 }
 
 function sofa(build: Builder, s: Spot, colour: number): void {

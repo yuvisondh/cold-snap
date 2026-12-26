@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Float16BufferAttribute, DataUtils } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Float16BufferAttribute } from "three/webgpu";
 
 export type XZ = readonly [x: number, z: number];
 export type V3 = readonly [x: number, y: number, z: number];
@@ -13,7 +13,7 @@ interface Bucket { position: number[]; normal: number[]; uv: number[]; tint: num
 
 /** One family's triangles, packed small: many cells are kept in memory. */
 export interface Part {
-  position: Float32Array; normal: Float32Array; uv: Float32Array; tint: Uint8Array; color: Uint8Array; indoor: Uint16Array; index: Uint32Array;
+  position: Float32Array; normal: Float32Array; uv: Float32Array; tint: Uint8Array; color: Uint8Array; indoor: Float32Array; index: Uint32Array;
 }
 export type Baked = Map<string, Part>;
 
@@ -37,11 +37,21 @@ function tintOf(colour: number): [number, number, number] {
 /** Collects flat polygons with everything the materials need. Red stays at 0.2, which keeps rain, snow and frost away. */
 export class Builder {
   private readonly buckets = new Map<string, Bucket>();
+  private readonly known = new Map<number, Light>();
 
-  constructor(private readonly light: LightAt, private readonly simple = false) {}
+  /** Corners within 1 / `grain` metres that look the same way share their light: it is the slow part. */
+  constructor(private readonly light: LightAt, private readonly simple = false, private readonly grain = 10) {}
 
-  /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` may differ per corner. */
-  polygon([family, colour]: Surface, points: readonly V3[], uv: (p: V3, i: number) => UV, dirt: number | ((p: V3) => number) = 0, edge = 0, random = 0.5): void {
+  private lit(x: number, y: number, z: number, nx: number, ny: number, nz: number): Light {
+    const place = (Math.round(x * this.grain) + 1e4) * 2e4 + Math.round(z * this.grain) + 1e4;
+    const key = (place * 2e3 + Math.round(y * this.grain) + 500) * 27 + (Math.round(nx) + 1) * 9 + (Math.round(ny) + 1) * 3 + Math.round(nz) + 1;
+    let light = this.known.get(key);
+    if (!light) this.known.set(key, (light = this.light(x, y, z, nx, ny, nz)));
+    return light;
+  }
+
+  /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` and `edge` may differ per corner. */
+  polygon([family, colour]: Surface, points: readonly V3[], uv: (p: V3, i: number) => UV, dirt: number | ((p: V3) => number) = 0, edge: number | readonly number[] = 0, random = 0.5): void {
     const [a, b] = [points[0]!, points[1]!];
     let [nx, ny, nz] = [0, 0, 0];
     for (let i = 2; i < points.length; i++) {
@@ -62,8 +72,8 @@ export class Builder {
       bucket.normal.push(nx, ny, nz);
       bucket.uv.push(...uv(p, i));
       bucket.tint.push(...tintOf(colour), 255);
-      bucket.color.push(51, edge * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
-      bucket.indoor.push(...this.light(p[0], p[1], p[2], nx, ny, nz));
+      bucket.color.push(51, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
+      bucket.indoor.push(...this.lit(p[0], p[1], p[2], nx, ny, nz));
     });
     for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);
   }
@@ -86,10 +96,15 @@ export class Builder {
   }
 
   done(): Baked {
+    const bytes = (values: number[]) => {
+      const out = new Uint8Array(values.length);
+      for (let i = 0; i < values.length; i++) out[i] = Math.min(Math.max(values[i]!, 0), 255);
+      return out;
+    };
     return new Map([...this.buckets].map(([name, b]) => [name, {
       position: new Float32Array(b.position), normal: new Float32Array(b.normal), uv: new Float32Array(b.uv),
-      tint: new Uint8Array(b.tint), color: Uint8Array.from(b.color, (v) => Math.min(Math.max(v, 0), 255)),
-      indoor: Uint16Array.from(b.indoor, (v) => DataUtils.toHalfFloat(v)), index: new Uint32Array(b.index),
+      tint: new Uint8Array(b.tint), color: bytes(b.color),
+      indoor: new Float32Array(b.indoor), index: new Uint32Array(b.index),
     }]));
   }
 }
@@ -97,7 +112,7 @@ export class Builder {
 /** Puts the triangles of several cells into one geometry. */
 export function join(parts: Part[]): BufferGeometry {
   const geometry = new BufferGeometry();
-  const merge = <T extends Float32Array | Uint8Array | Uint16Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
+  const merge = <T extends Float32Array | Uint8Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
     const all = new Type(parts.reduce((sum, p) => sum + p[name].length, 0));
     let at = 0;
     for (const p of parts) {
@@ -111,7 +126,8 @@ export function join(parts: Part[]): BufferGeometry {
   geometry.setAttribute("uv", new BufferAttribute(merge("uv", Float32Array), 2));
   geometry.setAttribute("tint", new BufferAttribute(merge("tint", Uint8Array), 4, true));
   geometry.setAttribute("color", new BufferAttribute(merge("color", Uint8Array), 4, true));
-  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Uint16Array), 4));
+  // This attribute packs plain numbers into halves by itself. Numbers packed before would arrive as thousands.
+  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Float32Array), 4));
   const index = merge("index", Uint32Array);
   let [at, first] = [0, 0];
   for (const p of parts) {

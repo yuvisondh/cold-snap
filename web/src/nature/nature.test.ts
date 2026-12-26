@@ -3,9 +3,12 @@ import { DataTexture, NodeMaterial } from "three/webgpu";
 import { texture } from "three/tsl";
 import { describe, expect, it } from "vitest";
 import type { GroundKind } from "../world/ground";
+import { Area, Planted } from "./areas";
 import { growth } from "./grass";
 import { sprigSheet } from "./pictures";
-import { plant, withMapped, type Plant, type TreeFile } from "./place";
+import { plant, withMapped, without, type Plant, type TreeFile } from "./place";
+import { melt, surface } from "./sdf";
+import { straw } from "./season";
 import { growAll, growSprays } from "./species";
 
 const city = JSON.parse(readFileSync(new URL("../../../data/city/trees.json", import.meta.url), "utf8")) as TreeFile;
@@ -80,6 +83,66 @@ describe("grass", () => {
   it("hardly grows under a spruce", () => {
     const spruce = { x: 10, z: 5, spread: 3, trunk: 0.2, evergreen: true } as Plant;
     expect(grow(10.5, [spruce]).density).toBeLessThan(grow(10.5).density * 0.4);
+  });
+});
+
+describe("prairie and beds", () => {
+  const square = (x: number, size: number): [number, number][] => [[x, 0], [x + size, 0], [x + size, size], [x, size], [x, 0]];
+  const planted = new Planted({ prairie: [[square(0, 20)]], beds: [[square(30, 4)]] }, [[50, 5, 1]]);
+  const grow = (x: number) => growth({ ground: { kindAt: () => "grass" } as never }, [], x, 10, planted);
+
+  it("knows how far inside an outline a point lies, holes left out", () => {
+    const ring = new Area([square(0, 20), [[8, 8], [12, 8], [12, 12], [8, 12], [8, 8]]]);
+    expect(ring.depth(3, 10)).toBeCloseTo(3);
+    expect(ring.depth(7, 10)).toBeCloseTo(1);
+    expect(ring.depth(10, 10)).toBe(0);
+    expect(ring.depth(-1, 10)).toBe(0);
+  });
+
+  it("lets prairie grass grow long, except in the mown strip along its edge", () => {
+    expect(grow(10).long).toBeGreaterThan(0.3);
+    expect(grow(0.5).long).toBeLessThan(0.15);
+  });
+
+  it("keeps grass out of the bark", () => {
+    expect(growth({ ground: { kindAt: () => "grass" } as never }, [], 32, 2, planted).density).toBeLessThan(0.05);
+    expect(planted.bark(50.5, 5)).toBe(true);
+    expect(planted.bark(52, 5)).toBe(false);
+  });
+
+  it("turns to straw when the photos of Swann Mall show it", () => {
+    const on = (date: string) => straw(Date.parse(date));
+    expect(on("2026-07-30")).toBe(0);
+    expect(on("2026-09-14")).toBe(0);
+    expect(on("2026-10-08")).toBeGreaterThan(0.3);
+    expect(on("2026-10-08")).toBeLessThan(0.7);
+    expect(on("2026-12-26")).toBe(1);
+    expect(on("2027-02-01")).toBe(1);
+  });
+
+  it("leaves out what is not there without moving the other rows", () => {
+    const { rows } = without(city, [1]);
+    expect(rows[1]![2]).toBe(-1);
+    expect(rows[2]).toEqual(city.rows[2]);
+  });
+});
+
+describe("signed distance fields", () => {
+  it("make a closed skin at the right place", () => {
+    const ball = surface((x, y, z) => Math.hypot(x, y, z) - 0.5, [-0.7, -0.7, -0.7], [0.7, 0.7, 0.7], 0.1);
+    const [position, index] = [ball.getAttribute("position"), ball.getIndex()!.array];
+    const far = Array.from({ length: position.count }, (_, i) => Math.hypot(position.getX(i), position.getY(i), position.getZ(i)));
+    expect(Math.min(...far)).toBeGreaterThan(0.48);
+    expect(Math.max(...far)).toBeLessThan(0.52);
+    const edges = new Set<string>();
+    for (let i = 0; i < index.length; i += 3) for (let e = 0; e < 3; e++) edges.add(`${index[i + e]},${index[i + ((e + 1) % 3)]}`);
+    expect([...edges].every((e) => edges.has(e.split(",").reverse().join(",")))).toBe(true);
+  });
+
+  it("melt two shapes where they meet and leave them alone elsewhere", () => {
+    expect(melt(0.1, 0.1, 0.2)[0]).toBeLessThan(0.1);
+    expect(melt(0.1, 0.9, 0.2)).toEqual([0.1, 0]);
+    expect(melt(0.9, 0.1, 0.2)).toEqual([0.1, 1]);
   });
 });
 

@@ -33,8 +33,8 @@ export interface Actor {
 const TEXELS = BONES * 3;
 /** Closest and middle distance in metres, and the most people drawn at each. */
 const LEVELS = {
-  laptop: { near: 9, mid: 34, nearMost: 9, midMost: 46, shadow: 46 },
-  phone: { near: 5, mid: 18, nearMost: 3, midMost: 14, shadow: 20 },
+  laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
+  phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
 };
 /** Furthest a person is drawn at all: about four pixels tall. */
 const FURTHEST = 380;
