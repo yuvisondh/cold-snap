@@ -1,5 +1,6 @@
 import type { Point, Route } from "../contracts";
 import { placeById, startOf } from "../game";
+import { rideHere, type Ride } from "./heights";
 import { button, h, iconButton, setText } from "./dom";
 import { metres, minutes } from "./format";
 import { STATION, type Spot } from "./search";
@@ -12,7 +13,7 @@ export const walker = {
   stopWalking: () => {},
   walking: () => false,
   /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
-  followFloor: (_route: Route, _start: number) => {},
+  followFloor: (_route: Route, _start: number): Ride[] => [],
   /** Where the person is along the route. `left` is metres to the end. */
   progress: null as ((x: number, z: number) => { step: number; left: number; offRoute: boolean; arrived: boolean }) | null,
 };
@@ -22,6 +23,19 @@ let asked = 0;
 
 /** The shortest walk between two places, for the race card. */
 export const wayBetween = (from: string, to: string) => loadNav().then((nav) => nav.route(from, to, { preferIndoor: false, stepFree: false }));
+
+/** The way a visitor's own settings give, with the lifts on it, for a race. Null without 3D or a way. */
+export async function wayWithRides(from: string, to: string): Promise<{ points: Point[]; rides: Ride[] } | null> {
+  const { world } = state;
+  const route = (await loadNav()).route(from, to, { ...saved.options }, world ? (x, z) => world.heightAt(x, z) : undefined);
+  if (!route?.steps.length || !world) return null;
+  const place = placeById(from);
+  const lifts = walker.followFloor(route, (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
+  return { points: route.steps.flatMap((step) => step.points), rides: lifts };
+}
+
+/** The lifts on the route that is shown. */
+let rides: Ride[] = [];
 
 /** Finds the way to a place and shows it. */
 export async function goTo(spot: Spot, room: string | null = null): Promise<void> {
@@ -50,7 +64,7 @@ export async function plan(): Promise<void> {
     if (route && world) {
       const [start] = route.steps[0]!.points;
       const place = state.from === "here" ? undefined : placeById(state.from.id);
-      walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? start!.y);
+      rides = walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? start!.y);
     }
     state.route = route;
     if (!route) {
@@ -157,7 +171,12 @@ export function startGuide(): void {
   if (!route) return;
   if (world && from !== "here") {
     const [start, then] = route.steps.flatMap((s) => s.points);
-    world.teleport = { x: start!.x, y: start!.y, z: start!.z, heading: bearing(start!, then ?? start!) };
+    // The way out of the station begins in its doors, so people start on the open deck in front of them.
+    const place = placeById(from.id);
+    const deck = place && startOf(place).y !== undefined ? startOf(place) : null;
+    const ahead = deck ? route.steps.flatMap((s) => s.points).find((p) => Math.hypot(p.x - deck.x, p.z - deck.z) > 6) : then;
+    const at = { x: start!.x, y: start!.y, z: start!.z, ...deck };
+    world.teleport = { ...at, heading: bearing(at, ahead ?? at) };
   }
   if (world) state.from = "here";
   state.following = true;
@@ -175,7 +194,7 @@ function endGuide(): void {
 
 const WHERE = { outdoor: "outside", indoor: "inside", stairs: "of stairs" };
 
-function drawSign(left?: number): void {
+function drawSign(left?: number, ride?: Ride): void {
   const step = state.route?.steps[state.step];
   sign.hidden = !state.following || !step;
   if (!step || !state.following) return;
@@ -183,7 +202,8 @@ function drawSign(left?: number): void {
   const then = upcoming ? upcoming.text.charAt(0).toLowerCase() + upcoming.text.slice(1) : `you are at ${state.to?.name}`;
   sign.dataset.kind = step.kind;
   setText(text, step.text);
-  setText(after, `${metres(left ?? step.metres)} ${WHERE[step.kind]}, then ${then}${step.unsure ? ". Not checked on site" : ""}`);
+  if (ride) setText(after, left! > 1.5 ? `${metres(left!)} ahead. Stand at the doors and wait` : "Wait here, the doors open by themselves");
+  else setText(after, `${metres(left ?? step.metres)} ${WHERE[step.kind]}, then ${then}${step.unsure ? ". Not checked on site" : ""}`);
   // Before 3D runs, people tap through the steps themselves.
   const manual = !state.world;
   back.hidden = !manual || state.step === 0;
@@ -218,6 +238,13 @@ export function follow(seconds: number): void {
     say("Finding a new way from here");
     void plan().then(() => { state.following = state.route !== null; drawSign(); });
     return;
+  }
+  // The way on often doubles back at a lift, so being near it looks like being past it. Only the floor tells.
+  const ride = rideHere(rides, world.player);
+  const reach = ride ? Math.hypot(ride.x - x, ride.z - z) : Infinity;
+  if (ride && (at.step > ride.step || reach < 4)) {
+    if (state.step !== ride.step) setStep(ride.step);
+    return drawSign(reach, ride);
   }
   if (at.step !== state.step) setStep(at.step);
   const later = route.steps.slice(state.step + 1).reduce((sum, s) => sum + s.metres, 0);

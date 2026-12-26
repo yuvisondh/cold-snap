@@ -139,6 +139,15 @@
     "https://cana.ca/project-details/ATCO-and-Crowsnest-Hall-Residences",
     "https://ucalgary.ca/news/two-new-residence-buildings-open-campus"
   ],
-  "assumptions": ["Entrance side judged from the outline between the towers."],
-  "unseen": ["ground floor", "inner court between the towers"]
+  "assumptions": [
+    "Entrance side judged from the outline between the towers.",
+    "The photo was taken from the south-west of the shorter, southern tower: its rust-coloured groups are placed as seen there; on all other sides their places are made up.",
+    "The coffee shop is the low block at the south-west; the photo shows its sign, which is left out because it is a trademark.",
+    "A low glazed link joins the two towers."
+  ],
+  "unseen": [
+    "ground floor",
+    "inner court between the towers",
+    "north, east and most of the tall tower"
+  ]
 }

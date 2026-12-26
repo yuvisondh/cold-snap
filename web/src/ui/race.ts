@@ -4,7 +4,8 @@ import { weatherOfTheDay } from "../weather/live";
 import { h, icon, iconButton, setText } from "./dom";
 import { gap, metres, percent, raceTime } from "./format";
 import { breathe, frost } from "./frost";
-import { bearing, clearRoute, wayBetween } from "./guide";
+import { bearing, clearRoute, wayWithRides } from "./guide";
+import { rideHere, rideWords, type Ride } from "./heights";
 import { save } from "./saves";
 import { spotById } from "./search";
 import { card, layers, map, open, racing, say, view } from "./shell";
@@ -26,6 +27,8 @@ interface Active {
   /** Null during the countdown. */
   run: Run | null;
   rivals: Rival[];
+  /** Lifts on the usual way there. */
+  rides: Ride[];
   /** Milliseconds: where the first rival was closest to here. */
   rivalMs: number;
   endTicks: () => void;
@@ -80,12 +83,12 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   }
   const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? report!.weather;
   // Facing the way out, because the goal itself is often behind a wall.
-  const way = (await wayBetween(challenge.from.id, challenge.to.id).catch(() => null))?.steps.flatMap((step) => step.points) ?? [];
-  const facing = way.find((p) => Math.hypot(p.x - challenge.from.x, p.z - challenge.from.z) > 6) ?? challenge.to;
+  const way = await wayWithRides(challenge.from.id, challenge.to.id).catch(() => null);
+  const facing = way?.points.find((p) => Math.hypot(p.x - challenge.from.x, p.z - challenge.from.z) > 6) ?? challenge.to;
   clearRoute();
   view("world");
   racing(true);
-  active = { challenge, mode, weather, run: null, rivals: [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
+  active = { challenge, mode, weather, run: null, rivals: [], rides: way?.rides ?? [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
   world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, facing) };
   world.paused = true;
@@ -167,10 +170,12 @@ export function raceFrame(dt: number): void {
   frost(cold, hot);
   breathe(dt, world.player.speed, !hot && cold > 0.3 && !world.player.indoors);
 
-  // The arrow points to the goal from the camera's point of view.
+  // The arrow points to the goal from the camera's point of view, or to the lift that leads there.
+  const ride = rideHere(active.rides, world.player);
+  const target = ride ?? challenge.to;
   const e = world.camera.matrixWorld.elements;
   const facing = (Math.atan2(-e[8]!, e[10]!) * 180) / Math.PI;
-  arrow.style.rotate = `${bearing(world.player, challenge.to) - facing}deg`;
+  arrow.style.rotate = `${bearing(world.player, target) - facing}deg`;
 
   sinceSlow += dt;
   if (sinceSlow > 0.2) {
@@ -178,7 +183,10 @@ export function raceFrame(dt: number): void {
     bar.style.setProperty("--warmth", String(run.warmth));
     heat.setAttribute("aria-valuenow", String(Math.round(run.warmth * 10) * 10));
     heat.setAttribute("aria-valuetext", percent(Math.round(run.warmth * 10) / 10));
-    setText(away, metres(Math.hypot(challenge.to.x - world.player.x, challenge.to.z - world.player.z)));
+    const said = ride ? `Elevator ${rideWords(world.player.y, ride.to)}` : challenge.to.name;
+    if (ride && goal.textContent !== said) say(said, true);
+    setText(goal, said);
+    setText(away, metres(Math.hypot(target.x - world.player.x, target.z - world.player.z)));
     showGap(run.elapsedMs, world.player);
     map.state.ghosts = ghosts();
     const levels = hot ? HOT_LEVELS : LEVELS;

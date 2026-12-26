@@ -9,6 +9,7 @@
 import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
+import { hasReached } from "../game";
 import { IndoorMap, lineOf, project, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
 import { describe, type Context, type Leg } from "./words";
 
@@ -91,7 +92,10 @@ export class Nav {
     const begun = new Set(starts.map((s) => s.node));
     const further = typeof from === "string" ? all.filter((g) => !begun.has(g.node)) : all;
     const goals = further.length ? further : all;
-    const legs = this.search(starts, goals, this.middle(to), options);
+    const inside = this.arrivals(to, goals);
+    // Some Engineering doors count as the next block in a race. A way to such a door is still better than none.
+    const legs = this.search(starts, inside, this.middle(to), options) ??
+      (inside.length < goals.length ? this.search(starts, goals, this.middle(to), options) : null);
     const direct = typeof from === "object" && typeof to === "object" ? this.sameEdge(from, to, options) : null;
     const time = (list: Leg[]) => list.reduce((sum, l) => sum + l.seconds, 0);
     const best = direct && (!legs || time(direct) <= time(legs)) ? direct : legs;
@@ -160,6 +164,16 @@ export class Nav {
       const n = this.nodes[node]!;
       return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK, leg: null };
     });
+  }
+
+  /**
+   * The ends at which a walk to a place is over: those a race counts as reached. The joint with a joined building can
+   * lie far inside the neighbour (120 m before ICT, coming from Engineering), so a walk goes on from there.
+   */
+  private arrivals(spot: Spot, ends: End[]): End[] {
+    if (typeof spot === "object") return ends;
+    const reached = ends.filter(({ node }) => hasReached(spot, this.nodes[node]!.x, this.nodes[node]!.z));
+    return reached.length ? reached : ends;
   }
 
   private closestEdge(x: number, z: number, options: RouteOptions): { edge: PathEdge; distance: number; along: number } {
