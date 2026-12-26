@@ -134,7 +134,7 @@ def entrance(cell):
     below, doors, lobby, second, third, *upper = cell.rows(0.2 - cell.v0, 3.2, GROUND - 3.4, FLOOR, 4.2, FLOOR * 2 - 4.2, FLOOR, FLOOR, None)
     below.fill()
     # Three pairs of doors to the right of plain glass. People walk through the middle one (data/osm/openings.json).
-    panes, *parts = doors.recess(1.6).cols(3.38, 1.9, 0.3, 2.4, 0.3, 1.9, None)
+    panes, *parts = doors.recess(1.6, CONCRETE).cols(3.38, 1.9, 0.3, 2.4, 0.3, 1.9, None)
     for part, pair in zip((panes, *parts), (0, 1, 0, 1, 0, 1, 0)):
         if pair:
             part.doors(FRAME, CLEAR)
