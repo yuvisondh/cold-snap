@@ -67,6 +67,9 @@ for (const id of ["ENA", "ENB", "ENC", "END", "ENE", "ENF", "ENG"]) {
 /** Service tunnels and joints that belong to no building. */
 const TUNNEL: Look = { ...OLD, wall: ["paint", 0xcfcabc], lower: ["paint", 0x7d8a86], split: 1.2, floor: ["concrete", 0x8d8880], ceiling: "slab", bright: 0.85, walls: "" };
 
+/** Enclosed bridges between buildings, after a photo of one of them: dark posts and beams, a ceiling of wood strips. */
+export const BRIDGE: Look = { ...OLD, floor: ["tile", 0x8a5140], wall: ["paint", 0xd8cfba], ceiling: "wood", lamp: WARM, bright: 1.1, accent: 0x4a3226, walls: "", sills: "" };
+
 export function lookOf(place: string | null): Look {
   return place === null ? TUNNEL : LOOKS[place] ?? OLD;
 }

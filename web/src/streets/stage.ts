@@ -4,9 +4,12 @@ import { CHUNK, FIELDS, WIDTH, type Field, type Look, type Packed } from "./shap
 
 /** Looks that lie flat or let light through, so they cast no shadow. */
 const FLAT = new Set<Look>(["kerb", "paint", "asphalt", "snow", "glass", "lamp"]);
-/** Vertices and corners in one page. A look opens another page, one more draw, only when its last is full. */
-const PAGE: Partial<Record<Look, [number, number]>> = { tinted: [400000, 1200000], kerb: [120000, 260000] };
-const SMALL: [number, number] = [60000, 150000];
+/** Vertices and corners in one page, a third more than the busiest place needs. A look opens another page, one more draw, only when its last is full. */
+const PAGE: Partial<Record<Look, [number, number]>> = {
+  tinted: [240000, 600000], kerb: [105000, 300000], concrete: [45000, 105000], paint: [22000, 43000], wood: [18000, 37000],
+  lamp: [5400, 14500], glass: [500, 900],
+};
+const SMALL: [number, number] = [20000, 50000];
 
 /** Hands out runs of a list with a fixed size. */
 export class Runs {
@@ -72,6 +75,7 @@ class Page {
     this.mesh.matrixAutoUpdate = false;
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = !FLAT.has(look);
+    this.trim();
   }
 
   /** Copies a part in and returns how to take it out again, or null when it does not fit. */
@@ -104,10 +108,9 @@ class Page {
     };
   }
 
+  /** At least one triangle, without an area when the page is empty, so that the first picture already prepares buffers and shaders. */
   private trim(): void {
-    const { end } = this.corners;
-    this.mesh.geometry.setDrawRange(0, end);
-    this.mesh.visible = end > 0;
+    this.mesh.geometry.setDrawRange(0, Math.max(this.corners.end, 3));
   }
 }
 
@@ -145,6 +148,8 @@ export class Stage {
 
   constructor(private readonly world: World) {
     [this.near, this.far] = world.tier === "phone" ? [22, 110] : [50, 280];
+    // Opened later, a page would stop the picture for as long as its shaders take.
+    for (const look of Object.keys(PAGE) as Look[]) this.pages.set(look, [this.page(look)]);
   }
 
   /** Chunks to build next, closest first; "+" marks detailed ones. */
@@ -200,12 +205,18 @@ export class Stage {
       const out = page.put(part);
       if (out) return out;
     }
-    const [points, corners] = PAGE[look] ?? SMALL;
-    const phone = this.world.tier === "phone" ? 0.3 : 1;
-    const page = new Page(look, this.material(look), Math.max(Math.round(points * phone), part.position.length / 3), Math.max(Math.round(corners * phone), part.index.length));
+    const page = this.page(look, part.position.length / 3, part.index.length);
     pages.push(page);
-    this.world.scene.add(page.mesh);
     return page.put(part)!;
+  }
+
+  /** A new page with room for at least this much. */
+  private page(look: Look, points = 0, corners = 0): Page {
+    const share = this.world.tier === "phone" ? 0.5 : 1;
+    const [p, c] = PAGE[look] ?? SMALL;
+    const page = new Page(look, this.material(look), Math.max(p * share, points), Math.max(c * share, corners));
+    this.world.scene.add(page.mesh);
+    return page;
   }
 
   private material(look: Look): Material {

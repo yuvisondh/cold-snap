@@ -45,8 +45,9 @@ class Block:
         """Walls that face any of these compass directions: side("N", "NE")."""
         return [w for w in self.walls if w.facing in facing]
 
-    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.03, drop=0.12):
-        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof."""
+    def roof(self, surface, coping=None, inside=None, thick=0.3, lip=0.025, drop=0.12):
+        """Flat roof with a parapet where nothing taller stands. `coping` caps it, `inside` faces the roof.
+        Keep `lip` off 0.03: the wall's shade is sampled there and would come out black under the coping."""
         b, o, n, level = self.b, self.outline, len(self.outline), self.b.level
         self.roofed = True
         high = self.top + self.parapet

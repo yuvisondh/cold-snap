@@ -66,7 +66,7 @@ def pier(b, p, q):
     at = lambda s, d: (p[0] + dx * s + ox * d, p[1] + dz * s + oz * d)
     b.slab([at(-0.06, -0.62), at(n + 0.06, -0.62), at(n + 0.06, 0.9), at(-0.06, 0.9)], -3.4, TOP + 1.0, PIER)
     if b.level == 0:
-        b.flat([at(0.2, -0.4), at(n - 0.2, -0.4), at(n - 0.2, 0.65), at(0.2, 0.65)], TOP + 1.015, DARK)
+        b.flat([at(0.2, -0.4), at(n - 0.2, -0.4), at(n - 0.2, 0.65), at(0.2, 0.65)], TOP + 1.03, DARK)
     if b.level < 2:
         b.slab([at(-0.06, -1.5), at(n + 0.06, -1.5), at(n + 0.06, -0.62), at(-0.06, -0.62)], TOP - 0.2, TOP + 1.0, PIER)
 
@@ -123,7 +123,7 @@ def build(b):
                 for v in (4.2, 8.4, 12.6, 16.8, 21.0, 25.0):
                     for a, c, v0, v1 in b.visible(wall.cell):
                         if v0 < v < v1:
-                            wall.sheet(a, c, v, v + 0.03, 0.006, "concrete#9c8b7a", body=False)
+                            wall.sheet(a, c, v, v + 0.03, 0.025, "concrete#9c8b7a", body=False)
         block.roof("gravel#8f8a80", coping=PIER)
         x, z = sum(p[0] for p in t) / len(t), sum(p[1] for p in t) / len(t)
         a, c = max(zip(t, t[1:] + t[:1]), key=lambda e: math.dist(*e))

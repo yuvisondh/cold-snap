@@ -31,7 +31,7 @@ class Entrance:
     def __init__(self, b, way, front, tip, drum, core, inner):
         self.b, self.way, self.front = b, way, front
         west, east, half = -160.05, -139.3, 2.25
-        self.glass = block(b, [(west, core), (west, front), (east, front), (east, core)], 13.9, 0.1)
+        self.glass = block(b, [(west, core), (west, front), (east, front), (east, core)], 13.86, 0.1)  # Just under the drum's roof.
         turn = 90 * way
         # Two corners of the drum lie on the line of the flat glass, so no pane is cut in half.
         self.drum = block(b, ring(drum, 3.95, turn - 90, turn + 270, 22)[:-1], 13.9, 0.1)
@@ -85,10 +85,10 @@ class Entrance:
                 else:
                     last, dark, solid = wall.cell.cols(before, slot, None)
                 for cell in (solid, last):
-                    cell.panels(CONCRETE, 40.0, 1.45, gap=0.01, depth=0.01)
+                    cell.panels(CONCRETE, 40.0, 1.45, gap=0.012, depth=0.025)
                 foot, pane, head = dark.rows(floor - dark.v0, 10.95 - floor, None)
                 foot.fill()
-                head.panels(CONCRETE, 40.0, 1.45, gap=0.01, depth=0.01)
+                head.panels(CONCRETE, 40.0, 1.45, gap=0.012, depth=0.025)
                 pane.recess(0.2, FRAME).curtain(DARK, FRAME, cols=slot / 2, rows=[v - floor for v in FRONT], out=0.05)
             fin.roof(GRAVEL, coping=FRAME)
         self.drum.roof(GRAVEL)
@@ -138,14 +138,14 @@ def ribbons(wall, top, glazed=()):
 
 def strips(cell, lines):
     if cell.w < 4.5 or not lines:
-        return cell.panels(CONCRETE, 5.0, 1.45, gap=0.01, depth=0.01)
+        return cell.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
     sizes, v = [], cell.v0
     for low, h in lines:
         sizes += [low - v, h]
         v = low + h
     rows = cell.rows(*sizes, None)
     for row in rows[::2]:
-        row.panels(CONCRETE, 5.0, 1.45, gap=0.01, depth=0.01)
+        row.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
     for row in rows[1::2]:
         count = max(1, round(row.w / 14.0))
         for bay in row.bays(row.w / count):
@@ -214,7 +214,7 @@ def planter(b, e, s):
     low = max(tub.ground(u, d) for u, d in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))) - 0.1
     tub.column(0, 0, low - 0.8, low + 0.86, 2.45, CONCRETE, sides=32, cap=False)
     tub.column(0, 0, low + 0.86, low + 0.92, 2.45, CONCRETE, sides=32, top=2.4)
-    tub.column(0, 0, low + 0.92, low + 0.925, 2.05, "gravel#4b4138", sides=24)
+    tub.column(0, 0, low + 0.92, low + 0.945, 2.05, "gravel#4b4138", sides=24)
 
 
 def build(b):
@@ -228,13 +228,13 @@ def build(b):
         [(-186.6, -150.6), (-186.6, -120.8), (-167.0, -120.8), (-167.0, -141.0), (-162.2, -141.0), (-162.2, -151.4), (-185.8, -151.4)])]
     lower = [block(b, points, 9.45, 0.55) for points in (
         [(-137.5, -78.8), (-113.6, -78.8), (-112.8, -79.6), (-112.8, -104.2), (-102.1, -104.2), (-102.1, -139.6), (-112.8, -139.6), (-112.8, -150.5), (-113.6, -151.3), (-137.5, -151.3)],
-        [(-186.6, -121.5), (-186.6, -79.7), (-185.7, -78.8), (-162.2, -78.8), (-162.2, -121.5)])]
+        [(-186.6, -120.8), (-186.6, -79.7), (-185.7, -78.8), (-162.2, -78.8), (-162.2, -120.8)])]
     plaza = Entrance(b, 1, -76.65, -72.8, (-149.7, -76.65), -87.0, -79.1)
     north = Entrance(b, -1, -151.9, -155.8, (-149.7, -151.9), -141.0, -149.5)
     hall = block(b, [(-102.6, -137.2), (-102.6, -121.1), (-92.7, -121.1), (-92.7, -137.2)], 13.04, 0.4)
-    middle = block(b, [(-102.6, -121.6), (-102.6, -107.0), (-92.7, -107.0), (-92.7, -121.6)], 8.78, 0.4)
-    low = block(b, [(-102.6, -107.5), (-102.6, -91.4), (-92.6, -91.4), (-92.6, -107.5)], 8.42, 0.4)
-    walk = block(b, [(-113.3, -104.7), (-113.3, -80.1), *ring((-97.6, -83.1), 3.0, 90, 0, 6), (-94.6, -85.7), (-92.6, -85.7), (-92.6, -92.0), (-102.0, -92.0), (-102.0, -104.7)], 5.1, 0.3)
+    middle = block(b, [(-102.6, -121.1), (-102.6, -107.0), (-92.7, -107.0), (-92.7, -121.1)], 8.78, 0.4)
+    low = block(b, [(-102.6, -107.0), (-102.6, -91.4), (-92.6, -91.4), (-92.6, -107.0)], 8.42, 0.4)
+    walk = block(b, [(-113.3, -104.7), (-113.3, -80.1), *ring((-97.6, -83.1), 3.0, 90, 0, 6), (-94.6, -85.7), (-92.6, -85.7), (-92.6, -91.4), (-102.0, -91.4), (-102.0, -104.7)], 5.1, 0.3)
     walk.bend = 40
 
     # The top storey is a band of glass all round.
@@ -275,7 +275,7 @@ def build(b):
         if wall.facing == "NE":  # The doors in the court beside MacEwan Hall.
             below, glass, head = wall.cell.rows(2.06 - FLOOR - wall.bottom, 2.9, None)
             below.fill()
-            head.panels(CONCRETE, 5.0, 1.45, gap=0.01, depth=0.01)
+            head.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
             glass.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,))
         else:
             ribbons(wall, 8.4)

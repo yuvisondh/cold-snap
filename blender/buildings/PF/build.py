@@ -141,7 +141,8 @@ def build(b):
     north_mid = b.block([(153.7, 50.8), (175.0, 29.9), (149.9, 44.0)], 12.71, parapet=0.3)
     north_low = b.block([(161.2, 37.7), (175.4, 29.6), (183.4, 21.8), (178.4, 13.2), (154.9, 26.9)], 7.55, parapet=0.3)
     porch = b.block([(210.9, 49.1), (209.0, 45.8), (205.1, 47.2), (207.1, 50.8), (208.1, 49.9), (209.3, 50.1)], 4.3, parapet=0.2)
-    terrace = b.block([(107.2, 96.0), (111.4, 92.0), (100.2, 72.7), (101.7, 71.8), (85.3, 43.6), (78.1, 47.8), (104.5, 93.2)], 0.85, parapet=0, material=PALE)
+    # The bridge walk that climbs to the terrace from Swann Mall belongs to the streets.
+    terrace = b.block([(107.2, 96.0), (111.4, 92.0), (100.2, 72.7), (101.5, 71.8), (100.95, 70.65), (93.6, 74.75), (104.5, 93.2)], 1.42, parapet=0, material=PALE)
     link = b.block([(167.6, 83.0), (177.2, 99.8), (180.6, 97.9), (171.0, 81.1)], 8.83, foot=4.3, parapet=0.2)
 
     bar(b, south, north)
@@ -175,9 +176,19 @@ def build(b):
         low.fill()
         high.fill(PALE)
     for wall in terrace.walls:
-        wall.cell.openings(6.0, 4.6, 1.9, max(0.3, 0.7 - 1.9 - wall.bottom - 0.2), GLASS, FRAME, recess=0.5, cols=3) if wall.width > 20 and wall.facing in ("W", "SW") else wall.cell.fill()
-        if wall.facing in ("W", "SW", "NW", "N") and wall.width > 5:
+        if wall.width > 20 and wall.facing in ("W", "SW"):
+            windows, way = wall.cell.cols(None, 7.6)  # An indoor route passes through the plain part.
+            windows.openings(6.0, 4.6, 1.9, -0.83 - wall.bottom, GLASS, FRAME, recess=0.5, cols=3)
+            way.fill()
             wall.railing([(0.2, 1.05, -0.15), (wall.width - 0.2, 1.05, -0.15)], "metal#b9bfc0", posts=2.5)
+        elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
+            a, way, c = wall.cell.cols(2.7, 5.45, None)
+            foot, corridor, top = way.rows(-2.12 - wall.bottom, 2.8, None)
+            corridor.used = True
+            for part in (a, c, foot, top):
+                part.fill()
+        else:
+            wall.cell.fill()
     for wall in link.walls:
         beam, glass, high = cut(wall.cell, 5.4, 7.75)
         beam.fill(PALE)
