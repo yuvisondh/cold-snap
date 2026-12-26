@@ -4,6 +4,7 @@ import surfacesUrl from "../../../data/city/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
+import type { Indoor } from "../interiors";
 import type { Report } from "../weather/live";
 import type { Building } from "./buildings";
 import { GroundMap, type Surface } from "./ground";
@@ -57,6 +58,8 @@ export interface World {
   paused: boolean;
   /** The race being run, or null. `count` is seconds left before the start, `warmth` is 0 (frozen) to 1. Owner: ui. */
   race: { phase: "countdown" | "running" | "finished"; count: number; warmth: number } | null;
+  /** Floors and light of the modelled corridors, or null without them. Owner: interiors. */
+  indoor: Indoor | null;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
@@ -140,6 +143,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     flyover: null,
     paused: false,
     race: null,
+    indoor: null,
     solids: [],
     posts: [],
     traffic: [],

@@ -107,6 +107,7 @@ const WORLD = {
   // and a tiny window while running, because a slow frame rate also slows the race down.
   "dev-practice": (p) => run(p, "HNSC", "AD"),
   "dev-ranked": (p) => run(p),
+  "dev-station": (p) => run(p, "STATION", "BI"),
   "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
@@ -166,7 +167,7 @@ try {
         await page.waitForTimeout(700);
         problems.push(...(await page.evaluate(audit)));
       } catch (error) { problems.push(String(error).slice(0, 400)); }
-      await page.screenshot({ path: `${folder}/${flow}-${size}.png` });
+      await page.screenshot({ path: `${folder}/${flow}-${size}.png`, timeout: 60000 }).catch((error) => problems.push(String(error).slice(0, 100)));
       console.log(`${flow} ${size}: ${problems.length ? `\n  ${[...new Set(problems)].join("\n  ")}` : "ok"}`);
       failed ||= problems.length > 0;
       await context.close();

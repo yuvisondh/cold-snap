@@ -3,13 +3,14 @@
  *   node web/src/player/look.mjs <folder> [scene ...] [backend=webgl]
  * Scenes are listed at the end. Without names it runs all of them. Exits with 1 when a check fails.
  */
+import { loadavg } from "node:os";
 import { build, preview } from "vite";
 import { chromium } from "playwright-core";
 
 const [folder, ...rest] = process.argv.slice(2);
 const extra = rest.filter((a) => a.includes("=")).join("&");
 const names = rest.filter((a) => !a.includes("="));
-await build({ logLevel: "error" });
+await build({ logLevel: "error", build: { minify: false } });
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
 const { port } = server.httpServer.address();
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
@@ -67,19 +68,24 @@ const scenes = {
   },
   async door() {
     const page = await open("door");
-    await set(page, { teleport: { x: -30, z: -228, heading: 0 } });
+    // Six metres outside the south door of MacEwan Student Centre, facing it.
+    await set(page, { teleport: { x: -169.97, z: 15.82, heading: 332 } });
     await page.waitForTimeout(1200);
     await shoot(page, "door-outside");
-    await hold(page, "KeyW", 4000);
+    await page.keyboard.down("KeyW");
+    await page.waitForFunction(() => window.world.player.indoors, null, { timeout: 8000 }).catch(() => {});
+    await shoot(page, "door-threshold");
+    await page.waitForTimeout(1500);
     await shoot(page, "door-inside");
+    await page.keyboard.up("KeyW");
     const at = await here(page);
-    console.log(`     ended at ${at.x.toFixed(1)}, ${at.z.toFixed(1)}, indoors ${at.indoors}`);
+    expect("walks in through a door", at.indoors, `ended at ${at.x.toFixed(1)}, ${at.z.toFixed(1)}`);
     await page.close();
   },
   async wall() {
     const page = await open("wall");
-    // Back against a wall: the camera must stay outside it.
-    await set(page, { teleport: { x: 60, z: -112, heading: 180 } });
+    // Back against the south wall of Science A: the camera must stay outside it.
+    await set(page, { teleport: { x: 104.92, z: -124.39, heading: 152 } });
     await page.waitForTimeout(1500);
     await shoot(page, "wall-behind");
     await page.close();
@@ -152,9 +158,36 @@ const scenes = {
   async cost() {
     const page = await open("cost");
     await page.keyboard.down("KeyW");
-    await page.waitForTimeout(6000);
-    const spent = await page.evaluate(() => window.playerCost);
-    if (spent) console.log(`     player module: ${spent}`);
+    await page.waitForTimeout(2000);
+    const client = await page.context().newCDPSession(page);
+    await client.send("Profiler.enable");
+    await client.send("Profiler.setSamplingInterval", { interval: 100 });
+    const frames = page.evaluate(() => new Promise((done) => {
+      let n = 0;
+      const end = performance.now() + 6000;
+      const next = () => (n++, performance.now() < end ? requestAnimationFrame(next) : done(n));
+      requestAnimationFrame(next);
+    }));
+    await client.send("Profiler.start");
+    const count = await frames;
+    const { profile } = await client.send("Profiler.stop");
+    const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
+    const spent = new Map();
+    profile.samples.forEach((id, i) => spent.set(id, (spent.get(id) ?? 0) + profile.timeDeltas[i]));
+    const all = (n) => (spent.get(n.id) ?? 0) + (n.children ?? []).reduce((sum, c) => sum + all(nodes.get(c)), 0);
+    // The one update function that reads the controls is ours.
+    const mine = profile.nodes.filter((n) => (n.children ?? []).some((c) => nodes.get(c).callFrame.functionName === "readLook"));
+    const ms = mine.reduce((sum, n) => sum + all(n), 0) / 1000 / count;
+    expect("costs under 1.5 ms a frame", mine.length > 0 && ms < 1.5, `${ms.toFixed(2)} ms over ${count} frames, machine load ${loadavg()[0].toFixed(0)}`);
+    // Where the time goes, by function, each with everything it calls.
+    const parts = new Map();
+    const visit = (n, path) => {
+      const name = n.callFrame.functionName || "(anonymous)";
+      if (!path.includes(name)) parts.set(name, (parts.get(name) ?? 0) + all(n));
+      for (const c of n.children ?? []) visit(nodes.get(c), [...path, name]);
+    };
+    for (const n of mine) visit(n, []);
+    for (const [name, us] of [...parts].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`     ${(us / 1000 / count).toFixed(3)} ms ${name}`);
     await page.close();
   },
 };

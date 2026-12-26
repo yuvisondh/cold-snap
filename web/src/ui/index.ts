@@ -49,7 +49,7 @@ export async function create(world: World): Promise<Module> {
       if (slow > 0.12) {
         map.state.me = { x, z, heading };
         if (map.mini) map.follow(x, z);
-        else map.draw();
+        map.draw();
         if (state.following) follow(slow);
         slow = 0;
       }
