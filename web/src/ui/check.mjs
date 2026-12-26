@@ -107,7 +107,14 @@ async function run(p, from, to) {
     const route = (await nav.loadNav()).route({ x, z }, to, { preferIndoor: false, stepFree: false });
     player.walkTo([{ x, z }, ...route.steps.flatMap((s) => s.points)]);
   }, goal);
-  await p.waitForSelector(".time", { timeout: 200000 });
+  for (let tens = 1; !(await p.waitForSelector(".time", { timeout: 10000 }).catch(() => null)); tens++) {
+    const at = await p.evaluate(() => {
+      const { player: { x, y, z, speed, indoors }, race } = window.world;
+      return `${x.toFixed(0)},${y.toFixed(1)},${z.toFixed(0)} ${speed.toFixed(1)} m/s${indoors ? " inside" : ""}, race ${JSON.stringify(race)}`;
+    });
+    console.log(`${tens}0 s: ${at.slice(0, 220)}`);
+    if (tens > 16) throw new Error("the run did not finish in time");
+  }
   await p.setViewportSize(size);
 }
 /** Sends the finished run to the local leaderboard, which replays it. Fails with the page's own words when refused. */
