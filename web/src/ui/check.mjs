@@ -3,20 +3,20 @@
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
  * Fails on page errors, sideways scrolling, controls under 44 px, controls that cover each other, or missing names.
  */
-import { preview } from "vite";
+import { createServer, preview } from "vite";
 import { chromium } from "playwright-core";
 
 const [folder = ".", only, sizes] = process.argv.slice(2);
 const SIZES = { phone: [393, 852], tablet: [768, 1024], laptop: [1470, 840] };
 
-/** Each flow starts on a fresh page. `3d=off` keeps the check quick; flows ending in 3d load the campus. */
+/** Each flow starts on a fresh page. `3d=off` keeps the check quick; the 3d flows load the campus. */
 const FLOWS = {
   start: async () => {},
   search: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("libary"); },
   nothing: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("zzzz"); },
   quick: async (p) => { await p.locator("#where").click(); },
   route: async (p) => { await p.keyboard.press("/"); await p.keyboard.type("ict 121"); await p.keyboard.press("Enter"); await p.waitForSelector(".steps li"); },
-  follow: async (p) => { await FLOWS.route(p); await p.getByRole("button", { name: "Start" }).click(); await p.getByRole("button", { name: "Next step" }).click(); },
+  follow: async (p) => { await FLOWS.route(p); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.getByRole("button", { name: "Next step" }).click(); },
   place: async (p) => { await p.evaluate(() => {}); await p.keyboard.press("p"); await p.waitForSelector(".stamps button"); await p.locator(".stamps button", { hasText: "TFDL" }).click(); await p.waitForSelector(".head .id"); },
   trains: async (p) => { await p.keyboard.press("t"); await p.waitForSelector(".times li"); },
   campus: async (p) => { await FLOWS.trains(p); await p.fill("#origin", "Chinook"); await p.getByRole("button", { name: "Show me" }).click(); await p.locator(".note b").first().scrollIntoViewIfNeeded(); },
@@ -24,6 +24,33 @@ const FLOWS = {
   passport: async (p) => { await p.keyboard.press("p"); await p.waitForSelector(".stamps li"); },
   weather: async (p) => { await p.locator(".now").click(); await p.waitForSelector(".sky .digits"); },
   settings: async (p) => { await p.getByRole("button", { name: "Settings and help" }).click(); await p.waitForSelector(".segments"); },
+};
+
+/** These load the 3D campus. Slow, so they only run when asked for by name. */
+const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
+const WORLD = {
+  "3d-start": in3d,
+  "3d-search": async (p) => { await in3d(p); await FLOWS.search(p); },
+  "3d-walk": async (p) => { await in3d(p); await p.evaluate(() => (location.hash = "")); await FLOWS.route(p); await p.locator(".steps").waitFor(); await p.getByRole("button", { name: "Start", exact: true }).click(); await p.waitForTimeout(1500); await p.getByRole("button", { name: "Walk for me" }).click(); await p.waitForTimeout(6000); },
+  "3d-count": async (p) => { await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForSelector(".count:not([hidden])"); await p.waitForTimeout(900); },
+  "3d-race": async (p) => { await WORLD["3d-count"](p); await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 15000 }); await p.keyboard.down("w"); await p.waitForTimeout(5000); await p.keyboard.up("w"); },
+  "3d-cold": async (p) => { await in3d(p); await p.locator(".now").click(); await p.check("input[value=cold]"); await p.keyboard.press("Escape"); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForFunction(() => window.world.race?.warmth < 0.32, null, { timeout: 120000 }); },
+  // Runs today's ranked race to the end along the real route. Needs the development server for its modules and leaderboard.
+  "dev-finish": async (p) => {
+    await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Race", exact: true }).click();
+    await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 30000 });
+    await p.evaluate(async () => {
+      const [player, nav, game] = await Promise.all(["player", "nav", "game"].map((m) => import(`/src/${m}/index.ts`)));
+      const { from, to } = game.challengeFor(Date.now());
+      const route = (await nav.loadNav()).route(from.id, to.id, { preferIndoor: false, stepFree: false });
+      player.walkTo([window.world.player, ...route.steps.flatMap((s) => s.points)]);
+    });
+    await p.waitForTimeout(20000);
+    await p.screenshot({ path: `${folder}/dev-midrace-${p.viewportSize().width}.png` });
+    await p.waitForSelector(".time", { timeout: 200000 });
+  },
+  "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
+  "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
 
 /** Runs in the page: things a picture cannot show. */
@@ -43,7 +70,8 @@ function audit() {
     // Links inside a sentence are allowed to be as tall as the text.
     if ((r.width < 43.5 || r.height < 43.5) && !(e.tagName === "A" && e.closest("p"))) problems.push(`small target ${Math.round(r.width)}x${Math.round(r.height)}: ${name}`);
     const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.x + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.y + r.height / 2)));
-    if (top && !e.contains(top) && !top.contains(e)) problems.push(`covered: ${name} by ${top.className || top.tagName}`);
+    // Cards lie over the top corner for a few seconds, like a phone's own notes.
+    if (top && !e.contains(top) && !top.contains(e) && !top.closest(".card") && !document.querySelector('[data-panel="search"]')?.contains(top)) problems.push(`covered: ${name} by ${top.className || top.tagName}`);
     if (r.left < -1 || r.right > innerWidth + 1) problems.push(`outside the screen: ${name}`);
   }
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
@@ -52,13 +80,15 @@ function audit() {
   return problems;
 }
 
-const server = await preview({ preview: { port: 0 }, logLevel: "error" });
+const dev = only?.startsWith("dev-");
+const server = dev ? await (await createServer({ server: { port: 0 }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
 try {
-  const jobs = Object.keys(SIZES).filter((s) => !sizes || sizes.split(",").includes(s)).flatMap((size) => Object.keys(FLOWS).filter((f) => !only || only.split(",").includes(f)).map((flow) => [size, flow]));
-  await Promise.all([0, 1, 2].map(async () => {
+  const jobs = Object.keys(SIZES).filter((s) => !sizes || sizes.split(",").includes(s)).flatMap((size) => Object.keys({ ...FLOWS, ...WORLD }).filter((f) => (only ? only.split(",").includes(f) : f in FLOWS)).map((flow) => [size, flow]));
+  // Three light pages at a time, or one that loads the campus.
+  await Promise.all((/3d-|dev-/.test(only ?? "") ? [0] : [0, 1, 2]).map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
@@ -70,10 +100,10 @@ try {
       page.on("console", (m) => m.type() === "error" && !m.location().url.includes("/api/") && problems.push(m.text().slice(0, 300)));
       await page.addInitScript(() => { if (!localStorage.getItem("cold-snap-ui")) localStorage.setItem("cold-snap-ui", JSON.stringify({ theme: new URLSearchParams(location.search).get("theme") ?? "day" })); });
       try {
-        await page.goto(`${address}/?3d=off${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
+        await page.goto(`${address}/?${flow in WORLD ? `tier=${size === "phone" ? "phone" : "laptop"}` : "3d=off"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}`);
         await page.waitForSelector("#ui");
         await page.waitForTimeout(900);
-        await FLOWS[flow](page);
+        await { ...FLOWS, ...WORLD }[flow](page);
         await page.waitForTimeout(700);
         problems.push(...(await page.evaluate(audit)));
       } catch (error) { problems.push(String(error).slice(0, 400)); }

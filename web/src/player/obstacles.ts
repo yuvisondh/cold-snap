@@ -47,7 +47,10 @@ interface Light {
   groundZ: number;
 }
 
-type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt">;
+type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
+  /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
+  replaced?: string[];
+};
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
 
 /**
@@ -57,6 +60,7 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
  *   "mesh" its triangles (default for a Mesh; needed for anything people walk on),
  *   "box"  its bounding box (default for each instance of an InstancedMesh),
  *   "hull" its convex outline,
+ *   "wall" its triangles, but like City walls ignored while the person is in a modelled interior,
  *   "push" a light object that can be knocked over, with `userData.mass` in kg (InstancedMesh only).
  */
 export class Obstacles {
@@ -251,6 +255,7 @@ export class Obstacles {
     return {
       minX: box[0], maxX: box[1], minZ: box[2], maxZ: box[3],
       load: () => {
+        if (this.source.replaced?.includes(building.id)) return { colliders: [] };
         prepare();
         return { colliders: shape ? [this.physics.createCollider(shape)] : [] };
       },
@@ -273,7 +278,7 @@ export class Obstacles {
         minX: outer.min.x, maxX: outer.max.x, minZ: outer.min.z, maxZ: outer.max.z,
         load: () => kind === "push" && instanced
           ? this.loadLight(mesh, i)
-          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(THING, LIGHT)))] },
+          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(kind === "wall" ? WALL : THING, LIGHT)))] },
       });
     }
     return items;

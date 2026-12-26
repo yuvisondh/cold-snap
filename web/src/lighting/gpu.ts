@@ -1,7 +1,7 @@
 import {
   HalfFloatType, LinearFilter, NodeMaterial, QuadMesh, RendererUtils, RenderTarget, RGBAFormat, type Node, type Texture, type TextureNode, type WebGPURenderer,
 } from "three/webgpu";
-import { renderGroup, texture, uniform } from "three/tsl";
+import { renderGroup, smoothstep, texture, uniform } from "three/tsl";
 
 export type Vec2 = Node<"vec2">;
 export type Vec3 = Node<"vec3">;
@@ -48,6 +48,9 @@ export class Pass {
 
 /** A shader value set once per frame. In the shared group it reaches every material, also ones three.js thinks are unchanged. */
 export const perFrame = ((value: never) => uniform(value).setGroup(renderGroup)) as unknown as typeof uniform;
+
+/** 1 below `low`, 0 above `high`, smooth between. (`smoothstep` with its ends swapped is not defined on every chip.) */
+export const fall = (low: number, high: number, x: Float): Float => smoothstep(low, high, x).oneMinus() as unknown as Float;
 
 /** A texture node whose picture can be swapped between passes. */
 export const swappable = (first: Texture): TextureNode => texture(first) as TextureNode;

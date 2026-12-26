@@ -113,7 +113,7 @@ export class Splashes {
     const eye = view.mul(vec4(at, 1)).xyz.toVar();
     const up = view.mul(vec4(0, 1, 0, 0)).xyz;
     const pixel = air.pixel.mul(eye.z.negate());
-    const wide = air.random(4).mul(0.05).add(0.035).max(pixel.mul(3));
+    const wide = air.random(4).mul(0.06).add(0.045).max(pixel.mul(3));
     const speed = seconds.mul(9.8);
     const long = speed.div(40).add(0.008);
     const drop = float(0.006).max(pixel.mul(1.3));
@@ -123,7 +123,7 @@ export class Splashes {
       .mul(select(life.greaterThanEqual(1), 0, 1)).mul(eye.length().smoothstep(0.4, 1));
     const seen = alpha.greaterThan(0.004).and(eye.z.lessThan(-0.1));
     material.vertexNode = select(seen, cameraProjectionMatrix.mul(vec4(eye.add(offset), 1)), vec4(2, 2, 2, 1));
-    material.colorNode = varying(air.lightAt(at).mul(1.05));
+    material.colorNode = varying(air.lightAt(at).mul(1.35));
     material.mrtNode = motion(air, at, at);
 
     const [age, isDrop, faint, spin] = [varying(life), varying(select(falling, 1, 0)), varying(alpha), varying(again(3))] as unknown as [F, F, F, F];
