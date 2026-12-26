@@ -34,7 +34,7 @@ export class Leaves {
     // Falling leaves swing from side to side.
     const swing = vec3(sin(turn.mul(0.6)), 0, cos(turn.mul(0.47))).mul(select(flying, 0.35, 0));
     const at = vec3(base.x, select(flying, base.y, ground.add(0.012).add(hop)), base.z).add(swing).toVar() as unknown as V3;
-    const covered = air.topAt(at.xz as V2).greaterThan(select(flying, at.y, ground.add(1)));
+    const covered = air.roofAt(at.xz as V2).greaterThan(select(flying, at.y, ground.add(1)));
     const side = fade(0.8, 1, inBox.abs().mul(2).x.max(inBox.abs().mul(2).z));
 
     // Lying leaves are nearly flat with curled edges; moving ones turn over and over.

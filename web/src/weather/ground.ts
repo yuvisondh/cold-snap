@@ -40,7 +40,7 @@ export class Drift {
     const ground = air.groundAt(flat);
     const at = vec3(flat.x, ground.add(height), flat.y).toVar() as unknown as V3;
     const speed = vec3(air.wind.x, 0, air.wind.y).mul(pace);
-    const open = select(air.topAt(flat).greaterThan(ground.add(1)), 0, 1);
+    const open = select(air.roofAt(flat).greaterThan(ground.add(1)), 0, 1);
     const far = cameraPosition.sub(at).length();
     const side = fade(0.75, 1, inBox.abs().mul(2).x.max(inBox.abs().mul(2).y));
 
@@ -107,7 +107,7 @@ export class Splashes {
     const dropped = seconds.mul(seconds).mul(4.9);
     const at = vec3(flat.x, select(falling, from.y.sub(dropped), ground.add(0.004)), flat.y).toVar() as unknown as V3;
     const life = select(isDrip, seconds.sub(fallTime), seconds).div(LIFE).clamp(0, 1).toVar();
-    const open = select(isDrip, 1, select(air.topAt(flat).greaterThan(ground.add(1)), 0, 1));
+    const open = select(isDrip, 1, select(air.roofAt(flat).greaterThan(ground.add(1)), 0, 1));
     const present = select(isDrip, select(from.w.lessThan(from.y), this.dripping.min(1), 0), this.amount);
 
     const eye = view.mul(vec4(at, 1)).xyz.toVar();

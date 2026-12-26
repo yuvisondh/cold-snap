@@ -77,7 +77,8 @@ export class Air {
   readonly lastEye = uniform(new Vector3());
   private readonly lampAt = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), "vec4");
   private readonly lampColour = uniformArray(Array.from({ length: LAMPS }, () => new Vector4()), "vec4");
-  private readonly coverMap: DataTexture;
+  private readonly roofMap: DataTexture;
+  private readonly groundMap: DataTexture;
   private readonly pushMap: DataTexture;
   private readonly fineData = new Uint16Array((WINDOW / FINE) ** 2);
   private readonly fineMap = new DataTexture(this.fineData, WINDOW / FINE, WINDOW / FINE, RedFormat, HalfFloatType);
@@ -86,23 +87,13 @@ export class Air {
   private lampClock = 0;
 
   constructor(private readonly world: World, private readonly cover: Cover) {
-    const { cols, rows, ground, top, push } = cover;
-    const heights = new Uint16Array(cols * rows * 2);
-    for (let i = 0; i < ground.length; i++) {
-      heights[i * 2] = DataUtils.toHalfFloat(ground[i]!);
-      heights[i * 2 + 1] = DataUtils.toHalfFloat(top[i]!);
-    }
-    this.coverMap = new DataTexture(heights, cols, rows, RGFormat, HalfFloatType);
-    // Two metre cells are plenty for the wind.
-    const skip = Math.max(Math.round(2 / cover.cell), 1);
-    const [pc, pr] = [Math.floor(cols / skip), Math.floor(rows / skip)];
-    const pushes = new Uint8Array(pc * pr * 2);
-    for (let r = 0; r < pr; r++) for (let c = 0; c < pc; c++) for (const k of [0, 1]) {
-      pushes[(r * pc + c) * 2 + k] = Math.round((push[(r * skip * cols + c * skip) * 2 + k]! * 0.5 + 0.5) * 254);
-    }
-    this.pushMap = new DataTexture(pushes, pc, pr, RGFormat);
-    for (const map of [this.coverMap, this.pushMap, this.fineMap]) {
-      map.magFilter = map.minFilter = LinearFilter;
+    const { cols, rows, wideCols, wideRows, roof, ground, push } = cover;
+    const half = (values: Float32Array) => Uint16Array.from(values, (v) => DataUtils.toHalfFloat(v));
+    this.roofMap = new DataTexture(half(roof), cols, rows, RedFormat, HalfFloatType);
+    this.groundMap = new DataTexture(half(ground), wideCols, wideRows, RedFormat, HalfFloatType);
+    this.pushMap = new DataTexture(Uint8Array.from(push, (v) => Math.round((v * 0.5 + 0.5) * 254)), wideCols, wideRows, RGFormat);
+    for (const map of [this.groundMap, this.pushMap, this.fineMap]) map.magFilter = map.minFilter = LinearFilter;
+    for (const map of [this.roofMap, this.groundMap, this.pushMap, this.fineMap]) {
       map.unpackAlignment = 1;
       map.needsUpdate = true;
     }
@@ -173,27 +164,38 @@ export class Air {
     return hash(instanceIndex.add(salt * 100_003)) as F;
   }
 
-  /** Height of the highest surface at a point: whatever is lower is under a roof. */
-  topAt(xz: V2): F {
+  /** Height of the roof over a point, or -100 without one. */
+  roofAt(xz: V2): F {
     const { area, cell, cols, rows } = this.cover;
     const at = xz.sub(vec2(area.minX, area.minZ)).div(cell).floor().clamp(vec2(0, 0), vec2(cols - 1, rows - 1));
-    return textureLoad(this.coverMap, ivec2(at)).g as F;
+    return textureLoad(this.roofMap, ivec2(at)).r as F;
   }
 
-  /** Height of the drawn ground: exact near the camera, plain terrain beyond. */
+  private terrainAt(xz: V2): F {
+    return texture(this.groundMap, this.wideUv(xz)).level(float(0)).r as F;
+  }
+
+  private wideUv(xz: V2): V2 {
+    const { area, wide, wideCols, wideRows } = this.cover;
+    return xz.sub(vec2(area.minX, area.minZ)).div(vec2(wideCols * wide, wideRows * wide)) as V2;
+  }
+
+  /** Height of the highest surface at a point: whatever is lower is under a roof or in the ground. */
+  topAt(xz: V2): F {
+    return this.roofAt(xz).max(this.terrainAt(xz)) as F;
+  }
+
+  /** Height of the drawn ground with its snow: exact near the camera, plain terrain beyond. */
   groundAt(xz: V2): F {
-    const { area, cell, cols, rows } = this.cover;
-    const coarse = texture(this.coverMap, xz.sub(vec2(area.minX, area.minZ)).div(vec2(cols * cell, rows * cell))).level(float(0)).r;
     const inside = xz.sub(this.fineCorner).div(WINDOW);
     const fine = texture(this.fineMap, inside).level(float(0)).r;
     const edge = inside.sub(0.5).abs();
-    return select(edge.x.max(edge.y).lessThan(0.48), fine, coarse).add(this.lying) as F;
+    return select(edge.x.max(edge.y).lessThan(0.48), fine, this.terrainAt(xz)).add(this.lying) as F;
   }
 
   /** How walls push the wind here: a direction along x and z, up to 1 long. */
   pushAt(xz: V2): V2 {
-    const { area, cell, cols, rows } = this.cover;
-    return texture(this.pushMap, xz.sub(vec2(area.minX, area.minZ)).div(vec2(cols * cell, rows * cell))).level(float(0)).rg.mul(255 / 254).mul(2).sub(1) as V2;
+    return texture(this.pushMap, this.wideUv(xz)).level(float(0)).rg.mul(255 / 254).mul(2).sub(1) as V2;
   }
 
   /** Light a small matt thing at this point sends to the camera, for a white thing. */
@@ -205,7 +207,7 @@ export class Air {
       const open = float(1).toVar();
       for (const distance of [2.5, 8, 22]) {
         const spot = at.add(shared.sunDirection.mul(distance));
-        open.mulAssign(select(this.topAt(spot.xz).greaterThan(spot.y), 0, 1));
+        open.mulAssign(select(this.roofAt(spot.xz).greaterThan(spot.y), 0, 1));
       }
       const sum = mix(shared.groundLight, shared.skyLight, 0.62).add(shared.sunColour.mul(glow).mul(open)).toVar();
       Loop(LAMPS, ({ i }) => {
