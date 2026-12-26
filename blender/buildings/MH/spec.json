@@ -1,0 +1,173 @@
+{
+  "id": "MH",
+  "name": "MacEwan Hall",
+  "shapes": ["1557088"],
+  "year": 1967,
+  "architect": "Stevenson Raines Barrett and partners; hall rebuilt by Gibbs Gage, finished January 2002",
+  "height_note": "16 m is a small roof cap by the student centre; most roofs are 9 to 12 m.",
+  "parts": [
+    {
+      "name": "hall",
+      "roof_m": 9.0,
+      "storeys": 1,
+      "floor_m": 9.0,
+      "ground_floor_m": 9.0,
+      "height_note": "One tall concert hall storey behind blank walls."
+    },
+    {"name": "ring", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {"name": "centre", "roof_m": 11.5, "storeys": 2, "floor_m": 5.7, "ground_floor_m": 5.8},
+    {"name": "west block", "roof_m": 15.0, "storeys": 3, "floor_m": 5.0, "ground_floor_m": 5.0},
+    {"name": "south porch", "roof_m": 3.2, "storeys": 1, "floor_m": 3.2, "ground_floor_m": 3.2}
+  ],
+  "facades": [
+    {
+      "part": "ring",
+      "sides": ["NE", "N", "E", "NW"],
+      "wall": "stone#b7a88f",
+      "trim": "glass#3f5a56",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 1.3,
+        "sill_m": 0.1,
+        "recess_m": 0.25,
+        "glass": "glass#3f5a56",
+        "frame": "metal#3b3733",
+        "note": "tall glazed bays 3 to 4 panes wide and 4 panes high between stone walls"
+      },
+      "rhythm": "Zigzag plan: rough buff block walls about 0.6 m thick stick out at angles like fins, with green-tinted glass bays tucked between them.",
+      "features": [
+        "Fin walls rise 0.5 to 3 m above the glass and end in a square cut top; two by the north-east doors reach about 8 m",
+        "Blocks are split-face, about 0.4 x 0.2 m, laid in plain courses with thin joints; colour varies a little block to block",
+        "Low angled block walls about 1.2 m high run out from the bays to hold the lawn"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "hall",
+      "sides": ["NE", "N", "E", "NW", "SE", "S"],
+      "wall": "metal#3a393b",
+      "window": {"type": "none"},
+      "rhythm": "The hall rises behind the ring as a plain box with cut corners, clad in dark upright metal ribs 0.4 m apart. A blank panel of the same buff block, about 9 m wide and 6 m high, sits in the middle of the east end above a grass mound.",
+      "features": ["Pale grey metal doors either side of the block panel"],
+      "confidence": 5
+    },
+    {
+      "part": "ring",
+      "sides": ["SE", "S", "SW"],
+      "wall": "stone#b7a88f",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 1.3,
+        "sill_m": 0.1,
+        "recess_m": 0.25,
+        "glass": "glass#3f5a56",
+        "frame": "metal#3b3733"
+      },
+      "rhythm": "Assumed the same zigzag of block fins and glass; City walls show the same sawtooth plan.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "centre",
+      "sides": ["N", "NE", "NW", "S", "SE", "E", "W", "SW"],
+      "wall": "stone#b7a88f",
+      "trim": "metal#8f8a86",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 1.3,
+        "sill_m": 0.1,
+        "recess_m": 0.25,
+        "glass": "glass#3f5a56",
+        "frame": "metal#3b3733"
+      },
+      "rhythm": "Buff block with tall green glass bays; the upper part is pale metal panels and louvres.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "west block",
+      "sides": ["NE", "NW", "SE", "SW", "W"],
+      "wall": "stone#b7a88f",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 4.8,
+        "h_m": 1.4,
+        "sill_m": 1.1,
+        "recess_m": 0.25,
+        "glass": "glass#3f5a56",
+        "frame": "metal#3b3733"
+      },
+      "rhythm": "Plain block walls with a few window strips; the pyramid roof lights belong to this part.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "south porch",
+      "sides": ["NE", "SE", "SW", "S"],
+      "wall": "stone#b7a88f",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.2,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 2.5,
+        "sill_m": 0.1,
+        "recess_m": 0.2,
+        "glass": "glass#3f5a56",
+        "frame": "metal#3b3733"
+      },
+      "rhythm": "Assumed small glazed entrance.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat, several levels",
+    "material": "roof#8a7667",
+    "parapet_m": 0.4,
+    "edge": "dark metal flashing",
+    "equipment": [
+      "Pale louvred plant box about 11 x 9 m on the 11 m roof",
+      "Four-sided pointed roof light about 14 m wide at the west",
+      "Hall roof brown gravel"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "glass doors in a tall bay between two high block fins",
+      "canopy": "none",
+      "note": "Main door from the lawn"
+    },
+    {"side": "E", "type": "grey metal service doors", "canopy": "", "note": "Either side of the stage wall"},
+    {"side": "SW", "type": "doors through the student centre", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Glass and block at ground level on the north; mostly blank to the east.",
+  "surroundings": [
+    "Lawn with tall blue and white spruces, a large clump birch in front of the glass, purple-leaved shrubs",
+    "Curved concrete paths, black disc-top path lamps, inverted-U steel bike racks"
+  ],
+  "signs": ["White upright sign post beside the north-east doors"],
+  "night": "Glass bays glow warm between dark walls; small wall lights on the fins.",
+  "notes": ["Joined to the student centre at its south-west; the two read as one building inside."],
+  "sources": [
+    "https://cana.ca/project-details/University-of-Calgary-MacEwan-Hall-Expansion-and-Renovation",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-hall",
+    "https://commons.wikimedia.org/wiki/File:MacEwan_Hall_-_University_of_Calgary_-_DSC00132.JPG"
+  ],
+  "assumptions": [
+    "The university gives 1967 as completion; the event hall was expanded and rebuilt by CANA with Gibbs Gage, finished in January 2002. What is visible today is mostly that work."
+  ],
+  "unseen": ["south sides", "west block"]
+}

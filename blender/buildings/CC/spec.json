@@ -1,0 +1,81 @@
+{
+  "id": "CC",
+  "name": "Childcare Centre",
+  "shapes": ["1382987"],
+  "year": 1993,
+  "architect": "Goodfellow Savill Goss",
+  "height_note": "9 m is the peak of the raised middle; walls are 4 to 5 m.",
+  "parts": [
+    {"name": "wings", "roof_m": 4.5, "storeys": 1, "floor_m": 4.5, "ground_floor_m": 4.5},
+    {
+      "name": "peaks",
+      "roof_m": 7.5,
+      "storeys": 1,
+      "floor_m": 7.5,
+      "ground_floor_m": 7.5,
+      "height_note": "Pitched and raised roofs over the one-storey rooms, 6 to 9 m."
+    }
+  ],
+  "facades": [
+    {
+      "part": "wings",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "metal#cfc6b0",
+      "trim": "brick#7d6250",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 1.8,
+        "h_m": 1.5,
+        "sill_m": 0.8,
+        "recess_m": 0.1,
+        "glass": "glass#5e6d70",
+        "frame": "metal#d8d6ce",
+        "note": "white-framed windows, one per room bay"
+      },
+      "rhythm": "One storey: beige panels with wide flat joints above a brown brick base about 0.8 m high; rooms step in and out every 4 to 10 m.",
+      "features": ["Teal-green metal trim lines at the roof edges"],
+      "confidence": 4
+    },
+    {
+      "part": "peaks",
+      "sides": ["NE", "SE", "SW", "NW", "N", "E", "S", "W"],
+      "wall": "metal#cfc6b0",
+      "trim": "metal#5f9a94",
+      "window": {
+        "type": "strip",
+        "bay_m": 2,
+        "per_bay": 1,
+        "w_m": 1.6,
+        "h_m": 0.8,
+        "sill_m": 0.4,
+        "recess_m": 0.05,
+        "glass": "glass#5e6d70",
+        "frame": "metal#5f9a94"
+      },
+      "rhythm": "Low raised walls with a strip of glass and teal frames.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "low hipped roofs",
+    "material": "roof#c9a793",
+    "parapet_m": 0.0,
+    "edge": "teal metal",
+    "equipment": ["Square and long glass roof lights with teal frames on the ridges"]
+  },
+  "entrances": [{"side": "NW", "type": "glass doors", "canopy": "small pitched canopy", "note": "Assumed, from the drive"}],
+  "ground_floor": "Brick base and panels.",
+  "surroundings": [
+    "Fenced playground on the south and east side: brown chain-link fence 1.8 m high, lawn, sand area, wood edging, small coloured play things",
+    "Dense trees around"
+  ],
+  "signs": ["None seen"],
+  "night": "Dark after closing, one lamp at the door.",
+  "notes": ["Never show children in close-up here: keep the play yard empty."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-care-centre"],
+  "assumptions": ["Roof colour is read from an aerial at small size; it looks pink-beige with teal edges."],
+  "unseen": ["north side", "entrance"]
+}

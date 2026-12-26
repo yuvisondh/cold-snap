@@ -1,0 +1,47 @@
+{
+  "id": "MF",
+  "name": "Material Handling Facility",
+  "shapes": ["1375108"],
+  "year": 1994,
+  "architect": "University of Calgary",
+  "height_note": "7 m is a small roof unit; the roof is 5 m.",
+  "parts": [{"name": "shed", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0}],
+  "facades": [
+    {
+      "part": "shed",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "concrete#b5afa3",
+      "trim": "metal#6c6f70",
+      "window": {
+        "type": "punched",
+        "bay_m": 8,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 0.8,
+        "sill_m": 2.0,
+        "recess_m": 0.1,
+        "glass": "glass#59656a",
+        "frame": "metal#6c6f70"
+      },
+      "rhythm": "Assumed plain concrete block with a metal band at the top, steel doors and one or two roll-up doors.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat, low slope to both sides",
+    "material": "roof#b9b6ad",
+    "parapet_m": 0.3,
+    "edge": "grey metal",
+    "equipment": ["One roof unit 7 m high in the middle", "Several exhaust pipes (assumed)"]
+  },
+  "entrances": [{"side": "S", "type": "steel door and roll-up door", "canopy": "", "note": "Assumed"}],
+  "ground_floor": "Closed walls.",
+  "surroundings": ["Fenced service yard (assumed)"],
+  "signs": ["Small warning signs on doors (assumed)"],
+  "night": "Wall lamps.",
+  "notes": ["Stores and handles hazardous waste from all campuses.", "Doors: metal#9a9d9b."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/materials-handling"],
+  "assumptions": ["No photo was found: look is a guess from use and year."],
+  "unseen": ["all sides"]
+}

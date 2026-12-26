@@ -1,0 +1,40 @@
+{
+  "id": "GR",
+  "name": "Grounds Building",
+  "shapes": ["1376233"],
+  "year": 1964,
+  "architect": "Alberta Department of Public Works",
+  "parts": [{"name": "sheds", "roof_m": 4.4, "storeys": 1, "floor_m": 4.4, "ground_floor_m": 4.4}],
+  "facades": [
+    {
+      "part": "sheds",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#b9b3a4",
+      "trim": "metal#8f9493",
+      "window": {
+        "type": "punched",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 1.8,
+        "h_m": 1.0,
+        "sill_m": 1.4,
+        "recess_m": 0.1,
+        "glass": "glass#59656a",
+        "frame": "metal#5a5d5c"
+      },
+      "rhythm": "Low one-storey workshops round a yard; assumed plain beige walls with small high windows and wide roll-up doors about 3.6 x 3.6 m on the yard side.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {"type": "flat", "material": "roof#b3aa99", "parapet_m": 0.3, "edge": "thin metal", "equipment": ["Small vents"]},
+  "entrances": [{"side": "S", "type": "roll-up doors and a plain steel door", "canopy": "", "note": "Assumed"}],
+  "ground_floor": "Roll-up doors to the yard.",
+  "surroundings": ["Gravel and asphalt yard with tractors, snow ploughs, salt and sand piles (assumed)"],
+  "signs": ["None seen"],
+  "night": "One lamp over each door.",
+  "notes": ["Extended in 1967."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/grounds"],
+  "assumptions": ["No photo was found: everything except size, year and use is a guess typical for such sheds."],
+  "unseen": ["all sides"]
+}

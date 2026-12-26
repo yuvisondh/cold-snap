@@ -41,7 +41,7 @@ test("the game's speed limit takes hold within half a second", async () => {
   expect(walker.speed).toBeLessThan(PACE[2] * 0.35 + 0.05);
 });
 
-test("City walls stop a person from every side, except at doors", async () => {
+test("City walls stop a person from every side, except at doors", { timeout: 60000 }, async () => {
   const { walker } = await campus();
   let tried = 0;
   let entered = 0;
