@@ -1,0 +1,170 @@
+import { SPOTS } from "../search";
+import { font } from "../fonts";
+import type { MapState } from "./map";
+
+/** Blue is outside and orange is inside, here and everywhere else in the interface. */
+export const COLOURS = {
+  day: {
+    ground: "#dce5ea", road: "#ffffff", parking: "#cdd8df", walk: "#f1f6f8", city: "#bfcbd3", campus: "#2b3d49", shadow: "#0b18202e",
+    code: "#ffffff", name: "#0b1820", halo: "#f1f6f8", outside: "#0a46bf", inside: "#d9480f", casing: "#ffffff", me: "#0b1820",
+  },
+  night: {
+    ground: "#15222b", road: "#384b56", parking: "#1d2d37", walk: "#273a45", city: "#2b3d48", campus: "#c5d3dc", shadow: "#00000070",
+    code: "#0b1820", name: "#ffffff", halo: "#0b1820", outside: "#5c9dff", inside: "#ff8a4c", casing: "#0b1820", me: "#ffffff",
+  },
+};
+export const LINE_RED = "#c8102e";
+
+export interface Painter {
+  g: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  c: (typeof COLOURS)["day"];
+  /** Pixels per metre. */
+  scale: number;
+  mini: boolean;
+  state: MapState;
+  at: (x: number, z: number) => [number, number];
+}
+
+export function paintRoute({ g, c, mini, state: { route, step }, at }: Painter): void {
+  if (!route) return;
+  const width = mini ? 4 : 6;
+  const trace = (points: { x: number; z: number }[]) => {
+    g.beginPath();
+    points.forEach((p, i) => g[i ? "lineTo" : "moveTo"](...at(p.x, p.z)));
+    g.stroke();
+  };
+  g.lineJoin = g.lineCap = "round";
+  g.strokeStyle = c.casing;
+  g.lineWidth = width + 5;
+  for (const s of route.steps) trace(s.points);
+  g.lineWidth = width;
+  route.steps.forEach((s, i) => {
+    g.globalAlpha = i < step ? 0.35 : 1;
+    g.strokeStyle = s.kind === "indoor" ? c.inside : s.kind === "stairs" ? c.me : c.outside;
+    // Shape as well as colour: outside is solid, inside is dashed, stairs are short bars.
+    g.lineCap = s.kind === "outdoor" ? "round" : "butt";
+    g.setLineDash(s.kind === "indoor" ? [width * 1.7, width * 0.7] : s.kind === "stairs" ? [2.5, 2.5] : []);
+    trace(s.points);
+  });
+  g.globalAlpha = 1;
+  g.setLineDash([]);
+  const end = route.steps.at(-1)?.points.at(-1);
+  if (!end) return;
+  const [x, y] = at(end.x, end.z);
+  const r = mini ? 7 : 11;
+  g.fillStyle = c.me;
+  g.strokeStyle = c.casing;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.arc(x, y - r * 1.8, r, Math.PI * 0.8, Math.PI * 0.2);
+  g.closePath();
+  g.stroke();
+  g.fill();
+  g.fillStyle = c.casing;
+  g.beginPath();
+  g.arc(x, y - r * 1.8, r * 0.38, 0, 7);
+  g.fill();
+}
+
+export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): void {
+  const { selected } = state;
+  const taken: [number, number, number, number][] = [];
+  const claim = (left: number, top: number, right: number, bottom: number) => {
+    if (taken.some(([l, t, r, b]) => right > l && left < r && bottom > t && top < b)) return false;
+    taken.push([left, top, right, bottom]);
+    return true;
+  };
+  const write = (text: string, x: number, y: number, fill: string, edge: string) => {
+    g.strokeStyle = edge;
+    g.strokeText(text, x, y);
+    g.fillStyle = fill;
+    g.fillText(text, x, y);
+  };
+  const size = mini ? 12 : scale > 1.2 ? 18 : scale > 0.7 ? 15 : 13;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineJoin = "round";
+  const rank = (id: string, use: string) => (id === selected?.id ? 0 : use === "transit" ? 1 : 1 + id.length);
+  const shown = [...SPOTS].sort((a, b) => rank(a.id, a.use) - rank(b.id, b.use));
+  const names: [string, number, number, boolean][] = [];
+  for (const spot of shown) {
+    const [x, y] = at(spot.x, spot.z);
+    if (x < -40 || y < -20 || x > w + 40 || y > h + 20) continue;
+    const chosen = spot === selected;
+    if (spot.use === "transit") {
+      stationSign(g, x, y, mini ? 8 : 12, c.casing);
+      taken.push([x - 14, y - 14, x + 14, y + 14]);
+    } else {
+      if (scale < 0.42 && !chosen) continue;
+      g.font = font(size);
+      const half = g.measureText(spot.id).width / 2 + 2;
+      if (!claim(x - half, y - size / 2, x + half, y + size / 2)) continue;
+      g.lineWidth = 3;
+      write(spot.id, x, y + 1, chosen ? "#ffffff" : c.code, chosen ? c.outside : c.campus);
+      if (state.found.has(spot.id) && !mini) g.fillRect(x - half + 2, y + size / 2 + 1, half * 2 - 4, 2);
+    }
+    if (!mini && (scale > 1.5 || chosen)) names.push([spot.name, x, y + size + 9, chosen]);
+  }
+  g.font = font(13, "text");
+  g.lineWidth = 4;
+  for (const [name, x, y, chosen] of names) {
+    const half = g.measureText(name).width / 2;
+    if (claim(x - half, y - 8, x + half, y + 8) || chosen) write(name, x, y, c.name, c.halo);
+  }
+}
+
+function stationSign(g: CanvasRenderingContext2D, x: number, y: number, r: number, edge: string): void {
+  g.beginPath();
+  g.roundRect(x - r, y - r, r * 2, r * 2, 4);
+  g.strokeStyle = edge;
+  g.lineWidth = 3;
+  g.stroke();
+  g.fillStyle = LINE_RED;
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.font = font(r * 1.6);
+  g.fillText("C", x, y + 1);
+}
+
+export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles, ghosts }, at }: Painter): void {
+  const turned = (x: number, z: number, heading: number, shape: () => void, fill: string) => {
+    g.save();
+    g.translate(...at(x, z));
+    g.rotate((heading * Math.PI) / 180);
+    g.beginPath();
+    shape();
+    g.strokeStyle = c.casing;
+    g.lineWidth = 4;
+    g.stroke();
+    g.fillStyle = fill;
+    g.fill();
+    g.restore();
+  };
+  for (const v of vehicles) {
+    const half = v.kind === "train" ? 14 : 7;
+    turned(v.x, v.z, v.heading, () => g.roundRect(-3.5, -half, 7, half * 2, 2), v.kind === "train" ? LINE_RED : c.name);
+  }
+  for (const ghost of ghosts) turned(ghost.x, ghost.z, 0, () => g.arc(0, 0, 5, 0, 7), "#6f8593");
+  // On the small map a goal out of sight becomes an arrow at the edge.
+  if (mini && selected && me) {
+    const [x, y] = at(selected.x, selected.z);
+    const [dx, dy] = [x - w / 2, y - h / 2];
+    const reach = Math.min((w / 2 - 15) / Math.abs(dx), (h / 2 - 15) / Math.abs(dy));
+    if (reach < 1) {
+      const edge = { x: me.x + (selected.x - me.x) * reach, z: me.z + (selected.z - me.z) * reach };
+      turned(edge.x, edge.z, (Math.atan2(dx, -dy) * 180) / Math.PI, () => { g.moveTo(0, -10); g.lineTo(9, 7); g.lineTo(-9, 7); g.closePath(); }, c.outside);
+    }
+  }
+  if (me) {
+    turned(me.x, me.z, me.heading, () => {
+      g.moveTo(0, -12);
+      g.lineTo(9, 9);
+      g.lineTo(0, 4.500);
+      g.lineTo(-9, 9);
+      g.closePath();
+    }, c.me);
+  }
+}

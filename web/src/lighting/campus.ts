@@ -1,8 +1,8 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector2, type WebGPURenderer } from "three/webgpu";
-import { float, Fn, int, max, texture, uniform, uv, vec2, vec4 } from "three/tsl";
+import { Fn, int, max, mix, smoothstep, texture, uv, vec2, vec4 } from "three/tsl";
 import { buildingGeometry } from "../world/buildings";
 import { CAMPUS, type World } from "../world/world";
-import { Pass, swappable, target, type Float, type Vec2, type Vec3 } from "./gpu";
+import { Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3 } from "./gpu";
 
 /** Metres per cell of the campus height map. */
 const CELL = 2;
@@ -70,8 +70,8 @@ export class CampusMap {
   private readonly made = target("campus map", COLS, ROWS);
   private readonly work = [target("sun height a", COLS, ROWS), target("sun height b", COLS, ROWS)];
   private readonly source;
-  private readonly stride = uniform(new Vector2());
-  private readonly drop = uniform(new Vector2());
+  private readonly stride = perFrame(new Vector2());
+  private readonly drop = perFrame(new Vector2());
   private readonly begin: Pass;
   private readonly double: Pass;
   private readonly finish: Pass;
@@ -126,7 +126,10 @@ export class CampusMap {
   /** Share of the sun visible from a world position, 0 to 1. Leave about 2.5 m between the position and any wall. */
   readonly sunAt = Fn(([place]: [Vec3]): Float => {
     const edge = this.map.sample(mapUv(place.xz)).level(int(0));
-    return place.y.add(0.4).sub(edge.r).div(edge.g.sub(edge.r).add(0.3)).saturate();
+    const lit = place.y.add(0.4).sub(edge.r).div(edge.g.sub(edge.r).add(0.3)).saturate();
+    // Beyond the map nothing is known, so nothing is shaded.
+    const rim = mapUv(place.xz).sub(0.5).abs();
+    return mix(lit, 1, smoothstep(0.47, 0.5, max(rim.x, rim.y)));
   }) as unknown as (place: Vec3) => Float;
 
   dispose(): void {
@@ -134,9 +137,3 @@ export class CampusMap {
     for (const each of [this.made, ...this.work]) each.dispose();
   }
 }
-
-export const inCampus = (xz: Vec2): Float => {
-  const place = mapUv(xz);
-  const edge = place.min(place.oneMinus());
-  return float(edge.x.min(edge.y)).mul(20).saturate();
-};

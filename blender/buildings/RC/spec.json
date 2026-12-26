@@ -1,0 +1,148 @@
+{
+  "id": "RC",
+  "name": "Rozsa Centre",
+  "shapes": ["1557108"],
+  "year": 1997,
+  "architect": "Culham Pedersen Valentine",
+  "height_note": "18 m is the ridge of the concert hall roof; walls are 6 m.",
+  "parts": [
+    {
+      "name": "hall roof",
+      "roof_m": 15.0,
+      "storeys": 1,
+      "floor_m": 15.0,
+      "ground_floor_m": 15.0,
+      "height_note": "One tall concert hall storey; eaves 11 m, ridge 18 m."
+    },
+    {
+      "name": "foyer roof",
+      "roof_m": 10.5,
+      "storeys": 1,
+      "floor_m": 10.5,
+      "ground_floor_m": 10.5,
+      "height_note": "Pitched roof, eaves 8 m, ridge 11 m, one storey."
+    },
+    {"name": "base", "roof_m": 6.0, "storeys": 1, "floor_m": 6.0, "ground_floor_m": 6.0},
+    {
+      "name": "corner pavilions",
+      "roof_m": 7.5,
+      "storeys": 1,
+      "floor_m": 7.5,
+      "ground_floor_m": 7.5,
+      "height_note": "Square corner pavilions with pointed roofs to about 11 m."
+    }
+  ],
+  "facades": [
+    {
+      "part": "base",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "stucco#dcdcd8",
+      "trim": "stone#a39c90",
+      "window": {
+        "type": "punched",
+        "bay_m": 7.5,
+        "per_bay": 1,
+        "w_m": 2.0,
+        "h_m": 1.2,
+        "sill_m": 2.2,
+        "recess_m": 0.15,
+        "glass": "glass#4d5a60",
+        "frame": "metal#5f6f80"
+      },
+      "rhythm": "Smooth white walls about 6 m high over a 1.5 m grey block foot; few windows, small and wide, set far apart.",
+      "features": ["Thin grey metal edge at the roof"],
+      "confidence": 4
+    },
+    {
+      "part": "hall roof",
+      "sides": ["NE", "SW"],
+      "wall": "stucco#dcdcd8",
+      "window": {"type": "none"},
+      "rhythm": "Plain white upper walls under a big folded metal roof.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "hall roof",
+      "sides": ["NW", "SE"],
+      "wall": "stucco#dcdcd8",
+      "window": {"type": "none"},
+      "rhythm": "White end wall under a hipped slope.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "foyer roof",
+      "sides": ["NW", "SW", "SE", "NE"],
+      "wall": "stucco#dcdcd8",
+      "trim": "metal#5f6f80",
+      "window": {
+        "type": "strip",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 3.2,
+        "h_m": 2.4,
+        "sill_m": 0.4,
+        "recess_m": 0.2,
+        "glass": "glass#4d5a60",
+        "frame": "metal#5f6f80"
+      },
+      "rhythm": "White wall with a long low glazed strip facing the turning circle.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "corner pavilions",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "stucco#dcdcd8",
+      "window": {
+        "type": "punched",
+        "bay_m": 3,
+        "per_bay": 1,
+        "w_m": 1.0,
+        "h_m": 2.4,
+        "sill_m": 0.8,
+        "recess_m": 0.15,
+        "glass": "glass#4d5a60",
+        "frame": "metal#5f6f80"
+      },
+      "rhythm": "Small white block pavilions, one square and one eight-sided, at both ends of the foyer.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "pitched and flat",
+    "material": "roof#aba08f",
+    "parapet_m": 0.4,
+    "edge": "thin grey metal",
+    "equipment": [
+      "Concert hall: large standing-seam metal roof, ridge running north-west to south-east about 35 m, pale silver, hipped at both ends",
+      "Foyer: smaller pitched metal roof about 22 m long, grey-blue",
+      "Pavilions: four-sided and eight-sided pointed metal caps",
+      "Flat parts: brown gravel"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "NW",
+      "type": "glass doors in the foyer between the two pavilions",
+      "canopy": "none seen",
+      "note": "Faces the turning circle"
+    }
+  ],
+  "ground_floor": "White walls to a grey block foot; glass only at the foyer.",
+  "surroundings": [
+    "Turning circle with a planted island on the north-west; round red-paver disc in the sidewalk",
+    "Tall spruces close to the walls, a row of young trees, small curved drive to the south-west"
+  ],
+  "signs": ["None seen"],
+  "night": "Foyer strip glows; the rest is dark with small wall lights.",
+  "notes": ["Contains the Eckhardt-Gramatte concert hall."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/rozsa-centre",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["The official photo is an oblique aerial; wall material (white render or painted block) is a judgement."],
+  "unseen": ["walls facing Reeve Theatre"]
+}

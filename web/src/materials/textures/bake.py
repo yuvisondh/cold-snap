@@ -314,17 +314,28 @@ def fabric():
 
 def masks():
     """Not a surface: crazed asphalt, long sealed cracks, ice fractures, long open cracks."""
-    _, edge, _ = cells(131, 26, warp=0.5)
+    _, edge, _ = cells(131, 40, warp=0.5)
     fatigue = ramp(0.05, 0.012, edge) * ramp(0.1, 1.1, spectrum(134, 1.8, 1, 8))
 
-    def lines(seed):
-        """Distance in pixels to long wandering lines, where a soft pattern crosses zero."""
-        p = spectrum(seed, 1.6, 2, 18)
-        return np.abs(p) / np.hypot(np.roll(p, 1, 0) - np.roll(p, -1, 0), np.roll(p, 1, 1) - np.roll(p, -1, 1)) * 2
+    def lines(seed, count, sway, jag):
+        """Distance in pixels to cracks that run nearly straight along or across, wander, and stop."""
+        luck = np.random.default_rng(seed)
+        best = np.full((N, N), 1e3)
+        along = np.arange(N)
+        for i in range(count):
+            waves = np.arange(1, 90)
+            strength = luck.normal(size=89) * np.where(waves < 6, sway / waves, jag / waves ** 0.7)
+            path = (strength[:, None] * np.sin(2 * np.pi * (waves[:, None] * along / N + luck.random(89)[:, None]))).sum(0)
+            place = (i // 2 + luck.uniform(0.2, 0.8)) * N / ((count + 1) // 2)
+            off = np.abs((along[:, None] - place - path[None, :] + N / 2) % N - N / 2)
+            off = off / np.hypot(1, np.gradient(path))[None, :]
+            gone = np.abs((along - luck.random() * N + N / 2) % N - N / 2) / N
+            off = off + 60 * np.clip(gone - luck.uniform(0.28, 0.48), 0, 1)[None, :] * N / 40
+            best = np.minimum(best, off if i % 2 else off.T)
+        return best
 
-    where = ramp(-0.4, 0.2, spectrum(137, 2, 1, 5))
-    split = ramp(1.7, 0.6, lines(136) + 0.4 * spectrum(146, 1.0, 20, 300)) * ramp(-0.6, 0.6, spectrum(147, 2, 1, 6))
-    sealed = ramp(6.5, 5.0, lines(135) + 1.2 * spectrum(145, 1.0, 20, 200)) * where
+    split = ramp(1.7, 0.6, lines(136, 7, 38, 5) + 0.4 * spectrum(146, 1.0, 20, 300))
+    sealed = ramp(5.4, 4.2, lines(135, 5, 46, 3.2) + 1.1 * spectrum(145, 1.0, 20, 200))
     _, f_edge, f_id = cells(138, 7, warp=0.16)
     _, f_edge2, _ = cells(139, 19, warp=0.14)
     fracture = np.maximum(ramp(0.03, 0.0, f_edge), 0.6 * ramp(0.03, 0.0, f_edge2) * (f_id > 0.5))

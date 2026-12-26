@@ -1,57 +1,168 @@
-import { AgXToneMapping, DirectionalLight, HemisphereLight, PCFShadowMap } from "three/webgpu";
+import { Vector3 } from "three/webgpu";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
+import { Bounce } from "./bounce";
+import { CampusLight } from "./campus-light";
+import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
 import { Sky, type Daylight } from "./daylight";
+import { aside } from "./gpu";
+import { airLight, Beams, thickness } from "./haze";
+import { Image } from "./image";
+import { Lamps } from "./lamps";
 import { light } from "./light";
+import { Pace } from "./pace";
+import { Shadows } from "./shadows";
 import { SkyView } from "./sky";
+import { moonAt, starTurn, sunAt } from "./sun";
 
+/** Colours the sky calculation hands to the shaders. */
+const PUBLIC = ["sunColour", "skyLight", "groundLight", "haze"] as const;
+const OWN = ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const;
+
+/**
+ * Sun, sky, clouds, shadows, bounce light, lamps, haze and the finished picture.
+ * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze` switches parts off, to see and time what each one does.
+ */
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
-  renderer.toneMapping = AgXToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
-  const sun = new DirectionalLight(0xffffff, 1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.1;
-  Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, far: 600 });
-  const hemi = new HemisphereLight(0xa9c8ff, 0x5a5040, 1);
+  const query = new URLSearchParams(location.search);
+  const off = new Set(query.get("fx")?.split(","));
+  const rich = world.tier === "laptop";
+  const eye = new Vector3();
+
   const sky = new Sky();
-  const clouds = new Clouds(1024, 16, 40, 4);
-  const view = new SkyView(clouds, 512);
+  const clouds = rich ? new Clouds(1024, 16, 40, 4) : new Clouds(512, 16, 20, 2);
+  const view = new SkyView(clouds, rich ? 512 : 256);
+  const map = new CampusMap(world);
+  const lamps = new Lamps(map, rich);
+  const bounce = off.has("bounce") ? null : new Bounce(map, view, lamps);
+  const shadows = new Shadows(
+    rich
+      ? { radii: [14, 60, 260], size: 2048, every: [1, 2, 8], search: 6, taps: 8 }
+      : { radii: [25, 110], size: 1024, every: [2, 6], search: 0, taps: 0 },
+    map,
+  );
+  const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps });
+  if (!off.has("haze")) scene.fogNode = airLight(view, map, rich ? clouds.noise : null);
+
+  const temporal = rich && !off.has("temporal");
+  const image = new Image({
+    temporal,
+    occlusion: rich && !off.has("occlusion"),
+    bloom: !off.has("bloom"),
+    beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
+  });
+  const pace = new Pace(query.has("at") || query.has("view"));
+
   let day: Daylight | null = null;
-  let n = 0;
+  let work: Generator<void, Daylight> | null = null;
+  /** What the sky on screen was worked out for. */
+  let madeFor = { time: 0, cover: 0, snow: 0 };
+  /** Frames left in which everything is brought up to date at once: the start, or a jump in time. */
+  let rush = 0;
+  let frame = 0;
+  let exposure = 1;
+
+  const begin = () => {
+    madeFor = { time: world.time, cover: world.weather.cloudCover, snow: world.weather.snowDepth };
+    return sky.steps(world.time, world.weather);
+  };
+  const apply = (next: Daylight, atOnce: boolean) => {
+    day = next;
+    view.load(sky);
+    view.setVeil(next.skyLight.map((c) => (c / Math.PI) * 0.92));
+    aside(renderer, () => map.shine(renderer, next.source.direction));
+    bounce?.refresh(atOnce);
+  };
+
   return {
-    objects: [sun, sun.target, hemi, view.mesh],
+    objects: [sun, view.mesh],
+
     update(dt) {
-      if (!day || n++ === 3) {
-        day = sky.at(world.time, world.weather);
-        view.load(sky);
-        shared.sunDirection.value.fromArray(day.source.direction);
-        light.sun.value.fromArray(day.sun.direction);
-        light.moon.value.fromArray(day.moon.direction);
-        light.moonLit.value = day.moon.lit;
-        light.opening.value = day.opening;
-        light.starTurn.value = day.starTurn;
-        light.cover.value = world.weather.cloudCover;
-        for (const k of ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const) light[k].value.fromArray(day[k]);
-        for (const k of ["sunColour", "skyLight", "groundLight", "haze"] as const) shared[k].value.fromArray(day[k]);
-        shared.night.value = day.night;
-        sun.color.fromArray(day.sunColour);
-        hemi.color.fromArray(day.skyLight);
-        hemi.groundColor.fromArray(day.groundLight);
-        renderer.toneMappingExposure = day.exposure;
+      frame++;
+      const { time, weather } = world;
+      const away = Math.abs(time - madeFor.time);
+      const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
+      if (!day || away > 4 * 60_000 || changed > 0.5) {
+        rush = 12;
+        work = null;
+        const steps = begin();
+        for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
+      } else {
+        // The sun crosses its own width in two minutes. Half a minute between new skies is never seen.
+        if (!work && (away > 25_000 || changed > 0.012)) work = begin();
+        const step = work?.next();
+        if (step?.done) {
+          work = null;
+          apply(step.value, false);
+        }
       }
+      if (rush > 0) rush--;
+
+      // Colours glide to the newest sky. Directions are exact in every frame.
+      const ease = rush ? 1 : 1 - Math.exp(-dt / 0.6);
+      const next = day!;
+      const blend = (value: { r: number; g: number; b: number }, to: readonly number[]) => {
+        value.r += (to[0]! - value.r) * ease;
+        value.g += (to[1]! - value.g) * ease;
+        value.b += (to[2]! - value.b) * ease;
+      };
+      for (const name of PUBLIC) blend(shared[name].value, next[name]);
+      for (const name of OWN) blend(light[name].value, next[name]);
+      shared.night.value += (next.night - shared.night.value) * ease;
+      light.opening.value += (next.opening - light.opening.value) * ease;
+      const [sunNow, moonNow] = [sunAt(time), moonAt(time)];
+      light.sun.value.fromArray(sunNow.direction);
+      light.moon.value.fromArray(moonNow.direction);
+      light.moonLit.value = moonNow.lit;
+      light.starTurn.value = starTurn(time);
+      shared.sunDirection.value.fromArray((next.source === next.sun ? sunNow : moonNow).direction);
+
+      const air = thickness(weather);
+      light.haze.value = air.air;
+      light.groundHaze.value = air.drift;
+      light.cover.value = weather.cloudCover;
+      light.arch.value += ((isChinook(world) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
+      // Walking in or out of a building, the eye needs about a second to adapt.
+      const { indoors, x, y, z } = world.player;
+      const room = indoors ? (world as Partial<Rooms>).indoor?.lightAt(x, y, z) : undefined;
+      light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
+      const wanted = room ? indoorExposure(room, next) : next.exposure;
+      exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
       clouds.drift(dt);
-      sun.target.position.copy(camera.position);
-      sun.position.copy(shared.sunDirection.value).multiplyScalar(300).add(camera.position);
-      view.mesh.position.copy(camera.position);
+      lamps.update(world);
+      camera.getWorldPosition(eye);
+      view.mesh.position.copy(eye);
     },
+
     render() {
-      clouds.update(renderer, n < 8);
-      view.update(renderer);
-      renderer.render(scene, camera);
+      const now = rush > 0;
+      clouds.update(renderer, now && frame < 12, now ? 3 : 1);
+      if (now || frame % 8 === 0) view.update(renderer);
+      bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
+      if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
+      image.setScale(pace.scale(world.settings.quality));
+      image.render(renderer, scene, camera, exposure, pace.dt, now);
     },
   };
+}
+
+/** What the interiors module adds to the world: light in rooms (rgb), and the share of sky light that gets in. */
+interface Rooms {
+  indoor: { lightAt(x: number, y: number, z: number): readonly [number, number, number, number] };
+}
+
+/** Exposure for a room: mostly set by its own light, held back a little so that daylight outside keeps its shape. */
+function indoorExposure([r, g, b, open]: readonly number[], { skyLight, exposure }: Daylight): number {
+  const lit = 0.2126 * r! + 0.7152 * g! + 0.0722 * b! + skyLight[1] * open!;
+  const room = 0.62 / (lit / Math.PI + 0.028) ** 0.72;
+  return room ** 0.75 * Math.min(exposure, 2 * room) ** 0.25;
+}
+
+/** Warm, strong west wind in the cold half of the year: the sky shows a great arch of cloud over a clear western edge. */
+function isChinook({ weather, time }: World): boolean {
+  const month = new Date(time).getMonth();
+  const { windFrom, windSpeed, temperature, cloudCover } = weather;
+  return windFrom > 200 && windFrom < 320 && windSpeed > 8 && temperature > 0 && (month > 8 || month < 4) && cloudCover > 0.2 && cloudCover < 0.95;
 }

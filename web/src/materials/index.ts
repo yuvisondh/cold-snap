@@ -1,12 +1,13 @@
 import { type Color, type Node } from "three/webgpu";
-import { attribute, Fn, uv, vec3 } from "three/tsl";
+import { attribute, float, Fn, uv, vec3 } from "three/tsl";
+import roadsUrl from "../../../data/osm/roads.json?url";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, paintMaps, type Mirror } from "./ground";
+import { groundMaterial, paintMaps, type Mirror, type RoadLine } from "./ground";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
-import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type V4 } from "./surface";
+import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type V4 } from "./surface";
 import { loadTextures, type Textures } from "./textures";
 
 export type { Inputs } from "./surface";
@@ -26,17 +27,21 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   wood: { colour: 0x8b5e3c, layer: "wood", bump: 1, rough: 0.72, porous: 0.7, blotch: 0.12, streak: 0.16, edge: 0x9c9184 },
   tile: { colour: 0xdcdcd6, layer: "metal", bump: 0.3, rough: 0.22, porous: 0.05, units: [0.2, 0.1, 0.004, 0], uneven: 0.1, blotch: 0.05, streak: 0.1, edge: 0xb0a89c, fill: 0x8a857c },
   asphalt: { colour: 0x55534f, layer: "asphalt", bump: 1, rough: 0.88, porous: 0.85, blotch: 0.2, streak: 0, edge: 0x7a766f },
-  rubber: { colour: 0x353536, layer: "concrete", size: 0.6, bump: 0.5, rough: 0.82, porous: 0.1, blotch: 0.08, streak: 0.05, edge: 0x5a5a5a },
-  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1, edge: 0xdedede },
-  fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, edge: 0x9a9a9a, fuzz: 0.55 },
+  rubber: { colour: 0x353536, layer: "concrete", size: 0.6, bump: 0.5, rough: 0.82, porous: 0.1, blotch: 0.08, streak: 0.05 },
+  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1 },
+  fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, fuzz: 0.55 },
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
+  // Indoors.
+  terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0.02, rough: 0.24, porous: 0.1, units: [1.2, 1.2, 0.005, 0], uneven: 0.04, blotch: 0.06, streak: 0, edge: 0x9c958a, fill: 0x7d6540 },
+  ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.9, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.07, blotch: 0.04, streak: 0, edge: 0xb5a88c, fill: 0xe2e2de },
+  carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, fill: 0x33353a, fuzz: 0.35 },
   bark: { colour: 0x6b5d4f, layer: "bark", bump: 1, rough: 0.95, porous: 0.8, blotch: 0.16, streak: 0.05, edge: 0x8a7a66, kind: "bark" },
-  skin: { colour: 0xc58c6d, layer: "concrete", size: 0.14, bump: 0.35, rough: 0.52, porous: 0, blotch: 0.08, streak: 0, edge: 0xc58c6d, fuzz: 0.15, kind: "skin" },
+  skin: { colour: 0xc58c6d, layer: "concrete", size: 0.14, bump: 0.35, rough: 0.52, porous: 0, blotch: 0.08, streak: 0, fuzz: 0.15, kind: "skin" },
   paint: { colour: 0xe6e4de, layer: "concrete", size: 1.2, bump: 0.5, rough: 0.55, porous: 0.2, blotch: 0.08, streak: 0.14, edge: 0x8a857c, kind: "paint" },
 };
 
 export const FAMILIES = [
-  ...Object.keys(LOOKS), "glass", "curtainwall", "ground", "grass", "leaf", "snow", "ice", "water", "lamp", "tinted", "vehicle", "vehicleglass",
+  ...Object.keys(LOOKS), "glass", "curtainwall", "ground", "grass", "leaf", "snow", "ice", "water", "lamp", "light", "tinted", "vehicle", "vehicleglass",
 ];
 
 /** Makes and remembers materials by name: "family", "family#rrggbb" or "family#vertex" (colour from the mesh's `tint`). */
@@ -71,7 +76,8 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: () =>
       case "water": return waterMaterial(tex);
       case "leaf": return leafMaterial(tex, textures.leaves);
       case "grass": return grassMaterial(tex);
-      case "lamp": return lampMaterial();
+      case "lamp": return lampMaterial(shared.night.mul(10));
+      case "light": return lampMaterial(float(5));
       case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true });
       case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true });
       case "vehicleglass": return vehicleGlass(tex, power, paint);
@@ -99,25 +105,25 @@ function tinted(material: SurfaceMaterial, hex: number): SurfaceMaterial {
   return material;
 }
 
-/** Lamp glass: milky by day, bright at night. */
-function lampMaterial(): SurfaceMaterial {
+/** Glowing glass. `lamp` is milky by day and lit at night; `light` is a ceiling light that is always on. */
+function lampMaterial(strength: F): SurfaceMaterial {
   return connect(new SurfaceMaterial({ color: 0xffe2b8 }), Fn(() => {
     const tint = surfaceTint().toVar();
     out.rough.assign(0.35);
     out.metal.assign(0);
     out.normal.assign(vec3(0, 0, 1));
     out.open.assign(1);
-    out.glow.assign(tint.mul(shared.night).mul(10));
+    out.glow.assign(tint.mul(strength));
     return tint.mul(0.5).add(vec3(0.3)).mul(surfaceWear().r);
   })(), { glow: true });
 }
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const textures = await loadTextures(world.tier);
+  const [textures, roads] = await Promise.all([loadTextures(world.tier), fetch(roadsUrl).then((r) => r.json() as Promise<RoadLine[]>)]);
   let mirror: Mirror | undefined;
   world.material = createLibrary(textures, laptop, () => {
-    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, CAMPUS), CAMPUS, laptop);
+    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, roads, CAMPUS), CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });

@@ -1,0 +1,88 @@
+{
+  "id": "PP",
+  "name": "Physical Plant",
+  "shapes": ["1401353"],
+  "year": 1969,
+  "architect": "D.S. Stevens and Partners",
+  "parts": [
+    {"name": "high", "roof_m": 11.8, "storeys": 2, "floor_m": 5.8, "ground_floor_m": 6.0},
+    {"name": "low", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {"name": "small", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0}
+  ],
+  "facades": [
+    {
+      "part": "high",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "concrete#9d9484",
+      "trim": "concrete#b3aa9b",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.0,
+        "h_m": 1.4,
+        "sill_m": 1.2,
+        "recess_m": 0.3,
+        "glass": "glass#4f5b60",
+        "frame": "metal#6e6a62"
+      },
+      "rhythm": "Rough exposed-stone concrete panels with deep upright ribs, between smooth concrete piers about 0.6 m wide every 6 m.",
+      "features": ["Loading dock 1.2 m above the yard with roll-up doors 3 m wide"],
+      "confidence": 3
+    },
+    {
+      "part": "low",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "concrete#9d9484",
+      "trim": "concrete#b3aa9b",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.0,
+        "h_m": 1.4,
+        "sill_m": 1.0,
+        "recess_m": 0.3,
+        "glass": "glass#4f5b60",
+        "frame": "metal#6e6a62"
+      },
+      "rhythm": "Same ribbed panels with office windows (assumed).",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "small",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "concrete#b3aa9b",
+      "trim": "metal#6e6a62",
+      "window": {"type": "none"},
+      "rhythm": "Small service pieces.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat, two levels",
+    "material": "roof#b1aa9c",
+    "parapet_m": 0.5,
+    "edge": "concrete",
+    "equipment": ["Few vents and small plant boxes (assumed)"]
+  },
+  "entrances": [
+    {"side": "S", "type": "office doors", "canopy": "", "note": "3838 24 Avenue; assumed"},
+    {
+      "side": "E",
+      "type": "loading dock with roll-up doors",
+      "canopy": "brown ribbed metal roof about 5 m deep",
+      "note": "A wall of pierced concrete blocks 3 m high closes one end of the dock"
+    }
+  ],
+  "ground_floor": "Ribbed concrete panels; loading dock.",
+  "surroundings": ["White box trucks and vans, asphalt yard, row of tall spruces, green waste bins"],
+  "signs": ["Small red and white notices by the dock"],
+  "night": "Dock lamps on all night.",
+  "notes": ["Vans and trucks here should be plain white without a crest.", "Dock doors in light grey-beige (metal#b5b3a9)."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/physical-plant"],
+  "assumptions": ["Only the loading dock was seen; the rest repeats its panels."],
+  "unseen": ["north, west and south sides"]
+}

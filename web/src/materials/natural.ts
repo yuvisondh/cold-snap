@@ -1,6 +1,6 @@
 import { DoubleSide, type DataTexture } from "three/webgpu";
 import {
-  cameraViewMatrix, float, Fn, fract, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, texture, time, uv, vec2, vec3, vec4,
+  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, texture, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { lawnColour } from "./ground";
@@ -14,11 +14,18 @@ const toView = (n: V3): V3 => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
 export function snowMaterial(tex: Sampler): SurfaceMaterial {
   return connect(new SurfaceMaterial({ color: 0xffffff }), Fn(() => {
     const xz = positionWorld.xz.toVar();
-    // Steep sides are mapped from the side so banks do not smear.
     const n0 = normalWorldGeometry.toVar();
-    const flat: V2 = xz.add(vec2(positionWorld.y.mul(0.7)));
+    const flat: V2 = xz;
     const wear = surfaceWear().toVar();
     const near = tex.layer("snow", flat).toVar();
+    // Steep sides of banks are mapped from the side, whichever way they face.
+    const steep = smoothstep(0.86, 0.6, n0.y).toVar();
+    const eastward = step(n0.z.abs(), n0.x.abs()).toVar();
+    const [sx, sy] = [dFdx(positionWorld).toVar(), dFdy(positionWorld).toVar()];
+    If(steep.greaterThan(0.01), () => {
+      const side = (v: V3): V2 => vec2(mix(v.x, v.z, eastward), v.y);
+      near.assign(mix(near, tex.layer("snow", side(positionWorld), side(sx), side(sy)), steep));
+    });
     const wide = tex.layer("snow", flat.yx.mul(0.19)).toVar();
     const mid = tex.noise(flat, 3.7).toVar();
     const fine = tex.noise(flat.yx, 0.83).toVar();
@@ -35,13 +42,19 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     colour.mulAssign(smoothstep(0.66, 0.8, fine.g).mul(wear.b).mul(-0.55).add(1));
 
     const lumps = vec2(fine.g.sub(0.5), fine.r.sub(0.5)).mul(trod.mul(0.9).add(dirt.mul(0.5)));
-    const slope = near.gb.sub(0.5).mul(1.3).add(wide.gb.sub(0.5).mul(1.5)).add(lumps).toVar();
+    // Wind ripples only here and there, as on the ground.
+    const windy = smoothstep(0.5, 0.72, tex.noise(xz, 37).g).mul(0.75).add(0.25);
+    const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(lumps).toVar();
     // Single crystals flash when they happen to mirror the sun.
     const crystal = tex.noise(flat, 0.61).a.toVar();
     const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();
     slope.addAssign(vec2(fract(crystal.mul(91.7)).sub(0.5), fract(crystal.mul(47.3)).sub(0.5)).mul(flash).mul(0.9));
 
-    out.normal.assign(toView(vec3(n0.x.add(slope.x), n0.y, n0.z.add(slope.y))));
+    out.normal.assign(toView(n0.add(mix(
+      vec3(slope.x, 0, slope.y),
+      vec3(slope.x.mul(eastward.oneMinus()), slope.y, slope.x.mul(eastward)),
+      steep,
+    ))));
     out.rough.assign(mix(mix(float(0.72), float(0.24), flash), float(0.42), melt.max(trod.mul(0.35))).clamp(0.05, 1));
     out.metal.assign(0);
     out.open.assign(wear.r.mul(0.3).add(0.7).mul(near.a.mul(0.12).add(0.88)));
@@ -114,7 +127,7 @@ export function waterMaterial(tex: Sampler): SurfaceMaterial {
 /** Sprigs from the leaf picture: glow against the light, turn with the year, carry snow and frost. */
 export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial {
   const material = connect(new SurfaceMaterial({ color: 0x5f7f2f, side: DoubleSide }), Fn((builder) => {
-    const { autumnNode, leafNode } = builder.material as SurfaceMaterial;
+    const { autumnNode, leafNode, snowNode } = builder.material as SurfaceMaterial;
     const coord = surfaceUv();
     const leaf = (leafNode ? vec4(leafNode) : texture(leaves, coord)).toVar();
     const wear = surfaceWear().toVar();
@@ -130,18 +143,21 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
     const colour = mix(twig, mix(green, gold.mul(vary.mul(0.4).add(1)), turned), isLeaf).mul(leaf.r.mul(2)).toVar();
     const up = upward(plain).abs();
     const patch = tex.noise(coord.mul(5).add(positionWorld.xz), 3).toVar();
-    const lying = shared.snowCover.mul(wear.r).mul(up.mul(0.75).add(0.3)).sub(patch.g.mul(0.55)).toVar();
+    const lying = shared.snowCover.mul(snowNode ? float(snowNode) : wear.r.mul(up.mul(0.75).add(0.3))).sub(patch.g.mul(0.55)).toVar();
     const snow = smoothstep(0.12, 0.3, lying);
     const rime = local.frost.mul(smoothstep(0.45, 0.8, patch.r.mul(0.6).add(leaf.r.mul(0.4)))).mul(0.4);
     colour.assign(mix(colour, SNOW, snow.max(rime)));
     out.rough.assign(mix(mix(float(0.55), float(0.85), turned), float(0.28), shared.wetness.mul(0.7)).max(snow.mul(0.75)));
     out.metal.assign(0);
     out.normal.assign(plain);
-    out.open.assign(wear.r.mul(0.5).add(0.5));
-    const thin = leaf.b.oneMinus().mul(isLeaf).mul(snow.oneMinus());
+    // Inner leaves see little sky, so they neither catch nor mirror much of it. Needles let no light through.
+    out.open.assign(wear.r.mul(0.75).add(0.25));
+    out.gloss.assign(wear.r.mul(wear.r).mul(0.35));
+    const thin = smoothstep(0.55, 0.45, leaf.b).mul(leaf.b.oneMinus()).mul(isLeaf).mul(snow.oneMinus());
     out.scatter.assign(vec4(mix(vec3(0.95, 1.2, 0.35), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
     return colour.clamp(0.01, 0.85);
   })(), { scatter: true });
+  material.specularIntensityNode = out.gloss;
   material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : texture(leaves, uvNode ?? uv())).a.greaterThan(0.5);
   material.maskNode = material.maskFor(material);
   return material;
@@ -149,7 +165,8 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
 
 /** Blades of grass, coloured like the lawn below so the edge between them never shows. */
 export function grassMaterial(tex: Sampler): SurfaceMaterial {
-  return connect(new SurfaceMaterial({ side: DoubleSide }), Fn((builder) => {
+  // Little sky sheen, like the lawn below.
+  return connect(new SurfaceMaterial({ side: DoubleSide, specularIntensity: 0.25 }), Fn((builder) => {
     const material = builder.material as SurfaceMaterial;
     const height = surfaceUv().y.clamp(0, 1).toVar();
     const wear = surfaceWear().toVar();

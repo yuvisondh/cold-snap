@@ -1,0 +1,145 @@
+{
+  "id": "KNB",
+  "name": "Kinesiology Block B",
+  "shapes": ["1557097", "22391"],
+  "year": 1971,
+  "architect": "Clayton Bond and Mogridge",
+  "height_note": "23.5 m is the top of the stair and plant towers; the big gym roof is 15 to 18 m.",
+  "parts": [
+    {"name": "gym hall", "roof_m": 15.5, "storeys": 3, "floor_m": 5.0, "ground_floor_m": 5.5},
+    {
+      "name": "roof beams",
+      "roof_m": 18.0,
+      "storeys": 1,
+      "floor_m": 3.0,
+      "ground_floor_m": 3.0,
+      "height_note": "Two long box beams about 50 m long and 4 m wide standing 3 m above the 15 m hall roof."
+    },
+    {"name": "towers", "roof_m": 21.0, "storeys": 4, "floor_m": 5.2, "ground_floor_m": 5.4},
+    {"name": "low block", "roof_m": 12.0, "storeys": 2, "floor_m": 6.0, "ground_floor_m": 6.0},
+    {"name": "annex", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {"name": "oval link", "roof_m": 4.2, "storeys": 1, "floor_m": 3.6, "ground_floor_m": 4.2, "shape": "22391"}
+  ],
+  "facades": [
+    {
+      "part": "gym hall",
+      "sides": ["SW", "NW", "NE", "SE"],
+      "wall": "precast#b9b0a2",
+      "trim": "metal#8a8f92",
+      "window": {"type": "none"},
+      "rhythm": "Large blank grey-beige concrete or precast box, plain above; planting hides the foot.",
+      "features": ["White metal edge at the roof"],
+      "confidence": 4
+    },
+    {
+      "part": "roof beams",
+      "sides": ["SW", "NE", "NW", "SE"],
+      "wall": "metal#8a8f92",
+      "window": {"type": "none"},
+      "rhythm": "Pale grey-white sides, slightly arched upward along their length.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "towers",
+      "sides": ["N", "E", "S", "W", "NE", "SE", "SW", "NW"],
+      "wall": "precast#b9b0a2",
+      "trim": "metal#8a8f92",
+      "window": {"type": "none"},
+      "rhythm": "Four square blank towers about 6 to 10 m wide at the ends of the roof beams.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "low block",
+      "sides": ["SW", "NE", "SE", "NW"],
+      "wall": "precast#b9b0a2",
+      "trim": "metal#8a8f92",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.4,
+        "h_m": 1.6,
+        "sill_m": 1.0,
+        "recess_m": 0.3,
+        "glass": "glass#4a555b",
+        "frame": "metal#8a8f92"
+      },
+      "rhythm": "Offices: long dark window strips between beige bands on each storey.",
+      "features": ["A pale flat roof with a square glass pyramid roof light about 8 m wide in the middle"],
+      "confidence": 4
+    },
+    {
+      "part": "annex",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#b9b0a2",
+      "trim": "metal#8a8f92",
+      "window": {
+        "type": "strip",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 5.4,
+        "h_m": 1.6,
+        "sill_m": 1.0,
+        "recess_m": 0.3,
+        "glass": "glass#4a555b",
+        "frame": "metal#8a8f92"
+      },
+      "rhythm": "Same bands, lower.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "oval link",
+      "sides": ["NE", "SW", "NW", "SE"],
+      "wall": "precast#b9b0a2",
+      "window": {
+        "type": "strip",
+        "bay_m": 2,
+        "per_bay": 1,
+        "w_m": 1.7,
+        "h_m": 1.0,
+        "sill_m": 1.6,
+        "recess_m": 0.1,
+        "glass": "glass#4a555b",
+        "frame": "metal#8a8f92"
+      },
+      "rhythm": "Small one-storey link in the shape of four squares around a cross-shaped glazed gap, joining the Olympic Oval.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat, many levels",
+    "material": "roof#cdc2a8",
+    "parapet_m": 0.5,
+    "edge": "pale metal",
+    "equipment": [
+      "Two square pyramid glass roof lights",
+      "One long glazed ridge about 12 m long",
+      "Silver stacks at the north end"
+    ]
+  },
+  "entrances": [
+    {"side": "SE", "type": "doors from the Block A concourse", "canopy": "", "note": "Main way in is through Block A"},
+    {"side": "SW", "type": "doors through the link to the Olympic Oval", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Blank walls with few doors.",
+  "surroundings": [
+    "Spruces and poplars close to the walls on the Oval side, parking lot at the north-west end",
+    "The red steel Spire sculpture stands between this block and the Olympic Oval"
+  ],
+  "signs": ["None seen"],
+  "night": "Only the office strips are lit.",
+  "notes": ["Houses the gymnasium, sport medicine clinic and outdoor centre together with Block A."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/kinesiology-complex",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Wall material read as concrete panels from an aerial.",
+    "Which walls hold the window strips was judged from two aerials."
+  ],
+  "unseen": ["ground level on all sides"]
+}

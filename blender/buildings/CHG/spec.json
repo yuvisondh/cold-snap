@@ -1,0 +1,85 @@
+{
+  "id": "CHG",
+  "name": "Craigie Hall Block G",
+  "shapes": ["1557112"],
+  "year": 1966,
+  "architect": "Alberta Department of Public Works",
+  "parts": [
+    {
+      "name": "drum",
+      "roof_m": 10.5,
+      "storeys": 1,
+      "floor_m": 10.5,
+      "ground_floor_m": 10.5,
+      "height_note": "One tall recital hall."
+    },
+    {"name": "lobby", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {
+      "name": "raised strip",
+      "roof_m": 12.0,
+      "storeys": 1,
+      "floor_m": 12.0,
+      "ground_floor_m": 12.0,
+      "height_note": "One tall stage space."
+    }
+  ],
+  "facades": [
+    {
+      "part": "drum",
+      "sides": ["S", "SW", "W", "NW", "SE", "E"],
+      "wall": "concrete#b3a58d",
+      "window": {"type": "none"},
+      "rhythm": "Rounded end made of short straight pieces of 4 to 7 m; beige board-marked concrete, blank.",
+      "features": ["Fine horizontal board lines in the concrete"],
+      "confidence": 3
+    },
+    {
+      "part": "lobby",
+      "sides": ["NW", "SE", "SW", "NE"],
+      "wall": "concrete#b3a58d",
+      "trim": "metal#4d4a46",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.2,
+        "sill_m": 0.1,
+        "recess_m": 0.8,
+        "glass": "glass#4e585c",
+        "frame": "metal#4d4a46"
+      },
+      "rhythm": "Lower rectangular lobby with dark-framed glass under a deep concrete edge.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "raised strip",
+      "sides": ["NE", "SW", "NW", "SE", "E"],
+      "wall": "concrete#b3a58d",
+      "window": {"type": "none"},
+      "rhythm": "Slightly higher blank block along the north-east side.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "flat, round one end",
+    "material": "roof#b9b2a3",
+    "parapet_m": 0.4,
+    "edge": "concrete",
+    "equipment": ["Few vents"]
+  },
+  "entrances": [{"side": "SE", "type": "glass doors into the lobby", "canopy": "concrete roof edge", "note": ""}],
+  "ground_floor": "Concrete with one glazed lobby side.",
+  "surroundings": ["Lawns and large trees on the north side, spruces"],
+  "signs": ["None seen"],
+  "night": "Only the lobby is lit.",
+  "notes": ["Contains the Boris Roubakine Recital Hall.", "Inside, the lobby has a warm timber ceiling."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Outside material is inferred from the concrete seen inside the lobby and from aerial colour."],
+  "unseen": ["all sides at ground level"]
+}
