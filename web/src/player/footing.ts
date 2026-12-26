@@ -3,14 +3,11 @@ import type { World } from "../world/world";
 import type { Roofs } from "./roofs";
 import { chance, clamp, type Footing, type Walker } from "./walker";
 
-/** Agreed with the interiors module, which writes `indoor` and answers in metres. */
-export type WithIndoor = World & { indoor?: { floorAt(x: number, z: number, y: number): number | null } | null };
-
 /** Hard ground, where meltwater stands and freezes. */
 const HARD: GroundKind[] = ["road", "paved", "sidewalk", "concrete", "path"];
 
 /** What the ground is like underfoot, from the weather and the map. */
-export function footingOf(world: WithIndoor, roofs: Roofs): Footing {
+export function footingOf(world: World, roofs: Roofs): Footing {
   return {
     heightAt: (x, z) => world.heightAt(x, z),
     snowAt: (x, z) => world.snowAt(x, z),
