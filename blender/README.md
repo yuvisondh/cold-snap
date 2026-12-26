@@ -130,6 +130,7 @@ Every build is checked against the City shape. All must pass:
 | Middle level | 6,000 triangles, or 30 % of near if that is more; aim for 15 % |
 | Back faces | seen from outside, almost none: a hole or a flipped face |
 | Doubled faces | two surfaces less than 1 cm apart that face the same way flicker |
+| Shade | no face takes its shade from a surface in front of or behind it: a fault in the kit, not in your script |
 
 ## When something looks wrong
 

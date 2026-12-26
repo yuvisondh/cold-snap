@@ -84,9 +84,8 @@ def hemisphere(n):
     return np.array(out)
 
 
-def bake(a, level):
-    """Vertex colour, 0 to 1: openness, exposed edge, dirt, random number."""
-    from mathutils import Vector
+def samples(a, level):
+    """Where the shade is measured: a point for every corner, the corners that stand for all, and which one each uses."""
     pos, nor, each = a["pos"], a["nor"], a["each"]
     centre = np.add.reduceat(pos, a["start"]) / a["count"][:, None]
     inward = centre[each] - pos
@@ -98,6 +97,14 @@ def bake(a, level):
     deep = (pos * nor).sum(1, keepdims=True)
     key = np.round(np.concatenate([look * 20, nor * 20, deep * 100], 1)).astype(np.int32)
     _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return look, first, back.reshape(-1)
+
+
+def bake(a, level):
+    """Vertex colour, 0 to 1: openness, exposed edge, dirt, random number."""
+    from mathutils import Vector
+    pos, nor = a["pos"], a["nor"]
+    look, first, back = samples(a, level)
     cast = bvh(a, True)[0].ray_cast
     directions = hemisphere(20 if level == 0 else 14)
     cache, openness = {}, np.empty(len(first))
@@ -115,7 +122,7 @@ def bake(a, level):
                 shade += 1 - distance / AO_REACH
         openness[k] = 1 - shade / len(rays)
     colour = np.empty((len(pos), 4))
-    colour[:, 0] = openness[back.reshape(-1)]
+    colour[:, 0] = openness[back]
     colour[:, 1] = a["wear"][:, 0]
     dirt = a["wear"][:, 1].copy()
     # Splashes from the ground on upright faces.
