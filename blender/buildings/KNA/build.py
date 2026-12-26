@@ -102,7 +102,7 @@ def lane(b, block):
         beam.raised(0.1).fill(TRIM)
         high.curtain(TINT, BLACK, cols=1.5, cap=0.05, out=0.05)
         edge.fill(TRIM)
-        wall.box(0, wall.width, wall.top - 0.45, wall.top, 0, 0.35, TRIM, bevel=0.02)
+        wall.box(0, wall.width, wall.top - 0.47, wall.top - 0.14, 0, 0.35, TRIM, bevel=0.02)
     block.roof("gravel#a5a7a8", coping=TRIM, inside=TRIM)
 
 
@@ -135,7 +135,7 @@ def vaults(b, block):
         ends = [(u, spring - 0.3, -deep), (u, spring - 0.3, out), (u, spring + thick, out), (u, spring + thick, -deep)]
         front.plate(ends if side < 0 else ends[::-1], TRIM)
     for k in range(4):
-        u = min(max(k * wide, 0.28), front.width - 0.28)
+        u = min(max(k * wide, 0.31), front.width - 0.31)
         front.box(u - 0.28, u + 0.28, front.ground(u, out) - 0.4, spring, out - 0.75, out - 0.19, CREAM, bevel=0.03, back=True)
         # A beam from the column back to the wall carries the valley between two vaults.
         front.run(u - 0.28, u + 0.28, [(spring + 0.05, 0), (spring - 0.32, 0), (spring - 0.32, out - 0.02), (spring + 0.05, out - 0.02)], CREAM, caps=True)
@@ -169,7 +169,7 @@ def gym(b, base, band):
             continue
         for t in (0.02, 0.985):  # Black downpipes near the corners.
             u = wall.width * t
-            wall.tube([(u, wall.top - 0.4, 0.12), (u, wall.ground(u) + 0.2, 0.12)], 0.06, BLACK)
+            wall.downpipe(u, wall.ground(u) + 0.1, wall.top - 0.4, BLACK, size=0.12)
         if wall.facing in ("SE", "S"):
             # Service doors, two white air hoods and wall lights on the street side.
             for u in (wall.width * 0.36, wall.width * 0.42):
@@ -180,11 +180,10 @@ def gym(b, base, band):
                 low = wall.ground(u) + 0.03
                 wall.box(u - 1.05, u + 1.05, low, low + 2.25, 0, 0.05, BLACK)
                 for side in (-0.5, 0.5):
-                    wall.sheet(u + side - 0.46, u + side + 0.46, low + 0.02, low + 2.18, 0.055, "metal#6b6f70", body=False)
+                    wall.sheet(u + side - 0.46, u + side + 0.46, low + 0.02, low + 2.18, 0.07, "metal#6b6f70", body=False)
                     if b.level == 0:
-                        wall.tube([(u + side * 0.2, low + 0.95, 0.06), (u + side * 0.2, low + 0.95, 0.12), (u + side * 0.2, low + 1.2, 0.12), (u + side * 0.2, low + 1.2, 0.06)], 0.014, TRIM, 5)
-                wall.box(u - 0.14, u + 0.14, low + 2.5, low + 2.68, 0, 0.16, BLACK)
-                wall.light(u, low + 2.49, 0.09, 0.2, 0.1)
+                        wall.tube([(u + side * 0.2, low + 0.95, 0.07), (u + side * 0.2, low + 0.95, 0.13), (u + side * 0.2, low + 1.2, 0.13), (u + side * 0.2, low + 1.2, 0.07)], 0.014, TRIM, 5)
+                wall.wall_light(u, low + 2.5, 0.28, 0.18, 0.2, BLACK)
     base.roof(GREY, coping=BAND, inside=BAND)
     for wall in band.walls:
         wall.cell.fins(BANDRIB, 0.6, 0.05, 0.05, back=BAND)
