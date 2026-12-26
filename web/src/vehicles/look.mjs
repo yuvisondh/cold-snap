@@ -33,6 +33,8 @@ const SCENES = {
   lotjuly: [[-452, -262, 1.7], [-480, 1, -285], JULY, "warm"],
   cars: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
   carsjuly: [[0, 0, 0], [0, 0, 0], JULY, "warm"],
+  bus: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
+  tower: [[100, 32, 1.65], [20, 28, 53], NOON, "snowy"],
   train: [[462, -196, 1.7], [448, 2, -205], ARRIVE, "clear"],
   turn: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
 };
@@ -93,12 +95,20 @@ try {
     }, [at, look, Date.parse(time), WEATHER[weather], name]);
     await frames(phone ? 60 : 90);
     if (name === "bus") {
-      // The bus nearest to campus, from the pavement ahead of it.
-      await page.evaluate(() => {
-        const near = [...vehicles.buses.all.values()].map((b) => b.line.at(b.s + 9)).filter((p) => Math.abs(p.x) < 420 && Math.abs(p.z) < 500).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-        if (near) Object.assign(shot, { at: [near.x - near.dz * 4.5, near.z + near.dx * 4.5, 1.7], look: [near.x - near.dx * 14, 1.4, near.z - near.dz * 14] });
-        else console.log("no bus on campus");
+      // A bus standing at its stop with open doors, from the pavement ahead of it. Waits up to 20 s for one.
+      const found = await page.evaluate(async () => {
+        for (let k = 0; k < 40; k++) {
+          const near = [...vehicles.buses.all.values()].filter((b) => b.doors > 0.9).map((b) => ({ b, p: b.line.at(b.s + 9) })).filter(({ p }) => Math.abs(p.x) < 560 && Math.abs(p.z) < 640)[0];
+          if (near) {
+            const { b, p } = near;
+            Object.assign(shot, { at: [p.x - p.dz * 4.5, p.z + p.dx * 4.5, 1.7], look: [p.x - p.dx * 14, 1.4, p.z - p.dz * 14] });
+            return `${b.key} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}, doors ${b.doors.toFixed(2)}`;
+          }
+          await new Promise((done) => setTimeout(done, 500));
+        }
+        return "no bus at a stop";
       });
+      console.log("  bus:", found);
       await frames(40);
     }
     if (name.startsWith("cars")) {
@@ -159,6 +169,15 @@ try {
     await frames(2);
     const without = await count();
     await page.evaluate(() => vehicles.show(true));
+    if (name === "tower") {
+      for (const part of ["station", "tracks", "overpass", "trains", "buses", "cars", "shadows"]) {
+        await page.evaluate((part) => vehicles.show(false, part), part);
+        await frames(2);
+        const rest = await count();
+        await page.evaluate((part) => vehicles.show(true, part), part);
+        console.log(`  ${part}: ${(all.draws - rest.draws).toFixed(0)} draws, ${((all.triangles - rest.triangles) / 1000).toFixed(1)}k triangles`);
+      }
+    }
     console.log(`${name}: ${all.draws.toFixed(0)} draws, ${(all.triangles / 1e6).toFixed(2)}M triangles; vehicles alone ${(all.draws - without.draws).toFixed(0)} draws, ${Math.round((all.triangles - without.triangles) / 1000)}k triangles`);
   }
 } finally {

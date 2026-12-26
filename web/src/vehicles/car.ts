@@ -105,7 +105,7 @@ export function car(kind: CarKind, coarse = false): Builder {
   const cuts = new Set([...deck.map(([s]) => s), ...roof.map(([s]) => s)]);
   if (!coarse) {
     for (const p of shape.pillars) for (const d of [-0.04, 0.04]) cuts.add(p + d);
-    for (const a of axles) for (let i = 0; i <= 8; i++) cuts.add(a - arch * Math.cos((i / 8) * Math.PI));
+    for (const a of axles) for (let i = 0; i <= 6; i++) cuts.add(a - arch * Math.cos((i / 6) * Math.PI));
     for (const d of [0.02, 0.07, 0.15, 0.26, 0.4]) cuts.add(d).add(length - d);
   }
   let last = -1;
@@ -157,7 +157,7 @@ export function car(kind: CarKind, coarse = false): Builder {
     }
     return PAINT;
   };
-  const rows = coarse ? [0, 3, 5, 7, 9] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const rows = coarse ? [0, 3, 5, 7, 9] : [0, 1, 2, 3, 5, 6, 7, 8, 9];
   b.sheet(at.length, rows.length, (k, j) => {
     const [x, y] = sections[k]![rows[j]!]!;
     return [x, y, zAt(at[k]!)];
@@ -194,7 +194,7 @@ export function car(kind: CarKind, coarse = false): Builder {
       const [x0, x1] = [side * (half * 0.95 - 0.23), side * (half * 0.95 + 0.005)];
       const z = zAt(a);
       if (coarse) {
-        b.tube([x1 - side * 0.01, wheel, z], [x1 + side * 0.02, wheel, z], wheel, 8, TYRE, true, wheel * 0.97);
+        disc(b, side, x1 + side * 0.02, wheel, z);
         continue;
       }
       roadWheel(b, side, x0, x1, wheel, z);
@@ -205,9 +205,15 @@ export function car(kind: CarKind, coarse = false): Builder {
   return b;
 }
 
+/** A wheel seen from far away: eight corners, flat. */
+function disc(b: Builder, side: number, x: number, wheel: number, z: number): void {
+  const p = (i: number): V3 => [x, wheel + Math.sin((i / 8) * Math.PI * 2) * wheel, z - side * Math.cos((i / 8) * Math.PI * 2) * wheel];
+  for (let i = 1; i < 7; i++) b.triangle(p(0), p(i), p(i + 1), TYRE);
+}
+
 /** Tyre with a rounded shoulder, and a five-spoke rim set back inside it. */
 function roadWheel(b: Builder, side: number, inner: number, outer: number, wheel: number, z: number): void {
-  const sides = 16;
+  const sides = 14;
   b.tube([inner, wheel, z], [outer - side * 0.02, wheel, z], wheel, sides, TYRE);
   const p = (x: number, r: number, i: number): V3 => [outer + side * x, wheel + Math.sin((i / sides) * Math.PI * 2) * r * wheel, z + Math.cos((i / sides) * Math.PI * 2) * r * wheel];
   const ring = (x0: number, r0: number, x1: number, r1: number, look: Look) => {
@@ -262,14 +268,14 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
   const rw = sections.at(-1)![3]![0];
   for (const side of [-1, 1]) {
     const pair = (p: number, q: number) => (side > 0 ? [p, q] : [-q, -p]) as [number, number];
-    // From far away plain boxes do for the lamps.
+    // From far away flat lamps do.
     const [h0, h1] = pair(w * 0.58, w * 1.02);
-    b.box([h0, lampY - high, front - 0.24], [h1, lampY + high, front + 0.012], LENS, "z");
+    flat(h0, h1, lampY - high, lampY + high, false, LENS, 0.002);
     const [l0, l1] = pair(w * 0.68, w * 0.86);
     flat(l0, l1, lampY - high * 0.2, lampY + high * 0.62, false, HEAD, 0.004);
     const [t0, t1] = pair(rw * (kind === "sedan" ? 0.55 : 0.78), rw * 1.02);
     const tail = kind === "sedan" ? 0.13 : 0.32;
-    b.box([t0, rear - tail, back - 0.01], [t1, rear, back + 0.2], TAIL, "Z");
+    b.box([t0, rear - tail, back - 0.01], [t1, rear, back + 0.2], TAIL, side > 0 ? "ZYyx" : "ZYyX");
   }
 }
 
