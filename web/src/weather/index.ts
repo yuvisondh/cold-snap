@@ -3,8 +3,11 @@ import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { Air } from "./air";
 import { foliage, typicalWeather } from "./climate";
-import { Cover } from "./cover";
+import { Breath } from "./breath";
+import { Cover, eaves } from "./cover";
 import { Fall } from "./fall";
+import { Drift, Splashes } from "./ground";
+import { Leaves } from "./leaves";
 import { liveWeather, type Report } from "./live";
 import { approach, evolve, gust, snowCover } from "./state";
 
@@ -19,8 +22,15 @@ const ANOTHER_DAY = 48 * HOUR;
 export async function create(world: World): Promise<Module> {
   const picture = new URLSearchParams(location.search).has("at");
   const laptop = world.tier === "laptop";
-  const air = new Air(world, new Cover(world.terrain, world.buildings, CAMPUS, laptop ? 1 : 2));
+  const cover = new Cover(world.terrain, world.buildings, CAMPUS, laptop ? 1 : 2);
+  const air = new Air(world, cover);
+  // At most 60,000 on a laptop and 12,000 on a phone. Drift needs cold and splashes need rain or thaw,
+  // so never more than four of these five are drawn at once.
   const fall = new Fall(air, laptop ? 42_000 : 9000);
+  const drift = new Drift(air, laptop ? 13_000 : 2000);
+  const splashes = new Splashes(air, world, eaves(world.buildings, cover), laptop ? 3600 : 900);
+  const fallen = new Leaves(air, laptop ? 2600 : 500);
+  const breath = new Breath(air, world);
 
   /** The real or typical weather, moving on between two reports. */
   let real = typicalWeather(world.time);
@@ -50,7 +60,7 @@ export async function create(world: World): Promise<Module> {
 
   const wind = new Vector2();
   return {
-    objects: [fall.mesh],
+    objects: [fall.mesh, drift.mesh, splashes.mesh, fallen.mesh, breath.mesh],
     update(frame) {
       // Pictures move by equal steps, so the same address gives the same picture.
       const dt = picture ? 1 / 60 : frame;
@@ -91,7 +101,13 @@ export async function create(world: World): Promise<Module> {
       air.calm.value = world.settings.reducedMotion ? 1 : 0;
       // Between buildings, at head height, the wind is about two thirds of the forecast's 10 m wind.
       air.update(dt, wind.multiplyScalar(0.65));
-      fall.update(dt, now.precipitation, now.intensity, now.temperature, now.windSpeed);
+      const cold = shared.snowCover.value;
+      const rain = now.precipitation === "rain" ? now.intensity : 0;
+      fall.update(dt, now.precipitation, now.intensity, now.temperature);
+      drift.update(cold, now.temperature, speed, now.precipitation === "snow" ? now.intensity : 0);
+      splashes.update(rain, now.temperature > 0.5 ? cold * Math.min(now.temperature / 5, 1) : 0, now.wetness);
+      fallen.update(dt, leaves, autumn, cold, now.wetness);
+      breath.update(dt, now.temperature);
     },
   };
 }

@@ -154,7 +154,7 @@ export interface Eave {
   bottom: number;
 }
 
-/** Level upper edges of walls with at least 2.3 m of air below and open sky beside them. */
+/** Level upper edges of walls, 2.3 to 24 m above what is below. Drops from higher up blow away before they land. */
 export function eaves(buildings: Building[], cover: Cover): Eave[] {
   const found: Eave[] = [];
   for (const { faces } of buildings) {
@@ -171,7 +171,7 @@ export function eaves(buildings: Building[], cover: Cover): Eave[] {
         const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
         const [left, right] = [cover.topAt(mx + ox, mz + oz), cover.topAt(mx - ox, mz - oz)];
         const bottom = Math.min(left, right);
-        if (Math.min(ay, by) - bottom < 2.3) continue;
+        if (Math.min(ay, by) - bottom < 2.3 || ay - bottom > 24) continue;
         // Drops fall just clear of the wall.
         const side = (left < right ? 0.12 : -0.12) / 1.6;
         found.push({ ax: ax + ox * side, az: az + oz * side, bx: bx + ox * side, bz: bz + oz * side, y: Math.min(ay, by), bottom });

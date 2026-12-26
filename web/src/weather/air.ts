@@ -4,7 +4,7 @@ import {
 } from "three/webgpu";
 import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, float, Fn, hash, instanceIndex, ivec2, Loop, mix, mrt, positionGeometry,
-  select, texture, textureLoad, uniform, uniformArray, varying, vec2, vec4,
+  select, smoothstep, texture, textureLoad, uniform, uniformArray, varying, vec2, vec4,
 } from "three/tsl";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
@@ -256,6 +256,8 @@ export interface Card {
   colour: V3;
   /** Exposure time in seconds: how long a streak movement leaves. */
   shutter: F;
+  /** How fast things under a pixel wide fade with distance: 2 is true to size, less keeps far ones visible. */
+  fade: F;
 }
 
 /**
@@ -279,7 +281,7 @@ export function drawStreak(material: NodeMaterial, air: Air, card: Card): { shap
     .add(axis.mul(corner.x).mul(size.add(length)))
     .add(vec2(axis.y.negate(), axis.x).mul(corner.y).mul(size));
   const distance = eye.length();
-  const thin = card.size.div(size).pow(1.5).mul(size.div(size.add(length)).pow(0.62));
+  const thin = card.size.div(size).pow(card.fade).mul(size.div(size.add(length)).pow(0.55));
   const alpha = card.alpha.mul(thin).mul(distance.smoothstep(air.near, air.near.mul(2.2))).toVar();
   const behind = eye.z.greaterThan(-0.05).or(alpha.lessThan(0.004));
   material.vertexNode = select(behind, vec4(2, 2, 2, 1), cameraProjectionMatrix.mul(vec4(place, eye.z, 1)));
@@ -291,6 +293,9 @@ export function drawStreak(material: NodeMaterial, air: Air, card: Card): { shap
   material.opacityNode = varying(alpha);
   return { shape, stretch };
 }
+
+/** 1 below `from`, 0 above `to`, smooth between. (Shader languages leave smoothstep undefined with its edges swapped.) */
+export const fade = (from: number, to: number, value: Node<"float">): F => smoothstep(from, to, value).oneMinus() as unknown as F;
 
 /** The camera's forward direction. */
 export const ahead = (cameraWorldMatrix as unknown as Node<"mat4">).mul(vec4(0, 0, -1, 0)).xyz.normalize() as V3;
