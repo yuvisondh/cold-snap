@@ -35,7 +35,7 @@ const every = readdirSync(join(root, "blender/buildings")).filter((id) => exists
 for (const id of asked) if (!every.includes(id)) throw new Error(`blender/buildings/${id}/spec.json does not exist`);
 const names = asked.length ? asked : every;
 
-const shared = ["blender/kit", "blender"].flatMap((d) => readdirSync(join(root, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => join(root, d, f)));
+const shared = ["blender/kit", "blender", "blender/buildings"].flatMap((d) => readdirSync(join(root, d)).filter((f) => /\.(py|mjs)$/.test(f)).map((f) => join(root, d, f)));
 const city = readFileSync(join(root, "data/city/buildings.json"), "utf8");
 const shapes = new Map(JSON.parse(city).map((b) => [b.id, b.faces.flat()]));
 const holes = join(root, "data/osm/openings.json");

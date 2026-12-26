@@ -30,14 +30,13 @@ def cut(building):
                 _look(face[1], o, seen)
         building.mesh.faces = faces
         if seen:
-            depths = [round(d, 1) + 0.0 for d in seen.values()]
-            doors.append([o["x"], o["z"], max(sorted(set(depths)), key=depths.count)])
+            doors.append([o["x"], o["z"], round(sorted(seen.values())[len(seen) // 2], 1) + 0.0])
     return doors
 
 
 def _look(points, o, seen):
     """Looks at the hole from outside through an even grid and keeps, for each spot, how far behind the door's place
-    the first surface stands. Walls hidden further in never count."""
+    the first surface stands. Walls hidden further in never count, nor do low walls in front: it starts 1.2 m up."""
     normal, _ = newell(points)
     if normal[0] * o["ax"] + normal[2] * o["az"] < 0.9:
         return
@@ -48,7 +47,7 @@ def _look(points, o, seen):
     ring = [(a, p[1]) for (a, _), p in zip(flat, points)]
     for i in range(9):
         across = (i - 4) / 9 * o["width"]
-        for j in range(9):
+        for j in range(4, 9):
             if inside(ring, across, o["y"] + (j + 0.5) / 9 * o["height"]):
                 depth = -(d0 + (d1 - d0) * (across - a0) / (a1 - a0))
                 seen[i, j] = min(depth, seen.get((i, j), math.inf))
