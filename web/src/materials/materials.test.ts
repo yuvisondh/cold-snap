@@ -95,16 +95,31 @@ test("blurring keeps a flat field flat and spreads a point", () => {
 test("wheel tracks follow mapped lanes and leave open lots alone", () => {
   // One metre per cell; a two-lane road along z at x = 16, 24 m long, in a wide lot.
   const area = { minX: 0, maxX: 32, minZ: 0, maxZ: 32 };
-  const map = laneMap([{ kind: "residential", points: [[16, 4], [16, 28]] }], area, 32, 32);
-  const at = (x: number, z: number) => ({ across: (map[(z * 32 + x) * 2]! - 128) / 12, use: map[(z * 32 + x) * 2 + 1]! / 255 });
+  const map = laneMap([{ kind: "residential", points: [[16, 4], [16, 28]] }], () => 0, area, 32, 32);
+  const at = (x: number, z: number) => ({ across: (map[(z * 32 + x) * 4]! - 128) / 12, use: map[(z * 32 + x) * 4 + 1]! / 255 });
   expect(Math.abs(at(17, 16).across)).toBeCloseTo(1.5, 1);
   expect(at(14, 16).across).toBeCloseTo(-at(17, 16).across, 1);
   expect(at(17, 16).use).toBe(1);
   expect(at(25, 16).use).toBe(0);
   expect(at(16, 1).use).toBe(0);
   // A single lane runs in the middle of its line instead of beside it.
-  const single = laneMap([{ kind: "service", points: [[16.5, 0], [16.5, 32]] }], area, 32, 32);
-  expect((single[(16 * 32 + 16) * 2]! - 128) / 12).toBeCloseTo(1.75, 1);
+  const single = laneMap([{ kind: "service", points: [[16.5, 0], [16.5, 32]] }], () => 0, area, 32, 32);
+  expect((single[(16 * 32 + 16) * 4]! - 128) / 12).toBeCloseTo(1.75, 1);
+});
+
+test("water runs down along the road, whichever way it was drawn", () => {
+  const area = { minX: 0, maxX: 32, minZ: 0, maxZ: 32 };
+  const down = (x: number, z: number) => 5 - z * 0.03 + x * 0;
+  const flow = (points: [number, number][], heightAt: (x: number, z: number) => number) => {
+    const map = laneMap([{ kind: "residential", points }], heightAt, area, 32, 32);
+    return [2, 3].map((c) => (map[(16 * 32 + 17) * 4 + c]! - 128) / 127);
+  };
+  for (const points of [[[16, 4], [16, 28]], [[16, 28], [16, 4]]] as [number, number][][]) {
+    const [x, z] = flow(points, down) as [number, number];
+    expect(x).toBeCloseTo(0, 1);
+    expect(z).toBeGreaterThan(0.6);
+  }
+  expect(flow([[16, 4], [16, 28]], () => 5)).toEqual([0, 0]);
 });
 
 test("texture files fit the download limits", () => {

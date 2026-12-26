@@ -1,17 +1,14 @@
 import grid from "../../../data/city/terrain.json";
 import type { Building } from "../world/buildings";
-import type { Surface } from "../world/ground";
+import type { Surface as CitySurface } from "../world/ground";
 import type { Rect } from "../world/terrain";
 
 // No three.js in here: this runs in a worker (see worker.ts).
 
+/** What streets adds to the City's list: mapped courts with pavers, and lawns cut out of old paving. */
+type Surface = Omit<CitySurface, "kind"> & { kind: CitySurface["kind"] | "grass"; pavers?: true };
+
 const WIDTH = 2048;
-/** One in three larger concrete plazas is laid with pavers. A guess: the City data does not say which. */
-const isPaved = (s: Surface, i: number) => s.kind === "concrete" && area(s.rings[0]!) > 120 && (i * 2654435761) % 3 === 0;
-
-const area = (ring: [number, number][]) =>
-  Math.abs(ring.reduce((sum, [x, z], i) => { const [a, b] = ring[(i + 1) % ring.length]!; return sum + x * b - a * z; }, 0) / 2);
-
 /** The same height as `Terrain.heightAt`, which would bring all of three.js into the worker. */
 export function heightReader(samples: Uint16Array): (x: number, z: number) => number {
   const cell = (col: number, row: number) =>
@@ -38,7 +35,7 @@ export interface Maps {
   around: Picture;
   /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. One channel. */
   across: Picture;
-  /** See `laneMap`. Two channels. */
+  /** See `laneMap`. */
   lanes: Picture;
 }
 
@@ -61,9 +58,9 @@ export function paintMaps(
     });
     return context.getImageData(0, 0, WIDTH, height).data;
   };
-  const hard = paint((fill) => surfaces.forEach((s, i) => {
+  const hard = paint((fill) => surfaces.forEach((s) => {
     if (s.kind === "water") return;
-    fill(s.kind === "gravel" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : isPaved(s, i) ? "#00f" : "#0f0", s.rings, 1);
+    fill(s.kind === "gravel" || s.kind === "grass" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : s.pavers ? "#00f" : "#0f0", s.rings, 1);
   }));
   const loose = paint((fill) => {
     for (const s of surfaces) fill(s.kind === "gravel" ? "#f00" : s.kind === "path" || s.kind === "sidewalk" ? "#0f0" : "#000", s.rings, 1);
@@ -106,7 +103,7 @@ export function paintMaps(
     cover: phone ? half(cover, WIDTH, height) : { data: cover, width: WIDTH, height },
     around: { data: around, width: w, height: h },
     across: { data: directions(cover, w, h), width: w, height: h },
-    lanes: { data: laneMap(roads, rect, w, h), width: w, height: h },
+    lanes: { data: laneMap(roads, heightAt, rect, w, h), width: w, height: h },
   };
 }
 
@@ -142,12 +139,13 @@ const REACH = 8;
 /**
  * Where wheels run, from the mapped road lines. Red: metres across the road, counted so that lanes start at multiples
  * of `LANE` (128 is 0, 12 steps per metre). Green: how lane-like the place is. Open parts of parking lots have none.
+ * Blue and alpha: x and z of the way water runs along the road, 128 is still, longer where it is steeper.
  */
-export function laneMap(roads: RoadLine[], rect: Rect, width: number, height: number): Uint8Array {
+export function laneMap(roads: RoadLine[], heightAt: (x: number, z: number) => number, rect: Rect, width: number, height: number): Uint8Array {
   const cell = (rect.maxX - rect.minX) / width;
   const best = new Float32Array(width * height).fill(REACH);
-  const data = new Uint8Array(width * height * 2).fill(128);
-  for (let i = 1; i < data.length; i += 2) data[i] = 0;
+  const data = new Uint8Array(width * height * 4).fill(128);
+  for (let i = 1; i < data.length; i += 4) data[i] = 0;
   for (const { kind, service, oneway, lanes, points } of roads) {
     if (kind === "track") continue;
     const count = lanes ?? (kind === "service" ? 1 : oneway ? (kind === "secondary" || kind === "motorway" ? 2 : 1) : 2);
@@ -158,6 +156,8 @@ export function laneMap(roads: RoadLine[], rect: Rect, width: number, height: nu
       const [dx, dz] = [bx - ax, bz - az];
       const length = Math.hypot(dx, dz);
       if (!length) continue;
+      const fall = (heightAt(ax, az) - heightAt(bx, bz)) / length;
+      const run = (Math.sign(fall) * Math.min(1, 0.25 + Math.abs(fall) * 15) * 127) / length;
       const range = (a: number, b: number, from: number, limit: number) =>
         [Math.max(0, Math.floor((Math.min(a, b) - REACH - from) / cell)), Math.min(limit - 1, Math.ceil((Math.max(a, b) + REACH - from) / cell))] as const;
       const [x0, x1] = range(ax, bx, rect.minX, width);
@@ -174,8 +174,10 @@ export function laneMap(roads: RoadLine[], rect: Rect, width: number, height: nu
           const i = y * width + x;
           if (far >= best[i]!) continue;
           best[i] = far;
-          data[i * 2] = 128 + (Math.sign(side) * far + shift) * 12;
-          data[i * 2 + 1] = 255 * strength * Math.min(1, Math.max(0, (count * LANE) / 2 + 1 - far));
+          data[i * 4] = 128 + (Math.sign(side) * far + shift) * 12;
+          data[i * 4 + 1] = 255 * strength * Math.min(1, Math.max(0, (count * LANE) / 2 + 1 - far));
+          data[i * 4 + 2] = 128 + dx * run;
+          data[i * 4 + 3] = 128 + dz * run;
         }
       }
     }

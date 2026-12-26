@@ -3,8 +3,8 @@ import {
   type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
-  attribute, cameraViewMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
-  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, select, smoothstep, uniform, uv, vec2, vec3, vec4,
+  attribute, cameraViewMatrix, cameraWorldMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, roughness, select, smoothstep, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Textures } from "./load";
@@ -32,6 +32,8 @@ export interface Inputs {
 
 /** Every material this folder returns. Clones share textures and shader programs. */
 export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
+  /** Resolves once the pictures this surface reads are on the graphics chip. Until then it draws flat stand-ins, so wait for it before you photograph the surface or keep one of its textures. */
+  ready: Promise<void> = Promise.resolve();
   uvNode: V2 | null = null;
   tintNode: V3 | null = null;
   autumnNode: V3 | null = null;
@@ -39,8 +41,12 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   leafNode: V4 | null = null;
   snowNode: F | null = null;
   dryNode: F | null = null;
+  /** Ground only, from streets: x charcoal instead of pale pavers, y the flush concrete strip around them. Both 0 to 1. */
+  layNode: V2 | null = null;
   /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
   scatterNode: V4 | null = null;
+  /** Double glazing: the normal of the pane behind, in view space. It mirrors the surroundings a second time. */
+  innerNode: V3 | null = null;
   /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
   maskFor: ((material: SurfaceMaterial) => Node<"bool">) | null = null;
   /** Numbers for the shared shader; see `Look` in solid.ts. */
@@ -66,7 +72,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   }
 
   override setupLightingModel(): PhysicalLightingModel {
-    return this.scatterNode ? new ScatterModel() : new PhysicalLightingModel();
+    return this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
   }
 }
 
@@ -83,6 +89,26 @@ class ScatterModel extends PhysicalLightingModel {
   }
 }
 
+/** Radiance from a world direction, given by the lighting module. */
+interface Surroundings {
+  (direction: V3, roughness: F): V3;
+  /** Where the direction meets a building or the ground: xyz, and w = 1, or w = 0 for open sky. */
+  hit?(direction: V3): V4;
+  /** Radiance from the real surroundings, once `hit` is known. */
+  mirror?(direction: V3, roughness: F, hit: V4): V3;
+}
+
+/** Two panes a finger apart. They never lie quite parallel, so everything they mirror is seen twice, slightly shifted. */
+class PaneModel extends PhysicalLightingModel {
+  indirectRadiance(at: Surroundings, builder: NodeBuilder): void {
+    const mirrored = (normal: V3) => positionViewDirection.negate().reflect(normal).normalize().transformDirection(cameraWorldMatrix) as V3;
+    const [front, back] = [mirrored(normalView as V3).toVar(), mirrored((builder.material as SurfaceMaterial).innerNode!)];
+    const hit = at.hit?.(front).toVar();
+    const see = (direction: V3) => (hit ? at.mirror!(direction, roughness as F, hit) : at(direction, roughness as F));
+    (builder as unknown as { context: { radiance: { addAssign(value: V3): void } } }).context.radiance.addAssign(see(front).add(see(back)).mul(0.5));
+  }
+}
+
 // --- Results of a surface's main function, read by the material's other slots. ---
 
 export const out = {
@@ -92,6 +118,9 @@ export const out = {
   open: property("float", "sOpen"),
   glow: property("vec3", "sGlow"),
   scatter: property("vec4", "sScatter"),
+  /** Normal of the inner pane, and the colour glass mirrors at a right angle. */
+  inner: property("vec3", "sInner"),
+  coat: property("vec3", "sCoat"),
   /** Strength of reflections, for materials that draw some of their own. */
   gloss: property("float", "sGloss"),
 };
@@ -131,6 +160,11 @@ export const surfaceTint = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 => {
   if (tint.itemSize === 3) return attribute<"vec3">("tint", "vec3");
   const packed = attribute<"vec4">("tint", "vec4").rgb;
   return packed.mul(packed);
+});
+
+export const surfaceLay = /*@__PURE__*/ Fn((builder: NodeBuilder): V2 => {
+  const given = surfaceOf(builder).layNode;
+  return given ? vec2(given) : vec2(0);
 });
 
 export const surfaceWear = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
@@ -209,6 +243,8 @@ export const local = {
   /** 0 to 1: rime on cold surfaces, puddles frozen over, rain falling now. */
   frost: uniform(0),
   frozen: uniform(0),
+  /** Meltwater and rain running off, 0 to 1. */
+  stream: uniform(0),
   rain: uniform(0),
 };
 

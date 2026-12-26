@@ -70,8 +70,8 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
     const [tint, finish, glow, paint, power] = ["tint", "finish", "glow", "paint", "power"].map((name) => attribute<"vec4">(name, "vec4")) as unknown as [V4, V4, V4, V4, V4];
     switch (family) {
       case "ground": return ground(tex);
-      case "glass": return tinted(glassMaterial(tex, false), 0x1f2a30);
-      case "curtainwall": return tinted(glassMaterial(tex, true), 0x2a3a44);
+      case "glass": return tinted(glassMaterial(tex, false, laptop), 0x1f2a30);
+      case "curtainwall": return tinted(glassMaterial(tex, true, laptop), 0x2a3a44);
       case "snow": return snowMaterial(tex);
       case "ice": return iceMaterial(tex);
       case "water": return waterMaterial(tex);
@@ -121,13 +121,18 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const textures = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
+  const { textures, leaves, all } = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
   let mirror: Mirror | undefined;
-  world.material = createLibrary(textures, laptop, (tex) => {
+  const library = createLibrary(textures, laptop, (tex) => {
     const made = groundMaterial(tex, textures, CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });
+  world.material = (name) => {
+    const material = library(name);
+    material.ready = name.startsWith("leaf") ? leaves : all;
+    return material;
+  };
   const board = new URLSearchParams(location.search).has("board") ? (await import("./board")).createBoard(world) : undefined;
 
   return {
@@ -139,6 +144,8 @@ export async function create(world: World): Promise<Module> {
       const bare = 1 - shared.leaves.value;
       local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
       local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8 * bare;
+      const melting = Math.min(1, Math.max(0, temperature / 4)) * Math.min(1, shared.snowDepth.value * 40);
+      local.stream.value = Math.max(precipitation === "rain" ? intensity : 0, melting);
       local.rain.value = precipitation === "rain" ? intensity : 0;
       mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },

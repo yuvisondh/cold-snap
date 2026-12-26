@@ -7,7 +7,7 @@ import { shared } from "../world/shared";
 import type { Rect } from "../world/terrain";
 import type { Textures } from "./load";
 import { LANE } from "./maps";
-import { connect, local, out, SNOW, SurfaceMaterial, surfaceWear, type F, type Sampler, type V2, type V3 } from "./surface";
+import { connect, local, out, SNOW, SurfaceMaterial, surfaceLay, surfaceWear, type F, type Sampler, type V2, type V3 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
 
 // --- Lawn colour, shared by the ground and the grass blades that stand on it. ---
@@ -34,6 +34,9 @@ export function lawnColour(tex: Sampler, xz: V2): V3 {
 }
 
 // --- The ground. ---
+
+const PALE = vec3(0.584, 0.565, 0.521);
+const CHARCOAL = vec3(0.105, 0.109, 0.117);
 
 export interface Mirror {
   /** Moves the reflecting plane under the camera and switches it off when nothing is wet. */
@@ -87,16 +90,23 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const lawn = cut(shore.add(ragged.mul(float(1).sub(cover.r.mul(0.6)))), 0.018).toVar();
     const isConcrete = cut(cover.g.sub(cover.r)).toVar();
     const isPaver = cut(cover.b.sub(max(cover.r, cover.g))).toVar();
+    // Paved courts end in a flush strip of plain concrete.
+    const strip = surfaceLay().toVar();
+    isConcrete.assign(isConcrete.max(isPaver.mul(strip.y)));
+    isPaver.mulAssign(strip.y.oneMinus());
     const isGravel = cut(cover.a.sub(max(cover.r, cover.g, cover.b)).add(ragged)).toVar();
     const isRoad = smoothstep(0.55, 0.85, cover.r).toVar();
     // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
     const [wheels, between] = [float(0).toVar(), float(0).toVar()];
-    If(isRoad.greaterThan(0.01), () => {
+    // The way water runs along the curb.
+    const run = vec2(0).toVar();
+    If(cover.r.greaterThan(0.5), () => {
       const drive = maps.lanes.sample(spot).level(int(0)).toVar();
       const lane = fract(drive.r.mul(255).sub(128).div(12).add(broad.r.sub(0.5).mul(0.9)).div(LANE)).sub(0.5).abs().mul(LANE).toVar();
       const used = drive.g.mul(inside).mul(isRoad).mul(mid.r.mul(0.6).add(0.7)).clamp(0, 1).toVar();
       wheels.assign(smoothstep(0.42, 0.12, lane.sub(0.8).abs()).mul(used));
       between.assign(smoothstep(0.5, 0.1, lane).mul(used));
+      run.assign(drive.ba.mul(255).sub(128).div(127));
     });
 
     const colour = vec3(0.1).toVar();
@@ -120,6 +130,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       });
     };
     const hard = lawn.oneMinus();
+    const pixel = xz.fwidth().length().mul(0.6).toVar();
+    /** A joint `wide` metres across at distance `gap`; it fades instead of flickering when it is finer than a pixel. */
+    const seam = (gap: F, wide: number) => smoothstep(pixel.add(wide / 2), wide / 6, gap).mul(float(wide).div(pixel.add(wide)));
 
     lay(hard.mul(float(1).sub(max(isConcrete, isPaver, isGravel))), () => {
       const grain = loose("asphalt", xz, mid.r, dx, dy).toVar();
@@ -157,8 +170,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const lot = hash(floor(slab.x).add(floor(slab.y).mul(311)).add(40000)).toVar();
       const from = fract(slab).sub(0.5).abs().mul(-1).add(0.5).mul(1.5);
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.004));
-      const pixel = xz.fwidth().length().mul(0.6);
-      const joint = smoothstep(pixel.add(0.006), 0.002, gap).mul(float(0.012).div(pixel.add(0.012))).toVar();
+      const joint = seam(gap, 0.012).toVar();
       const chip = smoothstep(0.035, 0.012, gap.add(mid.g.mul(0.03))).mul(smoothstep(0.6, 0.75, fine.r));
       const crack = cracks.a.mul(step(0.74, lot)).toVar();
       const base = vec3(0.4, 0.375, 0.335).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
@@ -172,22 +184,29 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     });
 
     lay(hard.mul(isPaver), () => {
-      const coord = laid.toVar();
-      if (laptop) relief(tex, "paver", coord, lx, ly, away, 0.009, turn);
-      const grain = tex.layer("paver", coord, lx, ly).toVar();
-      // Bands of light and dark stone, as in the MacEwan plaza.
-      const band = smoothstep(0.02, 0, fract(coord.x.div(9.6)).sub(0.5).abs().sub(0.25)).toVar();
-      const tone = mix(vec3(0.33, 0.3, 0.265), vec3(0.17, 0.16, 0.155), band).mul(broad.r.mul(0.35).add(0.83));
-      const moss = smoothstep(0.42, 0.2, grain.a).mul(smoothstep(0.55, 0.75, mid.g));
+      const grain = loose("concrete", laid.mul(1.7), mid.r, lx.mul(1.7), ly.mul(1.7)).toVar();
+      // Large smooth pavers, 0.6 x 0.3 m, every second row moved by half. Each has its own tone, and a few have settled.
+      const row = floor(laid.y.div(0.3));
+      const place = vec2(laid.x.div(0.6).add(row.mul(0.5)), laid.y.div(0.3)).toVar();
+      const lot = hash(floor(place.x).add(row.mul(577)).add(70000)).toVar();
+      const from = fract(place).sub(0.5).abs().mul(-1).add(0.5).mul(vec2(0.6, 0.3));
+      const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.002)).toVar();
+      const joint = seam(gap, 0.007).toVar();
+      const tone = mix(PALE, CHARCOAL, strip.x).mul(lot.mul(0.16).add(0.86)).mul(broad.r.mul(0.24).add(0.84));
+      const stain = smoothstep(0.58, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
+      // Sand and a little moss fill the joints where the ground stays damp.
+      const fill = mix(vec3(0.13, 0.115, 0.09), vec3(0.07, 0.085, 0.03), smoothstep(0.55, 0.75, mid.g));
       return {
-        colour: mix(tone.mul(grain.r.mul(2)), vec3(0.09, 0.1, 0.04), moss.mul(0.6)),
-        slopes: grain.gb, height: grain.a, rough: float(0.8), porous: float(0.8),
+        colour: mix(tone.mul(grain.r.mul(1.4).add(0.3)).mul(stain.mul(-0.22).add(1)), fill, joint.mul(0.8)),
+        slopes: mix(grain.gb, vec2(0.5), 0.3).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.014)),
+        height: grain.a.mul(0.3).add(0.55).sub(joint.mul(0.5)),
+        rough: float(0.78), porous: float(0.7),
       };
     });
 
     lay(hard.mul(isGravel), () => {
       const coord = xz.toVar();
-      if (laptop) relief(tex, "gravel", coord, dx, dy, away, 0.022, (v) => v);
+      if (laptop) relief(tex, coord, dx, dy, away, 0.022);
       const grain = tex.layer("gravel", coord, dx, dy).toVar();
       const packed = smoothstep(0.4, 0.7, broad.g);
       const stones = vec3(0.27, 0.245, 0.21).mul(grain.r.mul(2)).mul(mid.r.mul(0.35).add(0.8));
@@ -230,6 +249,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     // Pools are few and wide: they need a real dip. A finer edge would break them into chips.
     const basin = around.r.sub(0.5).clamp(-0.3, 0.25).mul(0.8).add(broad.r.mul(0.62)).add(vast.g.mul(0.24)).add(mid.r.mul(0.09)).add(wear.a.mul(0.5)).add(isRoad.mul(0.03)).toVar();
     const waterline = basin.add(shared.wetness.mul(0.2)).sub(0.785).add(height.sub(0.5).mul(-0.022)).sub(lawn.mul(0.24)).sub(isGravel.mul(0.06)).toVar();
+    // Meltwater and rain run along the gutter: a strip half a metre wide that swells and narrows.
+    const gutter = smoothstep(0.51, 0.56, cover.r).mul(smoothstep(0.84, 0.66, cover.r.add(mid.g.sub(0.5).mul(0.16)))).mul(smoothstep(0.1, 0.3, run.length())).mul(smoothstep(0.02, 0.35, local.stream)).toVar();
+    waterline.assign(waterline.max(gutter.sub(0.5).mul(0.09).add(height.sub(0.5).mul(-0.02))));
     const puddle = smoothstep(0, 0.012, waterline).mul(smoothstep(0.03, 0.2, shared.wetness)).toVar();
     // Drying starts on high grains far from the pools; joints, cracks and shores stay dark longest.
     const shoreline = smoothstep(-0.1, -0.012, waterline.add(fine.g.sub(0.5).mul(0.05))).toVar();
@@ -267,12 +289,12 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     If(open.greaterThan(0.003), () => {
       const ice = local.frozen;
       // Wind pushes small ripples along; two copies of the pattern fade in and out so it never stretches.
-      const flow = shared.wind.mul(0.05).add(mid.gr.sub(0.5).mul(0.1)).toVar();
+      const flow = mix(shared.wind.mul(0.05).add(mid.gr.sub(0.5).mul(0.1)), run.mul(0.6), gutter).toVar();
       const beat = time.mul(0.55);
       const [p1, p2] = [fract(beat), fract(beat.add(0.5))];
       const w1 = tex.layer("snow", xz.mul(3.1).sub(flow.mul(p1).mul(5)), dx.mul(3.1), dy.mul(3.1)).gb;
-      const w2 = tex.layer("snow", xz.yx.mul(2.7).sub(flow.mul(p2).mul(5)).add(3.3), dx.yx.mul(2.7), dy.yx.mul(2.7)).gb;
-      const breeze = smoothstep(0.5, 9, shared.wind.length()).mul(0.34).add(0.03);
+      const w2 = tex.layer("snow", xz.yx.mul(2.7).sub(flow.yx.mul(p2).mul(4.4)).add(3.3), dx.yx.mul(2.7), dy.yx.mul(2.7)).gb;
+      const breeze = smoothstep(0.5, 9, shared.wind.length()).mul(0.34).add(0.03).max(gutter.mul(0.42));
       const ripple = mix(w1, w2, p1.sub(0.5).abs().mul(2)).sub(0.5).mul(breeze).toVar();
       ripple.addAssign(raindrops(xz, dx, dy).mul(local.rain));
       const frozenBend = slopes.sub(0.5).mul(0.25).add(wide.gb.sub(0.5).mul(0.3));
@@ -323,15 +345,15 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
   };
 }
 
-/** Shifts `coord` along the line of sight so stones and joints have real depth near the viewer. */
-function relief(tex: Sampler, layer: "paver" | "gravel", coord: V2, dx: V2, dy: V2, away: F, depth: number, turn: (v: V2) => V2): void {
+/** Shifts `coord` along the line of sight so stones have real depth near the viewer. */
+function relief(tex: Sampler, coord: V2, dx: V2, dy: V2, away: F, depth: number): void {
   If(away.lessThan(9), () => {
     const view = positionViewDirection.transformDirection(cameraViewMatrix.transpose() as never) as unknown as V3;
     const steps = 8;
-    const drop = turn(view.xz).div(view.y.max(0.2)).mul(depth / steps).mul(smoothstep(9, 4, away)).negate().toVar();
+    const drop = view.xz.div(view.y.max(0.2)).mul(depth / steps).mul(smoothstep(9, 4, away)).negate().toVar();
     const line = float(1).toVar();
     Loop(steps, () => {
-      If(tex.layer(layer, coord, dx, dy).a.greaterThanEqual(line), () => { Break(); });
+      If(tex.layer("gravel", coord, dx, dy).a.greaterThanEqual(line), () => { Break(); });
       (coord as V2 & { addAssign(v: V2): void }).addAssign(drop);
       line.subAssign(1 / steps);
     });
