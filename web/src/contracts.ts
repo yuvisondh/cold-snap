@@ -56,6 +56,8 @@ export interface RouteStep {
   metres: number;
   seconds: number;
   points: Point[];
+  /** Uses a guessed door or an indoor link that nobody has checked on site. */
+  unsure?: boolean;
 }
 
 export interface Route {
