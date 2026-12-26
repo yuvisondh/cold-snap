@@ -302,4 +302,3 @@ def build(b):
     lower[0].clutter(seed=5, count=6)
     planter(b, -162.4, -66.2)
     planter(b, -141.5, -66.4)
-    b.rest()

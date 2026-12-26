@@ -264,4 +264,3 @@ def build(b):
     b.unit(9.5, 45.5, 1.8, 2.6, 1.7, facing=330, y=deck)
     for x, z in ((25.5, 40.0), (28.5, 41.5), (12.0, 67.0)):
         b.stack(x, z, 2.4, y=deck)
-    b.rest()

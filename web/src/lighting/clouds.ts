@@ -181,6 +181,7 @@ export class Clouds {
 
   /** Paints the next `pieces` of sky, or all of it at once. */
   update(renderer: WebGPURenderer, atOnce: boolean, pieces = 1): void {
+    if (!atOnce && !pieces) return;
     aside(renderer, () => {
       this.shadowPass.run(renderer, this.shadowTarget);
       const side = Math.sqrt(this.tiles);

@@ -1,14 +1,13 @@
 import { type Color, type Node } from "three/webgpu";
 import { attribute, float, Fn, uv, vec3 } from "three/tsl";
-import roadsUrl from "../../../data/osm/roads.json?url";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, paintMaps, type Mirror, type RoadLine } from "./ground";
+import { groundMaterial, type Mirror } from "./ground";
+import { loadTextures, type Textures } from "./load";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, meshMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
-import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type V4 } from "./surface";
-import { loadTextures, type Textures } from "./textures";
+import { connect, local, out, sampler, SurfaceMaterial, surfaceTint, surfaceWear, type F, type Sampler, type V4 } from "./surface";
 
 export type { Inputs } from "./surface";
 export type { SurfaceMaterial };
@@ -32,7 +31,7 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, fuzz: 0.55 },
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
   // Indoors.
-  terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0.02, rough: 0.24, porous: 0.1, units: [1.2, 1.2, 0.005, 0], uneven: 0.04, blotch: 0.06, streak: 0, edge: 0x9c958a, fill: 0x7d6540 },
+  terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0, rough: 0.15, porous: 0.1, units: [1.2, 1.2, 0.005, 0], blotch: 0.05, streak: 0, edge: 0x9c958a, fill: 0x7d6540, kind: "polished" },
   ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.9, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.07, blotch: 0.04, streak: 0, edge: 0xb5a88c, fill: 0xe2e2de },
   carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, fill: 0x33353a, fuzz: 0.35 },
   mesh: { colour: 0xa4a6a6, layer: "metal", bump: 0.4, rough: 0.5, metal: 0.5, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x8a7a6a },
@@ -46,7 +45,7 @@ export const FAMILIES = [
 ];
 
 /** Makes and remembers materials by name: "family", "family#rrggbb" or "family#vertex" (colour from the mesh's `tint`). */
-export function createLibrary(textures: Textures, laptop: boolean, ground: () => SurfaceMaterial): (name: string) => SurfaceMaterial {
+export function createLibrary(textures: Textures, laptop: boolean, ground: (tex: Sampler) => SurfaceMaterial): (name: string) => SurfaceMaterial {
   const tex = sampler(textures.layers);
   const graphs = new Map<Kind, Node<"vec3">>();
   const basics = new Map<string, SurfaceMaterial>();
@@ -70,9 +69,9 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: () =>
     }
     const [tint, finish, glow, paint, power] = ["tint", "finish", "glow", "paint", "power"].map((name) => attribute<"vec4">(name, "vec4")) as unknown as [V4, V4, V4, V4, V4];
     switch (family) {
-      case "ground": return ground();
-      case "glass": return tinted(glassMaterial(tex, false), 0x1f2a30);
-      case "curtainwall": return tinted(glassMaterial(tex, true), 0x2a3a44);
+      case "ground": return ground(tex);
+      case "glass": return tinted(glassMaterial(tex, false, laptop), 0x1f2a30);
+      case "curtainwall": return tinted(glassMaterial(tex, true, laptop), 0x2a3a44);
       case "snow": return snowMaterial(tex);
       case "ice": return iceMaterial(tex);
       case "water": return waterMaterial(tex);
@@ -122,13 +121,18 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const [textures, roads] = await Promise.all([loadTextures(world.tier), fetch(roadsUrl).then((r) => r.json() as Promise<RoadLine[]>)]);
+  const { textures, leaves, all } = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
   let mirror: Mirror | undefined;
-  world.material = createLibrary(textures, laptop, () => {
-    const made = groundMaterial(sampler(textures.layers), paintMaps(world.surfaces, world.buildings, world.terrain, roads, CAMPUS), CAMPUS, laptop);
+  const library = createLibrary(textures, laptop, (tex) => {
+    const made = groundMaterial(tex, textures, CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });
+  world.material = (name) => {
+    const material = library(name);
+    material.ready = name.startsWith("leaf") ? leaves : all;
+    return material;
+  };
   const board = new URLSearchParams(location.search).has("board") ? (await import("./board")).createBoard(world) : undefined;
 
   return {
@@ -140,6 +144,8 @@ export async function create(world: World): Promise<Module> {
       const bare = 1 - shared.leaves.value;
       local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
       local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8 * bare;
+      const melting = Math.min(1, Math.max(0, temperature / 4)) * Math.min(1, shared.snowDepth.value * 40);
+      local.stream.value = Math.max(precipitation === "rain" ? intensity : 0, melting);
       local.rain.value = precipitation === "rain" ? intensity : 0;
       mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },

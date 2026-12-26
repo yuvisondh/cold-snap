@@ -18,7 +18,7 @@ On the shared machine put `python3 <team folder>/heavy.py` in front. Files land 
 
 1. Read `spec.json` and look at the photos in `data/private/photos/` and `data/private/look/` (main checkout). Look only: never trace, crop or commit them.
 2. Build with `--pictures` before you write anything. The facts alone already give walls, windows, roof edges and vents.
-3. Write a `build.py` for what makes the place recognisable: usually one or two sides, the entrance and the roof. End it with `b.rest()`, which finishes everything you did not touch from the facts.
+3. Write a `build.py` for what makes the place recognisable: usually one or two sides, the entrance and the roof. End it with `b.rest()`, which finishes everything you did not touch from the facts. It never draws City roofs over a building whose blocks you made; if some of its roofs slope or curve, call `b.slopes("roof#6b645c")` before it.
 4. Fix every PROBLEM line. Read the notes: they name walls you split but did not fill.
 5. Compare with the photo again. Look at it in the site: `node qa/shot.mjs out.jpg "at=x,z&look=x,y,z&only=buildings"`.
 

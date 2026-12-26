@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { build, preview } from "vite";
 import { chromium } from "playwright-core";
+import { settled } from "./settled.mjs";
 
 const views = JSON.parse(readFileSync(new URL("views.json", import.meta.url), "utf8"));
 let args = process.argv.slice(2);
@@ -35,6 +36,7 @@ async function shoot(file, options) {
   page.on("pageerror", (e) => problems.add(String(e).slice(0, 400)));
   await page.goto(`http://localhost:${port}/?${options}`);
   const ready = await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 45000 }).then(() => true, () => false);
+  if (ready && !(await settled(page))) console.log(`${file}: still loading after 30 s`);
   await page.screenshot({ path: file, type: "jpeg", quality: 90 });
   const cost = await page.evaluate(() => {
     const { render, memory } = window.world?.renderer.info ?? {};

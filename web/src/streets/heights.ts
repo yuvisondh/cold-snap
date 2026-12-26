@@ -48,7 +48,7 @@ export interface MappedStreets {
 }
 
 export interface Tracks {
-  tracks: { points: [number, number][] }[];
+  tracks: { service?: string; points: [number, number][] }[];
   platforms: { ring: [number, number][] }[];
 }
 
