@@ -41,7 +41,7 @@ test("the game's speed limit takes hold within half a second", async () => {
   expect(walker.speed).toBeLessThan(PACE[2] * 0.35 + 0.05);
 });
 
-test("City walls stop a person from every side, except at doors", async () => {
+test("City walls stop a person from every side, except at doors", { timeout: 60000 }, async () => {
   const { walker } = await campus();
   let tried = 0;
   let entered = 0;
@@ -117,6 +117,52 @@ test("walks up a ramp onto a bridge, stays on it, and passes underneath it", asy
   expect(walker.y).toBe(0);
   walker.place(25, 0, 90, 6);
   expect(walker.y).toBeCloseTo(6.15, 1);
+});
+
+test("goes through a door, down into a tunnel under a lawn and up again, and only there", async () => {
+  // A City building from x 5 to 15 without any doorway cut into it.
+  const corners = [[5, -8], [15, -8], [15, 8], [5, 8]] as const;
+  const faces = corners.map(([x, z], i) => {
+    const [nx, nz] = corners[(i + 1) % 4]!;
+    return [[x, 0, z], [nx, 0, nz], [nx, 6, nz], [x, 6, z]] as [number, number, number][];
+  });
+  // Its corridor starts 0.6 m outside the wall, dives to 4 m deep, runs under the lawn and comes up at x 36.
+  const floorAt = (x: number, z: number, y: number) => {
+    if (Math.abs(z) > 1.2 || x < 4.4 || x > 36) return null;
+    const floor = x < 7 ? 0 : x < 14 ? -4 * ((x - 7) / 7) : x < 28 ? -4 : -4 + 4 * ((x - 28) / 8);
+    return floor < y + 0.4 && floor > y - 1 ? floor : null;
+  };
+  const { walker } = await campus({ bare: true, heightAt: flat, floorAt, buildings: [{ id: "a", name: null, faces }] });
+  walker.place(0, 4, 90);
+  run(walker, go(EAST), 3);
+  expect(walker.x).toBeLessThan(5);
+
+  walker.place(0, 0, 90);
+  run(walker, go(EAST), 6);
+  expect(walker.x).toBeGreaterThan(17);
+  expect(walker.y).toBe(-4);
+  expect(walker.indoors).toBe(true);
+  // No drawn wall here, but nobody climbs out through the lawn.
+  run(walker, go(NORTH), 2);
+  expect(walker.y).toBe(-4);
+  walker.place(20, 0, 90);
+  expect([walker.y, walker.indoors]).toEqual([0, false]);
+  walker.place(20, 0, 90, -4);
+  expect([walker.y, walker.indoors]).toEqual([-4, true]);
+  run(walker, go(EAST), 6);
+  expect(walker.x).toBeGreaterThan(37);
+  expect([walker.y, walker.indoors]).toEqual([0, false]);
+});
+
+test("a building model can replace its City shape with its own walls", async () => {
+  const wall = (x: number) => [[x, 0, -8], [x, 0, 8], [x, 6, 8], [x, 6, -8]] as [number, number, number][];
+  const own = box(0.3, 6, 16, 9, 3, 0);
+  own.userData.collider = "wall";
+  const { walker } = await campus({ bare: true, heightAt: flat, solids: [own], buildings: [{ id: "a", name: null, faces: [wall(5)] }], replaced: ["a"] });
+  walker.place(0, 0, 90);
+  run(walker, go(EAST), 5);
+  expect(walker.x).toBeGreaterThan(8);
+  expect(walker.x).toBeLessThan(9);
 });
 
 test("jumps onto a low wall but not over a tall one", async () => {

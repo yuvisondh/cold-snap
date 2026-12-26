@@ -81,7 +81,7 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
     const lit = step(luck(9), mix(float(0.42), float(0.56), shared.night)).toVar();
     const warm = mix(vec3(1, 0.86, 0.66), vec3(0.9, 0.97, 1), step(0.4, luck(10)));
     const power = lit.mul(mix(float(0.32), float(1), shared.night)).mul(luck(11).mul(0.6).add(0.55)).toVar();
-    const glow = scene.mul(daylight.add(warm.mul(power).mul(0.95))).add(warm.mul(strip).mul(power).mul(3)).toVar();
+    const glow = scene.mul(daylight.add(warm.mul(power).mul(0.75))).add(warm.mul(strip).mul(power).mul(3)).toVar();
     // At night, dark rooms still catch a little light from the corridor.
     glow.addAssign(scene.mul(vec3(0.02, 0.018, 0.015)).mul(shared.night));
 

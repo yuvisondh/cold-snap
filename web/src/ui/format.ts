@@ -61,6 +61,14 @@ export function due(at: number, now: number): string {
   return m < 1 ? "Now" : m <= 60 ? `${m} min` : clock(at);
 }
 
+/** The departures after the next one: "then 25 and 40 min". */
+export function thenDue(times: number[], now: number): string {
+  const said = times.map((at) => due(at, now));
+  if (!said.length) return "";
+  const minutesOnly = said.every((s) => s.endsWith(" min"));
+  return `then ${said.map((s, i) => (minutesOnly && i < said.length - 1 ? s.replace(" min", "") : s)).join(" and ")}`;
+}
+
 export function ago(at: number, now: number): string {
   const m = Math.round((now - at) / 60_000);
   if (m < 2) return "just now";

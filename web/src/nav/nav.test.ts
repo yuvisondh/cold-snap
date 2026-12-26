@@ -90,9 +90,13 @@ test("step-free routes have no stairs, and say so when there is none", { timeout
 });
 
 test("one route takes under 20 ms", () => {
-  const start = performance.now();
-  for (let i = 0; i < 20; i++) nav.route("VCG", "MTH", indoor);
-  expect((performance.now() - start) / 20).toBeLessThan(20);
+  const times = Array.from({ length: 21 }, () => {
+    const start = performance.now();
+    nav.route("VCG", "MTH", indoor);
+    return performance.now() - start;
+  });
+  // The middle one, because a busy machine can hold up any single run.
+  expect(times.sort((a, b) => a - b)[10]).toBeLessThan(20);
 });
 
 test("routes start and end at any position", () => {
@@ -111,6 +115,14 @@ test("heights follow the ground, and bridge decks stay above the road", () => {
   const route = nav.route(STATION, "ICT", plain, (x, z) => terrain.heightAt(x, z))!;
   const points = route.steps.flatMap((s) => s.points);
   for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.01);
+});
+
+test("steps over guessed doors and hand-added links say so", () => {
+  const indoor = { preferIndoor: true, stepFree: false };
+  expect(nav.route("BI", "ST", indoor)!.steps.some((s) => s.unsure)).toBe(true);
+  expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.unsure).toBe(true);
+  expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.text).toMatch(/ to Energy/);
+  expect(nav.route(STATION, "ICT", plain)!.steps.some((s) => s.unsure)).toBe(false);
 });
 
 test("isIndoors is true in corridors and false outside", () => {

@@ -1,6 +1,6 @@
 import { DoubleSide, type DataTexture } from "three/webgpu";
 import {
-  cameraViewMatrix, float, Fn, fract, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, texture, time, uv, vec2, vec3, vec4,
+  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, texture, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { lawnColour } from "./ground";
@@ -14,11 +14,18 @@ const toView = (n: V3): V3 => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
 export function snowMaterial(tex: Sampler): SurfaceMaterial {
   return connect(new SurfaceMaterial({ color: 0xffffff }), Fn(() => {
     const xz = positionWorld.xz.toVar();
-    // Steep sides are mapped from the side so banks do not smear.
     const n0 = normalWorldGeometry.toVar();
-    const flat: V2 = xz.add(vec2(positionWorld.y.mul(0.7)));
+    const flat: V2 = xz;
     const wear = surfaceWear().toVar();
     const near = tex.layer("snow", flat).toVar();
+    // Steep sides of banks are mapped from the side, whichever way they face.
+    const steep = smoothstep(0.86, 0.6, n0.y).toVar();
+    const eastward = step(n0.z.abs(), n0.x.abs()).toVar();
+    const [sx, sy] = [dFdx(positionWorld).toVar(), dFdy(positionWorld).toVar()];
+    If(steep.greaterThan(0.01), () => {
+      const side = (v: V3): V2 => vec2(mix(v.x, v.z, eastward), v.y);
+      near.assign(mix(near, tex.layer("snow", side(positionWorld), side(sx), side(sy)), steep));
+    });
     const wide = tex.layer("snow", flat.yx.mul(0.19)).toVar();
     const mid = tex.noise(flat, 3.7).toVar();
     const fine = tex.noise(flat.yx, 0.83).toVar();
@@ -35,13 +42,19 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     colour.mulAssign(smoothstep(0.66, 0.8, fine.g).mul(wear.b).mul(-0.55).add(1));
 
     const lumps = vec2(fine.g.sub(0.5), fine.r.sub(0.5)).mul(trod.mul(0.9).add(dirt.mul(0.5)));
-    const slope = near.gb.sub(0.5).mul(1.3).add(wide.gb.sub(0.5).mul(1.5)).add(lumps).toVar();
+    // Wind ripples only here and there, as on the ground.
+    const windy = smoothstep(0.5, 0.72, tex.noise(xz, 37).g).mul(0.75).add(0.25);
+    const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(lumps).toVar();
     // Single crystals flash when they happen to mirror the sun.
     const crystal = tex.noise(flat, 0.61).a.toVar();
     const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();
     slope.addAssign(vec2(fract(crystal.mul(91.7)).sub(0.5), fract(crystal.mul(47.3)).sub(0.5)).mul(flash).mul(0.9));
 
-    out.normal.assign(toView(vec3(n0.x.add(slope.x), n0.y, n0.z.add(slope.y))));
+    out.normal.assign(toView(n0.add(mix(
+      vec3(slope.x, 0, slope.y),
+      vec3(slope.x.mul(eastward.oneMinus()), slope.y, slope.x.mul(eastward)),
+      steep,
+    ))));
     out.rough.assign(mix(mix(float(0.72), float(0.24), flash), float(0.42), melt.max(trod.mul(0.35))).clamp(0.05, 1));
     out.metal.assign(0);
     out.open.assign(wear.r.mul(0.3).add(0.7).mul(near.a.mul(0.12).add(0.88)));

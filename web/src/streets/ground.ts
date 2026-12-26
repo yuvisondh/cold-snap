@@ -1,14 +1,14 @@
 import {
-  BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, NearestFilter, LinearFilter, RedFormat, RepeatWrapping, RGBAFormat, Sphere,
+  BufferAttribute, BufferGeometry, DataTexture, DataUtils, FloatType, HalfFloatType, Mesh, NearestFilter, LinearFilter, RedFormat, RepeatWrapping, RGBAFormat, Sphere,
   UnsignedByteType, Vector2, Vector3, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, Fn, If, int, ivec2, max, min, mix, normalLocal, positionLocal, positionPrevious, select, smoothstep, sqrt, texture,
+  abs, attribute, clamp, float, Fn, If, int, fract, ivec2, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, texture,
   textureLoad, uniform, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import { DIP, DIP_REACH, Heights, LIP, NOISE, NOISE_CELL, PER_METRE, RAMP_REACH, RISE, RISE_REACH, SINK, TILE, WINDOW } from "./heights";
+import { DIP, DIP_REACH, Heights, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, UNITS, WINDOW } from "./heights";
 
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
@@ -36,9 +36,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   noise.minFilter = noise.magFilter = LinearFilter;
   noise.needsUpdate = true;
   const across = (WINDOW / TILE) * heights.size;
-  const pixels = new Uint8Array(across * across * 4);
-  for (let i = 0; i < pixels.length; i += 4) pixels[i] = pixels[i + 1] = 0;
-  const near = new DataTexture(pixels, across, across, RGBAFormat, UnsignedByteType);
+  // Metres as half floats: road level, cleared area, wall (negative) or hole (positive), curb.
+  const pixels = new Uint16Array(across * across * 4);
+  const near = new DataTexture(pixels, across, across, RGBAFormat, HalfFloatType);
   near.wrapS = near.wrapT = RepeatWrapping;
   near.minFilter = near.magFilter = LinearFilter;
 
@@ -46,7 +46,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const grow = uniform(1);
   const eye = uniform(new Vector2());
 
-  /** B-spline height (x) and its slope along x and z (y, z). */
+  const ease = (t: Float) => smoothstep(0, 1, t) as unknown as Float;
+
+  /** B-spline height (x) and its slope along x and z (y, z), easing into hills beyond the City's grid. */
   const base = Fn(([p]: [V2]) => {
     const uv = p.sub(vec2(frame.x, frame.z)).div(frame.cell).toVar();
     const corner = uv.floor().toVar();
@@ -72,7 +74,11 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
         total.addAssign(vec3(w[i]!.x.mul(w[j]!.y), d[i]!.x.mul(w[j]!.y).div(frame.cell), w[i]!.x.mul(d[j]!.y).div(frame.cell)).mul(h));
       }
     }
-    return total;
+    const edge = max(vec2(frame.x + frame.cell, frame.z + frame.cell).sub(p), p.sub(vec2(frame.x + (heights.cols - 2) * frame.cell, frame.z + (heights.rows - 2) * frame.cell)));
+    const out = ease(max(edge, 0).length().div(HILLS) as unknown as Float).toVar();
+    const hills = sin(p.x.div(310).add(p.y.div(530))).mul(5).add(sin(p.y.div(270).sub(p.x.div(610))).mul(4))
+      .add(ease(p.y.negate().sub(900).div(2200) as unknown as Float).mul(45)).sub(ease(p.y.sub(700).div(2200) as unknown as Float).mul(45)).sub(3);
+    return mix(total, vec3(hills, 0, 0), out);
   });
 
   /** How much of the detailed map to use: 1 near the person, 0 at the edge of the window. */
@@ -80,18 +86,17 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const away = abs(p.sub(eye));
     return smoothstep(110, 94, max(away.x, away.y)) as unknown as Float;
   };
-  /** low, clear, wall or hole, curb: raw map values from 0 to 1. */
+  /** low, clear, wall or hole, curb. */
   const around = (p: V2): V4 => texture(near, p.div(WINDOW)).level(int(0)) as unknown as V4;
-  const metres = (v: Float): Float => v.mul(255).sub(128).div(PER_METRE) as unknown as Float;
   const bumps = (p: V2): V4 => texture(noise, p.div(NOISE * NOISE_CELL)).level(int(0)).mul(2).sub(1) as unknown as V4;
   const fade = (t: Float): Float => t.oneMinus().clamp(0, 1).pow(2) as unknown as Float;
 
   /** The same sums as `kerb`, `uneven` and holes in heights.ts, for a fixed side of the curb. */
   const added = (p: V2, m: V4, road: Node<"bool">): Float => {
-    const low = metres(m.x as unknown as Float);
-    const clear = metres(m.y as unknown as Float);
-    const wall = max(m.z.mul(-255).add(128), 0).div(PER_METRE);
-    const hole = max(m.z.mul(255).sub(128), 0).div(127).pow(2).mul(SINK);
+    const low = m.x;
+    const clear = m.y;
+    const wall = max(m.z.negate(), 0);
+    const hole = max(m.z, 0);
     const there = m.w.mul(2).min(1);
     const full = m.w.mul(2).sub(1).max(0);
     const dip = there.mul(fade(max(low, 0).div(DIP_REACH) as unknown as Float)).mul(-DIP);
@@ -113,14 +118,13 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const snowOn = (p: V2, m: V4): Float => {
     const snow = shared.snowDepth;
     const n = bumps(p);
-    const ease = (t: Float) => smoothstep(0, 1, t) as unknown as Float;
     const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
-    const low = metres(m.x as unknown as Float);
-    const clear = metres(m.y as unknown as Float);
-    const wall = max(m.z.mul(-255).add(128), 0).div(PER_METRE);
+    const low = m.x;
+    const clear = m.y;
+    const wall = max(m.z.negate(), 0);
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
     const lawn = snow.mul(n.y.mul(0.22).add(0.95)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
-    const pushed = sqrt(snow).mul(1.15).min(0.75);
+    const pushed = sqrt(snow).mul(1.15).min(0.75).mul(bumps(p.mul(3.1) as unknown as V2).w.mul(0.32).add(1));
     const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
     const full = m.w.mul(2).sub(1).max(0);
     const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float));
@@ -137,10 +141,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const p = spot.xy.mul(grow).add(centre).toVar();
     const keep = within(p as unknown as V2).toVar();
     const m = around(p as unknown as V2).toVar();
-    const road = metres(m.x as unknown as Float).greaterThan(-0.075).toVar();
+    const road = m.x.greaterThan(-0.075).toVar();
     // Slide vertices beside a curb onto its line: road side to the face, walk side to the back.
     If(keep.greaterThan(0.5).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
-      const low = metres(m.x as unknown as Float).toVar();
+      const low = m.x.toVar();
       const e = 0.25;
       const gx = around(p.add(vec2(e, 0)) as unknown as V2).x.sub(around(p.sub(vec2(e, 0)) as unknown as V2).x);
       const gz = around(p.add(vec2(0, e)) as unknown as V2).x.sub(around(p.sub(vec2(0, e)) as unknown as V2).x);
@@ -157,7 +161,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const b = base(p as unknown as V2).toVar();
     const here = (q: V2, mm: V4): Float => {
       const h = added(q, mm, road as unknown as Node<"bool">);
-      return (snow ? h.add(max(snowOn(q, mm), -0.05)) : h) as unknown as Float;
+      return (snow ? h.add(max(snowOn(q, mm), 0).add(0.006)) : h) as unknown as Float;
     };
     const height = here(p as unknown as V2, m as unknown as V4).mul(keep).toVar();
     // Slope of the small shapes, measured one cell away.
@@ -168,17 +172,16 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const sz = here(pz as unknown as V2, around(pz as unknown as V2)).mul(keep).sub(height).div(e);
     normalLocal.assign(vec3(b.y.add(sx).negate(), 1, b.z.add(sz).negate()).normalize());
     if (snow) {
-      const low = metres(m.x as unknown as Float);
-      const clear = metres(m.y as unknown as Float);
-      const thick = snowOn(p as unknown as V2, m as unknown as V4);
-      const dirt = smoothstep(-1.6, 0.4, low).mul(smoothstep(0.02, 0.2, m.w)).mul(0.75);
+      const low = m.x;
+      const clear = m.y;
+      const dirt = smoothstep(-1.1, 0.7, low).mul(smoothstep(0.02, 0.2, m.w)).mul(bumps(p as unknown as V2).w.mul(0.2).add(0.42));
       snowWear.assign(vec4(1, smoothstep(0.9, 0.1, clear.negate()).mul(0.8), dirt.mul(keep), 0));
       // Beyond the detailed map the ground itself turns white, so sink out of sight.
-      height.assign(select(keep.lessThan(0.02).or(thick.lessThan(-0.02)), height.sub(0.25), height));
+      height.assign(select(keep.lessThan(0.02), height.sub(0.25), height));
     } else {
-      const low = metres(m.x as unknown as Float);
+      const low = m.x;
       const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).min(1)).mul(keep);
-      const hole = max(m.z.mul(255).sub(128), 0).div(24).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
+      const hole = max(m.z, 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
       groundWear.assign(vec4(1, 0, gutter.mul(0.8), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
@@ -186,10 +189,26 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return world3;
   })();
 
+  /**
+   * Where snow lies, decided per pixel: the grid is too coarse for its thin rim. Crumbs of several
+   * sizes break the line, and the last centimetres are scattered grains.
+   */
+  const lies = Fn(() => {
+    const p = positionWorld.xz as unknown as V2;
+    const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
+    const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+    return snowOn(p, around(p)).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002));
+  });
+
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
     const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
+    if (snow) {
+      material.maskNode = lies() as never;
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = material.polygonOffsetUnits = -1;
+    }
     return material;
   };
 
@@ -201,6 +220,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
 
   // ---- moving along with the camera
 
+  const half = halves();
   const loaded = new Map<number, string>();
   const tilesAcross = WINDOW / TILE;
   const wanted: [number, number, number][] = [];
@@ -215,7 +235,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const n = heights.size;
     const left = (slot % tilesAcross) * n;
     const top = Math.floor(slot / tilesAcross) * n;
-    for (let r = 0; r < n; r++) pixels.set(tile.subarray(r * n * 4, (r + 1) * n * 4), ((top + r) * across + left) * 4);
+    for (let r = 0, i = 0; r < n; r++) {
+      let o = ((top + r) * across + left) * 4;
+      for (let c = 0; c < n * 4; c++) pixels[o++] = half[tile[i++]! + 32768]!;
+    }
     near.needsUpdate = true;
     return true;
   }
@@ -251,13 +274,20 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     for (const mesh of snow) mesh.visible = covered && grow.value < 4;
     for (const mesh of [...ground, ...snow]) {
       const sphere = mesh.geometry.boundingSphere!;
-      const half = (mesh.userData.half as number) * grow.value;
-      sphere.center.set(centre.value.x + (mesh.userData.x as number) * half * 0.5, at.y, centre.value.y + (mesh.userData.z as number) * half * 0.5);
-      sphere.radius = half * 0.75;
+      const wide = (mesh.userData.half as number) * grow.value;
+      sphere.center.set(centre.value.x + (mesh.userData.x as number) * wide * 0.5, at.y, centre.value.y + (mesh.userData.z as number) * wide * 0.5);
+      sphere.radius = wide * 0.75;
     }
   }
   update();
   return { objects: [...ground, ...snow], update, noise, near, centre };
+}
+
+/** Half-float bits for every whole number of the map. */
+function halves(): Uint16Array {
+  const out = new Uint16Array(65536);
+  for (let i = 0; i < 65536; i++) out[i] = DataUtils.toHalfFloat((i - 32768) / UNITS);
+  return out;
 }
 
 /** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
@@ -305,6 +335,3 @@ function quadrants(cells: number, first: number, rings: number, material: NodeMa
   });
 }
 
-export { min };
-export type { Float, V2, V4 };
-void positionLocal;
