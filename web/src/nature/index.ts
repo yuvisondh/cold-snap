@@ -4,14 +4,14 @@ import type { Module, World } from "../world/world";
 import { Impostors } from "./impostors";
 import { plant, withMapped, type OsmFile, type TreeFile } from "./place";
 import { Library, PlantField } from "./plants";
-import { growAll } from "./species";
+import { growAll, growSprays } from "./species";
 
 const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
 
 /** Trees, shrubs, grass, rocks and leaves. */
 export async function create(world: World): Promise<Module> {
   const [city, osm] = await Promise.all([load<TreeFile>(treesUrl), load<OsmFile>(osmUrl)]);
-  const library = new Library(growAll());
+  const library = new Library(growAll(), growSprays());
   const rows = withMapped(city, osm, (x, z) => world.ground.kindAt(x, z) === "grass");
   const plants = plant(rows, world.heightAt, (kind, height, luck) => {
     const known = library.names.indexOf(city.kinds[kind]!);
