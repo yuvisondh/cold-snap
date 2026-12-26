@@ -28,7 +28,7 @@ def planks(b, cell, key):
     if b.level:
         cell.fill(SLATE)
     elif cell.w > 0.3 and cell.h > 0.3:
-        cell.panels(lambda i, j: tone(b, key, i, j, 3), 2.0, 0.36, gap=0.014, depth=0.02)
+        cell.panels(lambda i, j: tone(b, key, i, j, 3), 2.0, 0.36, gap=0.014, depth=0.035)
     else:
         cell.fill(SLATE)
 
@@ -115,7 +115,7 @@ def west_underside(b):
             t0, t1 = 0.3 + 9.4 * i / n + 0.012, 0.3 + 9.4 * (i + 1) / n - 0.012
             (sa, ha), (sb, hb) = at(j / m + 0.004), at((j + 1) / m - 0.004)
             quad(b, WOOD, [(sa, t0, ha), (sa, t1, ha), (sb, t1, hb), (sb, t0, hb)], inside)
-    quad(b, DARK, [(s0, 0.3, top + 0.01), (s0, 9.7, top + 0.01), (s1, 9.7, low + 0.02), (s1, 0.3, low + 0.02)], inside)
+    quad(b, DARK, [(s0, 0.3, top + 0.04), (s0, 9.7, top + 0.04), (s1, 9.7, low + 0.05), (s1, 0.3, low + 0.05)], inside)
     for t in (0.3, 9.7):
         quad(b, WOOD, [(s0, t, top), (s1, t, top), (s1, t, low)], (8, 5, 5))
     if b.level < 2:
@@ -136,7 +136,7 @@ def east_underside(b):
             m = 3 if b.level == 0 else 1
             ka, kb = j / m + 0.004, (j + 1) / m - 0.004
             quad(b, WOOD, [(s0 + 0.05 + (s1 - s0) * k, t, low + (top - low) * k) for k, t in ((ka, t0), (ka, t1), (kb, t1), (kb, t0))], middle)
-    quad(b, DARK, [(s0 + 0.03, 0.25, low), (s0 + 0.03, 9.75, low), (s1 + 0.03, 9.75, top), (s1 + 0.03, 0.25, top)], middle)
+    quad(b, DARK, [(s0, 0.25, low), (s0, 9.75, low), (s1, 9.75, top), (s1, 0.25, top)], middle)
     for t in (0.25, 9.75):
         quad(b, SKY, [(s0, t, low), (s0, t, top), (s1, t, top)], (BACK, 5, 3))
     if b.level < 2:

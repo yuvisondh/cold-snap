@@ -6,7 +6,7 @@ import numpy as np
 from .city import ground_at
 
 FAMILIES = set("brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint "
-               "asphalt paving rubber plastic fabric fence lamp".split())
+               "asphalt paving rubber plastic fabric fence mesh lamp".split())
 AO_REACH = 6.0
 
 

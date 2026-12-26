@@ -37,7 +37,7 @@ def slot(b, wall):
     """The full-height dark slot with a bar at every floor."""
     wall.cell.fill(DARK)
     a, c, v0, v1 = max(b.visible(wall.cell), key=lambda r: (r[1] - r[0]) * (r[3] - r[2]))
-    wall.sheet(a, c, v0, v1, 0.01, GLASS, body=False)
+    wall.sheet(a, c, v0, v1, 0.025, GLASS, body=False)
     if b.level == 0:
         v = TOP - 1.2
         while v > v0 + 1:

@@ -1,12 +1,13 @@
 import buildingsUrl from "../../../data/city/buildings.json?url";
 import surfacesUrl from "../../../data/city/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
+import groundUrl from "../../../data/osm/ground.json?url";
 import roadsUrl from "../../../data/osm/roads.json?url";
 import type { Rect } from "../world/terrain";
 import { heightReader, paintMaps, type Picture } from "./maps";
-import { unpackAll } from "./textures";
+import { unpackLayers, unpackLeaves } from "./textures";
 
-/** What load.ts asks for once, and gets back in two messages: the four maps, then the pictures from the files. */
+/** What load.ts asks for once, and gets back in three messages: leaves, the four maps, the surface layers. */
 export interface Order {
   tier: "laptop" | "phone";
   rect: Rect;
@@ -18,12 +19,13 @@ const send = (delivery: Delivery) =>
 
 addEventListener("message", async ({ data: { tier, rect } }: MessageEvent<Order>) => {
   // The page has just loaded the same files, so these come from the browser's cache.
-  const [surfaces, buildings, roads, heights] = await Promise.all([
-    ...[surfacesUrl, buildingsUrl, roadsUrl].map((url) => fetch(url).then((r) => r.json())),
+  const files = Promise.all([
+    ...[surfacesUrl, groundUrl, buildingsUrl, roadsUrl].map((url) => fetch(url).then((r) => r.json())),
     fetch(terrainUrl).then((r) => r.arrayBuffer()),
   ]);
-  const { lanes, across, around, cover } = paintMaps(surfaces, buildings, heightReader(new Uint16Array(heights)), roads, rect, tier === "phone");
+  send({ leaves: await unpackLeaves(tier) });
+  const [surfaces, planting, buildings, roads, heights] = await files;
+  const { lanes, across, around, cover } = paintMaps(surfaces, planting, buildings, heightReader(new Uint16Array(heights)), roads, rect, tier === "phone");
   send({ lanes: [lanes], across: [across], around: [around], cover: [cover] });
-  const { leaves, layers } = await unpackAll(tier);
-  send({ leaves, layers: [layers] });
+  send({ layers: [await unpackLayers(tier)] });
 });
