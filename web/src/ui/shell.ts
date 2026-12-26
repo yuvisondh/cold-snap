@@ -232,7 +232,10 @@ export function start(pick: (spot: Spot) => void, enter: () => void): void {
   document.body.append(root);
   map.onPick = pick;
   map.home();
-  input.addEventListener("focus", () => { if (current !== "search") void open("search"); });
+  // Passing through with Tab opens nothing. A click, the / key, an arrow or typing does.
+  const look = () => { if (current !== "search") void open("search"); };
+  input.addEventListener("click", look);
+  input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") look(); });
   searchBar.addEventListener("submit", enter);
   weatherButton.setAttribute("aria-label", "Weather and time");
   label("race", "Race", "Race");
@@ -242,7 +245,7 @@ export function start(pick: (spot: Spot) => void, enter: () => void): void {
     if (e.key === "Escape" && current) { e.preventDefault(); close(); }
     if (typing || e.ctrlKey || e.metaKey || e.altKey || root.dataset.racing === "true") return;
     const keys: Record<string, () => void> = {
-      "/": () => input.focus(), m: () => view(inWorld() ? "map" : "world"), p: () => void open("passport"), r: () => void open("race"), t: () => void open("trains"),
+      "/": () => { input.focus(); look(); }, m: () => view(inWorld() ? "map" : "world"), p: () => void open("passport"), r: () => void open("race"), t: () => void open("trains"),
     };
     const run = keys[e.key.toLowerCase()];
     if (run) { e.preventDefault(); run(); }
