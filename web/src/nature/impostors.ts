@@ -122,6 +122,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   const leafOut = varyingProperty("vec3", "vPicLeaf");
   const fallOut = varyingProperty("vec3", "vPicFall");
   const needles = varyingProperty("float", "vPicNeedles");
+  const topOut = varyingProperty("float", "vPicTop");
 
   const position = Fn(() => {
     const size = shapeOf(library, form.z, 1).toVar();
@@ -158,6 +159,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     leafOut.assign(leaf.rgb.mul(luck));
     fallOut.assign(fall.rgb.mul(luck));
     needles.assign(fall.w);
+    // Snow lies on top of the boughs, so more of it shows from above.
+    topOut.assign(smoothstep(0, 0.8, eye.y).mul(0.14));
     // Rounded like a crown: the edges face sideways, the top faces the sky.
     normalLocal.assign(normalize(right.mul(across.mul(0.85)).add(vec3(0, along.mul(0.95).add(0.05), 0)).add(eye.mul(0.75))));
     return settle(select(shown.lessThan(0.004), vec3(0, -1e4, 0), p));
@@ -183,7 +186,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     autumn: fallOut as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
     leaf: vec4(0.48, picked.mul(0.6), needles.mul(0.35).add(0.25), select(shown, float(1), float(0))) as V4,
-    // Snow on the lit side of the crown, less on bare wood.
-    snow: mix(float(0.35), shade.mul(0.72), picked) as F,
+    // Snow in patches on the open side of the crown, dark between them, less on bare wood.
+    snow: mix(float(0.35), shade.sub(0.45).mul(1.3).add(0.47).add(topOut), picked) as F,
   };
 }

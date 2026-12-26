@@ -28,7 +28,7 @@ export const shapeOf = (library: Library, shape: F, row: 0 | 1 | 2): V4 => libra
 /** What nature may spend, by device. Triangles count the main picture and shadows together. */
 export const BUDGET = {
   laptop: { full: 8, triangles: 520_000, shadow: 26, impostor: 56, tile: 112, twig: 512, steps: { wood: 5, leaves: 3, sprays: 4, shadow: 3 } },
-  phone: { full: 3, triangles: 130_000, shadow: 9, impostor: 20, tile: 64, twig: 256, steps: { wood: 3, leaves: 2, sprays: 2, shadow: 2 } },
+  phone: { full: 3, triangles: 130_000, shadow: 9, impostor: 20, tile: 64, twig: 256, steps: { wood: 3, leaves: 2, sprays: 2, shadow: 1 } },
 };
 
 /** Where the viewer is, also while shadows are drawn from the light's side. */
