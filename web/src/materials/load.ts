@@ -1,5 +1,5 @@
 import {
-  DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RedFormat, RepeatWrapping, RGBAFormat, RGFormat, type TextureNode, type WebGPURenderer,
+  DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RedFormat, RepeatWrapping, RGBAFormat, type TextureNode, type WebGPURenderer,
 } from "three/webgpu";
 import { texture } from "three/tsl";
 import type { Picture } from "./maps";
@@ -13,8 +13,8 @@ export type Textures = Record<Name, TextureNode<"vec4">>;
 const DEPTH = Object.keys(LAYERS).length;
 
 /** `flat` is one pixel: no slope, no cracks, bare trees, lawn everywhere. */
-const RULES: Record<Name, { flat: number[]; format?: typeof RGFormat | typeof RedFormat; smooth: "no" | "yes" | "far"; anisotropy?: number }> = {
-  lanes: { flat: [128, 0], format: RGFormat, smooth: "yes" },
+const RULES: Record<Name, { flat: number[]; format?: typeof RedFormat; smooth: "no" | "yes" | "far"; anisotropy?: number }> = {
+  lanes: { flat: [128, 0, 128, 128], smooth: "yes" },
   across: { flat: [0], format: RedFormat, smooth: "no" },
   around: { flat: [128, 0, 0, 0], smooth: "far" },
   cover: { flat: [0, 0, 0, 0], smooth: "far" },

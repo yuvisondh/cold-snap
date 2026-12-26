@@ -98,12 +98,15 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const isRoad = smoothstep(0.55, 0.85, cover.r).toVar();
     // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
     const [wheels, between] = [float(0).toVar(), float(0).toVar()];
-    If(isRoad.greaterThan(0.01), () => {
+    // The way water runs along the curb.
+    const run = vec2(0).toVar();
+    If(cover.r.greaterThan(0.5), () => {
       const drive = maps.lanes.sample(spot).level(int(0)).toVar();
       const lane = fract(drive.r.mul(255).sub(128).div(12).add(broad.r.sub(0.5).mul(0.9)).div(LANE)).sub(0.5).abs().mul(LANE).toVar();
       const used = drive.g.mul(inside).mul(isRoad).mul(mid.r.mul(0.6).add(0.7)).clamp(0, 1).toVar();
       wheels.assign(smoothstep(0.42, 0.12, lane.sub(0.8).abs()).mul(used));
       between.assign(smoothstep(0.5, 0.1, lane).mul(used));
+      run.assign(drive.ba.mul(255).sub(128).div(127));
     });
 
     const colour = vec3(0.1).toVar();
@@ -246,6 +249,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     // Pools are few and wide: they need a real dip. A finer edge would break them into chips.
     const basin = around.r.sub(0.5).clamp(-0.3, 0.25).mul(0.8).add(broad.r.mul(0.62)).add(vast.g.mul(0.24)).add(mid.r.mul(0.09)).add(wear.a.mul(0.5)).add(isRoad.mul(0.03)).toVar();
     const waterline = basin.add(shared.wetness.mul(0.2)).sub(0.785).add(height.sub(0.5).mul(-0.022)).sub(lawn.mul(0.24)).sub(isGravel.mul(0.06)).toVar();
+    // Meltwater and rain run along the gutter: a strip half a metre wide that swells and narrows.
+    const gutter = smoothstep(0.51, 0.56, cover.r).mul(smoothstep(0.84, 0.66, cover.r.add(mid.g.sub(0.5).mul(0.16)))).mul(smoothstep(0.1, 0.3, run.length())).mul(smoothstep(0.02, 0.35, local.stream)).toVar();
+    waterline.assign(waterline.max(gutter.sub(0.5).mul(0.09).add(height.sub(0.5).mul(-0.02))));
     const puddle = smoothstep(0, 0.012, waterline).mul(smoothstep(0.03, 0.2, shared.wetness)).toVar();
     // Drying starts on high grains far from the pools; joints, cracks and shores stay dark longest.
     const shoreline = smoothstep(-0.1, -0.012, waterline.add(fine.g.sub(0.5).mul(0.05))).toVar();
@@ -283,12 +289,12 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     If(open.greaterThan(0.003), () => {
       const ice = local.frozen;
       // Wind pushes small ripples along; two copies of the pattern fade in and out so it never stretches.
-      const flow = shared.wind.mul(0.05).add(mid.gr.sub(0.5).mul(0.1)).toVar();
+      const flow = mix(shared.wind.mul(0.05).add(mid.gr.sub(0.5).mul(0.1)), run.mul(0.6), gutter).toVar();
       const beat = time.mul(0.55);
       const [p1, p2] = [fract(beat), fract(beat.add(0.5))];
       const w1 = tex.layer("snow", xz.mul(3.1).sub(flow.mul(p1).mul(5)), dx.mul(3.1), dy.mul(3.1)).gb;
-      const w2 = tex.layer("snow", xz.yx.mul(2.7).sub(flow.mul(p2).mul(5)).add(3.3), dx.yx.mul(2.7), dy.yx.mul(2.7)).gb;
-      const breeze = smoothstep(0.5, 9, shared.wind.length()).mul(0.34).add(0.03);
+      const w2 = tex.layer("snow", xz.yx.mul(2.7).sub(flow.yx.mul(p2).mul(4.4)).add(3.3), dx.yx.mul(2.7), dy.yx.mul(2.7)).gb;
+      const breeze = smoothstep(0.5, 9, shared.wind.length()).mul(0.34).add(0.03).max(gutter.mul(0.42));
       const ripple = mix(w1, w2, p1.sub(0.5).abs().mul(2)).sub(0.5).mul(breeze).toVar();
       ripple.addAssign(raindrops(xz, dx, dy).mul(local.rain));
       const frozenBend = slopes.sub(0.5).mul(0.25).add(wide.gb.sub(0.5).mul(0.3));

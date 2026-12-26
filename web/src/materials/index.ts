@@ -139,6 +139,8 @@ export async function create(world: World): Promise<Module> {
       const bare = 1 - shared.leaves.value;
       local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
       local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8 * bare;
+      const melting = Math.min(1, Math.max(0, temperature / 4)) * Math.min(1, shared.snowDepth.value * 40);
+      local.stream.value = Math.max(precipitation === "rain" ? intensity : 0, melting);
       local.rain.value = precipitation === "rain" ? intensity : 0;
       mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },

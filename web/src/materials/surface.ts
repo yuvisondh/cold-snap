@@ -241,6 +241,8 @@ export const local = {
   /** 0 to 1: rime on cold surfaces, puddles frozen over, rain falling now. */
   frost: uniform(0),
   frozen: uniform(0),
+  /** Meltwater and rain running off, 0 to 1. */
+  stream: uniform(0),
   rain: uniform(0),
 };
 
