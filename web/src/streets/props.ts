@@ -5,7 +5,7 @@ import { KINDS as FURNITURE, type Kind, type Thing } from "./furniture";
 import type { Heights } from "./heights";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
-import { chunkOf, type Made } from "./stream";
+import { chunkOf, looseMesh, type Made } from "./stream";
 
 const KINDS: Record<string, Kind> = { ...FURNITURE, ...SIGN_KINDS };
 const UP = new Vector3(0, 1, 0);
@@ -31,7 +31,7 @@ export class Props {
   build(chunk: string, near: boolean, into: Made): void {
     for (const thing of this.chunks.get(chunk) ?? []) {
       const kind = KINDS[thing.k];
-      if (!kind) continue;
+      if (!kind || kind.push) continue;
       const y = near ? this.heights.heightAt(thing.x, thing.z) : this.heights.base(thing.x, thing.z);
       this.place.makeRotationY(turn(thing.h));
       if (kind.flat) {
@@ -63,6 +63,17 @@ export class Props {
     return shape;
   }
 
+  /** Things people can knock over are meshes of their own, so that the player module can move them. */
+  private loose(world: World, thing: Thing, mass: number, y: number, angle: number): void {
+    const mesh = looseMesh(pack(this.model(thing, true), new Matrix4()).get("tinted")!, world.material("tinted"));
+    mesh.position.set(thing.x, y, thing.z);
+    mesh.rotation.y = angle;
+    mesh.updateMatrixWorld();
+    mesh.userData = { collider: "push", mass };
+    world.scene.add(mesh);
+    world.solids.push(mesh);
+  }
+
   /** Tells the other modules about light and obstacles. */
   register(world: World): void {
     const unseen = new MeshBasicMaterial({ visible: false });
@@ -76,7 +87,8 @@ export class Props {
         world.lamps.push({ x: thing.x + Math.sin(angle) * out, y: y + (thing.n ?? 4.5) - 0.02, z: thing.z + Math.cos(angle) * out, colour });
       }
       if (kind.post) world.posts.push([thing.x, thing.z, kind.post]);
-      if (kind.box) {
+      if (kind.push) this.loose(world, thing, kind.push, y, angle);
+      else if (kind.box) {
         const [w, h, d] = kind.box;
         const solid = new Mesh(new BoxGeometry(w, h, d), unseen);
         solid.position.set(thing.x, y + h / 2, thing.z);

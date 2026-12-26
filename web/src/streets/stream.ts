@@ -145,3 +145,13 @@ function slot(look: Look, field: Field): string {
   if (look === "tinted") return field === "wear" ? "finish" : field;
   return field === "wear" ? "color" : field === "glow" ? "" : field;
 }
+
+/** A single thing as a mesh of its own. */
+export function looseMesh(part: Packed, material: Material): Mesh {
+  const geometry = new BufferGeometry();
+  for (const field of FIELDS) geometry.setAttribute(slot("tinted", field), new BufferAttribute(part[field], WIDTH[field], part[field] instanceof Uint8Array));
+  geometry.setIndex(new BufferAttribute(part.index, 1));
+  const mesh = new Mesh(geometry, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}

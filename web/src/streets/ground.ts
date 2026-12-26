@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import { DIP, DIP_REACH, Heights, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, UNITS, WINDOW } from "./heights";
+import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, UNITS, WINDOW } from "./heights";
 
 type Float = Node<"float">;
 type V2 = Node<"vec2">;
@@ -96,7 +96,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const low = m.x;
     const clear = m.y;
     const wall = max(m.z.negate(), 0);
-    const hole = max(m.z, 0);
+    const hole = select(m.z.greaterThan(1), 0, max(m.z, 0));
     const there = m.w.mul(2).min(1);
     const full = m.w.mul(2).sub(1).max(0);
     const dip = there.mul(fade(max(low, 0).div(DIP_REACH) as unknown as Float)).mul(-DIP);
@@ -197,14 +197,17 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-    return snowOn(p, around(p)).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002));
+    const m = around(p).toVar();
+    return snowOn(p, m as unknown as V4).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.z.lessThan(HIDE));
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
     const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
-    if (snow) {
+    // No ground inside buildings: rooms bring their own floors, some below street level.
+    if (!snow) material.maskNode = within(positionWorld.xz as unknown as V2).lessThan(0.5).or(around(positionWorld.xz as unknown as V2).z.lessThan(HIDE)) as never;
+    else {
       material.maskNode = lies() as never;
       material.polygonOffset = true;
       material.polygonOffsetFactor = material.polygonOffsetUnits = -1;
@@ -290,8 +293,8 @@ function halves(): Uint16Array {
   return out;
 }
 
-/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
-function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
+/** Points (x, z, cell size) and triangles of the rings, in four corner pieces. */
+export function ringGrid(cells: number, first: number, rings: number): { position: number[]; index: number[][] } {
   const position: number[] = [];
   const index: number[][] = [[], [], [], []];
   const half = cells / 2;
@@ -321,6 +324,13 @@ function quadrants(cells: number, first: number, rings: number, material: NodeMa
       }
     }
   }
+  return { position, index };
+}
+
+/** Four corner pieces, each reaching from the camera to the horizon, so those behind are skipped. */
+function quadrants(cells: number, first: number, rings: number, material: NodeMaterial): Mesh[] {
+  const { position, index } = ringGrid(cells, first, rings);
+  const half = cells / 2;
   const shared = new BufferAttribute(new Float32Array(position), 3);
   return index.map((list, i) => {
     const geometry = new BufferGeometry();

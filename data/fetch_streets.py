@@ -30,6 +30,9 @@ RAW = HERE / "raw" / "streets"
 # The part people really walk around in; furniture placed by rule stays inside it.
 CORE = box(-560, -420, 420, 420)
 WORLD = box(-1246, -742, 598, 846)
+# 32 Avenue NW crosses Crowchild Trail on a bridge that the vehicles module draws. The ground there is the
+# cutting below, so it gets no curbs, paint or street things.
+DECK = shapely.union_all([LineString([(218.2, -530.8), (277.2, -595.0)]), LineString([(267.4, -603.4), (210.0, -541.5)])]).buffer(9, cap_style="flat")
 GUTTER = 0.28  # concrete pan between asphalt and curb face
 CURB = 0.15  # curb width and height
 
@@ -77,14 +80,49 @@ def surfaces():
 
 
 def footprints():
-    """Every building outline on the ground."""
-    shapes = []
+    """(every building outline, the part of them that stands on the ground, well inside the walls)."""
+    height = terrain()
+    shapes, raised = [], []
     for b in json.loads((HERE / "city" / "buildings.json").read_text()):
         faces = [Polygon([(x, z) for x, _, z in f]) for f in b["faces"] if len(f) > 2]
         faces = [make_valid(f) for f in faces if f.area > 0.05]
         if faces:
             shapes.append(shapely.union_all(faces).buffer(0.05).buffer(-0.05))
-    return shapes
+        # Lower edges high above the ground belong to bridges and overhangs people walk under.
+        for f in b["faces"]:
+            for (ax, ay, az), (bx, by, bz) in zip(f, f[1:] + f[:1]):
+                low = min(ay, by)
+                if math.dist((ax, az), (bx, bz)) > 0.3 and abs(ay - by) < 0.5 and low == min(p[1] for p in f) \
+                        and low > height((ax + bx) / 2, (az + bz) / 2) + 2.2 and max(p[1] for p in f) - low > 0.5:
+                    raised.append(LineString([(ax, az), (bx, bz)]))
+    walls = shapely.union_all(shapes)
+    # A raised lower edge counts only where no wall below it reaches the ground: upper storeys rest on lower ones.
+    grounded = shapely.union_all([make_valid(g) for g in footings(height)])
+    open_edges = [r for r in raised if not grounded.intersects(r.interpolate(0.5, normalized=True).buffer(0.4))]
+    inside = walls.buffer(-0.5).difference(shapely.union_all(open_edges).buffer(5) if open_edges else Point(9e5, 0))
+    return walls, inside
+
+
+def footings(height):
+    """Outlines around the walls that reach the ground, building by building."""
+    for b in json.loads((HERE / "city" / "buildings.json").read_text()):
+        for f in b["faces"]:
+            low = min(p[1] for p in f)
+            foot = [(x, z) for x, y, z in f if y < low + 0.6]
+            if len(foot) > 1 and max(p[1] for p in f) - low > 0.5 and low < height(*foot[0]) + 2.2:
+                yield LineString([foot[0], foot[-1]]).buffer(0.05)
+
+
+def terrain():
+    """Ground height in world metres at x, z."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+
+    def height(x, z):
+        c, r = round((x - meta["x"]) / meta["cell"]), round((z - meta["z"]) / meta["cell"])
+        return grid[min(max(r, 0), meta["rows"] - 1), min(max(c, 0), meta["cols"] - 1)]
+
+    return height
 
 
 # ---------------------------------------------------------------- small helpers
@@ -142,7 +180,7 @@ def road_level(kinds, keep_flat):
     gutter = low.buffer(GUTTER).intersection(walk.difference(islands))
     area = low.union(gutter).buffer(0.03).buffer(-0.06).buffer(0.03).simplify(0.03)
     area = shapely.union_all([p for p in polygons(area) if p.area > 6])
-    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1))
+    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK)
     curbs = []
     for line in lines(raw):
         if line.length < 1.2:
@@ -499,14 +537,21 @@ def road_signs(area):
     return out
 
 
+def street_name(roads, sign):
+    """The street a name blade belongs to: close by, and running along the blade."""
+    a = math.radians(sign["heading"])
+    here, best = Point(sign["x"], sign["z"]), (1e9, "")
+    for r in roads:
+        away = r["line"].distance(here)
+        if away < 45 and r["name"]:
+            _, (dx, dz) = along(r["line"], r["line"].project(here))
+            best = min(best, (away + 60 * abs(dx * math.sin(a) - dz * math.cos(a)), r["name"]))
+    return best[1]
+
+
 def drains(curbs, area):
     """Storm drains at low points of the gutter, x, z, compass degrees along the curb."""
-    meta = json.loads((HERE / "city" / "terrain.json").read_text())
-    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"]
-
-    def height(x, z):
-        return grid[round((z - meta["z"]) / 2), round((x - meta["x"]) / 2)]
-
+    height = terrain()
     out = []
     for curb in curbs:
         if curb.length < 30:
@@ -525,8 +570,8 @@ def drains(curbs, area):
 
 
 def street_details(roads, area, kinds, stalls):
-    """Manholes, asphalt patches and potholes, placed by rule with a fixed seed."""
-    manholes, patches, potholes = [], [], []
+    """Manholes and potholes, placed by rule with a fixed seed."""
+    manholes, potholes = [], []
     for r in roads:
         s = random.uniform(8, 40)
         while s < r["line"].length - 6:
@@ -534,27 +579,17 @@ def street_details(roads, area, kinds, stalls):
             side = random.uniform(-1.4, 1.4)
             manholes.append([*flat([(x - dz * side, z + dx * side)]), round(random.random(), 2)])
             s += random.uniform(45, 95)
-        for _ in range(int(r["line"].length / 38)):
+        for _ in range(int(r["line"].length / 110)):
             s, side = random.uniform(5, r["line"].length - 5), random.uniform(-r["left"] + 1.2, r["right"] - 1.2)
             (x, z), (dx, dz) = along(r["line"], s)
-            x, z = x - dz * side, z + dx * side
-            size = random.uniform(1.2, 5), random.uniform(0.7, 2.2)
-            if area.contains(oriented(x, z, dx, dz, *size)):
-                patches.append([*flat([(x, z)]), compass(dx, dz), round(size[0], 2), round(size[1], 2)])
-            if random.random() < 0.35:
-                potholes.append([*flat([(x + dx * 4, z + dz * 4)]), round(random.uniform(0.22, 0.55), 2)])
+            potholes.append([*flat([(x - dz * side, z + dx * side)]), round(random.uniform(0.22, 0.55), 2)])
     for lot in polygons(shapely.union_all(kinds["paved"])):
         x0, z0, x1, z1 = lot.bounds
-        for _ in range(int(lot.area / 420)):
+        for _ in range(int(lot.area / 840)):
             x, z = random.uniform(x0, x1), random.uniform(z0, z1)
-            angle = random.choice([0.52, 0.52 + math.pi / 2])
-            size = random.uniform(1.5, 7), random.uniform(0.8, 2.6)
-            if lot.contains(oriented(x, z, math.cos(angle), math.sin(angle), *size)):
-                patches.append([*flat([(x, z)]), compass(math.cos(angle), math.sin(angle)), round(size[0], 2), round(size[1], 2)])
-            x, z = random.uniform(x0, x1), random.uniform(z0, z1)
-            if random.random() < 0.5 and lot.buffer(-1).contains(Point(x, z)):
+            if lot.buffer(-1).contains(Point(x, z)):
                 potholes.append([*flat([(x, z)]), round(random.uniform(0.2, 0.5), 2)])
-    return manholes, patches, potholes
+    return [m for m in manholes if not DECK.contains(Point(m[:2]))], potholes
 
 
 def snow_heaps(kinds, area, stalls):
@@ -710,6 +745,19 @@ def furniture(area, clear, built, taken, edges, places, things, roads, stalls):
             s += 26
     for x, z, kind in ((-20, 20, "notice"), (-190, 60, "notice"), (90, -90, "notice"), (-95, -120, "notice"), (60, 40, "notice"), (-60, 180, "notice")):
         put(kind, x, z, 0.75, None, tries=16)
+    # One made-up utility dig on a lawn beside a walk: fence panels around it, cones and a barrier outside.
+    lawns = sorted(((x, z) for x in range(-330, 230, 6) for z in range(-270, 230, 6)), key=lambda p: math.dist(p, (-60, -60)))
+    dig = next((p for p in lawns if free(*p, 7.5, 0.4) and not clear.intersects(Point(p).buffer(6.5))
+                and len(paths.query(Point(p), predicate="dwithin", distance=14))), None)
+    if dig:
+        busy.append((*dig, 7.5))
+        for dx, dz, h, count in ((0, -4.5, 0, 4), (0, 4.5, 180, 4), (-6, 0, 270, 3), (6, 0, 90, 3)):
+            for i in range(count):
+                o = (i - (count - 1) / 2) * 3
+                out.append({"k": "hoarding", "x": round(dig[0] + (o if dx == 0 else dx), 2), "z": round(dig[1] + (o if dz == 0 else dz), 2), "h": h})
+        for dx, dz in ((-7, -2), (-7, 1), (-6.6, 3.8), (7, 0)):
+            out.append({"k": "cone", "x": round(dig[0] + dx, 2), "z": round(dig[1] + dz, 2), "h": 0})
+        out.append({"k": "barricade", "x": round(dig[0], 2), "z": round(dig[1] + 5.6, 2), "h": 180})
     # Ground boxes for power and water beside roads.
     for r in roads:
         if CORE.contains(r["line"]) and r["line"].length > 60 and random.random() < 0.6:
@@ -784,8 +832,7 @@ def stairs(things, rail, clear, built):
 
 def main():
     kinds = surfaces()
-    shapes = footprints()
-    built = shapely.union_all(shapes)
+    built, inside = footprints()
     things = osm("street.json") or []
     rail = osm("rail.json")
     paths = osm("paths.json")
@@ -799,11 +846,12 @@ def main():
     for e in paths["edges"] if paths else []:
         if e["kind"] == "indoor":
             continue
-        line = LineString([(nodes[e[k]]["x"], nodes[e[k]]["z"]) for k in "ab"])
+        a, b = nodes[e["a"]], nodes[e["b"]]
+        line = LineString([(a["x"], a["z"]), *e.get("pts", []), (b["x"], b["z"])])
         if line.length > 0.2:
             walks.append((line, e))
     route_lines = [w for w, _ in walks]
-    foot = [w for w, e in walks if e.get("on") not in ("road", "cycleway")]
+    foot = [w for w, e in walks if e["on"] not in ("road", "parking")]
 
     shapely.prepare(area)
     ramp_tree = STRtree(foot)
@@ -812,16 +860,16 @@ def main():
     signs = road_signs(area)
     signals = [spot(r, "point") for r in city("qr97-4jvx", "point") if r.get("int_type", "").startswith("Traffic signal")]
     roads = streets(area)
-    paint = road_paint(roads, area, shapely.union_all(kinds["road"]).buffer(0.5), signs, signals, foot, [t for t in things if t["kind"] == "highway=crossing"])
+    paint = road_paint(roads, area, shapely.union_all(kinds["road"]).buffer(0.5).difference(DECK), signs, signals, foot, [t for t in things if t["kind"] == "highway=crossing"])
     cross = paint.pop("cross")
     hydrants = [[*flat([spot(r, "point")]), round(float(r.get("rotation") or 0))]
                 for d in ("5qgc-b482", "h4dj-4jg8") for r in city(d, "point")]
     hydrants = [h for h in hydrants if WORLD.contains(Point(h[:2])) and not area.contains(Point(h[:2])) and not built.contains(Point(h[:2]))]
-    known = lamps(area, built)
+    known = [l for l in lamps(area, built) if not DECK.contains(Point(l["x"], l["z"]))]
 
     crossings = shapely.union_all([LineString([c[:2], c[2:4]]) for c in cross] or [Point(9e5, 0)])
     stalls = parking(kinds, area, shapely.union_all([built.buffer(0.6), crossings.buffer(3)]))
-    manholes, patches, potholes = street_details(roads, area, kinds, stalls)
+    manholes, potholes = street_details(roads, area, kinds, stalls)
     steps = stairs(things, rail, clear, built)
 
     taken = [(h[0], h[1], 0.5) for h in hydrants] + [(l["x"], l["z"], 0.3) for l in known] + [(s["x"], s["z"], 0.2) for s in signs]
@@ -831,7 +879,7 @@ def main():
     names = {p["id"]: p["name"] for p in json.loads((HERE / "campus" / "places.json").read_text())}
     places = {k: (names.get(k, k), v["entrances"]) for k, v in (paths["places"] if paths else {}).items() if v["entrances"]}
     items, free = furniture(area, clear, built, taken, route_lines, places, things, roads, stalls)
-    walkable = [w for w, e in walks if e["kind"] == "outdoor" and e.get("on") not in ("road", "service") and clear.contains(w.interpolate(0.5, normalized=True))]
+    walkable = [w for w, e in walks if e["kind"] == "outdoor" and e["on"] in ("path", "sidewalk", "plaza") and clear.contains(w.interpolate(0.5, normalized=True))]
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
     walls = [{"p": flat(LineString(t["points"]).simplify(0.1).coords), "k": "wall"} for t in things
@@ -842,12 +890,12 @@ def main():
     credit = "Contains information licensed under the Open Government Licence - City of Calgary"
     write(OUT, {
         "source": credit,
-        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)),
+        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4, join_style="mitre").simplify(0.2)),
         "paint": paint, "stalls": [[round(x, 2), round(z, 2), h] for x, z, h in stalls],
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
-        "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"]] for s in signs],
+        "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
         "signals": [flat([s]) for s in signals], "drains": drains(curbs, area),
-        "manholes": manholes, "patches": patches, "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls),
+        "manholes": manholes, "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls),
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
@@ -858,7 +906,7 @@ def main():
     for i in items:
         kinds_count[i["k"]] = kinds_count.get(i["k"], 0) + 1
     print(f"{len(curbs)} curbs {sum(c.length for c in curbs) / 1000:.0f} km, {len(stalls)} stalls, {len(known)}+{len(extra)} lamps, "
-          f"{len(signs)} signs, {len(steps)} steps, {len(patches)} patches, {len(potholes)} potholes, "
+          f"{len(signs)} signs, {len(steps)} steps, {len(potholes)} potholes, "
           f"{len(cross)} crossings, paint { {k: len(v) for k, v in paint.items()} }, {kinds_count}")
 
 

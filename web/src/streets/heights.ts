@@ -14,15 +14,16 @@ export interface CityStreets {
   low: number[][][];
   clear: number[][][];
   built: number[][][];
+  /** Parts of buildings that stand on the ground, half a metre inside their walls: no ground is drawn there. */
+  inside: number[][][];
   paint: Record<"yellow" | "yellow2" | "dash" | "bar", number[][]> & { arrow: [number, number, number, number][] };
   stalls: [number, number, number][];
   lamps: LampRow[];
   hydrants: [number, number, number][];
-  signs: [number, number, number, string, number][];
+  signs: [number, number, number, string, number, string?][];
   signals: [number, number][];
   drains: [number, number, number][];
   manholes: [number, number, number][];
-  patches: [number, number, number, number, number][];
   potholes: [number, number, number][];
   heaps: [number, number, number][];
 }
@@ -61,6 +62,10 @@ export const CURB = 0.15;
 
 /** Depth of the ground under steps and platforms, in metres. */
 export const SINK = 0.9;
+
+/** Marks the map where no ground is drawn. Anything above HIDE is not a depth. */
+export const GONE = 3;
+export const HIDE = 1.5;
 
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
 export const TILE = 32;
@@ -192,6 +197,7 @@ export class Heights {
   private readonly low: Area;
   private readonly clear: Area;
   private readonly built: Area;
+  private readonly inside: Area;
   private readonly curbs = new Pieces();
   private readonly sunk: Area;
   private readonly rails = new Pieces();
@@ -219,6 +225,7 @@ export class Heights {
     this.low = new Area(city.low);
     this.clear = new Area(city.clear);
     this.built = new Area(city.built);
+    this.inside = new Area(city.inside);
     this.sunk = new Area((tracks?.platforms ?? []).map((p) => [p.ring.flat()]));
     for (const curb of mapped.curbs) {
       for (let i = 0; i + 5 < curb.length; i += 3) {
@@ -299,7 +306,7 @@ export class Heights {
       const t = this.lastTile;
       out[0] += t[i]! * w;
       out[1] += t[i + 1]! * w;
-      out[2] += t[i + 2]! * w;
+      if (t[i + 2]! < HIDE * UNITS) out[2] += t[i + 2]! * w;
       out[3] += t[i + 3]! * w;
     }
     return out;
@@ -367,6 +374,7 @@ export class Heights {
     const clear = this.distances(this.clear, key, x0, z0, 1.6);
     const built = this.distances(this.built, key, x0, z0, 1.6);
     const sunk = this.distances(this.sunk, key, x0, z0, 0.5);
+    const inside = this.distances(this.inside, key, x0, z0, 0.5);
     const share = new Float32Array(n * n);
     const curbAway = nearest(this.curbs.near(key), n, cell, x0, z0, 4, share);
     const rail = nearest(this.rails.near(key), n, cell, x0, z0, 3.2);
@@ -376,7 +384,7 @@ export class Heights {
       data[i * 4 + 1] = clear[i]! * UNITS;
       // Holes under steps, platforms and tracks share a channel with the distance to walls.
       const hole = Math.max(clamp01(sunk[i]! / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * 0.3);
-      data[i * 4 + 2] = (hole > 0.004 ? hole : Math.min(built[i]!, 0)) * UNITS;
+      data[i * 4 + 2] = (inside[i]! > 0 ? GONE : hole > 0.004 ? hole : Math.min(built[i]!, 0)) * UNITS;
       // Past the end of a curb line its effect fades out along the road edge.
       const there = clamp01(1 - (curbAway[i]! - Math.abs(low[i]!) - 0.25) / 1.5) * (curbAway[i]! < 4 ? 1 : 0);
       data[i * 4 + 3] = UNITS * there * (0.5 + 0.5 * share[i]!);
