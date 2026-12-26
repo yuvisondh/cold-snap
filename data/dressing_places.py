@@ -13,6 +13,9 @@ STUDIED = [
     (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-171, -213, 14), (-208, -66, 10),
 ]
 
+# The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
+ON_A_BANK = {(144.2, 43.94)}
+
 SWANN_MALL = [
     # Gathering place: flag on a low timber platform, long block benches in the notch west of the walk.
     ("platform", 77.2, 33.2, 62, 4, dict(n=4, w=2.2)),

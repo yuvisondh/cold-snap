@@ -18,7 +18,7 @@ const place = () => plant(city.rows.slice(0, 400), () => 3, (kind) => ({ shape: 
 
 describe("shapes", () => {
   it("exist for every kind in the data, in the same order", () => {
-    expect([...Object.keys(kinds), "boulder"]).toEqual(city.kinds);
+    expect([...Object.keys(kinds).filter((name) => name !== "clipped"), "boulder"]).toEqual(city.kinds);
   });
 
   it("come in at least three sizes per tree", () => {
@@ -133,7 +133,7 @@ describe("hedges", () => {
     const row = hedges([[[0, 0], [10, 0], [10, 4]]], 10);
     expect(row.every(([x, z]) => z === 0 || x === 10)).toBe(true);
     for (let i = 1; i < row.length; i++) expect(Math.hypot(row[i]![0] - row[i - 1]![0], row[i]![1] - row[i - 1]![1])).toBeLessThan(0.8);
-    const { height, spread } = kinds["hedge"]!.shapes[0]!;
+    const { height, spread } = kinds["clipped"]!.shapes[0]!;
     expect(spread / height).toBeGreaterThan(0.45);
   });
 });
