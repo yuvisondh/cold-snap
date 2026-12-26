@@ -105,6 +105,8 @@ export class Tiles {
   private readonly curbs = new Pieces();
   private readonly rails = new Pieces();
   private readonly holes = new Map<number, number[]>();
+  /** Pieces of the main tracks: x and z of both ends. */
+  readonly tracks: [number, number, number, number][];
 
   constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks) {
     this.low = new Area(city.low);
@@ -120,6 +122,7 @@ export class Tiles {
     for (const { points } of tracks.tracks) {
       points.slice(1).forEach((b, i) => this.rails.add(points[i]![0], points[i]![1], b[0], b[1]));
     }
+    this.tracks = tracks.tracks.filter((t) => !t.service).flatMap(({ points }) => points.slice(1).map((b, i): [number, number, number, number] => [...points[i]!, ...b]));
     for (const [x, z, radius] of city.potholes) {
       const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
       this.holes.set(key, [...(this.holes.get(key) ?? []), x, z, radius]);
