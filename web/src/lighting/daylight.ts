@@ -11,6 +11,12 @@ const SKY_LIFT = 1.5;
 /** The full moon, brighter than life so that snow and paths stay readable. */
 const MOON: Rgb = [0.000038, 0.00004, 0.000047];
 /** Downtown lies to the south-east and lights the sky there. */
+/** Hazy air near the horizon by day. */
+const PALE: Rgb = [0.95, 1, 1.1];
+/** Colours of the night: the dark-adapted sky, street light seen on low cloud, and downtown on the horizon. */
+const NIGHT_BLUE: Rgb = [0.3, 0.55, 1.12];
+const CLOUD_GLOW: Rgb = [1, 0.83, 0.78];
+const CITY_GLOW: Rgb = [1, 0.66, 0.4];
 const CITY = 129;
 const DUST = 0.78;
 
@@ -90,6 +96,16 @@ export class Sky {
       }
     }
 
+    // By day the long path near the horizon mixes to white. Three colours leave it green.
+    const pale = smooth(2, 10, sun.elevation);
+    for (let i = 0; i < air.length; i += 4) {
+      const part = 0.8 * pale * Math.exp(-rowElevation(Math.floor(i / 4 / SKY_COLS)) / 0.3);
+      for (const table of [air, dust]) {
+        const grey = luminance([table[i]!, table[i + 1]!, table[i + 2]!]);
+        for (let c = 0; c < 3; c++) table[i + c]! += (grey * PALE[c]! - table[i + c]!) * part;
+      }
+    }
+
     const sunThrough = atmosphere.sunlight(sun.elevation);
     const moonThrough = atmosphere.sunlight(moon.elevation);
     const direct = source === sun ? map((c) => SPACE[c]! * sunThrough[c]!) : map((c) => MOON[c]! * moonThrough[c]! * moonlight);
@@ -109,27 +125,32 @@ export class Sky {
     const opening = (Math.min(luminance(clear) * kept, 0.5) / 0.5 + 1e-4) ** -0.75;
     const night = smooth(1.5, -5, sun.elevation);
 
-    // City light: a dome over downtown, thrown back by cloud and doubled by snow on the ground.
+    // Night sky: deep blue high up, as eyes see it in the dark, with the city's warm dome low on the horizon and over
+    // downtown. Cloud throws city light back, and snow on the ground doubles it.
     const snow = Math.min(weather.snowDepth / 0.05, 1);
-    const cityBase = night * (0.002 + 0.012 * cover * cover * (1 + snow));
+    const dome = night * 0.0095;
+    const thrown = night * 0.021 * cover * cover * (1 + 0.8 * snow);
     for (let row = 0; row < SKY_ROWS; row++) {
-      const low = Math.exp(-rowElevation(row) / 0.22);
+      const low = Math.exp(-rowElevation(row) / 0.13);
       for (let col = 0; col < SKY_COLS; col++) {
         const towards = Math.cos(((col / SKY_COLS) * 360 - CITY) * (Math.PI / 180));
-        const glow = cityBase + night * low * (0.006 + 0.03 * Math.max(towards, 0) ** 3);
+        const warm = night * low * (0.008 + 0.034 * Math.max(towards, 0) ** 3);
         const at = (row * SKY_COLS + col) * 4;
-        air[at] = air[at]! * opening + glow;
-        air[at + 1] = air[at + 1]! * opening + glow * 0.74;
-        air[at + 2] = air[at + 2]! * opening + glow * 0.56;
-        for (let c = 0; c < 3; c++) dust[at + c]! *= opening;
+        for (let c = 0; c < 3; c++) {
+          // Under closed cloud no sun reaches the air below it, so sunset colours go grey.
+          air[at + c]! += ((covered[c]! / Math.PI) * 0.85 - air[at + c]!) * overcast * 0.93;
+          dust[at + c]! *= 1 - 0.95 * overcast;
+          air[at + c] = air[at + c]! * opening + dome * NIGHT_BLUE[c]! + thrown * CLOUD_GLOW[c]! + warm * CITY_GLOW[c]!;
+          dust[at + c]! *= opening;
+        }
       }
     }
-    const city = map((c) => Math.PI * [1, 0.74, 0.56][c]! * (cityBase * 1.6 + night * 0.004));
+    const city = map((c) => Math.PI * (dome * 1.5 * NIGHT_BLUE[c]! + thrown * CLOUD_GLOW[c]! + night * 0.0016 * CITY_GLOW[c]!));
 
     const aloft = (height: number): Rgb => {
       if (source === moon) return clearSun;
       const t = atmosphere.sunlight(sun.elevation, height);
-      return map((c) => SPACE[c]! * t[c]! * opening);
+      return map((c) => SPACE[c]! * t[c]! * opening * (1 - 0.94 * overcast * smooth(12, 2, sun.elevation)));
     };
     const clearSun = map((c) => direct[c]! * opening);
     const skyLight = map((c) => (flat[c]! * (1 - cover) + covered[c]! * cover) * opening + city[c]!);
@@ -141,7 +162,7 @@ export class Sky {
 
     // White snow comes out a little under full white, bare ground a little under middle grey.
     const seen = (luminance(skyLight) + luminance(sunColour) * Math.max(height, 0.25) * (1 - 0.5 * cover)) / Math.PI;
-    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 9) * (1 - 0.22 * snow);
+    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night));
 
     return {
       sun, moon, source, clearSun, sunColour, skyLight, groundLight, haze, night, opening, exposure,

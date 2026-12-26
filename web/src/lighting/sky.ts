@@ -174,17 +174,17 @@ function stars(direction: Vec3): Vec3 {
     const [c, s] = [cos(light.starTurn), sin(light.starTurn)];
     const d = direction.mul(c).add(pole.cross(direction).mul(s)).add(pole.mul(pole.dot(direction)).mul(c.oneMinus())).toVar();
     const total = vec3(0).toVar();
-    for (const [cells, share, power] of [[38, 0.86, 1.5], [90, 0.8, 0.35]] as const) {
-      const cell = floor(d.mul(cells)).toVar();
-      const luck = random(cell).toVar();
-      If(luck.greaterThan(share), () => {
-        const spot = cell.add(vec3(random(cell.add(3.1)), random(cell.add(5.7)), random(cell.add(9.2))).mul(0.6).add(0.2)).div(cells);
-        const away = normalize(spot).distance(d).div(0.0011);
-        const bright = luck.sub(share).div(1 - share).pow(5).mul(power).add(0.03);
-        const warm = random(cell.add(1.9));
-        total.addAssign(mix(vec3(0.75, 0.86, 1.15), vec3(1.15, 0.95, 0.75), warm).mul(away.mul(away).negate().exp()).mul(bright));
-      });
-    }
+    // Over a city only the brightest few hundred show.
+    const [cells, share] = [38, 0.972];
+    const cell = floor(d.mul(cells)).toVar();
+    const luck = random(cell).toVar();
+    If(luck.greaterThan(share), () => {
+      const spot = cell.add(vec3(random(cell.add(3.1)), random(cell.add(5.7)), random(cell.add(9.2))).mul(0.6).add(0.2)).div(cells);
+      const away = normalize(spot).distance(d).div(0.00075);
+      const bright = luck.sub(share).div(1 - share).pow(6).mul(0.55).add(0.012);
+      const warm = random(cell.add(1.9));
+      total.addAssign(mix(vec3(0.75, 0.86, 1.15), vec3(1.15, 0.95, 0.75), warm).mul(away.mul(away).negate().exp()).mul(bright));
+    });
     return total;
   })() as unknown as Vec3;
 }
