@@ -291,7 +291,7 @@ export class CrowdRenderer {
 }
 
 /** Whether this program also needs last frame's places, for motion blur-free anti-aliasing. Not in three's types yet. */
-const needsMotion = (builder: NodeBuilder): boolean => (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData();
+export const needsMotion = (builder: NodeBuilder): boolean => (builder as unknown as { needsPreviousData(): boolean }).needsPreviousData();
 
 /** One draw call: a number of people, each with their own list of corners. */
 class Draw {

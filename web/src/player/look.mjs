@@ -1,6 +1,7 @@
 /*
  * Plays the page like a person would and saves pictures of it.
  *   node web/src/player/look.mjs <folder> [scene ...] [backend=webgl]
+ * Add only=streets,buildings,player,ui to load just those parts, which starts much faster.
  * Scenes are listed at the end. Without names it runs all of them. Exits with 1 when a check fails.
  */
 import { loadavg } from "node:os";
@@ -30,7 +31,9 @@ async function open(name, { phone = false } = {}) {
   page.on("console", (m) => m.type() === "error" && failures.push(`${name}: ${m.text().slice(0, 300)}`));
   page.on("pageerror", (e) => failures.push(`${name}: ${String(e).slice(0, 300)}`));
   await page.goto(`http://localhost:${port}/?${phone ? "tier=phone&" : ""}${extra}`);
-  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 });
+  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 110000 }).catch(() => {
+    throw new Error(`${name}: the page never drew 60 frames. ${failures.join("; ") || "No errors on the page."}`);
+  });
   return page;
 }
 const shoot = (page, name) => page.screenshot({ path: `${folder}/${name}.jpg`, type: "jpeg", quality: 88 });

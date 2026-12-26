@@ -44,7 +44,7 @@ export class Fleet {
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
-    this.near = phone ? { train: 26, bus: 30, car: 22 } : { train: 75, bus: 70, car: 48 };
+    this.near = phone ? { train: 17, bus: 20, car: 16 } : { train: 75, bus: 70, car: 48 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
     const glass = withDoors(look(world, "vehicleglass"));
@@ -64,7 +64,9 @@ export class Fleet {
       this.bus[part] = { body: add(model.body, sliding, 12), glass: add(model.glass, glass, 12) };
     }
     this.busFar = add(farBus(), solid, 40);
-    for (const kind of CARS) this.car[kind] = { near: add(car(kind), solid, 48), far: add(car(kind, true), solid, 160) };
+    // On phones all distant cars share one shape, which saves four draws.
+    const anyCar = phone ? add(car("suv", true), solid, 60) : null;
+    for (const kind of CARS) this.car[kind] = { near: add(car(kind), solid, phone ? 8 : 48), far: anyCar ?? add(car(kind, true), solid, 160) };
 
     const shade = new MeshBasicNodeMaterial();
     this.carShadow = add(carShape(), shade, 220);
@@ -176,7 +178,7 @@ export class Fleet {
     this.stand(b, f, 0);
     const night = shared.night.value;
     // The amber light of service trucks blinks.
-    const power = [3 + 18 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0] as const;
+    const power = [1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0] as const;
     this.placeCar(`c${vehicle.id}`, vehicle.kind, { paint: vehicle.paint, power }, b);
     if (night > 0.05 && this.away(f.x, f.z) < 150) this.beam(traffic.at(vehicle, 0.1, pose()));
   }
@@ -273,5 +275,5 @@ export function dress(random: () => number, service = 0.03): { kind: CarKind; pa
   const kind = random() < service ? "plow" : pickOne(SHARES, random);
   const [r, g, b] = linear(kind === "plow" ? 0xe9e9e6 : pickOne(PAINTS, random));
   const shade = 0.88 + random() * 0.24;
-  return { kind, paint: [r * shade, g * shade, b * shade, 0.12 + random() * 0.55] };
+  return { kind, paint: [r * shade, g * shade, b * shade, 0.08 + random() ** 1.6 * 0.5] };
 }

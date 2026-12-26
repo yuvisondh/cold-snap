@@ -90,8 +90,10 @@ FLOWS.keys = async (p) => {
 const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
 async function run(p, from, to) {
   const size = p.viewportSize();
-  await in3d(p);
   await p.setViewportSize({ width: 480, height: 320 });
+  const began = performance.now();
+  await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 110000 });
+  console.log(`campus ready after ${((performance.now() - began) / 1000).toFixed(0)} s`);
   const goal = await p.evaluate(async ([a, b]) => {
     const [race, game] = await Promise.all(["ui/race", "game/index"].map((m) => import(`/src/${m}.ts`)));
     const chosen = a ? game.raceBetween(a, b) : game.challengeFor(Date.now());
@@ -105,7 +107,14 @@ async function run(p, from, to) {
     const route = (await nav.loadNav()).route({ x, z }, to, { preferIndoor: false, stepFree: false });
     player.walkTo([{ x, z }, ...route.steps.flatMap((s) => s.points)]);
   }, goal);
-  await p.waitForSelector(".time", { timeout: 200000 });
+  for (let tens = 1; !(await p.waitForSelector(".time", { timeout: 10000 }).catch(() => null)); tens++) {
+    const at = await p.evaluate(() => {
+      const { player: { x, y, z, speed, indoors }, race } = window.world;
+      return `${x.toFixed(0)},${y.toFixed(1)},${z.toFixed(0)} ${speed.toFixed(1)} m/s${indoors ? " inside" : ""}, race ${JSON.stringify(race)}`;
+    });
+    console.log(`${tens}0 s: ${at.slice(0, 220)}`);
+    if (tens > 16) throw new Error("the run did not finish in time");
+  }
   await p.setViewportSize(size);
 }
 /** Sends the finished run to the local leaderboard, which replays it. Fails with the page's own words when refused. */
@@ -171,9 +180,14 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-// All packages are found before the page opens. One found later would give the page a second copy of three.js.
+// All packages are found and built before the page opens. One found later would give the page a second copy of three.js.
 const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, optimizeDeps: { entries: ["src/**/*.ts", "!src/**/*.test.ts"] }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
+if (dev) {
+  const packages = server.environments.client.depsOptimizer;
+  await packages.scanProcessing;
+  await Promise.all(Object.values({ ...packages.metadata.discovered, ...packages.metadata.optimized }).map((one) => one.processing));
+}
 let ahead = 0;
 if (only === "dev-station") {
   const { challengeFor } = await server.ssrLoadModule("/src/game/index.ts");

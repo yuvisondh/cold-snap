@@ -273,7 +273,7 @@ class Wall(Frame):
         if window.get("type", "none") == "none" or self.width < 1.2:
             return self.cell.fill()
         if window["type"] == "slot":
-            floors, top = self.storeys(max(self.top - self.block.parapet, 1.0), count=1)
+            floors, top = self.storeys(max(self.top - (self.block.parapet if self.block else 0.0), 1.0), count=1)
         else:
             floors, top = self.storeys(part["ground_floor_m"], part["floor_m"])
         top.fill()
