@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Object3D, type Texture } from "three/webgpu";
+import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Object3D, type Texture } from "three/webgpu";
 import { atan, attribute, cameraProjectionMatrix, float, floor, Fn, fract, int, length, max, mix, normalLocal, normalize, select, smoothstep, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
@@ -22,19 +22,18 @@ export class Impostors {
   private readonly cells: { x: number; z: number; plants: Plant[] }[] = [];
   private at = { x: Infinity, z: Infinity };
 
-  constructor(world: World, library: Library, plants: Plant[]) {
+  constructor(world: World, library: Library, plants: Plant[], twigs: Texture) {
     const phone = world.tier === "phone";
     const turns = phone ? 4 : 6;
     const wide = BUDGET[world.tier].tile;
     const columns = turns * PITCH.length;
     const shots = library.shapes.flatMap((_, row) => Array.from({ length: columns }, (_, column) => (
       { shape: row, column, row, cell: library.cells[row]!, angle: ((column % turns) * Math.PI * 2) / turns, pitch: PITCH[Math.floor(column / turns)]! })));
-    const pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.round(wide * TALL), "parts").texture;
+    const pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.round(wide * TALL), "parts", twigs).texture;
 
     const corners = cornerGeometry(1);
     this.data = ["place", "form", "detail"].map((name) => {
       const buffer = new InstancedBufferAttribute(new Float32Array(plants.length * 4), 4);
-      buffer.setUsage(DynamicDrawUsage);
       for (const geometry of [this.geometry, this.shadowGeometry]) geometry.setAttribute(name, buffer);
       return buffer;
     });
@@ -119,6 +118,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   const twigOut = varyingProperty("vec3", "vPicTwig");
   const leafOut = varyingProperty("vec3", "vPicLeaf");
   const fallOut = varyingProperty("vec3", "vPicFall");
+  const needles = varyingProperty("float", "vPicNeedles");
 
   const position = Fn(() => {
     const size = shapeOf(library, form.z, 1).toVar();
@@ -154,6 +154,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     twigOut.assign(library.kind(kind.add(1)).rgb.mul(detail.x.mul(0.3).add(0.85)));
     leafOut.assign(leaf.rgb.mul(luck));
     fallOut.assign(fall.rgb.mul(luck));
+    needles.assign(fall.w);
     // Rounded like a crown: the edges face sideways, the top faces the sky.
     normalLocal.assign(normalize(right.mul(across.mul(0.85)).add(vec3(0, along.mul(0.95).add(0.05), 0)).add(eye.mul(0.75))));
     return settle(select(shown.lessThan(0.004), vec3(0, -1e4, 0), p));
@@ -178,6 +179,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     tint: mix(mix(twigOut, barkOut, tone), leafOut, picked) as V3,
     autumn: fallOut as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
-    leaf: vec4(0.48, picked.mul(0.6), 0.25, select(shown, float(1), float(0))) as V4,
+    leaf: vec4(0.48, picked.mul(0.6), needles.mul(0.35).add(0.25), select(shown, float(1), float(0))) as V4,
+    // Snow on the lit side of the crown, less on bare wood.
+    snow: mix(float(0.35), shade.mul(0.72), picked) as F,
   };
 }

@@ -2,10 +2,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
 import type { Building } from "../world/buildings";
 import type { World } from "../world/world";
+import { PERSON } from "./walker";
 import { wallMesh, type Ways } from "./walls";
-
-/** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
-export const PERSON = { radius: 0.28, height: 1.75, step: 0.35 };
 
 /** Everything solid within this distance of the person is loaded; it is dropped again past `FAR`. */
 const NEAR = 24;
@@ -16,11 +14,12 @@ const URGENT = 9;
 /** Cell size of the lookup tables. */
 const HASH = 16;
 
-const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32;
+const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32, ROOM = 64;
 const groups = (member: number, hits: number) => (member << 16) | hits;
 const FOR_WALKING = groups(0x7fff, WALL | POST | THING);
 const FOR_CAMERA = groups(0x7fff, WALL | THING);
-const THINGS_ONLY = groups(0x7fff, THING);
+const FOR_ROOMS = groups(0x7fff, THING | ROOM);
+const FOR_DECKS = groups(0x7fff, THING);
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
 
@@ -48,6 +47,8 @@ interface Light {
 }
 
 type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
+  /** For walls far from the person: `heightAt` draws a piece of detailed ground for every new place it is asked about. */
+  terrain: Pick<World["terrain"], "heightAt">;
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
 };
@@ -61,6 +62,7 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
  *   "box"  its bounding box (default for each instance of an InstancedMesh),
  *   "hull" its convex outline,
  *   "wall" its triangles, but like City walls ignored while the person is in a modelled interior,
+ *   "room" its triangles, only while the person is in a modelled interior, so tunnel walls do not stop anybody on the lawn,
  *   "push" a light object that can be knocked over, with `userData.mass` in kg (InstancedMesh only).
  */
 export class Obstacles {
@@ -69,7 +71,7 @@ export class Obstacles {
     return new Obstacles(source, ways, skip);
   }
 
-  /** Set while the person is in a modelled interior: only `world.solids` count there, not City walls or posts. */
+  /** Set while the person is in a modelled interior: rooms and other `world.solids` count there, not City walls or posts. */
   indoors = false;
   private readonly physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   private readonly controller = this.physics.createCharacterController(0.02);
@@ -155,7 +157,7 @@ export class Obstacles {
   /** Moves a standing person as far as solid things allow, sliding along them. Writes the allowed move to `out`. */
   sweep(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: { x: number; y: number; z: number }): void {
     this.sweepShape.setTranslation({ x, y: y + MIDDLE, z });
-    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, this.indoors ? THINGS_ONLY : FOR_WALKING);
+    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING);
     const moved = this.controller.computedMovement();
     out.x = moved.x;
     out.y = moved.y;
@@ -169,20 +171,20 @@ export class Obstacles {
 
   /** Whether a person standing here would be stuck in something solid. */
   blocked(x: number, y: number, z: number): boolean {
-    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, this.slim, undefined, this.indoors ? THINGS_ONLY : FOR_WALKING) !== null;
+    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, this.slim, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING) !== null;
   }
 
   /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. */
   deckUnder(x: number, y: number, z: number, depth: number): number {
     const radius = this.footBall.radius;
     const from = y + PERSON.step + radius;
-    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, THINGS_ONLY);
+    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, FOR_DECKS);
     return hit ? from - radius - hit.time_of_impact : -Infinity;
   }
 
   /** How far a small ball can travel from a point along a unit direction, up to `max`. For the camera and for taps. */
   clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
-    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? THINGS_ONLY : FOR_CAMERA);
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? FOR_ROOMS : FOR_CAMERA);
     return hit ? hit.time_of_impact : max;
   }
 
@@ -248,7 +250,7 @@ export class Obstacles {
     let shape: RAPIER.ColliderDesc | null | undefined;
     const prepare = () => {
       if (shape !== undefined) return;
-      const { vertices, indices } = wallMesh(building, nearby(box), this.source.heightAt);
+      const { vertices, indices } = wallMesh(building, nearby(box), (x, z) => this.source.terrain.heightAt(x, z));
       shape = indices.length ? RAPIER.ColliderDesc.trimesh(vertices, indices).setCollisionGroups(groups(WALL, LIGHT)) : null;
     };
     this.unprepared.push(prepare);
@@ -278,7 +280,7 @@ export class Obstacles {
         minX: outer.min.x, maxX: outer.max.x, minZ: outer.min.z, maxZ: outer.max.z,
         load: () => kind === "push" && instanced
           ? this.loadLight(mesh, i)
-          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(kind === "wall" ? WALL : THING, LIGHT)))] },
+          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(kind === "wall" ? WALL : kind === "room" ? ROOM : THING, LIGHT)))] },
       });
     }
     return items;
@@ -296,7 +298,7 @@ export class Obstacles {
     );
     this.physics.createCollider(
       RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setMass(mesh.userData.mass ?? 4).setFriction(0.7).setRestitution(0.15)
-        .setCollisionGroups(groups(LIGHT, WALL | POST | THING | LIGHT | BODY | GROUND)),
+        .setCollisionGroups(groups(LIGHT, WALL | POST | THING | LIGHT | BODY | GROUND | ROOM)),
       body,
     );
     return { colliders: [], light: { body, mesh, index, scale, offset: middle.negate(), ground: null, groundX: 0, groundZ: 0 } };

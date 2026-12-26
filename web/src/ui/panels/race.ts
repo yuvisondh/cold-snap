@@ -57,6 +57,10 @@ export function racePanel(): Panel {
     if (race.number) replace(table, ...leaderboard(board));
   });
   map.state.selected = null;
+  // A run that could not be sent when it finished, for example without a connection.
+  const { today: run } = save;
+  const unsent = h("div", { class: "stack" });
+  if (race.number && run?.day === today.date && run.recording && !run.sent) unsent.append(sendForm(unsent));
 
   const body = h("div", {}, bib(race, sky), course,
     h("p", {}, ranked
@@ -66,7 +70,7 @@ export function racePanel(): Panel {
       ranked && button("Race", { class: "go grow", onclick: () => void startRace(race, "ranked") }, "flag"),
       button(ranked ? "Practise first" : "Practise", { class: `${ranked ? "plain" : "go"} grow`, onclick: () => void startRace({ ...race }, "practice") }),
       !race.number && button("Today's race", { class: "plain grow", onclick: () => void open("race") })),
-    table);
+    unsent, table);
   return { title: race.number ? "Race of the day" : "Practice race", body, tone: "board" };
 }
 
@@ -165,7 +169,7 @@ function sendForm(box: HTMLElement): HTMLElement {
       submit.textContent = "Send again";
     } else replace(box, h("p", { class: "note" }, answer.reason));
   } },
-    h("h3", {}, h("label", { htmlFor: "nickname" }, "Put it on the leaderboard as")),
+    h("h3", {}, h("label", { htmlFor: "nickname" }, "Put today's time on the leaderboard as")),
     h("div", { class: "row" }, h("div", { class: "grow" }, input), submit), problem,
     save.daysPlayed > 0 && h("p", { class: "small mute" }, `${plural(save.daysPlayed, "day")} raced so far.`));
 }

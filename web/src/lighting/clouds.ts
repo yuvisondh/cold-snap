@@ -84,7 +84,8 @@ export class Clouds {
   private shade(place: Vec2): Float {
     return Fn(() => {
       const sun = shared.sunDirection;
-      const up = sun.y.max(0.09);
+      // A low sun looks through a long stretch of sky and would nearly always find a cloud. Kept short, light and shade alternate.
+      const up = sun.y.max(0.32);
       const total = float(0).toVar();
       Loop(5, ({ i }) => {
         const height = this.bottom.add(this.depth.mul(float(i).add(0.5).div(5)));

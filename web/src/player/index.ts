@@ -5,7 +5,7 @@ import { PersonCamera } from "./camera";
 import { Controls } from "./controls";
 import { Figure, type Pose } from "./figure";
 import { Flight } from "./flight";
-import { footingOf, soundUnder, type WithIndoor } from "./footing";
+import { footingOf, soundUnder } from "./footing";
 import type { Obstacles } from "./obstacles";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
@@ -91,7 +91,7 @@ export function lockPointer(): void {
 /** The station house. The vehicles module builds a real one with its own solid parts. */
 const REPLACED = ["1371864"];
 
-export async function create(world: WithIndoor): Promise<Module> {
+export async function create(world: World): Promise<Module> {
   const { camera } = world;
   const input = (controls = new Controls(world.renderer.domElement, matchMedia("(any-pointer: coarse)").matches));
   const roofs = new Roofs(world.buildings);
@@ -101,7 +101,8 @@ export async function create(world: WithIndoor): Promise<Module> {
   const walk = new Walk(world);
   // In a tunnel the lawn above is not in the camera's way.
   const floorForCamera = (x: number, z: number) => (walk.obstacles?.indoors ? footing.floorAt(x, z, body.y) ?? -Infinity : world.heightAt(x, z));
-  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera);
+  const inside = (x: number, z: number) => footing.floorAt(x, z, body.y) !== null || footing.roofedAt(x, z);
+  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera, inside);
   let ways: Nav | null = null;
   let flight: Flight | null = null;
   let flown: World["flyover"] = null;
@@ -110,23 +111,27 @@ export async function create(world: WithIndoor): Promise<Module> {
   Object.assign(body, { x, y: world.heightAt(x, z), z, heading });
   view.snap(body);
 
-  // The physics engine is a large download, so the first pictures do not wait for it.
-  Promise.all([import("./obstacles"), loadNav()])
-    .then(async ([{ Obstacles }, nav]) => {
-      ways = nav;
-      const obstacles = await Obstacles.load(world, waysFrom(nav, world.places, !!world.indoor), REPLACED);
-      const walker = new Walker(obstacles, footing);
-      walker.onFoot = (strength, left) => {
-        const surface = soundUnder(world, footing, walker);
-        for (const listener of steppers) listener(surface, strength, left);
-      };
-      walk.begin(walker, obstacles);
-    })
-    .catch((error: unknown) => console.error("Walking could not start", error));
+  // The physics engine is a large download, so the first pictures do not wait for it. By the first frame every
+  // module exists, so `world.indoor` tells whether there are modelled interiors.
+  let started = false;
+  const start = () =>
+    Promise.all([import("./obstacles"), loadNav()])
+      .then(async ([{ Obstacles }, nav]) => {
+        ways = nav;
+        const obstacles = await Obstacles.load(world, waysFrom(nav, world.places, !!world.indoor), REPLACED);
+        const walker = new Walker(obstacles, footing);
+        walker.onFoot = (strength, left) => {
+          const surface = soundUnder(world, footing, walker);
+          for (const listener of steppers) listener(surface, strength, left);
+        };
+        walk.begin(walker, obstacles);
+      })
+      .catch((error: unknown) => console.error("Walking could not start", error));
 
   return {
     objects: [figure.group, marker],
     update(dt) {
+      if (!started) started = true, void start();
       const { settings } = world;
       const look = input.readLook(dt);
       look.turn *= settings.lookSpeed;
@@ -137,7 +142,7 @@ export async function create(world: WithIndoor): Promise<Module> {
 
       if (world.flyover !== flown) {
         flown = world.flyover;
-        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: world.heightAt }, camera, settings.reducedMotion);
+        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: (x, z) => world.terrain.heightAt(x, z) }, camera, settings.reducedMotion);
         input.readTouched();
       }
 

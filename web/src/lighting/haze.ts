@@ -21,9 +21,9 @@ const DRIFT_HEIGHT = 1.6;
 /** Light lost per metre: clear prairie air, thicker with rain and snow. `drift` is snow blown along the ground. */
 export function thickness(weather: Weather): { air: number; drift: number } {
   const { precipitation, intensity, windSpeed, snowDepth, temperature, cloudCover } = weather;
-  // Metres a person can see, read off a smooth curve through agreed points.
-  const sight = precipitation === "snow" ? 2500 * Math.exp(-3.29 * Math.max(intensity - 0.3, 0)) : precipitation === "rain" ? 12000 - 9000 * intensity : 0;
-  const air = 0.00009 + 0.00008 * cloudCover + (sight ? 3.9 / sight : 0);
+  // Snow hides things beyond 2500 m when light, 660 m when steady and 250 m in a storm. Heavy rain does so beyond 3000 m.
+  const falling = precipitation === "snow" ? 0.0156 * intensity ** 1.91 : precipitation === "rain" ? 0.0013 * intensity : 0;
+  const air = 0.00005 + 0.00012 * cloudCover + falling;
   const loose = Math.min(snowDepth / 0.05, 1) * Math.min(Math.max((-1 - temperature) / 3, 0), 1);
   return { air, drift: loose * Math.min(Math.max((windSpeed - 7) / 9, 0), 1) * 0.02 };
 }

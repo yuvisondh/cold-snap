@@ -3,7 +3,7 @@ import { placeById } from "../game";
 import type { Module, World } from "../world/world";
 import { button, h } from "./dom";
 import { factOf } from "./facts";
-import { follow, walker } from "./guide";
+import { follow, plan, walker } from "./guide";
 import { Marks } from "./marks";
 import { isRacing, raceFrame, resumeWaiting, runner } from "./race";
 import { passport } from "./saves";
@@ -29,7 +29,8 @@ export async function create(world: World): Promise<Module> {
   runner.limits = player.limits;
   // A route asked for before 3D started at the station, so it still does.
   if (state.to && state.from === "here") state.from = STATION;
-  world.route = state.route;
+  // Planned again, because only now are the heights of bridges and stairs known.
+  if (state.to) await plan();
 
   const marks = new Marks(world);
   if (map.touched || isOpen() || state.following) offerWorld();
@@ -48,7 +49,7 @@ export async function create(world: World): Promise<Module> {
       if (slow > 0.12) {
         map.state.me = { x, z, heading };
         if (map.mini) map.follow(x, z);
-        else map.draw();
+        map.draw();
         if (state.following) follow(slow);
         slow = 0;
       }

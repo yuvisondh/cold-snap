@@ -129,7 +129,7 @@ function stationSign(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillText("C", x, y + 1);
 }
 
-export function paintDots({ g, c, state: { me, vehicles, ghosts }, at }: Painter): void {
+export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles, ghosts }, at }: Painter): void {
   const turned = (x: number, z: number, heading: number, shape: () => void, fill: string) => {
     g.save();
     g.translate(...at(x, z));
@@ -148,6 +148,16 @@ export function paintDots({ g, c, state: { me, vehicles, ghosts }, at }: Painter
     turned(v.x, v.z, v.heading, () => g.roundRect(-3.5, -half, 7, half * 2, 2), v.kind === "train" ? LINE_RED : c.name);
   }
   for (const ghost of ghosts) turned(ghost.x, ghost.z, 0, () => g.arc(0, 0, 5, 0, 7), "#6f8593");
+  // On the small map a goal out of sight becomes an arrow at the edge.
+  if (mini && selected && me) {
+    const [x, y] = at(selected.x, selected.z);
+    const [dx, dy] = [x - w / 2, y - h / 2];
+    const reach = Math.min((w / 2 - 15) / Math.abs(dx), (h / 2 - 15) / Math.abs(dy));
+    if (reach < 1) {
+      const edge = { x: me.x + (selected.x - me.x) * reach, z: me.z + (selected.z - me.z) * reach };
+      turned(edge.x, edge.z, (Math.atan2(dx, -dy) * 180) / Math.PI, () => { g.moveTo(0, -10); g.lineTo(9, 7); g.lineTo(-9, 7); g.closePath(); }, c.outside);
+    }
+  }
   if (me) {
     turned(me.x, me.z, me.heading, () => {
       g.moveTo(0, -12);

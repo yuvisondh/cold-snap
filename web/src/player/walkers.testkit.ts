@@ -20,11 +20,13 @@ export const paths: PathsFile = JSON.parse(readFileSync(new URL("osm/paths.json"
 export const nav = makeNav(paths);
 export const places: Place[] = JSON.parse(readFileSync(new URL("campus/places.json", data), "utf8"));
 export const campusWays = waysFrom(nav, places, false);
+/** Doorways as the site has them, where modelled interiors take over behind every door. */
+const withInteriors = waysFrom(nav, places, true);
 
-export async function campus(options: { heightAt?: Footing["heightAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; snow?: number; slip?: number } = {}) {
+export async function campus(options: { heightAt?: Footing["heightAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; traffic?: Footing["traffic"]; interiors?: boolean; snow?: number; slip?: number } = {}) {
   const heightAt = options.heightAt ?? ((x: number, z: number) => terrain.heightAt(x, z));
-  const source = { buildings: options.buildings ?? (options.bare ? [] : buildings), solids: options.solids ?? [], posts: options.posts ?? [], replaced: options.replaced, heightAt };
-  const obstacles = await Obstacles.load(source, campusWays, ["1371864"]);
-  const footing: Footing = { heightAt, snowAt: () => options.snow ?? 0, slipAt: () => options.slip ?? 0, floorAt: options.floorAt ?? (() => null), roofedAt: (x, z) => !options.bare && roofs.at(x, z) !== null };
+  const source = { buildings: options.buildings ?? (options.bare ? [] : buildings), solids: options.solids ?? [], posts: options.posts ?? [], replaced: options.replaced, heightAt, terrain: { heightAt } };
+  const obstacles = await Obstacles.load(source, options.interiors ? withInteriors : campusWays, ["1371864"]);
+  const footing: Footing = { heightAt, traffic: options.traffic, snowAt: () => options.snow ?? 0, slipAt: () => options.slip ?? 0, floorAt: options.floorAt ?? (() => null), roofedAt: (x, z) => !options.bare && !options.interiors && roofs.at(x, z) !== null };
   return { obstacles, footing, walker: new Walker(obstacles, footing) };
 }
