@@ -1,0 +1,645 @@
+import type { Weather } from "../contracts";
+import type { Figure } from "./figures";
+import type { Sex } from "./library";
+import type { Clip, ClipName, Pose } from "./motion";
+import { makePose } from "./people";
+import { breaks, busy, calgary, late, type Moment } from "./schedule";
+import { CROSSING, pointOn, STAIRS, STEP, type KindAt, type Track, type Ways } from "./ways";
+
+/** What people do: walk between doors, keep right, step around each other, stop to talk. Plain numbers, no three.js. */
+
+/** What the crowd needs to know about the bodies it moves. */
+export interface Cast {
+  figures: Figure[];
+  clip(sex: Sex, name: ClipName): Clip;
+  /** Phase at which a walking clip puts the left foot down. */
+  landingOf(clip: Clip): number;
+  /** Called when a person appears or changes clothes: picks colours and forgets their last position. */
+  dress(person: Person): void;
+}
+
+export interface Ground {
+  kindAt: KindAt;
+  heightAt: (x: number, z: number) => number;
+  /** Upright round things: x, z, radius. */
+  posts: [number, number, number][];
+}
+
+export interface Scene {
+  /** Unix milliseconds. */
+  time: number;
+  weather: Weather;
+  /** Middle of the area that should have people, and how far it reaches. */
+  x: number;
+  z: number;
+  reach: number;
+  /** The most people there may be. */
+  most: number;
+  /** True where a person may appear or vanish without being noticed. */
+  hidden: (x: number, z: number) => boolean;
+  player: { x: number; z: number; speed: number; heading: number } | null;
+  /** Moving cars and buses. */
+  traffic: { x: number; z: number; heading: number; speed: number }[];
+}
+
+export interface Group {
+  members: Person[];
+  /** Who is talking, and until when. */
+  speaker: number;
+  until: number;
+}
+
+/** What happens at the end of a walk, or when standing ends. */
+export type Next = "vanish" | "stand" | "join" | "wait";
+
+export interface Person {
+  row: number;
+  figure: Figure;
+  pose: Pose;
+  shown: boolean;
+  /** 0 to 1 number that never changes. */
+  seed: number;
+  /** Null while standing. */
+  track: Track | null;
+  s: number;
+  lane: number;
+  then: Next;
+  /** Favourite distance right of the middle, and favourite speed. */
+  home: number;
+  pace: number;
+  v: number;
+  vx: number;
+  vz: number;
+  group: Group | null;
+  rank: number;
+  still: Clip;
+  gait: Clip;
+  /** When a standing person moves on. */
+  until: number;
+  /** Which way a standing person wants to face. */
+  face: number | null;
+  /** True on a platform, where the ground height is not the floor. */
+  deck: boolean;
+  /** Waiting for a bus or train: the stop or platform side. */
+  stop: string | null;
+  reading: boolean;
+  /** What is left of a slip, 1 to 0, and the side it goes to. */
+  slip: number;
+  slipSide: number;
+  stuck: number;
+  /** Where the head turns to, and when it changes its mind. */
+  gaze: number;
+  gazeUntil: number;
+}
+
+type XZ = { x: number; z: number };
+const CELL = 4;
+const cellOf = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
+const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high);
+/** Degrees, from -180 to 180. */
+const turn = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
+const RAD = Math.PI / 180;
+/** Metres between friends side by side, from the middle of the pair. */
+const HALF_PAIR = 0.36;
+
+/** How much a place draws people, by what it is for. */
+const DRAW: Record<string, number> = { library: 3, food: 2.2, academic: 1, arts: 0.6, athletics: 0.9, residence: 0.7, services: 0.35, station: 1.3 };
+
+export class Crowd {
+  readonly people: Person[] = [];
+  /** Everybody on a crossing or about to step onto one. Refilled every update. */
+  readonly walkers: XZ[] = [];
+  wanted = 0;
+  clock = 0;
+  private readonly free: number[];
+  private readonly grid = new Map<number, Person[]>();
+  private readonly posts = new Map<number, [number, number, number][]>();
+  private postCount = -1;
+  private lastTime = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  private readonly at = { x: 0, z: 0, dx: 0, dz: 0 };
+
+  constructor(
+    private readonly ways: Ways,
+    private readonly places: { id: string; use: string; x: number; z: number }[],
+    private readonly ground: Ground,
+    private cast: Cast,
+    rows: number,
+    readonly random: () => number,
+  ) {
+    this.free = Array.from({ length: rows }, (_, i) => rows - 1 - i);
+  }
+
+  /** New clothes for everybody, for another season. */
+  recast(cast: Cast): void {
+    this.cast = cast;
+    for (const p of this.people) {
+      p.figure = this.choose(p.figure.sex, p.pose.x, p.pose.z, p.group);
+      p.reading &&= p.figure.phone;
+      cast.dress(p);
+    }
+  }
+
+  update(dt: number, scene: Scene): void {
+    this.clock += dt;
+    const moment = calgary(scene.time);
+    const { weather } = scene;
+    const share = busy(moment, weather.feelsLike, weather.precipitation === "rain" ? weather.intensity : 0);
+    this.wanted = Math.round(scene.most * share * this.life(scene));
+    // After a jump in time or place the campus is already full of people going about their day.
+    const jumped = !this.lastTime || Math.abs(scene.time - this.lastTime) > 150_000 || Math.hypot(scene.x - this.lastX, scene.z - this.lastZ) > 60;
+    [this.lastTime, this.lastX, this.lastZ] = [scene.time, scene.x, scene.z];
+    const fresh = jumped || this.clock < 3;
+    this.ways.budget = fresh ? 40 : 1;
+    this.leave(scene, jumped);
+    this.arrive(scene, moment, fresh);
+    this.sort();
+    this.walkers.length = 0;
+    for (const p of this.people) {
+      if (p.track) this.walk(p, dt, scene);
+      else this.stand(p, dt, scene, moment);
+      this.move(p, dt, scene);
+    }
+  }
+
+  // --- Who is here ---
+
+  private leave(scene: Scene, jumped: boolean): void {
+    let surplus = this.people.length - this.wanted;
+    for (let i = this.people.length - 1; i >= 0; i--) {
+      const p = this.people[i]!;
+      const { x, z } = p.pose;
+      const off = Math.hypot(x - scene.x, z - scene.z);
+      const home = p.track && p.then === "vanish" && p.s >= p.track.length - 0.05;
+      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || surplus > 4 || p.stuck > 12) && scene.hidden(x, z)) || (jumped && surplus > 0);
+      if (!home && !gone) continue;
+      surplus--;
+      this.remove(i);
+    }
+  }
+
+  private remove(i: number): void {
+    const p = this.people[i]!;
+    this.free.push(p.row);
+    this.people.splice(i, 1);
+    if (!p.group) return;
+    p.group.members = p.group.members.filter((m) => m !== p);
+    p.group.members.forEach((m, rank) => (m.rank = rank));
+    if (p.group.members.length === 1) p.group.members[0]!.group = null;
+  }
+
+  private arrive(scene: Scene, moment: Moment, fresh: boolean): void {
+    const missing = this.wanted - this.people.length;
+    if (missing <= 0) return;
+    const tries = fresh ? Math.min(missing * 5, 300) : 3;
+    const warm = clamp((scene.weather.feelsLike + 12) / 26, 0, 1);
+    const standing = this.wanted * (0.05 + 0.11 * warm);
+    let still = this.people.reduce((n, p) => n + (p.track ? 0 : 1), 0);
+    for (let i = 0; i < tries && this.people.length < this.wanted; i++) {
+      if (still < standing && this.random() < 0.3) still += this.gather(scene, fresh);
+      else this.set(scene, moment, fresh);
+    }
+  }
+
+  /** 0.2 to 1: how much goes on around here. The edges of campus are quieter than its middle. */
+  private life(scene: Scene): number {
+    let sum = 0;
+    for (const place of this.places) {
+      const doors = this.ways.doors.get(place.id)?.length;
+      if (doors) sum += (DRAW[place.use] ?? 0.5) * Math.min(0.4 + doors * 0.2, 1.6) * Math.exp(-Math.hypot(place.x - scene.x, place.z - scene.z) / 170);
+    }
+    return clamp(sum / 7, 0.2, 1);
+  }
+
+  private pickPlace(scene: Scene, moment: Moment, arriving: boolean): string | null {
+    const evening = moment.minute > 16.5 * 60, morning = moment.minute < 10 * 60;
+    let total = 0;
+    let chosen: string | null = null;
+    for (const place of this.places) {
+      const doors = this.ways.doors.get(place.id);
+      if (!doors) continue;
+      // Bigger buildings have more doors and more people.
+      let weight = (DRAW[place.use] ?? 0.5) * Math.min(0.4 + doors.length * 0.2, 1.6);
+      if (place.use === "station" || place.use === "residence") weight *= (evening && arriving) || (morning && !arriving) ? 2.5 : evening || morning ? 0.5 : 0.8;
+      if (place.use === "academic" && (evening || breaks(moment.day).length === 0)) weight *= 0.35;
+      weight *= Math.exp(-Math.hypot(place.x - scene.x, place.z - scene.z) / 260);
+      total += weight;
+      if (this.random() * total < weight) chosen = place.id;
+    }
+    return chosen;
+  }
+
+  /** One person or a few friends start a walk: at a door, or where their walk comes into the area. */
+  private set(scene: Scene, moment: Moment, fresh: boolean): void {
+    const from = this.pickPlace(scene, moment, false);
+    const to = this.pickPlace(scene, moment, true);
+    if (!from || !to) return;
+    const indoors = scene.weather.feelsLike < -14 && this.random() < 0.7;
+    const tracks = this.ways.between(from, to, Math.floor(this.random() * 12), indoors);
+    const track = tracks[Math.floor(this.random() * tracks.length)];
+    if (!track) return;
+    const inside = (s: number) => {
+      pointOn(track, s, 0, this.at);
+      return Math.hypot(this.at.x - scene.x, this.at.z - scene.z) < scene.reach;
+    };
+    let s = -1;
+    if (fresh) {
+      const guess = this.random() * (track.length - 6) + 3;
+      if (inside(guess)) s = guess;
+    } else if (inside(0)) s = 0;
+    else for (let i = 4; i < track.length - 10 && s < 0; i += 4) if (inside(i)) {
+      if (!scene.hidden(this.at.x, this.at.z)) return;
+      s = i;
+    }
+    if (s < 0) return;
+    const hurry = late(moment);
+    const alone = hurry > 0.4 ? 0.8 : 0.6;
+    const roll = this.random();
+    const size = roll < alone ? 1 : roll < alone + (1 - alone) * 0.62 ? 2 : roll < alone + (1 - alone) * 0.88 ? 3 : 4;
+    if (this.free.length < size) return;
+    const cold = clamp((4 - scene.weather.feelsLike) / 30, 0, 1);
+    const pace = (size > 1 ? 1.22 : 1.36) * (1 + cold * 0.12) + (this.random() - 0.5) * 0.34 + hurry * 0.12;
+    const running = size === 1 && this.random() < hurry * 0.16;
+    const home = 0.35 + this.random() * 0.45;
+    const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
+    pointOn(track, s, 0, this.at);
+    const start = { ...this.at };
+    // A door lets one party through at a time.
+    if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3)) return;
+    for (let rank = 0; rank < size; rank++) {
+      const p = this.add(start.x, start.z, group);
+      p.home = home;
+      p.pace = running ? 2.5 + this.random() * 0.3 : pace;
+      this.send(p, track, s, "vanish");
+      // Side by side where there is room, else one after the other: through a door, for example.
+      p.s = s - (this.tight(p) ? rank * 0.95 : Math.floor(rank / 2) + rank * 0.12);
+      p.lane = this.laneFor(p);
+      p.v = p.pace;
+      pointOn(track, p.s, p.lane, this.at);
+      this.put(p, this.at.x, this.at.z, Math.atan2(this.at.dx, -this.at.dz) / RAD);
+      p.pose.clip = p.gait;
+    }
+  }
+
+  /** People standing near a door: friends in a loose circle, or one with a phone. Returns how many. */
+  private gather(scene: Scene, fresh: boolean): number {
+    const near = [...this.ways.doors.values()].flat().filter((d) => Math.hypot(d.x - scene.x, d.z - scene.z) < scene.reach);
+    const door = near[Math.floor(this.random() * near.length)];
+    if (!door) return 0;
+    const a = door.facing * RAD;
+    const out = 2.5 + this.random() * 4, side = (this.random() < 0.5 ? -1 : 1) * (2 + this.random() * 4);
+    const x = door.x + Math.sin(a) * out + Math.cos(a) * side, z = door.z - Math.cos(a) * out + Math.sin(a) * side;
+    if (!fresh && !scene.hidden(x, z)) return 0;
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const kind = this.ground.kindAt(x + dx, z + dz);
+      if (kind === "building" || kind === "road" || kind === "grass" || kind === "water") return 0;
+    }
+    if (this.people.some((p) => Math.hypot(p.pose.x - x, p.pose.z - z) < 2.2)) return 0;
+    if (this.postsNear(x, z).some(([px, pz, r]) => Math.hypot(px - x, pz - z) < r + 1.1)) return 0;
+    const size = this.random() < 0.4 ? 1 : 2 + Math.floor(this.random() * this.random() * 3);
+    if (this.free.length < size) return 0;
+    const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
+    const start = this.random() * 360;
+    const radius = size === 2 ? 0.5 : 0.62 + size * 0.05;
+    const stay = this.clock + 40 + this.random() * 240;
+    for (let rank = 0; rank < size; rank++) {
+      const p = this.add(x, z, group);
+      const angle = start + (rank * 360) / size + (this.random() - 0.5) * 24;
+      if (size > 1) this.put(p, x + Math.sin(angle * RAD) * radius, z - Math.cos(angle * RAD) * radius, angle + 180 + (this.random() - 0.5) * 20);
+      else this.put(p, x, z, door.facing + (this.random() - 0.5) * 120);
+      p.until = stay;
+      p.then = "join";
+    }
+    return size;
+  }
+
+  /** Puts a new person on the stage, standing. The caller says where they go. */
+  add(x: number, z: number, group: Group | null): Person {
+    const row = this.free.pop();
+    if (row === undefined) throw new Error("No room for more people");
+    const figure = this.choose(null, x, z, group);
+    const still = this.cast.clip(figure.sex, this.random() < 0.5 ? "idle" : "breathe");
+    const person: Person = {
+      row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
+      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null,
+      reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0,
+    };
+    group?.members.push(person);
+    this.people.push(person);
+    this.put(person, x, z, this.random() * 360);
+    this.cast.dress(person);
+    return person;
+  }
+
+  get spare(): number {
+    return this.free.length;
+  }
+
+  put(p: Person, x: number, z: number, heading: number, y = this.ground.heightAt(x, z)): void {
+    Object.assign(p.pose, { x, y, z, heading });
+  }
+
+  /** Starts a walk. */
+  send(p: Person, track: Track, s: number, then: Next): void {
+    p.track = track;
+    p.s = s;
+    p.then = then;
+    const { sex } = p.figure;
+    p.gait = this.cast.clip(sex, p.pace > 2 ? "jog" : p.pace > 1.5 ? "brisk" : p.seed < 0.5 ? "walk" : "walk2");
+  }
+
+  /** Someone unlike the people around: the same face or the same outfit should be far away. */
+  private choose(sex: Sex | null, x: number, z: number, group: Group | null): Figure {
+    const figures = sex ? this.cast.figures.filter((f) => f.sex === sex) : this.cast.figures;
+    let best = figures[0]!;
+    let most = -1;
+    for (let i = 0; i < 24; i++) {
+      const figure = figures[Math.floor(this.random() * figures.length)]!;
+      let nearest = 200;
+      for (const p of this.people) {
+        if (p.figure.person !== figure.person) continue;
+        const far = Math.hypot(p.pose.x - x, p.pose.z - z);
+        nearest = Math.min(nearest, p.figure === figure ? far : far * 1.6);
+      }
+      if (group?.members.some((m) => m.figure.person === figure.person)) nearest = 0;
+      if (nearest > most) [most, best] = [nearest, figure];
+    }
+    return best;
+  }
+
+  // --- Around whom ---
+
+  private sort(): void {
+    this.grid.clear();
+    for (const p of this.people) {
+      const cell = cellOf(p.pose.x, p.pose.z);
+      const list = this.grid.get(cell);
+      if (list) list.push(p);
+      else this.grid.set(cell, [p]);
+    }
+    const { posts } = this.ground;
+    if (posts.length === this.postCount) return;
+    this.postCount = posts.length;
+    this.posts.clear();
+    for (const post of posts) {
+      const cell = cellOf(post[0], post[1]);
+      if (this.posts.has(cell)) this.posts.get(cell)!.push(post);
+      else this.posts.set(cell, [post]);
+    }
+  }
+
+  private postsNear(x: number, z: number): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(this.posts.get(cellOf(x + i * CELL, z + j * CELL)) ?? []));
+    return out;
+  }
+
+  // --- Walking ---
+
+  private room(p: Person): [number, number] {
+    const track = p.track!;
+    const i = clamp(Math.round((p.s + 0.8) / STEP), 0, track.x.length - 1);
+    return [track.low[i]!, track.high[i]!];
+  }
+
+  /** True where friends have to walk one after the other, here or in a few steps. */
+  private tight(p: Person): boolean {
+    const track = p.track!;
+    for (let ahead = 0; ahead < 5.5; ahead += 1) {
+      const i = clamp(Math.round((p.s + ahead) / STEP), 0, track.x.length - 1);
+      if (track.high[i]! - track.low[i]! < 2 * HALF_PAIR) return true;
+    }
+    return false;
+  }
+
+  /** The lane a person would like: right of the middle, friends side by side where there is room. */
+  private laneFor(p: Person): number {
+    const [low, high] = this.room(p);
+    const size = p.group?.members.length ?? 1;
+    if (size === 1 || high - low < 2 * HALF_PAIR) return clamp(p.home, low, high);
+    // The last of three walks alone behind the others.
+    const paired = p.rank % 2 === 1 || p.rank + 1 < size ? HALF_PAIR : 0;
+    const middle = clamp(p.home, low + paired, high - paired);
+    return middle + (p.rank % 2 ? paired : -paired);
+  }
+
+  private walk(p: Person, dt: number, scene: Scene): void {
+    const track = p.track!;
+    const { pose } = p;
+    const flagAt = (s: number) => track.flags[clamp(Math.round(s / STEP), 0, track.flags.length - 1)]!;
+    let speed = p.pace * (flagAt(p.s + 0.5) & STAIRS ? 0.55 : 1);
+    const slick = !p.deck && scene.weather.temperature < 1 && (scene.weather.snowDepth > 0.01 || scene.weather.wetness > 0.3);
+    if (slick) speed *= p.pace > 2 ? 0.85 : 0.95;
+
+    // Friends keep level with the one who leads, who waits when they fall behind.
+    const friends = p.group?.members;
+    const leader = friends?.[0];
+    if (friends && leader && leader.track === track) {
+      if (leader === p) {
+        const lag = Math.max(...friends.map((m) => (m.track === track ? p.s - m.s - Math.floor(m.rank / 2) : 0)));
+        if (lag > 1.2) speed *= 0.7;
+      } else {
+        const behind = this.tight(p) ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * 0.08;
+        speed = clamp(leader.v + (leader.s - behind - p.s) * 0.9, 0, p.pace + 0.55);
+      }
+    }
+
+    const heading = pose.heading * RAD;
+    const [fx, fz] = [Math.sin(heading), -Math.cos(heading)];
+    const [rx, rz] = [-fz, fx];
+    let push = 0;
+    let urgent = 0;
+    let [low, high] = this.room(p);
+    // After a moment in a crush people turn their shoulders and slip through.
+    const squeeze = p.stuck > 1.5;
+    const meet = (x: number, z: number, vx: number, vz: number, radius: number, friend = false) => {
+      const [dx, dz] = [x - pose.x, z - pose.z];
+      const ahead = dx * fx + dz * fz;
+      if (ahead < -0.5 || ahead > 6) return;
+      const side = dx * rx + dz * rz;
+      const along = vx * fx + vz * fz;
+      // Shoulder to shoulder: no closer, and whoever is a little behind lets the other go first.
+      if (!squeeze && Math.abs(ahead) < 0.5 && Math.abs(side) < radius + 0.3) {
+        if (side > 0) high = Math.min(high, p.lane - Math.max(radius + 0.25 - side, 0));
+        else low = Math.max(low, p.lane + Math.max(radius + 0.25 + side, 0));
+        if (ahead > (friend ? 0.2 : 0.02) && along > 0) speed = Math.min(speed, along * 0.75);
+      }
+      if (friend || ahead < 0.05) return;
+      const closing = Math.max(p.v, 0.4) - along;
+      if (closing < 0.06) return;
+      const when = Math.max(ahead - radius - 0.25, 0) / closing;
+      if (when > 3.4) return;
+      const then = side + (vx * rx + vz * rz) * Math.min(when, 2);
+      const need = radius + 0.34;
+      if (Math.abs(then) < need) {
+        // Meeting people pass on the right, as they do here; a slower one is passed on the left.
+        const goRight = along < -0.3 ? then < 0.22 : then < -0.05;
+        const weight = 1 - when / 3.4;
+        if (weight > urgent) urgent = weight, push = goRight ? then + need : then - need;
+      }
+      // Somebody crossing from the right goes first.
+      const drift = vx * rx + vz * rz;
+      if (!squeeze && side > radius && drift < -0.3 && when < 1.6 && Math.abs(then) < need) speed = Math.min(speed, p.pace * 0.4);
+      if (when < 0.75 && Math.abs(side) < radius + 0.12) speed = Math.min(speed, squeeze ? 0.55 : Math.max(along, 0) * 0.95);
+    };
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const cell = cellOf(pose.x + i * CELL, pose.z + j * CELL);
+      for (const q of this.grid.get(cell) ?? []) if (q !== p) meet(q.pose.x, q.pose.z, q.vx, q.vz, 0.3, !!q.group && q.group === p.group);
+      for (const [x, z, r] of this.posts.get(cell) ?? []) meet(x, z, 0, 0, r + 0.05);
+    }
+    if (scene.player) {
+      const a = scene.player.heading * RAD;
+      meet(scene.player.x, scene.player.z, Math.sin(a) * scene.player.speed, -Math.cos(a) * scene.player.speed, 0.42);
+    }
+    if (low > high) low = high = p.lane;
+    const lane = clamp(urgent > 0 ? p.lane + push : this.laneFor(p), low, high);
+    p.lane += clamp(lane - p.lane, -dt * (0.35 + urgent), dt * (0.35 + urgent));
+
+    // Look before stepping off the curb.
+    if (!(flagAt(p.s) & CROSSING) && flagAt(p.s + 1.6) & CROSSING && p.stuck < 6) {
+      pointOn(track, p.s + 4, 0, this.at);
+      for (const car of scene.traffic) {
+        const [dx, dz] = [this.at.x - car.x, this.at.z - car.z];
+        const a = car.heading * RAD;
+        const ahead = dx * Math.sin(a) - dz * Math.cos(a);
+        if (car.speed > 1.5 && ahead > 0 && ahead < car.speed * 2.6 + 3 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 5) speed = 0;
+      }
+    }
+
+    // Slipping: arms out, a wobble, and on they go.
+    if (slick && p.slip <= 0 && this.random() < dt * (p.pace > 2 ? 0.02 : 0.004)) p.slip = 1, p.slipSide = this.random() < 0.5 ? -1 : 1;
+    if (p.slip > 0) p.slip = Math.max(p.slip - dt / 1.1, 0), speed *= 0.65;
+
+    if (p.then !== "vanish") speed = Math.min(speed, Math.max((track.length - p.s) * 1.6, 0.35));
+    p.v += clamp(speed - p.v, -2.6 * dt, 1.3 * dt);
+    if (p.v < 0.12 && speed < 0.12) p.v = 0;
+    p.stuck = p.v < 0.2 ? p.stuck + dt : Math.max(p.stuck - dt * 0.5, 0);
+
+    // Walk towards a point a little ahead, so corners are rounded and feet always follow the body.
+    pointOn(track, p.s + 0.75 + p.v * 0.45, p.lane, this.at);
+    const off = turn(Math.atan2(this.at.x - pose.x, -(this.at.z - pose.z)) / RAD - pose.heading);
+    const most = (60 + 110 * Math.min(p.v, 1.5)) * dt;
+    pose.heading += clamp(off * Math.min(dt * 5, 1), -most, most);
+    if (Math.abs(off) > 60) p.v = Math.min(p.v, 0.7);
+    const h = pose.heading * RAD;
+    [p.vx, p.vz] = [Math.sin(h) * p.v, -Math.cos(h) * p.v];
+    pose.x += p.vx * dt;
+    pose.z += p.vz * dt;
+    pointOn(track, p.s, 0, this.at);
+    p.s += clamp((pose.x - this.at.x) * this.at.dx + (pose.z - this.at.z) * this.at.dz, 0, p.v * dt * 2.5 + 0.02);
+
+    if ((flagAt(p.s) | flagAt(p.s + 2.5)) & CROSSING) this.walkers.push(pose);
+    if (p.s < track.length - 0.15 || p.then === "vanish") return;
+    p.track = null;
+    p.until = p.then === "join" ? 0 : p.until;
+  }
+
+  private stand(p: Person, dt: number, scene: Scene, moment: Moment): void {
+    p.v = Math.max(p.v - 2.6 * dt, 0);
+    p.vx = p.vz = 0;
+    if (p.face !== null) {
+      const off = turn(p.face - p.pose.heading);
+      p.pose.heading += clamp(off, -70 * dt, 70 * dt);
+      if (Math.abs(off) < 1) p.face = null;
+    }
+    if (this.clock < p.until || p.then !== "join") return;
+    // Time to go: join a walk that passes close by.
+    p.until = this.clock + 4;
+    const from = this.pickPlace(scene, moment, false), to = this.pickPlace(scene, moment, true);
+    if (!from || !to) return;
+    for (const track of this.ways.between(from, to, Math.floor(this.random() * 12), false)) {
+      let [best, at] = [6, -1];
+      for (let i = 2; i < track.x.length - 12; i++) {
+        const d = Math.hypot(track.x[i]! - p.pose.x, track.z[i]! - p.pose.z);
+        if (d < best) [best, at] = [d, i];
+      }
+      if (at < 0) continue;
+      for (const m of p.group?.members ?? [p]) {
+        m.home = 0.5;
+        m.pace = 1.2 + p.seed * 0.2;
+        this.send(m, track, at, "vanish");
+        pointOn(track, at, 0, this.at);
+        m.lane = clamp(-(m.pose.x - this.at.x) * this.at.dz + (m.pose.z - this.at.z) * this.at.dx, track.low[at]!, track.high[at]!);
+      }
+      return;
+    }
+  }
+
+  // --- Bodies ---
+
+  private play(p: Person, clip: Clip): void {
+    const { pose } = p;
+    if (pose.clip === clip) return;
+    pose.before = pose.clip;
+    pose.beforePhase = pose.phase;
+    pose.fade = 1;
+    // Another walk goes on with the same foot; a stand begins anywhere.
+    const landing = this.cast.landingOf(clip);
+    pose.phase = !clip.stride ? p.seed : pose.clip.stride ? pose.phase - this.cast.landingOf(pose.clip) + landing : landing + 0.2;
+    pose.clip = clip;
+  }
+
+  private move(p: Person, dt: number, scene: Scene): void {
+    const { pose, group } = p;
+    const { sex } = p.figure;
+    const cold = clamp((-2 - scene.weather.feelsLike) / 25, 0, 1);
+    const speaking = group ? this.speakerOf(group) === p : false;
+    if (p.track ? p.v > 0.3 : p.v > 0.6) this.play(p, p.gait);
+    else if (p.track) this.play(p, p.still);
+    else if (p.reading) this.play(p, this.cast.clip(sex, "phone"));
+    else if (group) this.play(p, speaking ? this.cast.clip(sex, "talk") : p.seed < 0.5 ? this.cast.clip(sex, "listen") : p.still);
+    else this.play(p, p.still);
+
+    const { clip } = pose;
+    pose.phase += clip.stride ? (p.v * dt) / (clip.stride * pose.height) : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
+    if (pose.before) {
+      pose.beforePhase += pose.before.stride ? (p.v * dt) / (pose.before.stride * pose.height) : dt / pose.before.seconds;
+      pose.fade -= dt / 0.4;
+      if (pose.fade <= 0) pose.before = null, pose.fade = 0;
+    }
+    // Arms: reading a phone or talking with the hands while walking.
+    const upper = clip.stride && p.pace < 2 ? (p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : null) : null;
+    if (upper) {
+      pose.upper = this.cast.clip(sex, upper);
+      pose.upperPhase += dt / pose.upper.seconds;
+    }
+    pose.upperShare += clamp((upper ? (upper === "phone" ? 0.94 : 0.55) : 0) - pose.upperShare, -dt * 2.2, dt * 2.2);
+    if (pose.upperShare < 0.002 && !upper) pose.upper = null;
+
+    // Heads turn to friends and now and then to something else, never for long.
+    if (this.clock > p.gazeUntil) this.glance(p, speaking, scene);
+    pose.look += ((p.reading ? 0 : p.gaze) - pose.look) * Math.min(dt * 4, 1);
+    pose.nod += ((p.reading ? 0.12 : 0.02 + cold * 0.1) - pose.nod) * Math.min(dt * 3, 1);
+    const wobble = p.slip > 0 ? Math.sin((1 - p.slip) * Math.PI) : 0;
+    pose.leanForward = p.v * 0.012 + cold * 0.035 + (p.pace > 2 && p.v > 1.5 ? 0.05 : 0) - wobble * 0.2;
+    pose.leanSide = wobble * 0.13 * p.slipSide * Math.cos((1 - p.slip) * 9);
+    pose.drop = wobble * 0.05;
+    let floor = pose.y;
+    if (p.track?.y) floor = p.track.y[clamp(Math.round(p.s / STEP), 0, p.track.y.length - 1)]!;
+    else if (!p.deck) floor = this.ground.heightAt(pose.x, pose.z);
+    pose.y += Math.abs(floor - pose.y) > 1.5 ? floor - pose.y : (floor - pose.y) * Math.min(dt * 9, 1);
+  }
+
+  private glance(p: Person, speaking: boolean, scene: Scene): void {
+    const { pose, group } = p;
+    const towards = (at: XZ) => -turn(Math.atan2(at.x - pose.x, -(at.z - pose.z)) / RAD - pose.heading) * RAD;
+    p.gazeUntil = this.clock + 0.8 + this.random() * (group ? 3 : 5);
+    p.gaze = (this.random() - 0.5) * (this.random() < 0.35 ? 1.3 : 0.25);
+    const other = speaking ? group!.members[Math.floor(this.random() * group!.members.length)] : group?.members[group.speaker];
+    if (other && other !== p && this.random() < 0.75) p.gaze = clamp(towards(other.pose), -0.95, 0.95) * (p.track ? 0.75 : 0.9);
+    else if (scene.player && !group && this.random() < 0.25) {
+      // A short look at the visitor in passing.
+      const to = towards(scene.player);
+      if (Math.hypot(scene.player.x - pose.x, scene.player.z - pose.z) < 5 && Math.abs(to) < 1) p.gaze = to * 0.7, p.gazeUntil = this.clock + 0.9;
+    }
+  }
+
+  private speakerOf(group: Group): Person | undefined {
+    if (this.clock > group.until) {
+      group.until = this.clock + 2.5 + this.random() * 6;
+      group.speaker = Math.floor(this.random() * group.members.length);
+    }
+    return group.members[group.speaker];
+  }
+}
