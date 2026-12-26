@@ -171,9 +171,14 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-// All packages are found before the page opens. One found later would give the page a second copy of three.js.
+// All packages are found and built before the page opens. One found later would give the page a second copy of three.js.
 const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, optimizeDeps: { entries: ["src/**/*.ts", "!src/**/*.test.ts"] }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
+if (dev) {
+  const packages = server.environments.client.depsOptimizer;
+  await packages.scanProcessing;
+  await Promise.all(Object.values({ ...packages.metadata.discovered, ...packages.metadata.optimized }).map((one) => one.processing));
+}
 let ahead = 0;
 if (only === "dev-station") {
   const { challengeFor } = await server.ssrLoadModule("/src/game/index.ts");
