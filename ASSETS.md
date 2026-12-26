@@ -8,6 +8,7 @@ Every file shipped with the project that is not original code is listed here.
 | `data/campus/places.json` | Written for this project; building codes and names are public facts, positions come from the City shapes | MIT | Search and labels |
 | `data/city/terrain.bin`, `terrain.json` | City of Calgary, Digital Elevation Model 2 m (`eink-tu9p`) | Open Government Licence - City of Calgary | Ground heights |
 | `data/city/surfaces.json` | City of Calgary, Impervious Surface 2021 (`rgsu-3v7u`) | Open Government Licence - City of Calgary | Roads, sidewalks, paths, parking |
+| `data/city/transit.json`, `web/src/transit/fixtures/` | City of Calgary, Calgary Transit Scheduling Data (`npk7-z3bj`) and Realtime GTFS-RT (`am7c-qe3u`, `gs4m-mdc2`, `jhgn-ynqj`) | Open Government Licence - City of Calgary | Timetables, route lines, live buses |
 
 Contains information licensed under the Open Government Licence - City of Calgary.
 
