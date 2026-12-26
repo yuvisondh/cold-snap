@@ -4,7 +4,7 @@ import { weatherOfTheDay } from "../weather/live";
 import { h, icon, iconButton, setText } from "./dom";
 import { gap, metres, percent, raceTime } from "./format";
 import { breathe, frost } from "./frost";
-import { bearing, clearRoute } from "./guide";
+import { bearing, clearRoute, wayBetween } from "./guide";
 import { save } from "./saves";
 import { spotById } from "./search";
 import { card, layers, map, open, racing, say, view } from "./shell";
@@ -79,12 +79,15 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
     card("OFF", "This one is practice", "Today's weather could not be reached, so your ranked run is kept for later.");
   }
   const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? report!.weather;
+  // Facing the way out, because the goal itself is often behind a wall.
+  const way = (await wayBetween(challenge.from.id, challenge.to.id).catch(() => null))?.steps.flatMap((step) => step.points) ?? [];
+  const facing = way.find((p) => Math.hypot(p.x - challenge.from.x, p.z - challenge.from.z) > 6) ?? challenge.to;
   clearRoute();
   view("world");
   racing(true);
   active = { challenge, mode, weather, run: null, rivals: [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
-  world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, challenge.to) };
+  world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, facing) };
   world.paused = true;
   world.race = { phase: "countdown", count: 3, warmth: 1 };
   setText(goal, challenge.to.name);

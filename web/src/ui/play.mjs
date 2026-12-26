@@ -40,8 +40,10 @@ const today = challengeFor(Date.now());
 const from = ranked ? today.from.id : flags.from ?? "STATION";
 const to = ranked ? today.to.id : flags.to;
 log(`${from} to ${to}${ranked ? `, race ${today.number} of ${today.date}` : ""}`);
-const { liftDoors } = await back.ssrLoadModule("/src/interiors/lifts.ts");
-const lifts = liftDoors(JSON.parse(readFileSync("data/osm/indoor.json", "utf8")));
+const { liftDoors, stopOnRoute } = await back.ssrLoadModule("/src/interiors/lifts.ts");
+const { Floors } = await back.ssrLoadModule("/src/interiors/plan.ts");
+const plan = JSON.parse(readFileSync("data/osm/indoor.json", "utf8"));
+const floors = new Floors(plan.pieces), doors = liftDoors(plan);
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 const context = await browser.newContext({
@@ -57,22 +59,31 @@ page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
 let shots = 0;
 const shoot = async (what) => { await page.screenshot({ path: `${folder}/${name}-${++shots}-${what}.jpg`, type: "jpeg", quality: 85, timeout: 40000 }); log("picture", what); };
 
-/** Keys on a laptop. On a phone the left thumb, which can steer by itself, and the Run button. */
-const hands = phone ? await thumbs() : keyboard();
-function keyboard() {
+/** On a laptop W and Shift walk and a dragged mouse looks. On a phone the left thumb steers by itself, after a tap on Run. */
+const hands = phone ? await thumbs() : keysAndMouse();
+function keysAndMouse() {
   const down = new Set();
   const set = async (key, on) => {
     if (on === down.has(key)) return;
     on ? down.add(key) : down.delete(key);
     await page.keyboard[on ? "down" : "up"](key);
   };
+  let mouse = null;
   return {
     async go(turn, run) {
-      await set("ArrowRight", turn > 0.12), await set("ArrowLeft", turn < -0.12);
-      await set("KeyW", Math.abs(turn) < 0.9), await set("ShiftLeft", run);
+      if (!mouse || mouse < 300 || mouse > 980) {
+        if (mouse) await page.mouse.up();
+        await page.mouse.move(mouse = 640, 420);
+        await page.mouse.down();
+        await page.mouse.move(mouse += 6, 420); // Past the first few pixels that could still be a click.
+      }
+      // 0.0036 radians for every pixel, see controls.ts.
+      if (Math.abs(turn) > 0.03) await page.mouse.move(mouse += Math.max(-340, Math.min(340, turn / 0.0036)), 420);
+      await set("KeyW", Math.abs(turn) < 0.9);
+      await set("ShiftLeft", run);
     },
     async back() { await this.stop(); await page.keyboard.down("KeyS"); await page.waitForTimeout(500); await page.keyboard.up("KeyS"); },
-    async stop() { for (const key of [...down]) await set(key, false); },
+    async stop() { for (const key of [...down]) await set(key, false); if (mouse) await page.mouse.up(); mouse = null; },
   };
 }
 async function thumbs() {
@@ -101,65 +112,63 @@ const look = () => page.evaluate(() => {
 
 /** Follows the points with the hands until `over` says so. Returns what happened. */
 async function drive(points, over, seen) {
-  const line = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) > 0.05 || Math.abs(p.y - points[i - 1].y) > 1);
-  let at = 0, best = 0, bestTime = performance.now(), tries = 0, told = 0;
+  const line = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) > 0.01);
+  const along = [0];
+  for (let i = 1; i < line.length; i++) along.push(along[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z));
+  const total = along.at(-1);
+  const pointAt = (metres) => {
+    const i = Math.max(1, along.findIndex((m) => m >= metres)), [a, b] = [line[i - 1], line[i]];
+    const t = metres >= total ? 1 : (metres - along[i - 1]) / (along[i] - along[i - 1]);
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+  };
+  let at = 0, best = 0, bestTime = performance.now(), tries = 0, told = 0, rides = 0;
   for (;;) {
     const me = await look();
     if (me.jumping) { await page.waitForTimeout(50); continue; }
     if (over(me)) return { ok: true, me };
-    // The nearest stretch of the line, a little behind to some way ahead.
-    let near = Infinity, spot = null;
-    for (let i = Math.max(0, at - 1); i < Math.min(line.length - 1, at + 6); i++) {
-      const [a, b] = [line[i], line[i + 1]];
-      const m = Math.hypot(b.x - a.x, b.z - a.z);
-      const t = m ? Math.min(1, Math.max(0, ((me.x - a.x) * (b.x - a.x) + (me.z - a.z) * (b.z - a.z)) / (m * m))) : 0;
-      const off = Math.hypot(a.x + (b.x - a.x) * t - me.x, a.z + (b.z - a.z) * t - me.z) + 0.6 * Math.max(0, Math.abs(a.y + (b.y - a.y) * t - me.y) - 1.5);
-      if (off < near - 0.01) near = off, spot = { i, t, left: m * (1 - t) };
+    // Only a little ahead of the last place, because routes cross themselves, for example under the station's bridge.
+    let near = Infinity, found = at;
+    for (let m = Math.max(0, at - 1.5); m <= Math.min(total, at + 6); m += 0.25) {
+      const p = pointAt(m), off = Math.hypot(p.x - me.x, p.z - me.z);
+      if (off < near - 0.01) near = off, found = m;
     }
-    at = spot.i;
-    // A person looks a little way along the path. Whoever is beside it goes back to it first.
-    let reach = near > 1 ? 0.4 : me.indoors ? 1.2 : 1.8, aim = at, share = spot.t;
-    let ride = null;
-    while (aim < line.length - 1) {
-      const [a, b] = [line[aim], line[aim + 1]];
-      const m = Math.hypot(b.x - a.x, b.z - a.z);
-      if (Math.abs(b.y - a.y) > 2 && Math.hypot(b.x - a.x, b.z - a.z) < 1) { ride = lifts.filter((d) => Math.abs(d.y - a.y) < 1).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0]; break; }
-      if (reach <= m * (1 - share)) { share += reach / m; break; }
-      reach -= m * (1 - share);
-      aim++, share = 0;
-    }
-    const [a, b] = [line[aim], line[aim + 1] ?? line[aim]];
-    let goal = { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, z: a.z + (b.z - a.z) * share };
-    const total = line.slice(0, at + 2).reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) : 0), 0) - spot.left;
-    await seen?.(me, total);
+    at = found;
+    await seen?.(me, at, total);
     if (performance.now() - told > 5000) {
       told = performance.now();
-      log(`${me.clock ?? ""} at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)} ${me.indoors ? "inside " : "outside"} ${me.speed.toFixed(1)} m/s, warmth ${me.race ? (me.race.warmth * 100).toFixed(1) : "-"} %, ${near.toFixed(1)} m off the line, point ${at} of ${line.length - 1}`);
+      log(`${me.clock ?? ""} at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)} ${me.indoors ? "inside " : "outside"} ${me.speed.toFixed(1)} m/s, warmth ${me.race ? (me.race.warmth * 100).toFixed(1) : "-"} %, ${near.toFixed(1)} m off the line, ${at.toFixed(0)} of ${total.toFixed(0)} m`);
     }
-    if (ride) {
-      goal = ride;
-      if (Math.hypot(ride.x - me.x, ride.z - me.z) < 0.8) {
-        await hands.stop();
-        if (!drive.rode) log(`waits for the lift at ${ride.x.toFixed(1)}, ${ride.z.toFixed(1)}, floor ${ride.y}`);
-        drive.rode = true;
-        bestTime = performance.now();
-        await page.waitForTimeout(120);
-        continue;
-      }
+    // A lift stands on the line and the way goes on at another floor: step up to its doors and wait.
+    let door = null;
+    if (me.indoors) for (const [i, lift] of plan.lifts.entries()) {
+      const m = along.find((_, k) => Math.hypot(line[k].x - lift.x, line[k].z - lift.z) < 0.6);
+      if (m === undefined || at < m - 3 || at > m + 1.5) continue;
+      const stop = stopOnRoute(floors, lift, points, me.y);
+      if (stop !== null && Math.abs(stop - me.y) > 0.6) door = doors.find((d) => d.lift === i && Math.abs(d.y - me.y) < 0.6);
     }
-    const progress = total;
-    if (progress > best + 0.7) best = progress, bestTime = performance.now(), tries = 0;
-    else if (performance.now() - bestTime > 5000) {
-      log(`does not get on at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}, aiming for ${goal.x.toFixed(2)}, ${goal.y?.toFixed(2)}, ${goal.z.toFixed(2)}`);
+    if (door && Math.hypot(door.x - me.x, door.z - me.z) < 0.75) {
+      if (!rides++) log(`waits for the lift at ${door.x.toFixed(1)}, ${door.z.toFixed(1)}, floor ${door.y}`);
+      if (rides === 8) await seen?.(me, at, total, "lift");
+      await hands.stop();
+      bestTime = performance.now();
+      if (rides > 200) return { ok: false, me };
+      await page.waitForTimeout(100);
+      continue;
+    }
+    if (rides) log(`rode to floor ${me.y.toFixed(2)}`), rides = 0;
+    // A person looks a little way along the path. Whoever is beside it goes back to it first.
+    const goal = door ?? pointAt(Math.min(total, at + (near > 1 ? 0.5 : me.indoors ? 1.2 : 1.8)));
+    if (at > best + 0.7) best = at, bestTime = performance.now(), tries = 0;
+    else if (performance.now() - bestTime > 6000) {
+      log(`does not get on at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}, ${near.toFixed(1)} m off the line, aiming for ${goal.x.toFixed(2)}, ${goal.z.toFixed(2)}`);
       if (++tries > 3) return { ok: false, me };
       await hands.back();
       bestTime = performance.now();
       continue;
     }
-    let turn = Math.atan2(goal.x - me.x, me.z - goal.z) - me.facing;
-    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    await hands.go(turn, !me.indoors && (me.race?.warmth ?? 0) > 0.6);
-    await page.waitForTimeout(25);
+    const turn = Math.atan2(goal.x - me.x, me.z - goal.z) - me.facing;
+    await hands.go(Math.atan2(Math.sin(turn), Math.cos(turn)), !me.indoors && (me.race?.warmth ?? 0) > 0.6);
+    await page.waitForTimeout(16);
   }
 }
 
@@ -177,13 +186,14 @@ try {
     await page.getByRole("button", { name: /^Take me there/ }).first().click();
   }
   await page.waitForFunction(() => window.world.route, null, { timeout: 40000 });
-  const { points, plan } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), plan: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));
-  log(`the page plans ${plan.length} steps\n      ${plan.join("\n      ")}`);
+  const { points, steps } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), steps: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));
+  log(`the page plans ${steps.length} steps, ${Math.max(...points.slice(0, 3).map((p) => p.y)).toFixed(1)} m high at the start\n      ${steps.join("\n      ")}`);
 
   if (walk) {
     await page.getByRole("button", { name: "Start", exact: true }).click();
     const seen = { half: false };
-    const { ok, me } = await drive(points, (now) => /You have arrived/.test(now.card ?? ""), async (now, along) => {
+    const { ok, me } = await drive(points, (now) => /You have arrived/.test(now.card ?? ""), async (now, along, _, event) => {
+      if (event) await shoot(event);
       if (!seen.half && along > 60) seen.half = true, await shoot("way");
     });
     await hands.stop();
@@ -207,9 +217,9 @@ try {
     log("go");
     const warmth = { before: 1, lost: 0, won: 0, inside: 0 };
     const taken = new Set();
-    const total = points.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z) : 0), 0);
     const once = async (what) => { if (!taken.has(what)) taken.add(what), await shoot(what); };
-    const { ok, me } = await drive(points, (now) => now.done || !now.race || now.race.phase === "finished", async (now, along) => {
+    const { ok, me } = await drive(points, (now) => now.done || !now.race || now.race.phase === "finished", async (now, along, total, event) => {
+      if (event) return once(event);
       const change = now.race.warmth - warmth.before;
       warmth.before = now.race.warmth;
       if (change < 0) now.indoors ? 0 : (warmth.lost -= change);
