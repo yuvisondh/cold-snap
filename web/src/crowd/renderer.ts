@@ -3,7 +3,7 @@ import {
   type NodeMaterial, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
 } from "three/webgpu";
 import {
-  cross, dFdx, dFdy, dot, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
+  cross, dFdx, dFdy, dot, faceDirection, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
   texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
@@ -201,6 +201,7 @@ export class CrowdRenderer {
     const place = varyingProperty("vec2", "vPersonUv") as unknown as V2;
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
+    const gloss = varyingProperty("float", "vPersonGloss") as unknown as F;
     const load = (from: typeof this.current, x: I, y: I) => (from as unknown as { load(at: Node): V4 }).load(ivec2(x, y));
 
     const bend = Fn((builder: NodeBuilder) => {
@@ -257,6 +258,8 @@ export class CrowdRenderer {
         place.assign(vec2(bits(packed.z, 0, 16), bits(packed.z, 16, 16)).div(65535));
         layer.assign(float(picture));
         dye.assign(vec4(colour.rgb.div(tone), colour.a));
+        // Strands and threads shade each other, so they mirror far less of the sky than their smooth shapes would.
+        gloss.assign(slot.equal(SLOTS.indexOf("hair")).select(0.15, 0.4));
       });
       normalLocal.assign(facing);
       if (needsMotion(builder)) positionPrevious.assign(was);
@@ -279,6 +282,9 @@ export class CrowdRenderer {
     const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint: paint, wear: vec4(mix(float(0.2), float(0.62), this.snowing), 0, 0, who.w) as V4 });
     material.positionNode = bend;
     material.side = DoubleSide;
+    material.specularIntensityNode = gloss;
+    // Strips of hair are seen from both sides but belong to one round head, so their normals must not turn over.
+    if (look === "skin") material.normalNode = (material.normalNode as V3).mul(faceDirection) as unknown as V3;
     if (look !== "far") material.maskNode = picture(library.surface).z.greaterThan(0.42);
     if (bumpy) {
       const smooth = material.normalNode as V3;
