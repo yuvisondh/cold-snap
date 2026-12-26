@@ -31,7 +31,7 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, fuzz: 0.55 },
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
   // Indoors.
-  terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0.02, rough: 0.24, porous: 0.1, units: [1.2, 1.2, 0.005, 0], uneven: 0.04, blotch: 0.06, streak: 0, edge: 0x9c958a, fill: 0x7d6540 },
+  terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0, rough: 0.15, porous: 0.1, units: [1.2, 1.2, 0.005, 0], blotch: 0.05, streak: 0, edge: 0x9c958a, fill: 0x7d6540, kind: "polished" },
   ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.9, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.07, blotch: 0.04, streak: 0, edge: 0xb5a88c, fill: 0xe2e2de },
   carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, fill: 0x33353a, fuzz: 0.35 },
   mesh: { colour: 0xa4a6a6, layer: "metal", bump: 0.4, rough: 0.5, metal: 0.5, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x8a7a6a },
