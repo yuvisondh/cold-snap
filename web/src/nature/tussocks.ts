@@ -40,6 +40,7 @@ export class Tussocks {
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     this.mesh.visible = false;
+    this.mesh.name = "tussocks";
   }
 
   update(): void {

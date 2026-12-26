@@ -142,6 +142,7 @@ export class Grass {
     if (bent) add(blades, 24, 5);
     for (let i = 0; i < steps; i++) add(Math.round(blades / 2.6 ** (i + (bent ? 0.7 : 0))), 60 * 3 ** i, 3);
     this.objects = this.layers.map((l) => l.mesh);
+    for (const mesh of this.objects) mesh.name = "grass";
   }
 
   update(): void {

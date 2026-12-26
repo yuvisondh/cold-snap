@@ -95,6 +95,7 @@ export class Rocks {
     const make = () => {
       const mesh = new InstancedMesh(new BufferGeometry(), material, this.matrices.length);
       mesh.count = 0;
+      mesh.name = "rocks";
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
