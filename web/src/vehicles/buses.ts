@@ -57,20 +57,21 @@ const ease = (t: number) => {
 
 const CELL = 8;
 /** One number for each square of the map. */
+const cellOf = (x: number, z: number) => (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
 /** For places that are used at once and not kept. */
 const HERE = pose();
 
 /** Moves a bus line from the middle of the street, where the timetable draws it, into the right-hand lane. */
 export class BusRoads {
-  private readonly cells = new Map<string, { x: number; z: number; dx: number; dz: number; motorway: boolean }[]>();
+  private readonly cells = new Map<number, { x: number; z: number; dx: number; dz: number; motorway: boolean }[]>();
 
   constructor(lanes: Segment[], private readonly ground: Heights, private readonly bridge: Heights) {
     for (const { line, turn, rank } of lanes) {
       if (turn) continue;
       for (let s = 0; s <= line.length; s += 3) {
         const { x, z, dx, dz } = line.at(s);
-        const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+        const key = cellOf(x, z);
         const cell = this.cells.get(key) ?? [];
         cell.push({ x, z, dx, dz, motorway: rank === 6 });
         this.cells.set(key, cell);
@@ -86,10 +87,10 @@ export class BusRoads {
     let motorway = false;
     const offsets = at.map((p) => {
       let best: number | null = null;
-      const [cx, cz] = [Math.floor(p.x / CELL), Math.floor(p.z / CELL)];
-      for (let i = cx - 1; i <= cx + 1; i++) for (let k = cz - 1; k <= cz + 1; k++) for (const lane of this.cells.get(`${i},${k}`) ?? []) {
+      for (let i = -CELL; i <= CELL; i += CELL) for (let k = -CELL; k <= CELL; k += CELL) for (const lane of this.cells.get(cellOf(p.x + i, p.z + k)) ?? NO_LANES) {
         if (lane.dx * p.dx + lane.dz * p.dz < 0.85) continue;
-        const [ox, oz] = [lane.x - p.x, lane.z - p.z];
+        const ox = lane.x - p.x;
+        const oz = lane.z - p.z;
         const right = ox * -p.dz + oz * p.dx;
         if (Math.abs(ox * p.dx + oz * p.dz) > 2.5 || Math.abs(right) > 7.5) continue;
         // The lane furthest to the right is where the stops are.
@@ -101,7 +102,8 @@ export class BusRoads {
     const filled = fill(offsets);
     const reach = 4;
     const average = (values: number[], i: number) => {
-      let [sum, weight] = [0, 0];
+      let sum = 0;
+      let weight = 0;
       for (let k = -reach; k <= reach; k++) {
         const w = reach + 1 - Math.abs(k);
         sum += values[Math.min(Math.max(i + k, 0), values.length - 1)]! * w;
@@ -123,18 +125,31 @@ export class BusRoads {
   }
 }
 
+const NO_LANES: never[] = [];
+/** Tangent of the sharpest bend between two pieces of a bus line, 0.32 radians. */
+const BEND = Math.tan(0.32);
+
 /** Widens corners tighter than a bus can turn, about 9 m; points are 3 m apart. */
 function roundOff(points: XZ[]): void {
-  for (let round = 0; round < 60; round++) {
-    let sharp = false;
+  // Only a point that has moved, or whose neighbour has, needs another look.
+  const again = new Uint8Array(points.length).fill(1);
+  for (let round = 0, sharp = true; sharp && round < 60; round++) {
+    sharp = false;
     for (let i = 1; i < points.length - 1; i++) {
-      const [a, p, b] = [points[i - 1]!, points[i]!, points[i + 1]!];
-      const [ux, uz, vx, vz] = [p[0] - a[0], p[1] - a[1], b[0] - p[0], b[1] - p[1]];
-      if (Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) < 0.32) continue;
+      if (!again[i]) continue;
+      again[i] = 0;
+      const a = points[i - 1]!;
+      const p = points[i]!;
+      const b = points[i + 1]!;
+      const ux = p[0] - a[0];
+      const uz = p[1] - a[1];
+      const vx = b[0] - p[0];
+      const vz = b[1] - p[1];
+      if (Math.abs(ux * vz - uz * vx) < BEND * (ux * vx + uz * vz)) continue;
       sharp = true;
       points[i] = [p[0] * 0.5 + (a[0] + b[0]) * 0.25, p[1] * 0.5 + (a[1] + b[1]) * 0.25];
+      again[i - 1] = again[i] = again[i + 1] = 1;
     }
-    if (!sharp) return;
   }
 }
 
