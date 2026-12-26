@@ -28,6 +28,10 @@ export interface World {
   places: Place[];
   /** Surface looks by name, such as "brick" or "metal#c8102e". Owner: materials. */
   material: (name: string) => Material;
+  /** Height of the drawn ground, curbs, ramps and steps included, without snow. Plain terrain until streets loads. Owner: streets. */
+  heightAt: (x: number, z: number) => number;
+  /** Centres of marked parking stalls; heading is compass degrees of the car's nose. Owner: streets. */
+  stalls: { x: number; z: number; heading: number }[];
   /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
   time: number;
   /** Owner: weather. The interface asks for a change through `weatherWish`. */
@@ -44,6 +48,8 @@ export interface World {
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
+  /** Lamp light sources. Colour is linear and includes strength: irradiance = colour / distance². Owner: streets. */
+  lamps: { x: number; y: number; z: number; colour: [number, number, number] }[];
 }
 
 /** What every module folder's `create(world)` returns. */
@@ -75,6 +81,8 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     ground: new GroundMap(surfaces, buildings, CAMPUS),
     places: places as Place[],
     material: () => { throw new Error("The materials module has not loaded yet"); },
+    heightAt: (x, z) => terrain.heightAt(x, z),
+    stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },
     weatherWish: null,
@@ -83,5 +91,6 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     route: null,
     solids: [],
     posts: [],
+    lamps: [],
   };
 }
