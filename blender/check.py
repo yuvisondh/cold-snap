@@ -99,7 +99,8 @@ def check(building, a):
             continue  # Nothing there, or the ground is in the way.
         hits += 1
         # Two faces may share a place, such as both sides of a thin edge: then any of them may face the viewer.
-        if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for _, _, i, _ in tree.find_nearest_range(place, 0.01) if i < len(owner)):
+        there = [k] + [i for _, _, i, _ in tree.find_nearest_range(place, 0.01) if i < len(owner)]
+        if all(float(np.dot(a["flat"][owner[i]], away)) < -0.02 for i in there):
             wrong += 1
             places.append((a["names"][a["mat"][owner[k]]], [round(v, 1) for v in (place[0], place[1] - ground, place[2])]))
     numbers["wrong_side"] = round(wrong / max(hits, 1), 4)
