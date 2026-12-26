@@ -13,6 +13,7 @@ import { challengeFor, dayOf, FIRST_DAY } from "../web/src/game/challenge";
 import { checkRun } from "../web/src/game/check";
 import { cleanNickname, FRIEND_CODE, friendCode, MAX_FRIENDS, nicknameProblem } from "../web/src/game/people";
 import { MAX_RECORDING } from "../web/src/game/recording";
+import { weatherOfTheDay } from "../web/src/weather/live";
 
 /** Bytes: the longest recording, a nickname in any script, and the rest of the form. */
 export const MAX_BODY = MAX_RECORDING + 512;
@@ -201,3 +202,18 @@ export function memoryStore(now: () => number = Date.now): ScoreStore {
     },
   };
 }
+
+// TEMPORARY, for `npm run dev` only. The hosting step replaces everything below with a real store:
+//   const handler = createScores({ store: databaseStore(), weather: async (noon) => (await weatherOfTheDay(noon)).weather });
+//   export { handler as GET, handler as POST };
+
+let local: ReturnType<typeof createScores> | null = null;
+
+/** Scores in memory would vanish and differ between servers, so anywhere but in development this refuses to be the board. */
+async function temporary(request: Request): Promise<Response> {
+  if (process.env.NODE_ENV !== "development") return reply(503, { error: "The leaderboard is not set up yet." });
+  local ??= createScores({ store: memoryStore(), weather: async (noon) => (await weatherOfTheDay(noon)).weather });
+  return local(request);
+}
+
+export { temporary as GET, temporary as POST };
