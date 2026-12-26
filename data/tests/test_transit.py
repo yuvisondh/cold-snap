@@ -2,6 +2,7 @@
 import json
 import sys
 from datetime import date, timedelta
+from itertools import accumulate
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,18 @@ def test_all_campus_routes_and_red_line_stations_are_present():
     assert {"University Station", "Tuscany Station", "Brentwood Station", "Chinook Station", "City Hall / Bow Valley College Station"} <= stations
 
 
+def test_most_buses_that_start_on_campus_are_known_to_arrive_first():
+    waiting = [trip for group in T["trips"] for trip in group.get("after", [])]
+    known = {total for group in T["trips"] for total in accumulate(group["ids"])}
+    assert len(waiting) > 100 and sum(1 for trip in waiting if trip) > 0.8 * len(waiting)
+    assert all(trip in known for trip in waiting if trip)
+
+
+def test_blue_line_riders_know_where_to_go():
+    assert {b["name"] for b in T["blue"].values()} >= {"Saddletowne Station", "Westbrook Station", "Whitehorn Station"}
+    assert all(3 <= b["minutes"] <= 40 for b in T["blue"].values())
+
+
 def test_file_stays_small():
     assert FILE.stat().st_size < 1.5e6
 
@@ -126,6 +139,7 @@ def test_names_read_like_a_person_wrote_them():
     assert clean_stop("WB 24 AV NW @ Collegiate RD", False) == "24 Avenue NW at Collegiate Road (westbound)"
     assert clean_stop("SB 31 ST NW @ S. of Brentwood Stn", False) == "31 Street NW south of Brentwood Station (southbound)"
     assert clean_stop("31st Street NW Station (EB)", False) == "31st Street NW Station (eastbound)"
+    assert clean_stop("NB @ 5 ST NW Terminal", False) == "5 Street NW Terminal (northbound)"
     assert clean_headsign("69 ST STATION") == "69 Street Station"
     assert clean_headsign("VALLEY RIDGE VIA PASKAPOO SLOPES") == "Valley Ridge via Paskapoo Slopes"
     assert clean_headsign("MAX ORANGE SADDLETOWNE") == "MAX Orange Saddletowne"

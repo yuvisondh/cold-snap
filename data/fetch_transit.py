@@ -8,7 +8,8 @@ a 120 MB timetable into a few hundred kilobytes:
   patterns[i]  one route, direction, line and stop list. "at" is metres along the line.
   profiles     minutes between departures ("gaps"), plus minutes spent waiting at a stop ("waits").
   trips        for one pattern and service: first departure in minutes after midnight and trip
-               numbers, both stored as the difference from the one before.
+               numbers, both stored as the difference from the one before. Where the line starts on
+               campus, "after" is the trip the same bus arrives with, so it can be shown waiting.
 """
 import csv
 import io
@@ -37,8 +38,8 @@ BUS_LOOK = ("#2f4f6f", "#ffffff")
 SIDES = {"NB": "northbound", "SB": "southbound", "EB": "eastbound", "WB": "westbound"}
 COMPASS = {"N": "north", "S": "south", "E": "east", "W": "west"}
 WORDS = {
-    "AV": "Avenue", "BV": "Boulevard", "DR": "Drive", "PL": "Place", "RD": "Road",
-    "ST": "Street", "TR": "Trail", "WY": "Way", "Stn": "Station", "LRT": "CTrain", "BOW": "Bow",
+    "AV": "Avenue", "BV": "Boulevard", "CI": "Circle", "CR": "Crescent", "DR": "Drive", "GA": "Gate",
+    "LN": "Lane", "PL": "Place", "RD": "Road", "SQ": "Square", "ST": "Street", "TR": "Trail", "WY": "Way", "Stn": "Station", "LRT": "CTrain", "BOW": "Bow",
 }
 
 
@@ -53,8 +54,8 @@ def clean_stop(name, train):
         return re.sub(r"\s+", " ", rest).strip() + " Station"
     rest = re.sub(r"\s*@\s*", " at ", rest)
     rest = re.sub(r"at ([NSEW])\. (?:of|OF) ", lambda m: COMPASS[m[1]] + " of ", rest)
-    rest = re.sub(r"\(([NSEW]B)\)$", lambda m: f"({SIDES[m[1]]})", rest)
-    rest = " ".join(WORDS.get(word, word) for word in rest.split(" "))
+    rest = re.sub(r"\(?\b([NSEW]B)\)?$", lambda m: f"({SIDES[m[1]]})", rest)
+    rest = re.sub(r"\w+", lambda m: WORDS.get(m[0], m[0]), rest).removeprefix(" at ")
     return f"{rest} ({side})" if side else rest
 
 
@@ -182,15 +183,20 @@ def main():
 
     patterns, groups = {}, defaultdict(list)
     blue = defaultdict(Counter)
+    shifts = defaultdict(list)
     for trip, rows in calls.items():
         rows.sort(key=lambda r: int(r["stop_sequence"]))
+        shifts[trips[trip]["service_id"], trips[trip]["block_id"]].append((minutes(rows[0]["departure_time"]), trip))
+    previous = {b[1]: a[1] for shift in shifts.values() for a, b in zip(sorted(shift), sorted(shift)[1:])}
+    for trip, rows in calls.items():
         ids = [r["stop_id"] for r in rows]
         leave = [minutes(r["departure_time"]) for r in rows]
         info = trips[trip]
         if route_of[trip] == BLUE:
+            sign = clean_headsign(info["trip_headsign"])
             halls = [i for i, s in enumerate(ids) if "City Hall" in stops[s]["stop_name"]]
             for i, s in enumerate(ids[: halls[0]] if halls else []):
-                blue[clean_stop(stops[s]["stop_name"], True), clean_headsign(info["trip_headsign"])][leave[halls[0]] - leave[i]] += 1
+                blue[s, sign][leave[halls[0]] - leave[i]] += 1
         if not campus.intersection(ids) or info["service_id"] not in services:
             continue
         # Live predictions name stops by their position in the trip, so there may be no gaps.
@@ -217,6 +223,14 @@ def main():
             for part in clip(points, box)
         ]
 
+    def arriving_with(trip, stop):
+        """The same bus's trip before this one, if that ended on campus beside this one's first stop."""
+        before = previous.get(str(trip))
+        if not before:
+            return 0
+        (x, z), (u, v) = places[stop], places[calls[before][-1]["stop_id"]]
+        return int(before) if abs(x - u) + abs(z - v) < 60 else 0
+
     names = {row["route_id"].split("-")[0]: row["route_long_name"] for row in table("routes")}
     routes = {}
     for route in dict.fromkeys(k[0] for k in keys):
@@ -233,8 +247,12 @@ def main():
             | ({"campus": 1} if s in campus else {}) | ({"train": 1} if s in trains else {})
             for s in used
         },
-        # Blue Line riders change at City Hall: station, train to take, usual minutes to City Hall.
-        "blue": [[name, sign, times.most_common(1)[0][0]] for (name, sign), times in blue.items()],
+        # Blue Line riders change at City Hall. "minutes" is the usual ride to get there.
+        "blue": {
+            s: {"name": clean_stop(stops[s]["stop_name"], True), "at": [round(v, 1) for v in places[s]],
+                "headsign": sign, "minutes": times.most_common(1)[0][0]}
+            for (s, sign), times in blue.items() if s not in trains
+        },
         "shapes": shapes,
         "patterns": [
             {
@@ -253,7 +271,7 @@ def main():
         result["trips"].append({
             "pattern": keys.index(key), "service": services.index(service),
             "starts": differences(starts), "ids": differences(ids), "profiles": list(profiles),
-        })
+        } | ({"after": [arriving_with(trip, key[4][0]) for trip in ids]} if key[4][0] in campus else {}))
     OUT.write_text(json.dumps(result, separators=(",", ":")) + "\n")
     print(f"{result['from']} to {result['to']}: {len(routes)} routes, {len(campus)} campus stops, "
           f"{sum(map(len, groups.values()))} trips, {OUT.stat().st_size / 1000:.0f} kB")
