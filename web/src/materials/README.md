@@ -22,7 +22,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Curtain wall frames | Right half of `&row=facade` |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns and glass corners, frozen puddles |
-| Alpha mask | `leaf` keeps its fullness far away; `fence` turns into an even dither |
+| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither |
 
 ## How it is built
 
