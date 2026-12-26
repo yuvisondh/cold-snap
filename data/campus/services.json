@@ -1,0 +1,115 @@
+{
+ "AB": [
+  {"type": "culture", "name": "Art galleries", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/art"}
+ ],
+ "BI": [
+  {"type": "culture", "name": "Zoology Museum", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/biological-sciences"}
+ ],
+ "CC": [
+  {"type": "childcare", "name": "Child care centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-care-centre"}
+ ],
+ "CDC": [
+  {"type": "childcare", "name": "Child care centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-development-centre"}
+ ],
+ "CHC": [
+  {"type": "culture", "name": "University Theatre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall"}
+ ],
+ "CHG": [
+  {"type": "culture", "name": "Boris Roubakine Recital Hall", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall"}
+ ],
+ "CR": [
+  {"type": "food", "name": "Campus Food Hub", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ],
+ "DC": [
+  {"type": "food", "name": "The Landing", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "service", "name": "Unicard Office", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/dining-centre"}
+ ],
+ "EDC": [
+  {"type": "food", "name": "Good Earth Coffeehouse", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "library", "name": "Doucette Library", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/education"}
+ ],
+ "ENG": [
+  {"type": "food", "name": "Pizza Forno", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ],
+ "ES": [
+  {"type": "library", "name": "Gallagher Library", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/earth-sciences"}
+ ],
+ "GS": [
+  {"type": "shop", "name": "Surplus Sale", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/general-services"}
+ ],
+ "ICT": [
+  {"type": "food", "name": "Good Earth Coffeehouse", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Konz Pizza", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ],
+ "IH": [
+  {"type": "service", "name": "Residence Services", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/international-house"},
+  {"type": "service", "name": "Parking and Transportation", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/international-house"}
+ ],
+ "KNA": [
+  {"type": "sport", "name": "Active Living", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/kinesiology-complex"},
+  {"type": "sport", "name": "Jack Simpson Gym", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/kinesiology-complex"}
+ ],
+ "KNB": [
+  {"type": "health", "name": "Sport Medicine Clinic", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/kinesiology-complex"}
+ ],
+ "MFH": [
+  {"type": "food", "name": "Brew & Blendz", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "library", "name": "Bennett Jones Law Library", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/murray-fraser-hall"}
+ ],
+ "MH": [
+  {"type": "culture", "name": "MacEwan Conference and Event Centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-hall"}
+ ],
+ "MS": [
+  {"type": "service", "name": "IT Support Centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/math-sciences"}
+ ],
+ "MSC": [
+  {"type": "food", "name": "A&W", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Bake Chef Co.", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Dairy Queen", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Jugo Juice", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Korean BBQ", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "OPA! of Greece", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Starbucks", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Subway", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "The Den & Black Lounge", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Tim Hortons", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Umi Sushi", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "health", "name": "Student Wellness Services", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-student-centre"},
+  {"type": "shop", "name": "University of Calgary Bookstore", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-student-centre"},
+  {"type": "service", "name": "Students' Union", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-student-centre"},
+  {"type": "service", "name": "Campus Security", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/macewan-student-centre"}
+ ],
+ "MTH": [
+  {"type": "food", "name": "The Market (Phil & Sebastian)", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Quick Eats", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ],
+ "OO": [
+  {"type": "sport", "name": "Speed-skating oval", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/olympic-oval"}
+ ],
+ "RC": [
+  {"type": "culture", "name": "Eckhardt-Gramatté Hall", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/rozsa-centre"}
+ ],
+ "RT": [
+  {"type": "culture", "name": "Reeve Theatre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/reeve-theatre"}
+ ],
+ "SA": [
+  {"type": "service", "name": "External Exam Centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science"}
+ ],
+ "SH": [
+  {"type": "library", "name": "Business Library", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/scurfield-hall"}
+ ],
+ "SS": [
+  {"type": "food", "name": "Cinnzeo", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ],
+ "TFDL": [
+  {"type": "food", "name": "Good Earth Coffeehouse", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "library", "name": "Taylor Family Digital Library", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/taylor-family-digital-library"},
+  {"type": "culture", "name": "Nickle Galleries", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/taylor-family-digital-library"},
+  {"type": "service", "name": "Student Success Centre", "source": "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/taylor-family-digital-library"}
+ ],
+ "YA": [
+  {"type": "food", "name": "Domino's", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Starbucks", "source": "https://ucalgary.ca/ancillary/food-services"},
+  {"type": "food", "name": "Subway", "source": "https://ucalgary.ca/ancillary/food-services"}
+ ]
+}

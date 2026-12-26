@@ -1,0 +1,110 @@
+{
+  "id": "IH",
+  "name": "International House",
+  "shapes": ["1402283"],
+  "year": 2009,
+  "architect": "Riddell Kurczaba with Baird Sampson Neuert",
+  "parts": [
+    {"name": "wings", "roof_m": 23.5, "storeys": 7, "floor_m": 3.1, "ground_floor_m": 4.4},
+    {"name": "low base", "roof_m": 7.5, "storeys": 2, "floor_m": 3.7, "ground_floor_m": 3.8},
+    {"name": "porch", "roof_m": 5.5, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0}
+  ],
+  "facades": [
+    {
+      "part": "wings",
+      "sides": ["NW", "S", "SE", "N", "NE", "E", "SW", "W"],
+      "wall": "metal#e3e4e2",
+      "trim": "paint#cf7f4e",
+      "window": {
+        "type": "strip",
+        "bay_m": 7.2,
+        "per_bay": 1,
+        "w_m": 4.8,
+        "h_m": 1.6,
+        "sill_m": 0.9,
+        "recess_m": 0.25,
+        "glass": "glass#5a7074",
+        "frame": "metal#4b545b",
+        "note": "dark-framed window group of four or five panes with small tilting sections, next to a flat coloured panel 2.4 m wide of the same height"
+      },
+      "rhythm": "White smooth metal bands about 1.4 m high wrap every storey in a flowing line and curve inward where two wings meet. Between the bands: groups of windows alternating with flat colour panels, orange on the upper storeys and yellow on the lower ones.",
+      "features": [
+        "The bend between wings is a rounded glass slot about 4 m wide with small panes",
+        "A deep white cornice about 1 m high frames the top and turns down the wing ends",
+        "Fine upright joints in the white bands every 3 m"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "wings",
+      "sides": ["NE", "W", "S"],
+      "wall": "metal#4b545b",
+      "trim": "paint#e0ad45",
+      "window": {
+        "type": "slot",
+        "bay_m": 6,
+        "per_bay": 1,
+        "w_m": 0.7,
+        "h_m": 1.4,
+        "sill_m": 1.0,
+        "recess_m": 0.1,
+        "glass": "glass#5a7074",
+        "frame": "metal#4b545b"
+      },
+      "rhythm": "Wing ends: white frame with a few small flat slots; the inner court side has a large dark blue-grey metal wall and orange and white panels.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "low base",
+      "sides": ["SW", "NE", "S"],
+      "wall": "glass#5a7074",
+      "trim": "metal#4b545b",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.2,
+        "sill_m": 0.1,
+        "recess_m": 0.2,
+        "glass": "glass#5a7074",
+        "frame": "metal#4b545b"
+      },
+      "rhythm": "Two-storey glazed base in the inner angle, next to the Dining Centre.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "porch",
+      "sides": ["N", "SW"],
+      "wall": "metal#e3e4e2",
+      "window": {"type": "none"},
+      "rhythm": "White flat canopy roof about 14 x 9 m by the drive.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat, curved outline",
+    "material": "roof#c3c4c2",
+    "parapet_m": 0.8,
+    "edge": "white rolled metal",
+    "equipment": ["A long set-back strip follows the curve", "Lift box near the centre"]
+  },
+  "entrances": [{"side": "NE", "type": "glass doors under the white canopy", "canopy": "white flat canopy", "note": "Drive side"}],
+  "ground_floor": "Dark set-back ground storey with glass.",
+  "surroundings": ["Row of young trees and parking to the east, Dining Centre to the south, Rozsa Centre to the north-east"],
+  "signs": ["None seen"],
+  "night": "Long broken window lines with coloured panels between them.",
+  "notes": [
+    "A hotel uses part of the building; leave its brand out.",
+    "Orange on the top storeys, yellow below: about half and half."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/international-house",
+    "https://commons.wikimedia.org/wiki/File:U_of_C_(28176279432).jpg"
+  ],
+  "assumptions": ["Panel order is irregular in reality: shuffle it per storey."],
+  "unseen": ["west side"]
+}

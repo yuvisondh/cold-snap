@@ -35,7 +35,9 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     colour.mulAssign(smoothstep(0.66, 0.8, fine.g).mul(wear.b).mul(-0.55).add(1));
 
     const lumps = vec2(fine.g.sub(0.5), fine.r.sub(0.5)).mul(trod.mul(0.9).add(dirt.mul(0.5)));
-    const slope = near.gb.sub(0.5).mul(1.3).add(wide.gb.sub(0.5).mul(1.5)).add(lumps).toVar();
+    // Wind ripples only here and there, as on the ground.
+    const windy = smoothstep(0.5, 0.72, tex.noise(xz, 37).g).mul(0.75).add(0.25);
+    const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(lumps).toVar();
     // Single crystals flash when they happen to mirror the sun.
     const crystal = tex.noise(flat, 0.61).a.toVar();
     const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();

@@ -1,16 +1,16 @@
 import { Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
+import { loadNav, type Nav } from "../nav";
 import type { Module, World } from "../world/world";
 import { PersonCamera } from "./camera";
 import { Controls } from "./controls";
 import { Figure, type Pose } from "./figure";
 import { Flight } from "./flight";
-import { footingOf, soundUnder } from "./footing";
+import { footingOf, soundUnder, type WithIndoor } from "./footing";
 import type { Obstacles } from "./obstacles";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
 import { STAND, TICK, Walker, type Input, type Limits } from "./walker";
-import type { Ways } from "./walls";
-import { waysFrom, type PathFile } from "./ways";
+import { waysFrom } from "./ways";
 
 /*
  * Player: physics, walking and camera. What other modules may import from here:
@@ -24,8 +24,9 @@ import { waysFrom, type PathFile } from "./ways";
  *
  * Solid things: City walls (with doorways cut where the walking graph passes through), `world.solids`
  * (see obstacles.ts for `userData.collider`) and `world.posts`. The feet stand on `world.heightAt` or on
- * a solid mesh. Indoors there are no inner walls or upper floors yet: the ground is the floor.
- * Interiors can add both through `world.solids`.
+ * a solid mesh, or, wherever `world.indoor.floorAt(x, z, y)` answers, on that floor alone. There only
+ * `world.solids` block, so rooms, tunnels and upper floors do not collide with City walls or the lawn.
+ * Until interiors are loaded the ground is the floor of every building.
  */
 export { routeProgress, type Progress } from "./route";
 export { PACE, TICK, TOP_SPEED, strideLength, type Input } from "./walker";
@@ -90,7 +91,7 @@ export function lockPointer(): void {
 /** The station house. The vehicles module builds a real one with its own solid parts. */
 const REPLACED = ["1371864"];
 
-export async function create(world: World): Promise<Module> {
+export async function create(world: WithIndoor): Promise<Module> {
   const { camera } = world;
   const input = (controls = new Controls(world.renderer.domElement, matchMedia("(any-pointer: coarse)").matches));
   const roofs = new Roofs(world.buildings);
@@ -98,7 +99,10 @@ export async function create(world: World): Promise<Module> {
   const figure = new Figure(world.material);
   const marker = makeMarker();
   const walk = new Walk(world);
-  const view = new PersonCamera(camera, () => walk.obstacles, (x, z) => world.heightAt(x, z));
+  // In a tunnel the lawn above is not in the camera's way.
+  const floorForCamera = (x: number, z: number) => (walk.obstacles?.indoors ? footing.floorAt(x, z, body.y) ?? -Infinity : world.heightAt(x, z));
+  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera);
+  let ways: Nav | null = null;
   let flight: Flight | null = null;
   let flown: World["flyover"] = null;
 
@@ -107,9 +111,10 @@ export async function create(world: World): Promise<Module> {
   view.snap(body);
 
   // The physics engine is a large download, so the first pictures do not wait for it.
-  Promise.all([import("./obstacles"), loadWays(world)])
-    .then(async ([{ Obstacles }, ways]) => {
-      const obstacles = await Obstacles.load(world, ways, REPLACED);
+  Promise.all([import("./obstacles"), loadNav()])
+    .then(async ([{ Obstacles }, nav]) => {
+      ways = nav;
+      const obstacles = await Obstacles.load(world, waysFrom(nav, world.places, !!world.indoor), REPLACED);
       const walker = new Walker(obstacles, footing);
       walker.onFoot = (strength, left) => {
         const surface = soundUnder(world, footing, walker);
@@ -163,6 +168,16 @@ export async function create(world: World): Promise<Module> {
     },
   };
 
+  /** Straight there when nothing is in between, otherwise along paths and through doors. */
+  function lineTo({ x, z }: { x: number; z: number }): { x: number; z: number }[] {
+    const from = { x: body.x, z: body.z };
+    const far = Math.hypot(x - from.x, z - from.z);
+    const [dx, dz] = [(x - from.x) / far, (z - from.z) / far];
+    if (far < 1 || walk.obstacles!.clearance(from.x, body.y + 1, from.z, dx, 0, dz, far) > far - 0.6) return [from, { x, z }];
+    const route = ways?.route(from, { x, z }, { preferIndoor: false, stepFree: false });
+    return route ? route.steps.flatMap((s) => s.points) : [from, { x, z }];
+  }
+
   /** Finds the ground under a tap and walks there. */
   function walkToTap({ x, y }: { x: number; y: number }): void {
     const from = camera.position;
@@ -172,7 +187,7 @@ export async function create(world: World): Promise<Module> {
     for (let d = 1; d < 90; d += 0.25 + d * 0.01) {
       at.copy(from).addScaledVector(direction, Math.min(d, wall));
       if (d < wall && at.y > world.heightAt(at.x, at.z)) continue;
-      walkTo([{ x: body.x, z: body.z }, at]);
+      walkTo(lineTo(at));
       marker.position.set(at.x, world.heightAt(at.x, at.z) + 0.05 + footing.snowAt(at.x, at.z), at.z);
       marker.userData.shown = 1;
       return;
@@ -196,15 +211,16 @@ class Walk {
   begin(walker: Walker, obstacles: Obstacles): void {
     this.walker = walker;
     this.obstacles = obstacles;
-    this.move(this.world.player);
+    const { x, z, heading } = this.world.player;
+    this.move({ x, z, heading });
   }
 
   /** Puts the person somewhere else. Returns false while the physics is still loading. */
-  move({ x, z, heading }: { x: number; z: number; heading: number }): boolean {
+  move({ x, z, heading, y }: { x: number; z: number; heading: number; y?: number }): boolean {
     const { walker } = this;
     if (!walker) return false;
     follow = null;
-    walker.place(x, z, heading);
+    walker.place(x, z, heading, y);
     this.lift = this.owed = 0;
     this.before = this.now = { x: walker.x, y: walker.y, z: walker.z };
     this.report(STAND);
@@ -275,12 +291,4 @@ function makeMarker(): Mesh {
   ring.userData.shown = 0;
   ring.visible = false;
   return ring;
-}
-
-/** The lines and doors that open City walls, from the walking graph. */
-async function loadWays({ places }: World): Promise<Ways> {
-  const [url] = Object.values(import.meta.glob<string>("../../../data/osm/paths.json", { query: "?url", import: "default", eager: true }));
-  if (!url) return { lines: [], doors: [] };
-  const file: PathFile = await fetch(url).then((r) => r.json());
-  return waysFrom(file, places);
 }

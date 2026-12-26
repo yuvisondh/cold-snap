@@ -28,7 +28,13 @@ export interface Footing {
   snowAt(x: number, z: number): number;
   /** 0 good grip, 1 polished ice. */
   slipAt(x: number, z: number): number;
-  indoorsAt(x: number, z: number): boolean;
+  /**
+   * Floor of a modelled interior near feet at height y, or null outside one. While there is one it is
+   * the only floor: the terrain, decks and City walls do not count, so tunnels and upper floors work.
+   */
+  floorAt(x: number, z: number, y: number): number | null;
+  /** Whether somebody outside every modelled interior is still under a roof. */
+  roofedAt(x: number, z: number): boolean;
 }
 
 /** Set by the game: how fast the person can go (0 to 1) and whether they can sprint. */
@@ -100,13 +106,13 @@ export class Walker {
     this.obstacles.finish(x, z);
     [this.x, this.z] = this.freeSpot(x, z, y);
     this.obstacles.finish(this.x, this.z);
-    this.y = this.floorAt(this.x, this.z, y);
+    this.y = this.standAt(this.x, this.z, y);
     this.vx = this.vy = this.vz = this.speed = this.stumble = this.air = 0;
     this.leanSide = this.leanForward = this.slope = this.jumpAsked = this.ticks = 0;
     this.sinceSlip = 10;
     this.grounded = true;
     this.heading = heading;
-    this.indoors = this.footing.indoorsAt(this.x, this.z);
+    this.lookAround();
     this.safe = { x: this.x, y: this.y, z: this.z };
     this.teleported = true;
   }
@@ -136,7 +142,7 @@ export class Walker {
     if (!this.grounded) this.vy -= GRAVITY * TICK;
     this.move();
     this.obstacles.follow(this.x, this.y, this.z);
-    this.indoors = this.footing.indoorsAt(this.x, this.z);
+    this.lookAround();
 
     if (this.speed > 4.3 && slip > 0.55 && this.sinceSlip > 4 && this.grounded && lucky(this.x, this.z)) {
       this.stumble = 1;
@@ -192,7 +198,7 @@ export class Walker {
     this.x = clamp(this.x + moved.x, CAMPUS.minX + EDGE, CAMPUS.maxX - EDGE);
     this.z = clamp(this.z + moved.z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
     const y = this.y + moved.y;
-    const floor = Math.max(this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP));
+    const floor = this.footing.floorAt(this.x, this.z, y) ?? Math.max(this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP));
 
     if (this.grounded ? floor >= y - SNAP : floor >= y) {
       if (!this.grounded) this.land();
@@ -226,9 +232,12 @@ export class Walker {
   /** Whether the ground rises too much for a step this way: more than 0.35 m, or steeper than about 48 degrees. */
   private tooSteep(dx: number, dz: number): boolean {
     const length = Math.sqrt(dx * dx + dz * dz);
-    const limit = this.y + PERSON.step;
     const reach = 1 + 0.25 / length;
-    return this.footing.heightAt(this.x + dx, this.z + dz) > limit || this.footing.heightAt(this.x + dx * reach, this.z + dz * reach) > limit;
+    return this.tooHigh(this.x + dx, this.z + dz) || this.tooHigh(this.x + dx * reach, this.z + dz * reach);
+  }
+
+  private tooHigh(x: number, z: number): boolean {
+    return this.footing.heightAt(x, z) > this.y + PERSON.step && this.footing.floorAt(x, z, this.y) === null;
   }
 
   /** Slides along a slope or ledge that is too steep to climb. */
@@ -244,6 +253,13 @@ export class Walker {
     const sx = dx - gx * into;
     const sz = dz - gz * into;
     return Math.abs(sx) + Math.abs(sz) > 1e-6 && !this.tooSteep(sx, sz) ? [sx, sz] : [0, 0];
+  }
+
+  /** Updates what depends on being inside. */
+  private lookAround(): void {
+    const inside = this.footing.floorAt(this.x, this.z, this.y) !== null;
+    this.obstacles.indoors = inside;
+    this.indoors = inside || this.footing.roofedAt(this.x, this.z);
   }
 
   private land(): void {
@@ -264,7 +280,7 @@ export class Walker {
   /** Remembers good ground, and gets the person out if they are ever stuck in something or below the ground. */
   private stayFree(): void {
     const ground = this.footing.heightAt(this.x, this.z);
-    const lost = !Number.isFinite(this.x + this.y + this.z) || this.y < ground - 0.5;
+    const lost = !Number.isFinite(this.x + this.y + this.z) || (this.y < ground - 0.5 && !this.obstacles.indoors);
     if (!lost && !this.obstacles.blocked(this.x, this.y, this.z)) {
       if (this.grounded) this.safe = { x: this.x, y: this.y, z: this.z };
       return;
@@ -276,8 +292,13 @@ export class Walker {
     this.teleported = !(Math.hypot(this.x - from.x, this.z - from.z) < 1.5);
   }
 
-  private floorAt(x: number, z: number, y?: number): number {
+  /** Where someone put down here would stand. */
+  private standAt(x: number, z: number, y?: number): number {
     const ground = this.footing.heightAt(x, z);
+    for (const guess of y === undefined ? [ground, ground + 1.3, ground + 2.6] : [y]) {
+      const floor = this.footing.floorAt(x, z, guess);
+      if (floor !== null) return floor;
+    }
     return Math.max(ground, this.obstacles.deckUnder(x, y ?? ground, z, 1));
   }
 
@@ -286,7 +307,9 @@ export class Walker {
       for (let i = 0; i < (ring ? 12 : 1); i++) {
         const px = x + EAST[Math.floor((i / 12) * 256)]! * ring * 0.4;
         const pz = z + SOUTH[Math.floor((i / 12) * 256)]! * ring * 0.4;
-        if (!this.obstacles.blocked(px, this.floorAt(px, pz, y), pz)) return [px, pz];
+        const py = this.standAt(px, pz, y);
+        this.obstacles.indoors = this.footing.floorAt(px, pz, py) !== null;
+        if (!this.obstacles.blocked(px, py, pz)) return [px, pz];
       }
     }
     return [x, z];

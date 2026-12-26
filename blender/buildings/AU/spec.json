@@ -1,0 +1,98 @@
+{
+  "id": "AU",
+  "name": "Aurora Hall",
+  "shapes": ["2298707"],
+  "year": 2015,
+  "architect": "NORR; built by CANA",
+  "parts": [{"name": "tower", "roof_m": 27.0, "storeys": 9, "floor_m": 3.0, "ground_floor_m": 3.0}],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["N", "SE", "W"],
+      "wall": "metal#6f8494",
+      "trim": "metal#c8213a",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.7,
+        "per_bay": 1,
+        "w_m": 0.95,
+        "h_m": 1.6,
+        "sill_m": 0.8,
+        "recess_m": 0.1,
+        "glass": "glass#6d828c",
+        "frame": "metal#cfd4d6",
+        "note": "small upright windows in a slightly shuffled grid: positions shift by up to half a bay between storeys"
+      },
+      "rhythm": "Three wings meet in a pinwheel. Long sides (38 m): blue-grey smooth metal planks laid flat, with a small upright window per room on every storey.",
+      "features": [
+        "The roof line rises gently towards the outer corner of each wing",
+        "Planks have fine flat joints about 0.4 m apart"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["NE", "S", "SW", "E", "NW"],
+      "wall": "metal#c8213a",
+      "trim": "metal#6f8494",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.6,
+        "per_bay": 1,
+        "w_m": 1.9,
+        "h_m": 1.6,
+        "sill_m": 0.8,
+        "recess_m": 0.1,
+        "glass": "glass#6d828c",
+        "frame": "metal#cfd4d6",
+        "note": "wide corner windows wrapping round the wing end"
+      },
+      "rhythm": "Wing ends: a bright red metal skin wraps the corner from the ground to one storey below the roof, with one wide window on each storey running round the corner; blue-grey above and beside it.",
+      "features": ["The red has small rounded edges at each window"],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["E", "W", "S"],
+      "wall": "glass#6d828c",
+      "trim": "metal#c8213a",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.6,
+        "sill_m": 0.1,
+        "recess_m": 0.1,
+        "glass": "glass#6d828c",
+        "frame": "metal#cfd4d6"
+      },
+      "rhythm": "Where wings meet: a full-height glass bay about 6 m wide with shared lounges, white frame lines at each floor and irregular upright bright red fins 0.2 m wide in front.",
+      "features": [],
+      "confidence": 5
+    }
+  ],
+  "roof": {
+    "type": "flat, tilted slightly",
+    "material": "roof#a7a8a6",
+    "parapet_m": 0.6,
+    "edge": "blue-grey metal",
+    "equipment": ["Small roof hooks", "No large plant seen"]
+  },
+  "entrances": [{"side": "S", "type": "glass doors at the foot of a glass bay", "canopy": "", "note": "Assumed"}],
+  "ground_floor": "Same skin to the ground, glass at the lounge bays.",
+  "surroundings": ["Green ash and spruce, lawn, path to the Dining Centre"],
+  "signs": ["None seen"],
+  "night": "Glass bays are lit from top to bottom with red fins as dark lines; small windows at random.",
+  "notes": ["About 268 beds.", "The builder calls it ATCO Hall."],
+  "sources": [
+    "https://www.ucalgary.ca/ancillary/residence/live-with-us/places-to-live/upper-year/aurora-hall",
+    "https://cana.ca/project-details/ATCO-and-Crowsnest-Hall-Residences",
+    "https://ucalgary.ca/news/two-new-residence-buildings-open-campus"
+  ],
+  "assumptions": [
+    "Which corner carries the red skin was matched from one photo and the City outline; all three wing ends are treated alike.",
+    "City outline predates or simplifies the glass bays."
+  ],
+  "unseen": ["ground floor", "two of the three wings"]
+}
