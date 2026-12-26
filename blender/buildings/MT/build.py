@@ -79,24 +79,27 @@ def skin(b, plan, lines):
                 face(material, ring if s < 0 else ring[::-1], q, 0.0, 0.1, 0.5)
 
     def pane(material, points, floor, left, rnd):
-        """Glass. The room behind it is four panes wide and starts at corner `left`."""
+        """Glass. The room behind it starts at corner `left`."""
         (ax, az), (cx, cz) = plan[left % n], plan[(left + 1) % n]
         flat = [((x - ax) * (cx - ax) / pitch + (z - az) * (cz - az) / pitch, y - b.ground - floor) for x, y, z in points]
         face(material, points, flat, 0.0, 0.1, rnd, None, True)
 
-    def vent(points, normal, open_by, floor, left, rnd):
-        """A small framed sash; points run bottom left, bottom right, top right, top left. It is hung at the top."""
+    def vent(points, normal, open_by, floor, left, rnd, down):
+        """A small framed sash; points run bottom left, bottom right, top right, top left. It is hung at the top.
+        A closed one lies on the bars, which hide its edges, except the one inside the pane."""
         lift = lambda p, d: tuple(p[k] + normal[k] * d for k in range(3))
-        lower = 0.12 + open_by
-        q = [lift(points[0], lower), lift(points[1], lower), lift(points[2], 0.12), lift(points[3], 0.12)]
+        lower = 0.11 + open_by
+        q = [lift(points[0], lower), lift(points[1], lower), lift(points[2], 0.11), lift(points[3], 0.11)]
         if open_by:
             face(DARK, points, [(0, 0)] * 4, 0, 0.3, rnd, None, True)
+        if level == 1 and not open_by:
+            return pane(VENT, q, floor, left, rnd)
         if level == 1:
             face(SILVER, q, [(0, 0)] * 4, 0.2, 0.1, rnd, None, True)
             centre = [sum(p[k] for p in q) / 4 for k in range(3)]
             pane(VENT, [lift(mix(p, centre, 0.16), 0.012) for p in q], floor, left, rnd)
             return
-        for i in range(4):  # Edges of the sash.
+        for i in range(4) if open_by else (2 if down else 0,):  # Edges of the sash.
             j = (i + 1) % 4
             face(SILVER, (points[i], points[j], q[j], q[i]), ((0, 0), (1, 0), (1, 0.1), (0, 0.1)), 0.2, 0.1, rnd, None, True)
         inner = []
@@ -109,6 +112,10 @@ def skin(b, plan, lines):
         pane(VENT, inner, floor, left, rnd)
 
     for k, (v0, v1) in enumerate(zip(lines, lines[1:])):
+        # Rooms of uneven width, so that dark and lit ones do not line up from floor to floor.
+        rng, rooms = b.rng(f"rooms{k}"), []
+        while len(rooms) < n:
+            rooms += [len(rooms)] * rng.choice((2, 3, 3, 4, 5, 6, 8))
         low, high = SMALL / (v1 - v0), 1 - SMALL / (v1 - v0)
         first, last = k == 0, k == len(lines) - 2
         for i in range(n):
@@ -120,7 +127,7 @@ def skin(b, plan, lines):
                 continue
             wide = 2 if level == 2 and not i % 2 and not fold and not turns(c + 1) else 1
             a, e, f, g = at(c, v0), at(c + wide, v0), at(c - 1 + wide, v1), at(c - 1, v1)
-            left = c - c % 4
+            left = c - c % n + rooms[c % n]
             rnd = b.chance(left % n, k)
             nx, nz = normals[c % n]
             flat = (nx, 0.0, nz)
@@ -138,12 +145,12 @@ def skin(b, plan, lines):
                     pane(GLASS, far, v0, left, rnd)
                 elif down:
                     box = (a, e, mix(e, g, low), mix(a, g, low))
-                    vent(box, flat, open_by, v0, left, rnd)
+                    vent(box, flat, open_by, v0, left, rnd, down)
                     pane(GLASS, (box[3], box[2], g), v0, left, rnd)
                     pane(GLASS, far, v0, left, rnd)
                 else:
                     box = (mix(e, g, high), mix(e, f, high), f, g)
-                    vent(box, flat, open_by, v0, left, rnd)
+                    vent(box, flat, open_by, v0, left, rnd, down)
                     pane(GLASS, (e, box[1], box[0]), v0, left, rnd)
                     pane(GLASS, near, v0, left, rnd)
             else:
@@ -158,7 +165,7 @@ def skin(b, plan, lines):
                         left0, left1, right0, right1 = at(c + j, v0, 0.08), at(c + j - 1, v1, 0.08), at(c + j + 1, v0, 0.08), at(c + j, v1, 0.08)
                         face("metal#8f9ba3", (mix(left0, left1, u0), mix(right0, right1, u0), mix(right0, right1, u1), mix(left0, left1, u1)), [(0, 0)] * 4, 0, 0.1, rnd)
                 else:
-                    vent((cut0[0], cut1[0], cut1[1], cut0[1]), flat, open_by, v0, left, rnd)
+                    vent((cut0[0], cut1[0], cut1[1], cut0[1]), flat, open_by, v0, left, rnd, down)
                     pane(GLASS, (cut0[1], cut1[1], f, g) if down else (a, e, cut1[0], cut0[0]), v0, left, rnd)
             if level == 2:
                 continue
@@ -170,7 +177,8 @@ def skin(b, plan, lines):
             lift = 0.05 if first else 0.0
             bar(at(c, v0 + lift), at(c + 1, v0 + lift), 0.05, BAR, flat, 0.10)
             for t in (low, high):
-                bar(mix(a, g, t), mix(e, f, t), 0.022, BAR, flat, 0.055, sides=False)
+                if not has or t != (low if down else high):  # The vent's own edge draws the other one.
+                    bar(mix(a, g, t), mix(e, f, t), 0.022, BAR, flat, 0.055, sides=False)
 
 
 def ring(b, first, second, height, material, down=False):
@@ -249,7 +257,7 @@ def build(b):
     base(b, foot)
     for block in plant:
         for wall in block.walls:
-            wall.cell.panels(GREY, 2.4, 1.6)
+            wall.cell.panels(GREY, 3.6, 2.4)
         block.roof(GRAVEL, coping=GREY)
     solar(b, deck)
     b.unit(33.0, 47.0, 2.2, 4.0, 2.0, facing=60, y=deck)
