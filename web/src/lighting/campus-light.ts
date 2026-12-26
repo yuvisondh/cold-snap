@@ -34,13 +34,13 @@ export class CampusLight extends Light {
   }
 }
 
-/** Light arriving from a direction, blurred by roughness. */
+/** Light arriving from a direction, blurred by roughness. `hit` and `mirror` are missing where nothing outdoors can be reflected. */
 export interface Surroundings {
   (direction: Vec3, roughness: Float): Vec3;
   /** What a reflected ray strikes: xyz its place in the world, w 1, or 0 for open sky. The costly half: call it once per pixel. */
-  hit(direction: Vec3): Vec4;
+  hit?(direction: Vec3): Vec4;
   /** Real buildings and trees where `hit` found any, sky elsewhere. */
-  mirror(direction: Vec3, roughness: Float, hit: Vec4): Vec3;
+  mirror?(direction: Vec3, roughness: Float, hit: Vec4): Vec3;
 }
 
 interface Reflected {
@@ -112,11 +112,12 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       const share = around.a.clamp(0.05, 1);
       return sky.soft(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
     };
-    // Glass asks for more: once per pixel what a ray strikes, then the light from there for each pane.
-    context.lightingModel.indirectRadiance(Object.assign(at, {
-      hit: (direction: Vec3) => (mirror ? mirror.hit(direction) : (vec4(0) as unknown as Vec4)),
-      mirror: (direction: Vec3, roughness: Float, hit: Vec4) => (mirror ? mirror.look(direction, roughness, hit) : at(direction, roughness)),
-    }), builder);
+    // Glass outdoors asks for more: once per pixel what a ray strikes, then the light from there for each pane.
+    const real = mirror && !hasRoomLight(builder) ? {
+      hit: (direction: Vec3) => mirror.hit(direction),
+      mirror: (direction: Vec3, roughness: Float, hit: Vec4) => mirror.look(direction, roughness, hit),
+    } : {};
+    context.lightingModel.indirectRadiance(Object.assign(at, real), builder);
     return undefined;
   }
 }
