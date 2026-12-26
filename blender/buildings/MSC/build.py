@@ -4,7 +4,7 @@ import math
 
 GLASS, DARK, SKY = "glass#5f7078", "glass#39444b", "glass#46545e"
 CONCRETE, FRAME, GRAVEL, WHITE = "concrete#c9bca8", "metal#3a2f2a", "gravel#b9ab97", "paint#e6e4de"
-SHADE, GRATE, PLATE = "paint#d2cbbb", "metal#75655a", "metal#a8282c"
+SHADE = "paint#d2cbbb"
 STRIPES = ("paint#cf7f4a", "paint#7d9fc4", "paint#8fb55a")
 # Everything lies square to these two directions: e runs along the plaza front, s points at the plaza.
 E, S = (0.8682, -0.4962), (0.4962, 0.8682)
@@ -226,32 +226,6 @@ def lantern(b, points, tip, base, rim, peak):
             b.tube([tuple((up(p, rim)[k] + up(q, rim)[k]) / 2 for k in range(3)), up(top, peak)], 0.03, FRAME, 4)
 
 
-def vent(b, e, s, plates=()):
-    """A round concrete air shaft in the plaza: a low ring with a joint under its rim and a brown grating inside.
-    `plates` are the compass directions of the red plates on it."""
-    x, z = spot(e, s)
-    tub = b.place(x, z, 150)
-    low = max(tub.ground(u, d) for u, d in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))) - 0.1
-    if b.level:
-        tub.column(0, 0, low - 0.8, low + 0.92, 2.45, CONCRETE, sides=32, cap=False)
-        tub.column(0, 0, low + 0.92, low + 0.945, 2.4, GRATE, sides=24)
-        return
-    line = [(2.45, low - 0.8), (2.45, low + 0.62), (2.42, low + 0.625), (2.42, low + 0.645), (2.45, low + 0.65), (2.45, low + 0.9), (2.43, low + 0.92), (2.17, low + 0.92), (2.15, low + 0.9), (2.15, low + 0.7)]
-    turn = [(math.cos(2 * math.pi * i / 40), math.sin(2 * math.pi * i / 40)) for i in range(41)]
-    for (r, v), (q, w) in zip(line, line[1:]):
-        for (a, c), (f, g) in zip(turn, turn[1:]):
-            tub.plate([(f * r, v, g * r), (a * r, v, c * r), (a * q, w, c * q), (f * q, w, g * q)], CONCRETE, edge=0.6 if abs(w - v) < 0.03 else 0.0, rnd=0.5)
-    tub.column(0, 0, low + 0.72, low + 0.725, 2.15, FRAME, sides=40)
-    for i in range(14):  # The slats of the grating.
-        a, c = -2.1 + 0.3 * i, -1.83 + 0.3 * i
-        half = math.sqrt(2.13 ** 2 - max(abs(a), abs(c)) ** 2)
-        tub.run(-half, half, [(low + 0.75, c), (low + 0.75, a)], GRATE, rnd=b.chance(e, i))
-    for way in plates:
-        angle = math.radians(way)
-        front = b.place(x + 2.45 * math.sin(angle), z - 2.45 * math.cos(angle), way)
-        front.box(-0.28, 0.28, low + 0.18, low + 0.84, -0.03, 0.03, PLATE)
-
-
 def build(b):
     b.ground, b.material = FLOOR, CONCRETE
     core = block(b, [(-177.4, -86.2), (-121.8, -86.2), (-121.8, -101.0), (-123.2, -101.0), (-123.2, -106.0), (-132.4, -106.0), (-132.4, -136.2), (-131.1, -136.2),
@@ -342,5 +316,3 @@ def build(b):
     core.clutter(seed=2, count=10, keep=2.0)
     upper[2].clutter(seed=3, count=6)
     lower[0].clutter(seed=5, count=6)
-    vent(b, -162.4, -66.2, plates=(205, 335))
-    vent(b, -141.5, -66.4)
