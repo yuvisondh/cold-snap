@@ -2,6 +2,7 @@ import { WebGPURenderer } from "three/webgpu";
 import { create as buildings } from "../buildings";
 import { create as crowd } from "../crowd";
 import { create as distance } from "../distance";
+import { create as dressing } from "../dressing";
 import { create as interiors } from "../interiors";
 import { create as lighting } from "../lighting";
 import { create as materials } from "../materials";
@@ -18,7 +19,7 @@ type Create = (world: World) => Promise<Module>;
 
 /** Load order matters: looks and light first, then the place, then who and what is in it. */
 const MODULES: Record<string, Create> = {
-  materials, lighting, weather, buildings, interiors, streets, nature, vehicles, crowd, player, ui, distance,
+  materials, lighting, weather, buildings, interiors, streets, dressing, nature, vehicles, crowd, player, ui, distance,
 };
 
 export async function start(canvas: HTMLCanvasElement): Promise<void> {

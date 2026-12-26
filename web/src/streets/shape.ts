@@ -218,8 +218,9 @@ export class Shape {
   }
 
   /** Round solid around the y axis from [radius, height] pairs, bottom to top. Sharp where the profile bends by more than 40 degrees. */
-  lathe(profile: readonly (readonly [number, number])[], sides = 12): this {
-    const count = this.near ? sides : Math.max(5, Math.round(sides / 2));
+  lathe(outline: readonly (readonly [number, number])[], sides = 12): this {
+    const profile = this.near ? outline : simpler(outline);
+    const count = this.near ? sides : Math.max(5, Math.round(sides * 0.4));
     this.lot = Math.floor(this.random() * 256);
     const slopes = profile.slice(1).map(([r, y], i) => {
       const dr = r - profile[i]![0];
@@ -259,7 +260,7 @@ export class Shape {
   /** Round bar through a list of points. */
   tube(points: readonly P3[], radius: number, sides = 6, close = false): this {
     const count = this.near ? sides : 3;
-    const path = points.map((p) => new Vector3(...p));
+    const path = (this.near ? points : simpler(points)).map((p) => new Vector3(...p));
     const size = path.length;
     const first = this.part.position.length / 3;
     const forward = new Vector3();
@@ -343,6 +344,20 @@ export class Shape {
     }
     return wide;
   }
+}
+
+/** Leaves out points of a line that are within 2 cm of the straight way past them: less than a pixel, where far copies stand. */
+function simpler<T extends readonly number[]>(line: readonly T[]): readonly T[] {
+  const [p, q] = [line[0]!, line.at(-1)!];
+  const way = q.map((v, k) => v - p[k]!);
+  const long = way.reduce((sum, v) => sum + v * v, 0) || 1;
+  let [worst, at] = [0.02, 0];
+  line.forEach((r, i) => {
+    const t = Math.min(Math.max(way.reduce((sum, v, k) => sum + v * (r[k]! - p[k]!), 0) / long, 0), 1);
+    const away = Math.hypot(...way.map((v, k) => r[k]! - p[k]! - v * t));
+    if (away > worst) [worst, at] = [away, i];
+  });
+  return at ? [...simpler(line.slice(0, at + 1)), ...simpler(line.slice(at)).slice(1)] : [p, q];
 }
 
 /** Letters as pen strokes on a grid 4 wide and 6 high; digits are x, y, x, y, ... */
