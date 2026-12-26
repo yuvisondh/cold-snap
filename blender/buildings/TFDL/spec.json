@@ -216,7 +216,9 @@
   ],
   "assumptions": [
     "Six storeys is published; storey heights are the City height divided evenly.",
-    "Panel widths are read from photos against the 5.1 m storey height, about 10 percent uncertain."
+    "Panel widths are read from photos against the 5.1 m storey height, about 10 percent uncertain.",
+    "Every panel and window position is drawn by chance in the right proportions, not copied from a photo.",
+    "The steel door, the tall window strip and the arm lamps on the concrete wing are seen in night photos; their exact places are judged by eye."
   ],
   "unseen": ["bridge, all sides", "ground level on the east side"]
 }
