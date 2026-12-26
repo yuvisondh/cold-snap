@@ -39,9 +39,10 @@ function make(name: Name, sizes: Picture[]): DataTexture | DataArrayTexture {
 
 /**
  * Starts the worker that paints and unpacks everything, and returns at once.
- * What it sends goes to the graphics chip in pieces, one per frame: small maps first, then the surface layers one by one.
+ * What it sends goes to the graphics chip in pieces, one per frame: leaves first, because far trees are photographed
+ * from them, then the maps, then the surface layers one by one. `leaves` and `all` resolve when those can be seen.
  */
-export function loadTextures(renderer: WebGPURenderer, order: Order): Textures {
+export function loadTextures(renderer: WebGPURenderer, order: Order): { textures: Textures; leaves: Promise<void>; all: Promise<void> } {
   const nodes = Object.fromEntries(
     Object.entries(RULES).map(([name, { flat }]) => [name, texture(make(name as Name, [{ data: new Uint8Array(flat), width: 1, height: 1 }]))]),
   ) as Record<string, TextureNode<"vec4">> as Textures;
@@ -58,11 +59,15 @@ export function loadTextures(renderer: WebGPURenderer, order: Order): Textures {
     nodes[name].value = real;
   };
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const [leaves, all] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let queue = Promise.resolve();
   worker.onmessage = ({ data }: MessageEvent<Delivery>) => {
     for (const [name, sizes] of Object.entries(data)) queue = queue.then(() => show(name as Name, sizes));
-    if (data.layers) worker.terminate();
+    if (data.leaves) queue = queue.then(leaves.resolve);
+    if (!data.layers) return;
+    queue = queue.then(all.resolve);
+    worker.terminate();
   };
   worker.postMessage(order);
-  return nodes;
+  return { textures: nodes, leaves: leaves.promise, all: all.promise };
 }

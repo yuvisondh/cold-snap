@@ -32,6 +32,8 @@ export interface Inputs {
 
 /** Every material this folder returns. Clones share textures and shader programs. */
 export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
+  /** Resolves once the pictures this surface reads are on the graphics chip. Until then it draws flat stand-ins, so wait for it before you photograph the surface or keep one of its textures. */
+  ready: Promise<void> = Promise.resolve();
   uvNode: V2 | null = null;
   tintNode: V3 | null = null;
   autumnNode: V3 | null = null;

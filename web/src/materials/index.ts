@@ -121,13 +121,18 @@ function lampMaterial(strength: F): SurfaceMaterial {
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const textures = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
+  const { textures, leaves, all } = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
   let mirror: Mirror | undefined;
-  world.material = createLibrary(textures, laptop, (tex) => {
+  const library = createLibrary(textures, laptop, (tex) => {
     const made = groundMaterial(tex, textures, CAMPUS, laptop);
     mirror = made.mirror;
     return made.material;
   });
+  world.material = (name) => {
+    const material = library(name);
+    material.ready = name.startsWith("leaf") ? leaves : all;
+    return material;
+  };
   const board = new URLSearchParams(location.search).has("board") ? (await import("./board")).createBoard(world) : undefined;
 
   return {
