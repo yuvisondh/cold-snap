@@ -53,12 +53,25 @@ export function changeover({ day, minute }: Moment): number {
 const WEEKDAY: [number, number][] = [[0, 0.03], [90, 0.01], [330, 0.01], [420, 0.12], [480, 0.24], [600, 0.32], [720, 0.42], [810, 0.38], [960, 0.32], [1050, 0.3], [1140, 0.16], [1290, 0.09], [1380, 0.05], [1440, 0.03]];
 const WEEKEND: [number, number][] = [[0, 0.03], [120, 0.01], [480, 0.02], [600, 0.08], [780, 0.14], [1020, 0.13], [1200, 0.07], [1380, 0.04], [1440, 0.03]];
 
+/** People who arrive by train and bus in the morning, and who wait for one to go home in the afternoon. */
+const ARRIVE: [number, number][] = [[0, 0.03], [360, 0.05], [450, 0.7], [530, 1], [600, 0.7], [720, 0.4], [900, 0.25], [1080, 0.2], [1320, 0.08], [1440, 0.03]];
+const LEAVE: [number, number][] = [[0, 0.06], [90, 0.01], [360, 0.04], [480, 0.16], [660, 0.3], [780, 0.45], [900, 0.8], [1000, 1], [1080, 0.8], [1200, 0.45], [1320, 0.3], [1440, 0.06]];
+
+function along(line: [number, number][], minute: number): number {
+  const next = line.findIndex(([m]) => m > minute);
+  const [a, b] = [line[next - 1]!, line[next]!];
+  return a[1] + ((b[1] - a[1]) * (minute - a[0])) / (b[0] - a[0]);
+}
+
+/** 0 to 1: how many people get off trains and buses here, and how many wait to get on. */
+export function commute(moment: Moment): { off: number; on: number } {
+  const share = season(moment) * (moment.day === 0 || moment.day === 6 ? 0.35 : 1);
+  return { off: along(ARRIVE, moment.minute) * share, on: along(LEAVE, moment.minute) * share };
+}
+
 /** 0 to 1: people outside, as a share of the most the campus ever shows. */
 export function busy(moment: Moment, feelsLike = 5, rain = 0): number {
-  const line = moment.day === 0 || moment.day === 6 ? WEEKEND : WEEKDAY;
-  const next = line.findIndex(([m]) => m > moment.minute);
-  const [a, b] = [line[next - 1]!, line[next]!];
-  const calm = a[1] + ((b[1] - a[1]) * (moment.minute - a[0])) / (b[0] - a[0]);
+  const calm = along(moment.day === 0 || moment.day === 6 ? WEEKEND : WEEKDAY, moment.minute);
   const evening = moment.minute > 17 * 60 ? 0.55 : 1;
   const share = Math.max(calm, calm * 0.4 + changeover(moment) * 0.85 * evening) * season(moment);
   // In bitter cold people take the connected buildings instead.

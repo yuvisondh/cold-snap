@@ -55,9 +55,9 @@
         "frame": "concrete#cbbfb0",
         "note": "not windows: black solar panels"
       },
-      "rhythm": "Since 2023 the whole 23 m end wall is a solar wall: 8 upright strips of black panels from about 4 m up to the top band. Strips are two panels (2.1 m) wide except the last one on the right, which is one panel wide.",
+      "rhythm": "Since 2023 the whole 23 m end wall is a solar wall: 8 upright strips of black panels from about 10 m up to the top band. The first strip on the left is three panels (3.3 m) wide, the next six are two panels wide and the last one on the right is one panel wide.",
       "features": [
-        "About 22 rows of panels, each about 2.6 m high with thin pale frames",
+        "About 22 rows of panels, each about 1.1 x 2.26 m with thin pale frames",
         "Between the strips stand pale sandstone-coloured U-shaped ribs about 0.6 m wide",
         "Plain sandstone-coloured band about 1.6 m high at the top and a base of smooth panels about 1.2 x 3 m with thin dark joints",
         "At the base, upright rust-brown fins 0.3 m wide with wavy cut edges stand about 0.4 m in front of the panels"
@@ -144,7 +144,15 @@
   ],
   "assumptions": [
     "14 rows and 15 bays counted on two aerial photos.",
-    "Whether the long sides were cleaned or recoloured in 2022-23 is unknown; a close photo after the work shows the original precast there."
+    "Whether the long sides were cleaned or recoloured in 2022-23 is unknown; a close photo after the work shows the original precast there.",
+    "The rust-brown fins are seen only at the east corner of the solar end; the model runs them along the whole base, with a wave of the same kind.",
+    "All four blank end piers get the smooth panels of 2023, seen on the south-east corner only; older photos show rough ribbed concrete there.",
+    "The window frames stand 0.45 m in front of the end piers.",
+    "Podium: two rows of dark glass under the deep band; only the south-west side near the doors is seen in a photo."
   ],
-  "unseen": ["podium north side", "north-west end after 2023"]
+  "unseen": [
+    "podium north side",
+    "north-west end after 2023",
+    "podium north-west side"
+  ]
 }

@@ -6,6 +6,7 @@ import {
   agxToneMapping, emissive, float, Fn, getViewPosition, If, interleavedGradientNoise, ivec2, luminance, max, mix, mrt, output, screenCoordinate, sRGBTransferOETF, texture, textureSize,
   uv, vec2, vec3, vec4, velocity,
 } from "three/tsl";
+import { shared } from "../world/shared";
 import { directPart, sunPart } from "./campus-light";
 import { Eye } from "./eye";
 import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
@@ -25,6 +26,8 @@ export interface ImageParts {
   temporal: boolean;
   bloom: boolean;
   beams: ((depth: DepthTexture, eye: Eye) => Beams) | null;
+  /** The renderer stores near as 1 and far as 0. */
+  reversed: boolean;
 }
 
 /** From the scene to the finished picture: occlusion, sun beams, smoothing over time, glow, exposure and film curve. */
@@ -125,7 +128,7 @@ export class Image {
       const square = vec3(0).toVar();
       const low = vec3(9).toVar();
       const high = vec3(0).toVar();
-      const front = float(9e9).toVar();
+      const front = float(this.parts.reversed ? -1 : 9e9).toVar();
       const frontAt = ivec2(nearest).toVar();
       for (let y = -1; y <= 1; y++) {
         for (let x = -1; x <= 1; x++) {
@@ -144,7 +147,7 @@ export class Image {
           // Edges move with whatever is in front.
           if ((x === 0) === (y === 0)) {
             const depth = depths.load(at).r.toVar();
-            If(depth.lessThan(front), () => {
+            If(this.parts.reversed ? depth.greaterThan(front) : depth.lessThan(front), () => {
               front.assign(depth);
               frontAt.assign(at);
             });
@@ -191,14 +194,15 @@ export class Image {
       for (let y = 0; y < 5; y++) {
         for (let x = 0; x < 7; x++) {
           const place = [(x + 0.5) / 7, (y + 0.5) / 5] as const;
-          const w = Math.exp(-3 * ((place[0] - 0.5) ** 2 + (place[1] - 0.55) ** 2));
+          // People look at what is in front of them, not at the sky above it.
+          const w = Math.exp(-5 * ((place[0] - 0.5) ** 2 + (place[1] - 0.62) ** 2));
           total.addAssign(luminance(small.sample(vec2(...place)).level(BASE).rgb).max(0.002).log2().mul(w));
           weights.addAssign(w);
         }
       }
       const seen = total.div(weights);
-      // Middle grey is a fifth. Dark views open up less than half way, so night stays night.
-      const wanted = float(-1.9).sub(seen).mul(0.4).clamp(-0.4, 0.3);
+      // Middle grey is a fifth. In deep shade by day the eye opens up well over a stop. Night stays night.
+      const wanted = float(-1.9).sub(seen).mul(0.55).clamp(-0.4, mix(float(1.3), float(0.3), shared.night));
       return vec4(mix(this.meterPast.sample(vec2(0.5)).level(BASE).r, wanted, this.pace), 0, 0, 1);
     })();
   }

@@ -63,12 +63,16 @@ const PAINT = M(0xffffff, 0.28, 0.25, { paint: 1, dirt: 0.35 });
 const GLASS = M(0x0b0f12, 0.05, 0.1);
 const TRIM = M(0x131416, 0.6, 0, { dirt: 0.4 });
 const UNDER = M(0x0c0c0d, 0.95, 0, { open: 0.1, dirt: 0.8 });
-const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.7 });
-const RIM = M(0x9a9da0, 0.35, 0.8, { open: 0.6, dirt: 0.4 });
+const TYRE = M(0x141416, 0.92, 0, { open: 0.6, dirt: 0.22 });
+const RIM = M(0x8d9093, 0.38, 0.75, { open: 0.7, dirt: 0.25 });
+const HUB = M(0x1c1d1f, 0.7, 0.3, { open: 0.35, dirt: 0.3 });
 const CHROME = M(0xb8bcc0, 0.2, 0.9);
 const HEAD = M(0xf6f3ea, 0.12, 0, { lamp: [0, 1] });
 const TAIL = M(0xb00d0d, 0.2, 0, { lamp: [1, 1] });
-const PLATE = M(0xe6e6e2, 0.5);
+const PLATE = M(0xb9bab6, 0.6, 0, { dirt: 0.3 });
+const LETTERS = M(0x33383f, 0.6);
+/** Clear covers over dark lamp housings. */
+const LENS = M(0x23272b, 0.06, 0.3);
 
 /** Length, width, wheelbase and tail length, for placing and spacing cars. */
 export function carSize(kind: CarKind): { length: number; width: number; height: number; wheelbase: number; back: number } {
@@ -177,7 +181,7 @@ export function car(kind: CarKind, coarse = false): Builder {
     b.box([-w, y - 0.02, z0 - 0.02], [w, y + 0.02, z0 + 0.06], PAINT, "y");
     b.quad([w, floor, z1], [-w, floor, z1], [-w, y, z1], [w, y, z1], TRIM);
   }
-  lamps(b, kind, shape, length, zAt, sections);
+  lamps(b, kind, shape, length, zAt, sections, coarse);
   for (const a of axles) {
     for (const side of [-1, 1]) {
       const [x0, x1] = [side * (half * 0.95 - 0.23), side * (half * 0.95 + 0.005)];
@@ -186,16 +190,7 @@ export function car(kind: CarKind, coarse = false): Builder {
         b.tube([x1 - side * 0.01, wheel, z], [x1 + side * 0.02, wheel, z], wheel, 8, TYRE, true, wheel * 0.97);
         continue;
       }
-      b.tube([x0, wheel, z], [x1, wheel, z], wheel, 16, TYRE, true);
-      const face = x1 + side * 0.004;
-      b.tube([x1 - side * 0.05, wheel, z], [face, wheel, z], wheel * 0.68, 12, RIM, true, wheel * 0.62);
-      // Dark gaps between five spokes.
-      for (let i = 0; i < 5; i++) {
-        const t = (i / 5) * Math.PI * 2 + 0.3;
-        const p = (r: number, d: number): V3 => [face + side * 0.004, wheel + Math.sin(t + d) * r * wheel, z + Math.cos(t + d) * r * wheel];
-        const gap: [V3, V3, V3, V3] = [p(0.2, -0.3), p(0.54, -0.38), p(0.54, 0.38), p(0.2, 0.3)];
-        if (side > 0) b.quad(gap[3], gap[2], gap[1], gap[0], TYRE); else b.quad(...gap, TYRE);
-      }
+      roadWheel(b, side, x0, x1, wheel, z);
     }
   }
   if (!coarse) details(b, kind, shape, at, sections, zAt);
@@ -203,7 +198,31 @@ export function car(kind: CarKind, coarse = false): Builder {
   return b;
 }
 
-function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s: number) => number, sections: [number, number][][]): void {
+/** Tyre with a rounded shoulder, and a five-spoke rim set back inside it. */
+function roadWheel(b: Builder, side: number, inner: number, outer: number, wheel: number, z: number): void {
+  const sides = 16;
+  b.tube([inner, wheel, z], [outer - side * 0.02, wheel, z], wheel, sides, TYRE);
+  const p = (x: number, r: number, i: number): V3 => [outer + side * x, wheel + Math.sin((i / sides) * Math.PI * 2) * r * wheel, z + Math.cos((i / sides) * Math.PI * 2) * r * wheel];
+  const ring = (x0: number, r0: number, x1: number, r1: number, look: Look) => {
+    for (let i = 0; i < sides; i++) {
+      const quad: [V3, V3, V3, V3] = [p(x0, r0, i), p(x0, r0, i + 1), p(x1, r1, i + 1), p(x1, r1, i)];
+      if (side > 0) b.quad(quad[1], quad[0], quad[3], quad[2], look); else b.quad(...quad, look);
+    }
+  };
+  ring(-0.02, 1, 0.004, 0.93, TYRE);
+  ring(0.004, 0.93, -0.002, 0.68, TYRE);
+  ring(-0.002, 0.68, -0.012, 0.61, RIM);
+  ring(-0.012, 0.61, -0.075, 0.57, HUB);
+  b.tube([outer - side * 0.09, wheel, z], [outer - side * 0.075, wheel, z], wheel * 0.57, 10, HUB, true);
+  b.tube([outer - side * 0.075, wheel, z], [outer - side * 0.014, wheel, z], wheel * 0.17, 8, RIM, true, wheel * 0.13);
+  for (let i = 0; i < 5; i++) {
+    const spoke = (x: number, r: number, d: number) => p(x, r, (i / 5) * sides + d);
+    const quad: [V3, V3, V3, V3] = [spoke(-0.03, 0.12, -2), spoke(-0.03, 0.12, 2), spoke(-0.014, 0.62, 0.62), spoke(-0.014, 0.62, -0.62)];
+    if (side > 0) b.quad(quad[1], quad[0], quad[3], quad[2], RIM); else b.quad(...quad, RIM);
+  }
+}
+
+function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s: number) => number, sections: [number, number][][], coarse: boolean): void {
   const tall = shape.deck[1]![1];
   const w = sections[0]![3]![0];
   const [front, back] = [zAt(0) + 0.012, zAt(length) - 0.012];
@@ -212,10 +231,24 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
     if (rear) b.quad([x1, y0, z], [x0, y0, z], [x0, y1, z], [x1, y1, z], look);
     else b.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], look);
   };
-  const [grille, lampY] = [w * 0.52, tall - 0.18];
-  flat(-grille, grille, lampY - (kind === "sedan" ? 0.05 : 0.16), tall - 0.07, false, TRIM);
-  flat(-w * 0.8, w * 0.8, shape.sill + 0.1, shape.sill + 0.24, false, TRIM);
-  flat(-0.16, 0.16, shape.sill + 0.26, shape.sill + 0.4, false, PLATE, 0.004);
+  const big = kind !== "sedan";
+  const lampY = tall - (big ? 0.17 : 0.13);
+  const high = big ? 0.09 : 0.06;
+  // Grille with bars, a dark lower bumper with an intake, and the number plate.
+  const [grille, low, up] = [w * 0.54, lampY - (big ? 0.17 : 0.09), tall - 0.05];
+  flat(-grille, grille, low, up, false, UNDER);
+  const { sill } = shape;
+  flat(-w * (big ? 0.97 : 0.62), w * (big ? 0.97 : 0.62), sill + 0.02, sill + (big ? 0.17 : 0.13), false, TRIM);
+  if (!coarse) {
+    const bars = big ? 4 : 3;
+    for (let i = 0; i < bars; i++) {
+      const y = low + ((i + 0.5) / bars) * (up - low);
+      b.box([-grille + 0.02, y - 0.012, front - 0.01], [grille - 0.02, y + 0.012, front + 0.014], kind === "pickup" ? CHROME : TRIM, "zxX");
+    }
+    for (const y of [low, up]) b.box([-grille - 0.015, y - 0.01, front - 0.01], [grille + 0.015, y + 0.01, front + 0.018], CHROME, "z");
+    flat(-0.09, 0.09, sill + 0.235, sill + 0.29, false, LETTERS, 0.008);
+  }
+  flat(-0.15, 0.15, sill + 0.19, sill + 0.335, false, PLATE, 0.005);
   const rear = kind === "van" || kind === "suv" ? shape.deck.at(-2)![1] - 0.02 : shape.deck.at(-2)![1] - 0.05;
   flat(-0.16, 0.16, rear - 0.3, rear - 0.15, true, PLATE, 0.004);
   const rw = sections.at(-1)![3]![0];
@@ -223,10 +256,17 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
     const pair = (p: number, q: number) => (side > 0 ? [p, q] : [-q, -p]) as [number, number];
     // The lamp housings stand out from the rounded corners and wrap round them.
     const [h0, h1] = pair(w * 0.58, w * 1.02);
-    b.box([h0, lampY - 0.05, front - 0.24], [h1, lampY + 0.07, front + 0.01], HEAD, "z");
+    b.box([h0, lampY - high, front - 0.24], [h1, lampY + high, front + 0.012], LENS, "z");
+    // Low beam and a thin daytime strip behind the clear cover.
+    const [l0, l1] = pair(w * 0.68, w * 0.86);
+    flat(l0, l1, lampY - high * 0.2, lampY + high * 0.62, false, HEAD, 0.004);
+    if (!coarse) {
+      flat(...pair(w * 0.61, w * 0.98), lampY - high * 0.82, lampY - high * 0.55, false, HEAD, 0.004);
+      if (big) flat(...pair(w * 0.7, w * 0.84), sill + 0.08, sill + 0.13, false, LENS, 0.004);
+    }
     const [t0, t1] = pair(rw * (kind === "sedan" ? 0.55 : 0.78), rw * 1.02);
-    const high = kind === "sedan" ? 0.13 : 0.32;
-    b.box([t0, rear - high, back - 0.01], [t1, rear, back + 0.2], TAIL, "Z");
+    const tail = kind === "sedan" ? 0.13 : 0.32;
+    b.box([t0, rear - tail, back - 0.01], [t1, rear, back + 0.2], TAIL, "Z");
   }
 }
 

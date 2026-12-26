@@ -6,7 +6,7 @@ import {
 import { shared } from "../world/shared";
 import {
   connect, instanceShift, local, look, luminance, out, plainNormal, snowMask, SNOW, soak, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear,
-  tangents, upward, type Sampler, type V2, type V3, type V4,
+  tangents, upward, type F, type Sampler, type V2, type V3, type V4,
 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
 
@@ -261,7 +261,18 @@ export function fenceMask(coord: V2): Node<"bool"> {
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  const share = mix(solid, float(0.16), smoothstep(0.012, 0.035, pixel));
+  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel));
+}
+
+/** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
+export function meshMask(coord: V2): Node<"bool"> {
+  const row = coord.y.div(0.01);
+  const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
+  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()));
+}
+
+/** Shows the pattern near by, and further away a steady share of the pixels. */
+function cover(pattern: F, share: number, far: F): Node<"bool"> {
   const dither = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-  return share.greaterThan(mix(float(0.5), dither, smoothstep(0.012, 0.035, pixel)));
+  return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
 }
