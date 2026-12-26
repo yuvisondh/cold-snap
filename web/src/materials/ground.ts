@@ -35,6 +35,8 @@ export function lawnColour(tex: Sampler, xz: V2): V3 {
 
 // --- The ground. ---
 
+/** Rows of pavers run 150.2 degrees from +x towards +z, measured on photographs of the courts. */
+const COURSE = { x: Math.cos((150.2 * Math.PI) / 180), y: Math.sin((150.2 * Math.PI) / 180) };
 const PALE = vec3(0.584, 0.565, 0.521);
 const CHARCOAL = vec3(0.105, 0.109, 0.117);
 
@@ -188,10 +190,13 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     });
 
     lay(hard.mul(isPaver), () => {
-      const grain = loose("concrete", laid.mul(1.7), mid.r, lx.mul(1.7), ly.mul(1.7)).toVar();
+      // One grid for the whole campus: streets ends its bands on these same lines.
+      const rows = (v: V2): V2 => vec2(v.x.mul(COURSE.x).add(v.y.mul(COURSE.y)), v.y.mul(COURSE.x).sub(v.x.mul(COURSE.y)));
+      const bed = rows(xz).toVar();
+      const grain = loose("concrete", bed.mul(1.7), mid.r, rows(dx).mul(1.7), rows(dy).mul(1.7)).toVar();
       // Large smooth pavers, 0.6 x 0.3 m, every second row moved by half. Each has its own tone, and a few have settled.
-      const row = floor(laid.y.div(0.3));
-      const place = vec2(laid.x.div(0.6).add(row.mul(0.5)), laid.y.div(0.3)).toVar();
+      const row = floor(bed.y.div(0.3));
+      const place = vec2(bed.x.div(0.6).add(row.mul(0.5)), bed.y.div(0.3)).toVar();
       const lot = hash(floor(place.x).add(row.mul(577)).add(70000)).toVar();
       const from = fract(place).sub(0.5).abs().mul(-1).add(0.5).mul(vec2(0.6, 0.3));
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.002)).toVar();
