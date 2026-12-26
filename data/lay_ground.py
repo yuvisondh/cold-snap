@@ -59,7 +59,7 @@ def kinds():
 
 
 def buildings():
-    faces = [Polygon([(x, z) for x, _, z in f]) for b in read("city/buildings.json") for f in b["faces"] if len(f) > 2]
+    faces = [Polygon([(x, z) for x, _, z in f]) for b in read("city/buildings.json") if "over" not in b for f in b["faces"] if len(f) > 2]
     return union_all([make_valid(f) for f in faces if f.area > 0.05]).buffer(0.05).buffer(-0.05)
 
 
