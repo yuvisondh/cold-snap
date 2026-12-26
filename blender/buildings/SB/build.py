@@ -184,7 +184,7 @@ def build(b):
         elif wall.facing == "S" and x > 3 and wall.width > 12:  # The side door, right of the lecture room.
             glazed(between(capped(wall), 3.4, 6.4), floor_of(wall, 0.3, 0.5), 2.25, 0.9)
         elif wall.facing == "W" and wall.width > 6 and x < -60:
-            glazed(between(capped(wall), 2.0, 2.2), floor_of(wall, 0.4, 0.6), 1.4, 0.6)
+            glazed(between(capped(wall), 2.0, 2.2), floor_of(wall, 0.4, 0.6), 1.12, 0.6)
         elif wall.facing == "E" and 2.5 < wall.width < 4:
             glazed(between(capped(wall), 0.3, 0.3), floor_of(wall), 0.1, 0.2)
         elif wall.facing in ("NE", "E") and wall.width > 12:
@@ -198,9 +198,9 @@ def build(b):
         elif wall.facing == "W" and wall.width > 20:  # Two doors, north and south of the big lecture room.
             north, middle, south = lower.cols(5.9, None, 5.6)
             middle.fill()
-            for part in (north, south):
+            for part, slide in ((north, 0.58), (south, -0.37)):  # Onto the holes in data/osm/openings.json.
                 inside = between(part, 0.5, 0.5)
-                glazed(inside, max(wall.ground(part.u0 + 1), wall.ground(part.u1 - 1)) + 0.04, (inside.w - 2.4) / 2, 0.3)
+                glazed(inside, max(wall.ground(part.u0 + 1), wall.ground(part.u1 - 1)) + 0.04, (inside.w - 2.4) / 2 + slide, 0.3)
         else:
             lower.brick(BRICK, joint=JOINT)
     for wall in lobby.walls:

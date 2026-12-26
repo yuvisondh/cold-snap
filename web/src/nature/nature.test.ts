@@ -3,11 +3,12 @@ import { DataTexture, NodeMaterial } from "three/webgpu";
 import { texture } from "three/tsl";
 import { describe, expect, it } from "vitest";
 import type { GroundKind } from "../world/ground";
-import { Area, Planted } from "./areas";
-import { growth } from "./grass";
+import { seeded } from "../world/random";
+import { Area, Planted, type GroundFile } from "./areas";
+import { growth, tallest } from "./grass";
 import { lying } from "./litter";
 import { sprigSheet } from "./pictures";
-import { hedges, plant, plantCampus, withMapped, without, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
+import { hedges, plant, plantCampus, withMapped, without, type GardenFile, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
 import { Library } from "./plants";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
@@ -92,7 +93,6 @@ describe("grass", () => {
 describe("prairie and beds", () => {
   const square = (x: number, size: number): [number, number][] => [[x, 0], [x + size, 0], [x + size, size], [x, size], [x, 0]];
   const planted = new Planted({ prairie: [[square(0, 20)]], beds: [[square(30, 4)]] }, [[50, 5, 1]]);
-  const grow = (x: number) => growth({ ground: { kindAt: () => "grass" } as never }, [], x, 10, planted);
 
   it("knows how far inside an outline a point lies, holes left out", () => {
     const ring = new Area([square(0, 20), [[8, 8], [12, 8], [12, 12], [8, 12], [8, 8]]]);
@@ -100,11 +100,6 @@ describe("prairie and beds", () => {
     expect(ring.depth(7, 10)).toBeCloseTo(1);
     expect(ring.depth(10, 10)).toBe(0);
     expect(ring.depth(-1, 10)).toBe(0);
-  });
-
-  it("lets prairie grass grow long, except in the mown strip along its edge", () => {
-    expect(grow(10).long).toBeGreaterThan(0.3);
-    expect(grow(0.5).long).toBeLessThan(0.15);
   });
 
   it("keeps grass out of the bark", () => {
@@ -134,16 +129,42 @@ describe("the whole campus", () => {
   it("finds a shape of the right kind and a sound size for every plant in the data", () => {
     const library = new Library(kinds, growSprays());
     const planting = read<PlantingFile>("osm/planting.json");
-    const { plants } = plantCampus(library, city, read<OsmFile>("osm/trees.json"), planting, () => true, () => 0);
+    const beyond = read<GardenFile>("distance/trees.json");
+    const { plants, gardens } = plantCampus(library, city, read<OsmFile>("osm/trees.json"), planting, beyond, () => true, () => 0);
     const real = city.rows.filter(([, , kind]) => city.kinds[kind] !== "boulder").length;
     expect(plants.length).toBeGreaterThan(real - planting.gone.length + planting.rows.length);
     const { names } = library;
-    const wrong = plants.filter((p) => {
+    expect(gardens.length).toBe(beyond.rows.length);
+    const wrong = [...plants, ...gardens].filter((p) => {
       const shape = library.shapes[p.shape];
       return !shape || !kinds[names[p.kind]!]!.shapes.includes(shape) || ![p.x, p.y, p.z, p.wide, p.tall].every(Number.isFinite) || p.tall <= 0 || p.wide <= 0;
     });
     expect(wrong).toEqual([]);
     expect(plants.filter((p) => names[p.kind] === "clipped").length).toBeGreaterThan(100);
+  });
+});
+
+describe("lawns", () => {
+  it("are mown: 5 to 8 cm at 200 points in courts and beside walks, longer only in tufts at walls and trunks", () => {
+    const ground = read<GroundFile & { lawns: GroundFile["beds"] }>("osm/ground.json");
+    const lawns = [...ground.lawns, ...ground.prairie].map((r) => new Area(r));
+    const on = (x: number, z: number) => lawns.some((a) => a.depth(x, z) > 0);
+    const world = { ground: { kindAt: (x: number, z: number) => (on(x, z) ? "grass" : "path") } } as never;
+    const planted = new Planted(ground, []);
+    const random = seeded(200);
+    const heights: number[] = [];
+    while (heights.length < 200) {
+      const { x0, x1, z0, z1 } = lawns[Math.floor(random() * lawns.length)]!.bounds;
+      const [x, z] = [x0 + (x1 - x0) * random(), z0 + (z1 - z0) * random()];
+      if (!on(x, z)) continue;
+      const { long } = growth(world, [], x, z, planted);
+      heights.push(long);
+      // The longest single blade, stalks included, stays below the knee.
+      expect(tallest(long)).toBeLessThan(0.4);
+    }
+    heights.sort((a, b) => a - b);
+    expect(heights[10]!).toBeGreaterThan(0.045);
+    expect(heights[190]!).toBeLessThan(0.085);
   });
 });
 

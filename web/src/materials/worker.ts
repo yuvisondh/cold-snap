@@ -6,6 +6,7 @@ import groundUrl from "../../../data/osm/ground.json?url";
 import plantingUrl from "../../../data/osm/planting.json?url";
 import roadsUrl from "../../../data/osm/roads.json?url";
 import courtsUrl from "../../../data/osm/surfaces.json?url";
+import type { Building } from "../world/buildings";
 import type { Rect } from "../world/terrain";
 import { heightReader, paintMaps, type Picture } from "./maps";
 import { unpackLayers, unpackLeaves } from "./textures";
@@ -28,7 +29,7 @@ addEventListener("message", async ({ data: { tier, rect } }: MessageEvent<Order>
   ]);
   send({ leaves: await unpackLeaves(tier) });
   const [surfaces, courts, outlines, { rounds }, { drains }, buildings, roads, heights] = await files;
-  const { lanes, across, around, cover } = paintMaps([...surfaces, ...courts], { ...outlines, rounds, drains }, buildings, heightReader(new Uint16Array(heights)), roads, rect, tier === "phone");
+  const { lanes, across, around, cover } = paintMaps([...surfaces, ...courts], { ...outlines, rounds, drains }, buildings.filter((b: Building) => b.over === undefined), heightReader(new Uint16Array(heights)), roads, rect, tier === "phone");
   send({ lanes: [lanes], across: [across], around: [around], cover: [cover] });
   send({ layers: [await unpackLayers(tier)] });
 });

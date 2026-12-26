@@ -1,6 +1,6 @@
-import { Color, type Node } from "three/webgpu";
+import { Color, type Node, type NodeBuilder } from "three/webgpu";
 import {
-  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, frameId, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
+  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
   positionWorld, screenCoordinate, smoothstep, step, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -107,14 +107,17 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const cell = vec2(coord.x.div(c.x).add(row.mul(c.w)), coord.y.div(c.y)).toVar();
     const lot = hash(cell.x.floor().add(cell.y.floor().mul(157)).add(20000)).toVar();
     const tidy = d.w.mul(smoothstep(0.3, 0.2, wear.r)).toVar();
-    const colour = tint.mul(mix(grain.r.mul(2), float(1), tidy.mul(0.67))).toVar();
+    // Pale walls are kept clean: stone grain close up, an even white from across a lawn.
+    const pale = (kind === "plain" ? smoothstep(0.42, 0.6, luminance(tint)) : float(0)).toVar();
+    const calm = tidy.mul(0.67).max(pale.mul(smoothstep(3, 25, away).mul(0.55).add(0.3))).toVar();
+    const colour = tint.mul(mix(grain.r.mul(2), float(1), calm)).toVar();
     colour.mulAssign(lot.sub(0.5).mul(d.x).add(1));
     const nearby = smoothstep(60, 12, away).toVar();
     const tone = vast.r.sub(0.5).mul(1.1).add(broad.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.5).mul(nearby));
-    const blotch = d.y.mul(tidy.mul(-0.75).add(1)).toVar();
+    const blotch = d.y.mul(tidy.max(pale).mul(-0.75).add(1)).toVar();
     colour.mulAssign(tone.mul(blotch).mul(2).add(1));
     const warmth = mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1));
-    colour.mulAssign(mix(warmth, vec3(1), tidy.mul(0.75)));
+    colour.mulAssign(mix(warmth, vec3(1), tidy.max(pale).mul(0.75)));
 
     if (kind === "polished") {
       // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
@@ -159,13 +162,13 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.max(pale.mul(0.5)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
     metal.mulAssign(grime.mul(0.7).oneMinus());
 
-    const slopes = grain.gb.sub(0.5).mul(a.z).mul(tidy.mul(-0.67).add(1)).toVar();
+    const slopes = grain.gb.sub(0.5).mul(a.z).mul(calm.oneMinus()).toVar();
     const n = plain.add(t.mul(slopes.x.mul(2))).add(bi.mul(slopes.y.mul(2))).normalize().toVar();
 
     if (kind !== "skin") {
@@ -270,29 +273,30 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
   })();
 }
 
-/** Chain-link or punched sheet: a pattern of holes that turns into an even dither when it gets too fine to see. */
-export function fenceMask(coord: V2, moving: boolean): Node<"bool"> {
+/** Chain-link or punched sheet: how much of each point is wire. Holes too fine to see become their average. */
+export function fenceShare(coord: V2): F {
   const p = vec2(coord.x.add(coord.y), coord.x.sub(coord.y)).div(0.05 * Math.SQRT2);
   const wire = fract(p).sub(0.5).abs();
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel), moving);
+  return mix(solid, float(0.16), smoothstep(0.012, 0.035, pixel));
 }
 
 /** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
-export function meshMask(coord: V2, moving: boolean): Node<"bool"> {
+export function meshShare(coord: V2): F {
   const row = coord.y.div(0.01);
   const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
-  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()), moving);
+  return mix(slot.oneMinus(), float(0.68), smoothstep(0.0015, 0.004, coord.fwidth().length()));
 }
 
-/**
- * Shows the pattern near by, and further away a steady share of the pixels. With `moving`, other pixels are chosen in every
- * frame: laptops blend frames, which turns the dots into an even veil. Phones do not, so there the dots stay where they are.
- */
-function cover(pattern: F, share: number, far: F, moving: boolean): Node<"bool"> {
-  const spot = moving ? screenCoordinate.add(float(frameId.mod(64)).mul(5.588238)) : screenCoordinate;
-  const dither = fract(fract(spot.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
-  return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
+/** Lets what is behind show through the open share. A shadow map holds no halves, so there the share becomes dots that never move. */
+export function sheer(material: SurfaceMaterial, share: F): void {
+  const dots = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+  material.opacityNode = share;
+  material.maskNode = share.greaterThan(0.02);
+  material.maskShadowNode = share.greaterThan(dots);
+  // Of see-through materials three.js also reads the colour for the shadow, with a material that has none of our values.
+  const colour = material.colorNode!;
+  material.colorNode = Fn((builder: NodeBuilder) => (builder.material instanceof SurfaceMaterial ? vec4(vec3(colour as unknown as V3), 1) : vec4(0, 0, 0, 1)))();
 }

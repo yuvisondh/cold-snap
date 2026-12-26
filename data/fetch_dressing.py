@@ -77,6 +77,7 @@ def ground(parts):
     shape = lambda key, *values: [(e["id"], area(world(e["geometry"]))) for e in ways.values()
                                   if e.get("tags", {}).get(key) in values and e["geometry"][0] == e["geometry"][-1] and e["tags"].get("indoor") != "yes"]
     beds, ponds, reeds = shape("leisure", "garden"), shape("natural", "water"), shape("natural", "wetland")
+    beds += [(0, Point(x, z).buffer(r, 8)) for x, z, r in studied.ISLANDS]
     planted = unary_union([s for _, s in beds])
     lawns, pavers, walks = [], [], []
     for e in parts:
@@ -84,7 +85,7 @@ def ground(parts):
             continue
         lines = {role: [area(world(m["geometry"])) for m in e["members"] if m["role"] == role and "geometry" in m] for role in ("outer", "inner")}
         holes = unary_union(lines["inner"])
-        paved = unary_union(lines["outer"]).difference(holes)
+        paved = unary_union(lines["outer"]).difference(holes).difference(unary_union([Point(x, z).buffer(r, 8) for x, z, r in studied.ISLANDS]))
         half = PAVED[e["id"]]
         wide = paved.buffer(-half).buffer(half * 1.02, join_style="mitre").intersection(paved)
         pavers += [{"rings": r, **BANDS} for r in rings(wide)]
@@ -246,7 +247,7 @@ def mapped_things(site, parts):
                 continue  # square ones belong to a building
             x, z = shape.centroid.coords[0]
             site.busy.append((x, z, math.sqrt(shape.area / math.pi)))
-            site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1))
+            site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1), **({"c": "plates"} if shape.contains(Point(studied.RED_PLATES)) else {}))
 
 
 def at_doors(site):

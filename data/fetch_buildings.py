@@ -18,6 +18,9 @@ URL = "https://data.calgary.ca/resource/cchr-krqg.json"
 OUT = Path(__file__).parent / "city" / "buildings.json"
 FACE = re.compile(r"MULTILINESTRING Z \((\(.*?\))\)")
 SEGMENT = re.compile(r"\(([^()]*)\)")
+# Shapes the City draws with walls down to the street although only a bridge hangs there, and the floor of that bridge.
+# The library's is the second storey of both its buildings, as in their models.
+OVER = {"2675945": 6.15}
 
 
 def parse_faces(wkt):
@@ -102,6 +105,7 @@ def convert(row):
         "top": [float(row[f"rooftop_elev_{axis}"]) for axis in "xyz"],
         "footprint_area": float(row["footprint_area"]),
         "faces": face_outwards(faces),
+        **({"over": OVER[row["struct_id"]]} if row["struct_id"] in OVER else {}),
     }
 
 

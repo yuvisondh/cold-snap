@@ -1,6 +1,6 @@
 import { Color, IcosahedronGeometry, Vector3 } from "three";
 import type { Shape } from "../streets/shape";
-import { brushed, cast, iron, TAU, type Kind, type P3 } from "./parts";
+import { brushed, cast, iron, rect, TAU, type Kind, type P3 } from "./parts";
 import { cap, roundCap } from "./snow";
 
 /*
@@ -292,11 +292,27 @@ export const ART: Record<string, Kind> = {
   garden_ring: { far: 420, make: gardenRing },
   olympic_arch: { far: 700, make: olympicArch },
   /** Round vent of a tunnel: cast ring with a grating. n is its width. */
+  /** Steel edge round a planted island in the paving. */
+  island: {
+    far: 90, post: ({ n = 3 }) => n / 2,
+    make(s, { n = 3 }) {
+      const r = n / 2;
+      s.use("tinted", "#4a4139", { rough: 0.75, metal: 0.3, dirt: 0.3 }).at().lathe([[r + 0.008, -0.05], [r + 0.008, 0.035], [r - 0.008, 0.035], [r - 0.008, -0.05]], s.near ? 40 : 20);
+    },
+  },
   vent: {
     far: 260, post: ({ n = 2.6 }) => n / 2,
-    make(s, { n = 2.6 }) {
+    make(s, { n = 2.6, c }) {
       const r = n / 2;
-      s.use("concrete", "#aca598", { dirt: 0.2 }).at().lathe([[r, -0.1], [r, 0.88], [r - 0.02, 0.9], [r - 0.18, 0.9], [r - 0.2, 0.88], [r - 0.2, 0.7]], 36);
+      if (c === "plates") {
+        for (const h of [205, 335]) {
+          const a = Math.PI - (h * Math.PI) / 180;
+          s.use("tinted", "#a8181f", { rough: 0.4, dirt: 0.08 }).at(Math.sin(a) * (r + 0.012), 0.44, Math.cos(a) * (r + 0.012), a).box(0.52, 0.64, 0.012, 0.002, -0.3);
+          if (s.near) for (let i = 0; i < 4; i++) s.use("tinted", "#e8e2da", { rough: 0.5 }).at(Math.sin(a) * (r + 0.0195), 0.64 - i * 0.1, Math.cos(a) * (r + 0.0195), a).sheet(rect(-0.18, 0, 0.36 - (i % 3) * 0.07, 0.03), 0);
+        }
+      }
+      // Two rings of precast concrete, with a joint between them.
+      s.use("concrete", "#aca598", { dirt: 0.2 }).at().lathe([[r, -0.1], [r, 0.62], [r - 0.012, 0.625], [r - 0.012, 0.637], [r, 0.642], [r, 0.88], [r - 0.02, 0.9], [r - 0.18, 0.9], [r - 0.2, 0.88], [r - 0.2, 0.7]], 36);
       s.use("tinted", "#4d3a2c", { rough: 0.7, metal: 0.35, dirt: 0.25 }).at(0, 0.8, 0).lathe([[r - 0.19, 0], [0, 0.002]], 30);
       if (s.near) {
         const bars = Math.round(n / 0.14);

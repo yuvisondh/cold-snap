@@ -19,7 +19,7 @@ const CELL = 0.5;
 
 const LIMITS = {
   /** `blades` in a full patch; full near the viewer, thinner from `full` metres on, gone at `reach`. */
-  laptop: { blades: 4400, full: 3.2, bent: 4.5, reach: 30, map: 128, steps: 4 },
+  laptop: { blades: 4800, full: 3.8, bent: 4.5, reach: 30, map: 128, steps: 4 },
   phone: { blades: 1500, full: 2, bent: 0, reach: 12, map: 64, steps: 2 },
 };
 
@@ -46,10 +46,8 @@ const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4),
 /** Whatever grass grows round: a trunk, a shrub or, without a trunk too, a boulder. */
 export type Standing = Pick<Plant, "x" | "z" | "spread" | "trunk" | "evergreen">;
 
-/** The mower goes this far from the walks into the prairie grass. */
-const MOWN = 0.8;
-
-/** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown, 1 left alone, 2 prairie). */
+/** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown, 1 left alone, 2 the tufted
+ * grass of Swann Mall, which turns to straw). Photos taken after 2022 show every lawn mown, that one too. */
 export function growth(
   world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark">,
 ): { density: number; long: number; wild: number } {
@@ -71,13 +69,12 @@ export function growth(
     return lucky > 0.9 && patchy(x, z, 9, 4) > 0.55 ? { density: 0.02, long: 0.07, wild: 0.4 } : { density: 0, long: 0, wild: 0 };
   }
   if (planted?.bark(x, z)) return { density: patchy(x, z, 1.3, 7) > 0.88 ? 0.03 : 0, long: 0.08, wild: 0.4 };
-  const deep = planted?.long(x, z) ?? 0;
-  if (deep > MOWN) return { density: 0.55 + 0.4 * patchy(x, z, 2.7, 5), long: 0.36 + 0.24 * patchy(x, z, 4.3, 6), wild: 2 };
-  let wild = smooth(0.66, 0.8, patchy(x, z, 26, 1)) * smooth(1.5, 4, edge) * 0.85;
+  const tufted = (planted?.long(x, z) ?? 0) > 0;
+  let wild = 0;
   // Mowers do not reach walls and trunks.
   if (wall <= 0.5) wild = Math.max(wild, 0.35 + 0.4 * patchy(x, z, 2.3, 2));
   // Where nobody has trimmed for a while, tufts hang over the edge of the paving.
-  if (edge <= 0.5 && deep === 0) wild = Math.max(wild, 0.62 * smooth(0.55, 0.75, patchy(x, z, 1.4, 8)) * smooth(0.35, 0.6, patchy(x, z, 17, 9)));
+  if (edge <= 0.5) wild = Math.max(wild, 0.62 * smooth(0.55, 0.75, patchy(x, z, 1.4, 8)) * smooth(0.35, 0.6, patchy(x, z, 17, 9)));
   // People cut corners: thin, short grass beside paths.
   let density = (edge <= 0.5 ? 0.5 : edge <= 1 ? 0.8 : 1) * (0.55 + 0.45 * smooth(0.25, 0.6, patchy(x, z, 3.1, 5)));
   for (const p of near) {
@@ -91,8 +88,14 @@ export function growth(
       wild = Math.max(wild, 0.6);
     }
   }
-  return { density, long: (0.055 + 0.3 * wild ** 1.5) * (0.75 + 0.5 * patchy(x, z, 1.9, 6)), wild };
+  return { density, long: (0.05 + 0.1 * wild ** 1.5) + (tufted ? 0.03 : 0.022) * patchy(x, z, 1.9, 6), wild: tufted ? 2 : wild };
 }
+
+/** Grass longer than this, in metres, has stalks with seeds, which stand this much higher. */
+const TUFT = 0.1;
+const STALK = 1.5;
+/** Height of the longest blade or stalk that `bladeParts` makes of a value of `growth`. */
+export const tallest = (long: number) => long * 1.25 * 1.35 * (long > TUFT ? STALK : 1);
 
 /** Blades of grass near the viewer, taken from a small map that moves along. */
 export class Grass {
@@ -113,12 +116,7 @@ export class Grass {
     this.data = new Float32Array(map * map * 4);
     this.map = new DataTexture(this.data, map, map, RGBAFormat, FloatType);
     this.map.minFilter = this.map.magFilter = NearestFilter;
-    for (const p of plants) {
-      const key = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
-      const list = this.plants.get(key);
-      if (list) list.push(p);
-      else this.plants.set(key, [p]);
-    }
+    for (const p of plants) this.stand(p);
     const add = (count: number, room: number, corners: 3 | 5) => {
       const geometry = new InstancedBufferGeometry();
       const index = new Uint32Array(count * (corners === 5 ? 9 : 3));
@@ -145,7 +143,20 @@ export class Grass {
     for (const mesh of this.objects) mesh.name = "grass";
   }
 
+  private stand(p: Standing): void {
+    const key = `${Math.floor(p.x / 8)},${Math.floor(p.z / 8)}`;
+    const list = this.plants.get(key);
+    if (list) list.push(p);
+    else this.plants.set(key, [p]);
+  }
+
   update(): void {
+    // Lamps and signs are placed after the grass was made. Mowers go round them as well.
+    if (Number.isNaN(this.at.i)) {
+      const lamps = this.world.posts.filter(([x, z]) => !this.around(x, z).some((p) => p.x === x && p.z === z));
+      for (const [x, z, trunk] of lamps) this.stand({ x, z, trunk, spread: 0, evergreen: false });
+      this.nearKey = "";
+    }
     const { camera, tier } = this.world;
     const { blades, full, bent, reach } = LIMITS[tier];
     const eye = viewer.value;
@@ -175,9 +186,9 @@ export class Grass {
             }
           }
           if (thick === 0 || long * 2 < buried) continue;
-          // Long blades cover more ground, so fewer will do. Those of a lawn are too short to show a bend.
-          const share = Math.min(1, (full / Math.max(away - 1, 0.1)) ** 1.45) * (long > 0.3 ? 0.75 : 1);
-          this.put(x, z, share, away < bent && long > 0.12, blades);
+          const share = Math.min(1, (full / Math.max(away - 1, 0.1)) ** 1.45);
+          // Blades of a lawn are too short to show a bend.
+          this.put(x, z, share, away < bent && long > TUFT, blades);
         }
       }
     }
@@ -257,19 +268,20 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     const luck = fract(float(blade).mul(0.618034).add(own.mul(3.1))).toVar();
     const root = patch.xy.add(spread.mul(PATCH)).toVar();
     const load = (at: V2) => textureLoad(map, ivec2(int(at.x).bitAnd(size - 1) as unknown as I, int(at.y).bitAnd(size - 1) as unknown as I)) as unknown as V4;
-    // Tufts: blades lean towards the nearest clump. Prairie grass grows in tussocks a foot across with gaps between.
-    const tussock = load(floor(root.div(CELL))).w.greaterThan(1.5).toVar();
+    // Tufts: blades lean towards the nearest clump, those of Swann Mall towards one a foot across. A mown lawn stands almost even.
+    const untamed = load(floor(root.div(CELL))).w.toVar();
+    const tussock = untamed.greaterThan(1.5).toVar();
     const tuft = select(tussock, float(0.31), float(0.19)).toVar();
     const clump = floor(root.div(tuft)).toVar();
     const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(tuft);
-    root.assign(mix(root, heart, select(tussock, float(0.46), float(0.42))));
+    root.assign(mix(root, heart, select(tussock, float(0.46), untamed.min(0.6).mul(0.5).add(0.12))));
     const lush = random(clump.add(9.1)).toVar();
 
     const q = root.div(CELL).sub(0.5).toVar();
     const [cell, part] = [floor(q).toVar(), fract(q).toVar()];
     const here = mix(mix(load(cell), load(cell.add(vec2(1, 0))), part.x), mix(load(cell.add(vec2(0, 1))), load(cell.add(1)), part.x), part.y).toVar();
     const prairie = smoothstep(1, 1.7, here.w).toVar();
-    here.w.assign(min(here.w, 1));
+    here.w.assign(mix(min(here.w, 1), float(0.2), prairie));
 
     const drawn = patch.z.mul(blades);
     const index = float(blade);
@@ -277,8 +289,8 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     const from = vec3(root.x, here.x, root.y).toVar();
     const away = length(viewer.sub(from)).toVar();
     const grows = fract(luck.mul(7.77).add(lush.mul(0.6))).lessThan(here.y).and(index.lessThan(drawn));
-    const stalk = here.w.greaterThan(0.45).and(luck.greaterThan(0.86));
-    const tall = here.z.mul(luck.mul(0.7).add(0.55)).mul(lush.mul(0.7).add(0.65)).mul(select(stalk, float(1.75), float(1)))
+    const stalk = here.z.greaterThan(TUFT).and(luck.greaterThan(0.86));
+    const tall = here.z.mul(luck.mul(0.7).add(0.55)).mul(lush.mul(0.7).add(0.65)).mul(select(stalk, float(STALK), float(1)))
       .mul(shared.leaves.mul(0.22).add(0.78)).mul(smoothstep(reach, reach * 0.72, away)).mul(fade.mul(0.6).add(0.4)).toVar();
 
     const turn = luck.mul(97.3).toVar();
