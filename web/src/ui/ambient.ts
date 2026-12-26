@@ -40,6 +40,16 @@ export function tell(face: () => Face, seconds = 3.5): void {
 const plainNote = (body: HTMLElement) => (): Face => ({ name: "note", body });
 export const tellStamp = (spot: Spot): void => tell(plainNote(faces.stamp(spot, () => void sheet("place", spot))), 3);
 
+let loud = saved.sound || 0.6;
+/** Turns all sound off, or back to where it was. */
+export function mute(): void {
+  if (saved.sound) loud = saved.sound;
+  save({ sound: saved.sound ? 0 : loud });
+  const text = saved.sound ? "Sound on" : "Sound off";
+  say(text);
+  tell(plainNote(faces.plain(text)), 1.5);
+}
+
 /* ---- The beat ---- */
 
 let still = 0, touched = 0, second = 0, walked = 0, gone = 0, paused = false, openFor = 0;

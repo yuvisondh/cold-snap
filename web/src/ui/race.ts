@@ -4,16 +4,18 @@ import {
   type Board, type Challenge, type Result, type Run,
 } from "../game";
 import { weatherOfTheDay } from "../weather/live";
+import { h, replace } from "./dom";
 import * as faces from "./faces";
 import { raceTime } from "./format";
 import { breathe, frost } from "./frost";
 import { bearing, clearRoute, turnTo, wayWithRides } from "./guide";
 import { rideHere, rideWords, type Ride } from "./heights";
 import { save } from "./saves";
-import { close, lock, map, open, say, sheet, trouble, view, type Face } from "./screen";
+import { close, lock, map, open, reshape, say, sheet, trouble, view, type Face } from "./screen";
 import { spotById } from "./search";
 import { shareImage } from "./share";
 import { state } from "./state";
+import { isHot } from "./words";
 
 type Tick = Parameters<Run["tick"]>[0];
 /** Set by index.ts once 3D runs: the player's fixed step and speed limit. */
@@ -54,9 +56,24 @@ export function scores(fresh = false): Promise<Board | null> {
 export function openToday(): void {
   const race = challengeFor(Date.now());
   const ranked = !save.hasRacedToday();
-  open({ name: "today", body: faces.today({
-    race, ranked, first: save.daysPlayed === 0, start: () => void startRace(race, "ranked"), practise: () => void startRace({ ...race }, "practice"), board: () => void sheet("board"),
-  }) });
+  const body = h("div", {});
+  const draw = (weather: Weather | null) => replace(body, faces.today({
+    race, ranked, weather, start: () => void startRace(race, "ranked"), practise: () => void startRace({ ...race }, "practice"), board: () => void sheet("board"),
+  }));
+  draw(null);
+  open({ name: "today", body });
+  // The first time, a hint about the weather that this run is raced in, once that is known.
+  if (ranked && save.daysPlayed === 0) void scores().then(async (today) => {
+    if (today?.weather) return today.weather;
+    const report = await weatherOfTheDay();
+    return report.state === "typical" ? null : report.weather;
+  }).then((weather) => {
+    // Someone may have closed it, or be about to press one of its buttons with the keyboard.
+    if (!weather || !body.isConnected) return;
+    const at = [...body.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    reshape(() => draw(weather));
+    body.querySelectorAll("button")[at]?.focus({ preventScroll: true });
+  });
 }
 
 /* ---- What is on screen during a race ---- */
@@ -100,8 +117,7 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   map.state.selected = spotById(challenge.to.id) ?? null;
   const count = faces.count(challenge);
   countFace = { name: "count", body: count.body, set: count.set };
-  clock.warmth(1);
-  clock.gap(null);
+  clock.begin(weather);
   say(`${challenge.from.name} to ${challenge.to.name}. Starting in 3.`, true);
 
   const mine = save.bestOf(challenge)?.recording;
@@ -146,6 +162,7 @@ export function ghosts(): (Point & { heading: number; name: string })[] {
 export const goalId = (): string | null => active?.challenge.to.id ?? null;
 
 const LEVELS = [[0.5, "Half your warmth is gone"], [0.25, "You are freezing. Get inside"], [0.02, "Frozen. You can only shuffle"]] as const;
+const MILD_LEVELS = [[0.5, "Half your strength is gone"], [0.25, "You are worn out. Get inside"], [0.02, "Exhausted. You can only shuffle"]] as const;
 const HOT_LEVELS = [[0.5, "You are heating up"], [0.25, "Too hot. Get inside"], [0.02, "Overheated. You can only shuffle"]] as const;
 let warned = 0, sinceSlow = 0, gapUntil = 0;
 let leading: boolean | null = null;
@@ -157,12 +174,11 @@ export function raceFrame(dt: number): void {
   if (!active || !world?.race) return;
   if (!active.run) return countdown(dt);
   const { run, challenge, weather } = active;
-  const hot = weather.feelsLike > 12;
   runner.limits.speed = run.speedFactor;
   world.race.warmth = run.warmth;
   const cold = Math.max(0, (0.82 - run.warmth) / 0.82);
-  frost(cold, hot);
-  breathe(dt, world.player.speed, !hot && cold > 0.3 && !world.player.indoors);
+  frost(cold, weather.feelsLike);
+  breathe(dt, world.player.speed, weather.feelsLike < 8 && cold > 0.3 && !world.player.indoors);
 
   // The arrow points to the goal from the camera's point of view, or tells where the elevator goes.
   const ride = rideHere(active.rides, world.player);
@@ -177,7 +193,7 @@ export function raceFrame(dt: number): void {
     clock.warmth(run.warmth);
     showGap(run.elapsedMs, world.player);
     map.state.ghosts = ghosts();
-    const levels = hot ? HOT_LEVELS : LEVELS;
+    const levels = isHot(weather) ? HOT_LEVELS : weather.feelsLike < 8 ? LEVELS : MILD_LEVELS;
     if (warned < levels.length && run.warmth < levels[warned]![0]) say(levels[warned++]![1], true);
   }
 

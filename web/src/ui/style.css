@@ -136,10 +136,12 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 .gap { color: var(--inside); font-weight: 600; }
 .gap[data-ahead="true"] { color: var(--accent); }
 .gap:empty { display: none; }
-.heat { height: 0.35rem; border-radius: 0.2rem; background: var(--field); }
-.heat i { display: block; height: 100%; background: linear-gradient(90deg, #5e9dbd, #a9c9d6 35%, #e6b088 65%, #cf7440); clip-path: inset(0 calc(100% - var(--warmth, 1) * 100%) 0 0 round 0.2rem); transition: clip-path 0.3s linear; }
-.heat[data-low="true"] { box-shadow: 0 0 0.9rem 0.15rem #5e9dbd; animation: glow 1.6s ease-in-out infinite alternate; }
-@keyframes glow { from { box-shadow: 0 0 0.3rem #5e9dbd80; } }
+/* Green while someone is fresh. What the weather takes shows as ice in the cold and ember in the heat. */
+.heat { --low: var(--outside); height: 0.35rem; border-radius: 0.2rem; background: var(--field); }
+.heat[data-hot="true"] { --low: var(--inside); }
+.heat i { display: block; height: 100%; background: color-mix(in oklab, var(--accent) clamp(0%, (var(--warmth, 1) - 0.25) * 200%, 100%), var(--low)); clip-path: inset(0 calc(100% - var(--warmth, 1) * 100%) 0 0 round 0.2rem); transition: clip-path 0.3s linear, background 0.3s; }
+.heat[data-low="true"] { box-shadow: 0 0 0.9rem 0.15rem var(--low); animation: glow 1.6s ease-in-out infinite alternate; }
+@keyframes glow { from { box-shadow: 0 0 0.3rem var(--low); } }
 .finish .heading { align-items: center; }
 .finish h2 { font-size: 3rem; font-weight: 500; line-height: 1; padding-top: 0.5rem; }
 .rank { min-height: 2.75rem; padding: 0.3rem 0.9rem 0.2rem; border-radius: 1.4rem; font-weight: 650; color: var(--gold); }

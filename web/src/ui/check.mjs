@@ -6,7 +6,7 @@
  */
 import { preview } from "vite";
 import { chromium } from "playwright-core";
-import { setScene } from "./scene.mjs";
+import { dayOf, setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,laptop"] = process.argv.slice(2);
 /** `zoom` is the laptop screen at 200%, `text` a tablet with text at twice the size. */
@@ -130,7 +130,7 @@ const WORLD = {
     await stand(p, 423.9, -262, 200, 10); await see("station");
   },
   panels: async (p, see) => {
-    await p.keyboard.press("r"); await face(p, "today"); await see("today");
+    await p.keyboard.press("r"); await face(p, "today"); await p.waitForTimeout(800); await see("today");
     await p.keyboard.press("Escape"); await p.waitForTimeout(2300); await press(p, "Menu"); await see("menu");
     await press(p, "Settings"); await face(p, "settings"); await see("settings");
     await p.keyboard.press("Escape"); await p.keyboard.press("m"); await p.waitForTimeout(900); await see("map");
@@ -193,6 +193,7 @@ try {
         await page.screenshot({ path: `${folder}/${flow}-${size}-${++shots}-${what}.jpg`, type: "jpeg", quality: 88, timeout: 60000 });
       };
       try {
+        await dayOf(page, process.env.SCENE);
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}` : "3d=off"}`);
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });

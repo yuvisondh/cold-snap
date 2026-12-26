@@ -22,9 +22,12 @@ export class Batch {
   private readonly data: InstancedInterleavedBuffer;
   private readonly slots = new Map<string, number>();
   private readonly keys: string[] = [];
-  private readonly touched = new Set<string>();
+  /** The frame in which each place was last filled. */
+  private readonly filled: Uint32Array;
+  private frame = 1;
 
   constructor(geometry: BufferGeometry, material: Material, private readonly capacity: number) {
+    this.filled = new Uint32Array(capacity);
     // One buffer for all per-copy numbers: graphics cards allow only eight buffers per model.
     this.data = new InstancedInterleavedBuffer(new Float32Array(capacity * NUMBERS), NUMBERS, 1);
     this.data.setUsage(DynamicDrawUsage);
@@ -46,12 +49,14 @@ export class Batch {
       slot = this.keys.push(key) - 1;
       this.slots.set(key, slot);
     }
-    this.touched.add(key);
+    this.filled[slot] = this.frame;
     this.mesh.setMatrixAt(slot, matrix);
     const to = this.data.array as Float32Array;
     const i = slot * NUMBERS;
-    to.set(trim.paint, i);
-    to.set(trim.power, i + 4);
+    for (let k = 0; k < 4; k++) {
+      to[i + k] = trim.paint[k]!;
+      to[i + 4 + k] = trim.power[k]!;
+    }
     // Doors slide along the vehicle's own z axis.
     const e = matrix.elements;
     to[i + 8] = trim.doors?.[0] ?? 0;
@@ -62,19 +67,20 @@ export class Batch {
 
   /** Drops copies that were not put since the last call. */
   flush(): void {
-    const { keys, slots, touched, mesh } = this;
+    const { keys, slots, filled, mesh } = this;
     for (let slot = keys.length - 1; slot >= 0; slot--) {
-      if (touched.has(keys[slot]!)) continue;
+      if (filled[slot] === this.frame) continue;
       slots.delete(keys[slot]!);
       const last = keys.pop()!;
       if (slot === keys.length) continue;
       keys[slot] = last;
+      filled[slot] = filled[keys.length]!;
       slots.set(last, slot);
       const matrices = mesh.instanceMatrix.array;
       matrices.copyWithin(slot * 16, keys.length * 16, keys.length * 16 + 16);
       this.data.array.copyWithin(slot * NUMBERS, keys.length * NUMBERS, keys.length * NUMBERS + NUMBERS);
     }
-    touched.clear();
+    this.frame++;
     mesh.count = keys.length;
     mesh.visible = keys.length > 0;
     mesh.instanceMatrix.needsUpdate = true;

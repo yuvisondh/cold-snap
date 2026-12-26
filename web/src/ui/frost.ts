@@ -1,6 +1,7 @@
 import { h } from "./dom";
 import { under } from "./screen";
 import { saved } from "./state";
+import { isHot } from "./words";
 
 /** One straight piece of a frost fern, in units of the shorter screen side. `at` is how cold it must be to show. */
 interface Needle { x: number; y: number; dx: number; dy: number; at: number; wide: number }
@@ -63,11 +64,11 @@ let needles: Needle[] = [];
 let grownFor = "";
 let drawn = -1;
 
-/** `cold` is 0 (fine) to 1 (frozen, soaked or overheated). Redraws only when it changed enough to see. */
-export function frost(cold: number, hot = false): void {
+/** `cold` is 0 (fine) to 1 (frozen, soaked or overheated). Ice only grows when it freezes. Redraws only when it changed enough to see. */
+export function frost(cold: number, feelsLike = 0): void {
   chill.style.opacity = String(Math.min(0.92, cold ** 1.2));
-  chill.dataset.hot = String(hot);
-  canvas.hidden = hot || cold < 0.02;
+  chill.dataset.hot = String(isHot({ feelsLike }));
+  canvas.hidden = feelsLike > 2 || cold < 0.02;
   if (canvas.hidden) { drawn = -1; return; }
   const size = `${innerWidth}x${innerHeight}`;
   if (size !== grownFor) {
@@ -82,7 +83,7 @@ export function frost(cold: number, hot = false): void {
   const g = canvas.getContext("2d")!;
   g.clearRect(0, 0, canvas.width, canvas.height);
   g.lineCap = "round";
-  for (const [offset, colour] of [[1.2, "#0f2f5a59"], [0, "#f4faffd9"]] as const) {
+  for (const [offset, colour] of [[1.2, "#1b3a4a40"], [0, "#f4f8f7b3"]] as const) {
     g.strokeStyle = colour;
     // Lines of one width are drawn together: thousands of needles, a handful of strokes.
     for (const wide of [0.7, 1.3, 2.1]) {
