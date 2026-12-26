@@ -5,7 +5,8 @@ import { FIELDS, WIDTH, type Look, type Packed } from "../streets/shape";
 import { Runs, slot } from "../streets/stage";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import { CHUNK, REACH, type Level } from "./maker";
+import { CHUNK, REACH, type Level, type Plan } from "./maker";
+import type { Season } from "./season";
 
 /** Room for vertices and corners in one mesh, near and far. A look opens another mesh when its last one is full. */
 const ROOM: Partial<Record<Look, [number, number]>> = { tinted: [60000, 160000], concrete: [24000, 60000], wood: [24000, 60000] };
@@ -94,17 +95,18 @@ function touch(attribute: BufferAttribute, start: number, count: number): void {
 }
 
 export interface Built {
-  chunk: string;
-  level: Level;
+  /** What was asked for: "col,row,level,season", without a season where nothing changes. */
+  wish: string;
   parts: [Look, Packed][];
 }
 
 /** Shows squares around the camera: all details close by, plain shapes further out, and only tall things far away. */
 export class Stage {
   private readonly pages = new Map<string, Page[]>();
-  private readonly shown = new Map<string, { level: Level; remove: (() => void)[] }>();
+  private readonly shown = new Map<string, { level: Level; wish: string; remove: (() => void)[] }>();
   private readonly arrived: Built[] = [];
-  private readonly wanted = new Map<string, Level>();
+  /** The version of every square that should stand now. */
+  private readonly wanted = new Map<string, string>();
   private readonly eye = new Vector3();
   private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
   private readonly snow: Mesh[] = [];
@@ -113,6 +115,8 @@ export class Stage {
   /** Squares with anything in them, and with anything tall; empty until the worker has placed it all. */
   private chunks: Iterable<string> = [];
   private tall: ReadonlySet<string> = new Set();
+  private changing: ReadonlySet<string> = new Set();
+  season: Season = "summer";
 
   constructor(private readonly world: World, private readonly show: (mesh: Mesh) => void) {
     this.reach = REACH[world.tier];
@@ -122,12 +126,13 @@ export class Stage {
     this.open("fence", true);
   }
 
-  place({ chunks, tall }: { chunks: string[]; tall: string[] }): void {
+  place({ chunks, tall, changing }: Plan): void {
     this.chunks = chunks;
     this.tall = new Set(tall);
+    this.changing = new Set(changing);
   }
 
-  /** Squares to build next, closest first, as "col,row,level". */
+  /** Squares to build next, closest first, as "col,row,level,season". */
   missing(): string[] {
     this.world.camera.getWorldPosition(this.eye);
     const { x, z } = this.eye;
@@ -144,8 +149,9 @@ export class Stage {
       const slack = (level: Level) => (now && now.level >= level ? 6 : 0);
       const level = away < near + slack(3) ? 3 : away < shaded + slack(2) ? 2 : away < middle + slack(1) ? 1 : 0;
       if (level === 0 && (away > far + (now ? 10 : 0) || !this.tall.has(name))) continue;
-      this.wanted.set(name, level);
-      if (now?.level !== level && !this.arrived.some((b) => b.chunk === name && b.level === level)) out.push([away, `${name},${level}`]);
+      const wish = `${name},${level},${this.changing.has(name) ? this.season : ""}`;
+      this.wanted.set(name, wish);
+      if (now?.wish !== wish && !this.arrived.some((b) => b.wish === wish)) out.push([away, wish]);
     }
     return out.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
   }
@@ -164,10 +170,12 @@ export class Stage {
       if (performance.now() - start > budget) return;
     }
     while (this.arrived.length && performance.now() - start < budget) {
-      const { chunk, level, parts } = this.arrived.shift()!;
-      if (this.wanted.get(chunk) !== level) continue;
-      for (const out of this.shown.get(chunk)?.remove ?? []) out();
-      this.shown.set(chunk, { level, remove: parts.map(([look, part]) => this.put(look, part, level > 1)) });
+      const { wish, parts } = this.arrived.shift()!;
+      const [col, row, n] = wish.split(",") as [string, string, string];
+      const [name, level] = [`${col},${row}`, Number(n) as Level];
+      if (this.wanted.get(name) !== wish) continue;
+      for (const out of this.shown.get(name)?.remove ?? []) out();
+      this.shown.set(name, { level, wish, remove: parts.map(([look, part]) => this.put(look, part, level > 1)) });
     }
     const lying = shared.snowDepth.value > 0.008;
     for (const mesh of this.snow) mesh.visible = lying;

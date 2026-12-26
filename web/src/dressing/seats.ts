@@ -153,45 +153,49 @@ function chair(s: Shape, x: number, z: number, turn: number, hex: string): void 
   cap(s, x, 0.467, z, 0.4, 0.38, turn, 0.9);
 }
 
-/** Round steel table with chairs; `c` "umbrella" adds a folded or open parasol. */
-function cafe(s: Shape, { n = 3, c }: Thing): void {
+/** Round steel table with chairs. */
+function cafe(s: Shape, { n = 3 }: Thing): void {
   iron(s, "#2a2c2e").at().lathe([[0.26, -0.02], [0.26, 0.012], [0.05, 0.035], [0.032, 0.06], [0.032, 0.7], [0.1, 0.715]], 18);
   iron(s, "#34373a", { rough: 0.38, dirt: 0.12 }).at(0, 0.715, 0).lathe([[0.4, 0], [0.42, 0.006], [0.42, 0.02], [0.4, 0.026], [0, 0.026]], 26);
   roundCap(s, 0, 0.742, 0, 0.41);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + (s.chance() - 0.5) * 0.5;
-    const away = 0.62 + s.chance() * 0.22;
-    chair(s, Math.sin(a) * away, Math.cos(a) * away, a + Math.PI + (s.chance() - 0.5) * 0.5, "#1e2022");
-  }
-  if (c !== "umbrella") return;
-  brushed(s).at().tube([[0, 0.72, 0], [0, 2.62, 0]], 0.02, 8);
-  const ribs = 8;
-  for (let i = 0; i < ribs; i++) {
-    const [a, b] = [(i / ribs) * TAU, ((i + 1) / ribs) * TAU];
-    const rim = (t: number): P3 => [Math.sin(t) * 1.35, 2.12, Math.cos(t) * 1.35];
-    s.use("tinted", "#a5281f", { rough: 0.95, dirt: 0.12 }).at();
-    const top: P3 = [0, 2.6, 0];
-    s.face([top, rim(a), rim(b)]).face([top, rim(b), rim(a)]);
-    const low = (t: number): P3 => [Math.sin(t) * 1.35, 1.97, Math.cos(t) * 1.35];
-    s.face([rim(a), low(a), low(b), rim(b)]).face([rim(b), low(b), low(a), rim(a)]);
+    const [x, z, a] = cafeSeat(i, n);
+    chair(s, x, z, a + (s.chance() - 0.5) * 0.4, "#1e2022");
   }
 }
 
-/** Wide wooden garden chair with a sloping back. */
-function lounge(s: Shape, hex: string): void {
-  s.use("tinted", hex, { rough: 0.5, dirt: 0.12 });
-  for (const x of [-0.3, 0.3]) {
-    s.at(x, -0.03, 0.34).box(0.03, 0.55, 0.1, 0.005);
-    s.at(x, 0.05, -0.05, 0, 1.28).box(0.028, 0.95, 0.12, 0.005).at(x * 1.12, 0.52, 0.02).box(0.13, 0.022, 0.72, 0.006);
+/** Where chair i of n stands at a table, and the way it faces. */
+function cafeSeat(i: number, n: number): [x: number, z: number, turn: number] {
+  const a = (i / n) * TAU + 0.4 * Math.sin(i * 5 + n);
+  const away = 0.7 + 0.06 * Math.sin(i * 9 + n);
+  return [Math.sin(a) * away, Math.cos(a) * away, a + Math.PI];
+}
+
+/** The red garden chair of the campus: wide flat arms, slanted legs, four boards for a back, all of one thick plastic. */
+function redChair(s: Shape): void {
+  const red = (hex = "#b3121c") => s.use("tinted", hex, { rough: 0.48, dirt: 0.05 });
+  // Sun and weather have not bleached them all the same.
+  red(["#b3121c", "#ac111b", "#b9151e"][Math.floor(s.chance() * 3)]);
+  for (const e of [-1, 1]) {
+    s.at(e * 0.315, -0.01, 0.43, 0, -0.44).box(0.026, 0.62, 0.115, 0.004);
+    s.at(e * 0.286, 0.13, -0.31, 0, 1.27).box(0.026, 0.68, 0.135, 0.004);
+    s.at(e * 0.286, -0.01, -0.47, 0, 0.66).box(0.026, 0.31, 0.13, 0.004);
+    s.at(e * 0.355, 0.552, 0.0, 0, 0.03).box(0.13, 0.022, 0.8, 0.005);
   }
-  const slats = s.near ? 5 : 1;
-  for (let i = 0; i < slats; i++) s.at(0, 0.335 - i * 0.032, slats > 1 ? 0.33 - i * 0.105 : 0.1, 0, -0.29).box(0.6, 0.02, slats > 1 ? 0.092 : 0.52, 0.004);
-  for (let i = 0; i < slats; i++) {
-    const o = slats > 1 ? (i - 2) * 0.118 : 0;
-    s.at(o, 0.24, -0.2, 0, -0.42).box(slats > 1 ? 0.108 : 0.58, 0.78 - Math.abs(o) * 0.45, 0.02, 0.004);
+  s.at(0, 0.215, 0.352).box(0.6, 0.15, 0.022, 0.003);
+  s.at(0, 0.1, 0.392, 0, -0.44).box(0.6, 0.07, 0.022, 0.003);
+  s.at(0, 0.62, -0.355, 0, -0.42).box(0.58, 0.07, 0.024, 0.004);
+  const seat = s.near ? 5 : 1;
+  for (let i = 0; i < seat; i++) s.at(0, 0.352 - i * 0.032, seat > 1 ? 0.315 - i * 0.104 : 0.1, 0, -0.3).box(0.56, 0.021, seat > 1 ? 0.098 : 0.52, 0.004);
+  const back = s.near ? 4 : 1;
+  for (let i = 0; i < back; i++) {
+    const o = back > 1 ? i - 1.5 : 0;
+    // The outer boards stand a little forward and turn towards the sitter.
+    s.at(o * 0.137, 0.2, -0.16 + Math.abs(o) * 0.012, -o * 0.07, -0.42).box(back > 1 ? 0.131 : 0.56, 0.83 - Math.abs(o) * 0.025, 0.021, 0.004);
   }
-  cap(s, 0, 0.35, 0.12, 0.56, 0.42, 0, 0.9);
-  for (const x of [-0.34, 0.34]) cap(s, x, 0.545, 0.02, 0.12, 0.7, 0, 0.7);
+  if (s.near) s.use("tinted", "#dcdcd8", { rough: 0.4 }).at(0, 0.292, 0.3635).sheet(rect(-0.026, 0, 0.052, 0.019), 0);
+  cap(s, 0, 0.352, 0.1, 0.54, 0.46, 0, 0.9);
+  for (const e of [-1, 1]) cap(s, e * 0.355, 0.575, 0, 0.12, 0.76, 0, 0.7);
 }
 
 const long = (n: number) => row(Math.max(Math.floor((n - 0.6) / 0.62), 1), 0.62, 0.48, 0.05);
@@ -228,7 +232,14 @@ export const SEATS: Record<string, Kind> = {
     seats: () => [...row(2, 0.7, 0.47, 0.7, Math.PI, true), ...row(2, 0.7, 0.47, -0.7, 0, true)],
     make: (s, { c }) => picnic(s, c === "grey" ? "grey" : "warm"),
   },
-  cafe: { far: 130, post: () => 0.42, make: cafe },
-  lounge: { far: 130, box: () => [0.75, 0.6, 0.8], seats: () => [[0, 0.33, 0.1, 0, false]], make: (s, { c = "#9c1f1b" }) => lounge(s, c) },
+  cafe: {
+    far: 130, box: () => [0.86, 0.75, 0.86],
+    seats: ({ n = 3 }) => Array.from({ length: n }, (_, i): Seat => {
+      const [x, z, turn] = cafeSeat(i, n);
+      return [x, 0.467, z, turn, true];
+    }),
+    make: cafe,
+  },
+  red_chair: { far: 130, box: () => [0.82, 0.58, 0.86], seats: () => [[0, 0.335, 0.08, 0, false]], make: redChair },
 };
 

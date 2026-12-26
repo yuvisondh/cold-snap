@@ -1,5 +1,6 @@
 import type { Shape } from "../streets/shape";
 import { board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
+import type { Season } from "./season";
 import { cap, roundCap } from "./snow";
 
 const GALVANISED = "#a4a8a8";
@@ -45,8 +46,8 @@ function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): vo
   for (const e of [1, -1]) s.tube([[-0.06, 0.29, e * 0.06], [-0.06 + e * 0.13, 0.29 - e * 0.1, e * 0.075], [-0.06 + e * 0.13, 0.29 - e * 0.1, e * 0.17]], 0.012, 5);
 }
 
-/** Two hoops of round steel per stand, some with bicycles; in deep winter fewer people ride, but some never fetch theirs. */
-function rack(s: Shape, { n = 5, c }: Thing): void {
+/** Hoops of round steel, some with bicycles; in deep winter few people ride, but some never fetch theirs. */
+function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
   const gap = c === "coil" ? 0.62 : 0.8;
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * gap;
@@ -59,7 +60,7 @@ function rack(s: Shape, { n = 5, c }: Thing): void {
       if (s.near) for (const z of [-0.38, 0.38]) s.at(x, 0, z).lathe([[0.065, 0], [0.065, 0.008], [0.03, 0.012]], 10);
     }
     const [here, slide, flip, skew] = [s.chance(), s.chance(), s.chance(), s.chance()];
-    if (here < 0.36 && c !== "empty") bicycle(s, x + 0.075, (slide - 0.5) * 0.25, Math.PI / 2 + (flip > 0.5 ? Math.PI : 0) + (skew - 0.5) * 0.16, (flip > 0.5 ? 1 : -1) * 0.05);
+    if (here < RIDING[season] && c !== "empty") bicycle(s, x + 0.075, (slide - 0.5) * 0.25, Math.PI / 2 + (flip > 0.5 ? Math.PI : 0) + (skew - 0.5) * 0.16, (flip > 0.5 ? 1 : -1) * 0.05);
   }
 }
 
@@ -82,6 +83,7 @@ function wasteBox(s: Shape, x: number, w: number, high: number, body: string, to
 const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][] }> = {
   black: { body: "#17191c", high: 1.22, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "BOTTLES"], ["#2b5b86", "PAPER"], ["#4b7a3f", "COMPOST"]] },
   blue: { body: "#56636f", high: 1.2, boxes: [["#2d3033", "LANDFILL"], ["#2b5b86", "MIXED"], ["#4b7a3f", "COMPOST"]] },
+  pair: { body: "#1c2534", high: 1.18, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "MIXED"]] },
 };
 
 function poster(s: Shape, x: number, y: number, z: number, turn: number, w: number, h: number): void {
@@ -95,15 +97,62 @@ function poster(s: Shape, x: number, y: number, z: number, turn: number, w: numb
   if (s.chance() > 0.4) s.use("tinted", pick(s, ["#b8483a", "#4a7f8c", "#c99a3a", "#58704a"]), { rough: 0.8 }).at(x * flip, y, (z + 0.0002) * flip, turn, 0, roll).sheet(rect(w * 0.14, h * 0.12, w * 0.72, h * 0.36), 0);
 }
 
-/** Dry stems for winter, flowers or grass for summer: nature owns lawns and beds, pots belong to the things. */
-function stems(s: Shape, y: number, radius: number, count: number, high: number, hex: string): void {
-  s.use("tinted", hex, { rough: 0.9 }).at();
-  for (let i = 0; i < count; i++) {
-    const [r, a, h] = [Math.sqrt(s.chance()) * radius, s.chance() * TAU, high * (0.5 + s.chance() * 0.7)];
-    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
-    s.tube([[x, y, z], [x * 1.15, y + h * 0.6, z * 1.15], [x * 1.4 + 0.03, y + h, z * 1.4]], 0.0035, 3);
+/** Flowers of a pot, [petals, their dark middle]. */
+const BLOOMS: Record<"purple" | "red" | "gold", [string, string][]> = {
+  purple: [["#5b2f86", "#3a1d5c"], ["#6d3f9b", "#40225f"], ["#8a5fb0", "#4c2f6e"]],
+  red: [["#b0171f", "#7d0d14"], ["#c22a26", "#8a1518"], ["#e6e2da", "#c9b23c"]],
+  gold: [["#e0a912", "#7a4a10"], ["#d98a14", "#6b3d10"], ["#e6e2da", "#c9b23c"]],
+};
+
+/** What grows in a pot of this radius: dry stems until the frost is over, seedlings, flowers, then seed heads. */
+function growing(s: Shape, y: number, radius: number, season: Season, blooms: keyof typeof BLOOMS): void {
+  if (!s.near) {
+    if (season !== "summer") return;
+    // From further away a low green cushion with patches of colour.
+    s.use("tinted", "#35502a", { rough: 0.9 }).at(0, y - 0.02, 0).lathe([[radius * 1.05, 0], [radius * 1.1, 0.12], [radius * 0.7, 0.24], [0, 0.28]], 14);
+    for (let i = 0; i < 6; i++) s.use("tinted", BLOOMS[blooms][i % 3]![0], { rough: 0.8 }).at(Math.sin(i * 2.4) * radius * 0.65, y + 0.16, Math.cos(i * 2.4) * radius * 0.65).lathe([[radius * 0.34, 0], [0, 0.12]], 6);
+    return;
+  }
+  const spot = (i: number, n: number) => {
+    const [r, a] = [Math.sqrt((i + 0.5) / n) * radius, i * 2.399 + s.chance() * 0.4];
+    return [Math.sin(a) * r, Math.cos(a) * r, a] as const;
+  };
+  if (season === "winter" || season === "autumn") {
+    s.use("tinted", season === "winter" ? "#8a7350" : "#6f6a3c", { rough: 0.9 }).at();
+    for (let i = 0; i < 28; i++) {
+      const [x, z] = spot(i, 28);
+      const h = 0.34 * (0.5 + s.chance() * 0.7);
+      s.tube([[x, y, z], [x * 1.15, y + h * 0.6, z * 1.15], [x * 1.4 + 0.03, y + h, z * 1.4]], 0.0035, 3);
+    }
+    if (season === "winter") return;
+  }
+  // Every plant: a rosette of bent leaves, and in summer some heads above it.
+  const plants = season === "summer" ? 30 : 16;
+  for (let i = 0; i < plants; i++) {
+    const [x, z, a] = spot(i, plants);
+    const size = season === "summer" ? 0.13 : 0.07;
+    s.use("tinted", ["#2f4d24", "#3c5c2b", "#486a33"][i % 3]!, { rough: 0.85 });
+    for (let k = 0; k < 5; k++) {
+      const [turn, lift] = [a + (k / 5) * TAU, 0.5 + s.chance() * 0.6];
+      const [out, side] = [[Math.sin(turn), Math.cos(turn)] as const, [Math.cos(turn), -Math.sin(turn)] as const];
+      const p = (o: number, w: number, h: number): P3 => [x + out[0] * o + side[0] * w, y + h, z + out[1] * o + side[1] * w];
+      const leaf: P3[] = [p(0, 0, 0), p(size * 0.6, size * 0.24, size * lift), p(size * 1.1, 0, size * lift * 0.9), p(size * 0.6, -size * 0.24, size * lift)];
+      s.at().face(leaf).face([...leaf].reverse());
+    }
+    if (season !== "summer") continue;
+    const [petal, middle] = pick(s, BLOOMS[blooms]);
+    for (let k = 0; k < 2; k++) {
+      const [ox, oz, h] = [x + (s.chance() - 0.5) * 0.12, z + (s.chance() - 0.5) * 0.12, y + 0.13 + s.chance() * 0.14];
+      s.use("tinted", "#3c5c2b", { rough: 0.9 }).at().tube([[x, y, z], [ox, h, oz]], 0.003, 3);
+      const [lean, turn, r] = [0.2 + s.chance() * 0.5, s.chance() * TAU, 0.026 + s.chance() * 0.016];
+      s.use("tinted", petal, { rough: 0.75 }).at(ox, h, oz, turn, lean).lathe([[r * 0.35, -0.012], [r, 0.004], [r * 0.45, 0.014], [0, 0.012]], 7);
+      s.use("tinted", middle, { rough: 0.9 }).at(ox, h, oz, turn, lean).lathe([[r * 0.3, 0.0135], [0, 0.017]], 5);
+    }
   }
 }
+
+/** Share of the hoops in a rack with a bicycle on them. */
+const RIDING: Record<Season, number> = { winter: 0.12, spring: 0.42, summer: 0.5, autumn: 0.66 };
 
 /** Size of a lamp-post banner and the height of its upper edge, in metres. */
 export const BANNER = { wide: 0.55, high: 1.2, top: 3.55 };
@@ -142,7 +191,7 @@ export const THINGS: Record<string, Kind> = {
       roundCap(s, 0, 1.0, 0, 0.07, 0.4);
     },
   },
-  rack: { far: 150, make: rack },
+  rack: { far: 150, turns: true, make: rack },
   bollard: {
     far: 170, post: () => 0.11,
     make(s, { c = "steel" }) {
@@ -174,21 +223,21 @@ export const THINGS: Record<string, Kind> = {
     },
   },
   planter: {
-    far: 180, post: () => 0.58,
-    make(s) {
+    far: 180, post: () => 0.58, turns: true,
+    make(s, _, season) {
       s.use("concrete", "#a59a88", { dirt: 0.2, wear: 0.1 }).at().lathe([[0.42, -0.04], [0.46, 0.02], [0.56, 0.56], [0.57, 0.62], [0.55, 0.64], [0.49, 0.64], [0.47, 0.6], [0.46, 0.53]], 24);
       s.use("tinted", "#3a2d22", { rough: 0.95 }).at(0, 0.53, 0).lathe([[0.47, 0], [0.25, 0.035], [0, 0.045]], 16);
-      if (s.near) stems(s, 0.54, 0.36, 26, 0.34, "#8a7350");
+      growing(s, 0.545, 0.38, season, s.chance() < 0.6 ? "red" : "gold");
       roundCap(s, 0, 0.57, 0, 0.46, 0.9);
     },
   },
   /** Square tubs by the science doors. */
   tub: {
-    far: 180, box: ({ n = 1.1 }) => [n, 0.7, n],
-    make(s, { n = 1.1 }) {
+    far: 180, box: ({ n = 1.1 }) => [n, 0.7, n], turns: true,
+    make(s, { n = 1.1 }, season) {
       cast(s, n, 0.75, n, -0.03, "#b7b0a3", -0.05);
       s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.16, 0.006, n - 0.16, 0);
-      if (s.near) stems(s, 0.7, n * 0.4, 34, 0.36, "#8a7350");
+      growing(s, 0.705, n * 0.4, season, "purple");
       cap(s, 0, 0.71, 0, n - 0.05, n - 0.05);
     },
   },
@@ -262,6 +311,32 @@ export const THINGS: Record<string, Kind> = {
       s.use("tinted", "#2a2b2d", { rough: 0.95, dirt: 0.4 });
       const ribs = Math.round(w / 0.05);
       for (let i = 1; i < ribs; i++) s.at(0, 0.0182, -w / 2 + (i * w) / ribs).box(n - 0.08, 0.003, 0.02, 0);
+    },
+  },
+  /** Words on the paving in chalk, half walked away. `t` lines, `c` colours. */
+  chalk: {
+    far: 45, flat: true,
+    make(s, { t = "", c = "#d98fa6" }) {
+      if (!s.near) return;
+      const hexes = c.split(" ");
+      t.split("|").forEach((line, i) => {
+        // Three thin passes that do not quite cover each other, like a stick of chalk.
+        for (let k = 0; k < 3; k++) {
+          s.use("tinted", hexes[i % hexes.length]!, { rough: 1, dirt: 0.55 }).at((s.chance() - 0.5) * 0.02, 0.012, i * 0.34 + k * 0.007, 0, -Math.PI / 2, (s.chance() - 0.5) * 0.03).text(line, 0.24, "centre", 0.035);
+        }
+      });
+    },
+  },
+  /** Backpack someone put down beside their seat. */
+  bag: {
+    far: 40,
+    make(s) {
+      if (!s.near) return;
+      const cloth = pick(s, ["#23262b", "#1f3550", "#5a2430", "#3b4a3a", "#6b6358"]);
+      s.use("tinted", cloth, { rough: 0.9, dirt: 0.1 }).at(0, 0, 0, 0, -0.16).box(0.3, 0.42, 0.17, 0.07).at(0, 0.03, 0.085, 0, -0.16).box(0.24, 0.24, 0.09, 0.04);
+      s.use("tinted", "#121315", { rough: 0.8 }).at(0, 0, 0, 0, -0.16).tube([[-0.05, 0.41, -0.03], [-0.03, 0.46, -0.04], [0.03, 0.46, -0.04], [0.05, 0.41, -0.03]], 0.009, 5);
+      for (const x of [-0.08, 0.08]) s.tube([[x, 0.4, -0.09], [x * 1.3, 0.25, -0.13], [x * 1.2, 0.06, -0.09]], 0.014, 5);
+      s.tube([[-0.13, 0.3, 0.088], [0, 0.37, 0.09], [0.13, 0.3, 0.088]], 0.004, 4);
     },
   },
   /** Paper cup someone put down. */
