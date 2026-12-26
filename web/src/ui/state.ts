@@ -6,6 +6,8 @@ export interface Saved extends Settings {
   /** "auto" follows daylight on campus: white signs by day, dark signs at night. */
   theme: "auto" | "day" | "night";
   options: RouteOptions;
+  /** The card about walking was shown. */
+  hinted: boolean;
 }
 
 const KEY = "cold-snap-ui";
@@ -13,6 +15,7 @@ const FIRST: Saved = {
   quality: "auto", camera: "third", sound: 0.6, lookSpeed: 1, theme: "auto",
   reducedMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
   options: { preferIndoor: false, stepFree: false },
+  hinted: false,
 };
 
 /** Anything unreadable or out of range falls back to the default. */
@@ -30,6 +33,7 @@ export function readSaved(text: string | null): Saved {
     lookSpeed: number(from.lookSpeed, 0.2, 3, FIRST.lookSpeed),
     reducedMotion: pick(from.reducedMotion, [true, false], FIRST.reducedMotion),
     options: { preferIndoor: from.options?.preferIndoor === true, stepFree: from.options?.stepFree === true },
+    hinted: from.hinted === true,
   };
 }
 

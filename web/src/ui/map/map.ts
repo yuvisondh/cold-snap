@@ -34,6 +34,8 @@ export class CampusMap {
   readonly canvas = document.createElement("canvas");
   state: MapState = { me: null, selected: null, route: null, step: -1, vehicles: [], ghosts: [], found: new Set() };
   night = false;
+  /** True once someone has moved the map by hand. */
+  touched = false;
   /** A small map follows the person and cannot be dragged. */
   mini = false;
   onPick: (spot: Spot) => void = () => {};
@@ -175,6 +177,7 @@ export class CampusMap {
       const next = { x: e.offsetX, y: e.offsetY };
       const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
       cancelAnimationFrame(this.flight);
+      this.touched = true;
       if (other) {
         const spread = Math.hypot(next.x - other.x, next.y - other.y) / Math.max(1, Math.hypot(last.x - other.x, last.y - other.y));
         this.zoom(spread, (next.x + other.x) / 2, (next.y + other.y) / 2);

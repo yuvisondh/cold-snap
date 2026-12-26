@@ -1,5 +1,6 @@
 import { button, h, icon, iconButton, replace } from "../dom";
 import { minutes } from "../format";
+import { factOf, servicesOf } from "../facts";
 import { goTo, lookAt } from "../guide";
 import { search, SPOTS, USE_NAMES, type Hit, type Spot } from "../search";
 import { clearQuery, close, map, open, query, say, type Panel } from "../shell";
@@ -83,12 +84,14 @@ export function showPlace(spot: Spot): void {
 
 export async function placePanel(): Promise<Panel> {
   const spot = shown!;
-  const { stampOf } = await import("../saves");
+  const [{ stampOf }, fact, services] = await Promise.all([import("../saves"), factOf(spot.id), servicesOf(spot.id)]);
   const stamp = stampOf(spot.id);
   const about = [USE_NAMES[spot.use], roughWalk(spot), spot.also.length ? `Also called ${spot.also.join(", ")}` : ""];
   const body = h("div", {},
     h("p", { class: "mute" }, about.filter(Boolean).join(" · ")),
     actions(spot),
+    services.length > 0 && h("p", {}, h("b", {}, "Inside: "), services.map((s) => s.name).join(", ")),
+    fact && h("p", {}, fact.text, " ", h("a", { href: fact.source, target: "_blank", rel: "noreferrer" }, "Source")),
     state.world && button("See it from the air", { class: "plain", onclick: () => lookAt(spot) }, "fly"),
     stamp && h("p", { class: "small mute row" }, icon("stamp"), `In your passport since ${stamp}`));
   const head = h("div", { class: "sign head" },

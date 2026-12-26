@@ -123,8 +123,10 @@ export function close(): void {
   root.dataset.panel = "";
   panel.hidden = true;
   for (const { element } of Object.values(tabs)) element.setAttribute("aria-expanded", "false");
+  // Going back to the search field would open the search again.
+  const back = opener === input || !opener?.isConnected ? (inWorld() ? null : map.canvas) : (opener as HTMLElement);
   if (document.activeElement === input) input.blur();
-  else if (panel.contains(document.activeElement) || document.activeElement === document.body) (opener as HTMLElement | null)?.focus?.({ preventScroll: true });
+  else if (panel.contains(document.activeElement) || document.activeElement === document.body) back?.focus({ preventScroll: true });
   inset();
 }
 
@@ -139,6 +141,7 @@ export function view(to: "map" | "world"): void {
   map.canvas.tabIndex = to === "world" ? -1 : 0;
   toWorld.hidden = to === "world" || !state.world;
   document.body.dataset.view = to;
+  dispatchEvent(new Event("viewchange"));
   if (to === "map") requestAnimationFrame(() => { inset(); showRoute(); map.canvas.focus({ preventScroll: true }); });
 }
 export const inWorld = (): boolean => root.dataset.view === "world";
