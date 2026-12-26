@@ -188,23 +188,54 @@ def doorstep(node, door):
 
 
 MOVED = [
-    ("HNSC", (52.13, -12.78), (51.22, -16.46), 105.2),
+    ("HNSC", (52.13, -12.78), (50.99, -16.52), 105.2),
     ("TI", (-174.67, -123.99), (-169.4, -121.2), 240.4),
     # No photo shows this one. The building model has its east doors here.
     ("EEEL", (38.9, -338.07), (37.4, -333.25), 90),
     # Here it fills one strip of windows in the building model.
     ("SA", (107.29, -126.33), (106.46, -125.89), 152),
+    # The end of the glass porch, where the path comes in.
+    ("MS", (92.43, -240.19), (91.9, -247.4), 13.6),
+    # Under their porches.
+    ("GL", (-501.24, 262.92), (-499.3, 262.9), 180),
+    ("OL", (-450.2, 304.91), (-453.1, 305.06), 150),
+    # Mapped on a corner, where half the door would hang in the air.
+    ("CD", (-584.51, 224.44), (-582.5, 224.45), 180),
+    ("CD", (-541.84, 217.05), (-542.2, 217.45), 135),
+    ("MTH", (313.77, 170.79), (312.04, 171.79), 150),
+    # Guessed on a corner. The building models have their doors here.
+    ("GR", (-787.85, -145.92), (-790.4, -145.9), 180),
+    ("PP", (-983.33, 341.67), (-980.9, 341.7), 180),
+    ("MF", (-976.85, 181.38), (-978.9, 181.3), 180),
 ]
 """Doors that stand elsewhere than on the map's wall: place, spot on the map, real spot, compass direction out."""
+
+SHUT = {"STATION", "SW20", "SW68"}
+"""The station is an open platform, and nobody but electricians goes into the two switch stations."""
 
 SET_BACK = [
     # Engineering, CCIT and ICT
     (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
-    # Social Sciences, Science Theatres, Taylor Institute
+    # Social Sciences, Science Theatres, Taylor Institute, Science B, Earth Sciences
     (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
+    (-31.87, -118.89, 0.68, 0), (10.44, -135.83, 0.87, 0), (-16.97, -260.86, 1.45, 0),
+    # MacEwan Hall and Student Centre
+    (-33.64, -101.83, 0.32, 0), (-63.49, -59.81, -0.32, 0), (-75.27, -57.88, -0.34, 0), (-91.22, -52.3, -0.45, 0), (-111.3, -84.15, 0.92, 0),
+    (-112.7, -32.2, -0.71, 0), (-163.4, -67.35, 0.86, 0), (-188.57, 16.95, 0.82, 0),
+    # The library, Hunter Student Commons, Kinesiology, Olympic Oval
+    (-65.12, 54.78, 1.88, 0), (12.52, 15.52, 1.18, 0), (28.72, -35.15, 0.34, 0), (-12.35, -11.77, 0.35, 0), (-227.34, 64.72, 1.01, 0),
+    (-401.35, 53.18, -0.37, 0), (-387.07, 77.4, -0.29, 0),
+    # Craigie Hall
+    (-17.48, 147.65, 0.43, 0), (25.76, 143.37, 0.44, 0), (15.74, 125.85, 0.4, 0), (-83, 145.29, 0.44, 0), (-56.65, 171.05, 0.55, 0),
+    (-118.96, 91.39, 0.41, 0), (-8.84, 163.27, 0.24, 0),
+    # Education, Professional Faculties, Murray Fraser Hall, Scurfield Hall
+    (153.93, 131.7, 0.5, 0), (200.64, 25, 0.6, 0), (152.11, 52.16, 0.25, 0), (25.17, 86.03, 0.54, 0), (108.93, 103.37, -0.25, 0),
+    (267.91, 77.7, 0.76, 0), (322.11, 85.46, 0.79, 0), (329.53, 81.23, 0.8, 0),
+    # International House, childcare, Rundle Hall
+    (-234.07, 192.63, 0.35, 0), (-382.05, 291.47, 2.62, 0), (-264.92, 323.17, -0.23, 0),
 ]
-"""Doors in glass that stands behind the City's wall line, as measured on the finished building models: spot on the City wall,
-metres behind it, and metres to the right as seen from outside."""
+"""Doors whose wall in the finished building model stands behind the City's wall line, or before it (below 0), as measured
+there: spot on the City wall, metres behind it, and metres to the right as seen from outside."""
 
 
 @functools.cache
@@ -212,6 +243,19 @@ def city_walls():
     """Each upright City face from above, and the height of its top."""
     buildings = json.loads((HERE / "city" / "buildings.json").read_text())
     return [(LineString(ends_of(f)), max(p[1] for p in f)) for b in buildings for f in b["faces"] if is_wall(f)]
+
+
+def off_corner(door):
+    """Moves a guessed door from the corner of its building onto the longer wall there, because half of it would hang in the air."""
+    spot, a = tuple(door["wall"]), math.radians(door["facing"])
+    walls = [(w.length, end, other) for w, _ in city_walls() if w.length > 3 and w.distance(Point(spot)) < 0.1
+             for end, other in (w.coords[:], w.coords[::-1]) if math.dist(end, spot) < 1.3]
+    if not walls:
+        return door
+    length, end, other = max(walls)
+    ux, uz = (other[0] - end[0]) / length, (other[1] - end[1]) / length
+    side = 1 if uz * math.sin(a) + ux * math.cos(a) > 0 else -1
+    return {**door, "wall": list(along(end, other, min(2, length / 2))), "facing": math.degrees(math.atan2(uz * side, ux * side))}
 
 
 def open_doors(graph, nodes):
@@ -226,12 +270,14 @@ def open_doors(graph, nodes):
             indoors.setdefault(e["b"], []).append(line[-2])
     out = []
     for place, p in graph["places"].items():
-        for d in p["entrances"] if place != "STATION" else []:
+        for d in p["entrances"] if place not in SHUT else []:
             if d.get("private") or not (d["node"] in outdoors if d["node"] in indoors else d["kind"] in PUBLIC):
                 continue
-            for name, spot, real, facing in MOVED:
-                if name == place and math.dist(d["wall"], spot) < 0.1:
-                    d = {**d, "wall": list(real), "facing": facing}
+            known = [(real, facing) for name, spot, real, facing in MOVED if name == place and math.dist(d["wall"], spot) < 0.1]
+            if known:
+                d = {**d, "wall": list(known[0][0]), "facing": known[0][1]}
+            elif d.get("guess"):
+                d = off_corner(d)
             (x, z), (wx, wz), (_, way) = nodes[d["node"]][:2], d["wall"], door_line(nodes[d["node"]], d)
             if d["node"] in indoors and (x - wx) * way[0] + (z - wz) * way[1] > 1.5:
                 ways = [((x - a) / math.dist((x, z), (a, b)), (z - b) / math.dist((x, z), (a, b))) for a, b in indoors[d["node"]]]
@@ -680,7 +726,7 @@ def hang_lamps(pieces, lines):
 
 def raise_walls(pieces, land, doors):
     """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors,
-    3 the sides of a public door, which nobody sees, 4 the wall above a lower ceiling next door."""
+    4 the wall above a lower ceiling next door. Only the floor reaches out of a public door."""
     tree = STRtree([p.shape for p in pieces])
     ends = [LineString([(d["x"] + d["ax"] * PORCH + d["az"] * s, d["z"] + d["az"] * PORCH - d["ax"] * s) for s in (-2, 2)]).buffer(0.02) for d in doors]
     porches = [strip([(d["x"], d["z"]), (d["x"] + d["ax"] * PORCH, d["z"] + d["az"] * PORCH)], DOOR + 0.05) for d in doors]
@@ -690,7 +736,7 @@ def raise_walls(pieces, land, doors):
         rest = p.shape.boundary
         for d in open_air.query(p.shape):
             if abs(p.y(doors[d]["x"], doors[d]["z"]) - doors[d]["y"]) < 0.1:
-                rest = rest.difference(ends[d])
+                rest = rest.difference(ends[d]).difference(porches[d])
         for j in sorted(tree.query(p.shape.buffer(0.02))):
             q = pieces[j]
             if j == i:
@@ -722,8 +768,7 @@ def raise_walls(pieces, land, doors):
                     a, b = b, a
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
-                jamb = any(porches[d].covers(Point(x, z)) for d in open_air.query(Point(x, z)))
-                walls.append([i, *a, *b, 3 if jamb else int(outside)])
+                walls.append([i, *a, *b, int(outside)])
     return walls
 
 
