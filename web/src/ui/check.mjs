@@ -45,6 +45,17 @@ async function tabTo(p, name) {
   }
   throw new Error(`Tab never reached ${name}. It passed: ${passed.join(" | ")}`);
 }
+/** A phone on a slow connection: 1.6 Mbit/s, 150 ms away, a processor four times slower. The map must be there in good time. */
+FLOWS.slow = async (p) => {
+  const devtools = await p.context().newCDPSession(p);
+  await devtools.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 200_000, uploadThroughput: 90_000 });
+  await devtools.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await devtools.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await p.goto(p.url().replace("3d=off", ""));
+  await p.waitForFunction(() => performance.getEntriesByName("map").length, null, { timeout: 30000 });
+  const { ms, kb } = await p.evaluate(() => ({ ms: performance.getEntriesByName("map")[0].startTime, kb: performance.getEntriesByType("resource").reduce((sum, r) => sum + r.encodedBodySize, 0) / 1024 }));
+  console.log(`map on screen after ${(ms / 1000).toFixed(1)} s and ${Math.round(kb)} KB`);
+};
 /** A whole visit without a mouse. */
 FLOWS.keys = async (p) => {
   await tabTo(p, "Where to?");
