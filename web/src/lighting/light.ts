@@ -1,4 +1,4 @@
-import { Color, Vector2, Vector3 } from "three/webgpu";
+import { Color, Vector2, Vector3, Vector4 } from "three/webgpu";
 import { renderGroup } from "three/tsl";
 import { shared } from "../world/shared";
 import { perFrame } from "./gpu";
@@ -29,6 +29,8 @@ export const light = {
   /** Light lost per metre in the general haze and in the layer hugging the ground. */
   haze: perFrame(0.0001),
   groundHaze: perFrame(0),
+  /** Light at the person's place inside a building (rgb), and the share of sky light that gets in (a). Off while a is negative. */
+  indoor: perFrame(new Vector4(0, 0, 0, -1)),
   /** Counts frames, for patterns that change over time and average out. */
   frame: perFrame(0),
 };
