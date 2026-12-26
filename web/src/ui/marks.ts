@@ -115,7 +115,7 @@ function routeMaterial(): MeshBasicNodeMaterial {
   const swell = sin(along.sub(flow).mul(Math.PI / 3)).mul(0.16).add(0.8);
   const ahead = along.sub(passed);
   const near = smoothstep(-0.2, 0.6, ahead).mul(smoothstep(0.45, 1.3, positionWorld.xz.distance(feet)));
-  material.opacityNode = max(core.mul(swell), edge.mul(0.4)).mul(near).mul(smoothstep(reach, reach.mul(0.5), ahead));
+  material.opacityNode = max(core.mul(swell), edge.mul(mix(float(0.2), 0.4, pale))).mul(near).mul(smoothstep(reach, reach.mul(0.5), ahead));
   return material;
 }
 
@@ -185,21 +185,20 @@ class GoalSign {
     this.mesh.visible = false;
   }
 
-  draw(code: string, race: boolean): void {
-    const key = `${code}${race}`;
-    if (this.shown === key) return;
-    this.shown = key;
+  draw(code: string): void {
+    if (this.shown === code) return;
+    this.shown = code;
     const g = this.canvas.getContext("2d")!;
     g.clearRect(0, 0, 512, 256);
     g.font = font(118);
     const wide = Math.min(490, g.measureText(code).width + 96);
     const left = 256 - wide / 2;
-    g.fillStyle = race ? "#22372f" : "#f6f3ec";
+    g.fillStyle = "#2f5d4c";
     g.beginPath();
     g.roundRect(left, 8, wide, 172, 86);
     g.moveTo(232, 178); g.lineTo(256, 238); g.lineTo(280, 178);
     g.fill();
-    g.fillStyle = race ? "#fbf9f4" : "#22372f";
+    g.fillStyle = "#fbf9f4";
     g.textAlign = "center";
     g.fillText(code, 256, 138, wide - 70);
     this.image.needsUpdate = true;
@@ -259,7 +258,7 @@ export class Marks {
     const { mesh } = this.sign;
     mesh.visible = !!spot;
     if (spot) {
-      this.sign.draw(spot.id === "STATION" ? "C-Train" : spot.id, !!racing);
+      this.sign.draw(spot.id === "STATION" ? "C-Train" : spot.id);
       mesh.position.set(spot.x, world.heightAt(spot.x, spot.z) + this.roof + 2, spot.z);
       const far = mesh.position.distanceTo(world.camera.position);
       // The same size on screen from anywhere, but never huge up close.

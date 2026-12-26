@@ -40,7 +40,7 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, standing still": () => [faces.pause({ seconds: 240, spot: tfdl, walking: false, walk: nothing, more: nothing, end: nothing })],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
-  "off the way": () => [faces.lost()],
+  "off the way": () => [faces.lost(25)],
   "today's race": () => [faces.today({ race, ranked: true, first: true, start: nothing, practise: nothing, board: nothing })],
   "today's race, used up": () => [faces.today({ race, ranked: false, first: false, start: nothing, practise: nothing, board: nothing })],
   "countdown": () => [faces.count(race).body],
