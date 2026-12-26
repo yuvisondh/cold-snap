@@ -7,30 +7,47 @@ import type { Heights } from "./heights";
 
 const UP = new Vector3(0, 1, 0);
 
+/** Metres from the camera to where heaps get simple, and to where they are left out. */
+const [CLOSE, GONE] = [60, 600];
+
 /** Loads of snow ploughs leave at the corners of parking lots: lumpy, dirty, and as high as the winter was snowy. */
 export function createHeaps(world: World, heaps: [number, number, number][], heights: Heights) {
   const phone = world.tier === "phone";
-  const mesh = new InstancedMesh(mound(phone ? 5 : 11), world.material("snow"), heaps.length);
-  mesh.name = "streets heaps";
-  mesh.castShadow = mesh.receiveShadow = true;
+  const [close, away] = [phone ? 5 : 11, 2].map((detail) => {
+    const mesh = new InstancedMesh(mound(detail), world.material("snow"), heaps.length);
+    mesh.name = "streets heaps";
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.count = 0;
+    return mesh;
+  }) as [InstancedMesh, InstancedMesh];
   const place = new Matrix4();
   const turn = new Quaternion();
+  const eye = new Vector3();
+  const from = new Vector3(Infinity, 0, 0);
   let shown = -1;
   return {
-    mesh,
+    meshes: [close, away],
     update(): void {
       const depth = shared.snowDepth.value;
-      if (Math.abs(depth - shown) < 0.004) return;
+      world.camera.getWorldPosition(eye);
+      if (Math.abs(depth - shown) < 0.004 && eye.distanceTo(from) < 8) return;
       shown = depth;
-      mesh.visible = depth > 0.03;
+      from.copy(eye);
       const full = Math.min(Math.sqrt(depth / 0.3), 1.3);
+      close.count = away.count = 0;
       heaps.forEach(([x, z, radius], i) => {
+        const far = Math.hypot(x - eye.x, z - eye.z);
+        if (depth <= 0.03 || far > GONE) return;
         turn.setFromAxisAngle(UP, i * 2.4);
         place.compose(new Vector3(x, heights.base(x, z) - 0.15, z), turn, new Vector3(radius * (0.6 + 0.4 * full), radius * 0.62 * full, radius * (0.5 + 0.35 * full)));
-        mesh.setMatrixAt(i, place);
+        const mesh = far < CLOSE ? close : away;
+        mesh.setMatrixAt(mesh.count++, place);
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      for (const mesh of [close, away]) {
+        mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
     },
   };
 }
@@ -61,6 +78,10 @@ function mound(detail: number): BufferGeometry {
     position.setXYZ(i, v.x * (1 + push), Math.max(flat, 0) ** 1.25 * (1 + push) - (flat < 0 ? 0.12 : 0), v.z * (1 + push));
   }
   geometry.setAttribute("color", new BufferAttribute(colour, 4, true));
+  // The underside lies in the ground.
+  const corners = [...geometry.index!.array];
+  const under = (k: number) => position.getY(corners[k]!) < -0.119;
+  geometry.setIndex(corners.filter((_, k) => { const t = k - (k % 3); return !(under(t) && under(t + 1) && under(t + 2)); }));
   geometry.computeVertexNormals();
   return geometry;
 }

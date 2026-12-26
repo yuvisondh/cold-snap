@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Matrix4, PerspectiveCamera, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
@@ -8,6 +9,7 @@ import { ringGrid } from "./ground";
 import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
+import { sectorsSeen, SECTORS } from "./sectors";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
 import { Runs } from "./stage";
@@ -49,6 +51,36 @@ describe("ground grid", () => {
       expect(Math.max(Math.abs(p[0]), Math.abs(p[1])), name).toBe(edge);
       expect(Math.max(Math.abs(q[0]), Math.abs(q[1])), name).toBe(edge);
     }
+  });
+});
+
+describe("ground slices", () => {
+  test("hold every point a camera can see", () => {
+    const random = seeded(5);
+    const camera = new PerspectiveCamera(62, 1.75, 0.1, 6000);
+    const { position, index } = ringGrid(32, 0.25, 6);
+    const hole = 16 * 0.25;
+    let least = SECTORS;
+    for (let i = 0; i < 300; i++) {
+      const [x, z] = [random() * 2 - 1, random() * 2 - 1];
+      camera.position.set(x, 1.7, z);
+      const [yaw, pitch] = [random() * 7, (random() ** 2) * 1.5 * (i & 1 ? 1 : -1)];
+      camera.lookAt(x + Math.sin(yaw) * Math.cos(pitch), 1.7 + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch));
+      camera.updateMatrixWorld();
+      const [first, count] = sectorsSeen(camera, 0, 0, hole, 3 / 32);
+      least = Math.min(least, count);
+      const drawn = new Set(Array.from({ length: count }, (_, k) => (first + k) % SECTORS));
+      const view = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      index.slice(1).forEach((list, sector) => {
+        if (drawn.has(sector)) return;
+        for (const corner of list) {
+          const p = new Vector4(position[corner * 3]!, 0, position[corner * 3 + 1]!, 1).applyMatrix4(view);
+          expect(p.w > 0 && Math.abs(p.x) < p.w && Math.abs(p.y) < p.w, `slice ${sector} of picture ${i}`).toBe(false);
+        }
+      });
+    }
+    // Looking ahead, most of the circle is left out.
+    expect(least).toBeLessThan(SECTORS / 2);
   });
 });
 

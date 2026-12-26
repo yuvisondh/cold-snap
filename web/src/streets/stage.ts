@@ -1,9 +1,12 @@
-import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Material } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Material, type OrthographicCamera } from "three/webgpu";
 import type { World } from "../world/world";
 import { CHUNK, FIELDS, WIDTH, type Field, type Look, type Packed } from "./shape";
 
 /** Looks that lie flat or let light through, so they cast no shadow. */
 const FLAT = new Set<Look>(["kerb", "paint", "asphalt", "snow", "glass", "lamp"]);
+/** Looks of poles, slats and wires. The widest shadow map has a point every 25 cm, too coarse for them. */
+const THIN = new Set<Look>(["tinted", "wood", "fence"]);
+const COARSE = 100;
 /** Vertices and corners in one page, a third more than the busiest place needs. A look opens another page, one more draw, only when its last is full. */
 const PAGE: Partial<Record<Look, [number, number]>> = {
   tinted: [240000, 600000], kerb: [105000, 300000], concrete: [45000, 105000], paint: [22000, 43000], wood: [18000, 37000],
@@ -56,6 +59,7 @@ class Page {
   readonly mesh: Mesh;
   private readonly points: Runs;
   private readonly corners: Runs;
+  private used = 3;
 
   constructor(private readonly look: Look, material: Material, points: number, corners: number) {
     const geometry = new BufferGeometry();
@@ -75,6 +79,10 @@ class Page {
     this.mesh.matrixAutoUpdate = false;
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = !FLAT.has(look);
+    if (THIN.has(look)) this.mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      const wide = (camera as OrthographicCamera).isOrthographicCamera && (camera as OrthographicCamera).right > COARSE;
+      geometry.setDrawRange(0, wide ? 0 : this.used);
+    };
     this.trim();
   }
 
@@ -110,7 +118,8 @@ class Page {
 
   /** At least one triangle, without an area when the page is empty, so that the first picture already prepares buffers and shaders. */
   private trim(): void {
-    this.mesh.geometry.setDrawRange(0, Math.max(this.corners.end, 3));
+    this.used = Math.max(this.corners.end, 3);
+    this.mesh.geometry.setDrawRange(0, this.used);
   }
 }
 

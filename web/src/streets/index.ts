@@ -93,7 +93,7 @@ export async function create(world: World): Promise<Module> {
     });
   }
   Object.assign(window, { streets: debug });
-  return { objects: [...ground.objects, heaps.mesh, ...loose], update };
+  return { objects: [...ground.objects, ...heaps.meshes, ...loose], update };
 }
 
 const UP = new Vector3(0, 1, 0);
