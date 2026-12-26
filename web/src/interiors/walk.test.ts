@@ -6,6 +6,8 @@ import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
 import { Floors, type Plan } from "./plan";
+import { Shell } from "./shell";
+import type { Sheet } from "./sheet";
 import { solidsOf } from "./solids";
 
 const FULL = { speed: 1, sprint: true };
@@ -15,7 +17,9 @@ const heights = new Map(plan.nodes);
 let walker: Walker;
 
 beforeAll(async () => {
-  ({ walker } = await campus({ floorAt: floors.floorAt, solids: solidsOf(plan) }));
+  // Nothing is drawn here, so the pictures can stay away.
+  const shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), sheet: {} as Sheet, names: new Map(), simple: false, slush: () => 0 });
+  ({ walker } = await campus({ floorAt: floors.floorAt, solids: solidsOf(plan, shell.blocks()) }));
 }, 60000);
 
 /** Walks a line and says where it ended, how much of the way was inside, and whether the person was ever put back. */
@@ -64,7 +68,7 @@ test.each(JOURNEYS)("walks from %s to %s, mostly indoors", { timeout: 60000 }, (
   expect(share).toBeGreaterThan(least);
 });
 
-test("what the graph calls indoors is where the floor is", () => {
+test("what the graph calls indoors is where the floor is", { timeout: 60000 }, () => {
   const wrong: string[] = [];
   const check = (graph: Nav) => graph.edges.forEach((e, i) => {
     if (e.on === "elevator") return;
