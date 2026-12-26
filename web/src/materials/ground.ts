@@ -28,7 +28,7 @@ export function lawnColour(tex: Sampler, xz: V2): V3 {
   const growth = mid.r.mul(0.55).add(near.r.mul(0.45)).toVar();
   const lush = SUMMER.mul(mix(vec3(0.62, 0.7, 0.62), vec3(1.42, 1.28, 1.3), smoothstep(0.28, 0.72, growth))).toVar();
   lush.assign(mix(lush, CLOVER.mul(near.a.mul(0.5).add(0.78)), smoothstep(0.55, 0.63, near.g.mul(0.6).add(broad.g.mul(0.4))).mul(0.75)));
-  lush.assign(mix(lush, STRAW, smoothstep(0.52, 0.72, mid.g.mul(0.55).add(near.r.mul(0.2)).add(broad.r.mul(0.25))).mul(0.6)));
+  lush.assign(mix(lush, STRAW, smoothstep(0.52, 0.72, mid.g.mul(0.55).add(near.r.mul(0.2)).add(broad.r.mul(0.25))).mul(0.42)));
   const dry = WINTER.mul(mix(vec3(0.72, 0.7, 0.68), vec3(1.2, 1.2, 1.16), growth));
   return mix(dry, lush, green);
 }
@@ -37,8 +37,9 @@ export function lawnColour(tex: Sampler, xz: V2): V3 {
 
 /** Rows of pavers run 150.2 degrees from +x towards +z, measured on photographs of the courts. */
 const COURSE = { x: Math.cos((150.2 * Math.PI) / 180), y: Math.sin((150.2 * Math.PI) / 180) };
-const PALE = vec3(0.584, 0.565, 0.521);
-const CHARCOAL = vec3(0.105, 0.109, 0.117);
+// #c9c6bf and #5b5d60 in sunny photographs. The surfaces themselves are darker: weathered concrete returns about 40 % of the light.
+const PALE = vec3(0.4, 0.387, 0.355);
+const CHARCOAL = vec3(0.082, 0.085, 0.091);
 
 export interface Mirror {
   /** Moves the reflecting plane under the camera and switches it off when nothing is wet. */
@@ -179,7 +180,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const joint = seam(gap, 0.012).toVar();
       const chip = smoothstep(0.035, 0.012, gap.add(mid.g.mul(0.03))).mul(smoothstep(0.6, 0.75, fine.r));
       const crack = cracks.a.mul(step(0.74, lot)).toVar();
-      const base = vec3(0.4, 0.375, 0.335).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
+      const base = vec3(0.325, 0.308, 0.278).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
         colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.7).add(1)).mul(chip.mul(-0.25).add(1)),
@@ -232,7 +233,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       // Prairie stands in clumps a hand wide with shade and earth between them.
       const clump = tex.noise(xz.yx, 0.83).toVar();
       const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(0.62));
-      const bare = smoothstep(-0.3, 0.3, thin.sub(0.56).add(earth.a.sub(blades.a).mul(0.7))).toVar();
+      const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).toVar();
       const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).toVar();
       grass.mulAssign(mix(vec3(1), vec3(0.78, 0.74, 0.7).mul(smoothstep(0.25, 0.7, clump.r).mul(0.7).add(0.5)), isPrairie));
       const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
