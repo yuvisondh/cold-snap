@@ -64,6 +64,16 @@ def lobby(cell, glass, solid):
         left -= glass + solid
     for i, part in enumerate(cell.cols(*sizes, None)):
         part.fill(BRICK) if i % 2 else part.curtain(CLEAR, DARK, cols=1.25, rows=(2.6, 4.9), cap=0.05, out=0.12)
+        if i == 1:  # The one lamp the photo shows.
+            part.wall.wall_light((part.u0 + part.u1) / 2, 9.2, w=0.45, h=0.55, out=0.25, material=DARK)
+
+
+def round_column(spot, u, d):
+    """A pale round concrete column with a dark foot, from the ground to the timber ceiling."""
+    v = spot.ground(u, d)
+    spot.pillar(u, d, v - 0.3, LOW + 0.05, 0.76, PALE)
+    if spot.b.level == 0:
+        spot.pillar(u, d, v - 0.3, v + 0.451, 0.76, DARK, base=(0.75, 0.81))
 
 
 def build(b):
@@ -124,12 +134,14 @@ def build(b):
     box.soffit(WOOD)
     street = b.place(351.7, 154.4, 59.6, y=0)  # u runs from the south-east corner towards Scurfield Hall.
     for i in range(8):
-        street.column(3.9 + 8.7 * i, -1.1, 2.6, LOW + 0.05, 0.38, PALE, sides=20, cap=False)
-    for i in range(22 if b.level == 0 else 0):
-        street.light(2.0 + 3.0 * i, LOW - 0.01, -2.4, 0.16, 0.16)
+        round_column(street, 3.9 + 8.7 * i, -1.1)
+    for i in range(22 if b.level == 0 else 0):  # Small square lights in pairs, one row at the edge and one further in.
+        for d in (-0.65, -2.7):
+            for u in (1.9, 2.1):
+                street.light(u + 3.0 * i, LOW - 0.022, d, 0.12, 0.12)
     for u in (6.5, 14.0):
         x, _, z = b.place(337.8, 162.4, 150, y=0).at(u, 0, -1.2)
-        b.place(x, z, y=0).column(0, 0, -1.6, LOW + 0.05, 0.38, PALE, sides=20, cap=False)
+        round_column(b.place(x, z, y=0), 0, 0)
 
     for wall in link.walls:
         if wall.facing in ("SE", "S"):
