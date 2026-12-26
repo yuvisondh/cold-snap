@@ -23,6 +23,7 @@ export interface ShadowQuality {
   size: number;
   /** How many frames pass between redraws, per cascade. */
   every: number[];
+  /** Looks at what is in the way, to set how soft a shadow is. 0 gives every shadow the same narrow edge. */
   search: number;
   taps: number;
 }
@@ -146,6 +147,20 @@ export class Shadows {
         const read = (offset: Vec2): Float => map.load(ivec2(middle.add(offset.mul(texels)))).depth(layer).mul(range) as unknown as Float;
         const around = ([x, y]: [number, number]): Vec2 => vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y)));
 
+        if (!search) {
+          // Four neighbours, blended by position: steady without smoothing over time.
+          const corner = middle.sub(0.5).floor().toVar();
+          const part = middle.sub(0.5).sub(corner).toVar();
+          for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+            const texel = corner.add(vec2(x, y));
+            const share = (x ? part.x : part.x.oneMinus()).mul(y ? part.y : part.y.oneMinus());
+            const offset = texel.add(0.5).sub(middle).div(texels);
+            const depth = map.load(ivec2(texel)).depth(layer).mul(range) as unknown as Float;
+            lit.addAssign(here.add(offset.dot(slope)).lessThan(depth).select(share, 0));
+          }
+          return;
+        }
+
         // How far above are the things in the way?
         const reach = facing.mul(0.75).add(0.25);
         const gap = float(0).toVar();
@@ -171,6 +186,26 @@ export class Shadows {
     });
     return lit;
   }) as unknown as (place: Vec3, normal: Vec3) => Float;
+
+  /** Quick answer for a point in the air: one look at the middle cascade near by, the campus map further out. */
+  inAir(place: Vec3): Float {
+    const { radii, size } = this.quality;
+    const i = Math.min(1, radii.length - 1);
+    const box = this.boxes[i]!;
+    return Fn(() => {
+      const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
+      const off = q.xy.sub(box.xy).toVar();
+      const lit = float(0).toVar();
+      If(max(off.x.abs(), off.y.abs()).lessThan(box.z), () => {
+        const spot = vec2(off.x, off.y.negate()).div(box.z.mul(2)).add(0.5).mul(size);
+        const depth = texture(this.depth).load(ivec2(spot)).depth(int(i)) as unknown as Float;
+        lit.assign(q.z.sub(box.w).div(radii[i]! * 1.5 + REACH).lessThan(depth).select(1, 0));
+      }).Else(() => {
+        lit.assign(this.campus.sunAt(place));
+      });
+      return lit;
+    })() as unknown as Float;
+  }
 
   dispose(): void {
     this.target.dispose();

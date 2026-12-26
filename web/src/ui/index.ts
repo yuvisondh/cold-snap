@@ -80,7 +80,7 @@ function stamp(x: number, z: number): void {
   updateTabs();
   const found = passport.progress().reduce((sum, p) => sum + p.found, 0);
   void factOf(id).then((fact) => card(id, `Stamped: ${placeById(id)!.name}`, fact?.text ?? `Place ${found} of ${passport.places.length} in your passport.`,
-    { label: "Passport", run: () => void open("passport") }));
+    { label: "Passport", run: () => void open("passport") }, fact?.source));
 }
 
 /** Someone who is reading the map or a panel is not pulled away from it. */

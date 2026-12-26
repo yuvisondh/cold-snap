@@ -1,8 +1,18 @@
 import cityUrl from "../../../data/city/streets.json?url";
 import frame from "../../../data/city/terrain.json";
+import { seeded } from "../world/random";
+import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
+import { Barriers } from "./barriers";
+import { Curbs } from "./curbs";
+import type { Thing } from "./furniture";
 import { createGround } from "./ground";
-import { Heights, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { Heights, type CityStreets, type LampRow, type MappedStreets, type Tracks } from "./heights";
+import { Marks } from "./marks";
+import { Props } from "./props";
+import { pack, Shape } from "./shape";
+import { Steps } from "./steps";
+import { chunkOf, Stream, type Made } from "./stream";
 
 export async function create(world: World): Promise<Module> {
   const optional = import.meta.glob("../../../data/osm/{streets,rail}.json", { query: "?url", import: "default", eager: true }) as Record<string, string>;
@@ -11,9 +21,64 @@ export async function create(world: World): Promise<Module> {
     fetch(optional["../../../data/osm/streets.json"]!).then((r) => r.json() as Promise<MappedStreets>),
     fetch(optional["../../../data/osm/rail.json"]!).then((r) => r.json() as Promise<Tracks>),
   ]);
-  const heights = new Heights(world.terrain, frame, city, mapped, tracks, [], world.tier === "phone" ? 2 : 4);
+  const heights = new Heights(world.terrain, frame, city, mapped, tracks, world.tier === "phone" ? 2 : 4);
+  const steps = new Steps(mapped.steps, heights);
+  heights.cover(steps.holes, steps.heightAt);
   world.heightAt = heights.heightAt;
+  world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
+  world.stalls.push(...city.stalls.map(([x, z, heading]) => ({ x, z, heading })));
+
+  const lamp = ([x, z, h, n, kind, green]: LampRow): Thing => ({ k: `lamp_${kind}`, x, z, h, n, c: green ? "green" : undefined });
+  const at = (k: string) => ([x, z, h]: [number, number, number]): Thing => ({ k, x, z, h });
+  const props = new Props([
+    ...city.lamps.map(lamp), ...mapped.lamps.map(lamp), ...mapped.things, ...signPosts(city.signs),
+    ...city.hydrants.map(at("hydrant")), ...city.drains.map(at("grate")), ...city.manholes.map(at("manhole")),
+  ], heights);
+  const curbs = new Curbs(mapped.curbs, heights, chunkOf);
+  const barriers = new Barriers(mapped, heights, chunkOf);
+  const marks = new Marks(city, mapped.crossings, heights, chunkOf);
+  props.register(world);
+  world.solids.push(...steps.solids(), ...barriers.solids());
+
+  const flights = new Map<string, typeof steps.stairs>();
+  for (const stair of steps.stairs) {
+    const { x, z } = stair.line.spot(stair.line.length / 2);
+    flights.set(chunkOf(x, z), [...(flights.get(chunkOf(x, z)) ?? []), stair]);
+  }
+
+  const stream = new Stream(world, (chunk, near) => {
+    const made: Made = new Map();
+    const shape = new Shape(near, seeded(chunk.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
+    curbs.build(chunk, shape);
+    barriers.build(chunk, shape);
+    marks.build(chunk, shape);
+    for (const stair of flights.get(chunk) ?? []) steps.build(stair, shape);
+    for (const [look, packed] of pack(shape)) made.set(look, [packed]);
+    props.build(chunk, near, made);
+    return made;
+  });
   const ground = createGround(world, heights, frame);
-  Object.assign(window, { streets: { heights, ground } });
-  return { objects: ground.objects, update: ground.update };
+  stream.update(1500);
+  Object.assign(window, { streets: { heights, ground, steps, stream } });
+
+  return {
+    objects: ground.objects,
+    update() {
+      ground.update();
+      stream.update(3);
+    },
+  };
+}
+
+/** Joins the City's sign blades into posts: the first blade gives the post its direction. */
+function signPosts(signs: CityStreets["signs"]): Thing[] {
+  const posts = new Map<string, CityStreets["signs"]>();
+  for (const sign of signs) posts.set(`${sign[0]},${sign[1]}`, [...(posts.get(`${sign[0]},${sign[1]}`) ?? []), sign]);
+  return [...posts.values()].map((blades) => {
+    blades.sort((a, b) => a[4] - b[4]);
+    const [x, z, h] = blades[0]!;
+    // Turning right by the compass is turning left around y.
+    const t = blades.map(([, , heading, kind]) => `${kind}:${(((h - heading) * Math.PI) / 180).toFixed(3)}`).join("|");
+    return { k: "sign", x, z, h, t };
+  });
 }
