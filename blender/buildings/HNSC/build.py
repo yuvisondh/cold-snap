@@ -232,14 +232,21 @@ GLYPHS = {
 }
 
 
-def letters(b, wall, text, u, d):
-    """Free-standing plain block letters on a low plinth, 1.6 m tall and half a metre thick."""
-    step = 1.45
-    base = min(wall.ground(u + step * i, d) for i in range(len(text) + 1)) + 0.14
-    wall.box(u - 0.3, u + step * len(text) + 0.1, base - 0.6, base, d - 0.45, d + 0.45, STEEL, back=True)
-    for i, letter in enumerate(text):
-        for shape in GLYPHS[letter]:
-            ring = [(u + step * i + p, base + q) for p, q in shape]
+# From photos hn_1 and hn_6: how wide each letter is, and the clear gap after it.
+SPELLING = (("U", 1.17, 0.08), ("C", 1.26, 0.3), ("A", 1.22, 0.13), ("L", 0.93, 0.13), ("G", 1.14, 0.34), ("A", 1.22, 0.38), ("R", 1.13, 0.42), ("Y", 1.22, 0.0))
+
+
+def letters(b, wall, middle, d):
+    """Free-standing plain block letters on the paving, 1.35 m tall and half a metre thick, in a row 11 m long."""
+    long = sum(wide + gap for _, wide, gap in SPELLING)
+    u = middle - long / 2
+    base = min(wall.ground(u + long * i / 8, d) for i in range(9))
+    for letter, wide, gap in SPELLING:
+        shapes = GLYPHS[letter]
+        stretch, start = wide / max(p for shape in shapes for p, _ in shape), u
+        u += wide + gap
+        for shape in shapes:
+            ring = [(start + p * stretch, base + q * 1.35 / 1.6) for p, q in shape]  # The shapes are drawn 1.6 m tall.
             wall.plate([(p, q, d + 0.24) for p, q in ring], RED, rnd=0.5)
             if b.level == 2:
                 continue
@@ -396,7 +403,7 @@ def build(b):
     for k in range(4):
         porch.light(porch.width - 7.2 + k * 2.0, FOOT - 0.13, 1.6, 0.2, 0.2)
     end_wall.sign("Hunter Student Commons", end_wall.width - 0.6, FOOT + 0.22, 0.42, WHITE, d=0.12, align="RIGHT")
-    letters(b, mall_wall, "UCALGARY", 27.6, 3.5)
+    letters(b, mall_wall, 33.3, 3.5)
 
     # The rooms in the glass are 3.9 m tall and these are five: stretch them so that ceilings meet the floor lines.
     def storey(v):

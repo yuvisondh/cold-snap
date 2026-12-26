@@ -4,6 +4,7 @@ import type { Module, World } from "../world/world";
 import { button, h } from "./dom";
 import { factOf } from "./facts";
 import { follow, plan, walker } from "./guide";
+import { followFloor } from "./heights";
 import { Marks } from "./marks";
 import { isRacing, raceFrame, resumeWaiting, runner } from "./race";
 import { passport } from "./saves";
@@ -24,6 +25,7 @@ export async function create(world: World): Promise<Module> {
   walker.walkTo = player.walkTo;
   walker.stopWalking = player.stopWalking;
   walker.walking = player.walking;
+  walker.followFloor = (route, start) => followFloor(route, start, world);
   walker.progress = (x, z) => player.routeProgress(state.route!, x, z);
   runner.onTick = player.onTick;
   runner.limits = player.limits;

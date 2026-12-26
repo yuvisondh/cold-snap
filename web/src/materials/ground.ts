@@ -204,7 +204,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const lot = hash(floor(place.x).add(row.mul(577)).add(70000)).toVar();
       const from = fract(place).sub(0.5).abs().mul(-1).add(0.5).mul(vec2(0.6, 0.3));
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.002)).toVar();
-      const joint = seam(gap, 0.007).toVar();
+      const joint = seam(gap, 0.003).toVar();
       const tone = mix(PALE, CHARCOAL, strip.x).mul(lot.mul(0.16).add(0.86)).mul(broad.r.mul(0.24).add(0.84));
       const stain = smoothstep(0.58, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       // Sand and a little moss fill the joints where the ground stays damp.

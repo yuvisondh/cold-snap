@@ -8,7 +8,7 @@ const motion = new Motion(JSON.parse(readFileSync(new URL("motion.json", folder)
 
 const pose = (clip: Clip, more: Partial<Pose> = {}): Pose => ({
   sex: clip.sex, x: 0, y: 0, z: 0, heading: 180, height: 1, girth: 1, clip, phase: 0, before: null, beforePhase: 0, fade: 0,
-  upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0, short: 0, snow: 0, ...more,
+  upper: null, upperPhase: 0, upperShare: 0, look: 0, nod: 0, leanForward: 0, leanSide: 0, drop: 0, seat: 0, short: 0, snow: 0, ...more,
 });
 
 /** Longest slide of a planted foot, metres, over three rounds of a clip. */
@@ -48,7 +48,7 @@ describe("movement", () => {
     for (const clip of motion.clips) {
       motion.write(pose(clip, { heading: 90, x: 5, y: 2, z: 7 }), out, 0);
       const [head, left, right, hips] = [BONE.head, BONE.leftFoot, BONE.rightFoot, BONE.pelvis].map((b) => motion.jointAt(clip.sex, b, out, 0));
-      if (clip.name !== "sit" && clip.name !== "brush") expect(head![1] - 2).toBeGreaterThan(1.35);
+      if (!["sit", "brush"].includes(clip.name)) expect(head![1] - 2).toBeGreaterThan(1.35);
       expect(Math.min(left![1], right![1]) - 2).toBeGreaterThan(0.02);
       expect(Math.min(left![1], right![1]) - 2).toBeLessThan(0.18);
       // Facing east, the left hip is to the north (-z).

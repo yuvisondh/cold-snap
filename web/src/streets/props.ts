@@ -10,7 +10,7 @@ import { SIGN_KINDS } from "./signs";
 const KINDS: Record<string, Kind> = { ...FURNITURE, ...SIGN_KINDS };
 const UP = new Vector3(0, 1, 0);
 
-/** Everything placed on its own spot: lamps, seats, bins, signs. */
+/** Everything placed on its own spot: lamps, signs, shelters, hydrants. */
 export class Props {
   private readonly chunks = new Map<string, Thing[]>();
   private readonly models = new Map<string, Shape>();
@@ -35,7 +35,7 @@ export class Props {
   place(things: Thing[], near: boolean, into: Map<Look, Packed[]>): void {
     for (const thing of things) {
       const kind = KINDS[thing.k];
-      if (!kind || kind.push) continue;
+      if (!kind) continue;
       const y = near ? this.heights.heightAt(thing.x, thing.z) : this.heights.base(thing.x, thing.z);
       this.spot.makeRotationY(turn(thing.h));
       if (kind.flat) {
@@ -67,12 +67,11 @@ export class Props {
     return shape;
   }
 
-  /** What the other modules need to know: light, obstacles, and light things people can knock over. */
-  plan(): { lamps: World["lamps"]; posts: World["posts"]; blocks: Block[]; loose: { part: Packed; mass: number; places: [number, number, number, number][] }[] } {
+  /** What the other modules need to know: light and obstacles. */
+  plan(): { lamps: World["lamps"]; posts: World["posts"]; blocks: Block[] } {
     const lamps: World["lamps"] = [];
     const posts: World["posts"] = [];
     const blocks: Block[] = [];
-    const loose = new Map<string, { part: Packed; mass: number; places: [number, number, number, number][] }>();
     for (const thing of this.things) {
       const kind = KINDS[thing.k];
       if (!kind) continue;
@@ -83,16 +82,12 @@ export class Props {
         lamps.push({ x: thing.x + Math.sin(angle) * out, y: y + (thing.n ?? 4.5) - 0.02, z: thing.z + Math.cos(angle) * out, colour });
       }
       if (kind.post) posts.push([thing.x, thing.z, kind.post]);
-      if (kind.push) {
-        const known = loose.get(thing.k) ?? { part: pack(this.model(thing, true), new Matrix4()).get("tinted")!, mass: kind.push, places: [] };
-        loose.set(thing.k, known);
-        known.places.push([thing.x, y, thing.z, angle]);
-      } else if (kind.box) {
+      if (kind.box) {
         const [w, h, d] = kind.box;
         blocks.push([thing.x, y + h / 2, thing.z, w, h, d, angle]);
       }
     }
-    return { lamps, posts, blocks, loose: [...loose.values()] };
+    return { lamps, posts, blocks };
   }
 }
 

@@ -15,6 +15,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Worn grass and shortcuts | Lawn corners where paths meet, `view=tower` |
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
 | Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red |
+| Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Mirror puddles with moving ripples | `view=student-centre&weather=wet`; phones use the sky reflection only |
@@ -23,11 +24,12 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Curtain wall frames | Right half of `&row=facade` |
 | Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
-| Planted ground | Prairie clumps and bark mulch from `data/osm/ground.json`, around Swann Mall |
+| Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
+| Broom finish | Fine lines across concrete walks, near by only |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns and glass corners, frozen puddles |
-| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither |
+| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither, which changes every frame on laptops so that blending smooths it |
 
 ## How it is built
 

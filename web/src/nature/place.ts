@@ -33,7 +33,21 @@ export interface TreeFile {
 export interface PlantingFile {
   gone: number[];
   rounds: [number, number, number][];
+  /** Lines of clipped hedge, x and z of every bend. */
+  hedges: [number, number][][];
   rows: [...TreeFile["rows"][number], number?][];
+}
+
+/** Clipped shrubs, so close along each line that they grow into one another. */
+export function hedges(lines: PlantingFile["hedges"], kind: number): PlantingFile["rows"] {
+  return lines.flatMap((line) => line.slice(1).flatMap(([x, z], i) => {
+    const [fromX, fromZ] = line[i]!;
+    const count = Math.max(1, Math.round(Math.hypot(x - fromX, z - fromZ) / 0.55));
+    return Array.from({ length: count }, (_, k): PlantingFile["rows"][number] => {
+      const t = (k + 0.5) / count;
+      return [fromX + (x - fromX) * t, fromZ + (z - fromZ) * t, kind, 1 + 0.03 * Math.sin(k * 2.4), 0.5, 0];
+    });
+  }));
 }
 
 /** The City rows without what is not there. They keep their place in the list, so every other plant keeps its looks. */
