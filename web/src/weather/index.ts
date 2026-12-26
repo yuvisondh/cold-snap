@@ -1,6 +1,97 @@
-import type { Module, World } from "../world/world";
+import { Vector2 } from "three/webgpu";
+import { shared } from "../world/shared";
+import { CAMPUS, type Module, type World } from "../world/world";
+import { Air } from "./air";
+import { foliage, typicalWeather } from "./climate";
+import { Cover } from "./cover";
+import { Fall } from "./fall";
+import { liveWeather, type Report } from "./live";
+import { approach, evolve, gust, snowCover } from "./state";
 
-/** Stand-in until the weather module is built. */
-export async function create(_world: World): Promise<Module> {
-  return {};
+const HOUR = 3600_000;
+/** Further than this from the real date, the real weather no longer fits and a typical one is shown. */
+const ANOTHER_DAY = 48 * HOUR;
+
+/**
+ * Calgary's weather, real or wished for, and everything that falls or blows.
+ * Writes world.weather, world.weatherReport and the weather values in shared.ts.
+ */
+export async function create(world: World): Promise<Module> {
+  const picture = new URLSearchParams(location.search).has("at");
+  const laptop = world.tier === "laptop";
+  const air = new Air(world, new Cover(world.terrain, world.buildings, CAMPUS, laptop ? 1 : 2));
+  const fall = new Fall(air, laptop ? 42_000 : 9000);
+
+  /** The real or typical weather, moving on between two reports. */
+  let real = typicalWeather(world.time);
+  let gustiness = 1.4;
+  let elsewhere = picture;
+  let lastTime = world.time;
+  let wished = false;
+  /** Seconds left in which changes happen quickly, after a wish or a jump in time. */
+  let hurry = 0;
+  let sinceReport = 0;
+  world.weather = { ...real };
+
+  const take = (report: Report) => {
+    if (report === world.weatherReport) return;
+    if (!world.weatherReport) hurry = 5;
+    world.weatherReport = report;
+    if (elsewhere) return;
+    real = { ...report.weather };
+    gustiness = report.gustiness ?? 1.4;
+  };
+  const ask = () => void liveWeather().then(take);
+  if (!picture) {
+    // Wait a moment for the real weather, so the campus does not change just after it appears.
+    await Promise.race([liveWeather().then(take), new Promise((done) => setTimeout(done, 1500))]);
+    world.weather = { ...real };
+  }
+
+  const wind = new Vector2();
+  return {
+    objects: [fall.mesh],
+    update(frame) {
+      // Pictures move by equal steps, so the same address gives the same picture.
+      const dt = picture ? 1 / 60 : frame;
+      const jump = Math.abs(world.time - lastTime) > 5 * 60_000;
+      const hours = jump ? 0 : Math.max(world.time - lastTime, 0) / HOUR;
+      lastTime = world.time;
+      const away = picture || Math.abs(world.time - Date.now()) > ANOTHER_DAY;
+      if (away) real = typicalWeather(world.time);
+      else Object.assign(real, evolve(real, real, hours));
+      if (away !== elsewhere) {
+        elsewhere = away;
+        if (!away && world.weatherReport) real = { ...world.weatherReport.weather };
+      }
+      sinceReport += dt;
+      if (sinceReport > 60 && !picture) sinceReport = 0, ask();
+
+      const wish = world.weatherWish;
+      if (jump || !!wish !== wished) hurry = 5;
+      wished = !!wish;
+      hurry = Math.max(hurry - dt, 0);
+      const share = picture ? 1 : 1 - Math.exp(-dt * (wish || hurry > 0 ? 1.3 : 0.05));
+      world.weather = approach(world.weather, wish ?? real, share);
+
+      const now = world.weather;
+      const swell = gust(air.clock.value, wish ? 1.45 : gustiness);
+      const heading = ((now.windFrom + 180) * Math.PI) / 180 + swell.turn;
+      const speed = now.windSpeed * swell.factor;
+      wind.set(Math.sin(heading) * speed, -Math.cos(heading) * speed);
+      shared.wind.value.copy(wind);
+      shared.snowDepth.value = now.snowDepth;
+      shared.snowCover.value = snowCover(now.snowDepth, now.temperature);
+      shared.wetness.value = now.wetness;
+      const { leaves, autumn } = foliage(world.time);
+      shared.leaves.value = leaves;
+      shared.autumn.value = autumn;
+
+      air.lying.value = shared.snowCover.value * now.snowDepth;
+      air.calm.value = world.settings.reducedMotion ? 1 : 0;
+      // Between buildings, at head height, the wind is about two thirds of the forecast's 10 m wind.
+      air.update(dt, wind.multiplyScalar(0.65));
+      fall.update(dt, now.precipitation, now.intensity, now.temperature, now.windSpeed);
+    },
+  };
 }
