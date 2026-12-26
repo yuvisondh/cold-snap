@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BONE, Motion, POSE, type Clip, type Pose } from "./motion";
+import { BONE, HOLD, Motion, POSE, type Clip, type Pose } from "./motion";
 
 const folder = new URL("../../public/people/", import.meta.url);
 const raw = readFileSync(new URL("motion.bin", folder));
@@ -75,11 +75,33 @@ it.each(["f", "m"] as const)("%s: hands reach pockets, straps and tables without
   const joint = (clip: Clip, bone: number, phase = 0) => (motion.write(pose(clip, { phase }), out, 0), motion.jointAt(sex, bone, out, 0));
   const far = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
   const plain = motion.clip(sex, "breathe");
-  for (const name of ["pockets", "strap", "desk", "brush"] as const) for (const phase of [0, 0.3, 0.7]) for (const upper of [7, 11]) {
+  for (const name of ["pockets", "strap", "desk", "brush", "umbrella"] as const) for (const phase of [0, 0.3, 0.7]) for (const upper of [7, 11]) {
     const clip = motion.clip(sex, name);
     for (const bone of [upper, upper + 1]) expect(far(joint(clip, bone, phase), joint(clip, bone + 1, phase))).toBeCloseTo(far(joint(plain, bone), joint(plain, bone + 1)), 2);
   }
   const hips = joint(plain, BONE.pelvis);
   for (const hand of [9, 13]) expect(far(joint(motion.clip(sex, "pockets"), hand), hips)).toBeLessThan(0.24);
-  expect(joint(motion.clip(sex, "brush"), 13)[1]).toBeLessThan(0.78);
+  // Sweeping a bench 0.46 m high: the fingers, some 0.15 m below the wrist, are on it, the feet are on the ground, and the body
+  // bends without folding in two.
+  for (const phase of [0, 0.25, 0.5, 0.75]) {
+    const at = (bone: number) => joint(motion.clip(sex, "brush"), bone, phase);
+    expect(at(13)[1]).toBeGreaterThan(0.46);
+    expect(at(13)[1]).toBeLessThan(0.66);
+    expect(at(BONE.neck)[1]! - at(BONE.pelvis)[1]!).toBeGreaterThan(0.2);
+    for (const foot of [BONE.leftFoot, BONE.rightFoot]) expect(at(foot)[1]).toBeCloseTo(joint(plain, foot)[1]!, 2);
+  }
+});
+
+it.each(["f", "m"] as const)("%s: the hand stays on the pole of an umbrella while walking", (sex) => {
+  const out = new Float32Array(POSE);
+  const chest = 3 * 12, hand = 13;
+  for (const gait of ["walk", "walk2", "stroll", "brisk", "breathe"] as const) for (let phase = 0; phase < 1; phase += 0.05) {
+    motion.write(pose(motion.clip(sex, gait), { phase, upper: motion.clip(sex, "umbrella"), upperShare: 0.96 }), out, 0);
+    // Both joints and the hold as the chest carries them; the palm is 8 cm beyond the wrist, straight on from it.
+    const joint = motion.jointAt(sex, 3, out, 0), wrist = motion.jointAt(sex, hand, out, 0);
+    const hold = joint.map((v, k) => v + out[chest + k * 4]! * HOLD[0] + out[chest + k * 4 + 1]! * HOLD[1] + out[chest + k * 4 + 2]! * HOLD[2]);
+    const gap = Math.hypot(...hold.map((v, k) => v - wrist[k]!));
+    expect(gap, `${gait} ${phase}`).toBeGreaterThan(0.05);
+    expect(gap, `${gait} ${phase}`).toBeLessThan(0.11);
+  }
 });

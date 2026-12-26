@@ -5,7 +5,7 @@ import {
 
 /** Everything blender/people/ packed for the browser: body parts, garments, their pictures and their points. */
 
-export const SLOTS = ["skin", "hair", "top", "bottom", "shoes", "jacket", "second", "hat", "scarf", "glove", "bag", "own"] as const;
+export const SLOTS = ["skin", "hair", "top", "bottom", "shoes", "jacket", "second", "hat", "scarf", "glove", "bag", "own", "umbrella", "arms"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Sex = "f" | "m";
 

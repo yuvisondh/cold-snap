@@ -1,4 +1,5 @@
 import { Color, DataTexture, RedIntegerFormat, UnsignedIntType } from "three/webgpu";
+import { seeded } from "../world/random";
 import { SLOTS, type Library, type Part, type Sex, type Slot } from "./library";
 
 /** Who wears what: puts heads, clothes and gear together into whole people, and picks their colours. */
@@ -19,12 +20,29 @@ export interface Figure {
   jacket: string | null;
   bag: boolean;
   phone: boolean;
+  umbrella: boolean;
+  /** Colour for the arms and knees of a borrowed body, or null for one's own. */
+  arms: number[] | null;
   /** Start and length of the corner lists: near skin, near cloth, mid skin, mid cloth, far. */
   lists: [number, number][];
 }
 
 type Random = () => number;
 const pick = <T>(random: Random, list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+
+/** People whose own clothes are one long robe or dress. One figure each is enough: there are few like them. */
+const ROBES = ["male-adult-15", "female-adult-06"];
+/** Whose own clothes leave arms or knees bare: right for summer, too cold for autumn without a jacket. Everybody else models a jacket, a suit, a hoodie or wool. */
+export const LIGHT: Record<Sex, string[]> = {
+  f: ["female-adult-01", "female-adult-03", "female-adult-08", "female-adult-15"],
+  m: ["male-adult-01", "male-adult-09", "male-adult-16"],
+};
+/** His knitted cap is part of his head, so he stays away in summer. */
+const CAPPED = "delivery-male-01";
+/** Whose clothes close around every neck. The other light tops leave a hole beside the neck under another head. */
+export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01", "female-adult-15"], m: ["male-adult-01", "male-adult-09", "male-adult-16"] };
+/** Skin of somebody's hands, linear, for the arms of a body they borrow. */
+export const skinOf = (library: Library, person: string): number[] => library.part("body", person).skin!;
 
 /** Chances per season. */
 const RULES: Record<Season, { jackets: [string, number][]; bare: number; hood: number; hat: number; neck: number; gloves: number; snowBoots: number }> = {
@@ -40,8 +58,26 @@ function weighted(random: Random, list: [string, number][]): string {
   return list[0]![0];
 }
 
-/** Chooses `count` people. Heads come up in turn, so everybody is seen before anybody returns in other clothes. */
-export function chooseFigures(library: Library, season: Season, count: number, random: Random): Figure[] {
+/**
+ * What somebody does about rain: a hood up, an umbrella, or nothing. Everything else they wear stays the same, so that a
+ * shower does not change people's clothes before one's eyes.
+ */
+function shelter(figure: Figure, library: Library, random: Random): Figure {
+  const { sex, person, jacket } = figure;
+  const choice = random();
+  const hood = jacket && library.has("hooded", `${jacket}-${sex}`) && library.has("toque", person) && figure.wears.includes(`head ${person}`);
+  if (hood && choice < 0.55) {
+    const wears = figure.wears.map((w) => (w === `head ${person}` ? `tucked ${person}` : w.startsWith("hood ") ? w.replace("hood ", "hooded ") : w));
+    return { ...figure, wears };
+  }
+  if (choice > (hood ? 0.8 : 0.5)) return figure;
+  // One hand for the umbrella and one in a pocket leaves none for a phone.
+  return { ...figure, wears: [...figure.wears.filter((w) => !w.startsWith("phone")), `umbrella umbrella-${sex}`], phone: false, umbrella: true };
+}
+
+/** Chooses `count` people. Heads come up in turn, so everybody is seen before anybody returns in other clothes. The same `seed` gives the same people, dry or in the rain. */
+export function chooseFigures(library: Library, season: Season, count: number, seed: number, rain = false): Figure[] {
+  const random = seeded(seed);
   const heads = library.parts.filter((p) => p.kind === "head").sort(() => random() - 0.5);
   const women = heads.filter((h) => h.sex === "f"), men = heads.filter((h) => h.sex === "m");
   const rules = RULES[season];
@@ -52,10 +88,21 @@ export function chooseFigures(library: Library, season: Season, count: number, r
     const head = list[Math.floor(i / 2) % list.length]!;
     const { sex, name: person } = head;
     const wears: string[] = [];
-    const bare = random() < rules.bare;
+    const bare = random() < rules.bare && !(season === "cool" && LIGHT[sex].includes(person));
     const jacket = bare ? null : weighted(random, rules.jackets);
     const bag = random() < 0.48;
-    if (bare) wears.push(`head ${person}`, `body ${person}`);
+    if (bare && ROBES.includes(person) && out.some((f) => f.person === person && !f.jacket)) {
+      i += 2; // the next head of the same sex
+      continue;
+    }
+    // In summer nearly everybody is lightly dressed: who models something warm comes half as often and mostly in borrowed clothes.
+    const warmly = season === "warm" && !LIGHT[sex].includes(person) && !ROBES.includes(person);
+    if (warmly && (person === CAPPED || random() < 0.5)) {
+      i += 2;
+      continue;
+    }
+    const body = warmly && random() > 0.12 ? pick(random, LENDS[sex]) : person;
+    if (bare) wears.push(`head ${person}`, `body ${body}`);
     else {
       const canHat = library.has("toque", person);
       const hooded = canHat && (jacket === "parka" || jacket === "puffer") && random() < rules.hood;
@@ -70,18 +117,19 @@ export function chooseFigures(library: Library, season: Season, count: number, r
       wears.push(`legs ${pick(random, legs).name}`);
       wears.push(random() < rules.gloves ? `gloves gloves-${sex}` : `hands ${person}`);
       if (random() < rules.snowBoots) wears.push(`boots snow-${sex}`);
-      else if (season !== "cool" && random() < 0.35) wears.push(`boots leather-${sex}`);
+      else if (rules.snowBoots && random() < 0.35) wears.push(`boots leather-${sex}`);
     }
     if (bag) wears.push(`pack pack-${sex}`);
     const phone = !wears.some((w) => w.startsWith("gloves")) && random() < 0.35;
     if (phone) wears.push(`phone phone-${sex}`);
     const key = wears.join();
-    if (seen.has(key)) continue;
+    // Without a jacket there are few outfits a head. They may come twice, or jackets would take their place in summer.
+    if (!bare && seen.has(key)) continue;
     seen.add(key);
     i = out.length + 1;
-    out.push({ sex, person, wears, jacket, bag, phone, lists: [] });
+    out.push({ sex, person, wears, jacket, bag, phone, umbrella: false, arms: bare && body !== person ? skinOf(library, person) : null, lists: [] });
   }
-  return out;
+  return rain ? out.map((figure) => shelter(figure, library, random)) : out;
 }
 
 const WIDE = 2048;
@@ -139,17 +187,29 @@ export class Wardrobe {
     const boots = parts.find((p) => p.kind === "boots");
     let shaft = 0;
     if (boots?.style === "snow") library.triangles(boots, 1, (a) => (shaft = Math.max(shaft, library.height(a) - 0.045)));
+    // Under a raised hood hair stays inside: what would hang out below it or behind it is left out.
+    const raised = parts.find((p) => p.kind === "hooded");
+    let [floor, back] = [-Infinity, -Infinity];
+    if (raised) {
+      [floor, back] = [Infinity, Infinity];
+      library.triangles(raised, 1, (a) => {
+        const { at } = library.read(a);
+        [floor, back] = [Math.min(floor, at[1] + 0.03), Math.min(back, at[2])];
+      });
+    }
+    const outside = (point: number) => { const { at } = library.read(point); return at[1] < floor || (at[2] < back + 0.16 && Math.hypot(at[0], at[2] - back - 0.16) > 0.115); };
     const skin: number[] = [], cloth: number[] = [];
     for (const part of parts) {
       const legs = part.kind === "legs";
       library.triangles(part, level, (a, b, c) => {
         const slot = library.slot(a);
         if (hatless && slot === "hat") return;
+        if (raised && slot === "hair" && (outside(a) || outside(b) || outside(c))) return;
         if (legs) {
           const y = (library.height(a) + library.height(b) + library.height(c)) / 3;
           if (y > hem + 0.05 || y < shaft || (boots && slot === "shoes")) return;
         }
-        (slot === "skin" || slot === "hair" ? skin : cloth).push(a, b, c);
+        (slot === "skin" || slot === "hair" || slot === "arms" ? skin : cloth).push(a, b, c);
       });
     }
     return [skin, cloth];
@@ -171,6 +231,8 @@ const GLOVES = [0x202124, 0x202124, 0x2b2c30, 0x4a3a30, 0x5b5f66, 0x7a2a2a].map(
 const BOOTS = [0x1a1816, 0x2b211b, 0x4d3626, 0x6e5138, 0x3a3b3d].map(linear);
 const HAIR = [0x120e0c, 0x1d1511, 0x2f2018, 0x4a3122, 0x5d3a26].map(linear);
 
+const BROLLIES = [0x17181a, 0x17181a, 0x17181a, 0x1c2740, 0x1c2740, 0x4a4d52, 0x7a1f26, 0x1f5a55, 0xb08a2e].map(linear);
+
 /** Red, green, blue and amount for each slot, in the order of SLOTS. `cold` people wear darker, plainer things. */
 export function chooseColours(figure: Figure, random: Random, out: Float32Array, at: number): void {
   const set = (slot: Slot, rgb: [number, number, number], amount: number) => {
@@ -180,6 +242,7 @@ export function chooseColours(figure: Figure, random: Random, out: Float32Array,
   const none: [number, number, number] = [0, 0, 0];
   set("skin", none, 0);
   set("own", none, 0);
+  out.set([...(figure.arms ?? none), figure.arms ? 1 : 0], at + SLOTS.indexOf("arms") * 4);
   const jacket = pick(random, figure.jacket === "coat" ? WOOL : COATS);
   const knit = pick(random, KNITS);
   set("jacket", jacket, 1);
@@ -192,4 +255,5 @@ export function chooseColours(figure: Figure, random: Random, out: Float32Array,
   set("bottom", pick(random, TROUSERS), random() < 0.6 ? 0.75 : 0);
   set("shoes", pick(random, BOOTS), figure.wears.some((w) => w.startsWith("boots")) ? 1 : random() < 0.4 ? 0.6 : 0);
   set("hair", pick(random, HAIR), random() < 0.45 ? 0.7 : 0);
+  set("umbrella", pick(random, BROLLIES), 1);
 }

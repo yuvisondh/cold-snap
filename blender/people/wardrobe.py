@@ -412,7 +412,7 @@ def hood_up(fit, tile, hair, fur=False):
     up = unit(np.array([0, 1, 0]) - ahead * ahead[1])
     side = np.array([1.0, 0, 0])
     n = 13
-    polar = np.radians(np.linspace(3, 116, n))
+    polar = np.radians(np.linspace(0.3, 116, n))
     ring = np.linspace(-np.pi, np.pi, 23)  # starts and ends at the chin
     around = up[None] * np.cos(ring)[:, None] + side[None] * np.sin(ring)[:, None]
     dirs = -ahead * np.cos(polar)[:, None, None] + around[None] * np.sin(polar)[:, None, None]
@@ -425,6 +425,14 @@ def hood_up(fit, tile, hair, fur=False):
     chin = np.clip((eye[1] - 0.06 - p[..., 1]) / 0.08, 0, 1)
     p[..., 1] = np.where(p[..., 1] < low, low, p[..., 1])
     p[..., 0] *= 1 - 0.12 * chin
+    # Below its widest place it falls straight down to the shoulders, outside the collar, so no neck shows from behind.
+    lowest = p[..., 1].min()
+    hang = np.clip((centre[1] - p[..., 1]) / (centre[1] - lowest), 0, 1)
+    axis = np.stack([0 * hang, centre[2] + (fit.neck[2] - centre[2]) * hang], -1)
+    out = p[..., [0, 2]] - axis
+    far = np.linalg.norm(out, axis=-1).clip(1e-3)
+    p[..., [0, 2]] = axis + out * np.maximum(0.128 * smooth(0, 0.3, hang) / far, 1)[..., None]
+    p[..., 1] -= hang * (lowest - fit.neck[1] + 0.008)
     lip = p[-1:] + (centre + ahead * 0.05 - p[-1:]) * 0.12 - ahead * 0.03
     p = np.concatenate([p, lip])
     if (grid_normals(p, True)[:-1] * dirs).sum() < 0:
@@ -786,4 +794,41 @@ def prop(size, bone, at, turn, tile, rect, colour, round_edge=0.2):
     return m
 
 
-__all__ = ["Tile", "Fitter", "jacket", "hood_down", "hood_up", "toque", "cover_hair", "gaiter", "scarf", "boots", "backpack", "gloves", "prop"]
+def umbrella(joints, tile, cloth, pole):
+    """An open umbrella over the head. It hangs on the chest, so it stays upright, and the pose brings the right hand to it."""
+    eye = (joints["LEye"] + joints["REye"]) / 2
+    grip = joints["Spine2"] + np.array([-0.12, 0.06, 0.24])  # HOLD in web/src/crowd/motion.ts
+    top = np.array([-0.07, eye[1] + 0.41, joints["Head"][2] + 0.18])
+    up = unit(top - grip)
+    side = unit(np.cross(up, [0, 0, 1.0]))
+    ahead = np.cross(side, up)
+    ribs, bend = 8, 1.25
+    turn = np.linspace(0, 2 * np.pi, ribs * 3 + 1)[None]
+    t = np.linspace(0.02, 1, 6)[:, None]
+    panel = np.cos(np.pi / ribs) / np.cos((np.arange(ribs * 3 + 1) % 3 / 3 - 0.5) * 2 * np.pi / ribs)[None]
+    r = 0.50 * np.sin(t * bend) / np.sin(bend) * (1 - 1.15 * (1 - panel) * t)
+    drop = 0.15 * (1 - np.cos(t * bend)) / (1 - np.cos(bend)) * np.ones_like(turn)
+    p = top + side * (r * np.cos(turn))[..., None] + ahead * (r * np.sin(turn))[..., None] - up * drop[..., None]
+    if (grid_normals(p, True) @ up).sum() < 0:
+        p = p[:, ::-1]
+    chest = np.zeros(len(BONES))
+    chest[BONE["Spine2"]] = 1
+    h, w = round(cloth[3] * TILE), round(cloth[2] * TILE)
+    near = np.abs((np.linspace(0, ribs, w) + 0.5) % 1 - 0.5)[None]
+    seam = -0.0015 * np.exp(-((near / 0.05) ** 2)) * np.ones((h, 1))
+    made = [wrap(p, np.broadcast_to(chest, (*p.shape[:2], len(BONES))), "umbrella", tile, cloth, seam)]
+    # Handle, pole and tip in one tube.
+    along = np.array([-0.075, -0.074, 0.055, 0.056, 0.5, np.linalg.norm(top - grip), np.linalg.norm(top - grip) + 0.045])
+    thick = np.array([0.002, 0.013, 0.013, 0.0045, 0.0045, 0.0045, 0.002])
+    ring = np.linspace(0, 2 * np.pi, 7)
+    tube = grip + up * along[:, None, None] + (side * np.cos(ring)[:, None] + ahead * np.sin(ring)[:, None])[None] * thick[:, None, None]
+    if (grid_normals(tube, True)[2:5] * (tube[2:5] - tube[2:5].mean(1, keepdims=True))).sum() < 0:
+        tube = tube[:, ::-1]
+    m = wrap(tube, np.broadcast_to(chest, (*tube.shape[:2], len(BONES))), "own", tile, pole)
+    x, y, w, h = (round(v * TILE) for v in pole)
+    tile.shade[y:y + h, x:x + w], tile.mask[y:y + h, x:x + w] = 0.32, 0
+    tile.shade[y:y + h * 5 // 12, x:x + w] = 0.015
+    return join(*made, m)
+
+
+__all__ = ["Tile", "Fitter", "jacket", "hood_down", "hood_up", "toque", "cover_hair", "gaiter", "scarf", "boots", "backpack", "gloves", "prop", "umbrella"]

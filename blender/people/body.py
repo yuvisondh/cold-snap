@@ -14,7 +14,7 @@ BONES = ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head",
          "L Thigh", "L Calf", "L Foot", "L Toe0", "R Thigh", "R Calf", "R Foot", "R Toe0"]
 BONE = {b: i for i, b in enumerate(BONES)}
 # What a point belongs to, so each person can have their own colours.
-SLOTS = ["skin", "hair", "top", "bottom", "shoes", "jacket", "second", "hat", "scarf", "glove", "bag", "own"]
+SLOTS = ["skin", "hair", "top", "bottom", "shoes", "jacket", "second", "hat", "scarf", "glove", "bag", "own", "umbrella", "arms"]
 SLOT = {s: i for i, s in enumerate(SLOTS)}
 
 

@@ -7,6 +7,8 @@ import sys
 
 import numpy as np
 from PIL import Image
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 import wardrobe as wd
 from body import BONE, BONES, RAW, ROOT, SLOT, SLOTS, join, load, unit
@@ -14,11 +16,12 @@ from wardrobe import TILE
 
 OUT = ROOT / "web" / "public" / "people"
 # Trousers that reach the shoes can be worn under a winter jacket. Hats are left off people who already wear one.
+# skin: how far a piece may be from the colour of the hands and still be skin, where the usual 0.2 gets it wrong.
 PEOPLE = {
     "female-adult-01": dict(legs=True, hat=True), "female-adult-03": dict(legs=True, hat=True), "female-adult-05": dict(legs=True, hat=True),
-    "female-adult-06": dict(legs=False, hat=False), "female-adult-08": dict(legs=True, hat=True), "female-adult-11": dict(legs=False, hat=True),
-    "female-adult-12": dict(legs=False, hat=True), "female-adult-15": dict(legs=False, hat=True), "business-female-01": dict(legs=True, hat=True),
-    "male-adult-01": dict(legs=False, hat=True), "male-adult-04": dict(legs=True, hat=True), "male-adult-05": dict(legs=True, hat=True),
+    "female-adult-06": dict(legs=False, hat=False), "female-adult-08": dict(legs=True, hat=True), "female-adult-11": dict(legs=False, hat=True, skin=0.27),
+    "female-adult-12": dict(legs=False, hat=True, skin=0.33), "female-adult-15": dict(legs=False, hat=True, skin=0.30), "business-female-01": dict(legs=True, hat=True),
+    "male-adult-01": dict(legs=False, hat=True), "male-adult-04": dict(legs=True, hat=True), "male-adult-05": dict(legs=True, hat=True, skin=0.10),
     "male-adult-07": dict(legs=True, hat=True), "male-adult-09": dict(legs=True, hat=True), "male-adult-12": dict(legs=True, hat=True),
     "male-adult-15": dict(legs=False, hat=False), "male-adult-16": dict(legs=True, hat=True), "delivery-male-01": dict(legs=True, hat=False),
 }
@@ -85,19 +88,23 @@ def tone(rgb):
     return rgb / np.maximum(rgb.sum(-1, keepdims=True), 1e-4)
 
 
-def dress(mesh, rgba, joints):
+def dress(mesh, rgba, joints, limit):
     """Says what each point of an avatar's body is: skin, top, trousers or shoes."""
     seen = sample(rgba, mesh.uv)
     hand = mesh.weight[:, [BONE["L Hand"], BONE["R Hand"]]].sum(1) > 0.8
     skin = np.median(seen[hand], 0)
     alike = np.linalg.norm(tone(seen) - tone(skin), axis=1) + 0.35 * np.abs(np.log(np.maximum(wd.lum(seen), 1e-3) / wd.lum(skin)))
-    leg = mesh.weight[:, [BONE[b] for b in BONES if any(k in b for k in ("Thigh", "Calf"))]].sum(1)
     foot = mesh.weight[:, [BONE[b] for b in BONES if any(k in b for k in ("Foot", "Toe"))]].sum(1)
     y = mesh.pos[:, 1]
-    slot = np.where((y < joints["Pelvis"][1] + 0.07) & (leg + foot + mesh.weight[:, BONE["Pelvis"]] > 0.3), SLOT["bottom"], SLOT["top"])
+    # Shirts, trousers and bare arms are pieces of their own. Judged whole, a hem over the hips still belongs to the
+    # shirt and a beige jacket does not get patches of skin.
+    joined = mesh.tri[:, [0, 1, 1, 2]].reshape(-1, 2).T
+    piece = connected_components(coo_matrix((np.ones(joined.shape[1]), joined), (len(y), len(y))), False)[1]
+    middle = np.bincount(piece, y) / np.bincount(piece)
+    bare = np.array([np.median(alike[piece == i]) < limit or hand[piece == i].mean() > 0.5 for i in range(piece.max() + 1)])[piece]
+    slot = np.where(middle[piece] < joints["Pelvis"][1] + 0.02, SLOT["bottom"], SLOT["top"])
     slot = np.where((foot > 0.5) & (y < 0.12), SLOT["shoes"], slot)
-    bare = (alike < 0.20) & (slot != SLOT["shoes"])
-    mesh.slot = np.where(hand | bare, SLOT["skin"], slot)
+    mesh.slot = np.where(bare & (slot != SLOT["shoes"]), SLOT["skin"], slot)
     return skin
 
 
@@ -108,8 +115,15 @@ def face(mesh, rgba, joints, covered):
     cheek = (np.abs(mesh.pos[:, 0]) < 0.05) & (np.abs(mesh.pos[:, 1] - eye[1] + 0.03) < 0.015) & (mesh.pos[:, 2] > eye[2])
     skin = np.median(seen[cheek], 0) if cheek.any() else np.array([0.4, 0.28, 0.2])
     alike = np.linalg.norm(tone(seen) - tone(skin), axis=1) * 1.6 + 0.4 * np.abs(np.log(np.maximum(wd.lum(seen), 1e-3) / wd.lum(skin)))
+    if covered:
+        # White cloth all around the face: only colour tells it from skin, and only place tells it from the eyes.
+        cloth = seen.max(1) < seen.min(1).clip(1e-3) * 1.3
+        for side in ("LEye", "REye"):
+            cloth &= np.linalg.norm(mesh.pos - joints[side], axis=1) > 0.025
+        mesh.slot = np.where(cloth, SLOT["hat"], SLOT["skin"])
+        return
     front = (mesh.pos[:, 2] > eye[2] - 0.045) & (mesh.pos[:, 1] < eye[1] + 0.035)
-    mesh.slot = np.where((alike < 0.42) | front, SLOT["skin"], SLOT["hat"] if covered else SLOT["hair"])
+    mesh.slot = np.where((alike < 0.42) | front, SLOT["skin"], SLOT["hair"])
 
 
 def main():
@@ -132,7 +146,9 @@ def main():
         body, head = meshes["body"], meshes["head"]
         body.layer[:] = sheet.picture(*pictures["body"])
         head.layer[:] = sheet.picture(*pictures["head"])
-        skin = dress(body, sheet.colour[-2], joints)
+        skin = dress(body, sheet.colour[-2], joints, plan.get("skin", 0.20))
+        if name == "female-adult-06":  # one long dress, so one colour
+            body.slot = np.where(body.slot == SLOT["bottom"], SLOT["top"], body.slot)
         face(head, sheet.colour[-1], joints, name == "female-adult-06")
         hair = meshes.get("opacity")
         if hair:
@@ -153,7 +169,10 @@ def main():
             hair.slot[:] = SLOT["hat"] if name == "female-adult-06" else SLOT["hair"]
             corner[1] += 1
         loaded[name] = dict(sex=sex, body=body, head=head, hair=hair, joints=joints, plan=plan)
-        keep(name, "body", sex, body, person=name, skin=[round(float(v), 4) for v in skin])
+        # Bare arms and legs are apart from the face, so that a head can borrow this body.
+        dressed = body.pick(np.ones(len(body.tri), bool))
+        dressed.slot = np.where(dressed.slot == SLOT["skin"], SLOT["arms"], dressed.slot)
+        keep(name, "body", sex, dressed, person=name, skin=[round(float(v), 4) for v in skin])
         keep(name, "head", sex, join(head, hair) if hair else head, person=name)
         bone = body.bone()
         arms = [BONE[f"{s} {b}"] for s in "LR" for b in ("Forearm", "Hand")]
@@ -176,7 +195,7 @@ def main():
             made = [("jacket", wd.jacket(fit, tile, {**sizes, "hem": hem, "rows": 20 if sizes["hem"] > -0.1 else 26}))]
             if style != "coat":
                 made.append(("hood", wd.hood_down(fit, tile, fur=style == "parka", size=1.12 if style == "parka" else 0.95)))
-            if style in ("parka", "puffer"):
+            if style != "coat":
                 made.append(("hooded", wd.hood_up(fit, tile, model["head"], fur=style == "parka")))
             sheet.tile(tile)
             for kind, mesh in made:
@@ -190,6 +209,7 @@ def main():
             ("leather", "boots", wd.boots(fit, gear, (0.5, 0.28, 0.5, 0.33), shaft=0.19, thick=0.004, kind="leather")),
             ("pack", "pack", wd.backpack(fit, gear, (0, 0.62, 0.7, 0.38))),
             ("gloves", "gloves", wd.gloves(model["body"], joints, gear, (0.72, 0.62, 0.28, 0.2))),
+            ("umbrella", "umbrella", wd.umbrella(joints, gear, (0.83, 0.84, 0.16, 0.10), (0.83, 0.95, 0.16, 0.04))),
             ("phone", "phone", wd.prop((0.074, 0.150, 0.009), "R Hand", hand + unit(hand - joints["R Forearm"]) * 0.09, np.eye(3), gear, (0.72, 0.84, 0.1, 0.15), (0.012, 0.012, 0.014))),
         ]
         sheet.tile(gear)

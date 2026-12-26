@@ -13,7 +13,7 @@ const OUT = "web/public/people/";
 const WANT = {
   body: [4400, 800, 120], head: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
   gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
-  boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2],
+  boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2], umbrella: [330, 130, 34],
 };
 const SPAN = 3.4; // metres covered by 16 bits, from -1.2
 
