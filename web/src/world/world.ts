@@ -42,7 +42,7 @@ export interface World {
   route: Route | null;
   /** What the visitor chose. Owner: ui; the player module may switch `camera`. */
   settings: Settings;
-  /** Set to preview a route or a building from the air; the player module clears it when the flight ends. */
+  /** Set by ui to preview a route or building from the air. Second writer: player sets it to null when the flight ends. */
   flyover: Route | Place | null;
   /** True while a full panel or a countdown needs the person to stand still. Owner: ui. */
   paused: boolean;
