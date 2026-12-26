@@ -101,7 +101,8 @@ export async function create(world: WithIndoor): Promise<Module> {
   const walk = new Walk(world);
   // In a tunnel the lawn above is not in the camera's way.
   const floorForCamera = (x: number, z: number) => (walk.obstacles?.indoors ? footing.floorAt(x, z, body.y) ?? -Infinity : world.heightAt(x, z));
-  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera);
+  const inside = (x: number, z: number) => footing.floorAt(x, z, body.y) !== null || footing.roofedAt(x, z);
+  const view = new PersonCamera(camera, () => walk.obstacles, floorForCamera, inside);
   let ways: Nav | null = null;
   let flight: Flight | null = null;
   let flown: World["flyover"] = null;
@@ -137,7 +138,7 @@ export async function create(world: WithIndoor): Promise<Module> {
 
       if (world.flyover !== flown) {
         flown = world.flyover;
-        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: world.heightAt }, camera, settings.reducedMotion);
+        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: (x, z) => world.terrain.heightAt(x, z) }, camera, settings.reducedMotion);
         input.readTouched();
       }
 
