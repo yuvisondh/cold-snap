@@ -2,12 +2,12 @@ import {
   BackSide, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, RepeatWrapping, RGBAFormat,
   SphereGeometry, Vector3, type WebGPURenderer,
 } from "three/webgpu";
-import { atan, cameraPosition, dot, float, Fn, fract, If, mix, normalize, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4, sin, cos, floor } from "three/tsl";
+import { atan, cameraPosition, dot, float, Fn, fract, If, mix, normalize, positionWorld, smoothstep, texture, uv, vec2, vec3, vec4, sin, cos, floor } from "three/tsl";
 import { shared } from "../world/shared";
 import { SKY_COLS, SKY_ROWS } from "./atmosphere";
 import type { Clouds } from "./clouds";
 import type { Sky } from "./daylight";
-import { aside, Pass, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { aside, Pass, perFrame, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 
 const BASE = float(0);
@@ -38,7 +38,7 @@ export class SkyView {
   private readonly aroundPass: Pass;
   private readonly aroundNode;
   /** Sky colour brought down by falling snow and rain. */
-  private readonly veil = uniform(new Color());
+  private readonly veil = perFrame(new Color());
   readonly mesh: Mesh;
 
   constructor(private readonly clouds: Clouds | null, size: number) {
@@ -170,7 +170,7 @@ function moon(d: Vec3): Vec3 {
 
 function stars(direction: Vec3): Vec3 {
   return Fn(() => {
-    const pole = uniform(POLE);
+    const pole = perFrame(POLE);
     const [c, s] = [cos(light.starTurn), sin(light.starTurn)];
     const d = direction.mul(c).add(pole.cross(direction).mul(s)).add(pole.mul(pole.dot(direction)).mul(c.oneMinus())).toVar();
     const total = vec3(0).toVar();
