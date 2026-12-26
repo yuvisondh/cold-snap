@@ -90,6 +90,14 @@
     "A gas turbine makes about three quarters of the electricity the campus uses in a year; its heat warms the campus."
   ],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/central-heating-cooling-plant"],
-  "assumptions": ["Compass side of the photo is not stated.", "Stacks are assumed from the use of the building."],
-  "unseen": ["roof", "south and west sides"]
+  "assumptions": [
+    "The photo shows the east side: the black entrance box stands where the City outline and the map's door have it, and the high hall is on the right, to the north.",
+    "Stacks, air handlers, coolers and pipes on the roof are assumed from the use of the building.",
+    "North, west and south sides repeat the green panels, louvres and red steel doors.",
+    "The bay of pale grey panels south of the entrance is read from a small, slanting part of the photo."
+  ],
+  "unseen": [
+    "roof",
+    "south, west and north sides"
+  ]
 }
