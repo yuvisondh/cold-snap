@@ -52,6 +52,7 @@ export class Litter {
     this.mesh = new Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    this.mesh.name = "litter";
   }
 
   update(): void {

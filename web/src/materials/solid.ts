@@ -241,8 +241,8 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     const open = finish.z;
 
     // Road spray climbs from the sills; the roof gathers dust.
-    const splash = smoothstep(1.5, 0.15, p.y.add(patch.g.sub(0.5).mul(1.1)));
-    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.22))) : float(0)).clamp(0, 0.92).toVar();
+    const splash = smoothstep(0.95, 0.15, p.y.add(patch.g.sub(0.5).mul(0.3)));
+    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.06))) : float(0)).clamp(0, 0.92).toVar();
     colour.assign(mix(colour, vec3(0.19, 0.17, 0.145).mul(fine.g.mul(0.5).add(0.75)), dirt));
     rough.assign(mix(rough, float(0.93), dirt));
     metal.mulAssign(dirt.oneMinus());

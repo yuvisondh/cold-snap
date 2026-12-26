@@ -3,7 +3,7 @@ import { along, thing, THINGS } from "./dress";
 import { furnish, REACH } from "./furnish";
 import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
-import { lookOf, type Look } from "./looks";
+import { BRIDGE, lookOf, type Look } from "./looks";
 import { boxOf, Edge, heightOf, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
 import type { Sheet } from "./sheet";
@@ -48,6 +48,7 @@ export class Shell {
   private readonly windows = new Map<number, Window[]>();
   private readonly things = new Map<number, { word: string; from: number }[]>();
   private readonly rinks = new Map<Piece, Rink>();
+  private readonly bridges = new Set<Piece>();
 
   constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly options: Options) {
     const longest = new Map<string | null, number>();
@@ -70,12 +71,13 @@ export class Shell {
     plan.signs.forEach((s, i) => this.cell(s.x, s.z).signs.push(i));
     this.lifts = liftDoors(plan);
     this.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
+    this.findBridges();
     plan.walls.forEach((w, n) => this.arrange(w, n));
     for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
 
     this.light = new RoomLight(plan);
     for (const piece of plan.pieces) {
-      const { lamp, bright } = lookOf(piece.place);
+      const { lamp, bright } = this.look(piece);
       const colour = [16, 8, 0].map((shift) => (((lamp >> shift) & 255) / 255) ** 2.2) as unknown as V3;
       for (const { spot, power } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright });
       for (const [x, z] of this.skylights(piece)) this.light.addOpening({ x, y: piece.y! + piece.h, z, nx: 0, ny: -1, nz: 0, area: 6 });
@@ -118,7 +120,7 @@ export class Shell {
     const build = new Builder(this.light.at, this.options.simple, 2.5);
     for (const n of walls) {
       const s = this.spot(this.plan.walls[n]!);
-      const look = lookOf(this.plan.pieces[this.plan.walls[n]![0]]!.place);
+      const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
       for (const { word, from } of this.things.get(n) ?? []) thing(build, word, s.moved(from), look, this.sheet!);
     }
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
@@ -156,6 +158,27 @@ export class Shell {
     return new Spot(x1, heightOf(this.plan.pieces[i]!, x1, z1), z1, (x2 - x1) / m, (z2 - z1) / m);
   }
 
+  private look(piece: Piece): Look {
+    return this.bridges.has(piece) ? BRIDGE : lookOf(piece.place);
+  }
+
+  /** A corridor with open air along most of both sides and nothing below it. */
+  private findBridges(): void {
+    const sides = new Map<Piece, [air: number, all: number]>();
+    for (const wall of this.plan.walls) {
+      const [i, x1, z1, x2, z2, kind] = wall;
+      const piece = this.plan.pieces[i]!;
+      if (piece.kind !== "floor" || piece.use || kind === Edge.Step || kind === Edge.Header) continue;
+      const m = Math.hypot(x2 - x1, z2 - z1);
+      const [x, , z] = this.spot(wall).at(m / 2, 0, -1.5);
+      const side = sides.get(piece) ?? [0, 0];
+      side[1] += m;
+      if (kind === Edge.Outer && this.options.ground(x, z) < piece.y! - 2.5) side[0] += m;
+      sides.set(piece, side);
+    }
+    for (const [piece, [air, all]] of sides) if (air > 12 && air > all * 0.6) this.bridges.add(piece);
+  }
+
   private arrange(wall: Wall, n: number): void {
     const [i, x1, z1, x2, z2, kind] = wall;
     const piece = this.plan.pieces[i]!;
@@ -166,7 +189,7 @@ export class Shell {
       const [x, , z] = s.at(m / 2, 0, -1.5);
       if (this.options.ground(x, z) < s.y + 0.75) {
         const head = piece.h > 3.5 ? piece.h - 0.7 : 2.38;
-        const count = Math.max(1, Math.round((m - 0.3) / 2.3));
+        const count = Math.max(1, Math.round((m - 0.3) / (this.bridges.has(piece) ? 1.8 : 2.3)));
         const bay = (m - 0.3) / count;
         this.windows.set(n, Array.from({ length: count }, (_, k) => ({ from: 0.15 + bay * k + 0.13, to: 0.15 + bay * (k + 1) - 0.13, sill: piece.use ? 0.45 : 0.85, head })));
         if (piece.use) return;
@@ -174,7 +197,7 @@ export class Shell {
     }
     // Slopes stay free, and so do walls close to a public door.
     if (piece.slope || m < 1.6 || this.plan.doors.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) return;
-    const { walls, sills } = lookOf(piece.place);
+    const { walls, sills } = this.look(piece);
     let words = (this.windows.has(n) ? sills : walls).split(" ").filter(Boolean);
     if (piece.use === "food") words = ["stall"];
     if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
@@ -255,7 +278,7 @@ export class Shell {
   // --- Rooms -------------------------------------------------------------------------------------------------------
 
   private room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number]): void {
-    const look = lookOf(piece.place);
+    const look = this.look(piece);
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
     const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
@@ -406,7 +429,7 @@ export class Shell {
     const wall = this.plan.walls[n]!;
     const [i, x1, z1, x2, z2, kind] = wall;
     const piece = this.plan.pieces[i]!;
-    const look = lookOf(piece.place);
+    const look = this.look(piece);
     const m = Math.hypot(x2 - x1, z2 - z1);
     const low: UV = [heightOf(piece, x1, z1), heightOf(piece, x2, z2)];
     const high: UV = [low[0] + piece.h, low[1] + piece.h];
@@ -447,6 +470,15 @@ export class Shell {
       at = w.to;
     }
     cover(at, m, 0.1, piece.h);
+    if (this.bridges.has(piece) && list.length) {
+      const brown: Surface = ["metal", 0x3d2a20];
+      for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
+        s.box(build, brown, u - 0.07, u + 0.07, 0, piece.h, 0, 0.1, "flr");
+        // Half a beam: the other half comes from the wall across.
+        s.box(build, brown, u - 0.07, u + 0.07, piece.h - 0.2, piece.h, 0.1, 1.8, "lrb");
+      }
+      s.box(build, ["wood", 0x8a5b38], 0, m, 0.9, 0.95, 0.1, 0.16, "ftb");
+    }
     if (look.lower && look.lower[0] === "wood" && !list.length) strip(["wood", 0x6e4a30], 0, m, look.split! - 0.02, look.split! + 0.03, 0.015);
 
     // Rails along stairs and ramps.
