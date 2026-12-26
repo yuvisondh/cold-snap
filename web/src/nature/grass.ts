@@ -268,12 +268,13 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     const luck = fract(float(blade).mul(0.618034).add(own.mul(3.1))).toVar();
     const root = patch.xy.add(spread.mul(PATCH)).toVar();
     const load = (at: V2) => textureLoad(map, ivec2(int(at.x).bitAnd(size - 1) as unknown as I, int(at.y).bitAnd(size - 1) as unknown as I)) as unknown as V4;
-    // Tufts: blades lean towards the nearest clump, those of Swann Mall towards one a foot across.
-    const tussock = load(floor(root.div(CELL))).w.greaterThan(1.5).toVar();
+    // Tufts: blades lean towards the nearest clump, those of Swann Mall towards one a foot across. A mown lawn stands almost even.
+    const untamed = load(floor(root.div(CELL))).w.toVar();
+    const tussock = untamed.greaterThan(1.5).toVar();
     const tuft = select(tussock, float(0.31), float(0.19)).toVar();
     const clump = floor(root.div(tuft)).toVar();
     const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(tuft);
-    root.assign(mix(root, heart, select(tussock, float(0.46), float(0.42))));
+    root.assign(mix(root, heart, select(tussock, float(0.46), untamed.min(0.6).mul(0.5).add(0.12))));
     const lush = random(clump.add(9.1)).toVar();
 
     const q = root.div(CELL).sub(0.5).toVar();
