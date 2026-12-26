@@ -1,17 +1,14 @@
 import grid from "../../../data/city/terrain.json";
 import type { Building } from "../world/buildings";
-import type { Surface } from "../world/ground";
+import type { Surface as CitySurface } from "../world/ground";
 import type { Rect } from "../world/terrain";
 
 // No three.js in here: this runs in a worker (see worker.ts).
 
+/** What streets adds to the City's list: mapped courts with pavers, and lawns cut out of old paving. */
+type Surface = Omit<CitySurface, "kind"> & { kind: CitySurface["kind"] | "grass"; pavers?: true };
+
 const WIDTH = 2048;
-/** One in three larger concrete plazas is laid with pavers. A guess: the City data does not say which. */
-const isPaved = (s: Surface, i: number) => s.kind === "concrete" && area(s.rings[0]!) > 120 && (i * 2654435761) % 3 === 0;
-
-const area = (ring: [number, number][]) =>
-  Math.abs(ring.reduce((sum, [x, z], i) => { const [a, b] = ring[(i + 1) % ring.length]!; return sum + x * b - a * z; }, 0) / 2);
-
 /** The same height as `Terrain.heightAt`, which would bring all of three.js into the worker. */
 export function heightReader(samples: Uint16Array): (x: number, z: number) => number {
   const cell = (col: number, row: number) =>
@@ -61,9 +58,9 @@ export function paintMaps(
     });
     return context.getImageData(0, 0, WIDTH, height).data;
   };
-  const hard = paint((fill) => surfaces.forEach((s, i) => {
+  const hard = paint((fill) => surfaces.forEach((s) => {
     if (s.kind === "water") return;
-    fill(s.kind === "gravel" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : isPaved(s, i) ? "#00f" : "#0f0", s.rings, 1);
+    fill(s.kind === "gravel" || s.kind === "grass" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : s.pavers ? "#00f" : "#0f0", s.rings, 1);
   }));
   const loose = paint((fill) => {
     for (const s of surfaces) fill(s.kind === "gravel" ? "#f00" : s.kind === "path" || s.kind === "sidewalk" ? "#0f0" : "#000", s.rings, 1);
