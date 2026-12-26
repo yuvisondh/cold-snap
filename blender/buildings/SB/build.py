@@ -97,7 +97,7 @@ def glazed(cell, floor, doors=None, depth=0.35, frame=FRAME):
         wall.downlights(glass.u0 + 0.4, glass.u1 - 0.4, -depth + 0.1, 0.0, glass.v1 - 0.002, 2.4, 0.18)
     if doors is None:
         return inner.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.1, plate=True)
-    if near:  # A card reader beside the glass.
+    if near and not glass.hidden:  # A card reader beside the glass.
         wall.box(glass.u1 + 0.16, glass.u1 + 0.24, floor + 1.05, floor + 1.18, 0, 0.03, FRAME)
     left, pair, right = inner.cols(doors, 2.4, None)
     if pair.h > 2.8:
