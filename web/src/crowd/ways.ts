@@ -45,10 +45,53 @@ interface Tree {
   cost: Float64Array;
 }
 
+/** Hands out the cheapest node first. Two lists of plain numbers, so a search leaves nothing behind. */
+class Heap {
+  size = 0;
+  private readonly costs: number[] = [];
+  private readonly nodes: number[] = [];
+
+  get least(): number {
+    return this.costs[0]!;
+  }
+
+  push(cost: number, node: number): void {
+    const { costs, nodes } = this;
+    let i = this.size++;
+    for (; i > 0; ) {
+      const up = (i - 1) >> 1;
+      if (costs[up]! <= cost) break;
+      costs[i] = costs[up]!;
+      nodes[i] = nodes[up]!;
+      i = up;
+    }
+    costs[i] = cost;
+    nodes[i] = node;
+  }
+
+  pop(): number {
+    const { costs, nodes } = this;
+    const top = nodes[0]!, n = --this.size;
+    const cost = costs[n]!, node = nodes[n]!;
+    let i = 0;
+    for (let child = 1; child < n; child = 2 * i + 1) {
+      if (child + 1 < n && costs[child + 1]! < costs[child]!) child++;
+      if (costs[child]! >= cost) break;
+      costs[i] = costs[child]!;
+      nodes[i] = nodes[child]!;
+      i = child;
+    }
+    costs[i] = cost;
+    nodes[i] = node;
+    return top;
+  }
+}
+
 export class Ways {
   readonly doors = new Map<string, Door[]>();
   private readonly doorAt = new Map<number, Door>();
   private readonly trees = new Map<string, Tree>();
+  private readonly heap = new Heap();
   private readonly tracks = new Map<string, Track[]>();
   private made = 0;
   /** Cost of each path per metre: people keep off lawns unless the way round is much longer. */
@@ -103,34 +146,10 @@ export class Ways {
     const { nodes, edges, near } = this.nav;
     const cost = new Float64Array(nodes.length).fill(Infinity);
     const next = new Int32Array(nodes.length).fill(-1);
-    const heap: [number, number][] = [];
-    const push = (c: number, n: number) => {
-      heap.push([c, n]);
-      for (let i = heap.length - 1; i > 0; ) {
-        const up = (i - 1) >> 1;
-        if (heap[up]![0] <= heap[i]![0]) break;
-        [heap[up], heap[i]] = [heap[i]!, heap[up]!];
-        i = up;
-      }
-    };
-    const pop = () => {
-      const top = heap[0]!;
-      const last = heap.pop()!;
-      if (heap.length) {
-        heap[0] = last;
-        for (let i = 0; ; ) {
-          let least = i;
-          for (const child of [2 * i + 1, 2 * i + 2]) if (child < heap.length && heap[child]![0] < heap[least]![0]) least = child;
-          if (least === i) break;
-          [heap[least], heap[i]] = [heap[i]!, heap[least]!];
-          i = least;
-        }
-      }
-      return top;
-    };
-    for (const door of this.doors.get(place) ?? []) if (cost[door.node] !== 0) cost[door.node] = 0, push(0, door.node);
-    while (heap.length) {
-      const [c, node] = pop();
+    const { heap } = this;
+    for (const door of this.doors.get(place) ?? []) if (cost[door.node] !== 0) cost[door.node] = 0, heap.push(0, door.node);
+    while (heap.size) {
+      const c = heap.least, node = heap.pop();
       if (c > cost[node]!) continue;
       for (const i of near[node]!) {
         const e = edges[i]!;
@@ -144,7 +163,7 @@ export class Ways {
         if (c + weight < cost[other]!) {
           cost[other] = c + weight;
           next[other] = i;
-          push(cost[other]!, other);
+          heap.push(c + weight, other);
         }
       }
     }
@@ -329,11 +348,11 @@ export function pointOn(track: Track, s: number, lane: number, out: { x: number;
   const n = track.x.length;
   const at = Math.min(Math.max(s / STEP, 0), n - 1.001);
   const i = Math.floor(at), t = at - i;
-  const [ax, az, bx, bz] = [track.x[i]!, track.z[i]!, track.x[i + 1]!, track.z[i + 1]!];
-  const l = Math.hypot(bx - ax, bz - az) || 1;
-  out.dx = (bx - ax) / l;
-  out.dz = (bz - az) / l;
+  const ax = track.x[i]!, az = track.z[i]!, wide = track.x[i + 1]! - ax, deep = track.z[i + 1]! - az;
+  const l = Math.sqrt(wide * wide + deep * deep) || 1;
+  out.dx = wide / l;
+  out.dz = deep / l;
   const past = s - at * STEP;
-  out.x = ax + (bx - ax) * t + out.dx * past - out.dz * lane;
-  out.z = az + (bz - az) * t + out.dz * past + out.dx * lane;
+  out.x = ax + wide * t + out.dx * past - out.dz * lane;
+  out.z = az + deep * t + out.dz * past + out.dx * lane;
 }
