@@ -180,17 +180,42 @@ def union(polygons):
     return [loop for loop in loops if area(loop) > 0]
 
 
+def _tidy(face):
+    """A face without repeated points and without spikes that run out and back again."""
+    face = [tuple(p) for p in face]
+    i = 0
+    while len(face) > 3 and i < len(face):
+        before, here, after = face[i - 1], face[i], face[(i + 1) % len(face)]
+        if here == after or before == after:
+            del face[i]
+            i = max(i - 2, 0)
+        else:
+            i += 1
+    return face
+
+
+def _upside_down(face, faces):
+    """True for a roof that the City drew facing down: high up, with open sky over most of it."""
+    xs, zs, y = [p[0] for p in face], [p[2] for p in face], face[0][1]
+    spots = [(min(xs) + (max(xs) - min(xs)) * (i + 0.5) / 8, min(zs) + (max(zs) - min(zs)) * (j + 0.5) / 8) for i in range(8) for j in range(8)]
+    spots = [s for s in spots if inside([(p[0], p[2]) for p in face], *s)]
+    if not spots or y < ground_at(*spots[0]) + 3:
+        return False
+    above = [[(p[0], p[2]) for p in f] for f in faces if newell(f)[0][1] > 0.3 and f[0][1] > y - 0.1]
+    return sum(any(inside(o, *s) for o in above) for s in spots) < 0.5 * len(spots)
+
+
 def roofs(faces):
     """City roof faces as dicts, largest first. `flat` is false for slopes over 25 degrees."""
     out = []
-    for face in faces:
+    for face in map(_tidy, faces):
         normal, size = newell(face)
+        if normal[1] < -0.9 and size > 12 and _upside_down(face, faces):
+            face, normal = face[::-1], tuple(-v for v in normal)
         if normal[1] < 0.3 or size < 1:
             continue
         heights = [p[1] for p in face]
         plan = [(p[0], p[2]) for p in face]
-        if len(plan) > 3 and plan[0] == plan[-1]:
-            plan = plan[:-1]
         out.append({"face": face, "plan": plan, "normal": normal, "area": size,
                     "y": sum(heights) / len(heights), "low": min(heights), "top": max(heights),
                     "flat": normal[1] > 0.9})
