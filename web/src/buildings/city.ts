@@ -11,8 +11,8 @@ type V2 = [number, number];
 class Faces {
   private readonly parts = new Map<string, { family: string; tint: number[]; position: number[]; normal: number[]; uv: number[]; colour: number[]; index: number[] }>();
 
-  /** An anticlockwise outline (seen from outside) with uv, openness and dirt per corner. */
-  add(material: string, points: V3[], uvs: V2[], open: number[], dirt: number[], random = 0.5): void {
+  /** An anticlockwise outline (seen from outside) with uv, openness, dirt and worn edge per corner. */
+  add(material: string, points: V3[], uvs: V2[], open: number[], dirt: number[], random = 0.5, edge = [0, 0, 0, 0]): void {
     let part = this.parts.get(material);
     if (!part) {
       const [family, hex] = material.split("#") as [string, string];
@@ -24,7 +24,7 @@ class Faces {
       part.position.push(...p);
       part.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
       part.uv.push(...uvs[i]!);
-      part.colour.push(open[i]! * 255, 0, dirt[i]! * 255, random * 255);
+      part.colour.push(open[i]! * 255, (edge[i] ?? 0) * 255, dirt[i]! * 255, random * 255);
     });
     for (const [a, b, c] of points.length === 4 ? QUAD : triangulate(points, n)) part.index.push(first + a, first + b, first + c);
   }
@@ -187,7 +187,8 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
           [at(u - w / 2 - grow, y - grow, out), at(u + w / 2 + grow, y - grow, out), at(u + w / 2 + grow, y + h + grow, out), at(u - w / 2 - grow, y + h + grow, out)];
         const uv: V2[] = [[0, sill], [w, sill], [w, sill + h], [0, sill + h]];
         faces.add(look.frame, pane(0.09, 0.03), uv, [1, 1, 1, 1], [0.4, 0.4, 0.1, 0.1]);
-        faces.add("glass#1f2a30", pane(0, 0.07), uv, [0.9, 0.9, 0.7, 0.7], [0.4, 0.4, 0.1, 0.1], random());
+        // Glass reads its place in the pane from the last two: 0 to 1 across, 0.35 to 0.1 upwards.
+        faces.add("glass#1f2a30", pane(0, 0.07), uv, [0.9, 0.9, 0.7, 0.7], [0.35, 0.35, 0.1, 0.1], random(), [0, 1, 1, 0]);
       }
     }
   }
