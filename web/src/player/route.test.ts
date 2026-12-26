@@ -1,7 +1,8 @@
-import { PerspectiveCamera } from "three/webgpu";
+import { BoxGeometry, Mesh, PerspectiveCamera, Vector3 } from "three/webgpu";
 import { describe, expect, test, vi } from "vitest";
 import type { Point, Route } from "../contracts";
 import { PersonCamera } from "./camera";
+import { underOf } from "./footing";
 import { Flight, alongRoute, aroundPlace } from "./flight";
 import { Follow, routeProgress } from "./route";
 import { buildings, campus, nav, places, roofs, terrain } from "./walkers.testkit";
@@ -78,8 +79,8 @@ test("a flight starts at the camera, turns smoothly and ends", () => {
 });
 
 test("the camera stays out of walls and the ground wherever a person stands", async () => {
-  const { walker, obstacles } = await campus();
-  const view = new PersonCamera(new PerspectiveCamera(), () => obstacles, heightAt);
+  const { walker, obstacles, footing } = await campus();
+  const view = new PersonCamera(new PerspectiveCamera(), () => obstacles, underOf(footing));
   const camera = view["camera"];
   let close = 0;
   let tried = 0;
@@ -102,34 +103,76 @@ test("the camera stays out of walls and the ground wherever a person stands", as
   expect(close / tried).toBeLessThan(0.05);
 });
 
-test("the camera follows through a door and never looks at the person through a wall", async () => {
+test("the camera follows through a door in both directions and always sees the person", async () => {
   const { walker, obstacles, footing } = await campus();
-  const inside = (x: number, z: number) => footing.roofedAt(x, z);
   const camera = new PerspectiveCamera();
-  const view = new PersonCamera(camera, () => obstacles, heightAt, inside);
-  // In through the south door of MacEwan Student Centre and on for a few metres.
+  const view = new PersonCamera(camera, () => obstacles, underOf(footing));
+  // The south door of MacEwan Student Centre.
   const door = nav.entrances("MSC").find((d) => d.facing === 152)!;
   const out = [Math.sin((door.facing * Math.PI) / 180), -Math.cos((door.facing * Math.PI) / 180)] as const;
-  walker.place(door.wall[0] + out[0] * 6, door.wall[1] + out[1] * 6, door.facing + 180);
-  view.snap(walker);
-  let apart = 0;
-  let entered = 0;
-  for (let i = 0; i < 60 * 5; i++) {
-    walker.step({ angle: Math.round(((door.facing + 180) % 360) / 360 * 256) & 255, push: 15, pace: 1, jump: false }, { speed: 1, sprint: true });
-    view.update(1 / 60, walker, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
-    if (walker.indoors) entered++;
-    if (view.seesPerson && inside(walker.x, walker.z) !== inside(camera.position.x, camera.position.z)) apart++;
+  for (const [start, heading] of [[6, door.facing + 180], [-4, door.facing]] as const) {
+    walker.place(door.wall[0] + out[0] * start, door.wall[1] + out[1] * start, heading);
+    view.snap(walker);
+    const was = walker.indoors;
+    let hidden = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      walker.step({ angle: Math.round(((heading % 360) / 360) * 256) & 255, push: 15, pace: 1, jump: false }, { speed: 1, sprint: true });
+      view.update(1 / 60, walker, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+      if (!view.seesPerson) hidden++;
+    }
+    expect(walker.indoors).toBe(!was);
+    expect(hidden).toBe(0);
   }
-  expect(entered).toBeGreaterThan(60);
-  // Gliding in takes a moment at the threshold.
-  expect(apart).toBeLessThan(20);
+});
+
+test.each([0, -0.004])("a frame of %s seconds leaves the camera where it was", async (odd) => {
+  const { walker, obstacles, footing } = await campus({ bare: true, heightAt: () => 0 });
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  const view = new PersonCamera(camera, () => obstacles, underOf(footing));
+  const frame = (dt: number, turn = 0) => {
+    view.update(dt, walker, { turn, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    return camera.position.toArray();
+  };
+  walker.place(0, 0, 0);
+  view.snap(walker);
+  const settled = frame(1 / 60);
+  view.snap(walker);
+  // The very first frame, and one in the middle of a turn.
+  frame(odd);
+  const after = frame(1 / 60);
+  after.forEach((v, i) => expect(v).toBeCloseTo(settled[i]!, 2));
+  frame(odd, 0.3);
+  for (let i = 0; i < 30; i++) expect(frame(1 / 60).every(Number.isFinite)).toBe(true);
   expect(view.seesPerson).toBe(true);
 });
 
+test("with a wall right behind the person the camera rises and looks down at them", async () => {
+  const wall = new Mesh(new BoxGeometry(12, 6, 0.4));
+  wall.position.set(0, 3, 0.7);
+  const { walker, obstacles, footing } = await campus({ bare: true, heightAt: () => 0, solids: [wall] });
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  const view = new PersonCamera(camera, () => obstacles, underOf(footing));
+  walker.place(0, 0, 0);
+  view.snap(walker);
+  for (let i = 0; i < 60; i++) {
+    view.update(1 / 60, walker, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    expect(view.seesPerson).toBe(true);
+  }
+  expect(camera.position.z).toBeLessThan(0.5);
+  expect(camera.position.y).toBeGreaterThan(2.3);
+  // Their head and shoulders are in the picture.
+  camera.updateMatrixWorld();
+  for (const y of [1.3, 1.7]) {
+    const seen = new Vector3(0, y, 0).project(camera);
+    expect(Math.abs(seen.x)).toBeLessThan(1);
+    expect(Math.abs(seen.y)).toBeLessThan(1);
+  }
+});
+
 test("with less motion the view does not sway, roll or fly", async () => {
-  const { walker, obstacles } = await campus({ bare: true, heightAt: () => 0 });
+  const { walker, obstacles, footing } = await campus({ bare: true, heightAt: () => 0 });
   const camera = new PerspectiveCamera();
-  const view = new PersonCamera(camera, () => obstacles, () => 0);
+  const view = new PersonCamera(camera, () => obstacles, underOf(footing));
   walker.place(0, 0, 90);
   view.snap(walker);
   const heights = new Set<string>();

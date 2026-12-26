@@ -61,8 +61,9 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       if (kind === "paint") Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
       if (family === "fence" || family === "mesh") {
         const share = family === "fence" ? fenceShare : meshShare;
-        // Mesh stands close to what it hides and counts as a wall. A fence stands in the open and must not hide things drawn after it.
-        Object.assign(material, { side: 2, transparent: true, forceSinglePass: true, depthWrite: family === "mesh" });
+        // Mesh is a single sheet close to what it hides and counts as a wall. Fences bring a back of their own, stand in the open
+        // and must not hide things drawn after them.
+        Object.assign(material, { side: family === "mesh" ? 2 : 0, transparent: true, forceSinglePass: true, depthWrite: family === "mesh" });
         sheer(material, share(uv()));
       }
       return material;
