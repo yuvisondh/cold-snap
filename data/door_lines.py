@@ -84,7 +84,7 @@ def through_doors(paths, openings, indoor, buildings, ground):
     """Bends the outdoor edges of `paths` in place. Returns what was changed and what could not be."""
     nodes, edges = paths["nodes"], paths["edges"]
     rooms = Rooms(indoor, ground)
-    prints = [unary_union([make_valid(Polygon([(x, z) for x, _, z in f])).buffer(0.02) for f in b["faces"]]) for b in buildings]
+    prints = [unary_union([make_valid(Polygon([(x, z) for x, _, z in f])).buffer(0.02) for f in b["faces"]]) for b in buildings if "over" not in b]
     houses = STRtree(prints)
     doors = [o for o in openings if o["kind"] == "door"]
     changed, left = [], []
