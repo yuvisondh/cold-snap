@@ -1,4 +1,5 @@
 import { SPOTS } from "../search";
+import { font } from "../fonts";
 import type { MapState } from "./map";
 
 /** Blue is outside and orange is inside, here and everywhere else in the interface. */
@@ -98,7 +99,7 @@ export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): vo
       taken.push([x - 14, y - 14, x + 14, y + 14]);
     } else {
       if (scale < 0.42 && !chosen) continue;
-      g.font = `850 ${size}px "Cold Snap Board", sans-serif`;
+      g.font = font(size);
       const half = g.measureText(spot.id).width / 2 + 2;
       if (!claim(x - half, y - size / 2, x + half, y + size / 2)) continue;
       g.lineWidth = 3;
@@ -107,7 +108,7 @@ export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): vo
     }
     if (!mini && (scale > 1.5 || chosen)) names.push([spot.name, x, y + size + 9, chosen]);
   }
-  g.font = `700 13px "Cold Snap Text", sans-serif`;
+  g.font = font(13, "text");
   g.lineWidth = 4;
   for (const [name, x, y, chosen] of names) {
     const half = g.measureText(name).width / 2;
@@ -124,7 +125,7 @@ function stationSign(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillStyle = LINE_RED;
   g.fill();
   g.fillStyle = "#ffffff";
-  g.font = `850 ${r * 1.6}px "Cold Snap Board", sans-serif`;
+  g.font = font(r * 1.6);
   g.fillText("C", x, y + 1);
 }
 
