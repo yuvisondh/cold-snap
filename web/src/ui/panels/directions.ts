@@ -51,6 +51,7 @@ export function directionsPanel(): Panel {
         button(state.following ? "Keep going" : "Start", { class: "go grow", onclick: () => startGuide() }, "arrow"),
         state.world && button("Fly over it", { class: "plain grow", onclick: () => preview() }, "fly"),
         state.world && button("Jump there", { class: "plain grow", onclick: () => jump() }, "jump")),
+      h("p", { class: "origin" }, icon("here"), h("span", {}, "Start at ", h("b", {}, state.from === "here" && here() ? "where you are" : startName()))),
       h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
         h("li", { class: step.kind, "aria-current": state.following && i === state.step ? "step" : null },
           h("button", { type: "button", onclick: () => showStep(i) },

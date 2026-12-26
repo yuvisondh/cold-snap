@@ -83,7 +83,7 @@ export class CampusMap {
 
   private resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    if (!w || !h) return;
+    if (!w || !h || (w === this.size.w && h === this.size.h)) return;
     const dpr = Math.min(devicePixelRatio, 2);
     this.size = { w, h, dpr };
     this.canvas.width = Math.round(w * dpr);
@@ -106,6 +106,7 @@ export class CampusMap {
 
   /** Moves until all points are visible. `still` skips the movement. */
   fit(points: { x: number; z: number }[], still = false): void {
+    this.resize();
     if (!points.length || !this.size.w) return;
     const xs = points.map((p) => p.x);
     const zs = points.map((p) => p.z);

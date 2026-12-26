@@ -140,6 +140,8 @@
 .key .out, .steps .outdoor .mark { color: var(--accent); }
 .key .in, .steps .indoor .mark { color: var(--inside); }
 [data-theme="night"] :is(.key .in, .steps .indoor .mark) { color: var(--ember); }
+.origin { display: grid; grid-template-columns: 1.6rem 1fr; gap: 0.65rem; padding: 0.2rem 0.4rem; align-items: center; justify-items: start; }
+.origin .icon { justify-self: center; }
 .steps { display: flex; flex-direction: column; margin-block: -0.3rem; }
 .steps button { width: 100%; display: grid; grid-template-columns: 1.6rem 1fr auto; gap: 0.65rem; padding: 0.6rem 0.4rem; min-height: 2.75rem; align-items: center; border-radius: 7px; border-bottom: 2px solid var(--field); }
 .steps button:hover { background: var(--field); }
