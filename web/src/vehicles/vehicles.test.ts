@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
-import { Vector3, type BufferGeometry } from "three/webgpu";
+import { Vector3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
 import { Terrain } from "../world/terrain";
+import { bus } from "./bus";
+import { car, carSize, type CarKind } from "./car";
+import { Builder } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
@@ -124,3 +127,58 @@ test("the spiral ramp opens onto the footpath at its lower end", () => {
   });
   expect(fences).toBe(0);
 }, 60000);
+
+describe("road vehicles close up", () => {
+  const KINDS: CarKind[] = ["sedan", "suv", "pickup", "van", "plow"];
+
+  test("near cars stay within their share of triangles", () => {
+    for (const kind of KINDS) {
+      const panes = new Builder();
+      expect(car(kind, "near", panes).triangles + panes.triangles, kind).toBeLessThan(5700);
+      expect(car(kind, "middle").triangles, `${kind}, middle`).toBeLessThan(1500);
+      expect(car(kind, "far").triangles, `${kind}, far`).toBeLessThan(450);
+    }
+  });
+
+  test("the paint shines without a break over the edge of the roof", () => {
+    for (const kind of KINDS) {
+      const geometry = car(kind, "near", new Builder()).geometry();
+      const [position, normal, tint] = ["position", "normal", "tint"].map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute];
+      const { height, wheelbase } = carSize(kind);
+      // A van has fewer cross-sections there.
+      const reach = kind === "van" ? 0.6 : 0.45;
+      const seen = new Map<string, Vector3>();
+      let checked = 0;
+      for (let i = 0; i < position.count; i++) {
+        const [y, z] = [position.getY(i), position.getZ(i) - wheelbase * 0.4];
+        // Painted, on the upper cabin over the seats.
+        if (tint.getW(i) < 0.9 || y < height * 0.93 || y > height + 0.03 || Math.abs(z) > reach) continue;
+        const key = [position.getX(i), y, z].map((v) => v.toFixed(3)).join();
+        const own = new Vector3().fromBufferAttribute(normal, i).normalize();
+        const other = seen.get(key);
+        if (other) expect(other.dot(own), `${kind} at ${key}`).toBeGreaterThan(0.97);
+        seen.set(key, own);
+        checked++;
+      }
+      expect(checked, kind).toBeGreaterThan(8);
+    }
+  });
+
+  test("wipers sweep part of the windscreen and no other pane", () => {
+    const panes = KINDS.map((kind) => {
+      const glass = new Builder();
+      car(kind, "near", glass);
+      return [kind, glass, 0.6] as const;
+    });
+    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const]) {
+      const geometry = glass.geometry();
+      const [position, finish] = [geometry.getAttribute("position"), geometry.getAttribute("finish")];
+      let swept = 0;
+      for (let i = 0; i < position.count; i++) if (finish.getW(i) < 0.45) {
+        swept++;
+        expect(position.getZ(i), name).toBeGreaterThan(ahead);
+      }
+      expect(swept, name).toBeGreaterThan(15);
+    }
+  });
+});

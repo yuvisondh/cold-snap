@@ -28,9 +28,18 @@ const SCENES = {
   snow: [[455.3, -181, 1.7], [435.8, 2.6, -227], SOUTH, "snow"],
   snowroad: [[436, -196, 1.7], [431, 3, -215], SOUTH, "snowy"],
   rain: [[412.7, -239, 7.8], [449.5, 2.5, -189.3], DAY, "rain"],
+  busjuly: [[-283.2, 385.6, 1.7], [-269.2, 1.4, 390.1], "2026-07-15T12:31:22-06:00", "warm"],
+  busrain: [[-283.2, 385.6, 1.7], [-269.2, 1.4, 390.1], "2026-10-14T12:31:22-06:00", "rain"],
+  bussnow: [[-283.2, 385.6, 1.7], [-269.2, 1.4, 390.1], "2026-12-14T12:31:22-07:00", "snow"],
+  spray: [[0, 0, 0], [0, 0, 0], "2026-10-14T12:33:46-06:00", "rain"],
   overpass: [[262, -540, 1.7], [240, 6, -568], NOON, "clear"],
   parking: [[-452, -262, 1.7], [-480, 1, -285], NOON, "clear"],
   lotjuly: [[-452, -262, 1.7], [-480, 1, -285], JULY, "warm"],
+  carjuly: [[-135.2, 238.1, 1.6], [-133.2, 0.75, 234], JULY, "warm"],
+  carwinter: [[-135.2, 238.1, 1.6], [-133.2, 0.75, 234], NOON, "snowy"],
+  carrain: [[-135.2, 238.1, 1.6], [-133.2, 0.75, 234], "2026-10-14T16:30:46-06:00", "rain"],
+  screenrain: [[-134.9, 235.4, 1.75], [-133.7, 1.3, 234.1], "2026-10-14T16:30:46-06:00", "rain"],
+  screenwinter: [[-134.9, 235.4, 1.75], [-133.7, 1.3, 234.1], NOON, "snowy"],
   cars: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
   carsjuly: [[0, 0, 0], [0, 0, 0], JULY, "warm"],
   bus: [[-283.2, 385.6, 1.7], [-269.2, 1.4, 390.1], "2026-12-14T12:31:22-07:00", "clear"],
@@ -41,7 +50,7 @@ const SCENES = {
   turn: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
 };
 /** Scenes that show something on the move: seconds to wait before each picture. */
-const MOVING = { train: [0, 4, 5, 8, 22, 4], turn: [0, 1.2, 1.2, 1.2] };
+const MOVING = { spray: [0, 0.4], train: [0, 4, 5, 8, 22, 4], turn: [0, 1.2, 1.2, 1.2] };
 const WEATHER = {
   clear: { cloudCover: 0.15, snowDepth: 0, wetness: 0, precipitation: "none", temperature: -4 },
   warm: { cloudCover: 0.15, snowDepth: 0, wetness: 0, precipitation: "none", temperature: 24, feelsLike: 24 },
@@ -96,7 +105,7 @@ try {
       }
     }, [at, look, Date.parse(time), WEATHER[weather], name]);
     await frames(phone ? 60 : 90);
-    if (name.endsWith("bus")) {
+    if (/bus/.test(name)) {
       // Waits up to 20 s for the bus to stand at this stop with open doors.
       const found = await page.evaluate(async () => {
         for (let k = 0; k < 40; k++) {
@@ -141,6 +150,15 @@ try {
               const side = Math.sign(bend) * -1;
               Object.assign(shot, { at: [p.x - p.dz * side * 22, p.z + p.dx * side * 22, 5], look: [p.x, 1, p.z] });
             }
+          }
+          if (first && name === "spray") {
+            // Behind and beside the fastest vehicle that is well inside the campus; the camera stays, the vehicle drives on.
+            const all = [...vehicles.buses.all.values()].map((b) => ({ v: b.v, long: 12, key: `bus ${b.route}`, p: b.line.at(b.s), line: b.line, s: b.s, doors: 0 }))
+              .concat(vehicles.traffic.cars.map((c) => ({ v: c.v, long: c.length, key: `car ${c.id}`, p: vehicles.traffic.at(c, c.length / 2), doors: 0 })));
+            window.watched = all.filter(({ p }) => Math.abs(p.x) < 560 && Math.abs(p.z) < 640).sort((a, b) => b.v + b.long / 4 - a.v - a.long / 4)[0];
+            const { p } = watched;
+            watched.line ??= { at: () => p };
+            Object.assign(shot, { at: [p.x - p.dx * 7 - p.dz * 5, p.z - p.dz * 7 + p.dx * 5, 1.6], look: [p.x + p.dx * 6, 0.8, p.z + p.dz * 6] });
           }
           if (first && name === "train") window.watched = [...vehicles.trains.all.values()].sort((a, b) => Math.hypot(place(a).x - 445, place(a).z + 205) - Math.hypot(place(b).x - 445, place(b).z + 205))[0];
           if (!window.watched) return "nothing to watch";
