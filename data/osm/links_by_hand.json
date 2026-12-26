@@ -4,11 +4,16 @@
     {"id": 1583801598, "on": "bridge", "layer": 1, "why": "SS to AD. OpenStreetMap draws it open-air, the City has one enclosed bridge along it."},
     {"id": 1329761850, "on": "bridge", "layer": 1, "why": "SS to AD, the rest of the same bridge. A side door and stairs join it at (160, -75)."}
   ],
+  "doors": [
+    {"node": 2762643218, "to": [91.9, -247.3], "why": "MS, north side. OpenStreetMap puts the door at the back of the glass porch, 7 m behind its front in the City shape."}
+  ],
   "links": [
     {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
     {"from": "BI", "to": "BI", "points": [[232, -196], [243.23, -180.47]]},
     {"from": "MT", "to": "HNSC", "points": [[16.72, 47.35], [16, 36], [12, 28], [11.94, 15.85]]},
-    {"from": "HNSC", "to": "TFDL", "points": [[-8.56, 26.38], [-7.5, 31], [-32, 42.6], [-33.4, 41.37]]},
+    {"from": "HNSC", "to": "TFDL", "on": "bridge", "layer": 1, "level": 1, "points": [[-1.5, 28.2], [-41.67, 46.9]]},
+    {"from": "HNSC", "to": "HNSC", "points": [[0.87, 21.68], [6.6, 32.8], [-1.5, 28.2]]},
+    {"from": "TFDL", "to": "TFDL", "points": [[-41.67, 46.9], [-53, 58.5], [-64.71, 54.61]]},
     {"from": "ENA", "to": "ENB", "points": [[-158.3, -268.2], [-158, -302]]},
     {"from": "ENB", "to": "ENB", "points": [[-158, -302], [-145.08, -304.89]]},
     {"from": "ENB", "to": "ENC", "points": [[-158, -302], [-172, -306], [-172, -330]]},

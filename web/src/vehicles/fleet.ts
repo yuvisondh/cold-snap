@@ -1,4 +1,4 @@
-import { Color, Frustum, Matrix4, MeshBasicNodeMaterial, Sphere, Vector3, type InstancedMesh } from "three/webgpu";
+import { Color, Frustum, Matrix4, MeshBasicNodeMaterial, Sphere, type InstancedMesh } from "three/webgpu";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
 import { Beams, Puffs } from "./air";
@@ -10,7 +10,7 @@ import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
 import { Builder } from "./mesh";
 import { trainHalf, trainJoint, TRUCK, type TrainKind } from "./train";
-import { carPoses, type Train } from "./trains";
+import { carPoses, type CarPoses, type Train } from "./trains";
 import type { Car, Traffic } from "./traffic";
 
 const TRAINS: TrainKind[] = ["s200", "sd160"];
@@ -21,7 +21,17 @@ const TRAIN_DOOR = 0.62;
 const BUS_DOOR = 0.56;
 
 /** A car standing still. */
-export interface Parked { key: string; kind: CarKind; paint: Trim["paint"]; back: Pose; rise: number }
+export interface Parked {
+  key: string;
+  kind: CarKind;
+  paint: Trim["paint"];
+  back: Pose;
+  rise: number;
+  /** On the exact ground, not only near it. */
+  settled: boolean;
+  /** Where it and its shadow are drawn, worked out when it is first seen. Null again after it has moved. */
+  stood: { matrix: Matrix4; shadow: Matrix4 } | null;
+}
 
 /** Draws everything that moves, near vehicles in detail and far ones simply. */
 export class Fleet {
@@ -41,6 +51,11 @@ export class Fleet {
   private readonly sphere = new Sphere();
   private readonly matrix = new Matrix4();
   private readonly part = new Matrix4();
+  /** Filled in for every vehicle and copied by the batch at once. */
+  private readonly trim = { paint: [1, 1, 1, 0] as [number, number, number, number], power: [0, 0, 0, 0] as [number, number, number, number], doors: [0, 0] as [number, number] };
+  private readonly poses: CarPoses = { joint: pose(), front: pose(), rear: pose() };
+  private readonly back = pose();
+  private readonly front = pose();
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
@@ -96,7 +111,8 @@ export class Fleet {
   }
 
   private away(x: number, z: number): number {
-    return Math.hypot(x - this.world.camera.position.x, z - this.world.camera.position.z);
+    const at = this.world.camera.position;
+    return Math.sqrt((x - at.x) * (x - at.x) + (z - at.z) * (z - at.z));
   }
 
   private seen(x: number, y: number, z: number, radius: number): boolean {
@@ -107,98 +123,128 @@ export class Fleet {
 
   drawTrain(train: Train, time: number): void {
     const night = shared.night.value;
+    const { trim } = this;
     for (let i = 0; i < train.cars; i++) {
-      const { joint, front, rear } = carPoses(train, i, TRUCK);
+      const { joint, front, rear } = carPoses(train, i, TRUCK, this.poses);
       if (!onMap(joint)) continue;
       const near = this.away(joint.x, joint.z) < this.near.train;
+      const keys = train.keys[i]!;
       // A slow roll and a little sideways play, more at speed.
       const phase = i * 1.9;
       const loose = Math.min(train.v / 18, 1);
       const roll = loose * 0.006 * Math.sin(train.s * 0.21 + phase) + 0.0015 * loose * Math.sin(time * 5.1 + phase * 3);
-      for (const ahead of [true, false]) {
+      for (let half = 0; half < 2; half++) {
+        const ahead = half === 0;
         const end = ahead ? front : rear;
         this.stand(joint, end, roll * (ahead ? 1 : -1));
-        const middle: [number, number, number] = [(joint.x + end.x) / 2, joint.y + 1.8, (joint.z + end.z) / 2];
-        const key = `${train.id}/${i}/${ahead ? "f" : "r"}`;
+        const x = (joint.x + end.x) / 2;
+        const z = (joint.z + end.z) / 2;
+        const key = ahead ? keys.front : keys.rear;
         const first = ahead && i === 0;
         const last = !ahead && i === train.cars - 1;
-        if (near || this.away(middle[0], middle[2]) < 170) this.shade(key, this.matrix, 13, 2.65, 3.5, 6.5);
-        if (!this.seen(...middle, 8.5)) continue;
+        if (near || this.away(x, z) < 170) this.shade(key, this.matrix, 13, 2.65, 3.5, 6.5);
+        if (!this.seen(x, joint.y + 1.8, z, 8.5)) continue;
         // The rear half is the same model turned round, so its right side is the train's left.
         const left = train.platformLeft === ahead;
-        const doors = near ? ([left ? 0 : train.doors * TRAIN_DOOR, left ? train.doors * TRAIN_DOOR : 0] as const) : undefined;
-        const lamps = [first ? 5 + 18 * night : 0, last ? (train.braking ? 5 : 1.4) + 2 * night : 0] as const;
-        const paint = [1, 1, 1, (0.18 + (Number(train.id.slice(-1)) || 0) * 0.03) * this.grime()] as const;
+        const open = near ? train.doors * TRAIN_DOOR : 0;
+        const head = first ? 5 + 18 * night : 0;
+        const tail = last ? (train.braking ? 5 : 1.4) + 2 * night : 0;
+        set(trim.paint, 1, 1, 1, (0.18 + (Number(train.id.slice(-1)) || 0) * 0.03) * this.grime());
+        set(trim.doors, left ? 0 : open, left ? open : 0);
         const model = this.train[train.kind];
         if (near) {
-          model.body.put(key, this.matrix, { paint, power: [...lamps, 0.5 + 0.9 * night, 1], doors });
-          model.glass.put(key, this.matrix, { paint, power: [0, 0, night, 0], doors });
-        } else model.far.put(key, this.matrix, { paint, power: [...lamps, 0.15 + 9 * night, 1] });
-        if (first && night > 0.05) this.beam(train.line.at(train.s + (train.cars * 26) / 2 - 1));
+          set(trim.power, head, tail, 0.5 + 0.9 * night, 1);
+          model.body.put(key, this.matrix, trim);
+          set(trim.power, 0, 0, night, 0);
+          model.glass.put(key, this.matrix, trim);
+        } else {
+          set(trim.power, head, tail, 0.15 + 9 * night, 1);
+          model.far.put(key, this.matrix, trim);
+        }
+        if (first && night > 0.05) this.beam(train.line.at(train.s + (train.cars * 26) / 2 - 1, this.front));
       }
       if (this.away(joint.x, joint.z) < this.near.train * 1.6 && this.seen(joint.x, joint.y + 2.5, joint.z, 4)) {
         this.stand(joint, front, 0);
-        this.joint.put(`${train.id}/${i}`, this.matrix, { paint: [1, 1, 1, 0.25], power: [0, 0, 0.5 * night, 0] });
+        set(trim.paint, 1, 1, 1, 0.25);
+        set(trim.power, 0, 0, 0.5 * night, 0);
+        set(trim.doors, 0, 0);
+        this.joint.put(keys.joint, this.matrix, trim);
       }
     }
   }
 
   drawBus(vehicle: Bus): void {
     const night = shared.night.value;
+    const { trim } = this;
     for (const { part, back, front } of busPoses(vehicle)) {
       if (!onMap(front)) continue;
       const size = BUS[part];
       this.stand(back, front, 0);
       const length = size.nose - size.tail;
       const middle = (size.nose + size.tail) / 2;
-      const [x, z] = [back.x + this.matrix.elements[8]! * middle, back.z + this.matrix.elements[10]! * middle];
+      const x = back.x + this.matrix.elements[8]! * middle;
+      const z = back.z + this.matrix.elements[10]! * middle;
       const away = this.away(x, z);
-      const key = `${vehicle.key}/${part}`;
+      const key = vehicle.keys[part];
       if (away < 150) this.shade(key, this.matrix, length, 2.55, 3.05, middle);
-      if (part !== "rear" && night > 0.05 && away < 160) this.beam(busAt(vehicle, 0.3));
+      if (part !== "rear" && night > 0.05 && away < 160) this.beam(busAt(vehicle, 0.3, this.front));
       if (!this.seen(x, back.y + 1.5, z, 7)) continue;
-      const doors = [vehicle.doors * BUS_DOOR, 0] as const;
+      const head = 4 + 18 * night;
       const brake = (vehicle.braking ? 5 : 1) + night;
-      const paint = [1, 1, 1, 0.35 * this.grime() + 0.3 * shared.wetness.value] as const;
+      set(trim.paint, 1, 1, 1, 0.35 * this.grime() + 0.3 * shared.wetness.value);
       if (away < this.near.bus) {
         const model = this.bus[part];
-        model.body.put(key, this.matrix, { paint, power: [4 + 18 * night, brake, 0.4 + night, 1], doors });
-        model.glass.put(key, this.matrix, { paint, power: [0, 0, night, 0], doors });
+        set(trim.doors, vehicle.doors * BUS_DOOR, 0);
+        set(trim.power, head, brake, 0.4 + night, 1);
+        model.body.put(key, this.matrix, trim);
+        set(trim.power, 0, 0, night, 0);
+        model.glass.put(key, this.matrix, trim);
       } else {
+        set(trim.doors, 0, 0);
+        set(trim.power, head, brake, 9 * night, 1);
         // The plain model is 12.2 m long around its middle.
-        this.part.copy(this.matrix).multiply(new Matrix4().makeTranslation(0, 0, middle)).scale(new Vector3(1, 1, length / 12.2));
-        this.busFar.put(key, this.part, { paint, power: [4 + 18 * night, brake, 9 * night, 1] });
+        this.busFar.put(key, stretch(this.part, this.matrix, middle, 1, 1, length / 12.2), trim);
       }
     }
   }
 
   drawCar(vehicle: Car, traffic: Traffic, time: number): void {
-    const size = carSize(vehicle.kind);
-    const front = size.length - size.back - size.wheelbase;
-    const [f, b] = [traffic.at(vehicle, front, pose()), traffic.at(vehicle, front + size.wheelbase, pose())];
-    this.stand(b, f, 0);
     const night = shared.night.value;
+    const size = carSize(vehicle.kind);
+    const { back, front } = this;
+    const tail = size.length - size.back;
+    traffic.at(vehicle, tail, back);
+    const away = this.away(back.x, back.z);
+    const lit = night > 0.05 && away < 150;
+    if (away > SHADOW && !lit && !this.seen(back.x, back.y + 0.8, back.z, 5)) return;
+    this.stand(back, traffic.at(vehicle, tail - size.wheelbase, front), 0);
     // The amber light of service trucks blinks.
-    const power = [1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0] as const;
-    this.placeCar(`c${vehicle.id}`, vehicle.kind, { paint: vehicle.paint, power }, b, this.near.car);
-    if (night > 0.05 && this.away(f.x, f.z) < 150) this.beam(traffic.at(vehicle, 0.1, pose()));
+    set(this.trim.power, 1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0);
+    if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
+    this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away < this.near.car);
+    if (lit) this.beam(traffic.at(vehicle, 0.1, front));
   }
 
   drawParked(parked: Parked): void {
-    const { back, kind, rise } = parked;
-    const { wheelbase } = carSize(kind);
-    const front = { ...back, x: back.x + back.dx * wheelbase, y: back.y + rise * wheelbase, z: back.z + back.dz * wheelbase };
-    this.stand(back, front, 0);
-    this.placeCar(parked.key, kind, { paint: parked.paint, power: [0, 0, 0, 0] }, back, this.near.parked);
+    const { back, kind } = parked;
+    const away = this.away(back.x, back.z);
+    if (!parked.stood) {
+      const { wheelbase, length, width, height, back: tail } = carSize(kind);
+      const { front } = this;
+      Object.assign(front, { x: back.x + back.dx * wheelbase, y: back.y + parked.rise * wheelbase, z: back.z + back.dz * wheelbase });
+      this.stand(back, front, 0);
+      parked.stood = { matrix: this.matrix.clone(), shadow: stretch(new Matrix4(), this.matrix, length / 2 - tail, width, height, length) };
+    }
+    if (away < SHADOW) this.carShadow.put(parked.key, parked.stood.shadow, NONE);
+    set(this.trim.power, 0, 0, 0, 0);
+    this.placeCar(parked.key, kind, parked.paint, parked.stood.matrix, back, away < this.near.parked);
   }
 
-  private placeCar(key: string, kind: CarKind, trim: Trim, at: Pose, near: number): void {
-    const away = this.away(at.x, at.z);
-    const { length, back, width, height } = carSize(kind);
-    if (away < 110) this.shade(key, this.matrix, length, width, height, length / 2 - back, true);
+  private placeCar(key: string, kind: CarKind, paint: Trim["paint"], matrix: Matrix4, at: Pose, near: boolean): void {
     if (!this.seen(at.x, at.y + 0.8, at.z, 5)) return;
-    const [r, g, b, dirt] = trim.paint;
-    this.car[kind][away < near ? "near" : "far"].put(key, this.matrix, { ...trim, paint: [r, g, b, dirt * this.grime()] });
+    set(this.trim.paint, paint[0], paint[1], paint[2], paint[3] * this.grime());
+    set(this.trim.doors, 0, 0);
+    this.car[kind][near ? "near" : "far"].put(key, matrix, this.trim);
   }
 
   /** Share of the winter's dirt on a vehicle: little in summer, all of it once the leaves are down. */
@@ -212,14 +258,22 @@ export class Fleet {
 
   /** Sets `matrix` so that the origin is at `from` and +z points to `to`, leaning by `roll`. */
   private stand(from: Pose, to: Pose, roll: number): void {
-    const [x, y, z] = [to.x - from.x, to.y - from.y, to.z - from.z];
-    const size = Math.hypot(x, y, z) || 1;
-    const [fx, fy, fz] = [x / size, y / size, z / size];
-    const flat = Math.hypot(fx, fz) || 1;
+    const x = to.x - from.x;
+    const y = to.y - from.y;
+    const z = to.z - from.z;
+    const size = Math.sqrt(x * x + y * y + z * z) || 1;
+    const fx = x / size;
+    const fy = y / size;
+    const fz = z / size;
+    const flat = Math.sqrt(fx * fx + fz * fz) || 1;
     // Left, up and forward make a right-handed frame.
-    const [lx, lz] = [fz / flat, -fx / flat];
-    const [ux, uy, uz] = [fy * lz, fz * lx - fx * lz, -fy * lx];
-    const [c, s] = [Math.cos(roll), Math.sin(roll)];
+    const lx = fz / flat;
+    const lz = -fx / flat;
+    const ux = fy * lz;
+    const uy = fz * lx - fx * lz;
+    const uz = -fy * lx;
+    const c = Math.cos(roll);
+    const s = Math.sin(roll);
     this.matrix.set(
       lx * c + ux * s, ux * c - lx * s, fx, from.x,
       uy * s, uy * c, fy, from.y,
@@ -229,13 +283,37 @@ export class Fleet {
   }
 
   private shade(key: string, at: Matrix4, length: number, width: number, height: number, middle: number, small = false): void {
-    this.part.copy(at).multiply(new Matrix4().makeTranslation(0, 0, middle)).scale(new Vector3(width, height, length));
-    (small ? this.carShadow : this.boxShadow).put(key, this.part, { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] });
+    (small ? this.carShadow : this.boxShadow).put(key, stretch(this.part, at, middle, width, height, length), NONE);
   }
 }
 
+/** Shadows reach this far from the camera, in metres. */
+const SHADOW = 110;
+const NONE: Trim = { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] };
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
 const onMap = ({ x, z }: Pose) => x > CAMPUS.minX && x < CAMPUS.maxX && z > CAMPUS.minZ && z < CAMPUS.maxZ;
+
+function set(to: number[], a: number, b: number, c = 0, d = 0): void {
+  to[0] = a;
+  to[1] = b;
+  if (to.length < 4) return;
+  to[2] = c;
+  to[3] = d;
+}
+
+/** `at`, moved `middle` metres along its own z axis and then stretched along its axes. */
+function stretch(out: Matrix4, at: Matrix4, middle: number, x: number, y: number, z: number): Matrix4 {
+  const [e, o] = [at.elements, out.elements];
+  for (let i = 0; i < 3; i++) {
+    o[12 + i] = e[12 + i]! + e[8 + i]! * middle;
+    o[i] = e[i]! * x;
+    o[4 + i] = e[4 + i]! * y;
+    o[8 + i] = e[8 + i]! * z;
+  }
+  o[3] = o[7] = o[11] = 0;
+  o[15] = 1;
+  return out;
+}
 
 const PLAIN = { tint: 0xffffff, rough: 1, metal: 0 };
 

@@ -35,6 +35,12 @@
   "night": "One lamp over each door.",
   "notes": ["Extended in 1967."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/grounds"],
-  "assumptions": ["No photo was found: everything except size, year and use is a guess typical for such sheds."],
-  "unseen": ["all sides"]
+  "assumptions": [
+    "No photo was found: everything except size, shape, year and use is a guess typical for such sheds.",
+    "The roof follows the City height, 3.6 m over the yard; the earlier 4.4 m counted from the City's lowest point.",
+    "The yard lies inside the L, to the north-east, so the roller doors face it. The map's door is in the small porch on the south side."
+  ],
+  "unseen": [
+    "all sides"
+  ]
 }

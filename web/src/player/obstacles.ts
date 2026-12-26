@@ -187,9 +187,9 @@ export class Obstacles {
     return hit ? from - radius - hit.time_of_impact : -Infinity;
   }
 
-  /** How far a small ball can travel from a point along a unit direction, up to `max`. For the camera and for taps. */
-  clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
-    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? FOR_ROOMS : FOR_CAMERA);
+  /** How far a small ball can travel from a point along a unit direction, up to `max`: past rooms, or past outer walls. For the camera and for taps. */
+  clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, inRoom = this.indoors): number {
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, inRoom ? FOR_ROOMS : FOR_CAMERA);
     return hit ? hit.time_of_impact : max;
   }
 

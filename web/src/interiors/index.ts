@@ -6,6 +6,7 @@ import type { Module, World } from "../world/world";
 import { join, type Baked, type Light, type Part } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
+import { outside } from "./outside";
 import { Floors, sight, type Plan } from "./plan";
 import { Sheet } from "./sheet";
 import { CELL, cellOf, Shell } from "./shell";
@@ -61,6 +62,13 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   world.solids.push(...solidsOf(plan, shell.blocks()));
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0) };
 
+  for (const [name, geometry] of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
+    const mesh = new Mesh(geometry, world.material(name));
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    world.solids.push(mesh);
+  }
+
   let picture: V3;
   const paint = () => {
     const signed = new Set(plan.signs.flatMap((s) => s.lines.map(([, place]) => names.get(place)!)));
@@ -76,8 +84,8 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
 
   const rooms = new Group();
   // The dim box behind far doors glows a little, like a lit hall seen from the street.
-  const leaves = new Leaves(plan.doors, world.material("metal#83888c"), world.material("light#2b241b"));
-  void setBack(leaves, plan);
+  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("light#2b241b"));
+  void fitDoors(leaves, plan);
   group.add(rooms, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();
@@ -168,8 +176,8 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   };
 }
 
-/** Many entrances stand back from the City's wall. Each finished building model lists by how much. */
-async function setBack(leaves: Leaves, { doors }: Plan): Promise<void> {
+/** Many entrances stand back from the City's wall. Each finished building model lists by how much, and the metal of its frames. */
+async function fitDoors(leaves: Leaves, { doors }: Plan): Promise<void> {
   const read = async (name: string) => {
     const reply = await fetch(`${import.meta.env.BASE_URL}models/${name}.json`).catch(() => null);
     return reply?.ok && reply.headers.get("content-type")?.includes("json") ? reply.json() : null;
@@ -177,7 +185,7 @@ async function setBack(leaves: Leaves, { doors }: Plan): Promise<void> {
   const models: { id: string; low: number[]; high: number[] }[] = (await read("index")) ?? [];
   const near = models.filter(({ low, high }) => doors.some((d) => d.x > low[0]! - 2 && d.x < high[0]! + 2 && d.z > low[2]! - 2 && d.z < high[2]! + 2));
   for (const { id } of near) {
-    const model: { doors?: [number, number, number][] } | null = await read(id);
-    for (const [x, z, metres] of model?.doors ?? []) leaves.setBack(x, z, metres);
+    const model: { doors?: [x: number, z: number, metres: number, metal?: string][] } | null = await read(id);
+    for (const [x, z, metres, metal] of model?.doors ?? []) leaves.fit(x, z, metres, metal);
   }
 }

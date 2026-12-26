@@ -44,6 +44,11 @@
     "Doors in a paler grey (metal#9a9d9b)."
   ],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/general-services"],
-  "assumptions": ["No photo was found: look is typical for a 1984 metal warehouse."],
-  "unseen": ["all sides"]
+  "assumptions": [
+    "No photo was found: look is typical for a 1984 metal warehouse. Size, low gable and ridge are the City's.",
+    "Roller doors, windows, downpipes and ridge ventilators are guesses; the map's door on the south side has a small canopy."
+  ],
+  "unseen": [
+    "all sides"
+  ]
 }

@@ -20,7 +20,7 @@
     {
       "part": "wings",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",
@@ -45,7 +45,7 @@
     {
       "part": "ridges",
       "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
-      "wall": "brick#8d7260",
+      "wall": "brick#9a7e66",
       "trim": "stucco#cbb99b",
       "window": {
         "type": "punched",

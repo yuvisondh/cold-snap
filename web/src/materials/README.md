@@ -8,9 +8,9 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 
 | Technique | Where to look |
 |---|---|
-| Turbulence that hides tiling | Any long concrete wall, `view=tower`: broad faint tone changes, no repeat |
+| Turbulence that hides tiling | Any long concrete wall, `view=tower`: broad faint tone changes, no repeat; pale walls (brighter than about 0.5) stay clean and even, with grain close up |
 | Unit-to-unit difference | Brick and stone on `&row=facade`: every brick has its own shade |
-| Texture splatting with ragged edges | Lawn against path, `view=student-centre`: tufts, soil and pebbles break the line |
+| Clean and frayed edges | Walks, pavers and curbs end in a clean line with dark earth and a rim of longer grass; gravel and corners that feet have cut fray. Within about 90 m streets gives the exact edge (`layNode`) |
 | Cracks, seal lines, patches, wheel tracks | Asphalt at `at=45,-279,1.7&look=36,0,-290` |
 | Worn grass and shortcuts | Lawn corners where paths meet, `view=tower` |
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
@@ -18,18 +18,20 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
-| Mirror puddles with moving ripples | `view=student-centre&weather=wet`; phones use the sky reflection only |
+| Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
 | Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
-| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, bowed and wavy, coating in the building's colour, dust and dried runs, frost feathers with `&cold=1` |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, a hand of frost at the foot of each pane with `&cold=1` |
 | Curtain wall frames | Right half of `&row=facade` |
 | Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
 | Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
-| Broom finish | Fine lines across concrete walks, near by only |
+| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
+| Vehicles | Dust in summer, grey road salt while snow lies; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
-| Frost and ice | `&cold=1`: frost on lawns and glass corners, frozen puddles |
-| Alpha mask | `leaf` keeps its fullness far away; `fence` and `mesh` turn into an even dither, which changes every frame on laptops so that blending smooths it |
+| Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Alpha mask | `leaf` keeps its fullness far away |
+| See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |
 
 ## How it is built
 
@@ -43,7 +45,7 @@ Vertex red of 0.2 or less means indoors or fully covered: no rain, snow or frost
 
 ## What a copy can change
 
-`material.with({ ... })` gives a copy that reads your nodes: `uv`, `tint`, `wear`, `snow`, `leaf`, `autumn`, `dry` (grass blades turned to straw, 0 to 1). The ground also has `layNode` (x charcoal pavers, y flush concrete edge).
+`material.with({ ... })` gives a copy that reads your nodes: `uv`, `tint`, `wear`, `snow`, `leaf`, `autumn`, `dry` (grass blades turned to straw, 0 to 1). The ground also has `layNode` (x charcoal pavers, y flush concrete edge, z metres to the edge of the paving and negative in the lawn, w how far to trust z).
 
 On `glass`, green runs from 0 to 1 across each pane and blue from 0.35 at its foot to 0.1 at its top. Where green is constant, panes are guessed to be 1.6 m wide.
 
@@ -52,3 +54,4 @@ On `glass`, green runs from 0 to 1 across each pane and blue from 0.35 at its fo
 - Paths and sidewalks are all concrete; some real ones are asphalt.
 - How strong each building's glass coating is follows from its colour name, not from a measurement.
 - Bow, waves and lean of the panes are typical values, a few thousandths of a radian.
+- Which slabs have sunk, were poured again or carry gum is chance; no photo shows it.

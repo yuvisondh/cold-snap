@@ -38,6 +38,8 @@ function tintOf(colour: number): [number, number, number] {
 export class Builder {
   private readonly buckets = new Map<string, Bucket>();
   private readonly known = new Map<number, Light>();
+  /** How open to the sky the next polygons are. 0.2 is indoors: no rain, snow or frost. */
+  open = 0.2;
 
   /** Corners within 1 / `grain` metres that look the same way share their light: it is the slow part. */
   constructor(private readonly light: LightAt, private readonly simple = false, private readonly grain = 10) {}
@@ -72,7 +74,7 @@ export class Builder {
       bucket.normal.push(nx, ny, nz);
       bucket.uv.push(...uv(p, i));
       bucket.tint.push(...tintOf(colour), 255);
-      bucket.color.push(51, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
+      bucket.color.push(this.open * 255, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
       bucket.indoor.push(...this.lit(p[0], p[1], p[2], nx, ny, nz));
     });
     for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);

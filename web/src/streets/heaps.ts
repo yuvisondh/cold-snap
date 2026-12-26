@@ -17,8 +17,8 @@ const HUMP = 1.25;
 type Heap = [number, number, number];
 /** How deep the foot of a heap lies in the ground. */
 const SUNK = 0.15;
-/** Lumps make a heap this much bigger than the smooth shape, on average. */
-const LUMPS = 1.08;
+/** Lumps reach this far beyond the smooth shape, which is one metre in radius. */
+const REACH = 1.25;
 
 const turnOf = (i: number) => i * 2.4;
 /** Half length, height and half width of a heap, or null when there is too little snow for one. */
@@ -34,12 +34,12 @@ export function heapPlace([x, z, radius]: Heap, i: number, depth: number, base: 
   return size && new Matrix4().compose(new Vector3(x, base(x, z) - SUNK, z), new Quaternion().setFromAxisAngle(UP, turnOf(i)), new Vector3(...size));
 }
 
-/** Metres of ploughed snow standing on `ground` at a point, for this depth of snow on the lawns. Lumps are evened out. Heaps are placed by the ground without curbs, `base`. */
+/** Metres of ploughed snow standing on `ground` at a point, for this depth of snow on the lawns. Heaps are placed by the ground without curbs, `base`. */
 export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => number, base = ground): (x: number, z: number, depth: number) => number {
   const cell = 8;
   const near = new Map<string, number[]>();
   heaps.forEach(([x, z, radius], i) => {
-    const reach = radius * 1.25;
+    const reach = radius * REACH * 1.13;
     for (let cx = Math.floor((x - reach) / cell); cx <= Math.floor((x + reach) / cell); cx++) {
       for (let cz = Math.floor((z - reach) / cell); cz <= Math.floor((z + reach) / cell); cz++) {
         const name = `${cx},${cz}`;
@@ -47,6 +47,7 @@ export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => num
       }
     }
   });
+  let top: ReturnType<typeof topOf> | null = null;
   return (x, z, depth) => {
     let high = 0;
     for (const i of near.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
@@ -54,11 +55,43 @@ export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => num
       const size = sizeOf(radius, depth);
       if (!size) return 0;
       const [c, s] = [Math.cos(turnOf(i)), Math.sin(turnOf(i))];
-      const [dx, dz] = [(x - hx) / LUMPS, (z - hz) / LUMPS];
-      const out = ((dx * c - dz * s) / size[0]) ** 2 + ((dx * s + dz * c) / size[2]) ** 2;
-      if (out < 1) high = Math.max(high, base(hx, hz) - SUNK + LUMPS * size[1] * (1 - out) ** (HUMP / 2) - ground(x, z));
+      const [dx, dz] = [x - hx, z - hz];
+      top ??= topOf(mound(11));
+      const up = top((dx * c - dz * s) / size[0], (dx * s + dz * c) / size[2]);
+      if (up > 0) high = Math.max(high, base(hx, hz) - SUNK + size[1] * up - ground(x, z));
     }
     return high;
+  };
+}
+
+/** Height of the upper side of a mound at a point of its plan, 0 beside it. */
+function topOf(shape: BufferGeometry): (x: number, z: number) => number {
+  const n = 96;
+  const step = (REACH * 2) / (n - 1);
+  const high = new Float32Array(n * n);
+  const position = shape.getAttribute("position");
+  const corners = shape.index!.array;
+  for (let t = 0; t < corners.length; t += 3) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [0, 1, 2].flatMap((k) => { const i = corners[t + k]!; return [position.getX(i), position.getY(i), position.getZ(i)]; }) as [number, number, number, number, number, number, number, number, number];
+    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(area) < 1e-9) continue;
+    const from = (v: number) => Math.max(Math.ceil((v + REACH) / step), 0);
+    const to = (v: number) => Math.min(Math.floor((v + REACH) / step), n - 1);
+    for (let j = from(Math.min(az, bz, cz)); j <= to(Math.max(az, bz, cz)); j++) {
+      for (let i = from(Math.min(ax, bx, cx)); i <= to(Math.max(ax, bx, cx)); i++) {
+        const [x, z] = [i * step - REACH, j * step - REACH];
+        const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
+        const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+        if (b >= -1e-6 && c >= -1e-6 && b + c <= 1 + 1e-6) high[j * n + i] = Math.max(high[j * n + i]!, ay + (by - ay) * b + (cy - ay) * c);
+      }
+    }
+  }
+  return (x, z) => {
+    const [u, v] = [(x + REACH) / step, (z + REACH) / step];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 0;
+    const at = (a: number, b: number) => high[(j + b) * n + i + a]!;
+    return (at(0, 0) * (1 - u + i) + at(1, 0) * (u - i)) * (1 - v + j) + (at(0, 1) * (1 - u + i) + at(1, 1) * (u - i)) * (v - j);
   };
 }
 
