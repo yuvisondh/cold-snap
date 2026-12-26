@@ -27,12 +27,15 @@ Adding a field is fine if you are its only writer. Renaming or removing one goes
 | `web/src/buildings`, `blender/` | Building models, the kit they are made from, loading them |
 | `web/src/streets` | Ground mesh, curbs, stairs, markings, lamps, furniture, snowbanks |
 | `web/src/nature` | Trees, shrubs, grass, rocks, leaves |
+| `web/src/dressing` | What people use and leave behind: seats, tables, rails, fences, flags, bikes, planters, sculptures |
 | `web/src/vehicles` | Trains, buses, cars, tracks, the station |
 | `web/src/crowd` | People and animals |
 | `web/src/player` | Physics, walking, camera, touch controls |
 | `web/src/interiors` | Connected indoor routes |
 | `web/src/ui` | Everything drawn in HTML |
 | `qa/` | Pictures, speed and geometry checks. The reviewer never approves its own work |
+
+`TECHNIQUES.md` lists every rendering technique, its owner and its purpose. Keep the state column honest.
 
 ### Material names
 
