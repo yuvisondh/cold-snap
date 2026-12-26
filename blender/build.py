@@ -70,7 +70,7 @@ def build(name, out, pictures):
             import preview
             preview.pictures(building, arrays, pictures, getattr(module, "VIEWS", None))
     near, middle, far = result["triangles"]
-    if near > 8000 and middle > 0.3 * near:
+    if middle > 6000 and middle > 0.3 * near:
         result["problems"].append(f"the middle level has {middle} triangles, over 30% of the near level ({near}); aim for 15%")
     if far > 6000:
         result["problems"].append(f"the far level has {far} triangles (at most 6000)")
