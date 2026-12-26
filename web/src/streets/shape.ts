@@ -4,7 +4,7 @@ import { Color, Matrix4, ShapeUtils, Vector2, Vector3 } from "three/webgpu";
  * Material families things here are made of. "tinted" covers metal, painted and plastic parts in
  * one draw: every vertex carries its own colour, roughness and glow.
  */
-export type Look = "tinted" | "concrete" | "wood" | "fence" | "paint" | "asphalt" | "snow" | "glass";
+export type Look = "tinted" | "concrete" | "kerb" | "wood" | "fence" | "paint" | "asphalt" | "snow" | "glass" | "lamp";
 
 /** Plain number lists; turned into typed arrays by `pack`. */
 export class Part {
@@ -179,6 +179,35 @@ export class Shape {
     return this;
   }
 
+  /**
+   * Skin over rings of equal size, `along` metres apart. Points run from the right to the left of
+   * the direction of travel, seen from outside. `mark` gives wear, dirt and brightness per ring and lane.
+   */
+  sweep(rings: P3[][], along: number[], mark?: (ring: number, lane: number) => readonly [number, number, number]): this {
+    const { part, rgb } = this;
+    const lanes = rings[0]!.length - 1;
+    let v = 0;
+    for (let k = 0; k < lanes; k++) {
+      const first = part.position.length / 3;
+      const mid = rings[rings.length >> 1]!;
+      const wide = Math.hypot(mid[k + 1]![0] - mid[k]![0], mid[k + 1]![1] - mid[k]![1], mid[k + 1]![2] - mid[k]![2]);
+      rings.forEach((ring, i) => {
+        a.set(...rings[Math.min(i + 1, rings.length - 1)]![k]!).sub(b.set(...rings[Math.max(i - 1, 0)]![k]!));
+        n.crossVectors(a, b.set(...ring[k + 1]!).sub(c.set(...ring[k]!))).normalize();
+        const [wear, dirt, light] = mark?.(i, k) ?? [0, 0, 1];
+        for (const side of [0, 1]) {
+          this.vertex(b.set(...ring[k + side]!), n, along[i]!, v + side * wide, wear);
+          const at = part.tint.length - 4;
+          for (let q = 0; q < 3; q++) part.tint[at + q] = Math.min(rgb[q]! * light, 255);
+          part.wear[at + 2] = Math.min(dirt, 1) * 255;
+        }
+        if (i) part.index.push(first + i * 2 - 2, first + i * 2, first + i * 2 + 1, first + i * 2 - 2, first + i * 2 + 1, first + i * 2 - 1);
+      });
+      v += wide;
+    }
+    return this;
+  }
+
   /** Round solid around the y axis from [radius, height] pairs, bottom to top. Sharp where the profile bends by more than 40 degrees. */
   lathe(profile: readonly (readonly [number, number])[], sides = 12): this {
     const count = this.near ? sides : Math.max(5, Math.round(sides / 2));
@@ -318,8 +347,8 @@ const GLYPHS: Record<string, string> = {
   "&": "4004152635340201103042", "-": "1333", "/": "0046", ".": "2021", "'": "2625",
 };
 
-/** Typed arrays of a finished thing, moved into the world. Lower parts are dirtier and less open to the sky. */
-export function pack(shape: Shape, place: Matrix4): Map<Look, Packed> {
+/** Typed arrays of a finished thing, moved into the world. Without a place it was built there already. */
+export function pack(shape: Shape, place?: Matrix4): Map<Look, Packed> {
   const out = new Map<Look, Packed>();
   for (const [look, part] of shape.parts) {
     if (!part.index.length) continue;
@@ -330,9 +359,15 @@ export function pack(shape: Shape, place: Matrix4): Map<Look, Packed> {
     };
     for (let i = 0; i < count; i++) {
       a.fromArray(part.position, i * 3);
-      const low = Math.max(1 - Math.max(a.y, 0) / 0.4, 0);
-      a.applyMatrix4(place).toArray(packed.position, i * 3);
-      n.fromArray(part.normal, i * 3).transformDirection(place).toArray(packed.normal, i * 3);
+      // Lower parts are dirtier and less open to the sky.
+      const low = place ? Math.max(1 - Math.max(a.y, 0) / 0.4, 0) : 0;
+      n.fromArray(part.normal, i * 3);
+      if (place) {
+        a.applyMatrix4(place);
+        n.transformDirection(place);
+      }
+      a.toArray(packed.position, i * 3);
+      n.toArray(packed.normal, i * 3);
       const [p, q, r, s] = [0, 1, 2, 3].map((k) => part.wear[i * 4 + k]!) as [number, number, number, number];
       const dirty = low * 0.45 * 255;
       packed.wear.set(look === "tinted" ? [p, q, 255 - low * 60, Math.min(s + dirty, 255)] : [255 - low * 90, q, Math.min(r + dirty, 255), s], i * 4);

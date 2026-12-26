@@ -31,6 +31,8 @@ export interface World {
   material: (name: string) => Material;
   /** Height of the drawn ground, curbs, ramps and steps included, without snow. Plain terrain until streets loads. Owner: streets. */
   heightAt: (x: number, z: number) => number;
+  /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
+  snowAt: (x: number, z: number) => number;
   /** Centres of marked parking stalls; heading is compass degrees of the car's nose. Owner: streets. */
   stalls: { x: number; z: number; heading: number }[];
   /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
@@ -101,6 +103,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     places: places as Place[],
     material: () => { throw new Error("The materials module has not loaded yet"); },
     heightAt: (x, z) => terrain.heightAt(x, z),
+    snowAt: () => 0,
     stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },
