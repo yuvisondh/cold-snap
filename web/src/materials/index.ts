@@ -134,8 +134,10 @@ export async function create(world: World): Promise<Module> {
     update() {
       const { temperature, precipitation, intensity } = world.weather;
       const { x, z } = world.camera.position;
-      local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2));
-      local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8;
+      // No frost or ice while trees are in leaf, even if a chosen date and today's temperature disagree.
+      const bare = 1 - shared.leaves.value;
+      local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
+      local.frost.value = Math.min(1, Math.max(0, (-4 - temperature) / 12)) * 0.8 * bare;
       local.rain.value = precipitation === "rain" ? intensity : 0;
       mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },
