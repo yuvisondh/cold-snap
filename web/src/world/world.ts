@@ -40,10 +40,26 @@ export interface World {
   teleport: { x: number; z: number; heading: number } | null;
   /** The route being shown, or null. Owner: ui. */
   route: Route | null;
+  /** What the visitor chose. Owner: ui; the player module may switch `camera`. */
+  settings: Settings;
+  /** Set to preview a route or a building from the air; the player module clears it when the flight ends. */
+  flyover: Route | Place | null;
+  /** True while a full panel or a countdown needs the person to stand still. Owner: ui. */
+  paused: boolean;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
+}
+
+export interface Settings {
+  quality: "auto" | "high" | "low";
+  camera: "third" | "first";
+  /** Volume, 0 to 1. */
+  sound: number;
+  reducedMotion: boolean;
+  /** 1 is normal. */
+  lookSpeed: number;
 }
 
 /** What every module folder's `create(world)` returns. */
@@ -81,6 +97,9 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     player: { x: 60, y: terrain.heightAt(60, -20), z: -20, heading: 220, speed: 0, indoors: false },
     teleport: null,
     route: null,
+    settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
+    flyover: null,
+    paused: false,
     solids: [],
     posts: [],
   };
