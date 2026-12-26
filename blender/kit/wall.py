@@ -845,8 +845,8 @@ class Cell:
         wall, level = self.wall, self.wall.b.level
         n = max(1, round(self.w / spacing))
         middles = [min(max(self.u0 + self.w * i / n, self.u0 + width / 2), self.u1 - width / 2) for i in range(n + 1)]
-        if level == 0 and width > 0.15:
-            # Only between the fins: a sheet that runs on behind wide ones would take its shade from inside them.
+        if level == 0:
+            # Only between the fins: a sheet that runs on behind them can take its shade from inside one.
             self._use()
             for a, e in zip(middles, middles[1:]):
                 self._child(a + width / 2, e - width / 2, self.v0, self.v1).fill(back)
