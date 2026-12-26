@@ -2,13 +2,15 @@ import type { GroundKind } from "../world/ground";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import type { Roofs } from "./roofs";
-import { chance, clamp, type Footing, type Walker } from "./walker";
+import { chance, clamp, type Footing, type Vehicle, type Walker } from "./walker";
 
 /** Agreed with the interiors module, which writes `indoor` and answers in metres. */
 export type WithIndoor = World & {
   indoor?: { floorAt(x: number, z: number, y: number): number | null } | null;
   /** Metres of snow lying at a spot, once the streets module provides it. */
   snowAt?: (x: number, z: number) => number;
+  /** Cars and buses on the move, refilled every frame by the vehicles module. */
+  traffic?: Vehicle[];
 };
 
 /** Share of the fallen snow left on ground that gets cleared. */
@@ -27,6 +29,7 @@ export function footingOf(world: WithIndoor, roofs: Roofs): Footing {
       // Frozen puddles: smooth blobs a few metres across, in the same places for everyone.
       return clamp((blobs(x / 3.5, z / 3.5) - 0.62) * 6, 0, 1) * wet;
     },
+    traffic: () => world.traffic ?? [],
     floorAt: (x, z, y) => world.indoor?.floorAt(x, z, y) ?? null,
     // With modelled interiors, indoors means inside one of them. Without, any City roof will do.
     roofedAt: (x, z) => !world.indoor && (roofs.at(x, z)?.top ?? -Infinity) > world.heightAt(x, z) + 2.2,

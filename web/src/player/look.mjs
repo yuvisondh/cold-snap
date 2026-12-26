@@ -3,6 +3,7 @@
  *   node web/src/player/look.mjs <folder> [scene ...] [backend=webgl]
  * Scenes are listed at the end. Without names it runs all of them. Exits with 1 when a check fails.
  */
+import { loadavg } from "node:os";
 import { build, preview } from "vite";
 import { chromium } from "playwright-core";
 
@@ -83,8 +84,8 @@ const scenes = {
   },
   async wall() {
     const page = await open("wall");
-    // Back against a wall: the camera must stay outside it.
-    await set(page, { teleport: { x: 60, z: -112, heading: 180 } });
+    // Back against the south wall of Science A: the camera must stay outside it.
+    await set(page, { teleport: { x: 104.92, z: -124.39, heading: 152 } });
     await page.waitForTimeout(1500);
     await shoot(page, "wall-behind");
     await page.close();
@@ -177,7 +178,16 @@ const scenes = {
     // The one update function that reads the controls is ours.
     const mine = profile.nodes.filter((n) => (n.children ?? []).some((c) => nodes.get(c).callFrame.functionName === "readLook"));
     const ms = mine.reduce((sum, n) => sum + all(n), 0) / 1000 / count;
-    expect("costs under 1.5 ms a frame", mine.length > 0 && ms < 1.5, `${ms.toFixed(2)} ms over ${count} frames`);
+    expect("costs under 1.5 ms a frame", mine.length > 0 && ms < 1.5, `${ms.toFixed(2)} ms over ${count} frames, machine load ${loadavg()[0].toFixed(0)}`);
+    // Where the time goes, by function, each with everything it calls.
+    const parts = new Map();
+    const visit = (n, path) => {
+      const name = n.callFrame.functionName || "(anonymous)";
+      if (!path.includes(name)) parts.set(name, (parts.get(name) ?? 0) + all(n));
+      for (const c of n.children ?? []) visit(nodes.get(c), [...path, name]);
+    };
+    for (const n of mine) visit(n, []);
+    for (const [name, us] of [...parts].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`     ${(us / 1000 / count).toFixed(3)} ms ${name}`);
     await page.close();
   },
 };
