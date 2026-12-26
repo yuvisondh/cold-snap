@@ -128,8 +128,9 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const hue = tint.div(most).toVar();
     const coloured = smoothstep(0.12, 0.6, most.sub(tint.r.min(tint.g).min(tint.b)).div(most)).toVar();
     const dark = smoothstep(0.13, 0.02, tint.dot(vec3(0.2126, 0.7152, 0.0722))).toVar();
-    const coat = mix(vec3(0.125, 0.135, 0.13), hue.mul(0.23), coloured).toVar();
-    const pass = mix(vec3(0.82, 0.88, 0.86), hue, 0.72).mul(mix(float(0.82), float(0.34), dark)).toVar();
+    // The outer face mirrors in plain white, so even strongly coloured glass keeps some of the sky's own colour.
+    const coat = mix(vec3(0.125, 0.135, 0.13), hue.mul(0.55).add(0.45).mul(0.17), coloured).toVar();
+    const pass = mix(vec3(0.82, 0.88, 0.86), hue, 0.55).mul(mix(float(0.82), float(0.34), dark)).toVar();
     // What is mirrored cannot shine through: from the side the room disappears behind the reflection.
     const facing = view.dot(plain).abs().clamp(0, 1);
     const through = mix(coat, vec3(1), facing.oneMinus().pow(5)).oneMinus().toVar();

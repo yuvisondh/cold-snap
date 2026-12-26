@@ -39,10 +39,12 @@ export interface Maps {
   lanes: Picture;
 }
 
-/** From data/osm/ground.json: outlines with their holes, every ring closed, as [x, z]. */
+/** Outlines from data/osm/ground.json with their holes, every ring closed, as [x, z]; and bark under single trees from planting.json. */
 export interface Planting {
   prairie: [number, number][][][];
   beds: [number, number][][][];
+  /** x, z and radius in metres. */
+  rounds: [number, number, number][];
 }
 
 /** Paints the maps of the whole campus from City data. Phones get a cover map of half the size. */
@@ -76,6 +78,8 @@ export function paintMaps(
   const planted = paint((fill) => {
     for (const rings of planting.prairie) fill("#f00", rings, 1);
     for (const rings of planting.beds) fill("#0f0", rings, 1);
+    // One cell of the map is 1.8 m wide, so rounds of less than a metre would come out as crooked specks.
+    for (const [x, z, r] of planting.rounds) if (r >= 1) fill("#0f0", [Array.from({ length: 16 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 8), z + r * Math.sin((i * Math.PI) / 8)])], 1);
   });
 
   const count = WIDTH * height;
