@@ -93,9 +93,7 @@ export class Library {
     const total = manifest.counts.low[0] + manifest.counts.near[0];
     const rows = Math.ceil(total / POINTS_WIDE);
     this.points = new DataTexture(new Uint32Array(POINTS_WIDE * rows * 4), POINTS_WIDE, rows, RGBAIntegerFormat, UnsignedIntType);
-    this.points.internalFormat = "RGBA32UI";
     this.weights = new DataTexture(new Uint32Array(POINTS_WIDE * rows), POINTS_WIDE, rows, RedIntegerFormat, UnsignedIntType);
-    this.weights.internalFormat = "R32UI";
     this.heights = new Float32Array(total);
     this.slotOf = new Uint8Array(total);
     const [points, corners] = manifest.counts.low;
