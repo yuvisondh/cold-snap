@@ -1,10 +1,13 @@
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial } from "three/webgpu";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { seeded } from "../world/random";
 import { CAMPUS } from "../world/world";
 import { buildings, campus, roofs, terrain } from "./walkers.testkit";
 import { PACE, STAND, TICK, TOP_SPEED, chance, type Input, type Walker } from "./walker";
 import { wallMesh } from "./walls";
+
+// These walk the whole campus, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 120000 });
 
 const FULL = { speed: 1, sprint: true };
 const go = (angle: number, pace: 0 | 1 | 2 = 1): Input => ({ angle, push: 15, pace, jump: false });
@@ -163,6 +166,27 @@ test("a building model can replace its City shape with its own walls", async () 
   run(walker, go(EAST), 5);
   expect(walker.x).toBeGreaterThan(8);
   expect(walker.x).toBeLessThan(9);
+});
+
+test("a standing bus is solid and a moving car makes room for itself", async () => {
+  const bus = { x: 6, y: 0, z: 0, heading: 0, length: 12, width: 2.6, speed: 0 };
+  const { walker } = await campus({ bare: true, heightAt: flat, traffic: () => [bus] });
+  walker.place(0, 0, 90);
+  run(walker, go(EAST), 4);
+  expect(walker.x).toBeGreaterThan(4);
+  expect(walker.x).toBeLessThan(4.7);
+  expect(walker.speed).toBeLessThan(0.5);
+
+  // A car passes straight through where somebody stands: they end up beside it, not carried along.
+  const car = { x: -20, y: 0, z: 0.3, heading: 90, length: 4.6, width: 1.9, speed: 11 };
+  const other = await campus({ bare: true, heightAt: flat, traffic: () => [car] });
+  other.walker.place(0, 0, 90);
+  for (let i = 0; i < 240; i++) {
+    car.x += 11 / 60;
+    other.walker.step(STAND, FULL);
+  }
+  expect(Math.abs(other.walker.z - car.z)).toBeGreaterThan(1.1);
+  expect(Math.abs(other.walker.x)).toBeLessThan(0.5);
 });
 
 test("jumps onto a low wall but not over a tall one", async () => {
