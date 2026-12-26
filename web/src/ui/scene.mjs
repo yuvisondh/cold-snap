@@ -9,6 +9,13 @@ const SCENES = {
   "july-night": ["2026-07-15T23:30-06:00", { ...clear, temperature: 14, feelsLike: 14 }],
 };
 
+/** The leaderboard's answer on a day with this weather, so that the race of the day fits the picture. */
+export async function dayOf(page, name) {
+  if (!name) return;
+  const weather = { windSpeed: 2, windFrom: 290, intensity: 0, ...SCENES[name][1] };
+  await page.route("**/api/scores**", (route) => route.fulfill({ json: { day: "", number: 1, weather, top: [], friends: [] } }));
+}
+
 /** Changes both and waits until the snow and the light have followed. Without a name the page keeps today's own. */
 export async function setScene(page, name) {
   if (!name) return;

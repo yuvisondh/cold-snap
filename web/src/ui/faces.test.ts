@@ -1,4 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
+import type { Weather } from "../contracts";
+import { warmthChange } from "../game/warmth";
+import { refuge } from "./words";
 import { search, STATION, spotById } from "./search";
 import { fakePage, look, type Tag } from "./page.testkit";
 import * as faces from "./faces";
@@ -18,6 +21,7 @@ const pill = (face = "rest", onMap = false) => {
   made.set(face, onMap);
   return made.row;
 };
+const mild: Weather = { temperature: 10, feelsLike: 10, windSpeed: 2, windFrom: 290, cloudCover: 0.2, precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0 };
 const race = { number: 1, date: "2026-12-26", from: ict, to: tfdl, metres: 420 };
 
 /** Every state of the table in the brief, at its fullest. */
@@ -41,8 +45,9 @@ const STATES: Record<string, () => unknown[]> = {
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
   "off the way": () => [faces.lost(25)],
-  "today's race": () => [faces.today({ race, ranked: true, first: true, start: nothing, practise: nothing, board: nothing })],
-  "today's race, used up": () => [faces.today({ race, ranked: false, first: false, start: nothing, practise: nothing, board: nothing })],
+  "today's race": () => [faces.today({ race, ranked: true, weather: { ...mild, feelsLike: -4 }, start: nothing, practise: nothing, board: nothing })],
+  "today's race on a mild day": () => [faces.today({ race, ranked: true, weather: mild, start: nothing, practise: nothing, board: nothing })],
+  "today's race, used up": () => [faces.today({ race, ranked: false, weather: mild, start: nothing, practise: nothing, board: nothing })],
   "countdown": () => [faces.count(race).body],
   "in a race": () => [faces.clock(nothing).body],
   "in a race, about to stop": () => [faces.stop({ stop: nothing, stay: nothing })],
@@ -51,6 +56,7 @@ const STATES: Record<string, () => unknown[]> = {
   "sending a time": () => [faces.nickname({ value: "", max: 16, send: async () => null }).body],
   "sharing without a share sheet": () => [faces.keep({ copy: nothing, save: nothing })],
   "a place entered for the first time": () => [faces.stamp(tfdl, nothing)],
+  "sound switched": () => [faces.plain("Sound off")],
   "menu": () => [faces.menu({ map: nothing, passport: nothing, settings: nothing })],
   "loading failed": () => [pill(), faces.problem({ text: "3D did not start. The map still works.", fix: "Try again", run: nothing })],
 };
@@ -116,6 +122,16 @@ test("being guided stays quiet until something changes", () => {
   expect(momentOf({ ...guided, lost: true, turning: true })).toBe("lost");
   // Trains and stamps can wait until one has arrived.
   expect(momentOf({ ...guided, stop: true, note: true })).toBe("way");
+});
+
+test("the hint before a race fits the weather, all year", () => {
+  const felt = (feelsLike: number, precipitation: Weather["precipitation"] = "none"): Weather => ({ ...mild, feelsLike, precipitation, intensity: precipitation === "none" ? 0 : 0.5 });
+  expect(refuge(felt(-20))).toBe("Warm up inside");
+  expect(refuge(felt(24))).toBe("Cool off inside");
+  expect(refuge(felt(10))).toBe("Catch your breath inside");
+  expect(refuge(felt(10, "rain"))).toBe("Dry off inside");
+  // The words change where the game's own rule does: standing still outside costs nothing on a mild, dry day.
+  for (let felts = -30; felts <= 35; felts++) expect(warmthChange(felt(felts), 0, false) < 0, `${felts}`).toBe(refuge(felt(felts)) !== "Catch your breath inside");
 });
 
 test("in a race only the clock is on screen", () => {

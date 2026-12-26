@@ -123,16 +123,24 @@ function draw(): void {
     leaving = window.setTimeout(() => fill(null), still ? 0 : 240);
     return;
   }
-  const from = root.dataset.away === "true" || shown === undefined ? null : surface.getBoundingClientRect();
+  const isNew = root.dataset.away === "true" || shown === undefined;
   shown = face;
   root.dataset.away = "false";
-  fill(face);
-  if (from && !still) {
-    const to = surface.getBoundingClientRect();
-    surface.animate([{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
-    slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
+  if (isNew) fill(face);
+  else {
+    reshape(() => fill(face));
+    if (!still) slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
   }
   face.tick?.(now());
+}
+
+/** Changes what the surface holds and lets it grow or shrink to the new size. */
+export function reshape(change: () => void): void {
+  const from = surface.getBoundingClientRect();
+  change();
+  if (saved.reducedMotion) return;
+  const to = surface.getBoundingClientRect();
+  surface.animate([{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
 }
 
 function fill(face: Face | null): void {
@@ -235,7 +243,8 @@ export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): 
       stops[stops.indexOf(target) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       return e.preventDefault();
     }
-    if (locked || target.matches?.("input, textarea, select")) return;
+    // Sound can always be switched off.
+    if ((locked && e.key.toLowerCase() !== "n") || target.matches?.("input, textarea, select")) return;
     if (e.key === "/") { e.preventDefault(); open(search()); pill.input.focus(); }
     else if (keys[e.key.toLowerCase()]) { e.preventDefault(); keys[e.key.toLowerCase()]!(); }
   });
