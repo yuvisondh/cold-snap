@@ -4,6 +4,8 @@ export interface Building {
   id: string;
   name: string | null;
   faces: [number, number, number][][];
+  /** Only for a bridge the City drew with walls down to the street: the height of its floor. The ground below is open. */
+  over?: number;
 }
 
 /**
