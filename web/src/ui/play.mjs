@@ -1,6 +1,6 @@
 /*
  * Plays a race or a walk on the built page like a person: real buttons, real keys (or thumbs), along the route the page plans.
- *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone] [extra=only=...]
+ *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone] [scene=july] [extra=only=...]
  * Without `from` it starts at the C-Train station. `day=` moves the clock to that day, or to the next day whose race starts at the station.
  * `ranked` runs the race of the day and sends it to the local leaderboard; `walk` follows directions instead of racing.
  * Saves pictures as <name>-1-start.jpg and so on, prints a line every few seconds, and exits with 1 when something fails.
@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, preview } from "vite";
 import { chromium } from "playwright-core";
+import { setScene } from "./scene.mjs";
 
 const [folder, name, ...words] = process.argv.slice(2);
 const flags = Object.fromEntries(words.map((w) => (w.includes("=") ? [w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1)] : [w, true])));
@@ -54,7 +55,9 @@ const context = await browser.newContext({
   timezoneId: "America/Edmonton", permissions: ["clipboard-read", "clipboard-write"],
 });
 if (ahead) await context.addInitScript(shiftClock, ahead);
-await context.addInitScript((options) => localStorage.setItem("cold-snap-ui", JSON.stringify({ hinted: true, theme: "day", options })), { preferIndoor: !!flags.indoors, stepFree: !!flags.nostairs });
+await context.addInitScript((options) => localStorage.setItem("cold-snap-ui", JSON.stringify({ hinted: true, options })), { preferIndoor: !!flags.indoors, stepFree: !!flags.nostairs });
+// The system's own share sheet would wait for a person.
+await context.addInitScript(() => { delete Navigator.prototype.share; });
 // Keys stay down while this program is held up, so the page lets go of them when nobody has looked for a while, as a hand would.
 await context.addInitScript(() => {
   window.lookedAt = performance.now();
@@ -70,6 +73,7 @@ page.setDefaultTimeout(15000);
 page.on("console", (m) => m.type() === "error" && !failures.includes(m.text().slice(0, 300)) && failures.push(m.text().slice(0, 300)));
 page.on("response", (r) => r.status() >= 400 && log(`answer ${r.status()} from ${r.url().replace(/^https?:\/\/localhost:\d+/, "")}`));
 page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
+const press = (label) => page.locator("#surface").getByRole("button", { name: label, exact: true }).click();
 let shots = 0;
 let driving = false;
 const shoot = async (what) => {
@@ -130,7 +134,7 @@ const look = () => page.evaluate(() => {
   const { letGo = false } = window;
   Object.assign(window, { lookedAt: performance.now(), driven: true, letGo: false });
   const { player: { x, y, z, speed, indoors, heading }, race, camera: { matrixWorld: { elements: e } }, teleport } = window.world;
-  return { letGo, x, y, z, speed, indoors, heading, race: race && { ...race }, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, clock: document.querySelector(".board .digits")?.textContent, done: !!document.querySelector(".time"), card: document.querySelector(".card:not([hidden])")?.textContent };
+  return { letGo, x, y, z, speed, indoors, heading, race: race && { ...race }, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, clock: document.querySelector(".clock b")?.textContent, done: !!document.querySelector(".finish"), face: document.querySelector("#ui").dataset.face };
 });
 
 /** Follows the points with the hands until `over` says so. Returns what happened. */
@@ -211,6 +215,7 @@ async function drive(points, over, seen) {
 try {
   await page.goto(`http://localhost:${server.httpServer.address().port}/?tier=${phone ? "phone" : "laptop"}${flags.extra ? `&${flags.extra}` : ""}${from === "STATION" ? `#${to}` : ""}`);
   await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await setScene(page, flags.scene);
   log("campus ready");
   if (from !== "STATION") {
     // Put at the start of the race once, so the page plans the way from there.
@@ -219,36 +224,33 @@ try {
     await page.waitForFunction(() => !window.world.teleport, null, { timeout: 40000 });
     await page.locator("#where").click();
     await page.keyboard.type(to);
-    await page.getByRole("button", { name: /^Take me there/ }).first().click();
+    await page.locator("#surface .line").first().click();
   }
   await page.waitForFunction(() => window.world.route, null, { timeout: 40000 });
   const { points, steps } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), steps: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));
   log(`the page plans ${steps.length} steps, ${Math.max(...points.slice(0, 3).map((p) => p.y)).toFixed(1)} m high at the start\n      ${steps.join("\n      ")}`);
 
   if (walk) {
-    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await press("Go");
     const seen = { half: false };
-    const { ok, me } = await drive(points, (now) => /You have arrived/.test(now.card ?? ""), async (now, along, _, event) => {
+    const { ok, me } = await drive(points, (now) => now.face === "arrived", async (now, along, _, event) => {
       if (event) await shoot(event);
       if (!seen.half && along > 60) seen.half = true, await shoot("way");
     });
     await hands.stop();
     driving = false;
     if (!phone) await page.setViewportSize(LARGE);
-    expect("walks there and is told so", ok, ok ? me.card : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
+    expect("walks there and is told so", ok, ok ? "" : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
     await shoot("arrived");
   } else {
     if (ranked) {
       await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: /^Today's race/ }).click();
-      await page.getByRole("button", { name: "Race", exact: true }).click();
+      await page.keyboard.press("r");
+      await press("Race");
     } else {
-      await page.locator("#where").click();
-      await page.keyboard.type(to);
-      await page.getByRole("button", { name: /^Race it/ }).first().click();
-      await page.getByRole("button", { name: /^Practise/ }).click();
+      await press("Race");
     }
-    await page.waitForSelector(".count:not([hidden])");
+    await page.waitForSelector(".count");
     await page.waitForFunction(() => window.world.race && !window.world.teleport, null, { timeout: 40000 });
     await shoot("countdown");
     await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
@@ -270,31 +272,38 @@ try {
     await hands.stop();
     driving = false;
     if (!phone) await page.setViewportSize(LARGE);
-    const card = await page.waitForSelector(".time", { timeout: 8000 }).catch(() => null);
-    expect("gets to the finish", ok && !!card, ok ? `${me.card ?? ""}` : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
+    const card = await page.waitForSelector(".finish", { timeout: 8000 }).catch(() => null);
+    expect("gets to the finish", ok && !!card, ok ? "" : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
     expect("warmth falls outside", warmth.lost > 0.02, `${(warmth.lost * 100).toFixed(1)} % lost in all`);
     if (taken.has("inside")) expect("warmth rises inside", warmth.won > 0.01, `${(warmth.won * 100).toFixed(1)} % won back`);
-    await page.waitForSelector(".time");
+    await page.waitForSelector(".finish");
     await page.waitForTimeout(600);
-    await shoot("result");
-    log("result", await page.locator(".time").innerText());
-    await page.getByRole("button", { name: "Copy text" }).click();
+    await shoot("finish");
+    log("finish", await page.locator(".finish h2").innerText());
+    if (ranked) {
+      await press("Post time");
+      await page.fill("#nickname", "Test Runner");
+      await shoot("nickname");
+      await press("Send");
+      await page.waitForFunction(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".rank"), null, { timeout: 20000 });
+      const answer = await page.evaluate(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".rank")?.textContent);
+      expect("the leaderboard takes the run", /^\d+(st|nd|rd|th) today/.test(answer), answer);
+      await shoot("place");
+    }
+    await press("Share");
+    await press("Copy text");
     await page.waitForTimeout(300);
     log(`share text:\n${await page.evaluate(() => navigator.clipboard.readText()).catch((e) => String(e))}`);
     if (ranked) {
-      await page.fill("#nickname", "Test Runner");
-      await page.getByRole("button", { name: "Send my time" }).click();
-      await page.waitForFunction(() => document.querySelector("#name-problem")?.textContent || /number \d|again|already|race/i.test(document.querySelector("#panel .note")?.textContent ?? ""), null, { timeout: 20000 });
-      const answer = await page.evaluate(() => document.querySelector("#name-problem")?.textContent || document.querySelector("#panel .note")?.textContent);
-      expect("the leaderboard takes the run", /^You are number \d+ today/.test(answer), answer);
-      await page.getByRole("button", { name: "Leaderboard" }).click();
-      await page.waitForSelector(".bib");
-      await page.waitForTimeout(1200);
-      const text = await page.locator("#panel").innerText();
-      expect("the ranked run is used up", /ranked run for today is used/.test(text));
-      expect("practice stays open", await page.getByRole("button", { name: "Practise", exact: true }).isEnabled());
-      expect("the leaderboard shows the run", /Test Runner/.test(text));
-      await shoot("leaderboard");
+      await page.locator(".rank").click();
+      await page.waitForSelector(".ranks");
+      expect("the leaderboard shows the run", /Test Runner/.test(await page.locator("#surface").innerText()));
+      await shoot("board");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("r");
+      await page.waitForSelector('[data-face="today"]');
+      expect("the ranked run is used up", (await page.locator("#surface").getByRole("button", { name: "Race", exact: true }).count()) === 0);
+      expect("practice stays open", await page.locator("#surface").getByRole("button", { name: "Practise", exact: true }).isEnabled());
     }
   }
 } catch (error) {

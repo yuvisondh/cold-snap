@@ -83,6 +83,15 @@
   "night": "Dock lamps on all night.",
   "notes": ["Vans and trucks here should be plain white without a crest.", "Dock doors in light grey-beige (metal#b5b3a9)."],
   "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/physical-plant"],
-  "assumptions": ["Only the loading dock was seen; the rest repeats its panels."],
-  "unseen": ["north, west and south sides"]
+  "assumptions": [
+    "The photographed dock is on the west side: only there has the City outline a low roof of the right size (3.5 x 16.6 m, 4.6 m over the yard), and a camera looking north has the wall on its right as in the photo.",
+    "The dock's concrete panels and piers are repeated all round.",
+    "Window strips, the roller doors on the east side and the plain stair ends of the office wing are guesses; storeys follow the ground, which falls 3.5 m from west to east.",
+    "The entrance porch is glazed towards the map's door on its south-west corner.",
+    "Roof machines are assumed."
+  ],
+  "unseen": [
+    "north, east and south sides",
+    "roof"
+  ]
 }

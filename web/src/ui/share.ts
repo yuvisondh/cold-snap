@@ -20,10 +20,10 @@ export async function shareImage(race: Challenge, result: Result, weather: Weath
     g.textAlign = align;
     g.fillText(text, x, y, widest);
   };
-  g.fillStyle = "#0a46bf";
+  g.fillStyle = "#2f5d4c";
   g.fillRect(0, 0, 1080, 1350);
   // Safety netting behind the bib.
-  g.strokeStyle = "#ffffff1f";
+  g.strokeStyle = "#ffffff14";
   g.lineWidth = 5;
   for (let i = -1350; i < 1080; i += 54) {
     g.beginPath();
@@ -31,23 +31,23 @@ export async function shareImage(race: Challenge, result: Result, weather: Weath
     g.moveTo(i + 1350, 0); g.lineTo(i, 1350);
     g.stroke();
   }
-  g.fillStyle = "#ffffff";
+  g.fillStyle = "#f6f3ec";
   g.beginPath();
   g.roundRect(70, 90, 940, 1110, 14);
   g.fill();
   for (const [x, y] of [[112, 132], [968, 132], [112, 1158], [968, 1158]] as const) {
-    g.fillStyle = "#c4d0d8";
+    g.fillStyle = "#d5d1c6";
     g.beginPath(); g.arc(x, y, 18, 0, 7); g.fill();
-    g.fillStyle = "#0a1217";
+    g.fillStyle = "#22372f";
     g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill();
   }
-  const ink = "#0b1820";
-  write("Cold Snap", 540, 176, font(52, "text", 800), ink, "center");
-  write(race.number ? `No. ${race.number}` : "Practice", 540, 330, font(170), "#0a46bf", "center");
+  const ink = "#1f2b27";
+  write("Cold Snap", 540, 176, font(52), ink, "center");
+  write(race.number ? `No. ${race.number}` : "Practice", 540, 330, font(140, 600), "#2f5d4c", "center");
   g.fillStyle = ink;
   g.fillRect(130, 375, 820, 7);
-  write(short(race.from.id), 130, 490, font(110), ink, "left", 340);
-  write(short(race.to.id), 950, 490, font(110), ink, "right", 340);
+  write(short(race.from.id), 130, 490, font(92), ink, "left", 340);
+  write(short(race.to.id), 950, 490, font(92), ink, "right", 340);
   g.strokeStyle = ink;
   g.lineWidth = 13;
   g.lineCap = g.lineJoin = "round";
@@ -55,7 +55,7 @@ export async function shareImage(race: Challenge, result: Result, weather: Weath
   g.moveTo(480, 455); g.lineTo(600, 455);
   g.moveTo(560, 415); g.lineTo(600, 455); g.lineTo(560, 495);
   g.stroke();
-  write(raceTime(result.ms), 540, 800, font(370), ink, "center", 840);
+  write(raceTime(result.ms), 540, 800, font(250, 550), ink, "center", 840);
 
   const wide = (820 - 10 * (result.blocks.length - 1)) / result.blocks.length;
   result.blocks.forEach((block, i) => {
@@ -65,19 +65,19 @@ export async function shareImage(race: Challenge, result: Result, weather: Weath
     g.beginPath();
     g.roundRect(x, 870, wide, 90, 8);
     g.clip();
-    g.fillStyle = inside ? "#e8590c" : "#2f7bff";
+    g.fillStyle = inside ? "#c4683a" : "#5e9dbd";
     g.fillRect(x, 870, wide, 90);
     // Striped as well as orange, so inside can be told apart without colour.
     if (inside) {
-      g.strokeStyle = "#ffb488";
+      g.strokeStyle = "#e6b088";
       g.lineWidth = 9;
       for (let s = x - 90; s < x + wide; s += 34) { g.beginPath(); g.moveTo(s, 965); g.lineTo(s + 100, 865); g.stroke(); }
     }
     g.restore();
   });
   const inside = Math.round(result.indoorShare * 100);
-  write(`${inside}% inside, ${100 - inside}% outside`, 130, 1035, font(44, "text"), ink);
-  write(`${words(weather)}, felt like ${degrees(weather.feelsLike)}`, 130, 1100, font(44, "text", 500), "#475864");
-  write("University of Calgary campus, unofficial student project", 540, 1285, font(34, "text"), "#ffffff", "center");
+  write(`${inside}% inside, ${100 - inside}% outside`, 130, 1035, font(44), ink);
+  write(`${words(weather)}, felt like ${degrees(weather.feelsLike)}`, 130, 1100, font(44, 500), "#46524c");
+  write("University of Calgary campus, unofficial student project", 540, 1285, font(34, 550), "#ffffff", "center");
   return new Promise((done) => canvas.toBlob(done, "image/png"));
 }

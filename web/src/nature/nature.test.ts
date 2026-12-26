@@ -45,7 +45,7 @@ describe("shapes", () => {
 
   it("stay within 60,000 triangles for a whole tree", () => {
     for (const [name, { shapes }] of Object.entries(kinds)) {
-      for (const { wood, leaves, limbs } of shapes) expect((wood.length / 8 + leaves.length / 12 + (limbs.length / 12) * 12) * 2, name).toBeLessThan(60_000);
+      for (const { wood, leaves, limbs, sprays } of shapes) expect((wood.length / 8 + leaves.length / 12 + sprays.length / 12 + (limbs.length / 12) * 12) * 2, name).toBeLessThan(60_000);
     }
   });
 

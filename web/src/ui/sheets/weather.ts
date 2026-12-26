@@ -2,7 +2,7 @@ import type { Weather } from "../../contracts";
 import { liveWeather, type Report } from "../../weather/live";
 import { button, choice, h, replace } from "../dom";
 import { ago, calgary, calgaryAt, clock, compass, day, degrees, monthName, wind } from "../format";
-import { say, type Panel } from "../shell";
+import { say } from "../screen";
 import { now, state } from "../state";
 import { words } from "../words";
 
@@ -30,23 +30,22 @@ const STATES: Record<Report["state"], (at: number) => string> = {
   typical: () => "typical for this date, because live weather could not be reached",
 };
 
-export function weatherPanel(): Panel {
-  const sky = h("div", { class: "sky" });
-  const source = h("p", { class: "small mute" }, "Asking for Calgary's weather…");
+/** The weather on campus and where it comes from, and other days, seasons and hours to try. */
+export function sky(): { body: HTMLElement; tick?: () => void } {
+  const view = h("div", { class: "heading" });
+  const source = h("p", { class: "quiet" }, "Asking for Calgary's weather");
   void liveWeather().then((report) => {
     replace(source, ...(report.state === "typical" ? ["Calgary"] : credit(report.source)), `: ${STATES[report.state](report.at)}.`);
     if (!state.world) show(report.weather);
   });
-  const show = (w: Weather) => replace(sky,
-    h("span", { class: "digits" }, degrees(w.temperature)),
-    h("div", {}, h("b", {}, words(w)), h("br"), `Feels like ${degrees(w.feelsLike)}`, h("br"),
-      h("span", { class: "mute" }, w.windSpeed < 0.6 ? "No wind" : `Wind ${wind(w.windSpeed)} from the ${compass(w.windFrom)}`)));
+  const show = (w: Weather) => replace(view, h("span", { class: "figure" }, degrees(w.temperature)),
+    h("span", {}, `${words(w)}, feels like ${degrees(w.feelsLike)}`, h("br"), h("span", { class: "quiet" }, w.windSpeed < 0.6 ? "No wind" : `Wind ${wind(w.windSpeed)} from the ${compass(w.windFrom)}`)));
 
   const { world } = state;
-  const body = h("div", {}, sky, source);
+  const body = h("div", { class: "stack" }, view, source);
   if (!world) {
-    body.append(h("p", { class: "note" }, "Once the 3D campus has loaded you can also try other weather, seasons and hours here."));
-    return { title: "Calgary now", body };
+    body.append(h("p", { class: "quiet" }, "Other weather, seasons and hours come with the 3D campus."));
+    return { body };
   }
 
   const when = h("b", {});
@@ -74,12 +73,12 @@ export function weatherPanel(): Panel {
     read();
     say(choiceOf ? `${choiceOf.label}, ${degrees(choiceOf.weather.temperature)}` : "Calgary's weather now");
   };
-  const reset = button("Back to Calgary now", { class: "go", onclick: () => {
+  const reset = button("Back to now", { class: "main", onclick: () => {
     world.time = Date.now();
     pick("now");
     options.querySelector<HTMLInputElement>('input[value="now"]')!.checked = true;
   } });
-  const options = choice("Try another day", [["now", "Calgary now"], ...Object.entries(DAYS).map(([id, d]): [string, string] => [id, d.label])], chosen, pick);
+  const options = choice("Try", [["now", "Now"], ...Object.entries(DAYS).map(([id, d]): [string, string] => [id, d.label])], chosen, pick);
   options.classList.add("many");
   body.append(options,
     h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "hour" }, "Hour"), when), hour),
@@ -87,5 +86,5 @@ export function weatherPanel(): Panel {
     reset);
   read();
   show(world.weather);
-  return { title: "Weather and time", body, tick: () => { show(world.weather); if (!body.contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") read(); } };
+  return { body, tick: () => { show(world.weather); if (!body.contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") read(); } };
 }
