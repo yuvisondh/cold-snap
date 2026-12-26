@@ -162,7 +162,8 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
 
 /** Blades of grass, coloured like the lawn below so the edge between them never shows. */
 export function grassMaterial(tex: Sampler): SurfaceMaterial {
-  return connect(new SurfaceMaterial({ side: DoubleSide }), Fn((builder) => {
+  // Little sky sheen, like the lawn below.
+  return connect(new SurfaceMaterial({ side: DoubleSide, specularIntensity: 0.25 }), Fn((builder) => {
     const material = builder.material as SurfaceMaterial;
     const height = surfaceUv().y.clamp(0, 1).toVar();
     const wear = surfaceWear().toVar();

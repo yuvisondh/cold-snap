@@ -161,17 +161,24 @@ function map(data: Uint8Array, width: number, height: number): DataTexture {
 
 // --- Lawn colour, shared by the ground and the grass blades that stand on it. ---
 
-const SUMMER = vec3(0.08, 0.118, 0.03);
+const SUMMER = vec3(0.066, 0.12, 0.02);
+const STRAW = vec3(0.2, 0.165, 0.06);
+const CLOVER = vec3(0.036, 0.088, 0.02);
 const WINTER = vec3(0.25, 0.2, 0.11);
 
 export function lawnColour(tex: Sampler, xz: V2): V3 {
-  const broad = tex.noise(xz, 41);
-  const mid = tex.noise(xz.yx, 6.7);
+  const broad = tex.noise(xz, 41).toVar();
+  const mid = tex.noise(xz.yx, 11.3).toVar();
+  const near = tex.noise(xz, 3.9).toVar();
   const patch = broad.r.mul(0.6).add(mid.g.mul(0.4)).toVar();
   // Dry straw lingers in patches in summer; a little green survives the winter.
-  const green = shared.leaves.mul(1.15).sub(smoothstep(0.55, 0.85, patch).mul(0.5)).add(smoothstep(0.3, 0.12, patch).mul(0.18)).clamp(0, 1);
-  const lush = SUMMER.mul(mix(vec3(0.78, 0.86, 0.8), vec3(1.25, 1.13, 1.1), mid.r));
-  const dry = WINTER.mul(mix(vec3(0.72, 0.7, 0.68), vec3(1.2, 1.2, 1.16), mid.r));
+  const green = shared.leaves.mul(1.12).sub(smoothstep(0.55, 0.85, patch).mul(0.35)).add(smoothstep(0.3, 0.12, patch).mul(0.18)).clamp(0, 1);
+  // Lush and thin growth change every few metres, with clover in the damp spots and yellow where it is dry.
+  const growth = mid.r.mul(0.55).add(near.r.mul(0.45)).toVar();
+  const lush = SUMMER.mul(mix(vec3(0.62, 0.7, 0.62), vec3(1.42, 1.28, 1.3), smoothstep(0.28, 0.72, growth))).toVar();
+  lush.assign(mix(lush, CLOVER.mul(near.a.mul(0.5).add(0.78)), smoothstep(0.55, 0.63, near.g.mul(0.6).add(broad.g.mul(0.4))).mul(0.75)));
+  lush.assign(mix(lush, STRAW, smoothstep(0.52, 0.72, mid.g.mul(0.55).add(near.r.mul(0.2)).add(broad.r.mul(0.25))).mul(0.6)));
+  const dry = WINTER.mul(mix(vec3(0.72, 0.7, 0.68), vec3(1.2, 1.2, 1.16), growth));
   return mix(dry, lush, green);
 }
 
@@ -440,7 +447,8 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     out.metal.assign(0);
     out.open.assign(wear.r.mul(0.25).add(0.75).mul(mix(height.mul(0.35).add(0.65), float(1), snow.max(open))));
     out.glow.assign(shine);
-    out.gloss.assign(mirrored.oneMinus());
+    // Blades shade each other, so a lawn hardly mirrors the sky; without this it turns grey a few metres away.
+    out.gloss.assign(mirrored.oneMinus().mul(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus()).mul(damp.mul(-0.5).add(1)))));
     out.scatter.assign(vec4(vec3(0.5, 0.7, 1).mul(snow).mul(0.55), 0));
     return colour.clamp(0.012, 0.85);
   })();
