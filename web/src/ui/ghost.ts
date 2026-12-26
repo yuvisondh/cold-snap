@@ -12,6 +12,8 @@ export class GhostRunner {
   private readonly figure = ghostFigure();
   private phase = 0;
   private speed = 0;
+  /** 0 while it runs in the same place as the person, so the two never mix, to 1 a few steps away. */
+  private readonly apart = uniform(0);
   private at = { x: 0, z: 0 };
 
   constructor(colour: string) {
@@ -20,13 +22,14 @@ export class GhostRunner {
     const edge = float(1).sub(dot(normalWorld, away.normalize()).abs());
     material.colorNode = uniform(new Color(colour)).mul(overlayLight).mul(edge.mul(0.9).add(0.55));
     // Thin when it runs right in front of the camera, so it never blocks the way.
-    material.opacityNode = edge.pow(1.6).mul(0.75).add(0.16).mul(smoothstep(0.8, 4, away.length()));
+    material.opacityNode = edge.pow(1.6).mul(0.75).add(0.16).mul(smoothstep(0.8, 4, away.length())).mul(this.apart);
     this.mesh = new Mesh(this.figure.geometry, material);
     this.mesh.visible = false;
     this.mesh.renderOrder = 3;
   }
 
-  place(x: number, y: number, z: number, heading: number, seconds: number): void {
+  place(x: number, y: number, z: number, heading: number, seconds: number, person: { x: number; z: number }): void {
+    this.apart.value = Math.min(1, Math.max(0, (Math.hypot(x - person.x, z - person.z) - 0.7) / 1.5));
     const moved = Math.hypot(x - this.at.x, z - this.at.z);
     this.at = { x, z };
     // A jump is a new race, not a sprint.
@@ -38,6 +41,6 @@ export class GhostRunner {
     this.mesh.position.set(x, y, z);
     this.mesh.rotation.y = (-heading * Math.PI) / 180;
     // The figure has no shape until the crowd has loaded.
-    this.mesh.visible = this.mesh.geometry.hasAttribute("position");
+    this.mesh.visible = this.apart.value > 0 && this.mesh.geometry.hasAttribute("position");
   }
 }
