@@ -9,6 +9,8 @@ export interface Spot {
   x: number;
   z: number;
   also: string[];
+  /** City building shapes, for places that are buildings. */
+  shapes?: string[];
 }
 
 /** Between the two platforms, Calgary Transit stops 6816 and 8566. */
