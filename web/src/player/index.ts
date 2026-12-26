@@ -138,7 +138,7 @@ export async function create(world: WithIndoor): Promise<Module> {
 
       if (world.flyover !== flown) {
         flown = world.flyover;
-        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: world.heightAt }, camera, settings.reducedMotion);
+        flight = flown && new Flight(flown, { roofs, buildings: world.buildings, heightAt: (x, z) => world.terrain.heightAt(x, z) }, camera, settings.reducedMotion);
         input.readTouched();
       }
 
