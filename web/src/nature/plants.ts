@@ -500,6 +500,7 @@ export class PlantField {
       shadowWood: ladder(most.wood / 8, steps.shadow, wood, 1),
       shadowSprays: ladder(most.sprays / 1.5, steps.shadow, shade, 1),
     };
+    for (const [name, list] of Object.entries(this.batches)) for (const { mesh } of [list].flat()) mesh.name = name;
     this.objects = Object.values(this.batches).flat().map((b) => b.mesh);
   }
 
