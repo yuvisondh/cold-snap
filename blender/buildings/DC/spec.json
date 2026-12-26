@@ -1,0 +1,83 @@
+{
+  "id": "DC",
+  "name": "Dining Centre",
+  "shapes": ["1383020"],
+  "year": 1965,
+  "architect": "Alberta Department of Public Works",
+  "parts": [
+    {"name": "ring", "roof_m": 8.0, "storeys": 2, "floor_m": 4.0, "ground_floor_m": 4.0},
+    {
+      "name": "centre",
+      "roof_m": 11.8,
+      "storeys": 1,
+      "floor_m": 11.8,
+      "ground_floor_m": 11.8,
+      "height_note": "Raised eight-sided middle, one tall space rising 4 m above the ring roof."
+    }
+  ],
+  "facades": [
+    {
+      "part": "ring",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "stucco#ddd9ce",
+      "trim": "metal#c4c8c9",
+      "window": {
+        "type": "strip",
+        "bay_m": 5.5,
+        "per_bay": 1,
+        "w_m": 4.8,
+        "h_m": 2.4,
+        "sill_m": 0.9,
+        "recess_m": 0.5,
+        "glass": "glass#454f52",
+        "frame": "metal#3f3a36",
+        "note": "three or four tall panes between white columns"
+      },
+      "rhythm": "Eight-sided building, sides about 26 m. White square columns about 0.6 m wide stand every 5.5 m in front of dark-framed windows on the upper storey; the lower storey is white wall with smaller windows, partly in the slope.",
+      "features": ["Flat white roof edge about 1 m high"],
+      "confidence": 4
+    },
+    {
+      "part": "centre",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "stucco#ddd9ce",
+      "window": {"type": "none"},
+      "rhythm": "Plain white eight-sided band, sides about 8 to 12 m, with a small door on one side.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat, eight-sided, two levels",
+    "material": "roof#b8b6b0",
+    "parapet_m": 0.5,
+    "edge": "white",
+    "equipment": [
+      "Three or four small silver boxes on the centre",
+      "Thin ridge lines run from the centre to the corners of the ring"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "two pairs of silver-framed glass doors in a glass front about 9 m wide",
+      "canopy": "thin folded zigzag roof: four white folds with a brown edge on slim dark posts, 3.5 m high",
+      "note": "Main entrance; the folded canopy is the thing to get right"
+    },
+    {"side": "W", "type": "service doors", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "White wall; glass at the entrance.",
+  "surroundings": ["Large spruces on both sides of the door, round concrete litter bins", "International House stands directly north"],
+  "signs": ["None seen"],
+  "night": "Upper windows warm and bright during meal times.",
+  "notes": ["Contains the dining hall called The Landing."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/dining-centre",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Which of the eight sides holds the folded canopy is not certain.",
+    "Window layout away from the door is read from an aerial."
+  ],
+  "unseen": ["west and south sides at ground level"]
+}

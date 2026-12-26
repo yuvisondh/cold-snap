@@ -1,0 +1,61 @@
+{
+  "id": "CSSH",
+  "name": "Cenovus Spo'pi Solar House",
+  "shapes": ["2386308"],
+  "year": 2011,
+  "architect": "University of Calgary student team",
+  "parts": [
+    {
+      "name": "house",
+      "roof_m": 5.0,
+      "storeys": 1,
+      "floor_m": 5.0,
+      "ground_floor_m": 5.0,
+      "height_note": "One room deep under a rounded roof: 3 m at the edges, 5 m at the top."
+    }
+  ],
+  "facades": [
+    {
+      "part": "house",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "wood#c49a6c",
+      "trim": "wood#a77d4f",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.4,
+        "per_bay": 1,
+        "w_m": 1.7,
+        "h_m": 2.2,
+        "sill_m": 0.2,
+        "recess_m": 0.1,
+        "glass": "glass#5b6a70",
+        "frame": "metal#b9bdbe",
+        "note": "tall glass doors and windows with pale metal frames"
+      },
+      "rhythm": "Small rounded house about 12 x 10 m. Straight pale cedar boards laid flat, several tall glass doors on the sunny side.",
+      "features": [
+        "The roof is a smooth low dome like a turtle shell, with a thick pale metal edge that reaches the ground on the north side",
+        "Timber deck and ramp all round with square posts, slim black rail bars and slanting wooden braces, 1.1 m high"
+      ],
+      "confidence": 5
+    }
+  ],
+  "roof": {
+    "type": "low dome",
+    "material": "metal#d5d7d6",
+    "parapet_m": 0.0,
+    "edge": "pale metal band 0.25 m thick",
+    "equipment": [
+      "A bent field of blue solar panels in a grid of about 6 x 5 with white frames covers the south half and sticks out past the wall"
+    ]
+  },
+  "entrances": [{"side": "S", "type": "glass doors from the deck", "canopy": "the solar panel field", "note": "Ramp"}],
+  "ground_floor": "Boards and glass above a wooden deck about 0.6 m high.",
+  "surroundings": ["Lawn beside the engineering buildings", "Tall ornamental grasses in boxes on the deck"],
+  "signs": ["None: leave out sponsor names"],
+  "night": "Small warm windows.",
+  "notes": ["The name means turtle in the Blackfoot language. Entry in the 2011 Solar Decathlon."],
+  "sources": ["https://ucalgary.ca/news/how-student-project-became-permanent-fixture-campus"],
+  "assumptions": ["The photo shows the house at the competition; the deck on campus may be simpler."],
+  "unseen": ["how it stands today on campus"]
+}

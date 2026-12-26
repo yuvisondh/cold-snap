@@ -1,0 +1,53 @@
+{
+  "id": "TRB",
+  "name": "Trailer B",
+  "shapes": ["1383030"],
+  "year": null,
+  "architect": null,
+  "parts": [{"name": "trailer", "roof_m": 4.1, "storeys": 1, "floor_m": 4.1, "ground_floor_m": 4.1}],
+  "facades": [
+    {
+      "part": "trailer",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#cfccc1",
+      "trim": "metal#7e8385",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 1.0,
+        "sill_m": 1.0,
+        "recess_m": 0.03,
+        "glass": "glass#59656a",
+        "frame": "metal#7e8385"
+      },
+      "rhythm": "Assumed portable office of several joined units, about 18 x 15 m: pale ribbed metal sheet, small sliding windows.",
+      "features": ["Lattice or metal skirt 0.6 m high hides the wheels and blocks"],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#c4c3bd",
+    "parapet_m": 0.0,
+    "edge": "grey metal",
+    "equipment": ["Two small air units"]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "steel door with wooden steps and ramp",
+      "canopy": "small flat metal roof",
+      "note": "Assumed"
+    }
+  ],
+  "ground_floor": "Floor about 0.7 m above ground.",
+  "surroundings": ["Beside parking and the earth sciences lawns (assumed)"],
+  "signs": ["None seen"],
+  "night": "One lamp at the door.",
+  "notes": ["Steps and ramp: wood#a08562."],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/"],
+  "assumptions": ["No photo or description was found; only the size is known. It may have been removed since the City survey."],
+  "unseen": ["all sides"]
+}

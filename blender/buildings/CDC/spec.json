@@ -1,0 +1,135 @@
+{
+  "id": "CDC",
+  "name": "Child Development Centre",
+  "shapes": ["1380513"],
+  "year": 2007,
+  "architect": "Kasian",
+  "height_note": "27 m is the plant floor; the main roof is 21 m above City ground, which is 3 m below the walls.",
+  "parts": [
+    {
+      "name": "main",
+      "roof_m": 21.0,
+      "storeys": 4,
+      "floor_m": 4.4,
+      "ground_floor_m": 5.0,
+      "height_note": "Walls start 2.5 m above City ground."
+    },
+    {
+      "name": "plant",
+      "roof_m": 26.0,
+      "storeys": 1,
+      "floor_m": 5.0,
+      "ground_floor_m": 5.0,
+      "height_note": "Set-back plant floor on the 21 m roof."
+    },
+    {
+      "name": "low front",
+      "roof_m": 8.5,
+      "storeys": 2,
+      "floor_m": 3.0,
+      "ground_floor_m": 3.5,
+      "height_note": "Two storeys above ground that is about 2.5 m higher than City ground."
+    }
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["W", "E", "N"],
+      "wall": "metal#e2e2de",
+      "trim": "metal#b4b6b6",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.8,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 1.3,
+        "sill_m": 1.0,
+        "recess_m": 0.1,
+        "glass": "glass#4c6e69",
+        "frame": "metal#34383b",
+        "note": "small windows with a narrow lower opening pane; not on a strict grid"
+      },
+      "rhythm": "Checkerboard of flat panels about 1.4 x 1.4 m: mostly white, about one in five light grey, about one in fifteen dark red, scattered. A dark frame about 0.5 m wide runs round the whole end wall.",
+      "features": [
+        "On one end wall a very large dark grey handprint, about 9 m high, lies over the panels",
+        "A wide window with green-tinted glass, about 6 x 3 m, low on the same wall"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "main",
+      "sides": ["S"],
+      "azimuth": 180,
+      "wall": "metal#e2e2de",
+      "trim": "metal#34383b",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 2.8,
+        "h_m": 1.6,
+        "sill_m": 0.9,
+        "recess_m": 0.1,
+        "glass": "glass#4c6e69",
+        "frame": "metal#34383b"
+      },
+      "rhythm": "Sunny long side: window strips on every storey, each shaded by a row of dark solar panels tilted out at about 45 degrees and standing about 1.2 m proud.",
+      "features": ["Three rows of panels at the second, third and fourth storeys"],
+      "confidence": 4
+    },
+    {
+      "part": "plant",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#b4b6b6",
+      "window": {"type": "none"},
+      "rhythm": "Plain grey metal screen.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "low front",
+      "sides": ["S", "E", "W", "N"],
+      "wall": "metal#e2e2de",
+      "trim": "metal#a8242c",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 2.8,
+        "h_m": 2.2,
+        "sill_m": 0.5,
+        "recess_m": 0.1,
+        "glass": "glass#4c6e69",
+        "frame": "metal#34383b"
+      },
+      "rhythm": "Two-storey front piece about 44 m long on the south.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b7b6b0",
+    "parapet_m": 0.8,
+    "edge": "dark grey metal",
+    "equipment": ["Plant floor 18 x 24 m", "Solar panels"]
+  },
+  "entrances": [{"side": "S", "type": "glass doors in the low front", "canopy": "", "note": "Assumed"}],
+  "ground_floor": "Glass and panels; underground parking below.",
+  "surroundings": ["Young birch and poplar, black disc-top lamps, parking lots"],
+  "signs": ["None seen"],
+  "night": "Small scattered windows; the red panels go dark.",
+  "notes": [
+    "Reported as the first LEED Platinum building in Alberta.",
+    "The handprint is an original building graphic: draw a simple plain hand shape, do not trace it."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/child-development-centre",
+    "https://www.ucalgary.ca/sustainability/our-sustainable-campus/buildings/ucalgary-leed-buildings/child-development-centre",
+    "https://www.bdcnetwork.com/home/article/55146011/panels-help-make-childrens-center-sustainable"
+  ],
+  "assumptions": [
+    "Which end wall carries the handprint: the solar side must face south, so it is the east or west end; west is used."
+  ],
+  "unseen": ["north side", "low front"]
+}
