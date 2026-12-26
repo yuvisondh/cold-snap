@@ -284,10 +284,10 @@ def jacket(fit, tile, style):
         flap = smooth(0.034, 0.030, np.abs(xx - 0.004)) * is_front * (row_at > 2)[:, None]
         height += 0.0035 * flap
         zip_line = (np.abs(xx + 0.026) < 0.0032) & is_front & (row_at > 1.8)[:, None]
-        paint[zip_line], own[zip_line] = 0.02, 0.9
+        paint[zip_line], own[zip_line] = 0.007, 1
         for k in range(6):  # press studs on the flap
             stud = (np.hypot(xx - 0.020, level - (fit.mid_y + 0.10 - k * 0.095)) < 0.0062) & is_front & outside
-            paint[stud], own[stud] = 0.03, 1
+            paint[stud], own[stud] = 0.012, 1
             height += 0.0015 * stud
     if s["buttons"]:
         for k in range(5):
@@ -333,8 +333,9 @@ def jacket(fit, tile, style):
         n = 15
         path, t, a, b, length = fit.arm_path(sd, n)
         turn = np.linspace(-np.pi, np.pi, 17)
-        flip = 1 if sd == "L" else -1
-        spokes = a[:, None] * np.cos(turn)[None, :, None] + b[:, None] * (flip * np.sin(turn))[None, :, None]
+        spokes = a[:, None] * np.cos(turn)[None, :, None] + b[:, None] * np.sin(turn)[None, :, None]
+        if (grid_normals(path[:, None] + spokes * 0.05, True) * spokes).sum() < 0:  # inside out on one of the arms
+            spokes = spokes[:, ::-1]
         r = fill(cast(path[:, None], spokes, fit.body, fit.arm_faces[sd]))
         r = np.minimum(r, 0.105)
         soft = gaussian_filter(r[:, :-1], (1.2, 2.2), mode=("nearest", "wrap"))
@@ -652,14 +653,15 @@ def boots(fit, tile, rect, shaft=0.27, thick=0.011, kind="snow"):
         p = path[:, None] + spokes * (soft + thick + 0.012 * top * (kind == "snow"))[..., None]
         cap = path[-1:, None] + spokes[-1:] * 0.012 + way[-1:, None] * 0.022
         lip = path[:1, None] + spokes[:1] * (soft[:1, :, None] - 0.004) - [0, 0.03, 0]
-        p = np.concatenate([lip, p, cap])
+        end = np.repeat(path[-1:, None] + way[-1:, None] * 0.026, p.shape[1], 1)  # closes the toe
+        p = np.concatenate([lip, p, cap, end])
         ground = -0.004
         p[..., 1] = np.maximum(p[..., 1], ground)
         # The sole is wider than the boot and drops straight down.
         low = smooth(0.032, 0.010, p[..., 1])
         middle = p.mean(1, keepdims=True)
         p += (p - middle) * [1, 0, 1] * low[..., None] * 0.05
-        if (grid_normals(p, True)[3:-3] * (p[3:-3] - np.concatenate([path[2:-2, None]]))).sum() < 0:
+        if (grid_normals(p, True)[3:-4] * (p[3:-4] - path[2:-2, None])).sum() < 0:
             p = p[:, ::-1]
         level = upsample(p[..., 1], hh, ww)
         paint, own = paint_line(hh, ww)

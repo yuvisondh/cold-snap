@@ -11,7 +11,7 @@ const RAW = "data/raw/people/";
 const OUT = "web/public/people/";
 /** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,500 and 260. */
 const WANT = {
-  body: [4400, 900, 170], head: [2600, 420, 100], toque: [2700, 440, 100], pompom: [2800, 460, 106], legs: [1100, 280, 84], hands: [800, 110, 16],
+  body: [4400, 900, 170], head: [2600, 460, 100], toque: [2700, 500, 120], pompom: [2800, 540, 130], legs: [1100, 280, 84], hands: [800, 110, 16],
   gloves: [640, 100, 16], jacket: [1900, 420, 84], hood: [400, 90, 18], hooded: [620, 130, 28], scarf: [500, 90, 14], gaiter: [220, 50, 12],
   boots: [640, 130, 32], pack: [700, 120, 26], phone: [32, 12, 12],
 };
@@ -53,6 +53,16 @@ function simplify(mesh, tri, triangles, loose) {
   if (out.length > triangles * 4.5) [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, null, triangles * 3, 1, ["Permissive", ...prune]);
   if (out.length > triangles * 5) [out] = MeshoptSimplifier.simplifySloppy(tri, mesh.pos, 3, null, triangles * 3, 1);
   return out;
+}
+
+const HAT = rest.slots.indexOf("hat");
+/** A hat and the head in it shrink on their own, so the hat stays round and closed. */
+function shrink(mesh, tri, triangles, kind) {
+  const loose = ["head", "toque", "pompom"].includes(kind);
+  if (!["toque", "pompom"].includes(kind)) return simplify(mesh, tri, triangles, loose);
+  const pick = (hat) => tri.filter((_, i) => (mesh.tag[tri[i - (i % 3)] * 2] === HAT) === hat);
+  const share = triangles < 200 ? 0.42 : triangles < 1000 ? 0.34 : 0.22;
+  return Uint32Array.from([...simplify(mesh, pick(true), Math.round(triangles * share), false), ...simplify(mesh, pick(false), Math.round(triangles * (1 - share)), true)]);
 }
 
 const octahedral = (x, y, z) => {
@@ -108,10 +118,9 @@ const [lowTris, nearTris] = [[], []];
 const totals = {};
 const index = parts.map((part) => {
   const mesh = weld(part);
-  const hairy = ["head", "toque", "pompom"].includes(part.kind);
-  const near = simplify(mesh, mesh.tri, WANT[part.kind][0], hairy);
-  const mid = simplify(mesh, near, WANT[part.kind][1], hairy);
-  const far = simplify(mesh, mid, WANT[part.kind][2], hairy);
+  const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part.kind);
+  const mid = shrink(mesh, near, WANT[part.kind][1], part.kind);
+  const far = shrink(mesh, mid, WANT[part.kind][2], part.kind);
   const local = new Map();
   const start = [lowPoints[0].length, nearPoints[0].length];
   for (const [tris, into] of [[far, lowPoints], [mid, lowPoints], [near, nearPoints]]) for (const i of tris) if (!local.has(i)) (local.set(i, local.size), addPoint(into, mesh, i));

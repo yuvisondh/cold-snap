@@ -57,10 +57,11 @@ export function chooseFigures(library: Library, season: Season, count: number, r
     const bag = random() < 0.48;
     if (bare) wears.push(`head ${person}`, `body ${person}`);
     else {
-      const hooded = (jacket === "parka" || jacket === "puffer") && random() < rules.hood;
       const canHat = library.has("toque", person);
+      const hooded = canHat && (jacket === "parka" || jacket === "puffer") && random() < rules.hood;
       const hat = !hooded && canHat && random() < rules.hat;
-      wears.push(`${hat ? pick(random, ["toque", "toque", "pompom"]) : "head"} ${person}`);
+      // Under a raised hood goes the head made for a hat, whose hair is pressed flat, without the hat.
+      wears.push(`${hooded ? "tucked" : hat ? pick(random, ["toque", "toque", "pompom"]) : "head"} ${person}`);
       wears.push(`jacket ${jacket}-${sex}`);
       if (hooded) wears.push(`hooded ${jacket}-${sex}`);
       else if (jacket !== "coat") wears.push(`hood ${jacket}-${sex}`);
@@ -104,8 +105,11 @@ export class Wardrobe {
   /** Adds the lists for one level to every person. Level 0 needs the library's close-up triangles. */
   compose(level: 0 | 1 | 2): void {
     for (const figure of this.figures) {
-      const parts = figure.wears.map((w) => this.library.part(...(w.split(" ") as [string, string])));
-      const [skin, cloth] = this.triangles(parts, level);
+      const parts = figure.wears.map((w) => {
+        const [kind, name] = w.split(" ") as [string, string];
+        return this.library.part(kind === "tucked" ? "toque" : kind, name);
+      });
+      const [skin, cloth] = this.triangles(parts, level, figure.wears.some((w) => w.startsWith("tucked")));
       if (level === 2) figure.lists[4] = this.put([...skin, ...cloth]);
       else {
         figure.lists[level * 2] = this.put(skin);
@@ -123,7 +127,7 @@ export class Wardrobe {
   }
 
   /** Leaves out what clothes hide, so trousers never poke through a coat or shoes through a boot. */
-  private triangles(parts: Part[], level: number): [number[], number[]] {
+  private triangles(parts: Part[], level: number, hatless: boolean): [number[], number[]] {
     const { library } = this;
     const hem = parts.find((p) => p.kind === "jacket")?.hem ?? Infinity;
     const boots = parts.find((p) => p.kind === "boots");
@@ -134,6 +138,7 @@ export class Wardrobe {
       const legs = part.kind === "legs";
       library.triangles(part, level, (a, b, c) => {
         const slot = library.slot(a);
+        if (hatless && slot === "hat") return;
         if (legs) {
           const y = (library.height(a) + library.height(b) + library.height(c)) / 3;
           if (y > hem + 0.05 || y < shaft || (boots && slot === "shoes")) return;
@@ -149,14 +154,14 @@ export class Wardrobe {
 
 const linear = (hex: number): [number, number, number] => new Color(hex).toArray() as [number, number, number];
 const COATS = [
-  0x17181b, 0x17181b, 0x1d1e22, 0x1b2436, 0x1b2436, 0x23304d, 0x34373b, 0x3b4035, 0x4a4b3a, 0x5b2027, 0x2c4a3c, 0x7d8085, 0xa08a6c, 0x6b4a35, 0x8c2f2c, 0x1f5f6b, 0xb9853a, 0xb7b2a6,
+  0x26272b, 0x26272b, 0x2e2f34, 0x243049, 0x243049, 0x2b3b5e, 0x44474c, 0x474d3f, 0x565743, 0x5b2027, 0x2c4a3c, 0x7d8085, 0xa08a6c, 0x6b4a35, 0x8c2f2c, 0x1f5f6b, 0xb9853a, 0xb7b2a6,
 ].map(linear);
-const WOOL = [0x1b1c1f, 0x2a2c31, 0x55575a, 0x9a7b55, 0x3a2f2a, 0x1f2a3c, 0x6d6257].map(linear);
-const KNITS = [0x1c1c1f, 0x1c1c1f, 0x3a3d42, 0x7c7d80, 0x6e1f26, 0x1f2c47, 0xc8c0ae, 0x2f5140, 0xb8862f, 0xa8432f, 0x5b4a6b, 0x2d6a74].map(linear);
+const WOOL = [0x26272a, 0x36383d, 0x606266, 0x9a7b55, 0x3a2f2a, 0x1f2a3c, 0x6d6257].map(linear);
+const KNITS = [0x28282c, 0x28282c, 0x3a3d42, 0x7c7d80, 0x6e1f26, 0x1f2c47, 0xc8c0ae, 0x2f5140, 0xb8862f, 0xa8432f, 0x5b4a6b, 0x2d6a74].map(linear);
 const TOPS = [0xd8d5cd, 0x202226, 0x5a5d61, 0x2b3a57, 0x74323a, 0x3f5a48, 0x9a8f7c, 0x86a0b5, 0xb56a4a, 0xc7b26a, 0x6f5a7a, 0x2f6d78].map(linear);
-const TROUSERS = [0x1c1d20, 0x1c1d20, 0x2a3447, 0x3c4a63, 0x4a4a48, 0x6a5d4a, 0x353a30].map(linear);
-const BAGS = [0x17181a, 0x17181a, 0x24262a, 0x2a3348, 0x3f4a3c, 0x5a2a2c, 0x5c5f63, 0x8a6f4e].map(linear);
-const GLOVES = [0x141416, 0x141416, 0x2b2c30, 0x4a3a30, 0x5b5f66, 0x7a2a2a].map(linear);
+const TROUSERS = [0x26272b, 0x26272b, 0x2a3447, 0x3c4a63, 0x4a4a48, 0x6a5d4a, 0x353a30].map(linear);
+const BAGS = [0x232427, 0x232427, 0x303236, 0x2a3348, 0x3f4a3c, 0x5a2a2c, 0x5c5f63, 0x8a6f4e].map(linear);
+const GLOVES = [0x202124, 0x202124, 0x2b2c30, 0x4a3a30, 0x5b5f66, 0x7a2a2a].map(linear);
 const BOOTS = [0x1a1816, 0x2b211b, 0x4d3626, 0x6e5138, 0x3a3b3d].map(linear);
 const HAIR = [0x120e0c, 0x1d1511, 0x2f2018, 0x4a3122, 0x5d3a26].map(linear);
 
