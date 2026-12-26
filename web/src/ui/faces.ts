@@ -75,7 +75,7 @@ const heading = (title: string, value: string) => h("div", { class: "heading" },
 export const place = ({ spot, room, seconds, route, trains, now, go, race, more }: {
   spot: Spot; room: string | null; seconds: number; route: Route | null; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.name}, ${room}` : spot.name, walk(seconds)), route && strip(route),
+  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), race && side("Race", race), go ? side("More", more) : main("More", more)));
 

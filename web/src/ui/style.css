@@ -115,7 +115,7 @@ kbd { font: 650 0.8125rem/1 var(--text); display: grid; place-items: center; wid
 .face .map { position: static; height: 14rem; margin-top: 0.7rem; border-radius: 1rem; overflow: hidden; }
 
 /* ---- Racing ---- */
-.count { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; min-width: 9rem; }
+.count { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 12.5rem; }
 .number { font-size: 5rem; font-weight: 500; line-height: 1; padding-top: 0.6rem; }
 .clock { width: 12.5rem; }
 [data-face="race"] .face { padding: 0.5rem 1.1rem 0.95rem; }
