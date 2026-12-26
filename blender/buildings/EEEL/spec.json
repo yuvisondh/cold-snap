@@ -32,7 +32,7 @@
       "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and above it three or four long flat metal fins standing 0.6 m out, running almost end to end.",
       "features": [
         "Steel panels about 1.5 x 0.75 m, each slightly dished so it catches the sky differently",
-        "Two bright green ribbed metal boxes stick out about 1 m: a wide low one over the entrance canopy (about 16 x 5 m, second storey, a third of the way from the west end) and a tall one (about 9 x 9 m, third and fourth storeys, near the east end)"
+        "Two bright green ribbed metal boxes stick out about 1 m: a wide low one over the entrance canopy (about 19 x 5 m, second storey, a third of the way from the west end) and a tall one (about 19 x 9 m, third and fourth storeys, a third of the way from the east end)"
       ],
       "confidence": 5
     },
@@ -51,7 +51,7 @@
         "recess_m": 0.2,
         "glass": "glass#4d5a86",
         "frame": "metal#8d9296",
-        "note": "windows only in the middle 14 m of the wall, on four storeys"
+        "note": "windows only in the middle 17 m of the wall, on four storeys"
       },
       "rhythm": "End walls (about 41 m) of overlapping dished steel panels like shingles. In the middle, four rows of windows are crossed by long slanting silver blades about 14 m long that lean at 45 degrees across the whole field.",
       "features": ["Clear glass squares left and right of the blades on each storey"],
@@ -147,6 +147,16 @@
     "https://commons.wikimedia.org/wiki/File:Energy_Environment_Experiential_Learning_building_-_University_of_Calgary_-_DSC00147.JPG",
     "https://ucalgary.ca/news/new-art-campus"
   ],
-  "assumptions": ["Panel and fin sizes read against storey height, about 15 percent uncertain."],
-  "unseen": ["annex"]
+  "assumptions": [
+    "Panel and fin sizes read against storey height, about 15 percent uncertain.",
+    "The walls stand 1.5 m inside the City outline, which follows the roof plate.",
+    "Width and place of the green boxes are worked out from three photos taken at an angle, about 2 m uncertain.",
+    "East end: position of the door and of the two shutters of the loading dock.",
+    "The storage tanks north-east of the building are not in the City shape and are left out."
+  ],
+  "unseen": [
+    "annex",
+    "ground floor of the north side east of the slate wedge",
+    "roof plant from above, seen in one small aerial only"
+  ]
 }
