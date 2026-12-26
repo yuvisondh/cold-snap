@@ -120,7 +120,7 @@ export const STYLES: Record<string, Style> = {
       if (s.near) for (const h of [0.3, 0.62, 0.95]) s.tube(spots.map((p) => up(p, h)), 0.003, 3);
     },
   },
-  /** Bridge from Swann Mall to MacKimmie: low cast wall, sandstone piers, three steel tubes. The line is the middle of the wall, y its foot. */
+  /** Raised walk from Swann Mall to Professional Faculties: low cast wall, sandstone piers, three steel tubes. The line is the middle of the wall, y its foot. */
   bridge: {
     bay: 6.7, tall: 1.1, wide: 0.6, far: 420,
     build(s, spots, { last }) {

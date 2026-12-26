@@ -89,16 +89,17 @@ MAPPED = [
 
 # Rails and fences: kind, points, how sure, extra. `y` is the height of what they stand on at every point.
 RUNS = [
-    # Sides of the bridge to MacKimmie, along the City's parapets.
-    ("bridge", [(78.4, 47.55), (91.7, 70.74)], 5, dict(y=[-0.22, 1.18])),
-    ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[-0.22, 1.18])),
+    # Sides of the raised walk to Professional Faculties, along the City's parapets, standing on its paving (`decks` in data/osm/streets.json).
+    ("bridge", [(78.4, 47.55), (91.7, 70.74)], 5, dict(y=[0.1, 1.23])),
+    ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[0.1, 1.23])),
     # Yellow rope behind the bicycles by the engineering doors.
     ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, {}),
 ]
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
 MAPPED_RUNS = [
-    ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3)),
+    # Boards 3 to 7 cm above the ground, so that no grass comes through.
+    ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.61])),
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
     ("cable", [(-122.85, 66.31), (-126.05, 80.25)], 5, {}),
     ("cable", [(-127.35, 66.01), (-129.9, 77.34)], 3, {}),
