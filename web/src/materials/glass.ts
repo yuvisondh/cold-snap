@@ -99,7 +99,7 @@ export function glassMaterial(tex: Sampler, framed: boolean): SurfaceMaterial {
 
     const dust = tex.noise(coord, 2.3).toVar();
     const smear = tex.noise(coord.mul(vec2(1, 0.5)), 5.1).toVar();
-    const film = smoothstep(0.55, 0.95, dust.b.mul(0.6).add(smear.g.mul(0.45)).add(wear.b.mul(0.5))).mul(0.05).add(0.012).add(wear.b.mul(0.06)).toVar();
+    const film = smoothstep(0.55, 0.95, dust.b.mul(0.6).add(smear.g.mul(0.45)).add(wear.b.mul(0.5))).mul(0.03).add(0.008).add(wear.b.mul(0.04)).toVar();
     // Tinted panes colour what is behind them and the light bounced off their back face.
     const pass = mix(vec3(0.82, 0.88, 0.86), tint.div(tint.r.max(tint.g).max(tint.b).max(0.02)), 0.72).mul(0.8);
     const colour = cloth.mul(slat).mul(sheet).mul(0.6).mul(pass).add(tint.mul(0.22)).add(vec3(0.45, 0.43, 0.4).mul(film)).toVar();
