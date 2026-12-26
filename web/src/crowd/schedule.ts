@@ -29,12 +29,17 @@ export function season({ month, date }: Moment): number {
   return 1;
 }
 
-/** Minutes at which classes end and start. Monday, Wednesday and Friday: 50 minutes on the hour. Tuesday and Thursday: 75 minutes. */
-export function breaks(day: number): { end: number; start: number }[] {
-  if (day === 1 || day === 3 || day === 5) return Array.from({ length: 10 }, (_, i) => ({ end: (8 + i) * 60 + 50, start: (9 + i) * 60 }));
-  if (day === 2 || day === 4) return Array.from({ length: 7 }, (_, i) => ({ end: 8 * 60 + 75 + i * 90, start: 8 * 60 + 90 + i * 90 }));
-  return [];
+interface Break {
+  end: number;
+  start: number;
 }
+/** Monday, Wednesday and Friday: 50 minutes on the hour. Tuesday and Thursday: 75 minutes. */
+const SHORT: Break[] = Array.from({ length: 10 }, (_, i) => ({ end: (8 + i) * 60 + 50, start: (9 + i) * 60 }));
+const LONG: Break[] = Array.from({ length: 7 }, (_, i) => ({ end: 8 * 60 + 75 + i * 90, start: 8 * 60 + 90 + i * 90 }));
+const NONE: Break[] = [];
+
+/** Minutes at which classes end and start. */
+export const breaks = (day: number): readonly Break[] => (day === 1 || day === 3 || day === 5 ? SHORT : day === 2 || day === 4 ? LONG : NONE);
 
 /** 0 to 1: how much of a class change is under way. It swells quickly once classes end and drains until just after the next start. */
 export function changeover({ day, minute }: Moment): number {

@@ -3,7 +3,7 @@ import { attribute, float, Fn, uv, vec3 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { glassMaterial, vehicleGlass } from "./glass";
-import { groundMaterial, type Mirror } from "./ground";
+import { groundMaterial } from "./ground";
 import { loadTextures, type Textures } from "./load";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
 import { dress, fenceMask, meshMask, solidGraph, vehicleGraph, type Kind, type Look } from "./solid";
@@ -81,7 +81,7 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       case "light": return lampMaterial(float(5));
       case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true });
       case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true });
-      case "vehicleglass": return vehicleGlass(tex, power, paint);
+      case "vehicleglass": return vehicleGlass(tex, power, paint, finish);
       default: throw new Error(`Unknown material family "${family}". Known: ${FAMILIES.join(", ")}`);
     }
   };
@@ -122,12 +122,7 @@ function lampMaterial(strength: F): SurfaceMaterial {
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
   const { textures, leaves, all } = loadTextures(world.renderer, { tier: world.tier, rect: CAMPUS });
-  let mirror: Mirror | undefined;
-  const library = createLibrary(textures, laptop, (tex) => {
-    const made = groundMaterial(tex, textures, CAMPUS, laptop);
-    mirror = made.mirror;
-    return made.material;
-  });
+  const library = createLibrary(textures, laptop, (tex) => groundMaterial(tex, textures, CAMPUS, laptop));
   world.material = (name) => {
     const material = library(name);
     material.ready = name.startsWith("leaf") ? leaves : all;
@@ -139,7 +134,6 @@ export async function create(world: World): Promise<Module> {
     objects: board,
     update() {
       const { temperature, precipitation, intensity } = world.weather;
-      const { x, z } = world.camera.position;
       // No frost or ice while trees are in leaf, even if a chosen date and today's temperature disagree.
       const bare = 1 - shared.leaves.value;
       local.frozen.value = Math.min(1, Math.max(0, (-0.5 - temperature) / 2)) * bare;
@@ -147,7 +141,6 @@ export async function create(world: World): Promise<Module> {
       const melting = Math.min(1, Math.max(0, temperature / 4)) * Math.min(1, shared.snowDepth.value * 40);
       local.stream.value = Math.max(precipitation === "rain" ? intensity : 0, melting);
       local.rain.value = precipitation === "rain" ? intensity : 0;
-      mirror?.place(world.terrain.heightAt(x, z), shared.wetness.value > 0.05);
     },
   };
 }

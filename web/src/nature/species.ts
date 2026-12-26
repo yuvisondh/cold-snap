@@ -21,22 +21,22 @@ const rgb = (hex: number) => [16, 8, 0].map((s) => (((hex >> s) & 255) / 255) **
 
 const ELM: Omit<Broadleaf, "height" | "spread" | "trunk" | "buds" | "step"> = {
   clear: 0.24, crown: (t) => (0.5 + 0.5 * Math.sin(Math.min(1, t * 1.25) * 1.57)) * Math.sqrt(Math.max(0, 1 - Math.max(0, t - 0.45) ** 2 * 3.1)),
-  leader: false, limbs: 4, splay: 0.55, gnarl: 0.7, twig: 0.5, pull: -0.25, sprig: 0.4, leaves: 5600, spray: 1.2,
+  leader: false, limbs: 4, splay: 0.55, gnarl: 0.7, twig: 0.5, pull: -0.25, sprig: 0.52, leaves: 5600, spray: 1.2, pockets: 9,
 };
 const POPLAR: typeof ELM = {
-  clear: 0.2, crown: (t) => Math.sin(Math.PI * (0.12 + 0.82 * t)) ** 0.7, leader: true, gnarl: 0.35, twig: 0.5, pull: 0.35, sprig: 0.38, leaves: 5600, spray: 1.1,
+  clear: 0.2, crown: (t) => Math.sin(Math.PI * (0.12 + 0.82 * t)) ** 0.7, leader: true, gnarl: 0.35, twig: 0.5, pull: 0.35, sprig: 0.48, leaves: 5600, spray: 1.1, pockets: 9,
 };
 const ASPEN: typeof ELM = {
-  clear: 0.34, crown: (t) => Math.sin(Math.PI * (0.16 + 0.8 * t)) ** 0.8, leader: true, gnarl: 0.3, twig: 0.42, pull: 0.3, sprig: 0.32, leaves: 5000, spray: 0.95,
+  clear: 0.34, crown: (t) => Math.sin(Math.PI * (0.16 + 0.8 * t)) ** 0.8, leader: true, gnarl: 0.3, twig: 0.42, pull: 0.3, sprig: 0.44, leaves: 5000, spray: 0.95, pockets: 8,
 };
 const BIRCH: typeof ELM = {
-  clear: 0.2, crown: (t) => Math.sin(Math.PI * (0.2 + 0.76 * t)) ** 0.8, leader: true, gnarl: 0.25, twig: 0.75, pull: -1.7, sprig: 0.32, leaves: 5200, spray: 1.15,
+  clear: 0.2, crown: (t) => Math.sin(Math.PI * (0.2 + 0.76 * t)) ** 0.8, leader: true, gnarl: 0.25, twig: 0.75, pull: -1.7, sprig: 0.44, leaves: 5200, spray: 1.15, pockets: 8, catkins: true,
 };
 const CRAB: typeof ELM = {
-  clear: 0.2, crown: (t) => Math.sqrt(Math.max(0, 1 - (1.7 * t - 0.75) ** 2)), leader: false, limbs: 5, splay: 0.85, gnarl: 1, twig: 0.3, pull: 0.2, sprig: 0.25, leaves: 4600, spray: 0.8,
+  clear: 0.2, crown: (t) => Math.sqrt(Math.max(0, 1 - (1.7 * t - 0.75) ** 2)), leader: false, limbs: 5, splay: 0.85, gnarl: 1, twig: 0.3, pull: 0.2, sprig: 0.38, leaves: 4600, spray: 0.8, pockets: 5,
 };
 const SPRUCE: Omit<Conifer, "height" | "spread" | "trunk"> = {
-  clear: 0.035, crown: (t) => (1 - t) ** 0.82 * Math.min(1, 0.72 + t * 3.2) + 0.05, ring: 0.36, boughs: 7, low: -0.14, high: 0.6, sprig: 0.27, leaves: 18000, spray: 1.25, ragged: 0.35, tufts: false,
+  clear: 0.035, crown: (t) => (1 - t) ** 0.64 * Math.min(1, 0.85 + t * 2) + 0.05, ring: 0.36, boughs: 7, low: -0.14, high: 0.6, sprig: 0.27, leaves: 18000, spray: 1.25, ragged: 0.35, tufts: false,
 };
 const PINE: typeof SPRUCE = {
   clear: 0.42, crown: (t) => Math.sin(Math.PI * Math.min(1, 0.1 + (t - 0.4) * 1.45)) ** 0.7 * 0.95 + 0.08, ring: 0.42, boughs: 4, low: 0, high: 0.7, sprig: 0.3, leaves: 4600, spray: 0.75, ragged: 0, tufts: true,
@@ -50,18 +50,18 @@ const bush = (form: Shrub, seeds: number[]) => seeds.map((seed) => shrub(seed, f
 
 /** Grows every kind of plant on campus. Names match `kinds` in data/city/trees.json. */
 export function growAll(): Record<string, Kind> {
-  // Open ground grows them full, a crowd grows them narrow and ragged: two of each size.
-  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.92 + 0.12 * Math.sin(t * 9 + 1)), high: 0.45, ragged: 0.6 };
+  // Two of each size: full ones, and slimmer ones with a few boughs missing. All are green to the ground, as on campus.
+  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.95 + 0.08 * Math.sin(t * 9 + 1)), high: 0.5, ragged: 0.45 };
   const spruces = [
-    ...needle(SPRUCE, [[6, 1.7, 0.085], [11.5, 2.8, 0.16], [17.5, 3.9, 0.25]], 60),
-    ...needle(thin, [[6.6, 1.5, 0.075], [12.4, 2.55, 0.14], [18.6, 3.5, 0.22]], 63),
+    ...needle(SPRUCE, [[6, 1.9, 0.085], [11.5, 3.2, 0.16], [17.5, 4.4, 0.25]], 60),
+    ...needle(thin, [[6.6, 1.75, 0.075], [12.4, 3, 0.14], [18.6, 4.1, 0.22]], 63),
   ];
   const wood = { bark: rgb(0x6f655b), twig: rgb(0x5a4a40) };
   return {
     elm: { shapes: broad(ELM, [[6.5, 2.7, 0.13, 420], [11, 4.6, 0.27, 620], [14.5, 6, 0.4, 760]], 10), evergreen: false, ...wood, leaf: rgb(0x55702a), autumn: rgb(0xd9a21c), cell: CELL.elm },
     poplar: { shapes: broad(POPLAR, [[8, 2.1, 0.13, 420], [13, 3.4, 0.24, 600], [18, 4.6, 0.36, 720]], 20), evergreen: false, bark: rgb(0x8a8172), twig: rgb(0x6d5f4c), leaf: rgb(0x4d6f2c), autumn: rgb(0xe0b11f), cell: CELL.aspen },
     aspen: { shapes: broad(ASPEN, [[5.5, 1.3, 0.055, 300], [9.5, 2.1, 0.1, 440], [13, 2.9, 0.15, 540]], 30), evergreen: false, bark: rgb(0xb9b7a0), twig: rgb(0x6f6252), leaf: rgb(0x5f8136), autumn: rgb(0xecb81a), cell: CELL.aspen },
-    birch: { shapes: broad(BIRCH, [[6, 1.6, 0.07, 300], [10, 2.7, 0.14, 440, 2], [12.5, 3.4, 0.17, 540, 3]], 40), evergreen: false, bark: rgb(0xe8e4da), twig: rgb(0x4a342b), leaf: rgb(0x5d8233), autumn: rgb(0xe3b92e), cell: CELL.birch },
+    birch: { shapes: broad(BIRCH, [[6, 1.6, 0.07, 300], [10, 2.7, 0.14, 440, 2], [12.5, 3.4, 0.17, 540, 3]], 40), evergreen: false, bark: rgb(0xe8e4da), twig: rgb(0x55443f), leaf: rgb(0x5d8233), autumn: rgb(0xe3b92e), cell: CELL.birch },
     crabapple: { shapes: broad(CRAB, [[3.4, 1.6, 0.075, 330], [4.8, 2.4, 0.12, 460, 2], [6, 3, 0.15, 540]], 50), evergreen: false, bark: rgb(0x6a5a50), twig: rgb(0x55332d), leaf: rgb(0x4b6a2c), autumn: rgb(0xb9541e), cell: CELL.crabapple },
     spruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x3a4f2e), autumn: rgb(0x3a4f2e), cell: CELL.spruce },
     bluespruce: { shapes: spruces, evergreen: true, bark: rgb(0x6b5a4c), twig: rgb(0x5e4836), leaf: rgb(0x45604f), autumn: rgb(0x45604f), cell: CELL.spruce },
@@ -80,13 +80,13 @@ export function growAll(): Record<string, Kind> {
 /** One twig for every atlas cell, in cell order, to photograph: see `sprays` in grow.ts. */
 export function growSprays(): Shape[] {
   return [
-    spray(100, { length: 1.2, sprig: 0.26, shoots: 9, splay: 0.8, sprigs: 4 }),
-    spray(101, { length: 1.05, sprig: 0.24, shoots: 9, splay: 0.75, sprigs: 4 }),
-    spray(102, { length: 1.15, sprig: 0.22, shoots: 11, splay: 0.6, sprigs: 4 }),
-    spray(103, { length: 0.8, sprig: 0.19, shoots: 9, splay: 0.8, sprigs: 4 }),
+    spray(100, { length: 1.2, sprig: 0.52, shoots: 7, splay: 0.8, sprigs: 2 }),
+    spray(101, { length: 1.05, sprig: 0.46, shoots: 7, splay: 0.75, sprigs: 2 }),
+    spray(102, { length: 1.15, sprig: 0.44, shoots: 8, splay: 0.6, sprigs: 2 }),
+    spray(103, { length: 0.8, sprig: 0.38, shoots: 6, splay: 0.8, sprigs: 2 }),
     fan(104, 1.25, 0.24),
     spray(105, { length: 0.75, sprig: 0.28, shoots: 7, splay: 0.7, sprigs: 3 }),
-    spray(106, { length: 0.6, sprig: 0.15, shoots: 8, splay: 0.75, sprigs: 4 }),
+    spray(106, { length: 0.6, sprig: 0.26, shoots: 6, splay: 0.75, sprigs: 2 }),
     spray(107, { length: 1.15, sprig: 0, shoots: 15, splay: 0.7, sprigs: 0 }),
   ];
 }
