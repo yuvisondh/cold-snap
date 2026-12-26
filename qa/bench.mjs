@@ -24,7 +24,7 @@ async function open(query) {
   });
   page.on("console", (m) => m.type() === "error" && problems.add(m.text().slice(0, 300)));
   page.on("pageerror", (e) => problems.add(String(e).slice(0, 300)));
-  await page.goto(`http://localhost:4179/?tier=${phone ? "phone" : "laptop"}&${query}`);
+  await page.goto(`http://localhost:4179/speed-test/?tier=${phone ? "phone" : "laptop"}&${query}`);
   return page;
 }
 

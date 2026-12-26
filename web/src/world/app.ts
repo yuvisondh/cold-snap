@@ -1,0 +1,68 @@
+import { WebGPURenderer } from "three/webgpu";
+import { create as buildings } from "../buildings";
+import { create as crowd } from "../crowd";
+import { create as interiors } from "../interiors";
+import { create as lighting } from "../lighting";
+import { create as materials } from "../materials";
+import { create as nature } from "../nature";
+import { create as player } from "../player";
+import { create as streets } from "../streets";
+import { create as ui } from "../ui";
+import { create as vehicles } from "../vehicles";
+import { create as weather } from "../weather";
+import { applyView, viewFromUrl } from "./view";
+import { createWorld, type Module, type World } from "./world";
+
+type Create = (world: World) => Promise<Module>;
+
+/** Load order matters: looks and light first, then the place, then who and what is in it. */
+const MODULES: Record<string, Create> = {
+  materials, lighting, weather, buildings, interiors, streets, nature, vehicles, crowd, player, ui,
+};
+
+export async function start(canvas: HTMLCanvasElement): Promise<void> {
+  const query = new URLSearchParams(location.search);
+  const only = query.get("only")?.split(",");
+  const tier = query.get("tier") === "phone" || (!query.has("tier") && matchMedia("(pointer: coarse)").matches) ? "phone" : "laptop";
+
+  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance" });
+  await renderer.init();
+  renderer.info.autoReset = false;
+  const world = await createWorld(renderer, tier);
+  const view = viewFromUrl(query);
+
+  const running: Module[] = [];
+  for (const [name, create] of Object.entries(MODULES)) {
+    // Materials and lighting always run, because nothing can be seen without them.
+    if (only && !only.includes(name) && name !== "materials" && name !== "lighting") continue;
+    const module = await create(world);
+    if (module.objects) world.scene.add(...module.objects);
+    running.push(module);
+  }
+
+  const megapixels = tier === "phone" ? 0.9 : 2.1;
+  const resize = () => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt((megapixels * 1e6) / (innerWidth * innerHeight))));
+    renderer.setSize(innerWidth, innerHeight);
+    world.camera.aspect = innerWidth / innerHeight;
+    world.camera.updateProjectionMatrix();
+  };
+  addEventListener("resize", resize);
+  resize();
+
+  let last = performance.now();
+  let frames = 0;
+  renderer.setAnimationLoop((now: number) => {
+    const elapsed = now - last;
+    last = now;
+    world.time += elapsed;
+    const dt = Math.min(elapsed / 1000, 0.1);
+    if (view) applyView(world, view);
+    for (const module of running) module.update?.(dt);
+    if (view) applyView(world, view);
+    renderer.info.reset();
+    for (const module of running) module.render?.();
+    if (++frames === 60) document.body.dataset.ready = "true";
+  });
+  Object.assign(window, { world });
+}

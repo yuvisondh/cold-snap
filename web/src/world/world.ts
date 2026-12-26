@@ -1,0 +1,87 @@
+import { PerspectiveCamera, Scene, type Material, type Mesh, type Object3D, type WebGPURenderer } from "three/webgpu";
+import buildingsUrl from "../../../data/city/buildings.json?url";
+import surfacesUrl from "../../../data/city/surfaces.json?url";
+import terrainUrl from "../../../data/city/terrain.bin?url";
+import places from "../../../data/campus/places.json";
+import type { Place, Point, Route, Weather } from "../contracts";
+import type { Building } from "./buildings";
+import { GroundMap, type Surface } from "./ground";
+import { Terrain, type Rect } from "./terrain";
+
+/** The part of the terrain grid that is drawn and walked on. */
+export const CAMPUS: Rect = { minX: -1248, maxX: 600, minZ: -744, maxZ: 848 };
+
+/**
+ * Everything modules share. Fields are plain values: read them in `update()` each frame.
+ * Only the owner named beside a field may change it.
+ */
+export interface World {
+  renderer: WebGPURenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  /** "phone" means smaller textures, fewer things and cheaper effects. */
+  tier: "laptop" | "phone";
+  terrain: Terrain;
+  ground: GroundMap;
+  buildings: Building[];
+  surfaces: Surface[];
+  places: Place[];
+  /** Surface looks by name, such as "brick" or "metal#c8102e". Owner: materials. */
+  material: (name: string) => Material;
+  /** Simulated time, Unix milliseconds. Moves with real time unless the visitor changes it. Owner: ui. */
+  time: number;
+  /** Owner: weather. The interface asks for a change through `weatherWish`. */
+  weather: Weather;
+  /** A weather the visitor picked, or null for Calgary's real weather. Owner: ui. */
+  weatherWish: Weather | null;
+  /** Where the person is standing (feet) and what they are doing. Owner: player. */
+  player: Point & { heading: number; speed: number; indoors: boolean };
+  /** Set to move the person somewhere; the player module clears it. */
+  teleport: { x: number; z: number; heading: number } | null;
+  /** The route being shown, or null. Owner: ui. */
+  route: Route | null;
+  /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
+  solids: Mesh[];
+  /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
+  posts: [number, number, number][];
+}
+
+/** What every module folder's `create(world)` returns. */
+export interface Module {
+  /** Called once per frame, before drawing. `dt` is seconds, at most 0.1. */
+  update?(dt: number): void;
+  /** Draws the frame. Only the lighting module has this. */
+  render?(): void;
+  /** Extra scene objects, added by the engine. */
+  objects?: Object3D[];
+}
+
+const CLEAR_WINTER: Weather = {
+  temperature: -8, feelsLike: -13, windSpeed: 3, windFrom: 290, cloudCover: 0.4,
+  precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0,
+};
+
+export async function createWorld(renderer: WebGPURenderer, tier: World["tier"]): Promise<World> {
+  const [heights, buildings, surfaces] = await Promise.all([
+    fetch(terrainUrl).then((r) => r.arrayBuffer()),
+    fetch(buildingsUrl).then((r) => r.json() as Promise<Building[]>),
+    fetch(surfacesUrl).then((r) => r.json() as Promise<Surface[]>),
+  ]);
+  const terrain = new Terrain(new Uint16Array(heights));
+  return {
+    renderer, tier, terrain, buildings, surfaces,
+    scene: new Scene(),
+    camera: new PerspectiveCamera(60, 1, 0.1, 4000),
+    ground: new GroundMap(surfaces, buildings, CAMPUS),
+    places: places as Place[],
+    material: () => { throw new Error("The materials module has not loaded yet"); },
+    time: Date.now(),
+    weather: { ...CLEAR_WINTER },
+    weatherWish: null,
+    player: { x: 60, y: terrain.heightAt(60, -20), z: -20, heading: 220, speed: 0, indoors: false },
+    teleport: null,
+    route: null,
+    solids: [],
+    posts: [],
+  };
+}
