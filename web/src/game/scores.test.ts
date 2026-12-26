@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { createScores, MAX_BODY, memoryStore } from "../../../api/scores";
+import { afterEach, expect, test, vi } from "vitest";
+import { createScores, GET, MAX_BODY, memoryStore, POST } from "../../../api/scores";
 import { challengeFor, raceBetween } from "./challenge";
 import { decode, Recorder, type Sample } from "./recording";
 import { newPlayer, openSave } from "./save";
@@ -199,4 +199,20 @@ test("the page side: submits once, retries after a failure, and survives a missi
   const page: typeof fetch = async () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
   expect(await loadScores(save, page)).toBeNull();
   expect(await loadScores(save, broken)).toBeNull();
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("the memory board runs in development only: anywhere else it refuses, and says so", async () => {
+  const ask = () => GET(new Request("https://test/api/scores"));
+  for (const elsewhere of ["production", "test", ""]) {
+    vi.stubEnv("NODE_ENV", elsewhere);
+    const refused = await ask();
+    expect([refused.status, await refused.json()]).toEqual([503, { error: "The leaderboard is not set up yet." }]);
+    expect((await POST(new Request("https://test/api/scores", { method: "POST", body: "{}" }))).status).toBe(503);
+  }
+  vi.stubEnv("NODE_ENV", "development");
+  const board = await ask();
+  expect(board.status).toBe(200);
+  expect(await board.json()).toMatchObject({ top: [], weather: { precipitation: "none" } });
 });
