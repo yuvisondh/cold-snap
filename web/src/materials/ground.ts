@@ -101,7 +101,8 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const isRoad = smoothstep(0.55, 0.85, cover.r).toVar();
     // Tall prairie grass and planted beds, both only where there is lawn otherwise.
     const planted = around.a.sub(0.5).mul(2).add(ragged.mul(1.6)).toVar();
-    const isPrairie = smoothstep(0.42, 0.58, planted);
+    // The long grass starts 0.8 m inside its outline.
+    const isPrairie = smoothstep(0.68, 0.86, planted).toVar();
     const isBed = smoothstep(-0.46, -0.54, planted).toVar();
     // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
     const [wheels, between] = [float(0).toVar(), float(0).toVar()];
@@ -236,6 +237,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).toVar();
       const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).toVar();
       grass.mulAssign(mix(vec3(1), vec3(0.78, 0.74, 0.7).mul(smoothstep(0.25, 0.7, clump.r).mul(0.7).add(0.5)), isPrairie));
+      grass.assign(mix(grass, STRAW.mul(clump.g.mul(0.7).add(0.7)).mul(blades.r.mul(1.2).add(0.4)), smoothstep(0, 0.4, shared.straw.mul(1.4).sub(clump.r)).mul(isPrairie)));
       const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
       return {
         colour: mix(grass, soil, bare),
