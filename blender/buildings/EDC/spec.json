@@ -85,7 +85,9 @@
   ],
   "assumptions": [
     "Rib size is judged from a view out of the bridge windows and aerials.",
-    "The recessed ground storey is typical for its age and only partly visible."
+    "The recessed ground storey is typical for its age and only partly visible.",
+    "Ribs stand every 1.5 m over a dark foot 0.9 m high; both are guessed from aerials.",
+    "The three-storey piece at the north-east corner is a glazed stair and entrance; its floor lines are guessed."
   ],
   "unseen": ["south-west and south-east sides at ground level"]
 }
