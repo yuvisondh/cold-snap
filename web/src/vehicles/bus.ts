@@ -37,6 +37,9 @@ const SHAPES: Record<BusPart, Shape> = {
   rear: { nose: 4.4, tail: -3, wheels: [0], doors: [[2, 1.3]], open: { front: true, back: false }, seats: [3.6, 0.6, -0.4, -1.4, -2.2], driver: false },
 };
 
+/** Middle of each door on the right side, metres from the part's rear axle. */
+export const busDoors = (part: BusPart) => SHAPES[part].doors.map(([middle]) => middle);
+
 const M = (tint: number, rough: number, metal = 0, more: Partial<Look> = {}): Look => ({ tint, rough, metal, ...more });
 const WHITE = M(0xe2e3e0, 0.32, 0.05, { dirt: 0.4 });
 const RED = M(0xb3131f, 0.32, 0.05, { dirt: 0.4 });
@@ -47,10 +50,10 @@ const ROOF = M(0xc9cbc9, 0.55, 0, { dirt: 0.4 });
 const UNDER = M(0x0e0e0f, 0.95, 0, { open: 0.1, dirt: 0.8 });
 const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.8 });
 const RIM = M(0x8f9294, 0.45, 0.7, { open: 0.6, dirt: 0.6 });
-const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4 });
-const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.45 });
-const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4 });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5 });
+const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4, lamp: [2, 0.25] });
+const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.45, lamp: [2, 0.3] });
+const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4, lamp: [2, 0.4] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.3] });
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.15, 0, { lamp: [0, 1] });
 const TAIL = M(0xc3120c, 0.25, 0, { lamp: [1, 1] });
