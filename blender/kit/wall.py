@@ -652,6 +652,30 @@ class Cell:
             self._child(u0, u1, v0, v1).fill(material, dirt)
         return self._child(u, u + w, v, v + h)
 
+    def fit(self, places, fill):
+        """Several unlike openings in one wall: fills the cell with `fill(cell)` except for the `places`, each
+        (left, sill, width, height, dress) with `left` from the cell's left edge and `sill` over the wall's zero
+        level, where the ground is. `dress(cell)` fills the opening."""
+        sizes, u, places = [], 0.0, sorted(places, key=lambda p: p[0])
+        for left, _, w, _, _ in places:
+            if left < u - 1e-6:
+                raise ValueError(f"The opening at {left:.2f} m overlaps the one before it, which ends at {u:.2f} m, in {self!r}")
+            sizes += [left - u, w]
+            u = left + w
+        for i, column in enumerate(self.cols(*sizes, None)):
+            low = over = None
+            if i % 2:
+                _, sill, _, h, dress = places[i // 2]
+                if sill < column.v0 - 1e-6:
+                    raise ValueError(f"The opening at sill {sill:.2f} m starts below {self!r}")
+                low, column, over = column.rows(sill - column.v0, h, None)
+                dress(column)
+            for cell in (low, over) if i % 2 else (column,):
+                if min(cell.w, cell.h) > 1e-3:
+                    fill(cell)
+                else:
+                    cell.used = True
+
     def recess(self, depth, material=None, slope=0.0, splay=0.0, bevel=0.0):
         """Pushes the cell into the wall and draws the sides. `slope` raises the inner sill, `splay` narrows
         the inner opening on both sides, `bevel` chamfers the outer edge close up. Returns the inner cell."""

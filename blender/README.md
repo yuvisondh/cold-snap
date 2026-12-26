@@ -65,6 +65,7 @@ def build(b):
 | Fill a cell | |
 |---|---|
 | `fill(material)` | plain; without a name it uses the wall's own material |
+| `fit([(left, sill, w, h, dress), ...], fill)` | several unlike openings in one wall, with `fill(cell)` round them and `dress(cell)` in each |
 | `openings(bay, w, h, sill, glass, frame, per_bay=, recess=, slope=, shift=)` | a row of equal windows. **Use this for repeated windows**: it is far cheaper than separate holes |
 | `window(glass, frame, cols=, rows=)` | one framed window |
 | `curtain(glass, frame, cols=1.5, rows=(2.4,), spandrel=, band=, cap=, out=, plate=)` | curtain wall with real mullions; deep ones have `out=0.15` and `plate=True` |
