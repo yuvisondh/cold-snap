@@ -20,7 +20,7 @@ const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32;
 const groups = (member: number, hits: number) => (member << 16) | hits;
 const FOR_WALKING = groups(0x7fff, WALL | POST | THING);
 const FOR_CAMERA = groups(0x7fff, WALL | THING);
-const FOR_FLOOR = groups(0x7fff, THING);
+const THINGS_ONLY = groups(0x7fff, THING);
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
 
@@ -65,6 +65,8 @@ export class Obstacles {
     return new Obstacles(source, ways, skip);
   }
 
+  /** Set while the person is in a modelled interior: only `world.solids` count there, not City walls or posts. */
+  indoors = false;
   private readonly physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   private readonly controller = this.physics.createCharacterController(0.02);
   private readonly sweepShape: RAPIER.Collider;
@@ -149,7 +151,7 @@ export class Obstacles {
   /** Moves a standing person as far as solid things allow, sliding along them. Writes the allowed move to `out`. */
   sweep(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: { x: number; y: number; z: number }): void {
     this.sweepShape.setTranslation({ x, y: y + MIDDLE, z });
-    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, FOR_WALKING);
+    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, this.indoors ? THINGS_ONLY : FOR_WALKING);
     const moved = this.controller.computedMovement();
     out.x = moved.x;
     out.y = moved.y;
@@ -163,20 +165,20 @@ export class Obstacles {
 
   /** Whether a person standing here would be stuck in something solid. */
   blocked(x: number, y: number, z: number): boolean {
-    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, this.slim, undefined, FOR_WALKING) !== null;
+    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, this.slim, undefined, this.indoors ? THINGS_ONLY : FOR_WALKING) !== null;
   }
 
   /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. */
   deckUnder(x: number, y: number, z: number, depth: number): number {
     const radius = this.footBall.radius;
     const from = y + PERSON.step + radius;
-    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, FOR_FLOOR);
+    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, THINGS_ONLY);
     return hit ? from - radius - hit.time_of_impact : -Infinity;
   }
 
   /** How far a small ball can travel from a point along a unit direction, up to `max`. For the camera and for taps. */
   clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
-    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, FOR_CAMERA);
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? THINGS_ONLY : FOR_CAMERA);
     return hit ? hit.time_of_impact : max;
   }
 
