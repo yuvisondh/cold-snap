@@ -850,7 +850,7 @@ def build(graph, buildings, ground):
     doors = [d for d in doors if any(p.y1 is None and abs(p.y0 - d["y"]) < 0.1 and p.shape.buffer(0.05).covers(LineString([(d["x"], d["z"]), (d["x"] - d["ax"], d["z"] - d["az"])])) for p in pieces)]
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
-    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 for d in doors)]
+    passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
     pieces = open_halls(pieces, inner)
     lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
     lamps = hang_lamps(pieces, lines)
