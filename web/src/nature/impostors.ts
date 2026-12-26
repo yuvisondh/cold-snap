@@ -4,7 +4,7 @@ import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
 import { frame, photograph, view, type Pictures } from "./pictures";
 import type { Plant } from "./place";
-import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, leafiness, leaning, settle, shapeOf, viewer, type F, type Library, type V2, type V3, type V4 } from "./plants";
+import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, leafiness, leaning, settle, shapeOf, viewer, type F, type Library, type V3, type V4 } from "./plants";
 
 /** Heights of the eye the pictures are taken from, in radians above level. */
 const PITCH = [0.06, 0.74];

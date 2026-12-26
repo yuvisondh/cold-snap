@@ -51,7 +51,7 @@ const bush = (form: Shrub, seeds: number[]) => seeds.map((seed) => shrub(seed, f
 /** Grows every kind of plant on campus. Names match `kinds` in data/city/trees.json. */
 export function growAll(): Record<string, Kind> {
   // Open ground grows them full, a crowd grows them narrow and ragged: two of each size.
-  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.78 + 0.22 * Math.sin(t * 9 + 1)), ring: 0.52, high: 0.45, ragged: 0.9 };
+  const thin = { ...SPRUCE, crown: (t: number) => SPRUCE.crown(t) * (0.78 + 0.22 * Math.sin(t * 9 + 1)), ring: 0.45, high: 0.45, ragged: 0.65 };
   const spruces = [
     ...needle(SPRUCE, [[6, 1.7, 0.085], [11.5, 2.8, 0.16], [17.5, 3.9, 0.25]], 60),
     ...needle(thin, [[6.6, 1.45, 0.08], [12.4, 2.5, 0.155], [18.6, 3.4, 0.24]], 63),
