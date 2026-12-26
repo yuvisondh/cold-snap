@@ -62,6 +62,8 @@ export interface World {
   indoor: Indoor | null;
   /** Meshes people cannot walk through, besides terrain and City building shapes. Any module may add. */
   solids: Mesh[];
+  /** Places to sit: the middle of the sitting surface, the compass direction a sitter faces, and whether a table is within reach. Any module may add. */
+  seats: { x: number; y: number; z: number; heading: number; table: boolean }[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
   /** Buses and cars on the roads right now, refilled every frame. Heading is compass degrees. Owner: vehicles. */
@@ -145,6 +147,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     race: null,
     indoor: null,
     solids: [],
+    seats: [],
     posts: [],
     traffic: [],
     doors: [],
