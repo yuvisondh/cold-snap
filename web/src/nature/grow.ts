@@ -418,9 +418,9 @@ export function conifer(seed: number, form: Conifer): Shape {
       if (!form.tufts && y > 1) {
         const hang: V = [Math.cos(spin + 0.5), 0, Math.sin(spin + 0.5)];
         if (b % 2) plant.spray(add(spineAt(y + 0.2), hang, 0.16 * long + 0.05), add([0, -0.8, 0], hang, 0.5), Math.min(form.spray * 0.75, 0.3 + long * 0.6));
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 2; k++) {
           const from = add(spineAt(y + (random() - 0.3) * form.ring), hang, thickness(y) + 0.02 + 0.1 * random() * long);
-          plant.sprig(from, add(add([0, -0.5, 0], hang, 0.5), around(random), 0.5), form.sprig * (1.1 + random() * 0.5), FINGER);
+          plant.sprig(from, add(add([0, -0.5, 0], hang, 0.5), around(random), 0.5), form.sprig * (1.6 + random() * 0.7), FINGER);
         }
       }
     }
