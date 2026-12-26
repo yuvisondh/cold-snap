@@ -185,10 +185,29 @@ export const THINGS: Record<string, Kind> = {
   /** Slim steel post for cigarette ends. */
   ash: {
     far: 90, post: () => 0.12,
-    make(s) {
+    make(s, { c }) {
+      if (c === "grey") {
+        // Thick grey plastic: a round foot that holds the sand and a long neck with a hole near its top.
+        s.use("tinted", "#85898c", { rough: 0.6, dirt: 0.2 }).at().lathe([[0.2, -0.01], [0.205, 0.05], [0.2, 0.25], [0.17, 0.32], [0.07, 0.37], [0.045, 0.42], [0.04, 0.78], [0.055, 0.82], [0.06, 0.9], [0.045, 0.94], [0, 0.945]], 20);
+        if (s.near) s.use("tinted", "#131415", { rough: 0.9 }).at(0, 0.87, 0.0595, 0, Math.PI / 2).lathe([[0.02, 0], [0, 0.0015]], 10);
+        roundCap(s, 0, 0.945, 0, 0.05, 0.4);
+        return;
+      }
       iron(s, "#2a2d30", { rough: 0.4 }).at().lathe([[0.17, -0.01], [0.17, 0.02], [0.05, 0.05], [0.045, 0.78], [0.075, 0.82], [0.075, 0.96], [0.05, 1], [0, 1.005]], 16);
       if (s.near) s.use("tinted", DARK, { rough: 0.95 }).at(0, 0.9, 0.0755).lathe([[0.012, 0], [0, 0.001]], 8);
       roundCap(s, 0, 1.0, 0, 0.07, 0.4);
+    },
+  },
+  /** Grey steel box on a foot of concrete, with a lid that hangs over: power for events. */
+  pedestal: {
+    far: 130, box: () => [0.36, 0.95, 0.3],
+    make(s) {
+      cast(s, 0.46, 0.14, 0.4, 0.012, "#a39e93", -0.08);
+      iron(s, "#8a8f91", { rough: 0.5, dirt: 0.16 }).at().box(0.3, 0.72, 0.24, 0.006, 0.06).at(0, 0.78, 0.01, 0, 0.1).box(0.33, 0.05, 0.3, 0.005);
+      if (!s.near) return;
+      s.at(0, 0.44, 0.123).box(0.24, 0.52, 0.006, 0.002, -0.26);
+      s.use("tinted", "#2a2d2f", { rough: 0.5 }).at(0.09, 0.46, 0.128).box(0.02, 0.07, 0.014, 0.003);
+      cap(s, 0, 0.83, 0.01, 0.31, 0.28, 0, 0.7);
     },
   },
   rack: { far: 150, turns: true, make: rack },
@@ -199,6 +218,9 @@ export const THINGS: Record<string, Kind> = {
         s.use("tinted", "#34373a", { rough: 0.62, metal: 0.2, dirt: 0.14 }).at().lathe([[0.1, -0.03], [0.1, 0.86], [0.093, 0.885], [0, 0.89]], 20);
         if (s.near) s.use("tinted", "#1f2123", { rough: 0.7 }).at(0, 0.83, 0).lathe([[0.1012, 0], [0.1012, 0.006]], 20);
         roundCap(s, 0, 0.89, 0, 0.095, 0.7);
+      } else if (c === "cast") {
+        s.use("tinted", "#7c8480", { rough: 0.58, metal: 0.15, dirt: 0.2 }).at().lathe([[0.18, -0.03], [0.18, 0.045], [0.155, 0.07], [0.125, 0.1], [0.092, 0.7], [0.105, 0.725], [0.142, 0.74], [0.142, 0.765], [0.09, 0.8], [0.05, 0.82], [0.045, 0.86], [0.052, 0.885], [0.03, 0.91], [0, 0.912]], 24);
+        roundCap(s, 0, 0.775, 0, 0.13, 0.4);
       } else if (c === "slim") {
         brushed(s).at().lathe([[0.055, -0.03], [0.055, 0.945], [0.049, 0.952], [0, 0.953]], 18);
         roundCap(s, 0, 0.953, 0, 0.052, 0.45);

@@ -103,7 +103,7 @@ Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.
 
 ## Doors and passages
 
-`data/osm/openings.json` lists every public door and every place where an indoor route passes a wall. After your script has run, the build cuts those holes through whatever you modelled there, so do not make them yourself. The interiors module draws the frame, the moving leaves, the floor and the room behind. For you this means:
+`data/osm/openings.json` lists every public door and every place where an indoor route passes a wall. After your script has run, the build cuts those holes through whatever you modelled there, so do not make them yourself. The interiors module draws the frame, the moving leaves, the floor and the room behind. Frame and leaves take the metal you gave to `window`, `curtain` or `doors` around the hole, or to most windows of the building. For you this means:
 
 - Model the wall, glass or doors as if nobody could enter. Things above 2.1 m that stick out, such as a canopy, stay.
 - A public door is cut from 1 m outside to 3 m inside the point in the list. A deeper vestibule needs its door moved in the list: ask **interiors**.

@@ -88,6 +88,8 @@ def footprints():
     height = terrain()
     shapes, feet = [], []
     for b in json.loads((HERE / "city" / "buildings.json").read_text()):
+        if "over" in b:
+            continue  # A bridge: people walk below it.
         faces = [Polygon([(x, z) for x, _, z in f]) for f in b["faces"] if len(f) > 2]
         faces = [make_valid(f) for f in faces if f.area > 0.05]
         if faces:

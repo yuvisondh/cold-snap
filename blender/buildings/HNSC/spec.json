@@ -178,7 +178,10 @@
     "The roof frame is seen on the two mall sides only; its height of about 24 m and 3 m reach are judged by eye.",
     "The cut corner is taken as 7.6 m along both walls and 9.7 m high, with its glass 1.25 m behind the edges.",
     "The veil on the back of the link and the lift housing cladding are guesses.",
-    "The wall sign in the photos carries a small red crest, left out on purpose."
+    "The wall sign in the photos carries a small red crest, left out on purpose.",
+    "Card readers, the camera and the lights under the end wall are ordinary fittings placed by judgement.",
+    "The blinds in the glass are drawn by chance, as many as the photos show.",
+    "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye."
   ],
   "unseen": ["NW", "SW"]
 }

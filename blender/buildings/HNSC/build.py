@@ -6,7 +6,8 @@ from kit import city
 
 GLASS, LOW_GLASS, SOLAR = "glass#5d6f7c", "glass#56676b", "glass#1c222b"
 FRAME, DARK, WHITE, STEEL = "metal#6f6a60", "metal#2b2e31", "metal#e2e4e4", "metal#c3c7c9"
-SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "mesh#cbc5b8", "gravel#a5a7a8", "paint#d8463a"
+SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "mesh#cbc5b8", "gravel#a5a7a8", "metal#d8463a"
+CURB, SHADE = "concrete#c9c7c1", "metal#d3d3cd"
 # The City roof outline, with the small jogs at the back of the link made straight.
 OUTER = [(40.8, -42.0), (-33.3, 0.2), (-18.0, 27.1), (-11.5, 23.5), (-0.7, 42.6), (20.9, 30.2), (10.1, 11.2), (56.2, -15.1)]
 PLANT, LIFT = [(-6.5, -7.3), (-24.1, 2.7), (-16.8, 15.4), (0.8, 5.4)], [(1.7, 0.4), (3.8, 4.2), (11.1, 0.1), (8.9, -3.7)]
@@ -187,8 +188,8 @@ def bite(b, east, south, north):
         for h in heights[1:-1]:
             bar(b, at(south, h, DEEP), at(north, h, DEEP), out, 0.04, 0, 0.08, STEEL)
         bar(b, a, c, out, 0.09, -0.05, 0.12, STEEL)
-        for t in (0.3, 0.72):  # Two slanting posts carry the glass down to the paving.
-            bar(b, mix(at(south, -0.4, 0.1), at(north, -0.4, 0.1), t), mix(a, c, t), out, 0.09, -0.09, 0.09, STEEL)
+        for low, high in ((0.31, 0.08), (0.73, 0.92)):  # Two slanting posts stand before the doors and spread to the beams.
+            bar(b, mix(at(south, -0.4, -0.2), at(north, -0.4, -0.2), low), mix(a, c, high), out, 0.09, -0.09, 0.09, STEEL)
     for side, (nx, nz) in ((south, (south[1], -south[0])), (north, side_normal(north))):
         nx, nz = (nx, nz) if nx * look[0] + nz * look[1] > 0 else (-nx, -nz)
         bar(b, at(side, -0.5), at(side, HIGH + 0.1), (nx, 0, nz), 0.2, -0.3, 0.12, STEEL)
@@ -295,26 +296,44 @@ def box_window(wall, u0, u1, v0, v1):
         wall.box(u, u + 0.05, low, high, d, d + 0.05, DARK)
 
 
+def blinds(b, wall):
+    """White blinds let down to different heights behind some of the panes."""
+    count, v = round(wall.width / 1.5), FOOT + ROWS[0] + ROWS[1]
+    for h in ROWS[2:4] if b.level < 2 else ():
+        for i in range(count):
+            u, pick = wall.width * i / count, b.chance(i, v, wall.points[0][0])
+            low = v + h * (0.35 + 2.2 * pick)
+            if pick < 0.24 and (wall.facing != "SE" or wall.width - u > REACH) and (wall.width < 28 or wall.facing != "NE" or u > REACH):
+                wall.sheet(u + 0.06, u + wall.width / count - 0.06, low, v + h - 0.05, 0.014, SHADE, body=False)
+        v += h
+
+
 def ground_floor(b, block):
     """Tall clear glass set back under the box, with doors where people go in."""
     for wall in block.walls:
         plinth, glazed = wall.cell.rows(0.12 - wall.bottom, None)
         plinth.fill(DARK)
+        gaps, reader = (), None
         if wall.facing == "E":  # The doors under the cut corner.
-            left, door, right = glazed.cols(None, 2.4, None)
+            left, door, right = glazed.cols((wall.width - 2.4) / 2 + 0.6, 2.4, None)
             low, high = door.rows(2.38, None)
             low.doors(WHITE, LOW_GLASS)
+            gaps, reader = [(door.u0, door.u1)], door.u1 + 0.3
             high.curtain(LOW_GLASS, WHITE, cols=1.2)
             for side in (left, right):
                 side.curtain(LOW_GLASS, WHITE, cols=1.4, rows=(2.38,))
-        elif wall.facing == "NE" and 18 < wall.width < 25:  # The shared lobby beside the tower.
-            left, one, two, three, right = glazed.cols(wall.width - 7.6, 2.4, 0.5, 2.4, None)
+        elif wall.facing == "NE" and wall.points[0][0] < 30:  # The shared lobby beside the tower.
+            left, one, two, three, right = glazed.cols(wall.width - 6.37, 2.4, 0.5, 2.4, None)
             for side in (left, two, right):
                 side.curtain(LOW_GLASS, WHITE, cols=1.5, rows=(2.38,))
             for door in (one, three):
                 door.doors(WHITE, LOW_GLASS)
+            gaps, reader = [(one.u0, one.u1), (three.u0, three.u1)], three.u1 + 0.3
         else:
-            glazed.curtain(LOW_GLASS, WHITE, cols=1.5, out=0.06)
+            glazed.curtain(LOW_GLASS, WHITE, cols=1.5, out=0.1, plate=True)
+        wall.plinth(0.3, CURB, out=0.16, gaps=gaps)
+        if b.level == 0 and reader:
+            wall.box(reader - 0.04, reader + 0.04, 1.05, 1.18, 0.02, 0.05, DARK)
 
 
 def build(b):
@@ -356,6 +375,8 @@ def build(b):
             end_wall = wall
         elif wall.facing == "SW" and wall.width > 28:
             solar(b, wall, lambda t: 0.35)
+        if wall.facing != "NE" or wall.width > 28:  # Not behind the box window and the canopy.
+            blinds(b, wall)
     ground_floor(b, ground)
 
     # Underside of the box, up to the cut, and the sloping face over the doors.
@@ -403,6 +424,10 @@ def build(b):
     for k in range(4):
         porch.light(porch.width - 7.2 + k * 2.0, FOOT - 0.13, 1.6, 0.2, 0.2)
     end_wall.sign("Hunter Student Commons", end_wall.width - 0.6, FOOT + 0.22, 0.42, WHITE, d=0.12, align="RIGHT")
+    end_wall.box(end_wall.width - 7.76, end_wall.width - 7.54, FOOT + 0.2, FOOT + 0.66, 0.1, 0.14, RED)
+    if b.level == 0:  # Lights under the box, and a camera at the shared doors.
+        end_wall.downlights(8.0, end_wall.width - 0.5, -0.9, -0.3, FOOT, 3.0, 0.16)
+        porch.box(porch.width - 0.5, porch.width - 0.4, FOOT - 0.24, FOOT - 0.12, 0.4, 0.62, DARK, back=True)
     letters(b, mall_wall, 33.3, 3.5)
 
     # The rooms in the glass are 3.9 m tall and these are five: stretch them so that ceilings meet the floor lines.

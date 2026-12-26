@@ -1,5 +1,6 @@
 import type { GroundKind } from "../world/ground";
 import type { World } from "../world/world";
+import type { Under } from "./camera";
 import type { Roofs } from "./roofs";
 import { chance, clamp, type Footing, type Walker } from "./walker";
 
@@ -9,7 +10,9 @@ const HARD: GroundKind[] = ["road", "paved", "sidewalk", "concrete", "path"];
 /** What the ground is like underfoot, from the weather and the map. */
 export function footingOf(world: World, roofs: Roofs): Footing {
   return {
-    heightAt: (x, z) => world.heightAt(x, z),
+    // Ploughed heaps carry a person and stop the camera like the ground does.
+    heightAt: (x, z) => world.heightAt(x, z) + world.heapAt(x, z),
+    heapAt: (x, z) => world.heapAt(x, z),
     snowAt: (x, z) => world.snowAt(x, z),
     slipAt(x, z) {
       const { temperature, wetness, snowDepth } = world.weather;
@@ -23,6 +26,18 @@ export function footingOf(world: World, roofs: Roofs): Footing {
     floorAt: (x, z, y) => world.indoor?.floorAt(x, z, y) ?? null,
     // With modelled interiors, indoors means inside one of them. Without, any City roof will do.
     roofedAt: (x, z) => !world.indoor && (roofs.at(x, z)?.top ?? -Infinity) > world.heightAt(x, z) + 2.2,
+  };
+}
+
+/** What is below the camera. Rooms count when their floor is at most about 4 m down. */
+export function underOf({ heightAt, snowAt, floorAt }: Pick<Footing, "heightAt" | "snowAt" | "floorAt">): Under {
+  return (x, y, z) => {
+    for (const down of [0.3, 1.7, 3.1]) {
+      const floor = floorAt(x, z, y - down);
+      if (floor !== null) return { top: floor, room: true };
+    }
+    const ground = heightAt(x, z);
+    return { top: y > ground + 1.2 ? ground : ground + snowAt(x, z), room: false };
   };
 }
 
@@ -43,6 +58,7 @@ const SOUNDS: Record<GroundKind, string> = {
 /** What a footstep sounds like here: one of SOUNDS, or snow, ice, deck. */
 export function soundUnder(world: World, footing: Footing, { x, y, z, indoors }: Walker): string {
   if (indoors) return "tile";
+  if (world.heapAt(x, z) > 0.05) return "snow";
   if (y > world.heightAt(x, z) + 0.3) return "deck";
   if (footing.snowAt(x, z) > 0.015) return "snow";
   if (footing.slipAt(x, z) > 0.5) return "ice";

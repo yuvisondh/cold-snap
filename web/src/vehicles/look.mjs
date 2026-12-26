@@ -10,7 +10,7 @@ const DAY = "2026-12-14T09:35:46-07:00"; // northbound train at the platform
 const SOUTH = "2026-12-14T09:33:46-07:00"; // southbound train at the platform
 const NIGHT = "2026-12-14T17:35:46-07:00"; // southbound train at the platform
 const NOON = "2026-12-14T12:33:46-07:00";
-const JULY = "2026-07-14T12:33:46-06:00";
+const JULY = "2026-07-15T15:00:46-06:00";
 const ARRIVE = "2026-12-14T09:35:26-07:00"; // northbound train running into the station
 /** Camera x, z, eye height; the point it looks at as x, height above ground, z; time; weather preset. */
 const SCENES = {
@@ -33,8 +33,10 @@ const SCENES = {
   lotjuly: [[-452, -262, 1.7], [-480, 1, -285], JULY, "warm"],
   cars: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
   carsjuly: [[0, 0, 0], [0, 0, 0], JULY, "warm"],
-  bus: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
+  bus: [[-283.2, 385.6, 1.7], [-269.2, 1.4, 390.1], "2026-12-14T12:31:22-07:00", "clear"],
+  longbus: [[-43.4, -421.5, 1.7], [-55, 1.4, -428.1], "2026-12-14T12:34:32-07:00", "clear"],
   tower: [[100, 32, 1.65], [20, 28, 53], NOON, "snowy"],
+  towerjuly: [[100, 32, 1.65], [20, 28, 53], JULY, "warm"],
   train: [[462, -196, 1.7], [448, 2, -205], ARRIVE, "clear"],
   turn: [[0, 0, 0], [0, 0, 0], NOON, "clear"],
 };
@@ -94,22 +96,20 @@ try {
       }
     }, [at, look, Date.parse(time), WEATHER[weather], name]);
     await frames(phone ? 60 : 90);
-    if (name === "bus") {
-      // A bus standing at its stop with open doors, from the pavement ahead of it. Waits up to 20 s for one.
+    if (name.endsWith("bus")) {
+      // Waits up to 20 s for the bus to stand at this stop with open doors.
       const found = await page.evaluate(async () => {
         for (let k = 0; k < 40; k++) {
-          const near = [...vehicles.buses.all.values()].filter((b) => b.doors > 0.9).map((b) => ({ b, p: b.line.at(b.s + 9) })).filter(({ p }) => Math.abs(p.x) < 560 && Math.abs(p.z) < 640)[0];
-          if (near) {
-            const { b, p } = near;
-            Object.assign(shot, { at: [p.x - p.dz * 4.5, p.z + p.dx * 4.5, 1.7], look: [p.x - p.dx * 14, 1.4, p.z - p.dz * 14] });
-            return `${b.key} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}, doors ${b.doors.toFixed(2)}`;
+          for (const bus of vehicles.buses.all.values()) {
+            const { x, z } = bus.line.at(bus.s);
+            if (bus.doors > 0.9 && Math.hypot(x - shot.look[0], z - shot.look[2]) < 15) return `route ${bus.route} after ${k / 2} s`;
           }
           await new Promise((done) => setTimeout(done, 500));
         }
-        return "no bus at a stop";
+        return "none at the stop";
       });
       console.log("  bus:", found);
-      await frames(40);
+      await frames(4);
     }
     if (name.startsWith("cars")) {
       await page.evaluate(() => {
@@ -118,7 +118,7 @@ try {
         list.splice(0, list.length, ...["sedan", "suv", "pickup", "van", "plow"].flatMap((kind, i) => [0, 1].map((row) => {
           const turn = (row ? 2.5 : 0.5) + i * 0.02;
           const [px, pz] = [x - 3.4 + i * 3.7, z - row * 7.5];
-          return { key: `show${i}${row}`, kind, rise: 0, back: { x: px, y: world.heightAt(px, pz), z: pz, dx: Math.sin(turn), dz: Math.cos(turn) }, paint: [[0.5, 0.02, 0.02, 0.2], [0.75, 0.75, 0.73, 0.35], [0.02, 0.05, 0.12, 0.1], [0.3, 0.31, 0.33, 0.5], [0.7, 0.7, 0.68, 0.4]][(i + row) % 5] };
+          return { key: `show${i}${row}`, kind, rise: 0, settled: true, stood: null, back: { x: px, y: world.heightAt(px, pz), z: pz, dx: Math.sin(turn), dz: Math.cos(turn) }, paint: [[0.5, 0.02, 0.02, 0.2], [0.75, 0.75, 0.73, 0.35], [0.02, 0.05, 0.12, 0.1], [0.3, 0.31, 0.33, 0.5], [0.7, 0.7, 0.68, 0.4]][(i + row) % 5] };
         })));
       });
       await frames(30);
@@ -169,7 +169,7 @@ try {
     await frames(2);
     const without = await count();
     await page.evaluate(() => vehicles.show(true));
-    if (name === "tower") {
+    if (name.startsWith("tower")) {
       for (const part of ["station", "tracks", "overpass", "trains", "buses", "cars", "shadows"]) {
         await page.evaluate((part) => vehicles.show(false, part), part);
         await frames(2);

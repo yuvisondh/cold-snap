@@ -21,6 +21,8 @@ import { moonAt, starTurn, sunAt } from "./sun";
 /** Colours the sky calculation hands to the shaders. */
 const PUBLIC = ["sunColour", "skyLight", "groundLight", "haze"] as const;
 const OWN = ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const;
+/** Frames in which everything is brought up to date at once, at the start and after a jump in time. */
+const RUSH = 12;
 
 /**
  * Sun, sky, clouds, shadows, bounce light, lamps, haze and the finished picture.
@@ -67,8 +69,10 @@ export async function create(world: World): Promise<Module> {
   let work: Generator<void, Daylight> | null = null;
   /** What the sky on screen was worked out for. */
   let madeFor = { time: 0, cover: 0, snow: 0 };
-  /** Frames left in which everything is brought up to date at once: the start, or a jump in time. */
+  /** How many of those frames are left. */
   let rush = 0;
+  /** Where the last picture was taken from. */
+  const seen = new Vector3();
   let frame = 0;
   /** When sun, moon and stars were last put in their places. */
   let placed = 0;
@@ -96,8 +100,9 @@ export async function create(world: World): Promise<Module> {
       const away = Math.abs(time - madeFor.time);
       const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
       if (!day || away > 4 * 60_000 || changed > 0.5) {
-        rush = 12;
+        rush = RUSH;
         work = null;
+        mirror?.restart();
         const steps = begin();
         for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
       } else {
@@ -145,7 +150,7 @@ export async function create(world: World): Promise<Module> {
       light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
       const wanted = room ? indoorExposure(room, next) : next.exposure;
       exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
-      clouds.drift(dt);
+      clouds.drift(dt, time);
       lamps.update(world);
       camera.getWorldPosition(eye);
       view.mesh.position.copy(eye);
@@ -162,7 +167,9 @@ export async function create(world: World): Promise<Module> {
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
       if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
       image.setScale(pace.scale(world.settings.quality));
-      image.render(renderer, scene, camera, exposure, pace.dt, now);
+      // Only a real cut starts a new picture: other light, or the eye in another place. Nothing on campus moves 5 m in a frame.
+      image.render(renderer, scene, camera, exposure, pace.dt, rush === RUSH - 1 || eye.distanceTo(seen) > 5, now);
+      seen.copy(eye);
       if (!now) mirror?.update(renderer, scene, image.outputs, eye);
       scene.matrixWorldAutoUpdate = true;
     },
