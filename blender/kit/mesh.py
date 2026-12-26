@@ -94,7 +94,9 @@ def bake(a, level):
     # Look from a little inside each corner, so big faces are not darkened by what touches their corners.
     reach = np.minimum(0.3 * far, 0.3 if level == 0 else 1.5)
     look = pos + inward / np.maximum(far, 1e-9) * reach + nor * 0.03
-    key = np.round(np.concatenate([look * 20, nor * 20], 1)).astype(np.int32)
+    # Corners within 5 cm share a sample, but only on the same plane: a panel must not take the shade of what is behind it.
+    deep = (pos * nor).sum(1, keepdims=True)
+    key = np.round(np.concatenate([look * 20, nor * 20, deep * 100], 1)).astype(np.int32)
     _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
     cast = bvh(a, True)[0].ray_cast
     directions = hemisphere(20 if level == 0 else 14)

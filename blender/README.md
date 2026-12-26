@@ -140,3 +140,12 @@ Every build is checked against the City shape. All must pass:
 - *A side stays plain*: it is under 1.2 m wide, or partly behind another block.
 - *The place is under 95 % of the footprint*: `print(b.blocks)` and call `b.city_blocks(least=5)` to keep smaller pieces.
 - *Back faces*: a recess through the parapet or around a corner (above), a sloping roof (use `b.slopes`), or a `plate` or `run` drawn in the wrong direction. `run` goes bottom to top, `post` goes left to right.
+
+## Learned from Earth Sciences and Science A
+
+- **Put the entrance where the door is mapped, not where the photo seems to show it.** On Science A the photo put it 3 m off, and the moving door stood in the wrong bay. `data/osm/openings.json` has the place; measure along the wall and fit the rhythm to it.
+- **Glaze an entrance on the wall line or a little behind it.** The moving door brings its own frame and sits between your side panes.
+- **Count bays on the photo, then check them against the City's wall length.** What is left over at the ends tells whether a bay is missing.
+- **Look at a photo for what is dark.** Slots, canopy edges and gaps make a building recognisable from afar more than its windows do.
+- **Blender's preview has flat colours.** Board joints, dirt and glass only show in the site: `node qa/shot.mjs`.
+- **A roof you draw yourself** needs `block.roofed = True`, and only one surface: a deck and a slab 5 mm apart flicker.
