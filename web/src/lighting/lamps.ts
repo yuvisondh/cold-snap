@@ -3,7 +3,7 @@ import { Break, cameraViewMatrix, float, floor, Fn, If, int, ivec2, Loop, mix, s
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { mapUv, type CampusMap } from "./campus";
-import { perFrame, type Float, type Vec2, type Vec3 } from "./gpu";
+import { fall, perFrame, type Float, type Vec2, type Vec3 } from "./gpu";
 
 type Lamp = World["lamps"][number];
 
@@ -94,10 +94,10 @@ export class Lamps {
         const away = (cameraViewMatrix.mul(vec4(place, 1)) as unknown as Vec3).z.negate();
         const known = square.x.greaterThanEqual(0).and(square.y.greaterThanEqual(0)).and(square.x.lessThan(COLS)).and(square.y.lessThan(ROWS));
         // Far off, the blurred map is enough: it fades in where the single lamps fade out.
-        const single = this.near ? smoothstep(170, 120, away).toVar() : float(0);
+        const single = this.near ? fall(120, 170, away).toVar() : float(0);
         const pool = this.onGround(place.xz).mul(normal.y.mul(0.6).add(0.4).max(0));
         const above = place.y.sub(this.campus.map.sample(mapUv(place.xz)).level(float(0)).a);
-        flat(pool.mul(smoothstep(7, 2, above)).mul(single.oneMinus()) as unknown as Vec3);
+        flat(pool.mul(fall(2, 7, above)).mul(single.oneMinus()) as unknown as Vec3);
         if (!this.near) return;
         If(known.and(single.greaterThan(0)), () => {
           Loop({ start: 0, end: MOST, type: "int", condition: "<" }, ({ i }) => {
@@ -119,7 +119,7 @@ export class Lamps {
               // A building in between, seen on the height map, blocks the way.
               const wall = (share: number): Float => {
                 const p = mix(place.add(normal.mul(1.2)), source, share);
-                return smoothstep(1, -0.5, this.campus.map.sample(mapUv(p.xz)).level(float(0)).b.sub(p.y)) as unknown as Float;
+                return fall(-0.5, 1, this.campus.map.sample(mapUv(p.xz)).level(float(0)).b.sub(p.y)) as unknown as Float;
               };
               const clear = wall(0.35).mul(wall(0.65));
               add(to.transformDirection(cameraViewMatrix) as unknown as Vec3, colour.mul(shared.night.mul(single).mul(down).mul(clear).mul(fade.mul(fade)).div(d2)) as unknown as Vec3);

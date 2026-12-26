@@ -7,7 +7,7 @@ import { shared } from "../world/shared";
 import { SKY_COLS, SKY_ROWS } from "./atmosphere";
 import type { Clouds } from "./clouds";
 import type { Sky } from "./daylight";
-import { aside, Pass, perFrame, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { aside, fall, Pass, perFrame, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 
 const BASE = float(0);
@@ -115,7 +115,7 @@ export class SkyView {
     const angle = atan(d.x, d.z.negate()).toVar();
     // Waves of falling size, each folded to a crest: jagged ridges, no picture needed.
     const crest = (rate: number, shift: number) => float(1).sub(sin(angle.mul(rate).add(shift)).abs());
-    const west = smoothstep(-2.75, -2.3, angle).mul(smoothstep(-0.75, -1.15, angle));
+    const west = smoothstep(-2.75, -2.3, angle).mul(fall(-1.15, -0.75, angle));
     const peaks = crest(11, 0.4).mul(0.45).add(crest(29, 1.7).mul(0.28)).add(crest(67, 0.2).mul(0.17)).add(crest(151, 2.1).mul(0.1));
     const ridge = peaks.mul(0.0145).add(0.0035).mul(west);
     const hills = sin(angle.mul(5).add(1)).mul(0.0012).add(sin(angle.mul(23)).mul(0.0007)).add(sin(angle.mul(71).add(2)).mul(0.0004)).add(0.0035);
@@ -124,7 +124,7 @@ export class SkyView {
     const snowy = smoothstep(0.004, 0.012, d.y).mul(0.75).add(0.25);
     const face = light.clearSun.mul(sin(angle.mul(83)).mul(0.12).add(0.3)).add(shared.skyLight.mul(0.6)).div(Math.PI).mul(snowy);
     const far = mix(air.mul(vec3(0.86, 0.94, 1.02)), face, 0.24);
-    const withPeaks = mix(colour, far, smoothstep(edge.negate(), edge, ridge.sub(d.y)).mul(smoothstep(0.0012, 0.0004, light.haze)));
+    const withPeaks = mix(colour, far, smoothstep(edge.negate(), edge, ridge.sub(d.y)).mul(fall(0.0004, 0.0012, light.haze)));
     const near = mix(air, plain.mul(vec3(0.7, 0.72, 0.75)), 0.35);
     const withHills = mix(withPeaks, near, smoothstep(edge.negate(), edge, hills.sub(d.y)));
     // Below the horizon the ground runs out to where the haze takes it.
@@ -157,7 +157,7 @@ function moon(d: Vec3): Vec3 {
     // A little larger than life, as people remember it.
     const place = vec2(d.dot(side), d.dot(above)).div(0.0062).toVar();
     const r2 = place.dot(place).toVar();
-    const shape = smoothstep(1, 0.94, r2).mul(d.dot(centre).greaterThan(0.9).select(1, 0));
+    const shape = fall(0.94, 1, r2).mul(d.dot(centre).greaterThan(0.9).select(1, 0));
     const depth = r2.oneMinus().max(0).sqrt();
     const face = side.mul(place.x).add(above.mul(place.y)).sub(centre.mul(depth));
     const seas = sin(place.x.mul(5).add(1.3)).mul(sin(place.y.mul(4).sub(0.6))).mul(0.16).add(sin(place.x.mul(11)).mul(sin(place.y.mul(13))).mul(0.06)).add(0.84);

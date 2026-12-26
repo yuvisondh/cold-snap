@@ -1,6 +1,6 @@
 import type { DepthTexture, NodeBuilder } from "three/webgpu";
 import {
-  cameraPosition, float, Fn, getViewPosition, If, interleavedGradientNoise, Loop, mix, normalize, output, positionWorld, screenCoordinate, smoothstep, texture, texture3D, time, uv, vec3, vec4,
+  cameraPosition, float, Fn, getViewPosition, If, interleavedGradientNoise, Loop, mix, normalize, output, positionWorld, screenCoordinate, texture, texture3D, time, uv, vec3, vec4,
 } from "three/tsl";
 import type { Weather } from "../contracts";
 import { shared } from "../world/shared";
@@ -8,7 +8,7 @@ import { mapUv, type CampusMap } from "./campus";
 import { hasRoomLight } from "./campus-light";
 import type { Clouds } from "./clouds";
 import type { Eye } from "./eye";
-import { Pass, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { fall, Pass, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 import { enlarge } from "./occlusion";
 import type { Shadows } from "./shadows";
@@ -89,7 +89,7 @@ export class Beams {
         const g = 0.72;
         const lobe = float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(towards.mul(2 * g)).pow(1.5)).add(0.02);
         // Beams look bright only against the shade around them, so high sun shows few.
-        const low = smoothstep(0.75, 0.2, shared.sunDirection.y).mul(0.7).add(0.3);
+        const low = fall(0.2, 0.75, shared.sunDirection.y).mul(0.7).add(0.3);
         return vec4(shared.sunColour.mul(sum.mul(thick).mul(lobe).mul(low)), p.z.negate().min(60000));
       })(),
     );

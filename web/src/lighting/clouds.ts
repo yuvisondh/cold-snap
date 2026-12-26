@@ -1,7 +1,7 @@
 import { LinearFilter, RedFormat, Vector2, type WebGPURenderer } from "three/webgpu";
 import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uv, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
-import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { aside, fall, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 import { cloudNoise } from "./noise";
 
@@ -71,7 +71,7 @@ export class Clouds {
     // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
     const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
     const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
-    const rise = smoothstep(0, 0.12, level).mul(mix(smoothstep(1, 0.35, level), smoothstep(1, 0.8, level), smoothstep(0.7, 1, light.cover)));
+    const rise = smoothstep(0, 0.12, level).mul(mix(fall(0.35, 1, level), fall(0.8, 1, level), smoothstep(0.7, 1, light.cover)));
     const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
     If(body.greaterThan(0), () => {
       const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g;

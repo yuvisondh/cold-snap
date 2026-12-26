@@ -138,8 +138,8 @@ export class Sky {
         const at = (row * SKY_COLS + col) * 4;
         for (let c = 0; c < 3; c++) {
           // Under closed cloud no sun reaches the air below it, so sunset colours go grey.
-          air[at + c]! += ((covered[c]! / Math.PI) * 0.85 - air[at + c]!) * overcast * 0.93;
-          dust[at + c]! *= 1 - 0.95 * overcast;
+          air[at + c]! += ((covered[c]! / Math.PI) * 0.85 - air[at + c]!) * overcast;
+          dust[at + c]! *= 1 - overcast;
           air[at + c] = air[at + c]! * opening + dome * NIGHT_BLUE[c]! + thrown * CLOUD_GLOW[c]! + warm * CITY_GLOW[c]!;
           dust[at + c]! *= opening;
         }
