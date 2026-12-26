@@ -1,0 +1,111 @@
+{
+  "id": "CD",
+  "name": "Cascade Hall",
+  "shapes": ["1402345"],
+  "year": 1999,
+  "architect": null,
+  "height_note": "20 m is the green-glass lift tower; the main roof is 15 to 16 m.",
+  "parts": [
+    {"name": "ring", "roof_m": 15.5, "storeys": 5, "floor_m": 3.1, "ground_floor_m": 3.1},
+    {"name": "lift tower", "roof_m": 20.0, "storeys": 6, "floor_m": 3.3, "ground_floor_m": 3.5},
+    {"name": "ends", "roof_m": 12.0, "storeys": 4, "floor_m": 3.0, "ground_floor_m": 3.0}
+  ],
+  "facades": [
+    {
+      "part": "ring",
+      "sides": ["N", "E", "S", "W", "NE", "SE", "SW", "NW"],
+      "wall": "brick#c19a62",
+      "trim": "metal#2f7f7c",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.0,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.5,
+        "sill_m": 0.8,
+        "recess_m": 0.12,
+        "glass": "glass#7f9698",
+        "frame": "metal#c6cdce",
+        "note": "white-framed windows, two panes, one or two beside each other; the top storey has a teal head panel"
+      },
+      "rhythm": "Tan-yellow brick in projecting and set-back pieces about 5 to 10 m wide, folded round a turning circle in a wide open V. In between stand glazed bays: a silver frame with glass, pale teal panels and small balconies about 4 m wide and the full height.",
+      "features": [
+        "Teal metal strips above the top windows",
+        "Thin projecting silver sun screens over the glazed bays at the top",
+        "Smooth stone-coloured band at the foot"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "lift tower",
+      "sides": ["N", "E", "S", "W", "NE", "SE", "SW", "NW"],
+      "wall": "glass#7f9698",
+      "trim": "metal#c6cdce",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.4,
+        "per_bay": 1,
+        "w_m": 1.4,
+        "h_m": 2.9,
+        "sill_m": 0.1,
+        "recess_m": 0.1,
+        "glass": "glass#7f9698",
+        "frame": "metal#c6cdce"
+      },
+      "rhythm": "Pale green-grey square glass and panel tower with a thin overhanging flat roof, near the entrance.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "ends",
+      "sides": ["S", "SE", "SW", "N", "E", "W"],
+      "wall": "brick#c19a62",
+      "trim": "metal#2f7f7c",
+      "window": {
+        "type": "punched",
+        "bay_m": 5.0,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.5,
+        "sill_m": 0.8,
+        "recess_m": 0.12,
+        "glass": "glass#7f9698",
+        "frame": "metal#c6cdce"
+      },
+      "rhythm": "Wing ends one storey lower.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat, many corners",
+    "material": "roof#b8b9b7",
+    "parapet_m": 0.5,
+    "edge": "white metal",
+    "equipment": ["Two square glass tower tops", "Small vents"]
+  },
+  "entrances": [
+    {
+      "side": "S",
+      "type": "glass doors in the middle of the V",
+      "canopy": "grey metal box canopy about 6 x 4 m on posts",
+      "note": "Faces the turning circle"
+    }
+  ],
+  "ground_floor": "Brick with windows; shrubs and flower beds.",
+  "surroundings": [
+    "Turning circle with a round lawn island and red-painted curbs, one large ash in the middle",
+    "Pink crab apples in blossom all round in May",
+    "Tennis courts to the west"
+  ],
+  "signs": ["None seen"],
+  "night": "White windows at random; glazed bays and tower brighter.",
+  "notes": ["About 380 residents on five floors."],
+  "sources": [
+    "https://www.ucalgary.ca/ancillary/residence/live-with-us/places-to-live/upper-year/cascade-hall",
+    "https://ucalgary.ca/news/two-new-residence-buildings-open-campus",
+    "https://commons.wikimedia.org/wiki/File:Cascade_Hall,_U_of_C.jpg"
+  ],
+  "assumptions": ["Architect not found.", "The outline has more folds than one photo shows; every fold gets the same brick piece."],
+  "unseen": ["outer (north) side of the V"]
+}

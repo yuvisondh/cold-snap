@@ -1,0 +1,84 @@
+import { seeded } from "../world/random";
+
+/** A plant or boulder standing on campus. */
+export interface Plant {
+  x: number;
+  y: number;
+  z: number;
+  /** Position in `kinds` of data/city/trees.json. */
+  kind: number;
+  shape: number;
+  /** Metres. */
+  height: number;
+  spread: number;
+  trunk: number;
+  /** Turn in radians, and how much the shape is stretched sideways and upwards. */
+  turn: number;
+  wide: number;
+  tall: number;
+  /** Random number 0 to 1 that makes this one its own. */
+  luck: number;
+  /** How far away this one still deserves detail, compared with a tall tree. */
+  importance: number;
+  evergreen: boolean;
+}
+
+/** data/city/trees.json: x, z, kind, height, spread, trunk radius (0 for shrubs and rocks). */
+export interface TreeFile {
+  kinds: string[];
+  rows: [number, number, number, number, number, number][];
+}
+
+/** data/osm/trees.json: x, z, and 1 for broad leaves, 2 for needles, 0 when nobody wrote it down. */
+export interface OsmFile {
+  rows: [number, number, number][];
+}
+
+/** The City outlines with single trees from OpenStreetMap worked in: a mapped tree wins over a guessed one. */
+export function withMapped(city: TreeFile, osm: OsmFile, open: (x: number, z: number) => boolean): TreeFile["rows"] {
+  const rows = city.rows.map((r) => [...r] as TreeFile["rows"][number]);
+  const kind = (name: string) => city.kinds.indexOf(name);
+  const needles = ["spruce", "bluespruce", "pine"].map(kind);
+  for (const [x, z, leaf] of osm.rows) {
+    if (!open(x, z)) continue;
+    let near = -1;
+    let best = 4;
+    rows.forEach((r, i) => {
+      const away = r[5] > 0 ? Math.hypot(r[0] - x, r[1] - z) : Infinity;
+      if (away < best) (best = away), (near = i);
+    });
+    if (near < 0) rows.push([x, z, leaf === 2 ? kind("spruce") : kind("aspen"), 6.5, 1.6, 0.08]);
+    else {
+      const row = rows[near]!;
+      row[0] = x;
+      row[1] = z;
+      if (leaf === 1 && needles.includes(row[2])) row[2] = kind("elm");
+      if (leaf === 2 && !needles.includes(row[2])) row[2] = kind("spruce");
+    }
+  }
+  return rows;
+}
+
+/** Turns rows into plants that stand on the ground. `sizes` gives the natural size of the shape chosen for a plant. */
+export function plant(
+  rows: TreeFile["rows"],
+  ground: (x: number, z: number) => number,
+  choose: (kind: number, height: number, luck: number) => { shape: number; height: number; spread: number; evergreen: boolean } | null,
+): Plant[] {
+  const random = seeded(2026);
+  const plants: Plant[] = [];
+  for (const [x, z, kind, height, spread, trunk] of rows) {
+    const luck = random();
+    const turn = random() * Math.PI * 2;
+    const chosen = choose(kind, height, luck);
+    if (!chosen) continue;
+    const tall = height / chosen.height;
+    // Keep crowns within a third of the shape's own proportions, or branches look stretched.
+    const wide = Math.min(Math.max(spread / chosen.spread, tall * 0.75), tall * 1.35);
+    plants.push({
+      x, y: ground(x, z) - 0.03, z, kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
+      shape: chosen.shape, evergreen: chosen.evergreen, importance: Math.min(1.15, Math.max(0.2, (height / 13) ** 0.62)),
+    });
+  }
+  return plants;
+}

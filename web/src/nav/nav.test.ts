@@ -113,6 +113,14 @@ test("heights follow the ground, and bridge decks stay above the road", () => {
   for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.01);
 });
 
+test("steps over guessed doors and hand-added links say so", () => {
+  const indoor = { preferIndoor: true, stepFree: false };
+  expect(nav.route("BI", "ST", indoor)!.steps.some((s) => s.unsure)).toBe(true);
+  expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.unsure).toBe(true);
+  expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.text).toMatch(/ to Energy/);
+  expect(nav.route(STATION, "ICT", plain)!.steps.some((s) => s.unsure)).toBe(false);
+});
+
 test("isIndoors is true in corridors and false outside", () => {
   let wrong = 0;
   for (const e of nav.edges) {

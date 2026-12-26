@@ -7,7 +7,7 @@
   "height_note": "51 m is the plant room; the main roof is 45 m above City ground.",
   "parts": [
     {"name": "tower", "roof_m": 45.3, "storeys": 11, "floor_m": 4.05, "ground_floor_m": 4.8},
-    {"name": "podium", "roof_m": 13.2, "storeys": 3, "floor_m": 4.2, "ground_floor_m": 4.8},
+    {"name": "podium", "roof_m": 13.2, "storeys": 2, "floor_m": 6.6, "ground_floor_m": 6.6},
     {"name": "link", "roof_m": 9.0, "storeys": 2, "floor_m": 4.5, "ground_floor_m": 4.5}
   ],
   "facades": [
@@ -83,14 +83,14 @@
         "frame": "metal#23211f",
         "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
       },
-      "rhythm": "Assumed the same as north and west.",
+      "rhythm": "Same as north and west: the same bays and box stack show in an aerial.",
       "features": [
         "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
         "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner",
         "Down the middle of the side a stack of boxes, one per floor, sticks out about 1.2 m and is 3 m wide: precast tray below, blue glass on three sides, black gap under the next tray",
         "Corners are solid precast piers 1.6 m wide"
       ],
-      "confidence": 2
+      "confidence": 4
     },
     {
       "part": "tower",
@@ -101,21 +101,22 @@
       "window": {
         "type": "punched",
         "bay_m": 9.6,
-        "per_bay": 6,
+        "per_bay": 3,
         "w_m": 0.85,
         "h_m": 1.75,
         "sill_m": 1.0,
         "recess_m": 0.45,
         "glass": "glass#2a3338",
         "frame": "metal#23211f",
-        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+        "note": "only three windows per bay, on the half towards the middle; the outer half is a blank panel with a groove at each floor"
       },
-      "rhythm": "Assumed same bays, broken in the middle by a lift and stair shaft that sticks out 3 to 6 m and rises to 50 m.",
+      "rhythm": "From the west corner: pier, slot, bay (blank half, then three windows), slot, half bay with two or three windows, then a blank lift and stair shaft about 11 m wide that sticks out 3 to 6 m and rises to 50 m, a glass box stack beside it, one bay with three windows, blank corner.",
       "features": [
-        "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
+        "Shaft: smooth precast panels one storey high with fine joints, slightly folded, dark ribbed metal panel at its top",
+        "Box stack: about 5 m wide, blue-dark glass between precast trays, same detail as on the other sides",
         "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner"
       ],
-      "confidence": 2
+      "confidence": 5
     },
     {
       "part": "podium",
@@ -127,16 +128,16 @@
         "bay_m": 9.6,
         "per_bay": 6,
         "w_m": 0.85,
-        "h_m": 1.75,
-        "sill_m": 1.0,
+        "h_m": 2.3,
+        "sill_m": 1.2,
         "recess_m": 0.45,
         "glass": "glass#2a3338",
         "frame": "metal#23211f",
-        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+        "note": "same upright windows and fins as the tower, one row low on each storey"
       },
-      "rhythm": "Three storeys on the south side; assumed the same precast bands and windows.",
-      "features": [],
-      "confidence": 1
+      "rhythm": "Two tall storeys with one row of six windows per bay on each, a blank precast band about 3.5 m high at the top, and the same dark upright slots in pairs between bays.",
+      "features": ["Dark sloping glass roof light where the podium meets the tower"],
+      "confidence": 4
     },
     {
       "part": "link",
@@ -188,10 +189,14 @@
   ],
   "signs": ["EARTH SCIENCES"],
   "night": "Scattered single office windows, about 20 percent lit; the box stacks glow on a few floors.",
-  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/earth-sciences"],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/earth-sciences",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Earth_Science.jpg"
+  ],
   "assumptions": [
-    "11 storeys: photo geometry gives 4.1 m per storey (between 3.9 and 4.7), City roof is 45 m. No published storey count was found.",
+    "11 storeys: photo geometry gives 4.1 m per storey (between 3.9 and 4.7), City roof is 45 m, and an aerial shows 11 rows. No published storey count was found.",
+    "Podium storey height scaled from one photo against the tower.",
     "Colours sit between the sunlit west side and the shaded north side."
   ],
-  "unseen": ["E", "S", "podium", "link"]
+  "unseen": ["link", "podium east side"]
 }

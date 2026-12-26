@@ -8,7 +8,7 @@ const FULL = { speed: 1, sprint: true };
 
 /** Shortest way through the walking graph from a node to all others. */
 function tree(start: number) {
-  const { nodes, edges } = paths!;
+  const { nodes, edges } = paths;
   const next: { to: number; m: number; pts: [number, number][] }[][] = nodes.map(() => []);
   for (const { a, b, m, pts = [] } of edges) next[a]!.push({ to: b, m, pts }), next[b]!.push({ to: a, m, pts: [...pts].reverse() });
   const cost = nodes.map(() => Infinity);
@@ -32,14 +32,14 @@ function tree(start: number) {
   };
 }
 
-test.skipIf(!paths)("walks from the station to every building without getting stuck or falling", { timeout: 120000 }, async () => {
+test("walks from the station to every building without getting stuck or falling", { timeout: 120000 }, async () => {
   const { walker, footing } = await campus();
-  const routeTo = tree(paths!.places.STATION!.entrances[0]!.node);
+  const routeTo = tree(paths.places.STATION!.entrances[0]!.node);
   const failures: string[] = [];
   let ticks = 0;
   const times: number[] = [];
   const began = performance.now();
-  for (const [id, { entrances }] of Object.entries(paths!.places)) {
+  for (const [id, { entrances }] of Object.entries(paths.places)) {
     if (id === "STATION" || (process.env.ONLY && !process.env.ONLY.split(",").includes(id))) continue;
     if (!entrances.length) { failures.push(`${id}: no entrance`); continue; }
     const points = routeTo(entrances[0]!.node);
@@ -67,22 +67,24 @@ test.skipIf(!paths)("walks from the station to every building without getting st
   expect(failures).toEqual([]);
 });
 
-test.skipIf(!paths)("sprints between random buildings without getting stuck", { timeout: 120000 }, async () => {
+test("sprints between random buildings without getting stuck", { timeout: 120000 }, async () => {
   const { walker } = await campus();
   const random = seeded(12);
-  const all = Object.entries(paths!.places).filter(([, p]) => p.entrances.length);
+  const all = Object.entries(paths.places).filter(([, p]) => p.entrances.length);
   const failures: string[] = [];
   for (let i = 0; i < Number(process.env.STARTS ?? 25); i++) {
-    const [fromId, from] = i === 0 ? ["BI", paths!.places.BI!] : all[Math.floor(random() * all.length)]!;
+    const [fromId, from] = i === 0 ? ["BI", paths.places.BI!] : all[Math.floor(random() * all.length)]!;
     const routeTo = tree(from.entrances[0]!.node);
     for (let k = 0; k < 4; k++) {
-      const [toId, to] = i === 0 && k === 0 ? ["CCIT", paths!.places.CCIT!] : all[Math.floor(random() * all.length)]!;
+      const [toId, to] = i === 0 && k === 0 ? ["CCIT", paths.places.CCIT!] : all[Math.floor(random() * all.length)]!;
       const points = routeTo(to.entrances[0]!.node);
       if (points.length < 2) continue;
       const follow = new Follow(points, 2);
       walker.place(points[0]!.x, points[0]!.z);
       for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) walker.step(input, FULL);
-      if (follow.left > 1.5) failures.push(`${fromId} to ${toId}: ${follow.left.toFixed(0)} m to go at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
+      // Some routes pass their own end point. Standing there is what counts.
+      const end = points.at(-1)!;
+      if (Math.hypot(end.x - walker.x, end.z - walker.z) > 1.5) failures.push(`${fromId} to ${toId}: ${follow.left.toFixed(0)} m to go at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
     }
   }
   expect(failures).toEqual([]);
