@@ -68,7 +68,7 @@ def plain(b, cell, wide):
     if b.level:
         cell.fill(BUFF)
     else:
-        cell.panels(BUFF, wide, 2.17, gap=0.012, depth=0.012)
+        cell.panels(BUFF, wide, 2.17, gap=0.012, depth=0.025)
 
 
 def capped(wall):
@@ -190,7 +190,7 @@ def build(b):
             if room is rooms[4] and wall.facing == "S" and b.level < 2:  # The name, on a dark board.
                 v = wall.top - 1.35
                 wall.box(2.8, 6.6, v, v + 0.46, 0, 0.05, FRAME)
-                wall.sign("SCIENCE B", 3.1, v + 0.1, 0.26, WHITE, d=0.055)
+                wall.sign("SCIENCE B", 3.1, v + 0.1, 0.26, WHITE, d=0.075)
     for wall in tower.walls:
         ribbed(b, wall)
     for plant in plants:
@@ -199,12 +199,13 @@ def build(b):
                 if i % 3 == 1 and cell.w > 2.5 and cell.h > 2.2 and b.level == 0:
                     cell.hole(cell.w - 0.8, cell.h - 1.2, 0.6).louvres(STEEL, pitch=0.16)
                 else:
-                    cell.panels(STEEL, 1.0, 5.0, gap=0.012, depth=0.012)
+                    cell.panels(STEEL, 1.0, 5.0, gap=0.012, depth=0.025)
         plant.roof(ROOF)
     # Roofs: the tower's lies sunk behind a high rim, with stacks along the plant rooms.
     tower.roof(ROOF, coping=CAP, thick=0.8)
     for part in (podium, spine, lobby, *rooms):
-        part.roof(TAN, coping=CAP)
+        part.material = CAP  # The walls already carry the cap, so the roof only closes its top.
+        part.roof(TAN)
     for x, z, high, wide in ((-49.0, -161.5, 2.2, 0.35), (-46.6, -161.4, 1.8, 0.35), (-44.0, -161.2, 2.6, 0.3), (-28.0, -156.0, 2.0, 0.4), (-13.0, -161.0, 1.6, 0.3), (-10.8, -161.0, 2.2, 0.3), (-36.0, -168.0, 1.4, 0.3)):
         b.stack(x, z, high, wide)
     for x, z, w, l, h in ((-18.0, -153.0, 2.0, 3.0, 1.4), (-10.0, -168.0, 1.8, 2.6, 1.3), (-53.0, -153.0, 2.0, 2.6, 1.4)):

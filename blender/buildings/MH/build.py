@@ -70,7 +70,7 @@ def old(wall, foot=None, doors=None):
     `foot` is the world height of a roof in front; below it nothing shows."""
     cell = wall.cell
     if wall.width < 1.6:
-        return cell.panels(PINK, 3.0, 2.9, gap=0.015, depth=0.015)
+        return cell.panels(PINK, 3.0, 2.9, gap=0.015, depth=0.025)
     base = (foot - FLOOR + 0.3) if foot else highest(wall) + 0.6
     top = wall.top
     sizes = []
@@ -80,12 +80,12 @@ def old(wall, foot=None, doors=None):
     if not sizes and top - base > 2.4:  # A low storey: a shorter strip under a dark metal edge.
         sizes = [1.15, 1.35]
     low, *rows = cell.rows(None, *sizes[::-1]) if sizes else (cell,)
-    low.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.015)
+    low.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
     for glass, panel in zip(rows[::2], rows[1::2]):
         if panel.h < 2:
             ribbed(panel, BROWN)
         else:
-            panel.panels(PINK, 2.4, 2.7, gap=0.015, depth=0.015)
+            panel.panels(PINK, 2.4, 2.7, gap=0.015, depth=0.025)
         left, middle, right = glass.cols(0.55, None, 0.55)
         left.fill(PINK)
         right.fill(PINK)
@@ -339,10 +339,10 @@ def build(b):
         elif wall.facing == "N" and 9 < wall.width < 12:  # The north doors.
             start, glass, end = wall.cell.cols(1.0, 6.2, None)
             for part in (start, end):
-                part.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.015)
+                part.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
             low, high = glass.rows(8.4 - FLOOR - glass.v0, None)
             bay(low, highest(wall) + 0.05, 1.7)
-            high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.015)
+            high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
         elif x > -90 and z < -50 and wall.facing != "N":
             wall.cell.fill()
         elif wall.facing in ("NW", "NE") and x < -110:
@@ -370,14 +370,14 @@ def build(b):
                 floor = highest(wall) + 0.05
                 low, high = glass.rows(4.9 - FLOOR - glass.v0, None)
                 bay(low, floor, (low.w - 2.4) / 2)
-                high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.015)
+                high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
                 start.fill(PINK)
                 end.fill(PINK)
             else:
                 old(wall)
     for part in (dock, terrace):
         for wall in part.walls:
-            wall.cell.panels(PINK, 3.0, 2.9, gap=0.015, depth=0.015)
+            wall.cell.panels(PINK, 3.0, 2.9, gap=0.015, depth=0.025)
     for wall in terrace.walls:
         if wall.width > 14 and wall.facing != "NW" or wall.facing == "SW" and wall.width > 5:
             wall.railing([(0.15, wall.top, -0.15), (wall.width - 0.15, wall.top, -0.15)], BROWN, height=1.07, posts=1.6, rails=(0.3, 0.55, 0.8))
@@ -400,7 +400,7 @@ def build(b):
                     post.fill(PLANT)
                     grille.recess(0.1, PLANT).louvres(PLANT, pitch=0.2, depth=0.1)
             else:
-                blades.panels(PLANT, 1.5, 4.0, gap=0.02, depth=0.02)
+                blades.panels(PLANT, 1.5, 4.0, gap=0.02, depth=0.03)
         plant.roof(PLANT)
     roof_light(b, 12.6)
 
