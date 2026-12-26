@@ -57,11 +57,11 @@
 .board .gap[data-ahead="true"] { color: #6fe3b4; }
 .board .gap[data-ahead="false"] { color: var(--ember); }
 .board .to { grid-column: 1 / -1; font-weight: 700; font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.3rem; }
-.board .to .icon { width: 1.2rem; height: 1.2rem; }
+.board .to .icon { width: 1.6rem; height: 1.6rem; color: var(--ember); }
 .board .to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .board .to .away { margin-left: auto; flex: none; color: var(--black-mute); }
-.heat { grid-column: 1 / -1; height: 0.55rem; margin-top: 0.5rem; border-radius: 3px; background: var(--black-2); overflow: hidden; --full: 13rem; }
-.heat i { display: block; height: 100%; background: linear-gradient(90deg, #2f7bff, #8cc4ff 35%, #ffb27d 65%, #ff6a1f) 0 / var(--full) 100%; width: calc(var(--warmth) * 100%); border-radius: 3px; transition: width 0.3s linear; }
+.heat { grid-column: 1 / -1; height: 0.55rem; margin-top: 0.5rem; border-radius: 3px; background: var(--black-2); overflow: hidden; }
+.heat i { display: block; height: 100%; background: linear-gradient(90deg, #2f7bff, #8cc4ff 35%, #ffb27d 65%, #ff6a1f); clip-path: inset(0 calc(100% - var(--warmth, 1) * 100%) 0 0 round 3px); transition: clip-path 0.3s linear; }
 .stop { position: absolute; z-index: 3; pointer-events: auto; top: var(--head); left: var(--left); background: var(--black); color: #fff; box-shadow: var(--shadow); }
 .count { position: absolute; z-index: 4; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2rem; color: #fff; text-align: center; background: #0a121799; padding: 1rem; }
 .count .digits { font-size: min(44vmin, 20rem); }
@@ -89,7 +89,7 @@
   .board { top: 1.25rem; left: 50%; right: auto; translate: -50% 0; width: 21rem; padding: 0.8rem 1.15rem 0.9rem; }
   .board .digits { font-size: 4.6rem; min-width: 10rem; }
   .board .gap { font-size: 2.1rem; min-width: 4rem; }
-  .heat { --full: 18rem; height: 0.7rem; }
+  .heat { height: 0.7rem; }
   .cards { top: 1.25rem; }
   .stop { left: 1.25rem; top: 1.25rem; }
 }

@@ -28,6 +28,26 @@ const FLOWS = {
 
 /** These load the 3D campus. Slow, so they only run when asked for by name. */
 const in3d = async (p) => { await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }); };
+async function run(p, from, to) {
+  const size = p.viewportSize();
+  await in3d(p);
+  await p.setViewportSize({ width: 480, height: 320 });
+  const goal = await p.evaluate(async ([a, b]) => {
+    const [race, game] = await Promise.all(["ui/race", "game/index"].map((m) => import(`/src/${m}.ts`)));
+    const chosen = a ? game.raceBetween(a, b) : game.challengeFor(Date.now());
+    void race.startRace(chosen, a ? "practice" : "ranked");
+    return chosen.to.id;
+  }, [from, to]);
+  await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 30000 });
+  await p.evaluate(async (to) => {
+    const [player, nav] = await Promise.all(["player", "nav"].map((m) => import(`/src/${m}/index.ts`)));
+    const { x, z } = window.world.player;
+    const route = (await nav.loadNav()).route({ x, z }, to, { preferIndoor: false, stepFree: false });
+    player.walkTo([{ x, z }, ...route.steps.flatMap((s) => s.points)]);
+  }, goal);
+  await p.waitForSelector(".time", { timeout: 200000 });
+  await p.setViewportSize(size);
+}
 const WORLD = {
   "3d-start": in3d,
   "3d-search": async (p) => { await in3d(p); await FLOWS.search(p); },
@@ -35,20 +55,10 @@ const WORLD = {
   "3d-count": async (p) => { await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForSelector(".count:not([hidden])"); await p.waitForTimeout(900); },
   "3d-race": async (p) => { await WORLD["3d-count"](p); await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 15000 }); await p.keyboard.down("w"); await p.waitForTimeout(5000); await p.keyboard.up("w"); },
   "3d-cold": async (p) => { await in3d(p); await p.locator(".now").click(); await p.check("input[value=cold]"); await p.keyboard.press("Escape"); await FLOWS.race(p); await p.getByRole("button", { name: "Practise first" }).click(); await p.waitForFunction(() => window.world.race?.warmth < 0.32, null, { timeout: 120000 }); },
-  // Runs today's ranked race to the end along the real route. Needs the development server for its modules and leaderboard.
-  "dev-finish": async (p) => {
-    await in3d(p); await FLOWS.race(p); await p.getByRole("button", { name: "Race", exact: true }).click();
-    await p.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 30000 });
-    await p.evaluate(async () => {
-      const [player, nav, game] = await Promise.all(["player", "nav", "game"].map((m) => import(`/src/${m}/index.ts`)));
-      const { from, to } = game.challengeFor(Date.now());
-      const route = (await nav.loadNav()).route(from.id, to.id, { preferIndoor: false, stepFree: false });
-      player.walkTo([window.world.player, ...route.steps.flatMap((s) => s.points)]);
-    });
-    await p.waitForTimeout(20000);
-    await p.screenshot({ path: `${folder}/dev-midrace-${p.viewportSize().width}.png` });
-    await p.waitForSelector(".time", { timeout: 200000 });
-  },
+  // These run a whole race along the real route. They need the development server for its modules and leaderboard,
+  // and a tiny window while running, because a slow frame rate also slows the race down.
+  "dev-practice": (p) => run(p, "HNSC", "AD"),
+  "dev-ranked": (p) => run(p),
   "3d-weather": async (p) => { await in3d(p); await FLOWS.weather(p); await p.check("input[value=blizzard]"); await p.waitForTimeout(2500); },
   "3d-map": async (p) => { await in3d(p); await p.keyboard.press("m"); },
 };
@@ -81,7 +91,7 @@ function audit() {
 }
 
 const dev = only?.startsWith("dev-");
-const server = dev ? await (await createServer({ server: { port: 0 }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
+const server = dev ? await (await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: "error" })).listen() : await preview({ preview: { port: 0 }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;

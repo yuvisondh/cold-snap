@@ -6,6 +6,7 @@ import { gap, metres, percent, raceTime } from "./format";
 import { breathe, frost } from "./frost";
 import { bearing, clearRoute } from "./guide";
 import { save } from "./saves";
+import { spotById } from "./search";
 import { card, layers, map, open, racing, say, view } from "./shell";
 import { saved, state } from "./state";
 import { update as updateTabs } from "./tabs";
@@ -83,6 +84,7 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   setText(goal, challenge.to.name);
   setText(away, metres(challenge.metres));
   setText(where, `${challenge.from.name} to ${challenge.to.name}`);
+  map.state.selected = spotById(challenge.to.id) ?? null;
   heat.setAttribute("aria-label", weather.feelsLike > 12 ? "Coolness" : "Warmth");
   boardBox.hidden = stopButton.hidden = count.hidden = false;
   stopButton.focus({ preventScroll: true });
@@ -118,6 +120,7 @@ function endRace(): void {
   runner.limits.speed = 1;
   active = null;
   map.state.ghosts = [];
+  map.state.selected = null;
   boardBox.hidden = stopButton.hidden = count.hidden = true;
   frost(0);
   racing(false);
