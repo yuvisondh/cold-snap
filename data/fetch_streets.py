@@ -84,35 +84,30 @@ def surfaces():
 def footprints():
     """(every building outline, the part of them that stands on the ground, well inside the walls)."""
     height = terrain()
-    shapes, raised = [], []
+    shapes, feet = [], []
     for b in json.loads((HERE / "city" / "buildings.json").read_text()):
         faces = [Polygon([(x, z) for x, _, z in f]) for f in b["faces"] if len(f) > 2]
         faces = [make_valid(f) for f in faces if f.area > 0.05]
         if faces:
             shapes.append(shapely.union_all(faces).buffer(0.05).buffer(-0.05))
-        # Lower edges high above the ground belong to bridges and overhangs people walk under.
-        for f in b["faces"]:
-            for (ax, ay, az), (bx, by, bz) in zip(f, f[1:] + f[:1]):
-                low = min(ay, by)
-                if math.dist((ax, az), (bx, bz)) > 0.3 and abs(ay - by) < 0.5 and low == min(p[1] for p in f) \
-                        and low > height((ax + bx) / 2, (az + bz) / 2) + 2.2 and max(p[1] for p in f) - low > 0.5:
-                    raised.append(LineString([(ax, az), (bx, bz)]))
-    walls = shapely.union_all(shapes)
-    # A raised lower edge counts only where no wall below it reaches the ground: upper storeys rest on lower ones.
-    grounded = shapely.union_all([make_valid(g) for g in footings(height)])
-    open_edges = [r for r in raised if not grounded.intersects(r.interpolate(0.5, normalized=True).buffer(0.4))]
-    inside = walls.buffer(-0.5).difference(shapely.union_all(open_edges).buffer(5) if open_edges else Point(9e5, 0))
-    return walls, inside
-
-
-def footings(height):
-    """Outlines around the walls that reach the ground, building by building."""
-    for b in json.loads((HERE / "city" / "buildings.json").read_text()):
         for f in b["faces"]:
             low = min(p[1] for p in f)
             foot = [(x, z) for x, y, z in f if y < low + 0.6]
             if len(foot) > 1 and max(p[1] for p in f) - low > 0.5 and low < height(*foot[0]) + 2.2:
-                yield LineString([foot[0], foot[-1]]).buffer(0.05)
+                feet.append(LineString([foot[0], foot[-1]]))
+    walls = shapely.union_all(shapes)
+    # Walls that reach the ground enclose what stands on it. Bridges and overhangs people walk under have none.
+    base = shapely.union_all(shapely.buffer(feet, 0.4, cap_style="square"))
+    enclosed = shapely.union_all([Polygon(r.exterior) for r in polygons(base)]).buffer(-0.4, join_style="mitre")
+    # Rounded buildings are drawn from pieces whose walls do not quite meet; most of their outline is enough.
+    tree = STRtree(feet)
+    standing = []
+    for s in shapes:
+        near = shapely.union_all(shapely.buffer([feet[i] for i in tree.query(s, predicate="dwithin", distance=1.5)], 1.5))
+        if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
+            standing.append(s)
+    grounded = shapely.union_all([enclosed, *standing])
+    return walls, walls.intersection(grounded).buffer(-0.5, join_style="mitre")
 
 
 def terrain():
@@ -949,7 +944,7 @@ def main():
     credit = "Contains information licensed under the Open Government Licence - City of Calgary"
     write(OUT, {
         "source": credit,
-        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4, join_style="mitre").simplify(0.2)),
+        "low": rings(area), "clear": rings(clear.simplify(0.12)), "built": rings(built.simplify(0.1)), "inside": rings(inside.buffer(-0.4).buffer(0.4).simplify(0.1)),
         "paint": paint, "stalls": [[round(x, 2), round(z, 2), h] for x, z, h in stalls],
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
         "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
