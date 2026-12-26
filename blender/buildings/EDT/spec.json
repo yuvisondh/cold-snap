@@ -1,0 +1,133 @@
+{
+  "id": "EDT",
+  "name": "Education Tower",
+  "shapes": ["1383024", "4894"],
+  "year": 1968,
+  "architect": "Alberta Department of Public Works",
+  "parts": [
+    {"name": "tower", "roof_m": 49.0, "storeys": 14, "floor_m": 3.45, "ground_floor_m": 4.2},
+    {
+      "name": "plant",
+      "roof_m": 54.0,
+      "storeys": 1,
+      "floor_m": 5.0,
+      "ground_floor_m": 5.0,
+      "height_note": "Plant room on the 49 m roof."
+    },
+    {
+      "name": "bridge",
+      "roof_m": 9.0,
+      "storeys": 1,
+      "floor_m": 3.2,
+      "ground_floor_m": 3.2,
+      "shape": "4894",
+      "height_note": "Enclosed bridge: floor about 5.5 m up, roof at 9 m, open below."
+    }
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["SW", "NE"],
+      "azimuth": 240,
+      "wall": "precast#d9d4ca",
+      "trim": "metal#5a4a3e",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 1.35,
+        "h_m": 1.3,
+        "sill_m": 1.1,
+        "recess_m": 0.35,
+        "glass": "glass#3f484d",
+        "frame": "metal#5a4a3e",
+        "note": "near-square windows in a checkerboard: in each storey every second panel is a window, the next is a faceted panel"
+      },
+      "rhythm": "White-beige precast. A centre field about 18 m wide holds 10 narrow panel columns grouped in pairs between slim smooth ribs. Windows alternate with panels folded to a shallow pyramid, shifting on every storey. Smooth blank walls about 5 m wide stand at both sides.",
+      "features": [
+        "Four or five full-height ribs about 0.5 m wide divide the field",
+        "Each corner has a slim pier with a dark upright groove 0.3 m wide next to it, running the full height",
+        "Rows run right up to the roof; there is no top band over the field"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["NW", "SE"],
+      "azimuth": 330,
+      "wall": "precast#d9d4ca",
+      "trim": "metal#5a4a3e",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 1.35,
+        "h_m": 1.3,
+        "sill_m": 1.1,
+        "recess_m": 0.35,
+        "glass": "glass#3f484d",
+        "frame": "metal#5a4a3e"
+      },
+      "rhythm": "Shorter sides (about 22 m) with the same checkerboard field and blank edges.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "plant",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#d9d4ca",
+      "window": {"type": "none"},
+      "rhythm": "Pale blank box.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "bridge",
+      "sides": ["NW", "SE", "NE", "SW"],
+      "wall": "wood#6b4a32",
+      "trim": "metal#5a4a3e",
+      "window": {
+        "type": "strip",
+        "bay_m": 1.8,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.0,
+        "sill_m": 0.7,
+        "recess_m": 0.1,
+        "glass": "glass#3f484d",
+        "frame": "metal#5a4a3e"
+      },
+      "rhythm": "Dark brown timber-framed bridge with tall windows between posts every 1.8 m, bent once along its length.",
+      "features": [
+        "Inside: brown posts and beams, wood ceiling, red-brown floor tiles, wood rail (seen in a Commons photo of a campus bridge)"
+      ],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b9b4a8",
+    "parapet_m": 0.5,
+    "edge": "precast",
+    "equipment": ["Plant room 14 x 10 m, 5 m high", "Antennas"]
+  },
+  "entrances": [
+    {"side": "SE", "type": "glass doors at the foot of the tower", "canopy": "", "note": "Assumed"},
+    {"side": "NE", "type": "bridge to the tower at first-floor level", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Low glazed link to the Education block; tower walls run to the ground.",
+  "surroundings": ["Green ash trees and spruces, lawn, Scurfield Hall and the CTrain footbridge route to the north-east"],
+  "signs": ["None seen"],
+  "night": "Checkerboard of small lit windows: easy to recognise from far away.",
+  "notes": ["One panel mould (window), one pyramid panel mould and one rib are enough for the kit."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/education",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Bridge.jpg"
+  ],
+  "assumptions": [
+    "14 storeys counted on the photo from below; the lowest may be hidden.",
+    "The Commons photo does not name the bridge; the ribbed wall outside its windows matches Education."
+  ],
+  "unseen": ["north-east side"]
+}

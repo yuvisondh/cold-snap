@@ -1,0 +1,180 @@
+{
+  "id": "CHC_CHF",
+  "name": "Craigie Hall Blocks C to F",
+  "shapes": ["1557113"],
+  "blocks": ["CHC", "CHD", "CHE", "CHF"],
+  "year": 1965,
+  "architect": "Alberta Department of Public Works",
+  "height_note": "32 m is the lift and plant tower on Block D; its main roof is 27 m.",
+  "parts": [
+    {"name": "Block D tower", "roof_m": 27.0, "storeys": 7, "floor_m": 3.7, "ground_floor_m": 4.6},
+    {"name": "lift tower", "roof_m": 32.0, "storeys": 8, "floor_m": 3.8, "ground_floor_m": 4.6},
+    {"name": "Block E", "roof_m": 14.5, "storeys": 4, "floor_m": 3.5, "ground_floor_m": 4.0},
+    {"name": "Block F", "roof_m": 10.0, "storeys": 2, "floor_m": 4.8, "ground_floor_m": 5.0},
+    {"name": "Block C", "roof_m": 10.0, "storeys": 2, "floor_m": 4.8, "ground_floor_m": 5.0},
+    {"name": "low links", "roof_m": 6.0, "storeys": 1, "floor_m": 5.4, "ground_floor_m": 5.4}
+  ],
+  "facades": [
+    {
+      "part": "Block D tower",
+      "sides": ["SE", "NW"],
+      "azimuth": 150,
+      "wall": "precast#d5ccb8",
+      "trim": "precast#e4dfd2",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 0.9,
+        "h_m": 1.7,
+        "sill_m": 0.9,
+        "recess_m": 0.2,
+        "glass": "glass#5f7078",
+        "frame": "metal#c9cdcc",
+        "note": "upright sash-like window: a taller top pane and a lower pane; positions shift by half a bay from one storey to the next"
+      },
+      "rhythm": "Cream exposed-aggregate panels, divided by smooth white upright fins about 0.35 m wide every 1.6 m that run the full height. Small single windows sit between fins in a loose diagonal pattern, about one in every second bay.",
+      "features": [
+        "The top storey is set out slightly and carries a close row of small upright louvre openings about 1.8 m high with white fins between",
+        "A dark glass strip about 2 m wide runs from top to bottom near the middle of the long wall",
+        "A smooth cream wall without windows stands beside the glass strip"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "Block D tower",
+      "sides": ["SW", "NE"],
+      "wall": "precast#d5ccb8",
+      "trim": "precast#e4dfd2",
+      "window": {"type": "none"},
+      "rhythm": "End walls: the west end is darker, plain and blank; the same white fins turn the corner.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "lift tower",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "precast#d5ccb8",
+      "window": {"type": "none"},
+      "rhythm": "Plain cream box above the roof near the middle of the long side.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "Block E",
+      "sides": ["SE", "NW", "NE"],
+      "wall": "precast#d5ccb8",
+      "trim": "precast#e4dfd2",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 0.9,
+        "h_m": 1.7,
+        "sill_m": 0.9,
+        "recess_m": 0.2,
+        "glass": "glass#5f7078",
+        "frame": "metal#c9cdcc",
+        "note": "upright sash-like window: a taller top pane and a lower pane; positions shift by half a bay from one storey to the next"
+      },
+      "rhythm": "Same panels, fins and windows, four storeys, joined to Block D at its east end.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "Block F",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "precast#d5ccb8",
+      "trim": "precast#e4dfd2",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 0.9,
+        "h_m": 1.7,
+        "sill_m": 0.9,
+        "recess_m": 0.2,
+        "glass": "glass#5f7078",
+        "frame": "metal#c9cdcc",
+        "note": "upright sash-like window: a taller top pane and a lower pane; positions shift by half a bay from one storey to the next"
+      },
+      "rhythm": "Two-storey wing with the same fins; larger glazed openings at ground level.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "Block C",
+      "sides": ["NE", "SW", "SE", "NW"],
+      "wall": "precast#d5ccb8",
+      "trim": "precast#e4dfd2",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.2,
+        "per_bay": 1,
+        "w_m": 0.9,
+        "h_m": 1.7,
+        "sill_m": 0.9,
+        "recess_m": 0.2,
+        "glass": "glass#5f7078",
+        "frame": "metal#c9cdcc",
+        "note": "upright sash-like window: a taller top pane and a lower pane; positions shift by half a bay from one storey to the next"
+      },
+      "rhythm": "Long two-storey wing stepping towards the Reeve Theatre with a raised roof piece of 16 x 30 m in the middle (the theatre).",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "low links",
+      "sides": ["NE", "SW", "NW", "SE"],
+      "wall": "precast#d5ccb8",
+      "trim": "metal#4f5355",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.6,
+        "per_bay": 1,
+        "w_m": 1.6,
+        "h_m": 3.0,
+        "sill_m": 0.1,
+        "recess_m": 0.4,
+        "glass": "glass#5f7078",
+        "frame": "metal#4f5355"
+      },
+      "rhythm": "Glazed one-storey corridors between the blocks.",
+      "features": [],
+      "confidence": 3
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#b9b2a3",
+    "parapet_m": 0.6,
+    "edge": "white precast cap",
+    "equipment": ["Small vents; the roof of D is pale with a long low strip"]
+  },
+  "entrances": [
+    {"side": "SE", "type": "doors in the glass strip of Block D", "canopy": "", "note": "Assumed"},
+    {"side": "NW", "type": "doors in the low links facing the lawns", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Same panels to the ground; shrubs along the foot.",
+  "surroundings": [
+    "Tall white spruces close to the south-east wall, red-stemmed dogwood hedge, bare birches, black lamps",
+    "A footbridge leads south to the Arts Building"
+  ],
+  "signs": ["None seen on the photos"],
+  "night": "Small scattered windows; the glass strip glows from top to bottom.",
+  "notes": [
+    "Blocks C and F run along the north, D is the tall slab in the middle, E is the lower slab to its east.",
+    "Same family of ribbed cream precast as the Education Tower and Science B: share kit pieces with different colours.",
+    "The University Theatre is in this complex."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/craigie-hall",
+    "https://commons.wikimedia.org/wiki/File:University_of_Calgary_Craigie_Hall.jpg",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Block letters were matched to shapes by position; C and F could be swapped.",
+    "Fin spacing is scaled from window size in one photo."
+  ],
+  "unseen": ["north-west side of D", "Block C and F at ground level"]
+}

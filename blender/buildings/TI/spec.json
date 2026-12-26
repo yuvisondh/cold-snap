@@ -1,0 +1,130 @@
+{
+  "id": "TI",
+  "name": "Taylor Institute for Teaching and Learning",
+  "shapes": ["2297004"],
+  "year": 2016,
+  "architect": "Diamond Schmitt with Gibbs Gage",
+  "parts": [
+    {"name": "main", "roof_m": 12.0, "storeys": 2, "floor_m": 5.8, "ground_floor_m": 6.2},
+    {"name": "spine", "roof_m": 15.0, "storeys": 2, "floor_m": 7.0, "ground_floor_m": 8.0},
+    {
+      "name": "forum",
+      "roof_m": 14.0,
+      "storeys": 1,
+      "floor_m": 14.0,
+      "ground_floor_m": 14.0,
+      "height_note": "Tall flat-floor hall in one storey."
+    }
+  ],
+  "facades": [
+    {
+      "part": "main",
+      "sides": ["NE", "NW", "SE", "SW"],
+      "wall": "metal#4a4d52",
+      "trim": "metal#a9acae",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.6,
+        "per_bay": 1,
+        "w_m": 1.2,
+        "h_m": 4.6,
+        "sill_m": 0.4,
+        "recess_m": 0.2,
+        "glass": "glass#4a7185",
+        "frame": "metal#7d6a4f",
+        "note": "tall windows, plus a few whole bays of clear glass 6 to 7 m wide"
+      },
+      "rhythm": "Slate-grey metal planks laid flat, about 0.35 m high and 1 to 3 m long, with scattered lighter grey planks. Slim upright bronze fins about 0.3 m deep stand every 1.8 m or so.",
+      "features": [
+        "Large clear bays show wooden shelves and white rooms behind",
+        "West corner has a 10 m high dark curtain wall 7 panes wide"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "forum",
+      "sides": ["SW", "SE", "NE"],
+      "wall": "metal#4a4d52",
+      "trim": "metal#7d6a4f",
+      "window": {"type": "none"},
+      "rhythm": "Same grey planks and bronze fins, almost no windows.",
+      "features": [],
+      "confidence": 3
+    },
+    {
+      "part": "spine",
+      "sides": ["NE", "SW"],
+      "wall": "glass#4a7185",
+      "trim": "metal#a9acae",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.6,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#4a7185",
+        "frame": "metal#a9acae"
+      },
+      "rhythm": "A long glass box lies across the building and sticks out 6 to 8 m at both ends, two panes high, with a thin white edge at top and bottom.",
+      "features": [
+        "Underside at the west end: warm wood panels sloping down to the doors, with two long white light strips and a glass strip near the tip",
+        "Underside at the east end: flat, over a plaza"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "spine",
+      "sides": ["NW", "SE"],
+      "wall": "glass#4a7185",
+      "trim": "metal#a9acae",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.8,
+        "sill_m": 0.2,
+        "recess_m": 0.08,
+        "glass": "glass#4a7185",
+        "frame": "metal#a9acae"
+      },
+      "rhythm": "Clear upper windows above the roof on both sides.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#dcdcd8",
+    "parapet_m": 0.4,
+    "edge": "thin grey metal",
+    "equipment": ["Low; glass spine runs across the middle", "Few small plant units"]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "pair of glass doors in a glazed wall",
+      "canopy": "the glass box, about 7 m up, with a wood underside",
+      "note": "\"434 Collegiate Blvd West Entrance\" above the door"
+    },
+    {"side": "NE", "type": "glass doors", "canopy": "the glass box", "note": "Towards the green"}
+  ],
+  "ground_floor": "Glass at both ends of the spine; grey planks elsewhere, on a low dark base.",
+  "surroundings": [
+    "Pale and dark grey striped paving, dry golden ornamental grasses along the walls, steel hoop bike racks",
+    "White sign block with a grey cap and red tab at the west"
+  ],
+  "signs": ["\"Taylor Institute for Teaching and Learning / TI\" on the sign block"],
+  "night": "The glass box shines like a lantern; warm light in the tall windows. The wood underside is lit by two white strips.",
+  "notes": ["Stands on the foundations of the former Nickle Arts Museum."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/taylor-institute",
+    "https://taylorinstitute.ucalgary.ca/about/the-building",
+    "https://www.e-architect.com/canada/taylor-institute-for-teaching-and-learning-in-calgary",
+    "https://commons.wikimedia.org/wiki/File:Taylor-Institute-east-exterior-schulich.jpg"
+  ],
+  "assumptions": ["Two storeys from the window rows; not stated in the sources read."],
+  "unseen": ["south-east side"]
+}

@@ -1,0 +1,117 @@
+{
+  "id": "ST",
+  "name": "Science Theatres",
+  "shapes": ["1557075", "21878"],
+  "year": 1970,
+  "architect": "McMillan Long and associates",
+  "height_note": "15.5 m is one small raised roof corner; the theatre roofs are 12 to 13 m.",
+  "parts": [
+    {"name": "concourse", "roof_m": 10.0, "storeys": 2, "floor_m": 4.8, "ground_floor_m": 5.2},
+    {
+      "name": "theatres",
+      "roof_m": 12.5,
+      "storeys": 1,
+      "floor_m": 12.5,
+      "ground_floor_m": 12.5,
+      "height_note": "Tall raked theatres in one storey."
+    },
+    {
+      "name": "link",
+      "roof_m": 9.0,
+      "storeys": 1,
+      "floor_m": 3.2,
+      "ground_floor_m": 3.2,
+      "shape": "21878",
+      "height_note": "Enclosed bridge to Biological Sciences: floor about 6 m up, roof at 9 m, open below."
+    }
+  ],
+  "facades": [
+    {
+      "part": "concourse",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "concrete#ab9c88",
+      "trim": "metal#4b433d",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 2.8,
+        "sill_m": 0.1,
+        "recess_m": 1.2,
+        "glass": "glass#4a4f4c",
+        "frame": "metal#4b433d"
+      },
+      "rhythm": "Brown-beige rough concrete with a deep blank band at the top; dark glazing set well back at ground level only at the entrances. Elsewhere blank.",
+      "features": ["The band turns in short straight pieces, no right angles"],
+      "confidence": 3
+    },
+    {
+      "part": "theatres",
+      "sides": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+      "wall": "concrete#ab9c88",
+      "trim": "metal#4b433d",
+      "window": {"type": "none"},
+      "rhythm": "Cluster of low many-sided theatre drums with blank walls; the roof edges are thick, dark and rounded.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "link",
+      "sides": ["NW", "SE", "N", "S"],
+      "wall": "concrete#ab9c88",
+      "window": {
+        "type": "strip",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 3.4,
+        "h_m": 1.4,
+        "sill_m": 0.9,
+        "recess_m": 0.1,
+        "glass": "glass#4a4f4c",
+        "frame": "metal#4b433d"
+      },
+      "rhythm": "Long thin concrete bridge with a window strip.",
+      "features": [],
+      "confidence": 2
+    }
+  ],
+  "roof": {
+    "type": "flat, many levels",
+    "material": "roof#a98f74",
+    "parapet_m": 0.4,
+    "edge": "rounded dark metal roll about 0.5 m thick on the theatres",
+    "equipment": [
+      "Three dark pointed glass roof lights like folded paper, 4 to 6 m across",
+      "A long low green-black roof light on the largest theatre"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "SW",
+      "type": "dark glass doors under the concrete band",
+      "canopy": "the band",
+      "note": "Shared with Social Sciences"
+    },
+    {"side": "SE", "type": "doors", "canopy": "", "note": "Assumed"}
+  ],
+  "ground_floor": "Mostly blank concrete.",
+  "surroundings": [
+    "Service yard with loading bay on the west between Science A and Mathematical Sciences",
+    "Tall spruces to the south-east",
+    "A steel sculpture that students spin, called the Zipper, stands outside"
+  ],
+  "signs": ["None seen"],
+  "night": "Roof lights glow slightly; entrances lit.",
+  "notes": [
+    "Inside: red-brown brick walls and floor tile, wide stairs with thick wood rails, round-arched openings and square white ceiling lamps. Useful to interiors."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science-theatres",
+    "https://commons.wikimedia.org/wiki/File:Science_Theatres_of_the_University_of_Calgary.jpg",
+    "https://discover.ucalgary.ca/portal/landmarks",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": ["Wall details are read from aerials; no street-level photo of the outside was found."],
+  "unseen": ["ground level on all sides except beside Social Sciences"]
+}

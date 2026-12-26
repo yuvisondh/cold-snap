@@ -1,0 +1,144 @@
+{
+  "id": "CR",
+  "name": "Crowsnest Hall",
+  "shapes": ["2299041"],
+  "year": 2015,
+  "architect": "NORR; built by CANA",
+  "parts": [
+    {"name": "tall tower", "roof_m": 33.0, "storeys": 11, "floor_m": 2.95, "ground_floor_m": 3.4},
+    {"name": "short tower", "roof_m": 22.0, "storeys": 7, "floor_m": 3.05, "ground_floor_m": 3.5},
+    {"name": "main floor", "roof_m": 4.4, "storeys": 1, "floor_m": 4.0, "ground_floor_m": 4.4}
+  ],
+  "facades": [
+    {
+      "part": "tall tower",
+      "sides": ["N", "S"],
+      "azimuth": 0,
+      "wall": "metal#a9adb0",
+      "trim": "metal#b5512b",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.9,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.35,
+        "sill_m": 0.9,
+        "recess_m": 0.12,
+        "glass": "glass#5d7f78",
+        "frame": "metal#43484b",
+        "note": "one per room, slightly wider than high; positions shift by half a bay on some storeys"
+      },
+      "rhythm": "Long slab (67 m on the north) in silver-grey smooth metal planks laid flat in a brick-like bond. Rows of green-tinted windows; on some storeys groups of three to four windows are joined by a rust-orange metal band as high as the window.",
+      "features": ["Orange groups are scattered: about a quarter of the windows", "Flat roof with a thin dark edge"],
+      "confidence": 5
+    },
+    {
+      "part": "tall tower",
+      "sides": ["E", "W"],
+      "wall": "metal#a9adb0",
+      "trim": "metal#b5512b",
+      "window": {
+        "type": "slot",
+        "bay_m": 5,
+        "per_bay": 1,
+        "w_m": 0.6,
+        "h_m": 1.5,
+        "sill_m": 0.9,
+        "recess_m": 0.1,
+        "glass": "glass#5d7f78",
+        "frame": "metal#43484b"
+      },
+      "rhythm": "End walls: mostly plain planks with a few narrow windows and one orange corner band per few storeys.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "short tower",
+      "sides": ["N", "S"],
+      "wall": "metal#a9adb0",
+      "trim": "metal#b5512b",
+      "window": {
+        "type": "punched",
+        "bay_m": 2.9,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 1.35,
+        "sill_m": 0.9,
+        "recess_m": 0.12,
+        "glass": "glass#5d7f78",
+        "frame": "metal#43484b",
+        "note": "one per room, slightly wider than high; positions shift by half a bay on some storeys"
+      },
+      "rhythm": "Same skin, seven storeys, 45 to 60 m long.",
+      "features": [],
+      "confidence": 5
+    },
+    {
+      "part": "short tower",
+      "sides": ["E", "W"],
+      "wall": "metal#a9adb0",
+      "trim": "metal#b5512b",
+      "window": {
+        "type": "slot",
+        "bay_m": 5,
+        "per_bay": 1,
+        "w_m": 0.6,
+        "h_m": 1.5,
+        "sill_m": 0.9,
+        "recess_m": 0.1,
+        "glass": "glass#5d7f78",
+        "frame": "metal#43484b"
+      },
+      "rhythm": "Same as the tall tower ends.",
+      "features": [],
+      "confidence": 4
+    },
+    {
+      "part": "main floor",
+      "sides": ["E", "W", "N", "S"],
+      "wall": "glass#5d7f78",
+      "trim": "metal#43484b",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.4,
+        "sill_m": 0.1,
+        "recess_m": 0.1,
+        "glass": "glass#5d7f78",
+        "frame": "metal#43484b"
+      },
+      "rhythm": "Shared glazed ground floor joining both towers, with a dark metal roof edge.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#a7a8a6",
+    "parapet_m": 0.6,
+    "edge": "dark thin metal",
+    "equipment": ["One plant or lift box on each tower about 6 x 4 m and 2 m high"]
+  },
+  "entrances": [
+    {
+      "side": "E",
+      "type": "glass doors in the shared main floor, with a cafe beside them",
+      "canopy": "dark metal box canopy",
+      "note": "A coffee shop occupies the corner"
+    }
+  ],
+  "ground_floor": "Glass between the towers; planks elsewhere.",
+  "surroundings": ["Young trees, parking lot, wide lawns"],
+  "signs": ["Coffee shop sign on the dark canopy: leave out the logo"],
+  "night": "Scattered windows; bright glass main floor between the towers.",
+  "notes": ["About 390 beds in studios, one- and two-bedroom suites."],
+  "sources": [
+    "https://www.ucalgary.ca/ancillary/residence/live-us/places-live/graduate/crowsnest-hall",
+    "https://cana.ca/project-details/ATCO-and-Crowsnest-Hall-Residences",
+    "https://ucalgary.ca/news/two-new-residence-buildings-open-campus"
+  ],
+  "assumptions": ["Entrance side judged from the outline between the towers."],
+  "unseen": ["ground floor", "inner court between the towers"]
+}
