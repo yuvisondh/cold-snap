@@ -19,16 +19,16 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 const random = seeded(77);
-const CUTS = Array.from({ length: 9 }, () => ({ n: new Vector3(random() - 0.5, (random() - 0.4) * 0.9, random() - 0.5).normalize(), at: 0.33 + random() * 0.13 }));
+const CUTS = Array.from({ length: 9 }, () => ({ n: new Vector3(random() - 0.5, (random() - 0.4) * 0.9, random() - 0.5).normalize(), at: 0.27 + random() * 0.15 }));
 
 /** A field stone rounded by ice with a few broken faces, and the soil that has settled round its foot. */
 function stone(x: number, y: number, z: number): [distance: number, soil: number] {
   // Far from both surfaces a rough distance will do, and the noise costs most of the time.
   const rough = Math.min(Math.hypot(x, y, z) - 0.47, y - SOIL);
   if (Math.abs(rough) > 0.26) return [rough, 0];
-  const bump = patchy(x * 3 + y * 2 + 9, z * 3 - y * 1.7 + 9, 1, 11) * 0.045 + patchy(x * 9 + y * 7 + 9, z * 9 - y * 8 + 9, 1, 12) * 0.014;
+  const bump = patchy(x * 3 + y * 2 + 9, z * 3 - y * 1.7 + 9, 1, 11) * 0.06 + patchy(x * 9 + y * 7 + 9, z * 9 - y * 8 + 9, 1, 12) * 0.022;
   let rock = Math.hypot(x, y, z) - 0.47 - bump;
-  for (const { n, at } of CUTS) rock = carve(rock, x * n.x + y * n.y + z * n.z - at - bump * 0.5, 0.05);
+  for (const { n, at } of CUTS) rock = carve(rock, x * n.x + y * n.y + z * n.z - at - bump * 0.6, 0.032);
   // A low, uneven bank against the stone that dips under the lawn further out.
   const out = Math.hypot(x, z) + (patchy(x * 2 + 5, z * 2 + 5, 1, 13) - 0.5) * 0.25;
   const bank = SOIL + 0.035 * patchy(x * 4 + 3, z * 4 + 3, 1, 14) - smooth(0.52, 0.95, out) * 0.11;
@@ -46,7 +46,13 @@ function build(step: number): BufferGeometry {
     if (corners.some((c) => position.getY(c) > SOIL - 0.06)) index.push(...corners);
   }
   geometry.setIndex(index);
-  geometry.setAttribute("soil", new BufferAttribute(Float32Array.from({ length: position.count }, (_, i) => stone(position.getX(i), position.getY(i), position.getZ(i))[1]), 1));
+  // How much each point is soil, how near the damp foot of the stone it lies, and how far out the bank thins into the lawn.
+  const soil = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    soil.set([stone(x, y, z)[1], 1 - smooth(0, 0.26, y - SOIL), smooth(0.6, 0.86, Math.hypot(x, z))], i * 3);
+  }
+  geometry.setAttribute("soil", new BufferAttribute(soil, 3));
   return geometry;
 }
 
@@ -85,13 +91,16 @@ export class Rocks {
     const lichen = smoothstep(0.12, 0.2, spots).mul(smoothstep(0.05, 0.4, where));
     const crust = mix(vec3(0.42, 0.42, 0.33), vec3(0.5, 0.27, 0.07), smoothstep(0.1, 0.3, mx_noise_float(at.mul(3.1).add(17))));
     // From the stone down: bare rock, moss where it stays damp, then earth with gravel washed off the stone.
-    const soil = attribute<"float">("soil", "float").add(spots.mul(0.35)).toVar();
-    const moss = smoothstep(0.06, 0.2, soil).mul(smoothstep(-0.25, 0.25, where));
+    const foot = attribute<"vec3">("soil", "vec3");
+    const soil = foot.x.add(spots.mul(0.35)).toVar();
+    const moss = smoothstep(0.35, 0.75, foot.y.add(spots.mul(0.9))).mul(smoothstep(-0.3, 0.15, where));
     const gravel = smoothstep(0.16, 0.24, fine.add(spots.mul(0.4)));
     const earth = mix(vec3(0.1, 0.075, 0.05).mul(spots.add(1)), rock.mul(fine.mul(0.5).add(0.9)), gravel);
     const tint = mix(mix(mix(rock, crust, lichen.mul(0.8)), vec3(0.06, 0.085, 0.02).mul(spots.add(1)), moss.mul(0.85)), earth, smoothstep(0.4, 0.6, soil));
     // The stone family is cut into blocks; stucco is the same grain without joints.
     const material = (world.material("stucco#8d877c") as SurfaceMaterial).with({ uv, tint, wear: vec4(1, 0, 0, luck) });
+    // Further out only single stones of the gravel are left, so the bank has no rim.
+    material.maskNode = fine.mul(0.8).add(0.5).greaterThan(foot.z);
     const make = () => {
       const mesh = new InstancedMesh(new BufferGeometry(), material, this.matrices.length);
       mesh.count = 0;

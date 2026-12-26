@@ -536,6 +536,35 @@ export function shrub(seed: number, form: Shrub): Shape {
 }
 
 /** Feather reed grass: a tight fountain of blades with pale plumes above it. */
+/** A clipped shrub: upright, flat on top, leaves only on the outside. Planted closely, they close to a hedge. */
+export function clipped(seed: number, height: number, spread: number): Shape {
+  const random = seeded(seed);
+  const plant = new Plant(random);
+  const stems = Array.from({ length: 12 }, (_, i) => {
+    const [out, spin] = [Math.sqrt((i + 0.5) / 12) * spread * 0.62, i * 2.399];
+    const foot: V = [Math.cos(spin) * out * 0.45, 0, Math.sin(spin) * out * 0.45];
+    return plant.shoot(foot, [Math.cos(spin) * out * 0.7, height, Math.sin(spin) * out * 0.7], height * 0.9, 0.008, 5, 0, 1, 0.1);
+  });
+  const cards = 620;
+  for (let i = 0; i < cards; i++) {
+    // Evenly over the top and the sides, the shoulder between them rounded by the shears.
+    const spin = i * 2.399;
+    const [ring, tall] = i % 4 === 0 ? [Math.sqrt(random()) * spread * 0.92, height * 0.97] : [spread * (0.9 + random() * 0.08), height * (0.06 + 0.86 * random())];
+    const at: V = [Math.cos(spin) * ring, tall, Math.sin(spin) * ring];
+    const away: V = i % 4 === 0 ? [at[0] * 0.5, height * 0.8, at[2] * 0.5] : [at[0], spread * 0.55, at[2]];
+    const start = add(at, unit(away), -0.1);
+    if (i % 5 === 0) {
+      const { points, key } = stems[i % stems.length]!;
+      const from = points[Math.min(5, Math.max(1, Math.round((tall / height) * 4.4)))]!;
+      const { points: twig } = plant.shoot(from, add(start, from, -1), size(add(start, from, -1)), 0.0028, 2, 0, key, 0.1);
+      plant.spray(add(at, unit(away), -0.3), unit(away), 0.36);
+      plant.sprig(twig[2]!, unit(away), 0.13);
+    }
+    for (let k = 0; k < 2; k++) plant.sprig(add(start, around(random), 0.05), lean(unit(away), 0.7, random() * 6.283), 0.11 + random() * 0.05);
+  }
+  return plant.finish([0, height * 0.5, 0], [spread, height * 0.55, spread], 1300);
+}
+
 export function reed(seed: number, height: number, spread: number): Shape {
   const random = seeded(seed);
   const plant = new Plant(random);

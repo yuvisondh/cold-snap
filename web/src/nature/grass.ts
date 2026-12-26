@@ -19,7 +19,7 @@ const CELL = 0.5;
 
 const LIMITS = {
   /** `blades` in a full patch; full near the viewer, thinner from `full` metres on, gone at `reach`. */
-  laptop: { blades: 4400, full: 3.2, bent: 5, reach: 30, map: 128, steps: 3 },
+  laptop: { blades: 4400, full: 3.2, bent: 4.5, reach: 30, map: 128, steps: 4 },
   phone: { blades: 1500, full: 2, bent: 0, reach: 12, map: 64, steps: 2 },
 };
 
@@ -140,7 +140,7 @@ export class Grass {
       this.layers.push({ blades: count, count: 0, geometry, patches, mesh });
     };
     if (bent) add(blades, 24, 5);
-    for (let i = 0; i < steps; i++) add(Math.round(blades / 2.6 ** (i + (bent ? 0.7 : 0))), 60 * 3 ** i, 3);
+    for (let i = 0; i < steps; i++) add(Math.round(blades / 2.2 ** i), 60 * 2 ** i, 3);
     this.objects = this.layers.map((l) => l.mesh);
     for (const mesh of this.objects) mesh.name = "grass";
   }
@@ -175,8 +175,9 @@ export class Grass {
             }
           }
           if (thick === 0 || long * 2 < buried) continue;
-          const share = Math.min(1, (full / Math.max(away - 1, 0.1)) ** 1.45);
-          this.put(x, z, share, away < bent, blades);
+          // Long blades cover more ground, so fewer will do. Those of a lawn are too short to show a bend.
+          const share = Math.min(1, (full / Math.max(away - 1, 0.1)) ** 1.45) * (long > 0.3 ? 0.75 : 1);
+          this.put(x, z, share, away < bent && long > 0.12, blades);
         }
       }
     }
@@ -261,7 +262,7 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     const tuft = select(tussock, float(0.31), float(0.19)).toVar();
     const clump = floor(root.div(tuft)).toVar();
     const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(tuft);
-    root.assign(mix(root, heart, select(tussock, float(0.58), float(0.42))));
+    root.assign(mix(root, heart, select(tussock, float(0.46), float(0.42))));
     const lush = random(clump.add(9.1)).toVar();
 
     const q = root.div(CELL).sub(0.5).toVar();

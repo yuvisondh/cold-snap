@@ -4,7 +4,7 @@ import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
 import { frame, photograph, view, type Pictures } from "./pictures";
 import type { Plant } from "./place";
-import { across, along, BUDGET, column, cornerGeometry, facing, grain, leafiness, settle, shapeOf, viewer, type F, type Library, type V2, type V3, type V4 } from "./plants";
+import { across, along, BUDGET, column, cornerGeometry, facing, grain, juicy, leafiness, settle, shapeOf, viewer, type F, type Library, type V2, type V3, type V4 } from "./plants";
 
 /** Heights of the eye the pictures are taken from, in radians above level. */
 const PITCH = [0.06, 0.74];
@@ -155,7 +155,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     const luck = detail.x.mul(0.24).add(0.88);
     mixOut.assign(vec4(smoothstep(0.35, 0.65, fract(turn)), shown, leafiness(fall.w, detail.x), detail.x));
     barkOut.assign(library.kind(kind).rgb.mul(detail.x.mul(0.3).add(0.85)));
-    twigOut.assign(library.kind(kind.add(1)).rgb.mul(detail.x.mul(0.3).add(0.85)));
+    const twig = library.kind(kind.add(1)).toVar();
+    twigOut.assign(mix(twig.rgb, leaf.rgb, juicy(twig.w)).mul(detail.x.mul(0.3).add(0.85)));
     leafOut.assign(leaf.rgb.mul(luck));
     fallOut.assign(fall.rgb.mul(luck));
     needles.assign(fall.w);
@@ -178,6 +179,9 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   const shown = cover.mul(mixOut.y).greaterThan(shadow ? noise.mul(0.7).add(0.15) : tier === "phone" ? noise.mul(0.4).add(0.3) : noise.mul(0.92).add(0.04));
   const tone = wood.y.div(max(wood.x, 0.001));
   const shade = leaves.y.div(max(leaves.x, 0.001));
+  // A crown is full of dark gaps where leaves shade each other. The light falls on a flat picture here, so the gaps are
+  // painted: the deeper a twig sits in the crown, the darker, and less light comes through from behind.
+  const gaps = mix(smoothstep(0.35, 0.95, shade).mul(0.72).add(0.22), float(0.85), needles.mul(0.75)).toVar();
   const picked = select(isLeaf.greaterThan(fract(noise.mul(3.71)).mul(0.6).add(0.2)), float(1), float(0));
   return {
     position,
@@ -185,8 +189,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     tint: mix(mix(twigOut, barkOut, tone), leafOut, picked) as V3,
     autumn: fallOut as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
-    leaf: vec4(0.48, picked.mul(0.6), needles.mul(0.35).add(0.25), select(shown, float(1), float(0))) as V4,
+    leaf: vec4(mix(float(0.48), gaps.mul(0.48), picked), picked.mul(0.6), needles.mul(0.3).add(0.49), select(shown, float(1), float(0))) as V4,
     // Snow in patches on the open side of the crown, dark between them, less on bare wood.
-    snow: mix(float(0.35), shade.sub(0.45).mul(1.3).add(0.47).add(topOut), picked) as F,
+    snow: mix(float(0.35), shade.sub(0.45).mul(1.3).add(0.47).add(needles.mul(0.2)).add(topOut), picked) as F,
   };
 }
