@@ -6,6 +6,7 @@ import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { Decks } from "./decks";
 import { KINDS } from "./furniture";
+import { heapHeights, heapPlace, mound } from "./heaps";
 import { ringGrid } from "./ground";
 import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
@@ -52,6 +53,41 @@ describe("ground grid", () => {
       expect(Math.max(Math.abs(p[0]), Math.abs(p[1])), name).toBe(edge);
       expect(Math.max(Math.abs(q[0]), Math.abs(q[1])), name).toBe(edge);
     }
+  });
+});
+
+describe("ploughed heaps", () => {
+  const { heaps } = read<CityStreets>("city/streets.json");
+  const base = (x: number, z: number) => heights.base(x, z);
+  const heapAt = heapHeights(heaps, base);
+
+  test("are as high for feet as they are drawn", () => {
+    const ball = mound(11).getAttribute("position");
+    const spot = new Vector3();
+    for (const depth of [0.05, 0.2, 0.5]) {
+      let [sum, count] = [0, 0];
+      heaps.slice(0, 40).forEach((heap, i) => {
+        const place = heapPlace(heap, i, depth, base)!;
+        for (let k = 0; k < ball.count; k += 7) {
+          spot.fromBufferAttribute(ball, k).applyMatrix4(place);
+          const drawn = spot.y - base(spot.x, spot.z);
+          if (drawn < 0) continue;
+          const off = drawn - heapAt(spot.x, spot.z, depth);
+          expect(Math.abs(off), `${heap}`).toBeLessThan(0.35 * heap[2]);
+          sum += off;
+          count++;
+        }
+      });
+      expect(Math.abs(sum / count), `depth ${depth}`).toBeLessThan(0.05);
+    }
+  });
+
+  test("are gone without snow", () => {
+    for (const [x, z] of heaps) {
+      expect(heapAt(x, z, 0)).toBe(0);
+      expect(heapAt(x, z, 0.2)).toBeGreaterThan(0.4);
+    }
+    expect(heapAt(60, -20, 0.2)).toBe(0);
   });
 });
 
