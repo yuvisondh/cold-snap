@@ -4,6 +4,7 @@ import surfacesUrl from "../../../data/city/surfaces.json?url";
 import terrainUrl from "../../../data/city/terrain.bin?url";
 import places from "../../../data/campus/places.json";
 import type { Place, Point, Route, Weather } from "../contracts";
+import type { Report } from "../weather/live";
 import type { Building } from "./buildings";
 import { GroundMap, type Surface } from "./ground";
 import { Terrain, type Rect } from "./terrain";
@@ -36,6 +37,8 @@ export interface World {
   time: number;
   /** Owner: weather. The interface asks for a change through `weatherWish`. */
   weather: Weather;
+  /** Where the real weather came from and how old it is, or null before the first answer. Owner: weather. */
+  weatherReport: Report | null;
   /** A weather the visitor picked, or null for Calgary's real weather. Owner: ui. */
   weatherWish: Weather | null;
   /** Where the person is standing (feet) and what they are doing. Owner: player. */
@@ -101,6 +104,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     stalls: [],
     time: Date.now(),
     weather: { ...CLEAR_WINTER },
+    weatherReport: null,
     weatherWish: null,
     player: { x: 60, y: terrain.heightAt(60, -20), z: -20, heading: 220, speed: 0, indoors: false },
     teleport: null,
