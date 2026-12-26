@@ -161,9 +161,9 @@ export class Sky {
     const haze = map((c) => (rim[c]! * (1 - 0.8 * cover) + (covered[c]! / Math.PI) * 0.8 * cover) * opening + city[c]! / Math.PI);
 
     // At night the lamps set the level: a snowy lawn under one is white, and all beyond stays dark.
-    // White snow comes out a little under full white, bare ground a little under middle grey.
+    // White snow comes out a little under full white, bare ground near middle grey.
     const seen = (luminance(skyLight) + luminance(sunColour) * Math.max(height, 0.25) * (1 - 0.5 * cover)) / Math.PI;
-    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5 - 3 * night) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night));
+    const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5 - 3 * night) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night)) * (1 + 0.35 * (1 - snow) * (1 - night));
 
     return {
       sun, moon, source, clearSun, sunColour, skyLight, groundLight, haze, night, opening, exposure,

@@ -46,9 +46,6 @@ export async function create(world: World): Promise<Module> {
   add(station.roof.surfaceGeometry(), surface(world, "metal#46759e"));
   const trim = add(station.trim.geometry(), tinted);
   add(station.glass.geometry(), look(world, "vehicleglass"));
-  const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
-  shadow.layers.set(1);
-  shadow.castShadow = true;
   world.lamps.push(...station.lamps);
   world.platform = {
     ...PLATFORM, closed: CLOSED, things: station.things,
@@ -58,12 +55,17 @@ export async function create(world: World): Promise<Module> {
   // From far away the station's railings and window bars are too fine to see; the simple model stands in.
   const plain = phone ? null : add(buildStation(heightAt, "phone").trim.geometry(), tinted);
 
-  const { north, south, crossovers } = redLine(heightAt);
+  // Tracks follow the City terrain: the drawn ground has a trench under them, which the bed of stones hides.
+  const land = (x: number, z: number) => world.terrain.heightAt(x, z);
+  const { north, south, crossovers } = redLine(land);
   const wires = thinWires(tinted);
-  for (const piece of trackPieces(north, south, crossovers, heightAt, world.tier)) {
+  for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
     add(piece.trim.geometry(), wires);
-    add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84"));
+    world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
   }
+  const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
+  shadow.layers.set(1);
+  shadow.castShadow = true;
   add(buildOverpass(heightAt).geometry(), tinted);
 
   // --- Things that move. ---
@@ -85,12 +87,18 @@ export async function create(world: World): Promise<Module> {
   let parked: Parked[] = [];
   let parkedFrom = 0;
   let parkedAt = { x: Infinity, z: 0 };
+  let measuredAt = { x: Infinity, z: 0 };
 
   const update = (dt: number) => {
     clock += dt;
     const { camera, player } = world;
     const at = camera.position;
     const vehicles = vehiclesAt(world.time);
+    if (Math.hypot(at.x - measuredAt.x, at.z - measuredAt.z) > 40) {
+      measuredAt = { x: at.x, z: at.z };
+      for (const { line } of lanes) line.remeasure();
+      for (const { line } of buses.all.values()) line.remeasure();
+    }
     trains.update(vehicles, dt);
 
     const cars: Disc[] = traffic.cars.flatMap((car) => [0.9, car.length / 2, car.length - 0.9].map((back) => ({ ...traffic.at(car, back, pose()), radius: 0.95 })));
@@ -175,7 +183,12 @@ export async function create(world: World): Promise<Module> {
     puffs.update(dt, shared.wind.value.x, shared.wind.value.y);
   };
 
-  Object.assign(window, { vehicles: { trains, buses, traffic, lanes, parked: () => parked } });
+  // For look.mjs, which takes the check pictures.
+  const show = (on: boolean) => {
+    for (const mesh of objects) mesh.layers.mask = on ? layers.get(mesh)! : 0;
+  };
+  const layers = new Map(objects.map((mesh) => [mesh, mesh.layers.mask]));
+  Object.assign(window, { vehicles: { trains, buses, traffic, lanes, show, parked: () => parked } });
   return { objects, update };
 }
 

@@ -23,7 +23,7 @@ export function thickness(weather: Weather): { air: number; drift: number } {
   const { precipitation, intensity, windSpeed, snowDepth, temperature, cloudCover } = weather;
   // Snow hides things beyond 2500 m when light, 660 m when steady and 250 m in a storm. Heavy rain does so beyond 3000 m.
   const falling = precipitation === "snow" ? 0.0156 * intensity ** 1.91 : precipitation === "rain" ? 0.0013 * intensity : 0;
-  const air = 0.00009 + 0.00008 * cloudCover + falling;
+  const air = 0.00005 + 0.00012 * cloudCover + falling;
   const loose = Math.min(snowDepth / 0.05, 1) * Math.min(Math.max((-1 - temperature) / 3, 0), 1);
   return { air, drift: loose * Math.min(Math.max((windSpeed - 7) / 9, 0), 1) * 0.02 };
 }

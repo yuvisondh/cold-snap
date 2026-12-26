@@ -22,8 +22,8 @@ const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.5 });
 const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.8 });
 const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.5 });
 /** Inside surfaces carry a little of the ceiling light themselves, because no lamp in the game lights a moving cabin. */
-const FLOOR = M(0x3b3d40, 0.8, 0, { open: 0.4, lamp: [2, 0.25] });
-const LINING = M(0xd2d0c8, 0.6, 0, { open: 0.45, lamp: [2, 0.3] });
+const FLOOR = M(0x46494d, 0.8, 0, { open: 0.5, lamp: [2, 0.4] });
+const LINING = M(0xd6d6d2, 0.6, 0, { open: 0.6, lamp: [2, 0.5] });
 const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.4] });
 const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.3] });
 const STEEL = M(0x9b9fa2, 0.35, 0.8);

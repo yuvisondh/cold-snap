@@ -1,0 +1,70 @@
+import type { Surface } from "./build";
+
+/** What a building's corridors are made of. Our own guesses from the age and character of each building. */
+export interface Look {
+  floor: Surface;
+  wall: Surface;
+  /** Lower part of the walls, up to `split` metres. */
+  lower?: Surface;
+  split?: number;
+  base: number;
+  ceiling: "tiles" | "slab" | "wood";
+  /** Colour of the lamps, and their strength against the usual. */
+  lamp: number;
+  bright: number;
+  door: number;
+  accent: number;
+  /** How often things stand along the walls, from the words in dress.ts. */
+  walls: string;
+}
+
+const WARM = 0xffe9c9;
+const NEUTRAL = 0xfff4e2;
+const COOL = 0xeef4ff;
+
+/** Concrete and block buildings of the sixties and seventies. */
+const OLD: Look = {
+  floor: ["terrazzo", 0xb4ab9c], wall: ["paint", 0xd9d2c0], base: 0x3b3a38, ceiling: "tiles", lamp: NEUTRAL, bright: 1,
+  door: 0x8a5f3c, accent: 0xa3322b, walls: "door door board poster locker bench door fountain bins",
+};
+/** Bright buildings since 2000. */
+const NEW: Look = {
+  floor: ["terrazzo", 0xc9c6bf], wall: ["paint", 0xeceae4], base: 0x8f9296, ceiling: "tiles", lamp: COOL, bright: 1.15,
+  door: 0xc49a68, accent: 0xb3262e, walls: "door screen door bench board door fountain bins",
+};
+
+const LOOKS: Record<string, Look> = {
+  // Student centre: colourful, busy, posters everywhere.
+  MSC: { ...OLD, floor: ["terrazzo", 0xc2b7a4], wall: ["paint", 0xe4dccb], lower: ["paint", 0xc0392f], split: 1.05, lamp: WARM, bright: 1.05, door: 0x2f5d7c, accent: 0xe0a526,
+    walls: "board poster vending door mural poster bench board bins fountain door" },
+  MH: { ...OLD, floor: ["terrazzo", 0xbfb3a0], wall: ["brick", 0xa2694c], lamp: WARM, door: 0x3c4a52, accent: 0xe0a526, walls: "poster board door bench poster vending bins" },
+  // Red-brown brick, brown tile.
+  ST: { ...OLD, floor: ["tile", 0x7a5a45], wall: ["brick", 0x8c5038], base: 0x2e2622, lamp: WARM, bright: 0.95, door: 0x5b3a26, walls: "arch board arch door poster bench bins fountain" },
+  SS: { ...OLD, wall: ["paint", 0xddd6c2], lower: ["paint", 0x5f8f86], split: 1.2, door: 0xa06a3e, accent: 0x5f8f86, walls: "door board door poster locker door bench fountain bins" },
+  ICT: { ...NEW, floor: ["terrazzo", 0xaeb4ba], lower: ["wood", 0xb98a58], split: 1.0, accent: 0x2d6a9f },
+  CCIT: { ...NEW, floor: ["terrazzo", 0xa9aeb2], accent: 0x2d6a9f },
+  ES: { ...OLD, wall: ["concrete", 0xbfb6a6], floor: ["terrazzo", 0xa89c8a], accent: 0x8a6d3b, walls: "case door board case door poster bench fountain bins" },
+  TFDL: { ...NEW, floor: ["carpet", 0x4b5661], wall: ["paint", 0xf1efe9], accent: 0xd0502f, bright: 1.2, walls: "screen bench door screen door fountain bins" },
+  HNSC: { ...NEW, floor: ["terrazzo", 0xbdb9b0], lower: ["wood", 0xc09a6a], split: 1.1, accent: 0xd8a024, walls: "screen bench board door bench bins fountain" },
+  MT: { ...NEW, accent: 0xd0502f },
+  AD: { ...OLD, wall: ["paint", 0xe6e0d2], lower: ["wood", 0x7d5436], split: 1.1, lamp: WARM, walls: "door plant door board door bench" },
+  EDC: { ...OLD, wall: ["concrete", 0xb9b1a3], lower: ["paint", 0xd49a3a], split: 1.0, accent: 0xd49a3a },
+  EDT: { ...OLD, wall: ["concrete", 0xb7afa2], accent: 0xd49a3a },
+  SH: { ...NEW, wall: ["paint", 0xe9e2d4], lower: ["wood", 0x8a5b38], split: 1.1, lamp: WARM },
+  MTH: { ...NEW, floor: ["terrazzo", 0xd3cfc6], lower: ["wood", 0xc9a273], split: 2.1, accent: 0x9c1f2b },
+  CHC: { ...OLD, ceiling: "wood", lamp: WARM, lower: ["brick", 0x9a6248], split: 1.1 },
+  CHF: { ...OLD, ceiling: "wood", lamp: WARM, lower: ["brick", 0x9a6248], split: 1.1 },
+  KNA: { ...OLD, wall: ["paint", 0xe2dfd6], lower: ["paint", 0xb3262e], split: 1.2, floor: ["terrazzo", 0x9ea3a4], lamp: COOL, door: 0x4a4f55, walls: "locker poster door locker vending board locker fountain bins" },
+  KNB: { ...OLD, wall: ["paint", 0xe2dfd6], lower: ["paint", 0xb3262e], split: 1.2, floor: ["terrazzo", 0x9ea3a4], lamp: COOL, door: 0x4a4f55, walls: "locker poster door locker case board locker fountain bins" },
+  OO: { ...OLD, wall: ["concrete", 0xc3bdb2], lower: ["paint", 0x2f5fa8], split: 1.1, floor: ["terrazzo", 0x54585c], lamp: COOL, accent: 0x6b3fa0, door: 0x2f5fa8, walls: "poster bench locker case vending bins" },
+  EEEL: { ...NEW, accent: 0x7aa53a },
+};
+for (const id of ["ENA", "ENB", "ENC", "END", "ENE", "ENF", "ENG"]) {
+  LOOKS[id] = { ...OLD, wall: ["paint", 0xdcd8cc], lower: ["paint", 0x466a86], split: 1.1, accent: 0x466a86, walls: "door locker door board locker door poster fountain bins vending" };
+}
+/** Service tunnels and joints that belong to no building. */
+const TUNNEL: Look = { ...OLD, wall: ["paint", 0xcfcabc], lower: ["paint", 0x7d8a86], split: 1.2, floor: ["concrete", 0x8d8880], ceiling: "slab", bright: 0.85, walls: "" };
+
+export function lookOf(place: string | null): Look {
+  return place === null ? TUNNEL : LOOKS[place] ?? OLD;
+}

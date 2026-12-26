@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { Point, Route } from "../contracts";
 import { PersonCamera } from "./camera";
 import { Flight, alongRoute, aroundPlace } from "./flight";
-import { routeProgress } from "./route";
+import { Follow, routeProgress } from "./route";
 import { buildings, campus, nav, places, roofs, terrain } from "./walkers.testkit";
 
 // These walk the whole campus, which takes a while on a busy machine.
@@ -149,6 +149,15 @@ test("with less motion the view does not sway, roll or fly", async () => {
   const still = camera.position.clone();
   for (let i = 0; i < 60; i++) flight.update(1 / 60, camera);
   expect(camera.position.distanceTo(still)).toBeLessThan(0.01);
+});
+
+test("a follower gives up when both the way on and the way back are closed", () => {
+  const follow = new Follow([{ x: 0, z: 0 }, { x: 0, z: -40 }]);
+  let ticks = 0;
+  // Walks ten metres, is then moved aside and held there.
+  for (let z = 0; z > -10; z -= 3.8 / 60) expect(follow.next(0, z)).not.toBeNull();
+  while (follow.next(3, -10) && ticks < 60 * 300) ticks++;
+  expect(ticks).toBeLessThan(60 * 120);
 });
 
 function heightAt(x: number, z: number): number {
