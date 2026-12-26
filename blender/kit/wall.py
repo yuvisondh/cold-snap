@@ -135,6 +135,8 @@ class Frame:
     def sheet(self, u0, u1, v0, v1, d, material, edge=0.0, dirt=(0.12, 0.12), rnd=0.5, body=True, uv=(0.0, 0.0), step=None):
         """A flat rectangle facing out. Large ones are divided so that wear can vary across them. `edge` and `dirt`
         may be pairs: from left to right, and from bottom to top."""
+        if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
+            return
         worn = edge if isinstance(edge, tuple) else (edge, edge)
         us, vs = [u0, u1], [v0, v1]
         if step:
