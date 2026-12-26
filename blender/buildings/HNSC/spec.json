@@ -1,0 +1,176 @@
+{
+  "id": "HNSC",
+  "name": "Hunter Student Commons",
+  "shapes": ["2605465"],
+  "year": 2022,
+  "architect": "DIALOG",
+  "height_note": "The roof frame reaches 24 m; 27 m is a lift housing.",
+  "parts": [
+    {"name": "block", "roof_m": 22.8, "storeys": 4, "floor_m": 5.7, "ground_floor_m": 5.5},
+    {"name": "link", "roof_m": 21.5, "storeys": 4, "floor_m": 5.4, "ground_floor_m": 5.3}
+  ],
+  "facades": [
+    {
+      "part": "block",
+      "sides": ["SE"],
+      "azimuth": 151,
+      "wall": "glass#5d6f7c",
+      "trim": "glass#1c222b",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.6,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#5d6f7c",
+        "frame": "metal#6f6a60",
+        "note": "one pane per storey plus a 0.9 m strip at each floor line"
+      },
+      "rhythm": "53 m long, facing Swann Mall. Flat double glass wall in upright 1.5 m panes. Panes carry black solar cells in random blocks: solid grid, half filled or clear. About 60 percent dark at the east end, thinning to fully clear glass near the inner corner.",
+      "features": [
+        "Solar cells are 16 cm black squares with 1 cm clear gaps; they float in the outer glass (use the dark glass colour)",
+        "Slim bronze-grey uprights stand out 10 cm",
+        "Top row of panes are outward-opening vents, often ajar",
+        "Horizontal white louvre blinds fill some clear panes"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "block",
+      "sides": ["NE"],
+      "azimuth": 60,
+      "wall": "glass#5d6f7c",
+      "trim": "glass#1c222b",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.6,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#5d6f7c",
+        "frame": "metal#6f6a60",
+        "note": "one pane per storey plus a 0.9 m strip at each floor line"
+      },
+      "rhythm": "31 m end wall, 20 panes. Dark solar blocks on the left (south-east) half, clear glass on the right.",
+      "features": [
+        "The lower south-east corner is cut away: a triangular bite from the ground to 9 m, framed by a big sloping steel beam and a slanted grey metal soffit over the doors",
+        "Ground floor glass is set back 1 m"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "block",
+      "sides": ["NW"],
+      "azimuth": 330,
+      "wall": "glass#5d6f7c",
+      "trim": "metal#6f6a60",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.6,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#5d6f7c",
+        "frame": "metal#6f6a60",
+        "note": "one pane per storey plus a 0.9 m strip at each floor line"
+      },
+      "rhythm": "85 m long. Assumed plain clear double glass with no solar cells.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "block",
+      "sides": ["SW"],
+      "azimuth": 240,
+      "wall": "glass#5d6f7c",
+      "trim": "metal#6f6a60",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 4.6,
+        "sill_m": 0,
+        "recess_m": 0.08,
+        "glass": "glass#5d6f7c",
+        "frame": "metal#6f6a60",
+        "note": "one pane per storey plus a 0.9 m strip at each floor line"
+      },
+      "rhythm": "31 m end wall, assumed clear glass with some solar cells.",
+      "features": [],
+      "confidence": 2
+    },
+    {
+      "part": "link",
+      "sides": ["NE", "SE", "SW", "NW"],
+      "wall": "metal#a39f95",
+      "trim": "metal#a39f95",
+      "window": {
+        "type": "curtainwall",
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.4,
+        "h_m": 4.6,
+        "sill_m": 0.2,
+        "recess_m": 1.0,
+        "glass": "glass#5d6f7c",
+        "frame": "metal#6f6a60"
+      },
+      "rhythm": "Four storeys behind a see-through veil of pale champagne expanded metal, 1.5 m panels, windows showing as faint darker bands.",
+      "features": [
+        "The veil ends on a slant next to the block, showing clear glass",
+        "One box window about 5 x 4 m pokes out 1.2 m at the second floor, framed in bevelled aluminium"
+      ],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#a5a7a8",
+    "parapet_m": 0.6,
+    "edge": "White steel ladder-like frame lies flat around the roof edge and sticks out 3 to 4 m on the south-east and north-east sides, with thin crossbars every 0.5 m",
+    "equipment": ["Louvred plant room 20 x 15 m near the west end, 3 m high", "Steel frames ready for solar panels"]
+  },
+  "entrances": [
+    {
+      "side": "NE",
+      "type": "two pairs of white-framed glass doors",
+      "canopy": "the slanted corner cut-out",
+      "note": "At the east corner on the mall"
+    },
+    {
+      "side": "SE",
+      "type": "glass doors with a lobby where block and link meet",
+      "canopy": "flat dark canopy with white letters",
+      "note": "Shared with MacKimmie Tower"
+    }
+  ],
+  "ground_floor": "5.5 m tall clear glass in the same 1.5 m module, slightly set back, dark inside by day.",
+  "surroundings": [
+    "\"UCALGARY\" as free-standing coral-red letters about 1.6 m tall on the south-east lawn edge; build as plain letters",
+    "Concrete benches with brown timber tops 4 m long",
+    "Two-tone grey paver bands across the mall",
+    "Silver kinetic-looking steel sculpture with a spiral of blades on a grass mound at the north-east",
+    "Close rows of thin young birches"
+  ],
+  "signs": ["Hunter Student Commons (white, on a dark strip above the ground floor at the north end of the north-east side)"],
+  "night": "All four floors glow evenly warm white; solar cells make a black checker pattern against the light.",
+  "notes": [
+    "This building replaced the MacKimmie Block. The official MacKimmie picture is a design rendering: the real one has no timber tipi frame and a lighter roof frame."
+  ],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/hunter-student-commons",
+    "https://dialogdesign.ca/news-events/hunter-student-commons-opens-at-university-of-calgary",
+    "https://facademap.cbe.berkeley.edu/building/the-university-of-calgary-hunter-student-commons/",
+    "https://ucalgary.ca/hunter-student-commons/renewable-energy",
+    "https://www.bird.ca/projects/project-list/mackimmie-tower-and-block-redevelopment"
+  ],
+  "assumptions": ["Four storeys is published by the builder; heights are the City height divided evenly."],
+  "unseen": ["NW", "SW"]
+}

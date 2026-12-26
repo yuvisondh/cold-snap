@@ -1,0 +1,197 @@
+{
+  "id": "ES",
+  "name": "Earth Sciences",
+  "shapes": ["1557609"],
+  "year": 1972,
+  "architect": "Stevenson Raines Barrett and partners",
+  "height_note": "51 m is the plant room; the main roof is 45 m above City ground.",
+  "parts": [
+    {"name": "tower", "roof_m": 45.3, "storeys": 11, "floor_m": 4.05, "ground_floor_m": 4.8},
+    {"name": "podium", "roof_m": 13.2, "storeys": 3, "floor_m": 4.2, "ground_floor_m": 4.8},
+    {"name": "link", "roof_m": 9.0, "storeys": 2, "floor_m": 4.5, "ground_floor_m": 4.5}
+  ],
+  "facades": [
+    {
+      "part": "tower",
+      "sides": ["N"],
+      "azimuth": 0,
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "punched",
+        "bay_m": 9.6,
+        "per_bay": 6,
+        "w_m": 0.85,
+        "h_m": 1.75,
+        "sill_m": 1.0,
+        "recess_m": 0.45,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f",
+        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+      },
+      "rhythm": "43 m wide. From the corner: pier, slot, bay, slot, bay, box stack, bay, slot, bay, slot, pier. Identical on every floor.",
+      "features": [
+        "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
+        "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner",
+        "Down the middle of the side a stack of boxes, one per floor, sticks out about 1.2 m and is 3 m wide: precast tray below, blue glass on three sides, black gap under the next tray",
+        "Corners are solid precast piers 1.6 m wide"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["W"],
+      "azimuth": 270,
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "punched",
+        "bay_m": 9.6,
+        "per_bay": 6,
+        "w_m": 0.85,
+        "h_m": 1.75,
+        "sill_m": 1.0,
+        "recess_m": 0.45,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f",
+        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+      },
+      "rhythm": "Same as the north side.",
+      "features": [
+        "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
+        "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner",
+        "Down the middle of the side a stack of boxes, one per floor, sticks out about 1.2 m and is 3 m wide: precast tray below, blue glass on three sides, black gap under the next tray",
+        "Corners are solid precast piers 1.6 m wide"
+      ],
+      "confidence": 5
+    },
+    {
+      "part": "tower",
+      "sides": ["E"],
+      "azimuth": 90,
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "punched",
+        "bay_m": 9.6,
+        "per_bay": 6,
+        "w_m": 0.85,
+        "h_m": 1.75,
+        "sill_m": 1.0,
+        "recess_m": 0.45,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f",
+        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+      },
+      "rhythm": "Assumed the same as north and west.",
+      "features": [
+        "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
+        "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner",
+        "Down the middle of the side a stack of boxes, one per floor, sticks out about 1.2 m and is 3 m wide: precast tray below, blue glass on three sides, black gap under the next tray",
+        "Corners are solid precast piers 1.6 m wide"
+      ],
+      "confidence": 2
+    },
+    {
+      "part": "tower",
+      "sides": ["S"],
+      "azimuth": 180,
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "punched",
+        "bay_m": 9.6,
+        "per_bay": 6,
+        "w_m": 0.85,
+        "h_m": 1.75,
+        "sill_m": 1.0,
+        "recess_m": 0.45,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f",
+        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+      },
+      "rhythm": "Assumed same bays, broken in the middle by a lift and stair shaft that sticks out 3 to 6 m and rises to 50 m.",
+      "features": [
+        "Between floors a plain 2.1 m deep precast band leans out slightly; the sill under the windows slopes at 45 degrees and throws a strong shadow",
+        "Black recessed slots 0.6 m wide and 0.5 m deep run unbroken from ground to roof: one next to each corner and one between the first and second bay from each corner"
+      ],
+      "confidence": 2
+    },
+    {
+      "part": "podium",
+      "sides": ["E", "W", "S"],
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "punched",
+        "bay_m": 9.6,
+        "per_bay": 6,
+        "w_m": 0.85,
+        "h_m": 1.75,
+        "sill_m": 1.0,
+        "recess_m": 0.45,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f",
+        "note": "six windows in two groups of three; 0.45 m precast fins between, wider 0.9 m fin in the middle"
+      },
+      "rhythm": "Three storeys on the south side; assumed the same precast bands and windows.",
+      "features": [],
+      "confidence": 1
+    },
+    {
+      "part": "link",
+      "sides": ["S", "E", "W"],
+      "wall": "precast#b9a792",
+      "trim": "metal#23211f",
+      "window": {
+        "type": "strip",
+        "bay_m": 3.0,
+        "per_bay": 1,
+        "w_m": 2.8,
+        "h_m": 1.8,
+        "sill_m": 1.0,
+        "recess_m": 0.2,
+        "glass": "glass#2a3338",
+        "frame": "metal#23211f"
+      },
+      "rhythm": "Assumed plain link towards Science B.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "flat",
+    "material": "roof#8b8983",
+    "parapet_m": 0.9,
+    "edge": "precast band 1.6 m high with a slightly projecting top lip",
+    "equipment": [
+      "Precast plant room 14 x 31 m, 6 m high, in the middle",
+      "Stair and lift tower on the south side",
+      "Weather and research antennas (assumed)"
+    ]
+  },
+  "entrances": [
+    {
+      "side": "N",
+      "type": "glass doors set back under the first floor",
+      "canopy": "none; under the overhang",
+      "note": "Small black sign with white letters above it; beside the bus stop"
+    },
+    {"side": "S", "type": "connected indoors to Science B and Mathematical Sciences", "canopy": "", "note": ""}
+  ],
+  "ground_floor": "Set back about 1.5 m behind the piers, dark glass and brown metal, mostly hidden by spruces.",
+  "surroundings": [
+    "Tall white spruces and bare young elms close to the west and north walls",
+    "Plaza at the north-west with grey pavers, steel bollards, boulders used as seats and dark planters",
+    "Two stone-faced half arches about 2.5 m high at the road edge, like buried culverts, brown sandstone blocks with slate caps",
+    "Curved black street lamps about 9 m tall"
+  ],
+  "signs": ["EARTH SCIENCES"],
+  "night": "Scattered single office windows, about 20 percent lit; the box stacks glow on a few floors.",
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/earth-sciences"],
+  "assumptions": [
+    "11 storeys: photo geometry gives 4.1 m per storey (between 3.9 and 4.7), City roof is 45 m. No published storey count was found.",
+    "Colours sit between the sunlit west side and the shaded north side."
+  ],
+  "unseen": ["E", "S", "podium", "link"]
+}
