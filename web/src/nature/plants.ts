@@ -237,7 +237,7 @@ export function woodParts(library: Library): Parts {
     const flare = exp(here.y.max(0).div(here.w.mul(2).add(0.02)).negate()).mul(0.55).add(1);
     const r = here.w.mul(form.x).mul(mix(detail.y, float(1), smoothstep(0.012, LIMB, here.w))).mul(select(detail.x.lessThan(0.999), fade, float(1))).mul(flare)
       // Never much thinner than a pixel, or fine twigs break up into dots.
-      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00048).mul(smoothstep(0, 0.4, fade))).toVar();
+      .max(length(viewer.sub(place.xyz.add(p))).mul(0.00025).mul(smoothstep(0, 0.4, fade))).toVar();
     const root = place.xyz;
     p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.25), float(0)));
@@ -387,9 +387,10 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
   const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut, snow: snowOut };
   if (!sheet) return parts;
   // The sheet is multiplied by coverage. Edges and fine twigs are shown at some pixels and not at others.
-  const seen = texture(sheet, uvOut).toVar();
-  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze.
-  const enough = soft === "sharp" ? float(0.3) : fract(grain(soft === "moving").add(luckOut)).mul(0.75).add(0.01);
+  const seen = texture(sheet, uvOut).bias(float(-1)).toVar();
+  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze. Leaves have firmer edges.
+  const dots = fract(grain(soft === "moving").add(luckOut));
+  const enough = soft === "sharp" ? float(0.3) : mix(dots.mul(0.75).add(0.01), dots.mul(0.4).add(0.2), smoothstep(0.15, 0.3, seen.g.div(max(seen.a, 0.001))));
   return { ...parts, leaf: vec4(seen.rgb.div(max(seen.a, 0.001)), select(seen.a.greaterThan(enough), float(1), float(0))) as V4 };
 }
 

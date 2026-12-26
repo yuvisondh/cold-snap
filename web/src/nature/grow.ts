@@ -285,7 +285,7 @@ export function broadleaf(seed: number, form: Broadleaf): Shape {
   const children: number[][] = at.map(() => []);
   parent.forEach((p, i) => p >= 0 && children[p]!.push(i));
   const tips = children.filter((c) => c.length === 0).length;
-  const thin = 0.0085;
+  const thin = 0.006;
   const power = Math.log(Math.max(tips / stems, 2)) / Math.log(form.trunk / Math.sqrt(stems) / thin);
   const flow = new Float64Array(at.length);
   for (let i = at.length - 1; i >= 0; i--) {
@@ -333,12 +333,12 @@ export function broadleaf(seed: number, form: Broadleaf): Shape {
       const start = mix(from, p, end && k === 0 ? 1 : 0.2 + random() * 0.8);
       const tilt = end && k === 0 ? 0.15 : 0.55 + random() * 0.5;
       const length = form.twig * (0.55 + random() * 0.7);
-      const { points, key } = plant.shoot(start, lean(direction[i]!, tilt, side), length, 0.0042, form.pull < -0.6 ? 4 : 3, form.pull, radius[i]!);
+      const { points, key } = plant.shoot(start, lean(direction[i]!, tilt, side), length, 0.0026, form.pull < -0.6 ? 4 : 3, form.pull, radius[i]!);
       if (form.catkins && random() < 0.3) plant.shoot(points.at(-1)!, [0, -1, 0], 0.035, 0.004, 1, 0, key);
       for (let j = 1; j < points.length; j++) {
         const along = unit(add(points[j]!, points[j - 1]!, -1));
         if (random() < 0.8) {
-          const small = plant.shoot(points[j]!, lean(along, 0.5 + random() * 0.5, side + j * 2.4), length * (0.3 + random() * 0.25), 0.0024, 1, form.pull * 0.5, key).points;
+          const small = plant.shoot(points[j]!, lean(along, 0.5 + random() * 0.5, side + j * 2.4), length * (0.3 + random() * 0.25), 0.0014, 1, form.pull * 0.5, key).points;
           plant.sprig(small[0]!, add(add(small[1]!, small[0]!, -1), [0, -0.15, 0], length * 0.3), form.sprig * (0.75 + random() * 0.5));
         }
         plant.sprig(points[j]!, add(lean(along, 0.7, side + j), [0, -0.2, 0]), form.sprig * (0.75 + random() * 0.5));
@@ -397,7 +397,7 @@ export function conifer(seed: number, form: Conifer): Shape {
 
   let turn = random() * 6;
   // Sides where a neighbour, wind or snow has taken boughs: a direction, a height and how much is left there.
-  const scars = Array.from({ length: Math.round(form.ragged * 7) }, () => ({ spin: random() * 6.283, y: height * (0.1 + 0.7 * random()), tall: height * (0.05 + 0.09 * random()), left: 0.3 + 0.4 * random() }));
+  const scars = Array.from({ length: Math.round(form.ragged * 7) }, () => ({ spin: random() * 6.283, y: height * (0.1 + 0.4 * random()), tall: height * (0.05 + 0.09 * random()), left: 0.3 + 0.4 * random() }));
   const scarred = (spin: number, y: number) => scars.reduce((left, s) => (Math.abs(y - s.y) < s.tall && Math.cos(spin - s.spin) > 0.35 ? Math.min(left, s.left) : left), 1);
   for (let y = height * form.clear; y < height * 0.985; y += form.ring * (0.75 + random() * (0.5 + form.ragged * 0.7)) * (1 - 0.45 * (y / height))) {
     const t = y / height;
