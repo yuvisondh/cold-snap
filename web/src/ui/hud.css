@@ -46,6 +46,7 @@
 /* ---- Race ---- */
 .frost, .chill { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .chill { opacity: 0; transition: opacity 0.6s; background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #1d56a855 74%, #071c3fcc 100%); }
+.chill[data-hot="true"] { background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #ff9a3d4d 74%, #c2410ca6 100%); }
 .breath { position: absolute; z-index: 1; left: 50%; bottom: 16%; width: 46vmin; height: 30vmin; translate: -50% 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #ffffff8c, #ffffff40 45%, transparent); }
 .breath.out { animation: breathe 1.6s ease-out; }
 @keyframes breathe { 0% { opacity: 0; scale: 0.35; } 25% { opacity: 0.75; } 100% { opacity: 0; scale: 1.35; translate: -50% -9vmin; } }
