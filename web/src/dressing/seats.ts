@@ -43,7 +43,7 @@ function park(s: Shape, back: boolean, shade: Shade): void {
   if (back) cap(s, 0, 0.86, -0.3, 1.78, 0.05, 0, 0.45);
 }
 
-/** Boards along x stacked `layers` deep, as a deck with neat gaps. */
+/** Boards along x, on edge when the deck is `layers` boards deep, so that its ends look like a comb. */
 function deck(s: Shape, shade: Shade, y: number, w: number, d: number, plank: number, layers: number, x = 0): void {
   if (!s.near) {
     board(s, shade, x, y - layers * 0.034, 0, w, layers * 0.034 + 0.004, d);
@@ -51,17 +51,20 @@ function deck(s: Shape, shade: Shade, y: number, w: number, d: number, plank: nu
   }
   const count = Math.max(Math.round(d / plank), 2);
   const step = d / count;
+  const deep = (layers - 1) * 0.037;
   for (let i = 0; i < count; i++) {
-    // Long boards are cut in two, never twice at the same place.
-    const cut = w > 3 ? (0.3 + 0.4 * s.chance()) * w : 0;
     const z = (i - (count - 1) / 2) * step;
+    const outer = layers > 1 && (i === 0 || i === count - 1);
+    // Long boards are cut in two, never twice at the same place.
+    const cut = w > 3 && !outer ? (0.3 + 0.4 * s.chance()) * w : 0;
     const parts = cut ? [[-w / 2, -w / 2 + cut - 0.002], [-w / 2 + cut + 0.002, w / 2]] : [[-w / 2, w / 2]];
-    for (const [a, b] of parts as [number, number][]) board(s, shade, x + (a + b) / 2, y - 0.03 + (s.chance() - 0.5) * 0.002, z, b - a, 0.034, step - 0.006, 0, 0, 0.004);
-  }
-  // The boards seen at the rim are laid three high.
-  for (let l = 1; l < layers; l++) {
-    for (const z of [-d / 2 + 0.02, d / 2 - 0.02]) board(s, shade, x, y - 0.03 - l * 0.037, z, w - 0.004, 0.034, 0.04, 0, 0, 0.003);
-    for (const e of [-1, 1]) board(s, shade, x + e * (w / 2 - 0.02), y - 0.03 - l * 0.037, 0, d - 0.084, 0.034, 0.04, Math.PI / 2, 0, 0.003);
+    // The two sides show the layers, everything between them is one board deep.
+    for (const [a, b] of parts as [number, number][]) {
+      for (let l = 0; l < (outer ? layers : 1); l++) {
+        const low = outer ? l * 0.037 : deep;
+        board(s, shade, x + (a + b) / 2 + (s.chance() - 0.5) * 0.004, y - 0.03 - low + (s.chance() - 0.5) * 0.002, z, b - a, outer ? 0.034 : 0.034 + deep, step - 0.007, 0, 0, 0.004);
+      }
+    }
   }
 }
 
@@ -88,7 +91,7 @@ function blockBench(s: Shape, n: number, w: number): void {
 /** The commons court: wide boards on a low cast base that stands back. */
 function platform(s: Shape, n: number, w: number): void {
   cast(s, n - 0.42, 0.44, w - 0.36, 0.06, "#b3ada1", -0.1);
-  deck(s, "warm", 0.46, n, w, 0.09, 3);
+  deck(s, "warm", 0.46, n, w, 0.078, 3);
   if (s.near) {
     s.use("concrete", "#6e695f", { dirt: 0.6 });
     for (const side of [1, -1]) for (let i = 1; i < 3; i++) s.at(-n / 2 + 0.21 + ((n - 0.42) * i) / 3, 0, side * (w / 2 - 0.13), side > 0 ? 0 : Math.PI, -0.12).sheet(rect(-0.004, 0, 0.008, 0.33), 0);

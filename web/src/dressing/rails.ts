@@ -71,21 +71,28 @@ export const STYLES: Record<string, Style> = {
       net(s, spots, 0.03, 1.8);
     },
   },
-  /** Upright bars 11 cm apart between two rails. */
+  /** Upright bars 11 cm apart between two rails: capped posts, none quite straight, rusty where they meet the ground. */
   railing: {
     bay: 2, tall: 1.07, far: 170,
     build(s, spots, _, { c = "#1d1f21" }) {
-      s.use("tinted", c, { rough: 0.48, metal: 0.35, dirt: 0.1 }).at();
-      bars(s, spots, 1.07, 0.024, [[1.07, 0.024], [0.12, 0.014]]);
+      const paint = () => s.use("tinted", c, { rough: 0.48, metal: 0.35, dirt: 0.1 }).at();
+      const lean = spots.map((): [number, number] => (s.near ? [(s.chance() - 0.5) * 0.03, (s.chance() - 0.5) * 0.03] : [0, 0]));
+      const on = (i: number, h: number): P3 => [spots[i]![0] + (lean[i]![0] * h) / 1.07, spots[i]![1] + h, spots[i]![2] + (lean[i]![1] * h) / 1.07];
+      paint();
+      const sides = s.near ? 8 : 3;
+      spots.forEach((_p, i) => s.tube([on(i, -0.12), on(i, 1.1)], 0.026, sides));
+      for (const [h, r] of [[1.05, 0.02], [0.12, 0.014]] as const) s.tube(spots.map((_p, i) => on(i, h)), r, sides);
       if (!s.near) return;
+      spots.forEach((_p, i) => s.at(...on(i, 1.1)).lathe([[0.034, -0.004], [0.034, 0.008], [0.022, 0.024], [0, 0.03]], 10));
+      paint();
       spots.slice(1).forEach((b, i) => {
         const a = spots[i]!;
         const many = Math.max(Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.112), 1);
-        for (let k = 1; k < many; k++) {
-          const p = mix(a, b, k / many);
-          s.tube([up(p, 0.12), up(p, 1.06)], 0.007, 4);
-        }
+        for (let k = 1; k < many; k++) s.tube([mix(on(i, 0.12), on(i + 1, 0.12), k / many), mix(on(i, 1.04), on(i + 1, 1.04), k / many)], 0.007, 4);
       });
+      s.use("concrete", "#8f8a80", { dirt: 0.5 });
+      for (const p of spots) s.at(p[0], p[1] - 0.05, p[2]).lathe([[0.09, 0], [0.085, 0.058], [0.03, 0.066]], 10);
+      spots.forEach((_p, i) => s.use("tinted", s.chance() > 0.5 ? "#4a2a1c" : "#38261d", { rough: 0.9, dirt: 0.5 }).at().tube([on(i, 0.005), on(i, 0.05 + s.chance() * 0.05)], 0.0272, 8));
     },
   },
   metal: {
@@ -234,18 +241,8 @@ Object.assign(STYLES, {
       });
     },
   },
-  /** Thick timber edge round the pool. Low, but nobody walks over it into the water. */
-  rim: {
-    bay: 3.6, tall: 0.4, wide: 0.2, far: 170,
-    build(s, spots) {
-      spots.slice(1).forEach((b, i) => {
-        const a = spots[i]!;
-        const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
-        const p = mix(a, b, 0.5);
-        for (const [y, d] of [[-0.2, 0.13], [-0.075, 0.13], [0.05, 0.2]] as const) board(s, "grey", p[0], p[1] + y - 0.02, p[2], long - 0.008, y > 0 ? 0.045 : 0.12, d, heading(a, b), 0, 0.008);
-      });
-    },
-  },
+  /** Open edge of the pool, drawn by streets: low, but nobody walks over it into the water. */
+  rim: { bay: 3.6, tall: 0.4, wide: 0.2, far: 0, build() {} },
 } satisfies Record<string, Style>);
 
 export interface Piece {
