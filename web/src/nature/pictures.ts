@@ -2,9 +2,10 @@ import {
   AddEquation, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, NodeMaterial, OneFactor,
   OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, RenderTarget, RGBAFormat, Scene, type Texture,
 } from "three/webgpu";
-import { attribute, cos, cross, float, Fn, fract, int, length, max, mix, normalize, select, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cos, cross, float, floor, Fn, fract, int, length, max, mix, normalize, select, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import type { World } from "../world/world";
 import { SPRIG_HALF } from "./grow";
+import { CELL } from "./species";
 import { across, along, cornerGeometry, quad, shapeOf, type F, type Library, type V2, type V3, type V4 } from "./plants";
 
 /** One picture: a shape seen from `angle` round and `pitch` above level, at a column and row of the sheet, with one kind of sprig. */
@@ -30,6 +31,9 @@ export const frame = (height: F, spread: F, pitch: F) => {
   return { half, low, high: height.mul(1.02).mul(cos(pitch)).sub(low.mul(2)) };
 };
 
+/** Where in the pictures of whole twigs a corner of a card looks. */
+export const twigAt = (cell: F, x: F, y: F): V2 => vec2(cell.mod(4), floor(cell.div(4))).add(vec2(x.mul(0.5 / 1.03).add(0.5), y.div(1.02).oneMinus())).mul(vec2(0.25, 0.5));
+
 /** The sheet of sprigs that the leaf surface cuts its shapes from. */
 export function sprigSheet(world: World): Texture {
   let sheet: Texture | null = null;
@@ -46,9 +50,10 @@ export function sprigSheet(world: World): Texture {
  * smaller versions of the sheet average correctly. A `leaf` sheet can stand in for the leaf surface's own picture:
  * red brightness, green 0 for wood to 1 for leaf, blue thickness, alpha coverage. A `parts` sheet keeps wood and
  * leaves apart, so one picture serves summer and winter: red and green are wood and its tone, blue and alpha
- * leaves and their shade.
+ * leaves and their shade. With `twigs`, the pictures of whole twigs, they are made of those: single sprigs are
+ * smaller than a pixel of a far tree and would get lost.
  */
-export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts"): RenderTarget {
+export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts", twigs?: Texture): RenderTarget {
   const { renderer } = world;
   const target = new RenderTarget(columns * wide, rows * tall, {
     format: RGBAFormat, depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4,
@@ -90,47 +95,60 @@ export function photograph(world: World, library: Library, shots: Shot[], column
     blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: sheet === "leaf" ? OneMinusSrcAlphaFactor : OneMinusSrcColorFactor,
   });
 
-  const leaves = new NodeMaterial();
-  const at = varyingProperty("vec2", "vAt");
-  const shade = varyingProperty("float", "vShade");
-  leaves.vertexNode = Fn(() => {
-    const start = int(row.z).add(quad.mul(3));
-    const a = library.leaves(start).toVar();
-    const b = library.leaves(start.add(1)).toVar();
-    const c = library.leaves(start.add(2)).toVar();
-    const best = normalize(cross(b.xyz, eye.eye)).toVar();
-    const spin = c.x.mul(43.7);
-    const own = normalize(cross(b.xyz, vec3(sin(spin), cos(spin.mul(1.7)), cos(spin)))).toVar();
-    own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
-    const p = a.xyz.add(b.xyz.mul(a.w.mul(along))).add(normalize(mix(own, best, 0.55)).mul(b.w.mul(across))).toVar();
-    at.assign(vec2(tile.w.mod(4), step(tile.w, 3.5)).add(vec2(across.mul(SPRIG_HALF).add(0.5), along.mul(0.985).add(0.005))).mul(vec2(0.25, 0.5)));
-    shade.assign(c.y.mul(fract(c.x.mul(31.7)).mul(0.25).add(0.85)));
-    return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(row.w));
-  })();
-  const picture = sprigSheet(world);
-  leaves.fragmentNode = Fn(() => {
-    const sprig = texture(picture, at).toVar();
-    sprig.a.lessThan(0.5).discard();
-    return sheet === "leaf" ? vec4(sprig.r.mul(shade), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade);
-  })();
-  Object.assign(leaves, { side: DoubleSide, transparent: true, forceSinglePass: true, blending: NoBlending });
+  const cards = (list: "leaves" | "sprays") => {
+    const leaves = new NodeMaterial();
+    const whole = list === "sprays";
+    const range = shapeOf(library, tile.x, whole ? 2 : 0).toVar();
+    const at = varyingProperty("vec2", "vAt");
+    const shade = varyingProperty("float", "vShade");
+    leaves.vertexNode = Fn(() => {
+      const start = int(whole ? range.x : range.z).add(quad.mul(3));
+      const a = library[list](start).toVar();
+      const b = library[list](start.add(1)).toVar();
+      const c = library[list](start.add(2)).toVar();
+      const best = normalize(cross(b.xyz, eye.eye)).toVar();
+      const spin = c.x.mul(43.7);
+      const loose = vec3(sin(spin), cos(spin.mul(1.7)), cos(spin));
+      // Fans of needles lie flat, as in `leafParts`.
+      const flat = whole ? select(tile.w.equal(CELL.spruce).or(tile.w.equal(CELL.pine)), loose.mul(0.35).add(vec3(0, 1, 0)), loose) : loose;
+      const own = normalize(cross(b.xyz, flat)).toVar();
+      own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
+      const p = a.xyz.add(b.xyz.mul(a.w.mul(along))).add(normalize(mix(own, best, 0.55)).mul(b.w.mul(across))).toVar();
+      if (whole) at.assign(twigAt(tile.w, across, along));
+      else at.assign(vec2(tile.w.mod(4), step(tile.w, 3.5)).add(vec2(across.mul(SPRIG_HALF).add(0.5), along.mul(0.985).add(0.005))).mul(vec2(0.25, 0.5)));
+      shade.assign(c.y.mul(fract(c.x.mul(31.7)).mul(0.25).add(0.85)));
+      // Sprigs at the back of a twig lie in the shade of those in front.
+      if (sheet === "leaf") shade.mulAssign(smoothstep(size.x.mul(-0.14), size.x.mul(0.12), p.dot(eye.eye)).mul(0.6).add(0.5));
+      return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
+    })();
+    const picture = whole ? twigs! : sprigSheet(world);
+    leaves.fragmentNode = Fn(() => {
+      const sprig = texture(picture, at).toVar();
+      sprig.a.lessThan(whole ? 0.35 : 0.5).discard();
+      if (whole) return vec4(0, 0, 1, shade.mul(sprig.r.div(sprig.a).mul(2).clamp(0.45, 1)));
+      return sheet === "leaf" ? vec4(sprig.r.mul(shade), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade);
+    })();
+    return Object.assign(leaves, { side: DoubleSide, transparent: true, forceSinglePass: true, blending: NoBlending });
+  };
 
   const camera = new OrthographicCamera();
   const old = { target: renderer.getRenderTarget(), mrt: renderer.getMRT(), alpha: renderer.getClearAlpha(), colour: renderer.getClearColor(new Color()), clear: renderer.autoClear };
   renderer.setMRT(null);
   renderer.setClearColor(0x000000, 0);
   renderer.setRenderTarget(target);
-  const tiles = new InstancedBufferAttribute(Float32Array.from(shots.flatMap((s) => [s.shape, s.column, s.row, s.cell])), 4);
-  const aims = new InstancedBufferAttribute(Float32Array.from(shots.flatMap((s) => [s.angle, s.pitch])), 2);
   const scene = new Scene();
-  for (const [list, material] of [["wood", wood], ["leaves", leaves]] as const) {
+  const whole = (s: Shot) => !!twigs && s.shape < library.shapes.length && library.shapes[s.shape]!.sprays.length > 0;
+  for (const [list, material, shown] of [["wood", wood, shots], ["leaves", cards("leaves"), shots.filter((s) => !whole(s))], ["sprays", twigs && cards("sprays"), shots.filter(whole)]] as const) {
+    if (!material || !shown.length) continue;
+    const tiles = new InstancedBufferAttribute(Float32Array.from(shown.flatMap((s) => [s.shape, s.column, s.row, s.cell])), 4);
+    const aims = new InstancedBufferAttribute(Float32Array.from(shown.flatMap((s) => [s.angle, s.pitch])), 2);
     const corners = cornerGeometry(library.most[list]);
     const geometry = new InstancedBufferGeometry();
     geometry.setIndex(corners.index);
     geometry.setAttribute("position", corners.blank);
     geometry.setAttribute("tile", tiles);
     geometry.setAttribute("aim", aims);
-    geometry.instanceCount = shots.length;
+    geometry.instanceCount = shown.length;
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.renderOrder = (list === "wood") === (sheet === "leaf") ? 0 : 1;
