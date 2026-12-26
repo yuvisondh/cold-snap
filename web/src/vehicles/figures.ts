@@ -25,7 +25,8 @@ export function passenger(b: Builder, x: number, y: number, z: number, turn: num
     b.tube([lean, shoulder - 0.02, back], [lean, shoulder + 0.07, back + 0.01], 0.055, 5, skin);
     // Head with hair or a toque on top.
     b.tube([lean, shoulder + 0.05, back + 0.02], [lean, shoulder + 0.17, back + 0.025], 0.07, sides, skin, true, 0.093);
-    b.tube([lean, shoulder + 0.17, back + 0.015], [lean, shoulder + 0.29, back + 0.005], 0.1, sides, hair, true, 0.055);
+    b.tube([lean, shoulder + 0.17, back + 0.015], [lean, shoulder + 0.235, back + 0.008], 0.098, sides, hair, false, 0.094);
+    b.tube([lean, shoulder + 0.235, back + 0.008], [lean, shoulder + 0.29, back + 0.005], 0.094, sides, hair, true, 0.045);
     for (const side of [-1, 1]) {
       const arm: [number, number, number] = [side * 0.2 + lean, shoulder - 0.07, back];
       const elbow: [number, number, number] = [side * 0.25, hip + 0.17, back + 0.04];
