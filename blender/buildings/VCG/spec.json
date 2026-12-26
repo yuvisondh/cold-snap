@@ -1,0 +1,94 @@
+{
+  "id": "VCG",
+  "name": "Family Housing Block G",
+  "shapes": ["1403582"],
+  "year": null,
+  "architect": null,
+  "height_note": "Split-level row houses: the City shows roofs from 3 to 10 m because each house steps.",
+  "parts": [
+    {
+      "name": "houses",
+      "roof_m": 8.7,
+      "storeys": 2,
+      "floor_m": 2.8,
+      "ground_floor_m": 3.0,
+      "height_note": "Two storeys under a one-sided sloping roof; the top is the high edge."
+    },
+    {"name": "low parts", "roof_m": 4.0, "storeys": 1, "floor_m": 3.6, "ground_floor_m": 3.6}
+  ],
+  "facades": [
+    {
+      "part": "houses",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "wood#46503f",
+      "trim": "brick#8b5a45",
+      "window": {
+        "type": "punched",
+        "bay_m": 3.4,
+        "per_bay": 1,
+        "w_m": 1.7,
+        "h_m": 1.1,
+        "sill_m": 1.0,
+        "recess_m": 0.08,
+        "glass": "glass#59656a",
+        "frame": "paint#dcdad2",
+        "note": "white-framed sliding windows with two panes, one per room"
+      },
+      "rhythm": "Row houses about 6 to 7 m wide each. Upper storey in dark green flat boards about 0.2 m high; ground storey in red-brown brick, set back about 0.8 m under a small shingled lean-to roof over each door.",
+      "features": [
+        "The upper wall rises above the front roof slope as a blank green strip with small square white vents and pairs of metal flues",
+        "White board edges on the gables"
+      ],
+      "confidence": 4
+    },
+    {
+      "part": "low parts",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "brick#8b5a45",
+      "trim": "wood#8a6f55",
+      "window": {
+        "type": "punched",
+        "bay_m": 4,
+        "per_bay": 1,
+        "w_m": 1.6,
+        "h_m": 1.2,
+        "sill_m": 1.0,
+        "recess_m": 0.1,
+        "glass": "glass#59656a",
+        "frame": "paint#dcdad2"
+      },
+      "rhythm": "One-storey brick ends with shingle roofs and square wooden posts at the porch.",
+      "features": [],
+      "confidence": 4
+    }
+  ],
+  "roof": {
+    "type": "one-sided slopes in steps",
+    "material": "roof#6a5c4f",
+    "parapet_m": 0.0,
+    "edge": "white board, 0.3 m overhang",
+    "equipment": ["Pairs of thin metal flues", "Small vents"]
+  },
+  "entrances": [
+    {
+      "side": "W",
+      "type": "plain door per house",
+      "canopy": "small shingled lean-to roof",
+      "note": "Doors face the shared yard"
+    }
+  ],
+  "ground_floor": "Brick, a door and one window per house.",
+  "surroundings": [
+    "Shared lawns with old elms, a sand play area, wooden bench, round clipped shrubs that turn yellow",
+    "Red curved play or lamp post seen in the yard"
+  ],
+  "signs": ["Small house numbers only"],
+  "night": "Dark: the houses are expected to be empty.",
+  "notes": [
+    "Seven blocks of the same house type: build one 6.5 m house module and repeat it along each outline.",
+    "The university announced in 2021 that Varsity Courts would be taken down in three phases from June 2022, and a university page seen in a web search (not opened, it refuses automated reading) gave 31 July 2026 as the last move-out date. The City data still shows the blocks. The owner should decide whether the twin keeps them."
+  ],
+  "sources": ["https://ucalgary.ca/news/decommissioning-varsity-courts-set-begin-june-1-2022"],
+  "assumptions": ["One photo shows one block; all seven are treated alike.", "Year and architect not found."],
+  "unseen": ["back sides", "this exact block"]
+}

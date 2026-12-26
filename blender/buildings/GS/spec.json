@@ -1,0 +1,49 @@
+{
+  "id": "GS",
+  "name": "General Services Building",
+  "shapes": ["1375094"],
+  "year": 1984,
+  "architect": "University of Calgary",
+  "parts": [{"name": "warehouse", "roof_m": 5.6, "storeys": 1, "floor_m": 5.6, "ground_floor_m": 5.6}],
+  "facades": [
+    {
+      "part": "warehouse",
+      "sides": ["N", "E", "S", "W"],
+      "wall": "metal#c4c0b2",
+      "trim": "metal#7b6f5e",
+      "window": {
+        "type": "punched",
+        "bay_m": 12,
+        "per_bay": 1,
+        "w_m": 1.6,
+        "h_m": 1.0,
+        "sill_m": 1.4,
+        "recess_m": 0.05,
+        "glass": "glass#59656a",
+        "frame": "metal#7b6f5e"
+      },
+      "rhythm": "Prefabricated metal warehouse about 31 x 46 m: assumed beige upright ribbed sheet with a brown trim, few windows, roll-up doors 3.6 x 4 m on the short sides.",
+      "features": [],
+      "confidence": 1
+    }
+  ],
+  "roof": {
+    "type": "very low gable, ridge north to south",
+    "material": "roof#bdbab0",
+    "parapet_m": 0.0,
+    "edge": "brown metal gutter",
+    "equipment": ["Few vents"]
+  },
+  "entrances": [{"side": "S", "type": "roll-up doors and a steel door", "canopy": "", "note": "Assumed"}],
+  "ground_floor": "Closed metal walls.",
+  "surroundings": ["Asphalt service yard, containers"],
+  "signs": ["None seen"],
+  "night": "One wall lamp per door.",
+  "notes": [
+    "The university lists it as a prefabricated building used for storage and surplus sales.",
+    "Doors in a paler grey (metal#9a9d9b)."
+  ],
+  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/general-services"],
+  "assumptions": ["No photo was found: look is typical for a 1984 metal warehouse."],
+  "unseen": ["all sides"]
+}
