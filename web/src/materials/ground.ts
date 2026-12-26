@@ -1,7 +1,6 @@
-import type { Node } from "three/webgpu";
 import {
   Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
-  reflector, sin, smoothstep, step, time, uniform, vec2, vec3, vec4,
+  sin, smoothstep, step, time, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Rect } from "../world/terrain";
@@ -41,21 +40,7 @@ const COURSE = { x: Math.cos((150.2 * Math.PI) / 180), y: Math.sin((150.2 * Math
 const PALE = vec3(0.4, 0.387, 0.355);
 const CHARCOAL = vec3(0.082, 0.085, 0.091);
 
-export interface Mirror {
-  /** Moves the reflecting plane under the camera and switches it off when nothing is wet. */
-  place(y: number, on: boolean): void;
-}
-
-export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop: boolean): { material: SurfaceMaterial; mirror: Mirror } {
-  const mirror = laptop ? reflector({ resolutionScale: 0.5, bounces: false }) : null;
-  const mirrorOn = uniform(0);
-  if (mirror) {
-    mirror.target.rotateX(-Math.PI / 2);
-    const base = mirror.reflector as unknown as { updateBefore(frame: unknown): unknown };
-    const draw = base.updateBefore.bind(base);
-    base.updateBefore = (frame) => (mirrorOn.value > 0 ? draw(frame) : undefined);
-  }
-
+export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop: boolean): SurfaceMaterial {
   const colourNode = Fn(() => {
     const xz = positionWorld.xz.toVar();
     const wear = surfaceWear().toVar();
@@ -272,8 +257,6 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     colour.assign(mix(colour, vec3(0.24, 0.215, 0.18).mul(fine.a.mul(0.5).add(0.75)), grit.mul(hard).mul(0.7)));
 
     const bend = vec2(slopes.sub(0.5).mul(2)).toVar();
-    const shine = vec3(0).toVar();
-    const mirrored = float(0).toVar();
 
     // --- Water: fills low spots first, soaks a ring around itself, freezes in the cold. ---
     // Pools are few and wide: they need a real dip. A finer edge would break them into chips.
@@ -337,16 +320,6 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       colour.assign(mix(colour, mix(under, mix(under, sheet, 0.55), ice), open));
       rough.assign(mix(rough, mix(float(0.05), mid.r.mul(0.25).add(0.1), ice), open));
       bend.assign(mix(bend, surface, open));
-
-      if (mirror) {
-        // The mirror picture replaces the sky reflection wherever something stands in it.
-        const facing = positionViewDirection.dot(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz).clamp(0, 1);
-        const fresnel = facing.oneMinus().pow(5).mul(0.98).add(0.02);
-        const seen = mirror.sample(mirror.uvNode!.add(surface.mul(0.09).div(away.mul(0.12).add(1)))) as unknown as Node<"vec4">;
-        const near = smoothstep(90, 45, away).mul(mirrorOn).mul(open).toVar();
-        mirrored.assign(seen.a.mul(near));
-        shine.assign(seen.rgb.mul(seen.a).mul(fresnel).mul(near).mul(mix(float(1), float(0.45), ice)));
-      }
     });
 
     const n = vec3(plain.x.add(bend.x), plain.y, plain.z.add(bend.y)).normalize();
@@ -354,25 +327,18 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     out.rough.assign(rough.clamp(0.04, 1));
     out.metal.assign(0);
     out.open.assign(wear.r.mul(0.25).add(0.75).mul(mix(height.mul(0.35).add(0.65), float(1), snow.max(open))));
-    out.glow.assign(shine);
+    // Water and wet paving mirror what stands around them, as far as that can be seen.
+    out.pool.assign(open.max(damp.mul(hard).mul(snow.oneMinus())).mul(smoothstep(90, 45, away)));
     // Blades shade each other, so a lawn hardly mirrors the sky; without this it turns grey a few metres away.
-    out.gloss.assign(mirrored.oneMinus().mul(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus()).mul(damp.mul(-0.5).add(1)))));
+    out.gloss.assign(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus()).mul(damp.mul(-0.5).add(1))));
     out.scatter.assign(vec4(vec3(0.5, 0.7, 1).mul(snow).mul(0.55), 0));
     return colour.clamp(0.012, 0.85);
   })();
 
-  const material = connect(new SurfaceMaterial(), colourNode, { glow: true, scatter: true });
+  const material = connect(new SurfaceMaterial(), colourNode, { scatter: true });
   material.specularIntensityNode = out.gloss;
-  return {
-    material,
-    mirror: {
-      place(y, on) {
-        mirrorOn.value = on && mirror ? 1 : 0;
-        mirror?.target.position.setY(y);
-        mirror?.target.updateMatrixWorld();
-      },
-    },
-  };
+  material.poolNode = out.pool;
+  return material;
 }
 
 /** Shifts `coord` along the line of sight so stones have real depth near the viewer. */
