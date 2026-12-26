@@ -1,7 +1,7 @@
 import type { Departure } from "../../contracts";
 import { alertsNow, directionsLink, findStops, liveAge, nextDepartures, routeInfo, stops, stopsNear, tripAdvice, validTo, type Stop } from "../../transit";
 import { button, h, icon, replace } from "../dom";
-import { due } from "../format";
+import { due, thenDue } from "../format";
 import { goTo } from "../guide";
 import { STATION } from "../search";
 import type { Panel } from "../shell";
@@ -20,10 +20,10 @@ function times(list: Departure[], at: number): HTMLElement {
   const groups = new Map<string, Departure[]>();
   for (const d of list) groups.set(`${d.route} ${d.headsign}`, [...(groups.get(`${d.route} ${d.headsign}`) ?? []), d]);
   return h("ul", { class: "times" }, ...[...groups.values()].map(([first, ...rest]) => {
-    const later = rest.slice(0, 2).map((d) => due(d.at, at)).join(", ");
+    const later = thenDue(rest.slice(0, 2).map((d) => d.at), at);
     return h("li", {}, badge(first!.route),
-      h("div", {}, h("b", {}, first!.headsign), h("br"), h("span", { class: `sure ${first!.source}` }, SOURCES[first!.source]), later && h("span", { class: "small mute" }, ` then ${later}`)),
-      h("span", { class: "digits" }, due(first!.at, at)));
+      h("div", {}, h("b", {}, first!.headsign), later && h("p", { class: "small mute" }, later)),
+      h("div", { class: "when" }, h("span", { class: "digits" }, due(first!.at, at)), h("span", { class: `sure ${first!.source}` }, SOURCES[first!.source])));
   }));
 }
 

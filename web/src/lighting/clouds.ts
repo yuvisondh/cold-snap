@@ -1,7 +1,7 @@
 import { LinearFilter, RedFormat, Vector2, type WebGPURenderer } from "three/webgpu";
 import { Break, float, Fn, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, smoothstep, texture, texture3D, uv, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
-import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
+import { aside, fall, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
 import { cloudNoise } from "./noise";
 
@@ -37,7 +37,7 @@ const reach = (up: Float, height: Float | number): Float => {
  * away that walking does not change them, turning the head costs nothing, and mirrors and glass can read the same picture.
  */
 export class Clouds {
-  private readonly noise = cloudNoise();
+  readonly noise = cloudNoise();
   private readonly domes;
   private readonly older;
   private readonly newer;
@@ -71,7 +71,7 @@ export class Clouds {
     // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
     const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
     const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
-    const rise = smoothstep(0, 0.12, level).mul(mix(smoothstep(1, 0.35, level), smoothstep(1, 0.8, level), smoothstep(0.7, 1, light.cover)));
+    const rise = smoothstep(0, 0.12, level).mul(mix(fall(0.35, 1, level), fall(0.8, 1, level), smoothstep(0.7, 1, light.cover)));
     const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
     If(body.greaterThan(0), () => {
       const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g;
@@ -149,10 +149,12 @@ export class Clouds {
       const place = d.xz.mul(sheetAt).toVar();
       const q = place.sub(light.drift.mul(1.6)).toVar();
       const wind = shared.wind.add(vec2(0.01, 0)).normalize();
-      const streak = vec2(q.dot(wind).div(26000), q.dot(vec2(wind.y.negate(), wind.x)).div(9000));
+      // Streaks follow the wind loosely: bent, broken up and gathered in patches.
+      const bend = texture3D(this.noise, vec3(q.x.div(61000), 0.9, q.y.div(61000))).level(BASE).r.sub(0.5).toVar();
+      const streak = vec2(q.dot(wind).div(24000), q.dot(vec2(wind.y.negate(), wind.x)).div(11000).add(bend.mul(0.45)));
       const coarse = texture3D(this.noise, vec3(streak.x, streak.y, 0.2)).level(BASE).r;
-      const fine = texture3D(this.noise, vec3(streak.x.mul(3.1), streak.y.mul(4.3), 0.7)).level(BASE);
-      const ice = smoothstep(float(0.86).sub(light.cover.mul(0.5)), 1.15, coarse.mul(0.7).add(fine.r.mul(0.3))).mul(0.55);
+      const fine = texture3D(this.noise, vec3(streak.x.mul(2.3), streak.y.mul(2.6), 0.7)).level(BASE);
+      const ice = smoothstep(float(0.62).sub(light.cover.mul(0.4)), 1.2, coarse.mul(0.55).add(fine.r.mul(0.25)).add(fine.g.mul(0.2)).add(bend.mul(0.35))).mul(light.cover.mul(0.45).add(0.22));
       const edge = texture3D(this.noise, vec3(place.y.div(52000), 0.61, light.drift.x.div(90000))).level(BASE).r.sub(0.5).mul(9000);
       const sheet = smoothstep(-19500, -14500, place.x.add(edge)).mul(fine.g.mul(0.35).add(coarse.mul(0.25)).add(0.55)).mul(0.97);
       const cover = mix(ice, sheet, light.arch).mul(near.div(90000).negate().exp()).toVar();
@@ -176,13 +178,13 @@ export class Clouds {
     return max(this.shadowMap.sample(xz.sub(SHADOW_CENTRE).div(SHADOW_SPAN).add(0.5)).level(BASE).r, 0) as unknown as Float;
   }
 
-  /** Paints the next piece of sky, or all of it at once. */
-  update(renderer: WebGPURenderer, atOnce: boolean): void {
+  /** Paints the next `pieces` of sky, or all of it at once. */
+  update(renderer: WebGPURenderer, atOnce: boolean, pieces = 1): void {
     aside(renderer, () => {
       this.shadowPass.run(renderer, this.shadowTarget);
       const side = Math.sqrt(this.tiles);
       const tile = this.size / side;
-      for (let left = atOnce ? this.tiles : 1; left > 0; left--) {
+      for (let left = atOnce ? this.tiles : pieces; left > 0; left--) {
         const into = this.domes[this.writing]!;
         into.scissorTest = !atOnce;
         into.scissor.set((this.tile % side) * tile, Math.floor(this.tile / side) * tile, tile, tile);

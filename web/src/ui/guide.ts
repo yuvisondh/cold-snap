@@ -17,6 +17,9 @@ export const walker = {
 const loadNav = () => import("../nav").then((m) => m.loadNav());
 let asked = 0;
 
+/** The shortest walk between two places, for the race card. */
+export const wayBetween = (from: string, to: string) => loadNav().then((nav) => nav.route(from, to, { preferIndoor: false, stepFree: false }));
+
 /** Finds the way to a place and shows it. */
 export async function goTo(spot: Spot, room: string | null = null): Promise<void> {
   endGuide();
@@ -172,7 +175,7 @@ function drawSign(left?: number): void {
   const then = upcoming ? upcoming.text.charAt(0).toLowerCase() + upcoming.text.slice(1) : `you are at ${state.to?.name}`;
   sign.dataset.kind = step.kind;
   setText(text, step.text);
-  setText(after, `${metres(left ?? step.metres)} ${WHERE[step.kind]}, then ${then}`);
+  setText(after, `${metres(left ?? step.metres)} ${WHERE[step.kind]}, then ${then}${step.unsure ? ". Not checked on site" : ""}`);
   // Before 3D runs, people tap through the steps themselves.
   const manual = !state.world;
   back.hidden = !manual || state.step === 0;

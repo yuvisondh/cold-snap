@@ -3,6 +3,7 @@ import { Break, float, floor, Fn, fract, If, Loop, luminance, max, mix, select, 
 import { shared } from "../world/shared";
 import { mapUv, type CampusMap } from "./campus";
 import { aside, Pass, perFrame, swappable, target, type Float, type Vec3, type Vec4 } from "./gpu";
+import type { Lamps } from "./lamps";
 import type { SkyView } from "./sky";
 
 /** Metres between probes, and their heights above the ground. */
@@ -35,7 +36,7 @@ export class Bounce {
   /** How many full looks are still needed until the light has settled. */
   private owed = 3;
 
-  constructor(private readonly campus: CampusMap, private readonly sky: SkyView) {
+  constructor(private readonly campus: CampusMap, private readonly sky: SkyView, private readonly lamps: Lamps) {
     const { cols, rows } = this;
     this.seen = target("probe look", cols * 2, rows * 2);
     this.adding = target("probes next", cols * 3, rows * 4);
@@ -45,7 +46,7 @@ export class Bounce {
     this.lookPass = new Pass("probe look", this.lookAround());
     this.addPass = new Pass("probe add", this.add());
     Object.assign(this.addPass.material, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, transparent: true });
-    this.showPass = new Pass("probe show", texture(this.adding.texture, uv()));
+    this.showPass = new Pass("probe show", this.fill());
   }
 
   /** What a probe sees in this frame's direction: colour, and whether the probe stands in the open at all. */
@@ -59,7 +60,10 @@ export class Bounce {
       const spot = campus.map.sample(mapUv(xz)).level(BASE).toVar();
       const height = select(layer.lessThan(0.5), HEIGHTS[0], select(layer.lessThan(1.5), HEIGHTS[1], select(layer.lessThan(2.5), HEIGHTS[2], HEIGHTS[3])));
       const eye = vec3(xz.x, spot.a.add(height), xz.y).toVar();
-      const open = spot.b.lessThan(eye.y.add(0.3)).select(1, 0).toVar();
+      // A probe right against a wall would call its whole surroundings dark, so it stands aside for the next one out.
+      const crowd = spot.b.toVar();
+      for (const [x, z] of [[-1.7, 0], [1.7, 0], [0, -1.7], [0, 1.7]] as const) crowd.assign(crowd.max(campus.map.sample(mapUv(xz.add(vec2(x, z)))).level(BASE).b));
+      const open = crowd.lessThan(eye.y.add(0.3)).select(1, 0).toVar();
       const d = this.direction;
       const colour = vec3(0).toVar();
       If(open.greaterThan(0.5), () => {
@@ -91,8 +95,9 @@ export class Bounce {
     const place = vec3(before.x, max(before.y, under.a.add(0.3)), before.z).toVar();
     const sun = shared.sunColour.mul(this.campus.sunAt(place)).mul(normal.dot(shared.sunDirection).max(0));
     const around = mix(this.open(normal).mul(0.5), this.at(place, normal).rgb, this.started);
-    const windows = vec3(1, 0.72, 0.42).mul(shared.night.mul(select(wall, 0.045, 0)));
-    return albedo.mul(sun.add(around)).div(Math.PI).add(windows) as unknown as Vec3;
+    const windows = vec3(1, 0.78, 0.55).mul(shared.night.mul(select(wall, 0.012, 0)));
+    const pools = this.lamps.onGround(p.xz).mul(select(wall, 0.35, 1));
+    return albedo.mul(sun.add(around).add(pools)).div(Math.PI).add(windows) as unknown as Vec3;
   }
 
   private add() {
@@ -109,16 +114,36 @@ export class Bounce {
     })();
   }
 
-  /** Light on a surface under an open sky. */
+  /** Probes inside walls take a faint copy of their neighbours, so that a surface always finds something to read. */
+  private fill() {
+    const next = texture(this.adding.texture);
+    return Fn(() => {
+      const own = next.sample(uv()).level(BASE).toVar();
+      const block = floor(uv().x.mul(3));
+      const dot = vec2(1 / (this.cols * 3), 1 / (this.rows * 4));
+      const valid = next.sample(vec2(fract(uv().x.mul(3)).div(3), uv().y)).level(BASE).a;
+      If(valid.lessThan(0.5), () => {
+        for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+          const place = uv().add(dot.mul(vec2(x, y)));
+          // A neighbour must belong to the same block of the atlas.
+          own.addAssign(next.sample(place).level(BASE).mul(select(floor(place.x.mul(3)).equal(block), 0.004, 0)));
+        }
+      });
+      return own;
+    })();
+  }
+
+  /** Light on a surface under an open sky: more from the bright side of the sky, less from the dark one. */
   private open(normal: Vec3): Vec3 {
-    return mix(shared.groundLight, shared.skyLight, normal.y.mul(0.5).add(0.5)) as unknown as Vec3;
+    const even = mix(shared.groundLight, shared.skyLight, normal.y.mul(0.5).add(0.5));
+    return mix(even, this.sky.soft(normal, float(1.1)).mul(Math.PI), 0.6) as unknown as Vec3;
   }
 
   /** Bounced and sky light arriving on a surface (rgb), and that light as a share of an open field's (a). */
   at(place: Vec3, normal: Vec3): Vec4 {
     const { cols, rows, campus } = this;
     return Fn(() => {
-      const p = place.add(normal.mul(1.6)).toVar();
+      const p = place.add(normal.mul(2)).toVar();
       const grid = p.xz.sub(this.corner).div(GAP).toVar();
       const inside = grid.min(vec2(cols, rows).sub(grid)).toVar();
       const h = p.y.sub(campus.map.sample(mapUv(p.xz)).level(BASE).a).max(0).toVar();
@@ -134,13 +159,13 @@ export class Bounce {
         const [low, up] = [floor(level).toVar(), fract(level).toVar()];
         const block = (i: number) => mix(read(i, low), read(i, low.add(1)), up);
         const [a, b, c] = [block(0).toVar(), block(1).toVar(), block(2).toVar()];
-        const known = a.a.max(0.02);
+        const known = a.a.max(1e-5);
         const flat = a.rgb.div(known).toVar();
         const grey = luminance(flat).max(1e-5);
         // Up and down keep their colours, blue sky against warm ground. Sideways only the strength changes.
         const side = b.a.mul(normal.x).add(c.r.mul(normal.z)).div(known).mul(2).div(grey);
         const lit = flat.mul(side.add(1).max(0.2)).add(b.rgb.div(known).mul(normal.y).mul(2)).max(flat.mul(0.12)).mul(Math.PI);
-        result.assign(mix(free, mix(free.mul(0.35), lit, a.a.mul(8).saturate()), share.mul(this.started)));
+        result.assign(mix(free, mix(free.mul(0.35), lit, a.a.mul(400).saturate()), share.mul(this.started)));
       });
       return vec4(result, luminance(result).div(luminance(free).max(1e-5)));
     })() as unknown as Vec4;

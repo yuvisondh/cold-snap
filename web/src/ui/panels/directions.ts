@@ -51,11 +51,13 @@ export function directionsPanel(): Panel {
         button(state.following ? "Keep going" : "Start", { class: "go grow", onclick: () => startGuide() }, "arrow"),
         state.world && button("Fly over it", { class: "plain grow", onclick: () => preview() }, "fly"),
         state.world && button("Jump there", { class: "plain grow", onclick: () => jump() }, "jump")),
+      h("p", { class: "origin" }, icon("here"), h("span", {}, "Start at ", h("b", {}, state.from === "here" && here() ? "where you are" : startName()))),
       h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
         h("li", { class: step.kind, "aria-current": state.following && i === state.step ? "step" : null },
           h("button", { type: "button", onclick: () => showStep(i) },
             h("span", { class: "mark" }, icon(MARKS[step.kind])),
-            h("span", {}, step.text, h("span", { class: "reader" }, step.kind === "indoor" ? ", inside" : step.kind === "outdoor" ? ", outside" : "")),
+            h("span", {}, step.text, h("span", { class: "reader" }, step.kind === "indoor" ? ", inside" : step.kind === "outdoor" ? ", outside" : ""),
+              step.unsure && h("small", { class: "unsure" }, "Not checked on site")),
             h("span", { class: "mute" }, metres(step.metres)))))),
       h("p", { class: "small mute" }, "Doors can be locked in the evening and on weekends. Paths come from OpenStreetMap and may be out of date."));
     if (focused >= 0) [...answer.querySelectorAll("button")][focused]?.focus({ preventScroll: true });
