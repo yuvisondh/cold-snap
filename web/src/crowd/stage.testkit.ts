@@ -14,7 +14,7 @@ export const motion = new Motion(JSON.parse(file("motion.json").toString()), new
 
 const all = [...places.map(({ id, use, x, z }) => ({ id, use, x, z })), { id: "STATION", use: "station", x: 434, z: -226 }];
 const benches = (JSON.parse(readFileSync(new URL("../../../data/osm/streets.json", import.meta.url), "utf8")) as { things: { k: string; x: number; z: number; h: number }[] }).things.filter((t) => t.k.startsWith("bench"));
-const seats = benches.map(({ x, z, h }) => ({ x, z, heading: h, table: false }));
+const seats = benches.map(({ x, z, h }) => ({ x, y: 0.46, z, heading: h, table: false }));
 let ways: Ways | null = null;
 
 export function stage(most: number, seed = 5): Crowd {

@@ -2,7 +2,7 @@ import type { Weather } from "../contracts";
 import type { Figure } from "./figures";
 import type { Sex } from "./library";
 import type { Clip, ClipName, Pose } from "./motion";
-import { makePose } from "./people";
+import { makePose, sitDown, type Seat } from "./people";
 import { breaks, busy, calgary, late, type Moment } from "./schedule";
 import { CROSSING, pointOn, STAIRS, STEP, type KindAt, type Track, type Ways } from "./ways";
 
@@ -25,8 +25,7 @@ export interface Ground {
   snowAt: (x: number, z: number) => number;
   /** Upright round things: x, z, radius. */
   posts: [number, number, number][];
-  /** Places to sit and the compass direction a sitter faces. */
-  seats: { x: number; z: number; heading: number; table: boolean }[];
+  seats: Seat[];
 }
 
 export interface Scene {
@@ -337,7 +336,7 @@ export class Crowd {
   }
 
   /** A free seat not too far away. */
-  private seat(scene: Scene, reach: number, fresh: boolean): Ground["seats"][number] | null {
+  private seat(scene: Scene, reach: number, fresh: boolean): Seat | null {
     const { seats } = this.ground;
     for (let i = 0; i < 8 && seats.length; i++) {
       const seat = seats[Math.floor(this.random() * seats.length)]!;
@@ -369,11 +368,11 @@ export class Crowd {
     const seats = [first, ...this.ground.seats.filter((s) => s !== first && Math.abs(Math.hypot(s.x - first.x, s.z - first.z) - 1.05) < 0.6 && !taken(s))].slice(0, Math.min(size, this.free.length));
     const group: Group | null = seats.length > 1 ? { members: [], speaker: 0, until: 0 } : null;
     const until = this.clock + 60 + this.random() * 400;
-    for (const { x, z, heading, table } of seats) {
-      const p = this.add(x, z, group);
-      this.put(p, x, z, heading);
+    for (const seat of seats) {
+      const p = this.add(seat.x, seat.z, group);
+      sitDown(p.pose, seat, this.ground.heightAt);
       p.pose.clip = this.cast.clip(p.figure.sex, "sit");
-      Object.assign(p, { seated: true, table, until, then: "join" });
+      Object.assign(p, { seated: true, table: seat.table, until, then: "join" });
     }
     return seats.length;
   }
@@ -699,11 +698,11 @@ export class Crowd {
     const wobble = p.slip > 0 ? Math.sin((1 - p.slip) * Math.PI) : 0;
     pose.leanForward = p.v * 0.012 + cold * 0.035 + (p.pace > 2 && p.v > 1.5 ? 0.05 : 0) - wobble * 0.2;
     pose.leanSide = wobble * 0.13 * p.slipSide * Math.cos((1 - p.slip) * 9);
-    pose.drop = p.seated ? 0.035 : wobble * 0.05;
+    pose.drop = wobble * 0.05;
     let floor = pose.y;
     pose.snow = 0;
     if (p.track?.y) floor = p.track.y[clamp(Math.round(p.s / STEP), 0, p.track.y.length - 1)]!;
-    else if (!p.deck) {
+    else if (!p.deck && !p.seated) {
       // Boots press shallow snow halfway down and sink into deep snow.
       const snow = this.ground.snowAt(pose.x, pose.z);
       pose.snow = Math.min(snow * 0.55, 0.15);
