@@ -28,8 +28,8 @@ function draw(): Uint8Array {
       for (let i = 0; i + 1 < cuts.length; i += 2) grid.fill(value, row * cols + Math.max(Math.round(cuts[i]!), 0), row * cols + Math.min(Math.round(cuts[i + 1]!), cols));
     }
   };
-  for (const s of read<Surface[]>("city/surfaces.json")) fill(s.kind, s.rings, 1);
-  for (const b of read<Building[]>("city/buildings.json")) for (const face of b.faces) fill("building", [face], 2);
+  for (const survey of ["city/surfaces.json", "osm/surfaces.json"]) for (const s of read<Surface[]>(survey)) fill(s.kind, s.rings, 1);
+  for (const { faces, over } of read<Building[]>("city/buildings.json")) if (over === undefined) for (const face of faces) fill("building", [face], 2);
   return grid;
 }
 

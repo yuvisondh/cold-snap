@@ -19,7 +19,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 
 | Technique | Used for | Owner | State |
 |---|---|---|---|
-| Signed distance fields | Shapes that melt into each other instead of cutting through: boulders into soil, snowbanks against curbs and walls, drifts, ice, roots into ground, rocky slopes in the far land | nature, streets | new |
+| Signed distance fields | Shapes that melt into each other instead of cutting through: boulders into soil, snowbanks against curbs and walls, drifts, ice, roots into ground, rocky slopes in the far land | nature, streets | deeper |
 | Procedural architecture | Columns, colonnades, canopies, soffits, stairs, mullions, fins, plinths and sculptures made by rule; terrazzo, polished stone and marble where a building has them | kit, modellers | deeper |
 | Edge wear | Chipped curbs, worn steps, rubbed corners | materials | base |
 

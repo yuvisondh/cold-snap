@@ -64,7 +64,7 @@ const known = ({ spot, via, room }: Hit, found: Hit[]) =>
   room ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
 
 export function hits(found: Hit[], pick: (hit: Hit) => void, seconds?: (spot: Spot) => number): HTMLElement {
-  if (!found.length) return h("p", { class: "quiet" }, "Nothing found. Try “food” or a code.");
+  if (!found.length) return h("p", { class: "quiet none" }, "Nothing found. Try “food” or a code.");
   return h("div", { class: "lines" }, ...found.slice(0, 4).map((hit) =>
     h("button", { type: "button", class: "line", title: hit.spot.name, onclick: () => pick(hit) }, code(hit.spot.id), name(known(hit, found)),
       seconds ? h("span", { class: "when" }, walk(seconds(hit.spot))) : null)));

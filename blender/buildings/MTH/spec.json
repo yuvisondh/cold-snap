@@ -38,7 +38,7 @@
       },
       "rhythm": "Upper two storeys are a long box (9 m high) floating over a two-storey clear glass ground floor. The glass below is set back about 4 m behind round pale concrete columns 0.75 m thick every 7.5 m.",
       "features": [
-        "Dark upright fins 0.25 m deep between panels",
+        "Copper-brown upright fins 0.35 m deep between panels; in the glass ones a slate panel below and above the window",
         "Underside of the box is warm wood boards with small lights",
         "Behind the columns: clear glass with thin dark bars every 1.2 m, and dark blocks of brick 6 m wide in between"
       ],
@@ -176,7 +176,7 @@
   "assumptions": [
     "The roof material is not visible; the plant screen colour is used.",
     "MTH.jpg is an architect's rendering. The real photos show the same shapes with less light and more reflections.",
-    "Which panels are metal and which are glass is random; about 42 percent are metal on the box and 28 percent on the bronze wall."
+    "Which panels are metal and which are glass is random; about half are metal on the box and 28 percent on the bronze wall."
   ],
   "unseen": ["roof", "north-west wall"]
 }

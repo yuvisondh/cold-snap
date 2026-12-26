@@ -1,4 +1,4 @@
-import { Color, type Node } from "three/webgpu";
+import { Color, type Node, type NodeBuilder } from "three/webgpu";
 import {
   Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
   positionWorld, screenCoordinate, smoothstep, step, vec2, vec3, vec4,
@@ -296,4 +296,7 @@ export function sheer(material: SurfaceMaterial, share: F): void {
   material.opacityNode = share;
   material.maskNode = share.greaterThan(0.02);
   material.maskShadowNode = share.greaterThan(dots);
+  // Of see-through materials three.js also reads the colour for the shadow, with a material that has none of our values.
+  const colour = material.colorNode!;
+  material.colorNode = Fn((builder: NodeBuilder) => (builder.material instanceof SurfaceMaterial ? vec4(vec3(colour as unknown as V3), 1) : vec4(0, 0, 0, 1)))();
 }

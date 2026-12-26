@@ -1,9 +1,12 @@
 """Yamnuska Hall: two long silver bars with scattered window units, joined by a dark glazed wing on round columns. The
 ground floor is set back all round. World heights."""
+import itertools
+
 from kit import city
 from kit.wall import PANE
 
 SILVER, WHITE, DARK, SLATE, RED = "metal#c3c8ca", "metal#dfe3e3", "metal#424954", "metal#59616b", "metal#c21f2b"
+SHINE, LINE, PALE = "metal#363d48", "metal#22272e", "glass#93abae"
 GLASS, CLEAR, CONC, ROOF = "glass#7b939a", "glass#5f7a85", "concrete#b9b5ab", "gravel#b9bab8"
 FIRST, FLOOR, TOP = 1.2, 2.88, 18.59
 SINGLE, PAIR = 1.72, 3.7
@@ -42,7 +45,7 @@ def silver(cell):
     for k in range(6):
         rng, v, u = b.rng(round(wall.points[0][0] * 7 + wall.points[0][1]) + k * 31), FIRST + k * FLOOR, 0.0
         while u < wall.width:
-            gap, pair = rng.choice((1.5, 2.2, 2.4, 3.4, 4.4)), rng.random() > 0.66
+            gap, pair = rng.choice((0.9, 1.5, 1.5, 2.3, 3.2)), rng.random() > 0.58
             flip, wide = rng.random() > 0.5, PAIR if pair else SINGLE
             last = u + gap + wide > wall.width - 1.3
             end = wall.width if last else u + gap
@@ -63,16 +66,35 @@ def silver(cell):
             u += wide
 
 
+def bays(width):
+    """The cross wing's grid: edges of its panes, four and five to a bay, and the middles of the three piers between them."""
+    pane, u, edges, piers = (width - 5 * 0.55) / 18, 0.55, [], []
+    for n in (4, 5, 5, 4):
+        edges.append([u + k * pane for k in range(n + 1)])
+        u = edges[-1][-1] + 0.55
+        piers.append(u - 0.275)
+    return edges, piers[:3]
+
+
 def dark(cell):
-    """The court side of the cross wing: rows of panes between slate bands and piers."""
-    *floors, top = cell.rows(*[FLOOR] * 6, None)
-    top.fill(DARK)
-    for floor in floors:
-        band, row, head = floor.rows(0.72, 1.72, None)
-        band.panels(lambda i, j: SLATE if (i * 5 + j) % 7 else DARK, 1.35, 0.4, gap=0.02)
-        head.fill(DARK)
-        for i, part in enumerate(row.cols(*[0.5, "1x"] * 4, 0.5)):
-            part.curtain(CLEAR, DARK, cols=1.35, cap=0.07, out=0.08, room=1) if i % 2 else part.fill(DARK)
+    """The court side of the cross wing: a fine black grid over the whole wall. On every floor shiny dark panels, a low
+    vent and a tall pane, most of them with a pale blind."""
+    wall, level = cell.wall, cell.wall.b.level
+    edges, _ = bays(wall.width)
+    cell.fill(SHINE)
+    heads = (0.72, 1.1, 2.48)  # Tops of panel, vent and pane over the floor.
+    for k in range(6):
+        v = FIRST + k * FLOOR
+        for bay in edges:
+            for i, (a, e) in enumerate(zip(bay, bay[1:]) if level == 0 else [(bay[0], bay[-1])]):
+                room = dict(edge=PANE, dirt=(0.35, 0.1), rnd=wall.b.chance(wall.points[0][0], bay[i - i % 2], v), uv=(bay[i - i % 2], v))
+                for low, high in itertools.pairwise(heads if level == 0 else (heads[0], heads[2])):
+                    wall.sheet(a, e, v + low, v + high, 0.02, PALE, **room)
+    if level == 0:
+        for u in {round(u, 3) for bay in edges for u in bay}:
+            wall.box(u - 0.025, u + 0.025, FIRST, wall.top - 0.3, 0.0, 0.09, LINE, under=False)
+        for k, h in itertools.product(range(6), (0.0, *heads)):
+            wall.box(0.0, wall.width, FIRST + k * FLOOR + h - 0.02, FIRST + k * FLOOR + h + 0.02, 0.0, 0.07, LINE)
 
 
 def build(b):
@@ -90,8 +112,7 @@ def build(b):
         court = 20 < wall.width < 25
         if court:
             dark(wall.cell)
-            for i in range(4):
-                u = 1.6 + i * (wall.width - 3.2) / 3
+            for u in bays(wall.width)[1]:
                 wall.pillar(u, -0.6, wall.ground(u, -0.6), FIRST, 0.62, CONC, joints=())
         elif wall.width > 20:
             silver(wall.cell)
@@ -108,13 +129,15 @@ def build(b):
         else:
             wall.cell.fill()
     for wall in lower.walls:
-        foot, glass, head = wall.cell.rows(-1.95 - wall.bottom, 2.75, None)
+        court = wall.width > 20 and wall.facing in ("E", "W")
+        sill = wall.ground(wall.width / 2) + 0.04 if court else -1.95  # The doors of the courts stand on the paving.
+        foot, glass, head = wall.cell.rows(sill - wall.bottom, 0.8 - sill, None)
         foot.fill()
         head.fill()
-        if 20 < wall.width < 25:
-            parts = glass.cols(6.4, 2.0, 5.6, 2.0, None)
+        if court:  # Glazed behind the columns, with two doors.
+            parts = glass.cols(8.6, 2.0, 4.5, 2.0, None)
             for i, part in enumerate(parts):
-                part.doors(DARK, CLEAR, height=2.3) if i % 2 else part.curtain(CLEAR, DARK, cols=1.35, rows=(2.1,), cap=0.07, out=0.07)
+                part.doors(LINE, CLEAR, height=2.5) if i % 2 else part.curtain(PALE, LINE, cols=1.2, rows=(0.75,), cap=0.06, out=0.07)
         elif wall.width > 15:
             glass.openings(4.6, 2.6, 1.5, 0.95, CLEAR, SLATE, recess=0.1, cols=2)
         else:
