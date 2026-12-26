@@ -34,8 +34,9 @@ WORLD = box(-1246, -742, 598, 846)
 # cutting below, so it gets no curbs, paint or street things.
 DECK = shapely.union_all([LineString([(218.2, -530.8), (277.2, -595.0)]), LineString([(267.4, -603.4), (210.0, -541.5)])]).buffer(9, cap_style="flat")
 # Raised walks the City counts as part of a building: middle line from the low end, width, height of the high end.
-# This one leads from Swann Mall up to the terrace of the Professional Faculties building.
-DECKS = [{"p": [81.75, 45.7, 97.25, 72.7], "w": 8.6, "y": 1.42}]
+# This one leads from Swann Mall up to the terrace of the Professional Faculties building. The door leads from the
+# lower court under it: x, z, floor, width and height as in data/osm/openings.json.
+DECKS = [{"p": [81.75, 45.7, 97.25, 72.7], "w": 8.6, "y": 1.42, "doors": [[92.87, 73.46, -2.12, 2.4, 2.5]]}]
 # Strips other modules build on: the free-standing letters in front of HNSC.
 RESERVED = [LineString([(45, -5), (35, 1)])]
 GUTTER = 0.28  # concrete pan between asphalt and curb face

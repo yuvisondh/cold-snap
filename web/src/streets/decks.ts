@@ -1,4 +1,4 @@
-import type { Heights } from "./heights";
+import type { Heights, MappedStreets } from "./heights";
 import { Line } from "./lines";
 import type { Shape } from "./shape";
 
@@ -9,29 +9,37 @@ const PAVER = [0.6, 0.3] as const;
 const [PALE, DARK, SAND] = ["#c9c6bf", "#5b5d60", "#6b665d"];
 /** Rows between dark cross bands, and rows in one band. */
 const [EVERY, BAND] = [21, 3];
+/** Metres of the terrace behind the high end where the terrain still lies below it. */
+const LANDING = 3.2;
 
 interface Deck {
   line: Line;
+  /** The line with the landing on the terrace. */
+  whole: Line;
   half: number;
   from: number;
   to: number;
+  doors: MappedStreets["decks"][number]["doors"];
 }
 
 /** Straight raised walks from the ground up to a terrace, paved like the courts, on solid walls. */
 export class Decks {
   private readonly decks: Deck[];
 
-  /** Middle line from the low end to the high end, width, and height of the high end. */
-  constructor(rows: { p: number[]; w: number; y: number }[], private readonly heights: Pick<Heights, "base">, private readonly chunkOf: (x: number, z: number) => string) {
-    this.decks = rows.map(({ p, w, y }) => ({ line: new Line(p), half: w / 2, from: heights.base(p[0]!, p[1]!) + 0.01, to: y }));
+  constructor(rows: MappedStreets["decks"], private readonly heights: Pick<Heights, "base">, private readonly chunkOf: (x: number, z: number) => string) {
+    this.decks = rows.map(({ p, w, y, doors }) => {
+      const line = new Line(p);
+      const { x, z, lx, lz } = line.spot(line.length);
+      return { line, whole: new Line([...p, x - lz * LANDING, z + lx * LANDING]), half: w / 2, from: heights.base(p[0]!, p[1]!) + 0.01, to: y, doors };
+    });
   }
 
-  private level = ({ line, from, to }: Deck, s: number) => from + ((to - from) * s) / line.length;
+  private level = ({ line, from, to }: Deck, s: number) => from + (to - from) * Math.min(s / line.length, 1);
 
-  /** Height of the paving, or null beside it. */
+  /** Height of the paving and the landing behind it, or null beside them. */
   heightAt = (x: number, z: number): number | null => {
     for (const deck of this.decks) {
-      const { s, left, away } = deck.line.near(x, z);
+      const { s, left, away } = deck.whole.near(x, z);
       if (Math.abs(left) <= deck.half && Math.abs(Math.abs(left) - away) < 0.01) return this.level(deck, s);
     }
     return null;
@@ -68,15 +76,28 @@ export class Decks {
           quad(row * deep, Math.min(row + (dark(row) ? BAND : EVERY - BAND), rows) * deep, -half, half);
         }
       }
-      const stops = line.stops(2);
-      const foot = Math.min(...stops.flatMap((s) => [-1, 1].map((side) => { const [x, , z] = at(s, side * (half + 1.5)); return this.heights.base(x, z); }))) - 0.4;
+      const foot = Math.min(...line.stops(2).flatMap((s) => [-1, 1].map((side) => { const [x, , z] = at(s, side * (half + 1.5)); return this.heights.base(x, z); }))) - 0.4;
+      shape.use("concrete", "#b5aa98");
       for (const side of [-1, 1]) {
-        const rings = stops.map((s) => {
-          const top = at(s, side * half);
-          const wall: P3[] = [[top[0], foot, top[2]], top];
-          return side > 0 ? wall.reverse() : wall;
-        });
-        shape.use("concrete", "#b5aa98").sweep(rings, stops, () => [0.15, 0.35, 1]);
+        /** Upright strip of the side wall. Without `high` it reaches up to the paving. */
+        const strip = (from: number, to: number, low: number, high?: number) => {
+          const stops = [from, ...line.stops(2).filter((s) => s > from + 0.05 && s < to - 0.05), to];
+          const rings = stops.map((s) => {
+            const [x, y, z] = at(s, side * half);
+            const wall: P3[] = [[x, low, z], [x, high ?? y, z]];
+            return side > 0 ? wall.reverse() : wall;
+          });
+          shape.sweep(rings, stops, () => [0.15, 0.35, 1]);
+        };
+        let done = 0;
+        const doors = deck.doors.map(([x, z, floor, wide, tall]) => ({ ...line.near(x, z), floor, wide, tall })).filter((d) => d.left * side > 0).sort((a, b) => a.s - b.s);
+        for (const { s, floor, wide, tall } of doors) {
+          strip(done, s - wide / 2, foot);
+          done = s + wide / 2;
+          strip(s - wide / 2, done, foot, floor);
+          strip(s - wide / 2, done, floor + tall);
+        }
+        strip(done, line.length, foot);
       }
     }
   }
