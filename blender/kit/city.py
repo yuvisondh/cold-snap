@@ -222,9 +222,15 @@ def roofs(faces):
     return sorted(out, key=lambda r: -r["area"])
 
 
-def masses(faces, step=1.0, least=12.0, tolerance=0.35):
-    """Clean (outline, top) blocks: touching flat roofs within `step` metres of height, joined."""
-    flat = [r for r in roofs(faces) if r["flat"]]
+def slopes(roof):
+    """True for a roof that visibly slopes."""
+    return roof["normal"][1] < 0.998 and roof["top"] - roof["low"] > 0.5
+
+
+def masses(faces, step=1.0, least=12.0, tolerance=0.35, level=False):
+    """Clean (outline, top) blocks: touching flat roofs within `step` metres of height, joined. Roofs of up to
+    25 degrees count as flat, unless `level` is true."""
+    flat = [r for r in roofs(faces) if r["flat"] and not (level and slopes(r))]
     group = list(range(len(flat)))
 
     def find(i):
