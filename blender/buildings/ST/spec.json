@@ -82,8 +82,10 @@
     "parapet_m": 0.4,
     "edge": "rounded dark metal roll about 0.5 m thick on the theatres",
     "equipment": [
-      "Three dark pointed glass roof lights like folded paper, 4 to 6 m across",
-      "A long low green-black roof light on the largest theatre"
+      "Two dark pointed glass roof lights like folded paper, 6 to 9 m across: one near Science B, one next to the Social Sciences tower",
+      "A long low green-black roof light on the north theatre, 8 m long and 3 m high: upright dark glass to the east, a sloping back to the west",
+      "Pale joints across the theatre roofs",
+      "A shed at the north corner with a cream ribbed roof sloping down to the east"
     ]
   },
   "entrances": [
@@ -112,6 +114,17 @@
     "https://discover.ucalgary.ca/portal/landmarks",
     "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
   ],
-  "assumptions": ["Wall details are read from aerials; no street-level photo of the outside was found."],
-  "unseen": ["ground level on all sides except beside Social Sciences"]
+  "assumptions": [
+    "Wall details are read from aerials; no street-level photo of the outside was found.",
+    "Dark glazed fronts of the entrance hall on the east side: width and place are guesses; the door at its south end comes from OpenStreetMap.",
+    "Loading door and service door on the west side, facing the yard, are guesses.",
+    "Windows and legs of the bridge to Biological Sciences are guesses.",
+    "The second folded roof light is not in the City shape; its place is worked out from one aerial photo, about 2 m uncertain."
+  ],
+  "unseen": [
+    "ground level on all sides except beside Social Sciences",
+    "walls of the entrance hall on the east side",
+    "west side towards the yard",
+    "underside of the bridge"
+  ]
 }
