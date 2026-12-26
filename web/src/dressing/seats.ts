@@ -173,9 +173,9 @@ function cafeSeat(i: number, n: number): [x: number, z: number, turn: number] {
 
 /** The red garden chair of the campus: wide flat arms, slanted legs, four boards for a back, all of one thick plastic. */
 function redChair(s: Shape): void {
-  const red = (hex = "#b3121c") => s.use("tinted", hex, { rough: 0.48, dirt: 0.05 });
+  const red = (hex: string) => s.use("tinted", hex, { rough: 0.58, dirt: 0.04 });
   // Sun and weather have not bleached them all the same.
-  red(["#b3121c", "#ac111b", "#b9151e"][Math.floor(s.chance() * 3)]);
+  red(["#bd0a13", "#b40a12", "#c40d16"][Math.floor(s.chance() * 3)]);
   for (const e of [-1, 1]) {
     s.at(e * 0.315, -0.01, 0.43, 0, -0.44).box(0.026, 0.62, 0.115, 0.004);
     s.at(e * 0.286, 0.13, -0.31, 0, 1.27).box(0.026, 0.68, 0.135, 0.004);
