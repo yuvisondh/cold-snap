@@ -1,9 +1,10 @@
-import { DoubleSide, type DataTexture } from "three/webgpu";
+import { DoubleSide } from "three/webgpu";
 import {
-  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, texture, time, uv, vec2, vec3, vec4,
+  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { lawnColour } from "./ground";
+import type { Textures } from "./load";
 import {
   bump, connect, local, out, plainNormal, SNOW, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3,
 } from "./surface";
@@ -125,11 +126,11 @@ export function waterMaterial(tex: Sampler): SurfaceMaterial {
 }
 
 /** Sprigs from the leaf picture: glow against the light, turn with the year, carry snow and frost. */
-export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial {
+export function leafMaterial(tex: Sampler, leaves: Textures["leaves"]): SurfaceMaterial {
   const material = connect(new SurfaceMaterial({ color: 0x5f7f2f, side: DoubleSide }), Fn((builder) => {
     const { autumnNode, leafNode, snowNode } = builder.material as SurfaceMaterial;
     const coord = surfaceUv();
-    const leaf = (leafNode ? vec4(leafNode) : texture(leaves, coord)).toVar();
+    const leaf = (leafNode ? vec4(leafNode) : leaves.sample(coord)).toVar();
     const wear = surfaceWear().toVar();
     const plain = plainNormal().toVar();
     const isLeaf = smoothstep(0.15, 0.3, leaf.g).toVar();
@@ -158,7 +159,7 @@ export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial
     return colour.clamp(0.01, 0.85);
   })(), { scatter: true });
   material.specularIntensityNode = out.gloss;
-  material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : texture(leaves, uvNode ?? uv())).a.greaterThan(0.5);
+  material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : leaves.sample(uvNode ?? uv())).a.greaterThan(0.5);
   material.maskNode = material.maskFor(material);
   return material;
 }

@@ -1,198 +1,14 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, type Node, RGFormat } from "three/webgpu";
+import type { Node } from "three/webgpu";
 import {
   Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
-  reflector, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4,
+  reflector, sin, smoothstep, step, time, uniform, vec2, vec3, vec4,
 } from "three/tsl";
-import type { Building } from "../world/buildings";
-import type { Surface } from "../world/ground";
 import { shared } from "../world/shared";
-import type { Rect, Terrain } from "../world/terrain";
+import type { Rect } from "../world/terrain";
+import type { Textures } from "./load";
+import { LANE } from "./maps";
 import { connect, local, out, SNOW, SurfaceMaterial, surfaceWear, type F, type Sampler, type V2, type V3 } from "./surface";
 import { LAYERS, type LayerName } from "./textures";
-
-// --- Maps of the whole campus, painted from City data when the page loads. ---
-
-const WIDTH = 2048;
-/** One in three larger concrete plazas is laid with pavers. A guess: the City data does not say which. */
-const isPaved = (s: Surface, i: number) => s.kind === "concrete" && area(s.rings[0]!) > 120 && (i * 2654435761) % 3 === 0;
-
-const area = (ring: [number, number][]) =>
-  Math.abs(ring.reduce((sum, [x, z], i) => { const [a, b] = ring[(i + 1) % ring.length]!; return sum + x * b - a * z; }, 0) / 2);
-
-export interface Maps {
-  /** Asphalt, concrete, pavers, gravel. */
-  cover: DataTexture;
-  /** Low spots, closeness to paths, closeness to buildings. */
-  around: DataTexture;
-  /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. */
-  across: DataTexture;
-  /** See `laneMap`. */
-  lanes: DataTexture;
-}
-
-export function paintMaps(surfaces: Surface[], buildings: Building[], terrain: Terrain, roads: RoadLine[], rect: Rect): Maps {
-  const scale = WIDTH / (rect.maxX - rect.minX);
-  const height = Math.round((rect.maxZ - rect.minZ) * scale);
-  const paint = (draw: (fill: (colour: string, rings: (readonly number[])[][], z: number) => void) => void) => {
-    const context = new OffscreenCanvas(WIDTH, height).getContext("2d", { willReadFrequently: true })!;
-    draw((colour, rings, z) => {
-      context.fillStyle = colour;
-      context.beginPath();
-      for (const ring of rings) {
-        ring.forEach((p, i) => context[i ? "lineTo" : "moveTo"]((p[0]! - rect.minX) * scale, (p[z]! - rect.minZ) * scale));
-        context.closePath();
-      }
-      context.fill("evenodd");
-    });
-    return context.getImageData(0, 0, WIDTH, height).data;
-  };
-  const hard = paint((fill) => surfaces.forEach((s, i) => {
-    if (s.kind === "water") return;
-    fill(s.kind === "gravel" ? "#000" : s.kind === "road" || s.kind === "paved" ? "#f00" : isPaved(s, i) ? "#00f" : "#0f0", s.rings, 1);
-  }));
-  const loose = paint((fill) => {
-    for (const s of surfaces) fill(s.kind === "gravel" ? "#f00" : s.kind === "path" || s.kind === "sidewalk" ? "#0f0" : "#000", s.rings, 1);
-    for (const b of buildings) for (const face of b.faces) fill("#00f", [face], 2);
-  });
-
-  const count = WIDTH * height;
-  const cover = new Uint8Array(count * 4);
-  for (let channel = 0; channel < 4; channel++) {
-    const plane = new Float32Array(count);
-    const from = channel === 3 ? loose : hard;
-    const at = channel === 3 ? 0 : channel;
-    for (let i = 0; i < count; i++) plane[i] = from[i * 4 + at]!;
-    // Two small blurs turn the edge into a slope about two metres wide; the shader cuts it sharp again.
-    box(plane, WIDTH, height, 1);
-    box(plane, WIDTH, height, 1);
-    for (let i = 0; i < count; i++) cover[i * 4 + channel] = plane[i]!;
-  }
-
-  const [w, h] = [WIDTH / 2, height >> 1];
-  const cell = 2 / scale;
-  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i++) {
-      const j = (y * 2 * WIDTH + x * 2) * 4;
-      planes[0][i] = terrain.heightAt(rect.minX + (x + 0.5) * cell, rect.minZ + (y + 0.5) * cell);
-      planes[1][i] = loose[j + 1]! * 1.6;
-      planes[2][i] = loose[j + 2]!;
-    }
-  }
-  // Low spots: how far the ground lies below its surroundings, 128 is level, 0.25 m deep is full.
-  const level = planes[0].slice();
-  box(level, w, h, 4);
-  box(level, w, h, 4);
-  for (let i = 0; i < level.length; i++) planes[0][i] = 128 + (level[i]! - planes[0][i]!) * 510;
-  for (const plane of [planes[1], planes[1], planes[2], planes[2]]) box(plane, w, h, 1);
-  const around = new Uint8Array(w * h * 4);
-  planes.forEach((plane, c) => { for (let i = 0; i < w * h; i++) around[i * 4 + c] = Math.min(255, Math.max(0, plane[i]!)); });
-  const lanes = new DataTexture(laneMap(roads, rect, w, h), w, h, RGFormat);
-  lanes.magFilter = lanes.minFilter = LinearFilter;
-  lanes.needsUpdate = true;
-  return { cover: map(cover, WIDTH, height), around: map(around, w, h), across: directions(cover, w, h), lanes };
-}
-
-/** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */
-function directions(cover: Uint8Array, w: number, h: number): DataTexture {
-  const [even, odd] = [new Float32Array(w * h), new Float32Array(w * h)];
-  const at = (x: number, y: number) => { const j = (y * 2 * w * 2 + x * 2) * 4; return cover[j + 1]! + cover[j + 2]!; };
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const [gx, gy] = [at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)];
-      even[y * w + x] = gx * gx - gy * gy;
-      odd[y * w + x] = 2 * gx * gy;
-    }
-  }
-  const angle = new Uint8Array(w * h * 4);
-  for (const plane of [even, odd]) for (let i = 0; i < 2; i++) box(plane, w, h, 2);
-  for (let i = 0; i < w * h; i++) angle[i * 4] = ((Math.round((Math.atan2(odd[i]!, even[i]!) / 2 / Math.PI) * 16) + 16) % 16) * 16;
-  const texture = new DataTexture(angle, w, h);
-  texture.needsUpdate = true;
-  return texture;
-}
-
-/** A row of data/osm/roads.json. */
-export interface RoadLine {
-  kind: string;
-  service?: string;
-  oneway?: boolean;
-  lanes?: number;
-  points: [x: number, z: number][];
-}
-
-export const LANE = 3.5;
-const REACH = 8;
-
-/**
- * Where wheels run, from the mapped road lines. Red: metres across the road, counted so that lanes start at multiples
- * of `LANE` (128 is 0, 12 steps per metre). Green: how lane-like the place is. Open parts of parking lots have none.
- */
-export function laneMap(roads: RoadLine[], rect: Rect, width: number, height: number): Uint8Array {
-  const cell = (rect.maxX - rect.minX) / width;
-  const best = new Float32Array(width * height).fill(REACH);
-  const data = new Uint8Array(width * height * 2).fill(128);
-  for (let i = 1; i < data.length; i += 2) data[i] = 0;
-  for (const { kind, service, oneway, lanes, points } of roads) {
-    if (kind === "track") continue;
-    const count = lanes ?? (kind === "service" ? 1 : oneway ? (kind === "secondary" || kind === "motorway" ? 2 : 1) : 2);
-    const shift = count % 2 ? LANE / 2 : 0;
-    const strength = service === "parking_aisle" ? 0.55 : kind === "service" ? 0.8 : 1;
-    for (let p = 1; p < points.length; p++) {
-      const [[ax, az], [bx, bz]] = [points[p - 1]!, points[p]!];
-      const [dx, dz] = [bx - ax, bz - az];
-      const length = Math.hypot(dx, dz);
-      if (!length) continue;
-      const range = (a: number, b: number, from: number, limit: number) =>
-        [Math.max(0, Math.floor((Math.min(a, b) - REACH - from) / cell)), Math.min(limit - 1, Math.ceil((Math.max(a, b) + REACH - from) / cell))] as const;
-      const [x0, x1] = range(ax, bx, rect.minX, width);
-      const [y0, y1] = range(az, bz, rect.minZ, height);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const [px, pz] = [rect.minX + (x + 0.5) * cell - ax, rect.minZ + (y + 0.5) * cell - az];
-          const along = (px * dx + pz * dz) / length;
-          // Past the end of the whole line there is no road; at a bend the nearest corner counts.
-          if ((along < 0 && p === 1) || (along > length && p === points.length - 1)) continue;
-          const beyond = Math.max(0, -along, along - length);
-          const side = (px * dz - pz * dx) / length;
-          const far = Math.hypot(side, beyond);
-          const i = y * width + x;
-          if (far >= best[i]!) continue;
-          best[i] = far;
-          data[i * 2] = 128 + (Math.sign(side) * far + shift) * 12;
-          data[i * 2 + 1] = 255 * strength * Math.min(1, Math.max(0, (count * LANE) / 2 + 1 - far));
-        }
-      }
-    }
-  }
-  return data;
-}
-
-/** Mean over a square of 2 * reach + 1 cells, in place. */
-export function box(plane: Float32Array, width: number, height: number, reach: number): void {
-  const line = new Float32Array(Math.max(width, height));
-  const pass = (start: number, stride: number, count: number) => {
-    let sum = 0;
-    for (let i = 0; i < count; i++) line[i] = plane[start + i * stride]!;
-    const get = (i: number) => line[Math.min(Math.max(i, 0), count - 1)]!;
-    for (let i = -reach; i <= reach; i++) sum += get(i);
-    for (let i = 0; i < count; i++) {
-      plane[start + i * stride] = sum / (2 * reach + 1);
-      sum += get(i + reach + 1) - get(i - reach);
-    }
-  };
-  for (let y = 0; y < height; y++) pass(y * width, 1, width);
-  for (let x = 0; x < width; x++) pass(x, width, height);
-}
-
-function map(data: Uint8Array, width: number, height: number): DataTexture {
-  const texture = new DataTexture(data, width, height);
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 // --- Lawn colour, shared by the ground and the grass blades that stand on it. ---
 
@@ -224,7 +40,7 @@ export interface Mirror {
   place(y: number, on: boolean): void;
 }
 
-export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boolean): { material: SurfaceMaterial; mirror: Mirror } {
+export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop: boolean): { material: SurfaceMaterial; mirror: Mirror } {
   const mirror = laptop ? reflector({ resolutionScale: 0.5, bounces: false }) : null;
   const mirrorOn = uniform(0);
   if (mirror) {
@@ -238,8 +54,8 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     const xz = positionWorld.xz.toVar();
     const wear = surfaceWear().toVar();
     const spot = xz.sub(vec2(rect.minX, rect.minZ)).div(vec2(rect.maxX - rect.minX, rect.maxZ - rect.minZ));
-    const cover = texture(maps.cover, spot).toVar();
-    const around = texture(maps.around, spot).toVar();
+    const cover = maps.cover.sample(spot).toVar();
+    const around = maps.around.sample(spot).toVar();
     // Beyond the maps there is only grass; without this their last row would smear to the horizon.
     const inside = smoothstep(0, 0.015, spot.x.min(spot.y).min(spot.x.oneMinus()).min(spot.y.oneMinus())).toVar();
     cover.mulAssign(inside);
@@ -256,7 +72,7 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     const ragged = mid.g.sub(0.5).mul(0.045).add(fine.g.sub(0.5).mul(0.05)).toVar();
     const cut = (x: F, softness = 0.02): F => { const e = max(x.fwidth().mul(0.75), softness); return smoothstep(e.negate(), e, x); };
     // Slabs and pavers turn with their path.
-    const angle = texture(maps.across, spot).level(int(0)).r.mul(255 / 256 * Math.PI).toVar();
+    const angle = maps.across.sample(spot).level(int(0)).r.mul(255 / 256 * Math.PI).toVar();
     const turn = (v: V2): V2 => vec2(v.x.mul(angle.cos()).add(v.y.mul(angle.sin())), v.y.mul(angle.cos()).sub(v.x.mul(angle.sin())));
     const [laid, lx, ly] = [turn(xz).toVar(), turn(dx).toVar(), turn(dy).toVar()];
     const paved = cover.r.add(cover.g).add(cover.b).add(cover.a);
@@ -276,7 +92,7 @@ export function groundMaterial(tex: Sampler, maps: Maps, rect: Rect, laptop: boo
     // Wheels keep to two tracks in each lane, a little unsteadily. Away from mapped lanes there are none.
     const [wheels, between] = [float(0).toVar(), float(0).toVar()];
     If(isRoad.greaterThan(0.01), () => {
-      const drive = texture(maps.lanes, spot).level(int(0)).toVar();
+      const drive = maps.lanes.sample(spot).level(int(0)).toVar();
       const lane = fract(drive.r.mul(255).sub(128).div(12).add(broad.r.sub(0.5).mul(0.9)).div(LANE)).sub(0.5).abs().mul(LANE).toVar();
       const used = drive.g.mul(inside).mul(isRoad).mul(mid.r.mul(0.6).add(0.7)).clamp(0, 1).toVar();
       wheels.assign(smoothstep(0.42, 0.12, lane.sub(0.8).abs()).mul(used));

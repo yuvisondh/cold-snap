@@ -1,12 +1,13 @@
 import {
   DoubleSide, MeshPhysicalNodeMaterial, PhysicalLightingModel, Vector4,
-  type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder,
+  type LightingModelDirectInput, type Node, type NodeBuilder,
 } from "three/webgpu";
 import {
   attribute, cameraViewMatrix, cross, dFdx, dFdy, diffuseColor, faceDirection, float, floor, Fn, fract, instanceIndex, int, materialColor, materialReference, mix,
-  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
+  normalGeometry, normalView, normalViewGeometry, positionGeometry, positionView, positionViewDirection, property, select, smoothstep, uniform, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
+import type { Textures } from "./load";
 import { LAYERS, type LayerName } from "./textures";
 
 export type F = Node<"float">;
@@ -146,9 +147,9 @@ export const look = (name: "a" | "b" | "c" | "d" | "e" | "f") => materialReferen
 export type Sampler = ReturnType<typeof sampler>;
 
 /** Reads a layer at a position in metres. Give the slopes `dx` and `dy` inside a branch or loop. */
-export function sampler(layers: DataArrayTexture) {
+export function sampler(layers: Textures["layers"]) {
   const at = (layer: Node<"int">, coord: V2, dx?: V2, dy?: V2): V4 => {
-    const sample = texture(layers, coord).depth(layer);
+    const sample = layers.sample(coord).depth(layer);
     return (dx && dy ? sample.grad(dx, dy) : sample) as unknown as V4;
   };
   return {
