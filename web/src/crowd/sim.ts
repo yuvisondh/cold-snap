@@ -23,6 +23,8 @@ export interface Ground {
   heightAt: (x: number, z: number) => number;
   /** Upright round things: x, z, radius. */
   posts: [number, number, number][];
+  /** Seats: the middle of each bench and the compass direction it faces. */
+  benches: { x: number; z: number; h: number }[];
 }
 
 export interface Scene {
@@ -82,6 +84,7 @@ export interface Person {
   deck: boolean;
   /** Waiting for a bus or train: the stop or platform side. */
   stop: string | null;
+  seated: boolean;
   reading: boolean;
   /** What is left of a slip, 1 to 0, and the side it goes to. */
   slip: number;
@@ -195,9 +198,10 @@ export class Crowd {
     const tries = fresh ? Math.min(missing * 5, 300) : 3;
     const warm = clamp((scene.weather.feelsLike + 12) / 26, 0, 1);
     const standing = this.wanted * (0.05 + 0.11 * warm);
+    const mild = scene.weather.feelsLike > 7 && scene.weather.precipitation === "none" && scene.weather.snowDepth < 0.01 && scene.weather.wetness < 0.2;
     let still = this.people.reduce((n, p) => n + (p.track ? 0 : 1), 0);
     for (let i = 0; i < tries && this.people.length < this.wanted; i++) {
-      if (still < standing && this.random() < 0.3) still += this.gather(scene, fresh);
+      if (still < standing && this.random() < 0.3) still += mild && this.random() < 0.45 ? this.rest(scene, fresh) : this.gather(scene, fresh);
       else this.set(scene, moment, fresh);
     }
   }
@@ -314,6 +318,27 @@ export class Crowd {
     return size;
   }
 
+  /** One or two people on a bench. Returns how many. */
+  private rest(scene: Scene, fresh: boolean): number {
+    const near = this.ground.benches.filter((b) => Math.hypot(b.x - scene.x, b.z - scene.z) < scene.reach);
+    const bench = near[Math.floor(this.random() * near.length)];
+    if (!bench || (!fresh && !scene.hidden(bench.x, bench.z))) return 0;
+    if (this.people.some((p) => Math.hypot(p.pose.x - bench.x, p.pose.z - bench.z) < 1.2)) return 0;
+    const size = this.random() < 0.6 ? 1 : 2;
+    if (this.free.length < size) return 0;
+    const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
+    const a = bench.h * RAD;
+    const until = this.clock + 60 + this.random() * 400;
+    for (let rank = 0; rank < size; rank++) {
+      const side = size > 1 ? (rank ? 0.42 : -0.42) : (this.random() - 0.5) * 0.7;
+      const p = this.add(bench.x, bench.z, group);
+      this.put(p, bench.x + Math.cos(a) * side + Math.sin(a) * 0.04, bench.z + Math.sin(a) * side - Math.cos(a) * 0.04, bench.h);
+      p.pose.clip = this.cast.clip(p.figure.sex, "sit");
+      Object.assign(p, { seated: true, until, then: "join" });
+    }
+    return size;
+  }
+
   /** Puts a new person on the stage, standing. The caller says where they go. */
   add(x: number, z: number, group: Group | null): Person {
     const row = this.free.pop();
@@ -322,7 +347,7 @@ export class Crowd {
     const still = this.cast.clip(figure.sex, this.random() < 0.5 ? "idle" : "breathe");
     const person: Person = {
       row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
-      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null,
+      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false,
       reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0,
     };
     group?.members.push(person);
@@ -342,6 +367,7 @@ export class Crowd {
 
   /** Starts a walk. */
   send(p: Person, track: Track, s: number, then: Next): void {
+    p.seated = false;
     p.track = track;
     p.s = s;
     p.then = then;
@@ -587,6 +613,7 @@ export class Crowd {
     const speaking = group ? this.speakerOf(group) === p : false;
     if (p.track ? p.v > 0.3 : p.v > 0.6) this.play(p, p.gait);
     else if (p.track) this.play(p, p.still);
+    else if (p.seated) this.play(p, this.cast.clip(sex, "sit"));
     else if (p.reading) this.play(p, this.cast.clip(sex, "phone"));
     else if (group) this.play(p, speaking ? this.cast.clip(sex, "talk") : p.seed < 0.5 ? this.cast.clip(sex, "listen") : p.still);
     else this.play(p, p.still);
@@ -595,11 +622,11 @@ export class Crowd {
     pose.phase += clip.stride ? (p.v * dt) / (clip.stride * pose.height) : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
     if (pose.before) {
       pose.beforePhase += pose.before.stride ? (p.v * dt) / (pose.before.stride * pose.height) : dt / pose.before.seconds;
-      pose.fade -= dt / 0.4;
+      pose.fade -= dt / (pose.before.name === "sit" ? 1 : 0.4); // getting up takes a moment
       if (pose.fade <= 0) pose.before = null, pose.fade = 0;
     }
     // Arms: reading a phone or talking with the hands while walking.
-    const upper = clip.stride && p.pace < 2 ? (p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : null) : null;
+    const upper = p.seated ? (p.reading ? "phone" : null) : clip.stride && p.pace < 2 ? (p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : null) : null;
     if (upper) {
       pose.upper = this.cast.clip(sex, upper);
       pose.upperPhase += dt / pose.upper.seconds;
@@ -614,7 +641,7 @@ export class Crowd {
     const wobble = p.slip > 0 ? Math.sin((1 - p.slip) * Math.PI) : 0;
     pose.leanForward = p.v * 0.012 + cold * 0.035 + (p.pace > 2 && p.v > 1.5 ? 0.05 : 0) - wobble * 0.2;
     pose.leanSide = wobble * 0.13 * p.slipSide * Math.cos((1 - p.slip) * 9);
-    pose.drop = wobble * 0.05;
+    pose.drop = p.seated ? 0.035 : wobble * 0.05;
     let floor = pose.y;
     if (p.track?.y) floor = p.track.y[clamp(Math.round(p.s / STEP), 0, p.track.y.length - 1)]!;
     else if (!p.deck) floor = this.ground.heightAt(pose.x, pose.z);
