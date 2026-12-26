@@ -74,4 +74,4 @@ def build(b):
             wall.cell.panels("metal#9aa0a2", 2.0, 3.0)
         block.roof("gravel#4a4a45", coping="metal#9aa0a2")
     for i in range(9):
-        b.stack(103 + i * 1.4, -150 - i * 2.2 + (i % 2) * 1.6, 1.8 + b.chance(i) * 1.2, radius=0.3, y=top)
+        b.stack(100 + i * 1.1, -160 + i * 1.9 + (i % 2) * 1.6, 1.8 + b.chance(i) * 1.2, radius=0.3, y=top)
