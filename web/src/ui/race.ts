@@ -72,7 +72,13 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   }
   // The server checks a ranked run against its own weather, so that one comes first.
   const today = mode === "ranked" ? await scores() : null;
-  const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? (await weatherOfTheDay()).weather;
+  const report = mode === "ranked" && !today?.weather ? await weatherOfTheDay() : null;
+  if (report?.state === "typical") {
+    // Nobody else would race in this weather, so it must not use up the one ranked run.
+    mode = "practice";
+    card("OFF", "This one is practice", "Today's weather could not be reached, so your ranked run is kept for later.");
+  }
+  const weather = mode === "practice" ? { ...world.weather } : today?.weather ?? report!.weather;
   clearRoute();
   view("world");
   racing(true);
