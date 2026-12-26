@@ -13,8 +13,7 @@ export type LayerName = keyof typeof LAYERS;
 const urls = import.meta.glob<string>("./textures/*/*.webp", { eager: true, query: "?url", import: "default" });
 
 /** Each file holds four grey pictures, 2 x 2. Returns them interleaved as RGBA, or writes them into `out`. */
-async function unpack(blob: Blob, out?: Uint8Array): Promise<Picture> {
-  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+function unpack(bitmap: ImageBitmap, out?: Uint8Array): Picture {
   const { width, height } = bitmap;
   const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true })!;
   context.drawImage(bitmap, 0, 0);
@@ -37,10 +36,11 @@ async function unpack(blob: Blob, out?: Uint8Array): Promise<Picture> {
 }
 
 const load = async (tier: string, name: string) => (await fetch(urls[`./textures/${tier}/${name}.webp`]!)).blob();
+const decode = (blob: Blob) => createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
 
 /** 4 x 2 sprigs in every size: red brightness, green twig 0 to leaf 1, blue thickness, alpha coverage. */
 export async function unpackLeaves(tier: "laptop" | "phone"): Promise<Picture[]> {
-  const { data, width, height } = await unpack(await load(tier, "leaves"));
+  const { data, width, height } = unpack(await load(tier, "leaves").then(decode));
   return coverageMips(data, width, height);
 }
 
@@ -50,8 +50,13 @@ export async function unpackLayers(tier: "laptop" | "phone"): Promise<Picture> {
   const names = Object.keys(LAYERS) as LayerName[];
   const files = names.map((name) => load(tier, name));
   const data = new Uint8Array(size * size * 4 * names.length);
-  // One at a time, because each needs 32 MB while it is unpacked.
-  for (const [i, name] of names.entries()) await unpack(await files[i]!, data.subarray(LAYERS[name][0] * size * size * 4));
+  // Each needs 32 MB while it is unpacked, so the browser decodes only one ahead.
+  let next = files[0]!.then(decode);
+  for (const [i, name] of names.entries()) {
+    const bitmap = await next;
+    if (i + 1 < files.length) next = files[i + 1]!.then(decode);
+    unpack(bitmap, data.subarray(LAYERS[name][0] * size * size * 4));
+  }
   return { data, width: size, height: size };
 }
 

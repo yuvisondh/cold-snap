@@ -39,7 +39,8 @@ export function settingsPanel(): Panel {
       h("p", {}, "Weather comes straight from Open-Meteo and Environment Canada, which see your internet address as any website does.")),
     fold("Credits and data",
       h("p", {}, "Cold Snap is an unofficial student project. It is not run or endorsed by the University of Calgary, the City of Calgary or Calgary Transit."),
+      h("p", {}, "Indoor corridors, rooms and furniture are illustrative. Routes follow OpenStreetMap and the university's public list of indoor routes; widths, heights, rooms and materials are our own guesses. This is not a floor plan: do not rely on it in an emergency."),
       h("ul", { class: "credits" }, ...credits(assets).map((c) => h("li", {}, h("b", {}, c.what), ` ${c.source}. ${c.licence}.`))),
-      h("p", { class: "small" }, "Contains information licensed under the Open Government Licence - City of Calgary. Walking paths © OpenStreetMap contributors, ODbL.")));
+      h("p", { class: "small" }, "Contains information licensed under the Open Government Licence - Canada and the Open Government Licence - City of Calgary. Walking paths © OpenStreetMap contributors, ODbL.")));
   return { title: "Settings and help", body };
 }

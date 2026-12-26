@@ -26,7 +26,8 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
   const only = query.get("only")?.split(",");
   const tier = query.get("tier") === "phone" || (!query.has("tier") && matchMedia("(pointer: coarse)").matches) ? "phone" : "laptop";
 
-  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance" });
+  // Reversed depth keeps roofs apart from the ground 8 km away, while hands and door frames may still be 10 cm away.
+  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
   await renderer.init();
   renderer.info.autoReset = false;
   const world = await createWorld(renderer, tier);
@@ -37,7 +38,10 @@ export async function start(canvas: HTMLCanvasElement): Promise<void> {
     // Materials and lighting always run, because nothing can be seen without them.
     if (only && !only.includes(name) && name !== "materials" && name !== "lighting") continue;
     const module = await create(world);
-    if (module.objects) world.scene.add(...module.objects);
+    for (const object of module.objects ?? []) {
+      object.userData.module = name; // For qa/cost.mjs.
+      world.scene.add(object);
+    }
     running.push(module);
   }
 

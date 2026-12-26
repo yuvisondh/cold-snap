@@ -1,6 +1,6 @@
 import { Color, type Node } from "three/webgpu";
 import {
-  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
+  Break, cameraViewMatrix, Discard, dFdx, dFdy, float, Fn, fract, frameId, hash, If, int, Loop, mix, positionGeometry, positionView, positionViewDirection,
   positionWorld, screenCoordinate, smoothstep, step, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -39,7 +39,7 @@ export interface Look {
   fuzz?: number;
 }
 
-export type Kind = "plain" | "relief" | "bark" | "skin" | "paint";
+export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint";
 
 const DIRT = vec3(0.105, 0.088, 0.066);
 
@@ -111,6 +111,14 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     colour.mulAssign(tone.mul(d.y).mul(2).add(1));
     colour.mulAssign(mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1)));
 
+    if (kind === "polished") {
+      // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
+      const chip = smoothstep(0.36, 0.46, grain.a).toVar();
+      const pale = mix(tint, vec3(0.74, 0.71, 0.66), 0.62);
+      const kinds = mix(mix(tint.mul(0.26), tint.mul(vec3(0.78, 0.66, 0.54)), smoothstep(0.34, 0.42, grain.r)), pale, smoothstep(0.5, 0.56, grain.r));
+      const veins = tex.noise(place, 0.19).g.mul(0.24).add(0.88);
+      colour.assign(mix(tint.mul(0.86).mul(mid.r.mul(0.1).add(0.95)), kinds.mul(veins), chip).mul(tone.mul(d.y).mul(2).add(1)));
+    }
     if (kind === "bark") {
       // Pale bark is birch or aspen: smooth, with dark marks across and black scars.
       const pale = smoothstep(0.42, 0.6, luminance(tint)).toVar();
@@ -131,6 +139,9 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     const rough = b.x.add(mid.r.sub(0.5).mul(0.22)).add(grain.a.oneMinus().mul(0.06)).toVar();
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
+
+    // Shoes dull the polish along the middle of a floor and leave faint scuffs.
+    if (kind === "polished") rough.assign(b.x.add(smoothstep(0.35, 0.75, broad.g).mul(0.12)).add(smoothstep(0.6, 0.8, mid.b).mul(0.08)).add(deep.mul(0.3)));
 
     // Edges wear through first where the grain stands proud. Paint can go altogether; the rest only in chips.
     const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
@@ -230,8 +241,8 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     const open = finish.z;
 
     // Road spray climbs from the sills; the roof gathers dust.
-    const splash = smoothstep(1.5, 0.15, p.y.add(patch.g.sub(0.5).mul(1.1)));
-    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.22))) : float(0)).clamp(0, 0.92).toVar();
+    const splash = smoothstep(0.95, 0.15, p.y.add(patch.g.sub(0.5).mul(0.3)));
+    const dirt = finish.w.add(moving ? paint.a.mul(splash.mul(0.95).add(patch.b.mul(0.06))) : float(0)).clamp(0, 0.92).toVar();
     colour.assign(mix(colour, vec3(0.19, 0.17, 0.145).mul(fine.g.mul(0.5).add(0.75)), dirt));
     rough.assign(mix(rough, float(0.93), dirt));
     metal.mulAssign(dirt.oneMinus());
@@ -255,24 +266,28 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
 }
 
 /** Chain-link or punched sheet: a pattern of holes that turns into an even dither when it gets too fine to see. */
-export function fenceMask(coord: V2): Node<"bool"> {
+export function fenceMask(coord: V2, moving: boolean): Node<"bool"> {
   const p = vec2(coord.x.add(coord.y), coord.x.sub(coord.y)).div(0.05 * Math.SQRT2);
   const wire = fract(p).sub(0.5).abs();
   const near = float(0.5).sub(wire.x.max(wire.y)).mul(0.05);
   const pixel = p.fwidth().length().mul(0.05).toVar();
   const solid = smoothstep(pixel.mul(0.5), pixel.mul(-0.5), near.sub(0.002));
-  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel));
+  return cover(solid, 0.16, smoothstep(0.012, 0.035, pixel), moving);
 }
 
 /** Woven or expanded metal, about two thirds solid: fine rows of slots up close, an even veil from a few metres on. */
-export function meshMask(coord: V2): Node<"bool"> {
+export function meshMask(coord: V2, moving: boolean): Node<"bool"> {
   const row = coord.y.div(0.01);
   const slot = step(0.6, fract(row)).mul(step(0.2, fract(coord.x.div(0.03).add(row.floor().mul(0.5)))));
-  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()));
+  return cover(slot.oneMinus(), 0.68, smoothstep(0.0015, 0.004, coord.fwidth().length()), moving);
 }
 
-/** Shows the pattern near by, and further away a steady share of the pixels. */
-function cover(pattern: F, share: number, far: F): Node<"bool"> {
-  const dither = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
+/**
+ * Shows the pattern near by, and further away a steady share of the pixels. With `moving`, other pixels are chosen in every
+ * frame: laptops blend frames, which turns the dots into an even veil. Phones do not, so there the dots stay where they are.
+ */
+function cover(pattern: F, share: number, far: F, moving: boolean): Node<"bool"> {
+  const spot = moving ? screenCoordinate.add(float(frameId.mod(64)).mul(5.588238)) : screenCoordinate;
+  const dither = fract(fract(spot.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
   return mix(pattern, float(share), far).greaterThan(mix(float(0.5), dither, far));
 }

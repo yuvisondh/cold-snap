@@ -31,7 +31,7 @@ export interface Picture {
 export interface Maps {
   /** Asphalt, concrete, pavers, gravel. */
   cover: Picture;
-  /** Low spots, closeness to paths, closeness to buildings. */
+  /** Low spots, closeness to paths, closeness to buildings, and planting: 128 lawn, up to prairie, down to beds. */
   around: Picture;
   /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. One channel. */
   across: Picture;
@@ -39,9 +39,17 @@ export interface Maps {
   lanes: Picture;
 }
 
+/** Outlines from data/osm/ground.json with their holes, every ring closed, as [x, z]; and bark under single trees from planting.json. */
+export interface Planting {
+  prairie: [number, number][][][];
+  beds: [number, number][][][];
+  /** x, z and radius in metres. */
+  rounds: [number, number, number][];
+}
+
 /** Paints the maps of the whole campus from City data. Phones get a cover map of half the size. */
 export function paintMaps(
-  surfaces: Surface[], buildings: Building[], heightAt: (x: number, z: number) => number, roads: RoadLine[], rect: Rect, phone: boolean,
+  surfaces: Surface[], planting: Planting, buildings: Building[], heightAt: (x: number, z: number) => number, roads: RoadLine[], rect: Rect, phone: boolean,
 ): Maps {
   const scale = WIDTH / (rect.maxX - rect.minX);
   const height = Math.round((rect.maxZ - rect.minZ) * scale);
@@ -67,6 +75,13 @@ export function paintMaps(
     for (const b of buildings) for (const face of b.faces) fill("#00f", [face], 2);
   });
 
+  const planted = paint((fill) => {
+    for (const rings of planting.prairie) fill("#f00", rings, 1);
+    for (const rings of planting.beds) fill("#0f0", rings, 1);
+    // One cell of the map is 1.8 m wide, so rounds of less than a metre would come out as crooked specks.
+    for (const [x, z, r] of planting.rounds) if (r >= 1) fill("#0f0", [Array.from({ length: 16 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 8), z + r * Math.sin((i * Math.PI) / 8)])], 1);
+  });
+
   const count = WIDTH * height;
   const cover = new Uint8Array(count * 4);
   for (let channel = 0; channel < 4; channel++) {
@@ -82,13 +97,15 @@ export function paintMaps(
 
   const [w, h] = [WIDTH / 2, height >> 1];
   const cell = 2 / scale;
-  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
+  const planes = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)] as const;
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
       const j = (y * 2 * WIDTH + x * 2) * 4;
       planes[0][i] = heightAt(rect.minX + (x + 0.5) * cell, rect.minZ + (y + 0.5) * cell);
       planes[1][i] = loose[j + 1]! * 1.6;
       planes[2][i] = loose[j + 2]!;
+      for (const k of [j, j + 4, j + WIDTH * 4, j + WIDTH * 4 + 4]) planes[3][i]! += (planted[k]! - planted[k + 1]!) / 8;
+      planes[3][i]! += 128;
     }
   }
   // Low spots: how far the ground lies below its surroundings, 128 is level, 0.25 m deep is full.

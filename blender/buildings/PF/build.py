@@ -40,7 +40,7 @@ def brick(cell, pattern="n", low=-9):
         for v in marks:
             for a, e, low_v, high_v in wall.b.visible(cell):
                 if low_v < v < high_v:
-                    wall.run(a, e, [(v - 0.015, 0.004), (v + 0.015, 0.004)], JOINT)
+                    wall.run(a, e, [(v - 0.015, 0.022), (v + 0.015, 0.022)], JOINT)
 
 
 def frame(cell, deep=0.85):

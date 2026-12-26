@@ -37,8 +37,12 @@ def entrance(cell, b):
                 colours[i, j] = COLOURS[int(pick / 0.9 * len(COLOURS))]
     screen.window(GLASS, WHITE, cols=10, rows=[1.15, 1.1, 0.8, 0.9, 1.0, 0.9], bar=0.07, inset=0.12, blind=colours)
     band.fill(BROWN)
-    doors.recess(1.4, BROWN).doors(BROWN, DARK, leaves=4)
-    cell.wall.box(cell.u0 - 0.6, cell.u1 + 0.6, 2.45, 2.62, 0, 1.9, "precast#d8d6cc", bevel=0.02)
+    # The middle is the public door that opens; its place is mapped, see data/osm/openings.json.
+    left, door, right = doors.recess(0.12, BROWN).cols(None, 2.4, None)
+    door.doors(BROWN, DARK)
+    for part in (left, right):
+        part.curtain(DARK, BROWN, cols=1.5, rows=(2.1,))
+    cell.wall.canopy(cell.u0 - 0.6, cell.u1 + 0.6, 2.45, 1.9, 0.17, "precast#d8d6cc", lights=1.6)
     cell.wall.sign("SCIENCE A", cell.u0 + 0.3, 2.7, 0.2, WHITE, d=0.02)
 
 
@@ -46,7 +50,8 @@ def side(wall, b, doors):
     n = int((wall.width - 1.2) / (STRIP + PANEL))
     sizes = [None] + [STRIP, PANEL] * (n - 1) + [STRIP, None]
     if doors:
-        # The screen takes the place of the third strip and of half the panels beside it.
+        # The screen takes the place of the third strip and of half the panels beside it, over the mapped door.
+        sizes = [1.4] + [STRIP, PANEL] * n + [STRIP, None]
         sizes[4:7] = [1.65, 5.3, 1.65]
     face, edge = wall.cell.rows(None, 0.3)
     edge.fill(BROWN)

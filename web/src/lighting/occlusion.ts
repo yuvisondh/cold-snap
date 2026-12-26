@@ -1,6 +1,6 @@
 import type { DepthTexture, Texture } from "three/webgpu";
 import {
-  acos, cross, float, Fn, getScreenPosition, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
+  acos, cross, float, Fn, fract, getScreenPosition, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, mix, normalize, screenCoordinate, select, sin, cos, texture, textureSize, uv, vec2,
   vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -10,6 +10,8 @@ import { light } from "./light";
 
 /** How far, in metres, a surface looks around for things that shade it. */
 const RADIUS = 1.6;
+/** Length in metres of the short rays that find what touches a surface. */
+const CLOSE = 0.55;
 const BASE = float(0);
 
 /**
@@ -73,6 +75,31 @@ export class Occlusion {
           }
         }
         shade.assign(mix(total.div(2).saturate(), 1, distance.div(400).pow(2)));
+
+        // Slices miss thin things. Two short rays into the open side find feet, bench legs and curbs just above the ground,
+        // which is all that ties them to it when no sun does.
+        If(distance.lessThan(70), () => {
+          const from = p.add(n.mul(distance.mul(0.0015).add(0.004))).toVar();
+          const hits = float(0).toVar();
+          for (let ray = 0; ray < 2; ray++) {
+            const turn = noise.add(ray * 0.5).mul(Math.PI * 2);
+            const height = fract(step.add(ray * 0.618)).mul(1.8).sub(0.9).toVar();
+            const flat = height.mul(height).oneMinus().sqrt();
+            const way = normalize(n.add(vec3(cos(turn).mul(flat), sin(turn).mul(flat), height))).toVar();
+            const found = float(0).toVar();
+            Loop(5, ({ i }) => {
+              const along = float(i).add(noise).add(0.15).div(5).toVar();
+              const q = from.add(way.mul(along.mul(along).mul(CLOSE))).toVar();
+              const ahead = viewAt(getScreenPosition(q, eye.project) as unknown as Vec2).z.sub(q.z).toVar();
+              // Nearer hits count for more, so the shade is darkest where things touch.
+              If(ahead.greaterThan(distance.mul(0.0012).add(0.003)).and(ahead.lessThan(0.4)), () => {
+                found.assign(found.max(along.mul(along).oneMinus().mul(0.5).add(0.5)));
+              });
+            });
+            hits.addAssign(found);
+          }
+          shade.mulAssign(hits.mul(0.5 * 0.85).mul(distance.div(70).pow(2).oneMinus()).oneMinus());
+        });
 
         // A short walk towards the sun over what is on the screen.
         const share = texture(parts).sample(place).level(BASE).a;

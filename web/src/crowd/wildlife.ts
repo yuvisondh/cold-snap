@@ -91,7 +91,8 @@ export class Wildlife {
       const here = this.season(b.kind, around);
       if (!b.shown || Math.hypot(b.x - around.x, b.z - around.z) > REACH * 1.5) {
         if (b.shown && !around.hidden(b.x, b.z)) continue;
-        b.shown = here && this.settle(b, around);
+        // Looking for a place takes a while, so not every frame.
+        b.shown = here && (this.clock < 1 || this.random() < 0.03) && this.settle(b, around);
         if (!b.shown) continue;
       } else if (!here && around.hidden(b.x, b.z)) {
         b.shown = false;
