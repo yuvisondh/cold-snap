@@ -172,6 +172,8 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
 
     lay(hard.mul(isConcrete), () => {
       const grain = loose("concrete", laid, mid.r, lx, ly).toVar();
+      // A broom drawn across the wet walk leaves fine lines.
+      const broom = tex.noise(laid.mul(vec2(0.05, 1)), 0.09).g.sub(0.5).mul(smoothstep(0.006, 0.002, pixel)).toVar();
       const cracks = tex.layer("masks", xz.yx.add(broad.rg), dx.yx, dy.yx).toVar();
       // Poured slabs, 1.5 m square: every slab cured a little differently, some have sunk.
       const slab = laid.div(1.5);
@@ -184,8 +186,8 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const base = vec3(0.325, 0.308, 0.278).mul(lot.mul(0.22).add(0.89)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
-        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)),
-        slopes: grain.gb.add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
+        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.72).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)).mul(broom.mul(0.16).add(1)),
+        slopes: grain.gb.add(vec2(0, broom.mul(0.2))).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
         height: grain.a.mul(0.35).add(0.5).sub(joint.mul(0.5)).sub(chip.mul(0.25)),
         rough: float(0.86), porous: float(0.75),
       };
