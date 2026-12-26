@@ -12,8 +12,6 @@ import { seeded } from "../world/random";
 
 /** data/city/streets.json. Areas are outlines, each a list of rings [x, z, x, z, ...], outline first. */
 export interface CityStreets {
-  low: number[][][];
-  clear: number[][][];
   built: number[][][];
   /** Parts of buildings that stand on the ground, half a metre inside their walls: no ground is drawn there. */
   inside: number[][][];
@@ -35,6 +33,15 @@ export type LampRow = [number, number, number, number, "path" | "davit" | "strai
 
 /** data/osm/streets.json. */
 export interface MappedStreets {
+  /** Areas at road level, and everything paved. */
+  low: number[][][];
+  clear: number[][][];
+  /** Ponds: outline and water level. */
+  pools: { p: number[]; y: number }[];
+  /** Raised walks up to a terrace: middle line from the low end, width, height of the high end, doors in the side walls. */
+  decks: { p: number[]; w: number; y: number; doors: [x: number, z: number, floor: number, width: number, height: number][] }[];
+  /** Points of the height grid to change, and their new heights: the City's 2 m survey slopes where real banks are upright. */
+  lift: [number, number][];
   /** x, z and share of full height for every point of a curb line; high ground is on the left. */
   curbs: number[][];
   /** Two ends and whether it is a ladder crossing. */
@@ -42,8 +49,6 @@ export interface MappedStreets {
   /** Lower end first where the map says so. */
   steps: { p: number[]; w: number; n: number; rail: boolean }[];
   walls: { p: number[]; k: string }[];
-  /** Raised walks up to a terrace: middle line from the low end, width, height of the high end, doors in the side walls. */
-  decks: { p: number[]; w: number; y: number; doors: [x: number, z: number, floor: number, width: number, height: number][] }[];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
 }

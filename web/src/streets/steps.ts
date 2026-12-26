@@ -115,6 +115,7 @@ export class Steps {
       shape.sweep(rows.map(([s, h]) => across.map((o) => point(s, o, h))), rows.map(([s, h]) => s + h), (r, lane) => [
         r === 1 || r === 2 ? 0.9 : lane === 1 ? 0.35 : 0.1, r === 0 ? 0.75 : r >= rows.length - 1 ? 0.6 : 0.18, light,
       ]);
+      if (to < line.length) this.drift(stair, shape, from, to, y, point);
       below = y;
     }
     const top = treads.at(-1)![2];
@@ -141,6 +142,25 @@ export class Steps {
       shape.use("concrete", "#a39d91").sweep(rings, profile.map(([s]) => s), (_, lane) => [lane === 1 || lane === 3 ? 0.8 : 0.1, lane === 0 || lane === 4 ? 0.4 : 0.15, 1]);
       for (const [end, flip] of [[rings[0]!, false], [rings.at(-1)!, true]] as const) shape.at().face(flip ? [...end].reverse() : end);
     }
+  }
+
+  /** Snow in the corner below the next riser: deep at the sides, trodden thin where people walk. */
+  private drift({ line, half }: Stair, shape: Shape, from: number, to: number, y: number, point: (s: number, side: number, y: number) => P3): void {
+    const stops = Math.max(Math.round((half * 2) / (shape.near ? 0.3 : 1.2)), 4);
+    // Where the steps bend, it would fold over itself.
+    const bend = Math.max(from, ...line.corners.filter((c) => c < to - 0.02));
+    const deep = Math.min(to - bend, TREAD);
+    const across = Array.from({ length: stops + 1 }, (_, i) => -half + (half * 2 * i) / stops);
+    const mark: number[] = [];
+    const rings = across.map((o) => {
+      const side = Math.min(Math.max((Math.abs(o) - half * 0.45) / (half * 0.5), 0), 1);
+      const lying = side * side * (3 - 2 * side);
+      mark.push(0.45 * (1 - lying));
+      const high = 0.014 + 0.075 * lying * (0.7 + shape.chance() * 0.6);
+      const reach = deep * (0.22 + 0.72 * lying) * (0.8 + shape.chance() * 0.25);
+      return [point(to + 0.002, o, y + high), point(to - reach * 0.4, o, y + high * 0.72), point(to - reach, o, y + 0.001)];
+    });
+    shape.use("snow", "#ffffff").sweep(rings, across, (ring) => [0.6 * mark[ring]!, mark[ring]!, 1]);
   }
 
   /** Simple blocks for walking into: one per side and straight piece. */

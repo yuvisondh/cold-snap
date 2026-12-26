@@ -2,21 +2,22 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from shapely import STRtree, make_valid, prepare, union_all
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 
 DATA = Path(__file__).parent.parent
 CITY = json.loads((DATA / "city" / "streets.json").read_text())
 MAPPED = json.loads((DATA / "osm" / "streets.json").read_text())
 PATHS = json.loads((DATA / "osm" / "paths.json").read_text())
 # Clear space around the middle of each kind, metres.
-RADIUS = {"monolith": 0.3, "shelter": 0.6, "utility": 0.7}
+RADIUS = {"rack": 0.5, "picnic": 0.75, "monolith": 0.3, "shelter": 0.6, "utility": 0.7, "planter": 0.5}
 
 
 def area(name):
     shapes = []
-    for rings in CITY[name]:
+    for rings in CITY.get(name) or MAPPED[name]:
         outline, *holes = [list(zip(r[::2], r[1::2])) for r in rings]
         shapes.append(make_valid(Polygon(outline, holes)))
     whole = union_all(shapes)
@@ -45,7 +46,7 @@ def routes():
     return STRtree(lines)
 
 
-THINGS = MAPPED["things"]
+THINGS = [t for t in MAPPED["things"] if t["k"] != "bollard"]
 
 
 def test_things_stand_outside_buildings(built):
@@ -104,3 +105,37 @@ def test_cut_outs_lie_inside_buildings(built):
     inside = area("inside")
     assert built.buffer(0.2).contains(inside)
     assert 0.5 < inside.area / built.area < 0.98
+
+
+def test_walks_are_paved():
+    """Where the map has a walk in the middle of campus, the ground is paved, not lawn."""
+    clear, built = area("clear"), area("built")
+    core = box(-300, -300, 250, 300)
+    prepare(core)
+    length = bare = 0
+    for e in PATHS["edges"]:
+        if e["kind"] != "outdoor" or e["on"] not in ("path", "plaza") or e.get("layer") or e.get("up"):
+            continue
+        a, b = PATHS["nodes"][e["a"]], PATHS["nodes"][e["b"]]
+        line = LineString([(a["x"], a["z"]), *e.get("pts", []), (b["x"], b["z"])])
+        if core.contains(line):
+            spots = [line.interpolate(s) for s in range(int(line.length) + 1)]
+            length += len(spots)
+            bare += sum(not clear.contains(p) and not built.contains(p) for p in spots)
+    assert length > 5000 and bare < 0.03 * length, (bare, length)
+
+
+def test_ponds_lie_below_their_banks_and_stay_free():
+    terrain = json.loads((DATA / "city" / "terrain.json").read_text())
+    measured = np.fromfile(DATA / "city" / "terrain.bin", "<u2").reshape(terrain["rows"], terrain["cols"]) * terrain["scale"] + terrain["base"]
+    lift = {i: y for i, y in MAPPED["lift"]}
+    assert len(MAPPED["pools"]) == 2
+    for pool in MAPPED["pools"]:
+        ring = Polygon(list(zip(pool["p"][::2], pool["p"][1::2])))
+        for i, y in lift.items():
+            row, col = divmod(i, terrain["cols"])
+            spot = Point(terrain["x"] + col * terrain["cell"], terrain["z"] + row * terrain["cell"])
+            if ring.distance(spot) < 2:
+                assert pool["y"] + 0.25 < y <= measured[row - 4 : row + 5, col - 4 : col + 5].max()
+        assert not [t for t in THINGS if ring.buffer(0.3).contains(Point(t["x"], t["z"]))]
+        assert not [l for l in MAPPED["lamps"] if ring.buffer(0.3).contains(Point(l[:2]))]

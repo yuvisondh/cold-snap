@@ -14,6 +14,8 @@ npm run models -- --copy <folder>          also copy the finished files there
 
 On the shared machine put `python3 <team folder>/heavy.py` in front. Files land in `web/public/models/` (not in git), and the site picks them up by itself. Blender is only used as a library: you never open it.
 
+A model is built again when its folder, its doors, the City data or a shared line of the kit changes. A method of the kit counts only for the buildings that call it, so a new part rebuilds nothing (`blender/stamp.mjs`). Call methods of the kit as `cell.name(...)`, never through `getattr`.
+
 ## Start here
 
 1. Read `spec.json` and look at the photos in `data/private/photos/` and `data/private/look/` (main checkout). Look only: never trace, crop or commit them.
@@ -63,6 +65,7 @@ def build(b):
 | Fill a cell | |
 |---|---|
 | `fill(material)` | plain; without a name it uses the wall's own material |
+| `fit([(left, sill, w, h, dress), ...], fill)` | several unlike openings in one wall, with `fill(cell)` round them and `dress(cell)` in each |
 | `openings(bay, w, h, sill, glass, frame, per_bay=, recess=, slope=, shift=)` | a row of equal windows. **Use this for repeated windows**: it is far cheaper than separate holes |
 | `window(glass, frame, cols=, rows=)` | one framed window |
 | `curtain(glass, frame, cols=1.5, rows=(2.4,), spandrel=, band=, cap=, out=, plate=)` | curtain wall with real mullions; deep ones have `out=0.15` and `plate=True` |
@@ -70,6 +73,7 @@ def build(b):
 | `fins(material, spacing, width, depth, back=)`, `louvres(material)` | blades |
 | `brick(material, soldiers=(2.4,), joint=8)` | brick with soldier courses and movement joints |
 | `doors(frame, glass, leaves=2, bar=0.1, steel=)` | glazed doors with a light above, kick plate, push bar, handle, closer and threshold |
+| `steel_doors(material, leaves=1, frame=, steel=)` | plain service doors in a pressed frame: lever, hinges and threshold |
 
 Things that stand on a wall, or on a spot from `b.place(x, z, facing)`: `box`, `column`, `tube`, `railing`, `steps`, `ladder`, `sign`, `light`, `plate`. For anything else, `run` extrudes a `(v, d)` section along the wall and `post` extrudes a `(u, d)` section upwards.
 
@@ -87,6 +91,8 @@ All of them have a plain middle level and vanish far away, so use them freely wh
 
 Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.soffit(material)`, `b.unit()` (rooftop machine), `b.stack()`, `b.slab()` (canopies, overhangs), `b.slopes(material)` (sloping and curved City roofs that no block stands for, with the walls under them), `b.city_faces()` (picks single City faces).
 
+**Lettering** uses Overpass only (`web/src/ui/fonts/overpass.woff2`, listed in `ASSETS.md`): signs ship inside the models, so never load another font. The usual weight fits most campus signs; pass `bold=False` where the real letters are thin, such as SCHULICH.
+
 **Slots and piers that run past all floors:** split the wall into columns first, then call `storeys` on the columns between them.
 
 **Windows near corners:** `openings` keeps its windows clear of the ends of a wall, so a deep window never pokes out of the side next to it. Do the same when you place holes by hand: at least the recess depth plus 0.2 m.
@@ -101,7 +107,7 @@ Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.
 
 - Model the wall, glass or doors as if nobody could enter. Things above 2.1 m that stick out, such as a canopy, stay.
 - A public door is cut from 1 m outside to 3 m inside the point in the list. A deeper vestibule needs its door moved in the list: ask **interiors**.
-- `doors()` is for all the others.
+- `doors()` and `steel_doors()` are for all the others.
 
 ## Materials
 

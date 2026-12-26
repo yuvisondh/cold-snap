@@ -3,6 +3,7 @@
 paths.json  one connected walking graph, with the entrances of every place
 rail.json   C-Train tracks, the platform, and foot bridges and stairs around it
 roads.json  roads for vehicles, in OpenStreetMap order, which is the one-way direction
+doors.json  doors of the places that share one building shape, to tell their parts apart
 
 Everything in data/osm/ is under the ODbL, see data/osm/LICENSE.md.
 """
@@ -451,6 +452,7 @@ def main():
     doors["STATION"] = {n: {"kind": "main"} for n in ways[STATION_BUILDING]["nodes"] if n in graph.at}
 
     write_paths(raw, graph, doors, buildings, station)
+    write_doors(places)
     write_rail(at, ways)
     write_street(at, tags, ways)
     print(f"{len(graph.at)} nodes, {len(graph.edges)} edges {dict(collections.Counter(e['kind'] for e in graph.edges))}, "
@@ -487,6 +489,14 @@ def write_paths(raw, graph, doors, buildings, station):
         "guess": "edges and entrances with guess join a door or wall to the nearest path; the map does not show them",
     }
     save("paths.json", {"about": about, "nodes": nodes, "edges": edges, "places": entries})
+
+
+def write_doors(places):
+    """The City draws Engineering with CCIT and ICT, and Craigie Hall, as one shape each: doors show whose part is whose."""
+    paths = json.loads((OUT / "paths.json").read_text())
+    uses = collections.Counter(s for p in places for s in p["shapes"])
+    spots = {p["id"]: [paths["nodes"][d["node"]] for d in paths["places"][p["id"]]["entrances"]] for p in places if any(uses[s] > 1 for s in p["shapes"])}
+    save("doors.json", {place: [[n["x"], n["z"]] for n in nodes] for place, nodes in spots.items()})
 
 
 def outwards(shape, wall):

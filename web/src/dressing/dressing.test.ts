@@ -6,7 +6,7 @@ import { Line } from "../streets/lines";
 import { pack, Shape } from "../streets/shape";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
-import { CHUNK, KINDS, Maker, turnOf, type Dressing, type Level } from "./maker";
+import { CHUNK, KINDS, Maker, REACH, turnOf, type Dressing, type Level } from "./maker";
 import type { Thing } from "./parts";
 import { handrail, pieces, RAIL, stairRails, STYLES } from "./rails";
 
@@ -14,8 +14,8 @@ const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, imp
 const json = <T>(path: string) => JSON.parse(read(path).toString()) as T;
 
 const files = [json<Dressing>("city/dressing.json"), json<Dressing>("osm/dressing.json")];
-const mapped = json<MappedStreets>("osm/streets.json");
-const city = json<{ low: number[][][]; built: number[][][] }>("city/streets.json");
+const mapped = json<MappedStreets & { low: number[][][] }>("osm/streets.json");
+const city = json<{ built: number[][][] }>("city/streets.json");
 const paths = json<{
   nodes: { x: number; z: number }[];
   edges: { a: number; b: number; kind: string; pts?: [number, number][] }[];
@@ -54,7 +54,7 @@ describe("things", () => {
   const bollards = new Set(["bollard", "bollard_lit"]);
 
   it("stand outside buildings and off the roads", () => {
-    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, city.low))));
+    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -150,7 +150,7 @@ describe("rails", () => {
 });
 
 describe("the whole layer", () => {
-  const triangles = (m: Maker, name: string, level: Level) => m.chunk(name, level).reduce((sum, [look, p]) => sum + (look === "snow" ? 0 : p.index.length / 3), 0);
+  const triangles = (m: Maker, name: string, level: Level) => m.chunk(name, level).reduce((sum, [, p]) => sum + p.index.length / 3, 0);
 
   it("comes out the same every time", () => {
     const again = make();
@@ -158,20 +158,21 @@ describe("the whole layer", () => {
     for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3)).toEqual(maker.chunk(name, 3));
   });
 
-  it("stays inside its budget around the busiest places", () => {
-    for (const [x, z] of [[76, 34], [45, 0], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100]] as const) {
-      // Everything drawn, and again what throws a shadow: once in full and once more spread over frames.
-      let [drawn, shaded] = [0, 0];
+  // In the worst frame every shadow map is drawn at once: three on a laptop, two on a phone.
+  it.each([["laptop", 3, 200_000], ["phone", 2, 67_000]] as const)("stays inside its budget on a %s", (tier, maps, most) => {
+    const [near, shaded, middle, far] = REACH[tier];
+    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100]] as const) {
+      let [drawn, again] = [0, 0];
       for (const name of plan.chunks) {
         const [c, r] = name.split(",").map(Number) as [number, number];
         const away = Math.hypot(Math.max(c * CHUNK - x, 0, x - c * CHUNK - CHUNK), Math.max(r * CHUNK - z, 0, z - r * CHUNK - CHUNK));
-        const level = away < 14 ? 3 : away < 42 ? 2 : away < 88 ? 1 : away < 330 && plan.tall.includes(name) ? 0 : null;
+        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && plan.tall.includes(name) ? 0 : null;
         if (level === null) continue;
         const count = triangles(maker, name, level);
         drawn += count;
-        if (level > 1) shaded += count;
+        if (level > 1) again += count;
       }
-      expect(drawn + shaded * 2.6, `${x},${z}: ${drawn} drawn, ${shaded} with shadows`).toBeLessThan(200_000);
+      expect(drawn + again * maps, `${x},${z}: ${drawn} drawn, ${again} with shadows`).toBeLessThan(most);
     }
   });
 
