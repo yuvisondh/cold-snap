@@ -44,7 +44,7 @@ export class Fleet {
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
-    this.near = phone ? { train: 17, bus: 20, car: 16 } : { train: 75, bus: 70, car: 48 };
+    this.near = phone ? { train: 17, bus: 20, car: 16 } : { train: 62, bus: 62, car: 40 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
     const glass = withDoors(look(world, "vehicleglass"));
@@ -127,7 +127,7 @@ export class Fleet {
         const left = train.platformLeft === ahead;
         const doors = near ? ([left ? 0 : train.doors * TRAIN_DOOR, left ? train.doors * TRAIN_DOOR : 0] as const) : undefined;
         const lamps = [first ? 5 + 18 * night : 0, last ? (train.braking ? 5 : 1.4) + 2 * night : 0] as const;
-        const paint = [1, 1, 1, 0.18 + (Number(train.id.slice(-1)) || 0) * 0.03] as const;
+        const paint = [1, 1, 1, (0.18 + (Number(train.id.slice(-1)) || 0) * 0.03) * this.grime()] as const;
         const model = this.train[train.kind];
         if (near) {
           model.body.put(key, this.matrix, { paint, power: [...lamps, 0.5 + 0.9 * night, 1], doors });
@@ -158,7 +158,7 @@ export class Fleet {
       if (!this.seen(x, back.y + 1.5, z, 7)) continue;
       const doors = [vehicle.doors * BUS_DOOR, 0] as const;
       const brake = (vehicle.braking ? 5 : 1) + night;
-      const paint = [1, 1, 1, 0.35 + 0.3 * shared.wetness.value] as const;
+      const paint = [1, 1, 1, 0.35 * this.grime() + 0.3 * shared.wetness.value] as const;
       if (away < this.near.bus) {
         const model = this.bus[part];
         model.body.put(key, this.matrix, { paint, power: [4 + 18 * night, brake, 0.4 + night, 1], doors });
@@ -196,7 +196,13 @@ export class Fleet {
     const { length, back, width, height } = carSize(kind);
     if (away < 110) this.shade(key, this.matrix, length, width, height, length / 2 - back, true);
     if (!this.seen(at.x, at.y + 0.8, at.z, 5)) return;
-    this.car[kind][away < this.near.car ? "near" : "far"].put(key, this.matrix, trim);
+    const [r, g, b, dirt] = trim.paint;
+    this.car[kind][away < this.near.car ? "near" : "far"].put(key, this.matrix, { ...trim, paint: [r, g, b, dirt * this.grime()] });
+  }
+
+  /** Share of the winter's dirt on a vehicle: little in summer, all of it once the leaves are down. */
+  private grime(): number {
+    return 1 - 0.75 * shared.leaves.value;
   }
 
   private beam(front: Pose): void {
@@ -235,12 +241,12 @@ const PLAIN = { tint: 0xffffff, rough: 1, metal: 0 };
 /** Outline of a car in a box of 1 x 1 x 1 around z = 0, standing on y = 0. */
 function carShape(): Builder {
   const b = new Builder();
-  const side: [number, number][] = [[-0.5, 0.15], [0.5, 0.15], [0.5, 0.5], [0.22, 0.62], [0.05, 0.99], [-0.3, 0.99], [-0.42, 0.66], [-0.5, 0.62]];
+  const side: [number, number][] = [[-0.48, 0.17], [0.48, 0.17], [0.47, 0.42], [0.2, 0.53], [0.03, 0.95], [-0.28, 0.95], [-0.4, 0.58], [-0.48, 0.54]];
   for (let i = 0; i < side.length; i++) {
     const [[z0, y0], [z1, y1]] = [side[i]!, side[(i + 1) % side.length]!];
-    b.quad([-0.47, y0, z0], [0.47, y0, z0], [0.47, y1, z1], [-0.47, y1, z1], PLAIN);
+    b.quad([-0.44, y0, z0], [0.44, y0, z0], [0.44, y1, z1], [-0.44, y1, z1], PLAIN);
   }
-  for (const x of [-0.47, 0.47]) for (let i = 1; i < side.length - 1; i++) {
+  for (const x of [-0.44, 0.44]) for (let i = 1; i < side.length - 1; i++) {
     const [p, q, r] = [side[0]!, side[i]!, side[i + 1]!].map(([z, y]): [number, number, number] => [x, y, z]) as [[number, number, number], [number, number, number], [number, number, number]];
     if (x < 0) b.triangle(p, q, r, PLAIN); else b.triangle(p, r, q, PLAIN);
   }
@@ -275,5 +281,5 @@ export function dress(random: () => number, service = 0.03): { kind: CarKind; pa
   const kind = random() < service ? "plow" : pickOne(SHARES, random);
   const [r, g, b] = linear(kind === "plow" ? 0xe9e9e6 : pickOne(PAINTS, random));
   const shade = 0.88 + random() * 0.24;
-  return { kind, paint: [r * shade, g * shade, b * shade, 0.08 + random() ** 1.6 * 0.5] };
+  return { kind, paint: [r * shade, g * shade, b * shade, 0.05 + random() ** 2 * 0.4] };
 }

@@ -1,7 +1,8 @@
 """The land beyond campus -> data/distance/: hills, Rockies, city roofs and tree clumps, in world metres.
 
 Heights: Natural Resources Canada, Medium Resolution DEM (30 m bare earth). Roofs and streets: City of Calgary.
-Trees, grass and water: ESA WorldCover 2021 (10 m). Everything lies on two fans of points around the campus
+Trees, grass and water: ESA WorldCover 2021 (10 m), with the
+City's own single trees near campus. Everything lies on two fans of points around the campus
 rectangle: the land out to 9 km, and the horizon from there to the mountains. `shape.json` describes both.
 """
 import copy
@@ -28,7 +29,8 @@ HERE = Path(__file__).parent
 RAW, OUT = HERE / "raw" / "distance", HERE / "distance"
 MRDEM = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/mrdem-30/mrdem-30-dtm.tif"
 WORLDCOVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N51W117_Map.tif"
-BUILDINGS, STREETS = "https://data.calgary.ca/resource/cchr-krqg.csv", "https://data.calgary.ca/resource/4dx8-rtm5.geojson"
+CITY = "https://data.calgary.ca/resource/"
+BUILDINGS, STREETS, PUBLIC_TREES = CITY + "cchr-krqg.csv", CITY + "4dx8-rtm5.geojson", CITY + "tfs4-3wwa.geojson"
 
 # The drawn campus ground (`CAMPUS` in web/src/world/world.ts): its middle and half its size.
 MID, HALF = (-324, 52), (924, 796)
@@ -37,15 +39,15 @@ REACH = 9000  # radius of the land
 MAP = 8192  # half the side of the land cover picture
 BEND = 2 * 6_371_000 / 0.87  # the Earth curves away, the air bends light back a little
 ROADS = {
-    "Skeletal Road": 28, "Arterial Street": 20, "Industrial Arterial": 20, "Urban Boulevard": 18, "Parkway": 18, "Collector": 13,
-    "Primary Collector": 13, "Neighbourhood Boulevard": 13, "Activity Center Street": 13, "Industrial Street": 13, "Residential Street": 10,
+    "Skeletal Road": 21, "Arterial Street": 15, "Industrial Arterial": 15, "Urban Boulevard": 14, "Parkway": 14, "Collector": 11,
+    "Primary Collector": 11, "Neighbourhood Boulevard": 11, "Activity Center Street": 11, "Industrial Street": 11, "Residential Street": 10,
     "Lanes (Alleys)": 6,
 }
 # Red roof, green paved, blue trees, white water, black grass.
 ROOF, PAVED, TREES, WATER = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 255)
 TIERS = {
-    "laptop": {"every": 1, "pixels": 1600, "near": 420, "middle": 1080, "big": 900, "trees": 3000},
-    "phone": {"every": 2, "pixels": 896, "near": 250, "middle": 520, "big": 2600, "trees": 1000},
+    "laptop": {"every": 1, "pixels": 1600, "near": 420, "middle": 1080, "big": 900, "trees": 3700},
+    "phone": {"every": 2, "pixels": 896, "near": 250, "middle": 520, "big": 2600, "trees": 1250},
 }
 
 
@@ -228,6 +230,13 @@ def read_streets(path):
 TO_GRID = Transformer.from_crs("EPSG:4326", GRID, always_xy=True)
 
 
+def read_trees(path):
+    """x, z of single trees on City land: along streets, in parks and on verges."""
+    points = [f["geometry"]["coordinates"] for f in json.loads(path.read_text())["features"] if f["geometry"] and f["properties"]["asset_type"] != "STUMP"]
+    e, n = TO_GRID.transform(*np.array(points).T)
+    return np.stack([e - ORIGIN_E, ORIGIN_N - n], 1)
+
+
 def read_buildings(path, streets):
     """x, z, width, depth, height and direction (half turn = 1) of every building outside the campus data."""
     rows = list(csv.DictReader(path.open()))
@@ -257,7 +266,7 @@ def corners(b, grow=1.0):
     return np.stack([b[:, 0, None] + du * c[:, None] - dv * s[:, None], b[:, 1, None] + du * s[:, None] + dv * c[:, None]], 2)
 
 
-def cover(path, n, streets, buildings):
+def cover(path, n, streets, buildings, trees):
     """Which of roof, pavement, trees, water and grass covers each of n x n pixels."""
     pixel = 2 * MAP / n
     where = rasterio.transform.from_origin(MID[0] - MAP + ORIGIN_E, ORIGIN_N - (MID[1] - MAP), pixel, pixel)
@@ -273,13 +282,18 @@ def cover(path, n, streets, buildings):
     # Built-up ground that is neither roof nor yard: car parks, works yards, wide junctions.
     yards = draw((ring(c) for c in corners(buildings[buildings[:, 2] * buildings[:, 3] < 400], 2.2)))
     paved = (kinds == 50) & ~yards
-    for keep in (np.minimum, np.maximum):
+    # Only what stays after two pixels are taken off all round, or verges and front gardens would count as well.
+    for keep in (np.minimum, np.minimum, np.maximum):
         for axis in (0, 1):
             paved = keep(keep(paved, np.roll(paved, 1, axis)), np.roll(paved, -1, axis))
+    col, row = ((trees - MID + MAP) / pixel).astype(int).T
+    known = (col >= 0) & (col < n) & (row >= 0) & (row < n)
+    leafy = kinds == 10
+    leafy[row[known], col[known]] = True
     out = np.zeros((3, n, n), np.uint8)
-    for mask, colour in ((kinds == 10, TREES), (kinds == 80, WATER), (paved, PAVED), (roads, PAVED), (houses, ROOF)):
+    for mask, colour in ((paved, PAVED), (leafy, TREES), (kinds == 80, WATER), (roads, PAVED), (houses, ROOF)):
         out[:, mask] = np.array(colour, np.uint8)[:, None]
-    return kinds, out
+    return kinds, leafy, out
 
 
 def wild(kinds, picture, land):
@@ -294,16 +308,16 @@ def wild(kinds, picture, land):
     return np.clip((share[row, col] - 0.45) / 0.4, 0, 1)
 
 
-def clumps(kinds, count):
-    """Tree clumps, two pixels wide: all of them near campus, ever fewer further out."""
-    rows, cols = np.nonzero((kinds[::2, ::2] == 10) & (kinds[1::2, ::2] == 10) | (kinds[::2, 1::2] == 10) & (kinds[1::2, 1::2] == 10))
-    size = 2 * MAP / len(kinds) * 2
+def clumps(leafy, count):
+    """Places for two trees each, one per pixel: all of them near campus, ever fewer further out."""
+    rows, cols = np.nonzero(leafy)
+    size = 2 * MAP / len(leafy)
     luck = np.random.default_rng(3)
     x = MID[0] - MAP + (cols + 0.5 + luck.uniform(-0.3, 0.3, len(cols))) * size
     z = MID[1] - MAP + (rows + 0.5 + luck.uniform(-0.3, 0.3, len(rows))) * size
     away = outside(x, z)
     rank = np.maximum(away, 0) * luck.uniform(0.6, 1.6, len(x))
-    rank[away < size / 2] = np.inf
+    rank[away < 8] = np.inf
     pick = np.argsort(rank)[:count]
     return x[pick], z[pick]
 
@@ -317,10 +331,10 @@ def whole(values, kind):
     return values.astype(kind).tobytes()
 
 
-def write(tier, options, land, skyline, streets, buildings, cover_path):
+def write(tier, options, land, skyline, streets, buildings, trees, cover_path):
     every = options["every"]
     land = land.thin(every)
-    kinds, picture = cover(cover_path, options["pixels"], streets, buildings)
+    kinds, leafy, picture = cover(cover_path, options["pixels"], streets, buildings, trees)
     with rasterio.open(OUT / f"{tier}.webp", "w", driver="WEBP", width=picture.shape[2], height=picture.shape[1], count=3, dtype="uint8", LOSSLESS="YES") as out:
         out.write(picture)
 
@@ -335,7 +349,7 @@ def write(tier, options, land, skyline, streets, buildings, cover_path):
     groups = [buildings[mask] for mask in (house, tent, block)]
     b = np.concatenate(groups)
     base = np.min([land.height(c[:, 0], c[:, 1]) for c in corners(b).transpose(1, 0, 2)], axis=0)
-    tx, tz = clumps(kinds, options["trees"])
+    tx, tz = clumps(leafy & (picture[2] == 255), options["trees"])
     angle, r, y = (a[::every] for a in skyline)
 
     root = lambda values, most: np.sqrt(np.clip(values / most, 0, 1)) * 255
@@ -349,6 +363,9 @@ def write(tier, options, land, skyline, streets, buildings, cover_path):
     ]
     (OUT / f"{tier}.bin").write_bytes(b"".join(parts))
     size = sum((OUT / f"{tier}.{end}").stat().st_size for end in ("bin", "webp"))
+    x, z = (np.arange(len(kinds)) + 0.5) * 2 * MAP / len(kinds) - MAP + np.array(MID)[:, None]
+    band = np.abs(outside(*np.meshgrid(x, z)) - 700) < 700
+    print("band", [round((picture[:, band] == 255)[i].mean(), 2) for i in range(3)])
     print(tier, f"{size / 1000:.0f} KB", [len(g) for g in groups], "roofs", len(tx), "clumps", [round((picture.max(0) == 0).mean(), 2), *(round((picture[i] == 255).mean(), 2) for i in range(3))])
     return {
         "spokes": len(land.angle), "rings": len(land.t), "bearings": len(angle), "ridges": y.shape[1],
@@ -370,12 +387,13 @@ def main():
         "$where": f"rooftop_elev_x::number between {w} and {e} and rooftop_elev_y::number between {s} and {n}",
     })
     buildings = read_buildings(table, streets)
+    trees = read_trees(download(PUBLIC_TREES, "trees.geojson", {"$select": "point,asset_type", "$where": f"within_box(point,{north - 0.045},{west + 0.06},{south + 0.045},{east - 0.06})", "$limit": 200000}))
     heights = Heights(near)
     land = Land(heights, Campus())
     skyline = horizon(Heights(far), lambda x, z: land.height(x, z))
     meta = {"middle": MID, "half": HALF, "reach": REACH, "map": MAP, "sides": SIDES, "rings": [round(float(t), 6) for t in land.t]}
     for tier, options in TIERS.items():
-        meta[tier] = write(tier, options, land, skyline, streets, buildings, ground)
+        meta[tier] = write(tier, options, land, skyline, streets, buildings, trees, ground)
     (OUT / "shape.json").write_text(json.dumps(meta) + "\n")
 
 
