@@ -1,0 +1,210 @@
+import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from "three/webgpu";
+
+export type V3 = [x: number, y: number, z: number];
+
+/** What a face looks like. `tint` is written as sRGB hex and stored linear. */
+export interface Look {
+  tint: number;
+  rough: number;
+  metal: number;
+  /** Lamp group (0 headlights, 1 brake, 2 interior, 3 signs) and strength 0 to 1. */
+  lamp?: [group: number, strength: number];
+  /** 1 where the vehicle's own paint colour replaces the tint. */
+  paint?: number;
+  /** 0 in deep corners, 1 under open sky. */
+  open?: number;
+  dirt?: number;
+  /** Which way this face slides when doors open: on the right and on the left side of the vehicle. */
+  slide?: [right: number, left: number];
+}
+
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const byte = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 255);
+
+/** Collects faces and turns them into one geometry, in the attribute layout of the "tinted" and "vehicle" looks. */
+export class Builder {
+  private readonly position: number[] = [];
+  private readonly normal: number[] = [];
+  private readonly looks: Look[] = [];
+  private readonly index: number[] = [];
+  private readonly seen = new Map<string, number>();
+  private readonly matrix = new Matrix4();
+  private readonly p = new Vector3();
+  private readonly n = new Vector3();
+
+  get triangles(): number {
+    return this.index.length / 3;
+  }
+
+  /** Everything added inside `add` is moved by the matrix. */
+  within(matrix: Matrix4, add: () => void): void {
+    const before = this.matrix.clone();
+    this.matrix.multiply(matrix);
+    add();
+    this.matrix.copy(before);
+  }
+
+  private vertex(position: V3, normal: V3, look: Look): number {
+    this.p.set(...position).applyMatrix4(this.matrix);
+    this.n.set(...normal).transformDirection(this.matrix);
+    const { p, n } = this;
+    const key = `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)},${n.x.toFixed(2)},${n.y.toFixed(2)},${n.z.toFixed(2)},${lookKey(look)}`;
+    const known = this.seen.get(key);
+    if (known !== undefined) return known;
+    const i = this.looks.length;
+    this.position.push(p.x, p.y, p.z);
+    this.normal.push(n.x, n.y, n.z);
+    this.looks.push(look);
+    this.seen.set(key, i);
+    return i;
+  }
+
+  triangle(a: V3, b: V3, c: V3, look: Look, normals?: [V3, V3, V3]): void {
+    const flat = faceNormal(a, b, c);
+    if (!flat) return;
+    const [na, nb, nc] = normals ?? [flat, flat, flat];
+    this.index.push(this.vertex(a, na, look), this.vertex(b, nb, look), this.vertex(c, nc, look));
+  }
+
+  /** Corners anticlockwise when seen from the front. */
+  quad(a: V3, b: V3, c: V3, d: V3, look: Look, normals?: [V3, V3, V3, V3]): void {
+    this.triangle(a, b, c, look, normals && [normals[0], normals[1], normals[2]]);
+    this.triangle(a, c, d, look, normals && [normals[0], normals[2], normals[3]]);
+  }
+
+  /** `skip` leaves out faces by letter: x X y Y z Z for the low and high side of each axis. */
+  box([x0, y0, z0]: V3, [x1, y1, z1]: V3, look: Look, skip = ""): void {
+    const has = (side: string) => !skip.includes(side);
+    if (has("x")) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], look);
+    if (has("X")) this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], look);
+    if (has("y")) this.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], look);
+    if (has("Y")) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], look);
+    if (has("z")) this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], look);
+    if (has("Z")) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], look);
+  }
+
+  /** Round bar between two points. The ends are closed only when `caps` is set. */
+  tube(from: V3, to: V3, radius: number, sides: number, look: Look, caps = false, radiusTo = radius): void {
+    const axis = new Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
+    const side = Math.abs(axis.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+    const u = side.clone().cross(axis).normalize();
+    const w = axis.clone().cross(u);
+    const ring = (centre: V3, r: number, k: number): [V3, V3] => {
+      const t = (k / sides) * Math.PI * 2;
+      const d: V3 = [u.x * Math.cos(t) + w.x * Math.sin(t), u.y * Math.cos(t) + w.y * Math.sin(t), u.z * Math.cos(t) + w.z * Math.sin(t)];
+      return [[centre[0] + d[0] * r, centre[1] + d[1] * r, centre[2] + d[2] * r], d];
+    };
+    for (let k = 0; k < sides; k++) {
+      const [a, na] = ring(from, radius, k);
+      const [b, nb] = ring(from, radius, k + 1);
+      const [c, nc] = ring(to, radiusTo, k + 1);
+      const [d, nd] = ring(to, radiusTo, k);
+      this.quad(a, b, c, d, look, [na, nb, nc, nd]);
+      if (caps) {
+        this.triangle(from, b, a, look);
+        this.triangle(to, d, c, look);
+      }
+    }
+  }
+
+  /**
+   * A curved sheet of cells between grid points. Neighbouring faces that bend less than about 40 degrees
+   * are shaded as one smooth surface. `look` returns null for openings. `mirror` adds the other side (x to -x).
+   */
+  sheet(columns: number, rows: number, at: (k: number, j: number) => V3, look: (k: number, j: number, mirrored: boolean) => Look | null, mirror = false): void {
+    const points = Array.from({ length: columns * rows }, (_, i) => at(i % columns, Math.floor(i / columns)));
+    const point = (k: number, j: number) => points[j * columns + k]!;
+    const normals = Array.from({ length: (columns - 1) * (rows - 1) }, (_, i) => {
+      const k = i % (columns - 1);
+      const j = Math.floor(i / (columns - 1));
+      const [a, b, c, d] = [point(k, j), point(k + 1, j), point(k + 1, j + 1), point(k, j + 1)];
+      return faceNormal(a, c, d) ?? faceNormal(a, b, c) ?? ([0, 1, 0] as V3);
+    });
+    const face = (k: number, j: number) => (k < 0 || j < 0 || k >= columns - 1 || j >= rows - 1 ? undefined : normals[j * (columns - 1) + k]);
+    const smooth = (own: V3, k: number, j: number): V3 => {
+      const sum: V3 = [0, 0, 0];
+      for (const n of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
+        if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > 0.76) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
+      }
+      const length = Math.hypot(...sum) || 1;
+      return [sum[0] / length, sum[1] / length, sum[2] / length];
+    };
+    const flip = ([x, y, z]: V3): V3 => [-x, y, z];
+    for (let j = 0; j < rows - 1; j++) {
+      for (let k = 0; k < columns - 1; k++) {
+        const own = face(k, j)!;
+        const corners = [[k, j], [k + 1, j], [k + 1, j + 1], [k, j + 1]] as const;
+        const [a, b, c, d] = corners.map(([q, r]) => point(q, r)) as [V3, V3, V3, V3];
+        const [na, nb, nc, nd] = corners.map(([q, r]) => smooth(own, q, r)) as [V3, V3, V3, V3];
+        const right = look(k, j, false);
+        if (right) this.quad(a, b, c, d, right, [na, nb, nc, nd]);
+        const left = mirror && look(k, j, true);
+        if (left) this.quad(flip(b), flip(a), flip(d), flip(c), left, [flip(nb), flip(na), flip(nd), flip(nc)]);
+      }
+    }
+  }
+
+  geometry(): BufferGeometry {
+    const count = this.looks.length;
+    const normal = new Int8Array(count * 4);
+    const tint = new Uint8Array(count * 4);
+    const finish = new Uint8Array(count * 4);
+    const glow = new Uint8Array(count * 4);
+    const slide = new Int8Array(count * 4);
+    this.looks.forEach((look, i) => {
+      for (const axis of [0, 1, 2]) normal[i * 4 + axis] = Math.round(this.normal[i * 3 + axis]! * 127);
+      tint.set([16, 8, 0].map((shift) => byte(linear(((look.tint >> shift) & 255) / 255))), i * 4);
+      tint[i * 4 + 3] = byte(look.paint ?? 0);
+      finish.set([byte(look.rough), byte(look.metal), byte(look.open ?? 1), byte(look.dirt ?? 0)], i * 4);
+      if (look.lamp) glow[i * 4 + look.lamp[0]] = byte(look.lamp[1]);
+      if (look.slide) slide.set(look.slide.map((v) => v * 127), i * 4);
+    });
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(new Float32Array(this.position), 3));
+    geometry.setAttribute("normal", new BufferAttribute(normal, 4, true));
+    geometry.setAttribute("tint", new BufferAttribute(tint, 4, true));
+    geometry.setAttribute("finish", new BufferAttribute(finish, 4, true));
+    geometry.setAttribute("glow", new BufferAttribute(glow, 4, true));
+    if (this.looks.some((look) => look.slide)) geometry.setAttribute("slide", new BufferAttribute(slide, 4, true));
+    geometry.setIndex(count > 65535 ? new BufferAttribute(new Uint32Array(this.index), 1) : new BufferAttribute(new Uint16Array(this.index), 1));
+    return geometry;
+  }
+
+  /** Same faces for looks that take their colour from the material name: UVs in metres and wear in vertex colour. */
+  surfaceGeometry(): BufferGeometry {
+    const geometry = this.geometry();
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    const uv = new Float32Array(position.count * 2);
+    const colour = new Uint8Array(position.count * 4);
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      const [nx, ny, nz] = [normal.getX(i), normal.getY(i), normal.getZ(i)];
+      const across = Math.hypot(nx, nz) || 1;
+      if (Math.abs(ny) > 0.6) uv.set([x, z], i * 2);
+      else uv.set([(x * nz - z * nx) / across, y], i * 2);
+      const look = this.looks[i]!;
+      colour.set([byte(look.open ?? 1), 0, byte(look.dirt ?? 0), byte(((x * 13.7 + z * 7.3) % 1 + 1) % 1)], i * 4);
+    }
+    for (const name of ["tint", "finish", "glow", "slide"]) geometry.deleteAttribute(name);
+    geometry.setAttribute("uv", new BufferAttribute(uv, 2));
+    geometry.setAttribute("color", new BufferAttribute(colour, 4, true));
+    return geometry;
+  }
+}
+
+const keys = new WeakMap<Look, number>();
+let nextKey = 0;
+function lookKey(look: Look): number {
+  let key = keys.get(look);
+  if (key === undefined) keys.set(look, (key = nextKey++));
+  return key;
+}
+
+function faceNormal(a: V3, b: V3, c: V3): V3 | null {
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n: V3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  const length = Math.hypot(...n);
+  return length < 1e-9 ? null : [n[0] / length, n[1] / length, n[2] / length];
+}
