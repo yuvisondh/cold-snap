@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Float16BufferAttribute, DataUtils } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Float16BufferAttribute } from "three/webgpu";
 
 export type XZ = readonly [x: number, z: number];
 export type V3 = readonly [x: number, y: number, z: number];
@@ -13,7 +13,7 @@ interface Bucket { position: number[]; normal: number[]; uv: number[]; tint: num
 
 /** One family's triangles, packed small: many cells are kept in memory. */
 export interface Part {
-  position: Float32Array; normal: Float32Array; uv: Float32Array; tint: Uint8Array; color: Uint8Array; indoor: Uint16Array; index: Uint32Array;
+  position: Float32Array; normal: Float32Array; uv: Float32Array; tint: Uint8Array; color: Uint8Array; indoor: Float32Array; index: Uint32Array;
 }
 export type Baked = Map<string, Part>;
 
@@ -101,15 +101,10 @@ export class Builder {
       for (let i = 0; i < values.length; i++) out[i] = Math.min(Math.max(values[i]!, 0), 255);
       return out;
     };
-    const halves = (values: number[]) => {
-      const out = new Uint16Array(values.length);
-      for (let i = 0; i < values.length; i++) out[i] = DataUtils.toHalfFloat(values[i]!);
-      return out;
-    };
     return new Map([...this.buckets].map(([name, b]) => [name, {
       position: new Float32Array(b.position), normal: new Float32Array(b.normal), uv: new Float32Array(b.uv),
       tint: new Uint8Array(b.tint), color: bytes(b.color),
-      indoor: halves(b.indoor), index: new Uint32Array(b.index),
+      indoor: new Float32Array(b.indoor), index: new Uint32Array(b.index),
     }]));
   }
 }
@@ -117,7 +112,7 @@ export class Builder {
 /** Puts the triangles of several cells into one geometry. */
 export function join(parts: Part[]): BufferGeometry {
   const geometry = new BufferGeometry();
-  const merge = <T extends Float32Array | Uint8Array | Uint16Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
+  const merge = <T extends Float32Array | Uint8Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
     const all = new Type(parts.reduce((sum, p) => sum + p[name].length, 0));
     let at = 0;
     for (const p of parts) {
@@ -131,7 +126,8 @@ export function join(parts: Part[]): BufferGeometry {
   geometry.setAttribute("uv", new BufferAttribute(merge("uv", Float32Array), 2));
   geometry.setAttribute("tint", new BufferAttribute(merge("tint", Uint8Array), 4, true));
   geometry.setAttribute("color", new BufferAttribute(merge("color", Uint8Array), 4, true));
-  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Uint16Array), 4));
+  // This attribute packs plain numbers into halves by itself. Numbers packed before would arrive as thousands.
+  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Float32Array), 4));
   const index = merge("index", Uint32Array);
   let [at, first] = [0, 0];
   for (const p of parts) {

@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
+import type { Weather } from "../contracts";
+import { raceBetween, startRun, type Run } from "../game";
+import { checkRun } from "../game/check";
+import { openSave } from "../game/save";
 import { isIndoors, STATION, type Nav } from "../nav";
 import { lineOf } from "../nav/graph";
 import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
-import type { Walker } from "../player/walker";
+import { STAND, type Walker } from "../player/walker";
 import { liftDoors, Lifts, rideTime } from "./lifts";
+import { Builder, join } from "./build";
 import { Floors, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import { solidsOf } from "./solids";
@@ -143,6 +148,13 @@ test("lifts take people to every floor and let them walk away", () => {
   }
 });
 
+test("the light of a room reaches the picture as it was worked out", () => {
+  const build = new Builder(() => [2, 1.5, 1, 0.25]);
+  build.upright(["paint", 0xffffff], 0, 0, 1, 0, [0, 0], [1, 1]);
+  const light = join([build.done().get("paint")!]).getAttribute("indoor");
+  expect([light.getX(0), light.getY(0), light.getZ(0), light.getW(0)]).toEqual([2, 1.5, 1, 0.25]);
+});
+
 test("no lift ride moves anyone further aside than a race allows", () => {
   const doors = liftDoors(plan);
   const wrong: string[] = [];
@@ -162,4 +174,46 @@ test("in a race a ride takes longer than the stairs", () => {
   expect(rideTime(0, 4, false)).toBe(1);
   expect(rideTime(0, 4, true)).toBe(7);
   expect(rideTime(8.9, 0, true)).toBe(10);
+});
+
+test("a race with a lift ride is recorded honestly and accepted", { timeout: 60000 }, () => {
+  const race = raceBetween("AD", "MFH")!;
+  const weather: Weather = { temperature: -25, feelsLike: -33, windSpeed: 4, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth: 0.2, wetness: 0 };
+  const points = nav.route({ x: race.from.x, z: race.from.z }, "MFH", { preferIndoor: true, stepFree: false }, (x, z) => terrain.heightAt(x, z))!.steps.flatMap((s) => s.points);
+  const doors = liftDoors(plan);
+  const lifts = new Lifts(plan, floors, doors);
+  const at = points.findIndex((p) => plan.lifts.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < 0.3));
+  const shaft = plan.lifts.findIndex((l) => Math.hypot(l.x - points[at]!.x, l.z - points[at]!.z) < 0.3);
+  const upper = doors.filter((d) => d.lift === shaft).at(-1)!;
+
+  const run: Run = startRun(race, weather, "practice", openSave(null));
+  const tick = () => run.tick({ x: walker.x, y: walker.y, z: walker.z, indoors: walker.indoors, teleported: walker.teleported });
+  const go = (line: { x: number; z: number }[]) => {
+    const follow = new Follow(line);
+    for (let input = follow.next(walker.x, walker.z); input && run.state === "running"; input = follow.next(walker.x, walker.z)) {
+      walker.step(input, FULL);
+      tick();
+    }
+  };
+  walker.place(race.from.x, race.from.z, 0);
+  // Up to the lift, half a metre before its doors.
+  const before = { x: upper.x + upper.ax * 0.5, z: upper.z + upper.az * 0.5 };
+  go([...points.slice(0, at), before]);
+  let waited = 0;
+  for (; waited < 60 * 60; waited++) {
+    const [dx, dz] = [before.x - walker.x, before.z - walker.z];
+    walker.step(Math.hypot(dx, dz) > 0.2 ? { angle: Math.round((Math.atan2(dx, -dz) * 128) / Math.PI) & 255, push: 8, pace: 0, jump: false } : STAND, FULL);
+    const out = lifts.update(1 / 60, walker, points, true);
+    if (out) walker.place(out.x, out.z, out.heading, out.y);
+    tick();
+    if (out) break;
+  }
+  const lower = doors.filter((d) => d.lift === shaft)[0]!;
+  const near = Math.hypot(before.x - walker.x, before.z - walker.z);
+  expect(waited / 60, `${near.toFixed(1)} m from the lift at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`).toBeCloseTo(rideTime(upper.y, lower.y, true), 0);
+  expect(walker.y).toBeCloseTo(lower.y, 1);
+  go(points.slice(at + 1));
+  expect([run.state, run.stoppedBy]).toEqual(["finished", null]);
+  const check = checkRun(race, weather, run.recording);
+  expect(check.ok ? "" : check.reason).toBe("");
 });
