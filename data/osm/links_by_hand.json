@@ -5,7 +5,9 @@
     {"id": 1329761850, "on": "bridge", "layer": 1, "why": "SS to AD, the rest of the same bridge. A side door and stairs join it at (160, -75)."}
   ],
   "doors": [
-    {"node": 2762643218, "to": [91.9, -247.3], "why": "MS, north side. OpenStreetMap puts the door at the back of the glass porch, 7 m behind its front in the City shape."}
+    {"node": 2762643218, "to": [91.9, -247.3], "why": "MS, north side. OpenStreetMap puts the door at the back of the glass porch, 7 m behind its front in the City shape."},
+    {"node": 5082554205, "to": [-94.17, -51.02], "why": "MH, south doors. The doors in the building model stand 3 m further west, clear of a block wall."},
+    {"node": 5082554204, "to": [-33.05, -99.55], "why": "MH, porch at the stage end. The doors in the building model stand 2 m further south, clear of the end of the glass."}
   ],
   "links": [
     {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
