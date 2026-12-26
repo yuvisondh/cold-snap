@@ -196,9 +196,9 @@ class Building:
         found = [(o, t) for o, t in city.masses(self.faces, step, least, tolerance) if t - self.ground > above]
         kept = []
         for i, (outline, top) in enumerate(found):
-            higher = [o for j, (o, t) in enumerate(found) if t > top + 0.05]
-            spots = _spots(outline)
-            if spots and sum(any(city.inside(o, *p) for o in higher) for p in spots) > 0.85 * len(spots):
+            higher = [o for o, t in found if t > top + 0.05]
+            spots, covers = _spots(outline), higher + [o for o, t in found[:i] if abs(t - top) <= 0.05]
+            if spots and sum(any(city.inside(o, *p) for o in covers) for p in spots) > 0.85 * len(spots):
                 continue
             # Reach a little into taller neighbours, so straightened edges leave no gap.
             push = []

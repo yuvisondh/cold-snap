@@ -87,7 +87,7 @@ interface Look {
 const HOUSE: Look = {
   walls: ["stucco#cfc6b2", "stucco#b9ad98", "stucco#d8d3c6", "wood#a9a69c", "wood#8d9793", "wood#c4bfae", "wood#7c8790", "brick#8f6a55", "stucco#a79c88"],
   roofs: ["roof#5b554f", "roof#4a4744", "roof#6b5a4c", "roof#55585a", "roof#7a6f63"],
-  storey: 2.75, window: [3.4, 1.35, 1.25, 0.95], gaps: 0.28, frame: "metal#e4e3de", eaves: [0.35, 0.2],
+  storey: 2.75, window: [3.4, 1.35, 1.25, 0.95], gaps: 0.45, frame: "metal#e4e3de", eaves: [0.35, 0.2],
 };
 const SHED: Look = { ...HOUSE, window: [0, 0, 0, 0], eaves: [0.2, 0.15] };
 const FLATS: Look = {
@@ -152,7 +152,7 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
     const heights = sheet.map((p) => p[1]);
     const middle = (Math.min(...heights) + Math.max(...heights)) / 2;
     const [e, t] = look.eaves;
-    if (width > 0.8) {
+    if (width > 3) {
       sheet.forEach((p, i) => {
         const j = (i + 1) % sheet.length;
         const q = sheet[j]!;
@@ -161,13 +161,13 @@ export function cityParts(building: Building, terrain: Terrain): Part[] {
         const push = ([px, py, pz]: V3, out: number, up: number): V3 => [px + n[0] * out, py + up, pz + n[2] * out];
         const span: V2[] = [[0, 0], [width, 0], [width, 0.3], [0, 0.3]];
         faces.add(trim, [push(a, e, -t), push(b, e, -t), push(b, e, 0.06), push(a, e, 0.06)], span, [1, 1, 1, 1], [0.3, 0.3, 0.1, 0.1]);
-        faces.add(trim, [push(a, 0, -t), push(b, 0, -t), push(b, e, -t), push(a, e, -t)], span, [0.3, 0.3, 0.6, 0.6], [0.2, 0.2, 0.2, 0.2]);
+        if (e > 0.15) faces.add(trim, [push(a, 0, -t), push(b, 0, -t), push(b, e, -t), push(a, e, -t)], span, [0.3, 0.3, 0.6, 0.6], [0.2, 0.2, 0.2, 0.2]);
         faces.add(roof, [push(a, e, 0.06), push(b, e, 0.06), push(b, -0.3, 0.07), push(a, -0.3, 0.07)], span, [1, 1, 1, 1], [0.2, 0.2, 0.2, 0.2]);
       });
     }
 
     const [spacing, w, h, sill] = look.window;
-    const top = Math.min(...heights.filter((y) => y > middle));
+    const top = Math.min(...heights.filter((y) => y >= middle));
     const columns = spacing && width > w + 1 ? Math.max(1, Math.floor((width - 0.6) / spacing)) : 0;
     for (let i = 0; i < columns; i++) {
       const u = (width * (i + 0.5)) / columns;

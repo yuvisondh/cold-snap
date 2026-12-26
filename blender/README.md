@@ -16,7 +16,7 @@ On the shared machine put `python3 <team folder>/heavy.py` in front. Files land 
 
 ## Start here
 
-1. Read `spec.json` and look at the official photo in `data/private/photos/`. Look only: never trace, crop or commit it.
+1. Read `spec.json` and look at the photos in `data/private/photos/` and `data/private/look/` (main checkout). Look only: never trace, crop or commit them.
 2. Build with `--pictures` before you write anything. The facts alone already give walls, windows, roof edges and vents.
 3. Write a `build.py` for what makes the place recognisable: usually one or two sides, the entrance and the roof. End it with `b.rest()`, which finishes everything you did not touch from the facts.
 4. Fix every PROBLEM line. Read the notes: they name walls you split but did not fill.
@@ -77,6 +77,10 @@ Whole-building parts: `block.roof(surface, coping=)`, `block.clutter()`, `block.
 
 **Slots and piers that run past all floors:** split the wall into columns first, then call `storeys` on the columns between them.
 
+**Windows near corners:** `openings` keeps its windows clear of the ends of a wall, so a deep window never pokes out of the side next to it. Do the same when you place holes by hand: at least the recess depth plus 0.2 m.
+
+**Nothing deeper than 0.25 m through the parapet:** the top `parapet` metres of a wall are a thin upstand. End slots and recesses below it, as `slot` does in the ES script.
+
 **Curved walls:** set `block.bend = 20` before using `walls`. Edges that turn less than that become one smooth wall.
 
 ## Materials
@@ -113,4 +117,5 @@ Every build is checked against the City shape. All must pass:
 - *Too many triangles*: use `openings` instead of `hole` in a loop, drop `bevel` on small windows, fewer `cols` per window.
 - *The middle level is too big*: almost always separate holes instead of `openings`.
 - *A side stays plain*: it is under 1.2 m wide, or partly behind another block.
-- *Back faces*: a `plate` or `run` drawn in the wrong direction. `run` goes bottom to top, `post` goes left to right.
+- *The place is under 95 % of the footprint*: `print(b.blocks)` and call `b.city_blocks(least=5)` to keep smaller pieces.
+- *Back faces*: a recess through the parapet or around a corner (above), a sloping roof (use `b.city_faces`), or a `plate` or `run` drawn in the wrong direction. `run` goes bottom to top, `post` goes left to right.
