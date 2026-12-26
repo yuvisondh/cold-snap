@@ -1,8 +1,8 @@
 import {
-  BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, GreaterDepth, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SRGBColorSpace,
+  BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SRGBColorSpace, Vector2,
   type Object3D,
 } from "three/webgpu";
-import { abs, attribute, cameraPosition, float, floor, fract, max, min, mix, mod, positionWorld, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
+import { abs, attribute, float, floor, fract, max, mix, mod, positionWorld, sin, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
 import type { Point, Route } from "../contracts";
 import { outlineOf, placeById } from "../game";
 import { shared } from "../world/shared";
@@ -22,30 +22,38 @@ const EMBER = colour("#b0592c");
 const SNOW = colour("#fbf9f4");
 const SPRUCE = colour("#22372f");
 
-const HALF = 0.36;
+const PALE = colour("#dcebee");
+
+/** Half the ribbon's width: a line as wide as a hand, and a soft edge that sets it off from the ground. */
+const HALF = 0.3;
+/** Metres of the way that show ahead of the person. */
+const REACH = 16;
 /** Metres between points, so the line follows bumps and stairs. */
 const GRAIN = 0.7;
 const KINDS = { outdoor: 0, indoor: 1, stairs: 2 };
 
-/** A flat ribbon along a list of points. `data` is metres along, side (-1 to 1) and a number of your choice. */
-function ribbon(points: { x: number; y: number; z: number; along: number; kind: number; out?: [number, number] }[], half: number): BufferGeometry {
+/** A flat ribbon along a list of points. `data` is metres along, side (-1 to 1), the kind of step and whether the ground is light. */
+function ribbon(points: { x: number; y: number; z: number; along: number; kind: number; light: number }[], half: number): BufferGeometry {
   const position: number[] = [], data: number[] = [], index: number[] = [];
   points.forEach((p, i) => {
     const a = points[Math.max(0, i - 1)]!, b = points[Math.min(points.length - 1, i + 1)]!;
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    const [nx, nz] = p.out ?? [-(b.z - a.z) / length, (b.x - a.x) / length];
+    const nx = -(b.z - a.z) / length, nz = (b.x - a.x) / length;
     for (const side of [-1, 1]) {
       position.push(p.x + nx * side * half, p.y, p.z + nz * side * half);
-      data.push(p.along, side, p.kind);
+      data.push(p.along, side, p.kind, p.light);
     }
     if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
   });
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
-  geometry.setAttribute("data", new Float32BufferAttribute(data, 3));
+  geometry.setAttribute("data", new Float32BufferAttribute(data, 4));
   geometry.setIndex(index);
   return geometry;
 }
+
+/** Ground that is light by itself. Lawns and asphalt are dark. */
+const LIGHT = ["concrete", "sidewalk", "gravel"];
 
 /** Extra points so no gap is longer than GRAIN, with corners cut round. */
 function dense(points: Point[]): Point[] {
@@ -76,39 +84,38 @@ function routeGeometry(route: Route, world: World): BufferGeometry {
     // Bridges have the route's own height. Inside, the floor is found by following it from the door.
     const deck = p.y - ground > 1 ? p.y : ground;
     height = (s.kind === "outdoor" ? null : world.indoor?.floorAt(p.x, p.z, height || ground)) ?? deck;
-    return { ...p, y: height, along, kind: KINDS[s.kind] };
+    return { ...p, y: height + (s.kind === "indoor" ? 0 : world.snowAt(p.x, p.z)), along, kind: KINDS[s.kind], light: Number(LIGHT.includes(world.ground.kindAt(p.x, p.z))) };
   }));
   return ribbon(points, HALF);
 }
 
-/** How far the person has come along the line, so the part behind them fades. */
-const passed = uniform(-100);
+/** How far the person has come along the line, where they stand, and how far ahead of them it shows. */
+const passed = uniform(0);
+const feet = uniform(new Vector2());
+const reach = uniform(REACH);
 const flow = uniform(0);
 
-function routeMaterial(behindWalls: boolean): MeshBasicNodeMaterial {
+function routeMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  const data = attribute<"vec3">("data", "vec3");
+  const data = attribute<"vec4">("data", "vec4");
   const along = data.x, side = abs(data.y);
   const inside = step(0.5, data.z).mul(step(data.z, 1.5));
   const stairs = step(1.5, data.z);
-  // Arrow heads every five metres, sliding slowly the way to go.
-  const arrow = fract(along.sub(flow).add(side.mul(0.75)).div(5));
-  const head = step(arrow, 0.06).mul(step(side, 0.62));
-  const edge = smoothstep(0.82, 0.88, side);
   // Inside the line is broken, and stairs are bars, so the kinds differ without colour.
-  const dash = step(fract(along.div(1.6)), 0.68);
-  const bars = step(fract(along.div(0.5)), 0.55);
-  const paint = mix(mix(ICE, EMBER, inside), SPRUCE, stairs);
-  material.colorNode = mix(paint, SNOW, max(edge, head)).mul(overlayLight).mul(1.15);
-  const shape = min(mix(float(1), dash, inside), mix(float(1), bars, stairs));
-  const ahead = smoothstep(-0.5, 1.5, along.sub(passed));
-  const opacity = shape.mul(mix(float(0.12), 0.92, ahead));
-  material.opacityNode = opacity;
-  if (behindWalls) {
-    // Seen through walls: only the part inside, and not so close that it covers the person.
-    material.opacityNode = opacity.mul(step(0.5, data.z)).mul(smoothstep(8, 16, cameraPosition.distance(positionWorld))).mul(0.4);
-    material.depthFunc = GreaterDepth;
-  }
+  const gaps = mix(mix(float(1), step(fract(along.div(1.6)), 0.68), inside), step(fract(along.div(0.5)), 0.55), stairs);
+  // From the air the whole width is needed.
+  const core = max(smoothstep(0.42, 0.3, side), step(REACH + 1, reach)).mul(gaps);
+  const edge = smoothstep(1, 0.3, side);
+  // Dark on snow and concrete, pale on grass, asphalt and at night, each with a soft edge of the other.
+  const pale = max(max(smoothstep(0.02, 0.08, shared.snowDepth), data.w).oneMinus(), shared.night);
+  const paint = mix(mix(ICE, PALE, pale), EMBER, inside);
+  const rim = mix(mix(SNOW, SPRUCE, pale), SNOW, inside);
+  material.colorNode = mix(rim, paint, core).mul(overlayLight).mul(mix(float(1.1), 1.6, shared.night));
+  // A slow swell runs the way to go.
+  const swell = sin(along.sub(flow).mul(Math.PI / 3)).mul(0.16).add(0.8);
+  const ahead = along.sub(passed);
+  const near = smoothstep(-0.2, 0.6, ahead).mul(smoothstep(0.45, 1.3, positionWorld.xz.distance(feet)));
+  material.opacityNode = max(core.mul(swell), edge.mul(0.4)).mul(near).mul(smoothstep(reach, reach.mul(0.5), ahead));
   return material;
 }
 
@@ -132,7 +139,7 @@ function finishGeometry(id: string, world: World): BufferGeometry | null {
         const t = k / n;
         for (const [side, off] of [[0, 0.25], [1, 1.45]] as const) {
           const x = p.x + (q.x - p.x) * t + out.x * off, z = p.z + (q.z - p.z) * t + out.z * off;
-          position.push(x, world.heightAt(x, z), z);
+          position.push(x, world.heightAt(x, z) + world.snowAt(x, z), z);
           data.push(along + length * t, side, 0);
         }
         const v = position.length / 3;
@@ -201,41 +208,43 @@ class GoalSign {
 
 export class Marks {
   readonly objects: Object3D[];
-  private readonly line = new Mesh(new BufferGeometry(), routeMaterial(false));
-  private readonly lineBehind = new Mesh(new BufferGeometry(), routeMaterial(true));
+  private readonly line = new Mesh(new BufferGeometry(), routeMaterial());
   private readonly finish = new Mesh(new BufferGeometry(), finishMaterial());
   private readonly sign = new GoalSign();
   private readonly runners = ["#fbf9f4", "#b9d6e4", "#ecc9a8"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
   private goal: string | null = null;
   private roof = 0;
+  /** The snow the marks were laid on. */
+  private depth = 0;
 
   constructor(private readonly world: World) {
-    this.objects = [this.line, this.lineBehind, this.finish, this.sign.mesh, ...this.runners.map((r) => r.mesh)];
+    this.objects = [this.line, this.finish, this.sign.mesh, ...this.runners.map((r) => r.mesh)];
     for (const o of this.objects) { o.visible = false; o.frustumCulled = false; }
     this.line.renderOrder = 2;
-    this.lineBehind.renderOrder = 1;
+    this.line.position.y = this.finish.position.y = 0.03;
   }
 
   /** `along` is metres walked on the route. */
   update(dt: number, along: number): void {
     const { world } = this;
-    if (world.route !== this.route) {
+    // The marks lie on top of the snow, so they are laid again when it falls or melts.
+    const snowed = Math.abs(this.depth - shared.snowDepth.value) > 0.01;
+    if (snowed) this.depth = shared.snowDepth.value;
+    if (world.route !== this.route || (snowed && this.route)) {
       this.route = world.route;
       this.line.geometry.dispose();
-      if (this.route?.steps.length) this.line.geometry = this.lineBehind.geometry = routeGeometry(this.route, world);
-      this.line.visible = this.lineBehind.visible = !!this.route?.steps.length;
+      if (this.route?.steps.length) this.line.geometry = routeGeometry(this.route, world);
+      this.line.visible = !!this.route?.steps.length;
     }
     passed.value = along;
-    if (!saved.reducedMotion) flow.value = (flow.value + dt * 1.2) % 5;
-    // Snow covers the ground, and the paint lies on top of it.
-    const lift = 0.05 + shared.snowDepth.value;
-    this.line.position.y = this.lineBehind.position.y = lift;
-    this.finish.position.y = lift;
+    feet.value.set(world.player.x, world.player.z);
+    reach.value = world.flyover ? 1e5 : REACH;
+    if (!saved.reducedMotion) flow.value = (flow.value + dt * 1.5) % 6;
 
     const racing = goalId();
     const goal = racing ?? (state.route ? state.to?.id ?? null : null);
-    if (goal !== this.goal) {
+    if (goal !== this.goal || (snowed && racing)) {
       this.goal = goal;
       this.finish.geometry.dispose();
       const band = racing ? finishGeometry(racing, world) : null;
