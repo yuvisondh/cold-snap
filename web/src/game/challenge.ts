@@ -11,7 +11,7 @@ export const NO_REPEAT_DAYS = 60;
  */
 export const MIN_METRES = 470;
 export const MAX_METRES = 780;
-/** The band measured along the route itself, used when a route-length function is given. */
+/** The band measured along the route itself. */
 export const MIN_ROUTE = 540;
 export const MAX_ROUTE = 900;
 
@@ -51,6 +51,15 @@ const JOINED = "ICT ENA CCIT BI MS ES ST SA SB SS MH MSC TFDL HNSC MT AD PF MFH 
 /** Well-known places with an outdoor stretch at one end, and where many students set out from in the morning. */
 const APART = "EEEL TI RC AB DC IH CR KA GL".split(" ");
 
+/**
+ * Pairs in the straight-line band whose real route is shorter than MIN_ROUTE or longer than MAX_ROUTE.
+ * Measured once on the path graph of December 2026 and written down, because the race must not change with the map.
+ */
+const WRONG_LENGTH = new Set((
+  "STATION>HNSC ICT>OO ICT>AB ENA>EDC CCIT>MTH ST>KNA ST>KNB ST>AB SA>OO SA>DC SB>OO TFDL>GL HNSC>OO HNSC>KA MT>OO " +
+  "MT>KA AD>DC PF>OO MFH>OO MTH>MSC EDC>KNB CHC>OO OO>SA EEEL>KNA AB>CR DC>SA DC>AD DC>PF IH>SS CR>MFH CR>AB KA>HNSC " +
+  "KA>EEEL GL>HNSC GL>MFH GL>EEEL").split(" "));
+
 /** Every start and finish the daily race may use. The order matters: it is part of what makes each day's race. */
 export function racePairs(routeMetres?: RouteMetres): Pair[] {
   const pairs: Pair[] = [];
@@ -58,10 +67,8 @@ export function racePairs(routeMetres?: RouteMetres): Pair[] {
     for (const b of [...JOINED, ...APART]) {
       const race = raceBetween(a, b);
       if (!race || race.metres < MIN_METRES || race.metres > MAX_METRES) continue;
-      if (routeMetres) {
-        const metres = routeMetres(a, b);
-        if (metres === null || metres < MIN_ROUTE || metres > MAX_ROUTE) continue;
-      }
+      const route = routeMetres ? routeMetres(a, b) : WRONG_LENGTH.has(`${a}>${b}`) ? null : MIN_ROUTE;
+      if (route === null || route < MIN_ROUTE || route > MAX_ROUTE) continue;
       const weight = a === "STATION" ? 6 : JOINED.includes(a) && JOINED.includes(b) ? 2 : 1;
       pairs.push({ from: race.from, to: race.to, metres: race.metres, weight });
     }

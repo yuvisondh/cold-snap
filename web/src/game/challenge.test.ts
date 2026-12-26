@@ -39,8 +39,9 @@ test("a year of races never repeats a pair within 60 days and stays within the d
   expect(new Set(races.flatMap((r) => [r.from.id, r.to.id])).size).toBeGreaterThan(20);
 });
 
-test("a route-length function narrows the choice further", () => {
-  const all = racePairs();
+test("a route-length function decides which pairs are the right length", () => {
+  const all = racePairs(() => 700);
+  expect([racePairs(() => 400), racePairs(() => 1200)]).toEqual([[], []]);
   const some = racePairs((a, b) => (a === "OO" || b === "OO" ? null : 700));
   expect(some.length).toBeLessThan(all.length);
   expect(some.length).toBeGreaterThan(NO_REPEAT_DAYS);
