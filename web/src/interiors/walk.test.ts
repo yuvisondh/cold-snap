@@ -8,7 +8,6 @@ import type { Walker } from "../player/walker";
 import { liftDoors, Lifts } from "./lifts";
 import { Floors, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
-import type { Sheet } from "./sheet";
 import { solidsOf } from "./solids";
 
 const FULL = { speed: 1, sprint: true };
@@ -18,8 +17,7 @@ const heights = new Map(plan.nodes);
 let walker: Walker;
 
 beforeAll(async () => {
-  // Nothing is drawn here, so the pictures can stay away.
-  const shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), sheet: {} as Sheet, names: new Map(), simple: false, slush: () => 0 });
+  const shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
   ({ walker } = await campus({ floorAt: floors.floorAt, solids: solidsOf(plan, shell.blocks()) }));
 }, 60000);
 
@@ -129,7 +127,7 @@ test("rooms are drawn for people inside and never out on the street", () => {
 test("lifts take people to every floor and let them walk away", () => {
   const doors = liftDoors(plan);
   for (const door of doors) {
-    const lifts = new Lifts(doors);
+    const lifts = new Lifts(plan, floors, doors);
     let at: { x: number; y: number; z: number } = { x: door.x + door.ax * 0.4, y: door.y, z: door.z + door.az * 0.4 };
     const seen = new Set<number>();
     for (let n = 0; n < 4; n++) {

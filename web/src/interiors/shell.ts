@@ -26,7 +26,6 @@ export const cellOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.
 export interface Options {
   /** Height of the ground outside. */
   ground: (x: number, z: number) => number;
-  sheet: Sheet;
   names: Map<string, string>;
   /** Phones get fewer families and simpler furniture. */
   simple: boolean;
@@ -38,6 +37,8 @@ export interface Options {
 export class Shell {
   readonly light: RoomLight;
   readonly lifts: LiftDoor[];
+  /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
+  sheet: Sheet | null = null;
   private readonly cells = new Map<string, Cell>();
   /** Where floor patterns begin and which way they run, one per building. */
   private readonly grids = new Map<string | null, Grid>();
@@ -116,7 +117,7 @@ export class Shell {
     for (const n of walls) {
       const s = this.spot(this.plan.walls[n]!);
       const look = lookOf(this.plan.pieces[this.plan.walls[n]![0]]!.place);
-      for (const { word, from } of this.things.get(n) ?? []) thing(build, word, s.moved(from), look, this.options.sheet);
+      for (const { word, from } of this.things.get(n) ?? []) thing(build, word, s.moved(from), look, this.sheet!);
     }
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
       if (cellOf(spot.x, spot.z) === name) furnish(build, use, spot, this.options.simple);
@@ -458,13 +459,13 @@ export class Shell {
     s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, -d, d, "fkb");
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
-    s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.options.sheet.exit);
+    s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
   }
 
   /** A hanging sign that tells people walking towards it where the ways lead. */
   private sign(build: Builder, i: number): void {
     const { x, y, z, ax, az, lines } = this.plan.signs[i]!;
-    const { sheet, names } = this.options;
+    const [sheet, { names }] = [this.sheet!, this.options];
     const h = lines.length > 3 ? 0.15 : 0.17;
     const rows = lines.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) }));
     const wide = Math.max(...rows.map((r) => r.wide * h)) + h + 0.06;

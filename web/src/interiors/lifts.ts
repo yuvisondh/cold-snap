@@ -1,4 +1,4 @@
-import { Edge, heightOf, type Plan } from "./plan";
+import { Edge, heightOf, type Floors, type Lift, type Plan } from "./plan";
 
 /** The doors of a lift on one floor: the middle of their sill and the direction into the room. */
 export interface LiftDoor { lift: number; x: number; y: number; z: number; ax: number; az: number; /** Wall it stands in, or -1, and how far along. */ wall: number; at: number }
@@ -29,20 +29,38 @@ export function liftDoors(plan: Plan): LiftDoor[] {
   }));
 }
 
-/** Takes people to the next floor, going round, when they step up to a lift and wait a moment. */
+interface Point { x: number; z: number }
+
+/** The stop where a route goes on after a lift: the one that has a floor under the next metres of the line. Null when the route does not come by. */
+export function stopOnRoute(floors: Floors, { x, z, stops }: Lift, points: readonly Point[], y: number): number | null {
+  const last = points.findLastIndex((p) => Math.hypot(p.x - x, p.z - z) < 0.6);
+  if (last < 0 || last === points.length - 1) return null;
+  const ahead: Point[] = [];
+  let left = 0;
+  for (let i = last; i + 1 < points.length && ahead.length < 8; i++) {
+    const [p, q] = [points[i]!, points[i + 1]!];
+    const m = Math.hypot(q.x - p.x, q.z - p.z);
+    for (left += m; left >= 1 && ahead.length < 8; left--) ahead.push({ x: q.x - ((q.x - p.x) * (left - 1)) / m, z: q.z - ((q.z - p.z) * (left - 1)) / m });
+  }
+  const under = (stop: number) => ahead.filter((p) => floors.floorAt(p.x, p.z, stop) !== null).length + (Math.abs(stop - y) < 0.5 ? 0 : 0.5);
+  return stops.reduce((best, stop) => (under(stop) > under(best) ? stop : best));
+}
+
+/** Takes people to another floor when they step up to a lift and wait a moment: where their route goes on, or else the next one round. */
 export class Lifts {
   private waited = 0;
 
-  constructor(private readonly doors: LiftDoor[]) {}
+  constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly doors: LiftDoor[]) {}
 
   /** Where the person comes out, or null while there is no ride. */
-  update(dt: number, person: { x: number; y: number; z: number; indoors: boolean }): { x: number; y: number; z: number; heading: number } | null {
+  update(dt: number, person: { x: number; y: number; z: number; indoors: boolean }, route: readonly Point[] = []): { x: number; y: number; z: number; heading: number } | null {
     const here = person.indoors ? this.doors.find((d) => Math.abs(d.y - person.y) < 0.6 && Math.hypot(d.x - person.x, d.z - person.z) < CLOSE) : undefined;
     this.waited = here ? this.waited + dt : 0;
     if (!here || this.waited < WAIT) return null;
     this.waited = 0;
     const stops = this.doors.filter((d) => d.lift === here.lift);
-    const next = stops[(stops.indexOf(here) + 1) % stops.length]!;
+    const goal = stopOnRoute(this.floors, this.plan.lifts[here.lift]!, route, here.y);
+    const next = stops.find((d) => d.y === goal && d !== here) ?? stops[(stops.indexOf(here) + 1) % stops.length]!;
     if (next === here) return null;
     return { x: next.x + next.ax * 1.1, y: next.y, z: next.z + next.az * 1.1, heading: (Math.atan2(next.ax, -next.az) * 180) / Math.PI };
   }
