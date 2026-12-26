@@ -1,0 +1,171 @@
+import { DoubleSide, type DataTexture } from "three/webgpu";
+import {
+  cameraViewMatrix, float, Fn, fract, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, texture, time, uv, vec2, vec3, vec4,
+} from "three/tsl";
+import { shared } from "../world/shared";
+import { lawnColour } from "./ground";
+import {
+  bump, connect, local, out, plainNormal, SNOW, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3,
+} from "./surface";
+
+const toView = (n: V3): V3 => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+
+/** Lying snow: wind ripples, glitter, blue light inside, sand and boot marks from the wear values. */
+export function snowMaterial(tex: Sampler): SurfaceMaterial {
+  return connect(new SurfaceMaterial({ color: 0xffffff }), Fn(() => {
+    const xz = positionWorld.xz.toVar();
+    // Steep sides are mapped from the side so banks do not smear.
+    const n0 = normalWorldGeometry.toVar();
+    const flat: V2 = xz.add(vec2(positionWorld.y.mul(0.7)));
+    const wear = surfaceWear().toVar();
+    const near = tex.layer("snow", flat).toVar();
+    const wide = tex.layer("snow", flat.yx.mul(0.19)).toVar();
+    const mid = tex.noise(flat, 3.7).toVar();
+    const fine = tex.noise(flat.yx, 0.83).toVar();
+    const away = positionView.length();
+
+    const trod = smoothstep(0.1, 0.7, wear.g.add(mid.g.sub(0.5).mul(0.6)).mul(smoothstep(0, 0.1, wear.g))).toVar();
+    const dirt = smoothstep(0.25, 0.8, wear.b.add(mid.r.sub(0.5).mul(0.55)).add(near.a.sub(0.5).mul(-0.3)).mul(smoothstep(0, 0.08, wear.b))).toVar();
+    const melt = shared.wetness.mul(0.6).toVar();
+    const colour = SNOW.mul(near.r.mul(2)).mul(wide.a.mul(0.1).add(0.93)).toVar();
+    colour.mulAssign(trod.mul(-0.14).add(1).mul(melt.mul(-0.16).add(1)));
+    // Ploughed banks: grey crust, brown sand, black specks from exhaust.
+    const sand = vec3(0.26, 0.225, 0.18).mul(fine.a.mul(0.7).add(0.65));
+    colour.assign(mix(colour, sand, dirt.mul(0.82)));
+    colour.mulAssign(smoothstep(0.66, 0.8, fine.g).mul(wear.b).mul(-0.55).add(1));
+
+    const lumps = vec2(fine.g.sub(0.5), fine.r.sub(0.5)).mul(trod.mul(0.9).add(dirt.mul(0.5)));
+    const slope = near.gb.sub(0.5).mul(1.3).add(wide.gb.sub(0.5).mul(1.5)).add(lumps).toVar();
+    // Single crystals flash when they happen to mirror the sun.
+    const crystal = tex.noise(flat, 0.61).a.toVar();
+    const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();
+    slope.addAssign(vec2(fract(crystal.mul(91.7)).sub(0.5), fract(crystal.mul(47.3)).sub(0.5)).mul(flash).mul(0.9));
+
+    out.normal.assign(toView(vec3(n0.x.add(slope.x), n0.y, n0.z.add(slope.y))));
+    out.rough.assign(mix(mix(float(0.72), float(0.24), flash), float(0.42), melt.max(trod.mul(0.35))).clamp(0.05, 1));
+    out.metal.assign(0);
+    out.open.assign(wear.r.mul(0.3).add(0.7).mul(near.a.mul(0.12).add(0.88)));
+    out.scatter.assign(vec4(vec3(0.52, 0.72, 1).mul(dirt.oneMinus()).mul(0.62), 0.18));
+    return colour.clamp(0.03, 0.85);
+  })(), { scatter: true });
+}
+
+export function iceMaterial(tex: Sampler): SurfaceMaterial {
+  const material = connect(new SurfaceMaterial({ color: 0xb9d3de }), Fn(() => {
+    const coord = surfaceUv().toVar();
+    const plain = plainNormal().toVar();
+    const { t, b } = tangents(coord, plain);
+    // Cracks and bubbles sit below the surface, so they shift as you walk past.
+    const view = positionViewDirection;
+    const sink = vec2(view.dot(t), view.dot(b)).div(view.dot(plain).max(0.3)).mul(-0.03);
+    const marks = tex.layer("masks", coord.mul(1.6)).toVar();
+    const below = tex.layer("masks", coord.add(sink).yx.mul(2.3)).b;
+    const cloud = tex.noise(coord, 1.9).toVar();
+    const milky = smoothstep(0.3, 0.8, cloud.r.mul(0.6).add(cloud.g.mul(0.45))).toVar();
+    const wear = surfaceWear();
+    const colour = surfaceTint().mul(mix(float(0.3), float(0.9), milky)).toVar();
+    colour.assign(mix(colour, SNOW, marks.b.mul(0.55).add(below.mul(0.3)).clamp(0, 1)));
+    colour.assign(mix(colour, vec3(0.25, 0.22, 0.18), wear.b.mul(0.5)));
+    const dust = shared.snowCover.mul(smoothstep(0.5, 0.75, cloud.g)).mul(smoothstep(0.5, 0.9, upward(plain)));
+    colour.assign(mix(colour, SNOW, dust.mul(0.8)));
+    out.normal.assign(plain.add(t.mul(cloud.r.sub(0.5).mul(0.1))).add(b.mul(cloud.g.sub(0.5).mul(0.1))).normalize());
+    out.rough.assign(mix(float(0.07), float(0.32), milky).add(marks.b.mul(0.3)).add(dust.mul(0.4)).clamp(0.04, 1));
+    out.metal.assign(0);
+    out.open.assign(wear.r);
+    out.scatter.assign(vec4(0.45, 0.75, 1, 0.8));
+    return colour;
+  })(), { scatter: true });
+  material.ior = 1.31;
+  return material;
+}
+
+/** Ponds and fountains. Small waves drift with the wind; still water freezes over in the cold. */
+export function waterMaterial(tex: Sampler): SurfaceMaterial {
+  const material = connect(new SurfaceMaterial({ color: 0x2c3a36 }), Fn(() => {
+    const xz = positionWorld.xz.toVar();
+    const swirl = tex.noise(xz, 9).rg.sub(0.5);
+    const flow = shared.wind.mul(0.06).add(swirl.mul(0.25)).toVar();
+    const beat = time.mul(0.4);
+    const [p1, p2] = [fract(beat), fract(beat.add(0.5))];
+    const wave = (size: number, p: F, shift: number): V2 => tex.layer("snow", xz.mul(size).sub(flow.mul(p).mul(6)).add(shift)).gb;
+    const strength = smoothstep(0, 9, shared.wind.length()).mul(0.5).add(0.09);
+    const small = mix(wave(2.2, p1, 0), wave(2.2, p2, 3.7), p1.sub(0.5).abs().mul(2));
+    const large = mix(wave(0.6, p1, 1.3), wave(0.6, p2, 5.1), p1.sub(0.5).abs().mul(2));
+    const slope = small.add(large).sub(1).mul(strength).mul(local.frozen.oneMinus()).toVar();
+    const marks = tex.layer("masks", xz.mul(0.9)).b;
+    const cloud = tex.noise(xz, 5.3).toVar();
+    const facing = positionViewDirection.dot(plainNormal()).clamp(0, 1);
+    const ice = mix(vec3(0.22, 0.27, 0.29), vec3(0.5, 0.54, 0.56), smoothstep(0.3, 0.8, cloud.g)).add(marks.mul(0.2));
+    const cover = local.frozen.mul(smoothstep(0.62, 0.5, cloud.r.mul(0.6).add(cloud.g.mul(0.4)).sub(shared.snowCover.mul(0.35)))).toVar();
+    // Looking straight down you see into the water; at a slant only the sky.
+    const colour = surfaceTint().mul(mix(float(0.55), float(1.6), facing)).toVar();
+    colour.assign(mix(mix(colour, ice, local.frozen), SNOW, cover.mul(shared.snowCover)));
+    out.normal.assign(plainNormal().add(cameraViewMatrix.mul(vec4(slope.x, 0, slope.y, 0)).xyz).normalize());
+    out.rough.assign(mix(float(0.04), mix(float(0.16), float(0.7), cover.mul(shared.snowCover)), local.frozen));
+    out.metal.assign(0);
+    out.open.assign(1);
+    out.scatter.assign(vec4(0.3, 0.6, 0.55, 0.3));
+    return colour.clamp(0.01, 0.85);
+  })(), { scatter: true });
+  material.ior = 1.33;
+  return material;
+}
+
+/** Sprigs from the leaf picture: glow against the light, turn with the year, carry snow and frost. */
+export function leafMaterial(tex: Sampler, leaves: DataTexture): SurfaceMaterial {
+  const material = connect(new SurfaceMaterial({ color: 0x5f7f2f, side: DoubleSide }), Fn((builder) => {
+    const given = (builder.material as SurfaceMaterial).autumnNode;
+    const coord = surfaceUv();
+    const leaf = texture(leaves, coord).toVar();
+    const wear = surfaceWear().toVar();
+    const plain = plainNormal().toVar();
+    const isLeaf = smoothstep(0.15, 0.3, leaf.g).toVar();
+    // Each leaf turns at its own time; whole trees and branches differ through wear alpha.
+    const own = leaf.g.sub(0.35).div(0.65).clamp(0, 1).toVar();
+    const vary = wear.a.sub(0.5).toVar();
+    const turned = smoothstep(0, 0.35, shared.autumn.mul(1.35).sub(own.mul(0.55)).sub(vary.mul(0.3))).toVar();
+    const gold: V3 = given ? vec3(given) : mix(vec3(0.62, 0.36, 0.035), vec3(0.5, 0.15, 0.03), own.mul(own));
+    const green = surfaceTint().mul(mix(vec3(0.82, 0.92, 0.75), vec3(1.22, 1.08, 1.05), own)).mul(vary.mul(0.35).add(1));
+    const twig = vec3(0.115, 0.09, 0.07);
+    const colour = mix(twig, mix(green, gold.mul(vary.mul(0.4).add(1)), turned), isLeaf).mul(leaf.r.mul(2)).toVar();
+    const up = upward(plain).abs();
+    const patch = tex.noise(coord.mul(5).add(positionWorld.xz), 3).toVar();
+    const lying = shared.snowCover.mul(wear.r).mul(up.mul(0.75).add(0.3)).sub(patch.g.mul(0.55)).toVar();
+    const snow = smoothstep(0.12, 0.3, lying);
+    const rime = local.frost.mul(smoothstep(0.45, 0.8, patch.r.mul(0.6).add(leaf.r.mul(0.4)))).mul(0.4);
+    colour.assign(mix(colour, SNOW, snow.max(rime)));
+    out.rough.assign(mix(mix(float(0.55), float(0.85), turned), float(0.28), shared.wetness.mul(0.7)).max(snow.mul(0.75)));
+    out.metal.assign(0);
+    out.normal.assign(plain);
+    out.open.assign(wear.r.mul(0.5).add(0.5));
+    const thin = leaf.b.oneMinus().mul(isLeaf).mul(snow.oneMinus());
+    out.scatter.assign(vec4(mix(vec3(0.95, 1.2, 0.35), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
+    return colour.clamp(0.01, 0.85);
+  })(), { scatter: true });
+  material.maskFor = (given) => texture(leaves, given ?? uv()).a.greaterThan(0.5);
+  material.maskNode = material.maskFor(null, null);
+  return material;
+}
+
+/** Blades of grass, coloured like the lawn below so the edge between them never shows. */
+export function grassMaterial(tex: Sampler): SurfaceMaterial {
+  return connect(new SurfaceMaterial({ side: DoubleSide }), Fn((builder) => {
+    const material = builder.material as SurfaceMaterial;
+    const height = surfaceUv().y.clamp(0, 1).toVar();
+    const wear = surfaceWear().toVar();
+    const lawn = material.tintNode ? vec3(material.tintNode) : lawnColour(tex, positionWorld.xz);
+    const luck = fract(float(instanceIndex).mul(0.618034)).mul(0.5).add(wear.a.mul(0.5));
+    const colour = lawn.mul(mix(float(0.6), float(1.45), height)).mul(luck.mul(0.5).add(0.78)).toVar();
+    colour.assign(mix(colour, vec3(0.3, 0.25, 0.14), smoothstep(0.7, 1, height).mul(smoothstep(0.6, 0.9, luck)).mul(0.7)));
+    colour.assign(mix(colour, SNOW, local.frost.mul(height).mul(0.45).max(shared.snowCover.mul(smoothstep(0.75, 0.2, height)).mul(0.6))));
+    const plain = plainNormal();
+    // Blades share the lawn's upward light instead of flickering with their own flat faces.
+    const lift = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
+    out.normal.assign(bump(mix(plain, lift, 0.55).normalize(), vec3(0), vec3(0), vec2(0.5), 0));
+    out.rough.assign(mix(float(0.8), float(0.35), shared.wetness));
+    out.metal.assign(0);
+    out.open.assign(height.mul(0.6).add(0.4));
+    out.scatter.assign(vec4(mix(vec3(1, 0.9, 0.6), vec3(0.9, 1.15, 0.35), shared.leaves), height.mul(0.7)));
+    return colour.clamp(0.01, 0.85);
+  })(), { scatter: true });
+}
