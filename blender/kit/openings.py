@@ -1,0 +1,99 @@
+"""Cuts the holes that people walk through out of a finished near model. web/src/interiors draws the frames, doors
+and rooms behind them, and data/build_interiors.py lists the holes in data/osm/openings.json."""
+import json
+
+import numpy as np
+
+from .city import ROOT
+
+FILE = ROOT / "data/osm/openings.json"
+INSIDE = 3.0  # Holes for public doors reach this far in, because many entrances are set back.
+HEAD = 2.1  # Whatever hangs higher than this over the way, such as a canopy, stays.
+
+
+def cut(building):
+    """Removes everything inside each opening. Returns [x, z, depth] for each public door it cut, where depth is
+    how far the modelled wall stands behind the City wall."""
+    rows = json.loads(FILE.read_text()) if FILE.exists() else []
+    city = np.array([p for f in building.faces for p in f])
+    lo, hi = city.min(0) - 1.5, city.max(0) + 1.5
+    doors = []
+    for o in rows:
+        if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
+            continue
+        faces, depths = [], {}
+        for face in building.mesh.faces:
+            kept = _outside(face, o)
+            faces += [face] if kept is None else kept
+            if kept is not None:
+                across, out = zip(*(_local(o, p[0], p[2]) for p in face[1]))
+                if max(out) - min(out) < 0.02:
+                    size = (min(max(across), o["width"] / 2) - max(min(across), -o["width"] / 2)) * (max(p[1] for p in face[1]) - min(p[1] for p in face[1]))
+                    depths[round(-out[0], 1)] = depths.get(round(-out[0], 1), 0) + size
+        building.mesh.faces = faces
+        if depths and o["kind"] == "door":
+            doors.append([o["x"], o["z"], max(depths, key=depths.get)])
+    return doors
+
+
+def _local(o, x, z):
+    """Metres to the right, seen from outside, and metres outwards."""
+    dx, dz = x - o["x"], z - o["z"]
+    return dx * o["az"] - dz * o["ax"], dx * o["ax"] + dz * o["az"]
+
+
+def _outside(face, o):
+    """The pieces of a face outside the box, or None when they do not meet."""
+    material, points, uvs, edge, dirt, rnd, normals, body = face
+    reach = o["width"] / 2 + INSIDE
+    if all(abs(p[0] - o["x"]) > reach for p in points) and (min(p[0] for p in points) > o["x"] or max(p[0] for p in points) < o["x"]):
+        return None
+    if all(abs(p[2] - o["z"]) > reach for p in points) and (min(p[2] for p in points) > o["z"] or max(p[2] for p in points) < o["z"]):
+        return None
+    low, high = o["y"] + 0.03, o["y"] + o["height"]
+    bottom = min(p[1] for p in points)
+    if bottom >= high or max(p[1] for p in points) <= low:
+        return None
+    n = len(points)
+    flat = [_local(o, p[0], p[2]) for p in points]
+    if bottom > o["y"] + HEAD and max(abs(d) for _, d in flat) > 0.5 and max(d for _, d in flat) - min(d for _, d in flat) > 0.3:
+        return None
+    each = lambda v: list(v) if isinstance(v, (tuple, list)) else [v] * n
+    edge, dirt = each(edge), each(dirt)
+    # Corner: across, out, height, then everything that is blended along a cut.
+    ring = [np.array([*flat[i], points[i][1], *points[i], *uvs[i], edge[i], dirt[i], *(normals[i] if normals else ())], float) for i in range(n)]
+    out = []
+    for axis, limit, sign in ((0, -o["width"] / 2, -1), (0, o["width"] / 2, 1), (1, -max(o["depth"] / 2, INSIDE if o["kind"] == "door" else 0), -1), (1, o["depth"] / 2, 1), (2, low, -1), (2, high, 1)):
+        beyond, ring = _split(ring, axis, limit, sign)
+        if len(beyond) > 2:
+            out.append(beyond)
+        if len(ring) < 3:
+            return None
+    pieces = []
+    for p in out:
+        for i in range(1, len(p) - 1, 2):
+            part = [p[0], *p[i:i + 3]]
+            pieces.append((material, [tuple(c[3:6]) for c in part], [tuple(c[6:8]) for c in part], tuple(c[8] for c in part),
+                           tuple(c[9] for c in part), rnd, [tuple(c[10:13]) for c in part] if normals else None, body))
+    return pieces
+
+
+def _split(ring, axis, limit, sign):
+    """The part of a convex outline beyond a limit, and the rest."""
+    beyond, rest = [], []
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        s, t = sign * (a[axis] - limit), sign * (b[axis] - limit)
+        if s >= -1e-6:
+            beyond.append(a)
+        if s <= 1e-6:
+            rest.append(a)
+        if (s > 1e-6 and t < -1e-6) or (s < -1e-6 and t > 1e-6):
+            m = a + (b - a) * (s / (s - t))
+            beyond.append(m)
+            rest.append(m)
+    # Something that only touches the limit has no part beyond it.
+    if all(sign * (p[axis] - limit) < 1e-5 for p in beyond):
+        beyond = []
+    if all(sign * (p[axis] - limit) > -1e-5 for p in rest):
+        rest = []
+    return beyond, rest

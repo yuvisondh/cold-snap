@@ -2,10 +2,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
 import type { Building } from "../world/buildings";
 import type { World } from "../world/world";
+import { PERSON } from "./walker";
 import { wallMesh, type Ways } from "./walls";
-
-/** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
-export const PERSON = { radius: 0.28, height: 1.75, step: 0.35 };
 
 /** Everything solid within this distance of the person is loaded; it is dropped again past `FAR`. */
 const NEAR = 24;
