@@ -88,9 +88,10 @@ export class Shadows {
     const { overrideMaterial } = scene;
     scene.overrideMaterial = this.material;
     aside(renderer, () => {
-      renderer.setRenderObjectFunction(cast(renderer));
       this.cameras.forEach((camera, i) => {
         if (!due[i]) return;
+        // In the widest map a texel is a quarter of a metre: only buildings and trees, which bring shapes of their own.
+        renderer.setRenderObjectFunction(cast(renderer, i > 1));
         this.aimCamera(camera, i, centre);
         renderer.setRenderTarget(this.target, i);
         renderer.render(scene, camera);
@@ -219,13 +220,17 @@ export class Shadows {
 }
 
 type DrawObject = NonNullable<ReturnType<WebGPURenderer["getRenderObjectFunction"]>>;
-let caster: DrawObject | undefined;
+const casters = new Map<boolean, DrawObject>();
 
-/** Draws only what casts shadows, from both sides, so thin walls and open shells work too. */
-function cast(renderer: WebGPURenderer): DrawObject {
-  return (caster ??= ((object: Object3D, scene: Scene, camera: never, geometry: never, material: Material, ...rest: never[]) => {
-    if (!object.castShadow) return;
+/** Draws only what casts shadows, from both sides, so thin walls and open shells work too. `large` leaves out small things. */
+function cast(renderer: WebGPURenderer, large: boolean): DrawObject {
+  const known = casters.get(large);
+  if (known) return known;
+  const made = ((object: Object3D, scene: Scene, camera: never, geometry: never, material: Material, ...rest: never[]) => {
+    if (!object.castShadow || (large && object.layers.mask !== 2)) return;
     material.shadowSide ??= DoubleSide;
     (renderer.renderObject as (...all: unknown[]) => void)(object, scene, camera, geometry, material, ...rest);
-  }) as unknown as DrawObject);
+  }) as unknown as DrawObject;
+  casters.set(large, made);
+  return made;
 }

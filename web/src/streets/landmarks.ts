@@ -26,13 +26,6 @@ export class Landmarks {
     this.wall = this.lawn(...WALL, [-0.5, -0.25, 0, 0.25, 0.5].map((t) => [t * LONG, 0]), 14);
   }
 
-  /** Four flags in a row behind the wall. */
-  flags(): { k: string; x: number; z: number; h: number; c: string }[] {
-    if (!this.wall) return [];
-    const [x, , z] = this.wall;
-    return [-4.5, -1.5, 1.5, 4.5].map((dx, i) => ({ k: "flagpole", x: x + dx, z: z - 2.2, h: 90, c: i === 1 ? "blue" : "red" }));
-  }
-
   /** Nearest spot where all `points` around it are grass, clear of roads, walks and walls. */
   private lawn(x: number, z: number, points: number[][], reach: number): P3 | null {
     for (let d = 0; d <= reach; d += 0.5) {

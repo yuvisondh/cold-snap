@@ -19,7 +19,7 @@ def clear(cell, material):
     wall = cell.wall
     wall.material = material
     cuts = [cell.u0]
-    for u in sorted({round(u, 3) for a, c, _, _ in wall.b.visible(wall.cell) for u in (a, c)}):
+    for u in sorted({u for a, c, _, _ in wall.b.visible(wall.cell) for u in (a, c)}):
         if cuts[-1] + 0.3 < u < cell.u1 - 0.3:
             cuts.append(u)
     sizes = [c - a for a, c in zip(cuts, cuts[1:])]
@@ -663,7 +663,7 @@ def long_side(b, wall, cut, open_part):
             wall.sign("ICT", u1 - 4.7, FIRST + 2.86, 0.18, WHITE, d=-1.36, depth=0.02, align="CENTER")
         else:
             side = inner
-        side.curtain(TEAL, WHITE, cols=1.2, rows=(1.4, 2.8), out=0.12)
+        side.curtain(TEAL, WHITE, cols=1.2, rows=(1.4, 2.8), out=0.12, plate=True)
         m = 3
         for j in range(m):
             u = u0 + (u1 - u0) * (j + 0.5) / m
@@ -762,7 +762,7 @@ def ict(b, at):
         if wall.facing == "S" and wall.width > 5:
             low, pane, cap = wall.cell.rows(FIRST + 0.2 - wall.bottom, None, 1.0)
             low.fill(STONE)
-            pane.curtain(TEAL, SILVER, cols=1.5, rows=(2.6, 5.2, 7.8), out=0.12)
+            pane.curtain(TEAL, SILVER, cols=1.5, rows=(2.6, 5.2, 7.8), out=0.12, plate=True)
             cap.fill(DARK)
         elif wall.width > 3:
             low, high = wall.cell.rows(7.2 - wall.bottom, None)

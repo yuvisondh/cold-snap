@@ -46,6 +46,8 @@ export async function create(world: World): Promise<Module> {
     renderer.reversedDepthBuffer,
   );
   const mirror = rich && !off.has("mirror") && !off.has("temporal") ? new Mirror(view, 512, renderer.reversedDepthBuffer) : null;
+  // Surfaces are flat colours until their pictures have loaded.
+  void (world.material("ground") as { ready?: Promise<void> }).ready?.then(() => mirror?.renew());
   const sun = new CampusLight({ campus: map, sky: view, clouds, shadows: off.has("shadows") ? null : shadows, bounce, lamps, mirror });
   if (!off.has("haze")) scene.fogNode = airLight(view, map, rich ? clouds.noise : null);
 
@@ -66,6 +68,8 @@ export async function create(world: World): Promise<Module> {
   /** Frames left in which everything is brought up to date at once: the start, or a jump in time. */
   let rush = 0;
   let frame = 0;
+  /** When sun, moon and stars were last put in their places. */
+  let placed = 0;
   let exposure = 1;
 
   const begin = () => {
@@ -78,6 +82,7 @@ export async function create(world: World): Promise<Module> {
     view.setVeil(next.skyLight.map((c) => (c / Math.PI) * 0.92));
     aside(renderer, () => map.shine(renderer, next.source.direction));
     bounce?.refresh(atOnce);
+    mirror?.renew();
   };
 
   return {
@@ -104,7 +109,7 @@ export async function create(world: World): Promise<Module> {
       }
       if (rush > 0) rush--;
 
-      // Colours glide to the newest sky. Directions are exact in every frame.
+      // Colours glide to the newest sky.
       const ease = rush ? 1 : 1 - Math.exp(-dt / 0.6);
       const next = day!;
       const blend = (value: { r: number; g: number; b: number }, to: readonly number[]) => {
@@ -116,12 +121,16 @@ export async function create(world: World): Promise<Module> {
       for (const name of OWN) blend(light[name].value, next[name]);
       shared.night.value += (next.night - shared.night.value) * ease;
       light.opening.value += (next.opening - light.opening.value) * ease;
-      const [sunNow, moonNow] = [sunAt(time), moonAt(time)];
-      light.sun.value.fromArray(sunNow.direction);
-      light.moon.value.fromArray(moonNow.direction);
-      light.moonLit.value = moonNow.lit;
-      light.starTurn.value = starTurn(time);
-      shared.sunDirection.value.fromArray((next.source === next.sun ? sunNow : moonNow).direction);
+      // Half a second moves the sun by less than anyone can see, and working out the moon leaves a lot to clean up.
+      if (rush || Math.abs(time - placed) > 500) {
+        placed = time;
+        const [sunNow, moonNow] = [sunAt(time), moonAt(time)];
+        light.sun.value.fromArray(sunNow.direction);
+        light.moon.value.fromArray(moonNow.direction);
+        light.moonLit.value = moonNow.lit;
+        light.starTurn.value = starTurn(time);
+      }
+      shared.sunDirection.value.copy(next.source === next.sun ? light.sun.value : light.moon.value);
 
       const air = thickness(weather);
       light.haze.value = air.air;
@@ -151,7 +160,7 @@ export async function create(world: World): Promise<Module> {
       if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
       image.setScale(pace.scale(world.settings.quality));
       image.render(renderer, scene, camera, exposure, pace.dt, now);
-      if (!now) mirror?.update(renderer, scene, image.outputs, eye, pace.dt);
+      if (!now) mirror?.update(renderer, scene, image.outputs, eye);
       scene.matrixWorldAutoUpdate = true;
     },
   };

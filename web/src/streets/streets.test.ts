@@ -1,13 +1,16 @@
 import { readFileSync } from "node:fs";
+import { Matrix4, PerspectiveCamera, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
+import { Decks } from "./decks";
 import { KINDS } from "./furniture";
 import { ringGrid } from "./ground";
 import { gridOf, Heights, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
+import { sectorsSeen, SECTORS } from "./sectors";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
 import { Runs } from "./stage";
@@ -52,6 +55,36 @@ describe("ground grid", () => {
   });
 });
 
+describe("ground slices", () => {
+  test("hold every point a camera can see", () => {
+    const random = seeded(5);
+    const camera = new PerspectiveCamera(62, 1.75, 0.1, 6000);
+    const { position, index } = ringGrid(32, 0.25, 6);
+    const hole = 16 * 0.25;
+    let least = SECTORS;
+    for (let i = 0; i < 300; i++) {
+      const [x, z] = [random() * 2 - 1, random() * 2 - 1];
+      camera.position.set(x, 1.7, z);
+      const [yaw, pitch] = [random() * 7, (random() ** 2) * 1.5 * (i & 1 ? 1 : -1)];
+      camera.lookAt(x + Math.sin(yaw) * Math.cos(pitch), 1.7 + Math.sin(pitch), z + Math.cos(yaw) * Math.cos(pitch));
+      camera.updateMatrixWorld();
+      const [first, count] = sectorsSeen(camera, 0, 0, hole, 3 / 32);
+      least = Math.min(least, count);
+      const drawn = new Set(Array.from({ length: count }, (_, k) => (first + k) % SECTORS));
+      const view = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      index.slice(1).forEach((list, sector) => {
+        if (drawn.has(sector)) return;
+        for (const corner of list) {
+          const p = new Vector4(position[corner * 3]!, 0, position[corner * 3 + 1]!, 1).applyMatrix4(view);
+          expect(p.w > 0 && Math.abs(p.x) < p.w && Math.abs(p.y) < p.w, `slice ${sector} of picture ${i}`).toBe(false);
+        }
+      });
+    }
+    // Looking ahead, most of the circle is left out.
+    expect(least).toBeLessThan(SECTORS / 2);
+  });
+});
+
 describe("heights", () => {
   test("a full curb is about 15 cm and a ramp nearly none", () => {
     expect(kerb(-0.15, 1) - kerb(0.02, 1)).toBeCloseTo(0.145, 1);
@@ -89,7 +122,7 @@ describe("heights", () => {
   test("are nearly the same from the rough map, which never waits for a tile", () => {
     const page = new Heights(frame, grid, noiseTile(), 4);
     page.rough = rough;
-    page.over = steps.heightAt;
+    page.over = heights.over;
     expect(page.sample(0, 0)).toBeNull();
     const random = seeded(8);
     const off: number[] = [];
@@ -147,6 +180,33 @@ test("lines know their own points", () => {
   expect(line.near(10.5, 2)).toMatchObject({ s: 12 });
   // Walking east, left is north, which is negative z.
   expect(line.spot(3)).toMatchObject({ lx: 0, lz: -1 });
+});
+
+test("the bridge walk rises evenly to the terrace, faces up and out, and people stand on it", () => {
+  const [{ p, y, w }] = mapped.decks as [{ p: number[]; y: number; w: number }];
+  const [ax, az, bx, bz] = p as [number, number, number, number];
+  const at = (t: number) => heights.heightAt(ax + (bx - ax) * t, az + (bz - az) * t);
+  expect(at(0.999)).toBeCloseTo(y, 1);
+  for (let t = 0.05; t < 0.95; t += 0.05) expect(at(t + 0.05) - at(t)).toBeCloseTo((y - at(0.01)) / 20, 1);
+  // Level with the paving in front of it.
+  const long = Math.hypot(bx - ax, bz - az);
+  const before = heights.heightAt(ax - (bx - ax) / long, az - (bz - az) / long);
+  expect(Math.abs(at(0.01) - before)).toBeLessThan(0.12);
+  for (const near of [true, false]) {
+    const shape = new Shape(near, seeded(3));
+    new Decks(mapped.decks, heights, () => "0,0").build("0,0", shape);
+    const { position, normal, index } = shape.parts.get("concrete")!;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+      const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const middle = a.clone().add(b).add(c).divideScalar(3);
+      const out = new Vector3(middle.x - (ax + bx) / 2, 0, middle.z - (az + bz) / 2);
+      const across = Math.abs(out.x * (bz - az) - out.z * (bx - ax)) / long;
+      if (across > w / 2 - 0.01) expect(face.dot(out)).toBeGreaterThan(0);
+      else expect(face.y).toBeGreaterThan(0.99);
+      expect(face.dot(new Vector3().fromArray(normal, index[i]! * 3))).toBeGreaterThan(0.99);
+    }
+  }
 });
 
 test("chunks have one part per look, near and far", () => {
