@@ -268,6 +268,8 @@ export const local = {
 };
 
 export const SNOW = vec3(0.79, 0.81, 0.84);
+/** What wheels throw up: `dust` in summer, dried road salt while snow lies about. */
+export const spray = (dust: V3): V3 => mix(dust, vec3(0.42, 0.42, 0.41), smoothstep(0.02, 0.4, shared.snowCover)) as V3;
 
 /** Snow lying on things: thick on open tops, thin at edges and under cover, caught on ledges of rough walls. */
 export function snowMask(up: F, ledge: F, open: F, noise: F, height: F): F {
