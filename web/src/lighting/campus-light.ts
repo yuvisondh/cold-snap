@@ -6,6 +6,7 @@ import { mapUv, type CampusMap } from "./campus";
 import type { Clouds } from "./clouds";
 import type { Float, Vec3, Vec4 } from "./gpu";
 import type { Lamps } from "./lamps";
+import type { Mirror } from "./mirror";
 import { light } from "./light";
 import type { Shadows } from "./shadows";
 import type { SkyView } from "./sky";
@@ -17,6 +18,7 @@ export interface Parts {
   shadows: Shadows | null;
   bounce: Bounce | null;
   lamps: Lamps;
+  mirror: Mirror | null;
 }
 
 /** Sunlight a surface sends to the camera, so that later passes can take some of it away. */
@@ -32,6 +34,15 @@ export class CampusLight extends Light {
   }
 }
 
+/** Light arriving from a direction, blurred by roughness. */
+export interface Surroundings {
+  (direction: Vec3, roughness: Float): Vec3;
+  /** What a reflected ray strikes: xyz its place in the world, w 1, or 0 for open sky. The costly half: call it once per pixel. */
+  hit(direction: Vec3): Vec4;
+  /** Real buildings and trees where `hit` found any, sky elsewhere. */
+  mirror(direction: Vec3, roughness: Float, hit: Vec4): Vec3;
+}
+
 interface Reflected {
   directDiffuse: Vec3;
   directSpecular: Vec3;
@@ -39,7 +50,7 @@ interface Reflected {
 interface LightingContext {
   irradiance: { addAssign(value: Vec3): void };
   reflectedLight: Reflected;
-  lightingModel: { indirectRadiance(at: (direction: Vec3, roughness: Float) => Vec3, builder: NodeBuilder): void };
+  lightingModel: { indirectRadiance(at: Surroundings, builder: NodeBuilder): void };
 }
 
 /** Whether a surface carries light worked out for its room. */
@@ -58,7 +69,7 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
   }
 
   setup(builder: NodeBuilder): undefined {
-    const { campus, sky, clouds, shadows, bounce, lamps } = this.light!.parts;
+    const { campus, sky, clouds, shadows, bounce, lamps, mirror } = this.light!.parts;
     const context = (builder as unknown as { context: LightingContext }).context;
     const lights = (builder as unknown as { lightsNode: { setupDirectLight(...all: unknown[]): void } }).lightsNode;
     const place = positionWorld as unknown as Vec3;
@@ -96,12 +107,16 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       return found;
     })().toVar();
     context.irradiance.addAssign(around.rgb as unknown as Vec3);
-    context.lightingModel.indirectRadiance((direction, roughness) => {
-      // A rough surface in a narrow place sees walls more than sky.
+    // A rough surface in a narrow place sees walls more than sky.
+    const at = (direction: Vec3, roughness: Float): Vec3 => {
       const share = around.a.clamp(0.05, 1);
-      const walls = around.rgb.div(Math.PI).mul(share.oneMinus());
-      return sky.soft(direction, roughness).mul(share).add(walls) as unknown as Vec3;
-    }, builder);
+      return sky.soft(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
+    };
+    // Glass asks for more: once per pixel what a ray strikes, then the light from there for each pane.
+    context.lightingModel.indirectRadiance(Object.assign(at, {
+      hit: (direction: Vec3) => (mirror ? mirror.hit(direction) : (vec4(0) as unknown as Vec4)),
+      mirror: (direction: Vec3, roughness: Float, hit: Vec4) => (mirror ? mirror.look(direction, roughness, hit) : at(direction, roughness)),
+    }), builder);
     return undefined;
   }
 }

@@ -21,10 +21,12 @@ export interface Cast {
 export interface Ground {
   kindAt: KindAt;
   heightAt: (x: number, z: number) => number;
+  /** Metres of snow lying there. */
+  snowAt: (x: number, z: number) => number;
   /** Upright round things: x, z, radius. */
   posts: [number, number, number][];
-  /** Seats: the middle of each bench and the compass direction it faces. */
-  benches: { x: number; z: number; h: number }[];
+  /** Places to sit and the compass direction a sitter faces. */
+  seats: { x: number; z: number; heading: number; table: boolean }[];
 }
 
 export interface Scene {
@@ -85,6 +87,9 @@ export interface Person {
   /** Waiting for a bus or train: the stop or platform side. */
   stop: string | null;
   seated: boolean;
+  table: boolean;
+  /** Sweeping the snow off a bench. */
+  sweeping: boolean;
   reading: boolean;
   /** What is left of a slip, 1 to 0, and the side it goes to. */
   slip: number;
@@ -108,6 +113,7 @@ const HALF_PAIR = 0.36;
 /** How much a place draws people, by what it is for. */
 const DRAW: Record<string, number> = { library: 3, food: 2.2, academic: 1, arts: 0.6, athletics: 0.9, residence: 0.7, services: 0.35, station: 1.3 };
 
+const slippery = (w: Weather) => w.temperature < 1 && (w.snowDepth > 0.01 || w.wetness > 0.3);
 const rides = (p: Person) => p.deck || !!p.stop;
 
 export class Crowd {
@@ -207,10 +213,11 @@ export class Crowd {
     const warm = clamp((scene.weather.feelsLike + 12) / 26, 0, 1);
     const standing = this.wanted * (0.05 + 0.11 * warm);
     const mild = scene.weather.feelsLike > 7 && scene.weather.precipitation === "none" && scene.weather.snowDepth < 0.01 && scene.weather.wetness < 0.2;
+    const snowed = scene.weather.snowDepth > 0.02;
     let still = this.people.reduce((n, p) => n + (p.track || rides(p) ? 0 : 1), 0);
     const full = this.people.length + missing;
     for (let i = 0; i < tries && this.people.length < full; i++) {
-      if (still < standing && this.random() < 0.3) still += mild && this.random() < 0.45 ? this.rest(scene, fresh) : this.gather(scene, fresh);
+      if (still < standing && this.random() < 0.3) still += this.random() < 0.45 && (mild || snowed) ? (mild ? this.rest(scene, fresh) : this.sweep(scene, fresh)) : this.gather(scene, fresh);
       else this.set(scene, moment, fresh);
     }
   }
@@ -280,6 +287,7 @@ export class Crowd {
     const start = { ...this.at };
     // A door lets one party through at a time.
     if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3)) return;
+    const step = this.random();
     for (let rank = 0; rank < size; rank++) {
       const p = this.add(start.x, start.z, group);
       p.home = home;
@@ -289,6 +297,7 @@ export class Crowd {
       p.s = s - (this.tight(p) ? rank * 0.95 : Math.floor(rank / 2) + rank * 0.12);
       p.lane = this.laneFor(p);
       p.v = p.pace;
+      p.pose.phase = step + rank * (0.3 + this.random() * 0.2);
       pointOn(track, p.s, p.lane, this.at);
       this.put(p, this.at.x, this.at.z, Math.atan2(this.at.dx, -this.at.dz) / RAD);
       p.pose.clip = p.gait;
@@ -327,25 +336,46 @@ export class Crowd {
     return size;
   }
 
-  /** One or two people on a bench. Returns how many. */
-  private rest(scene: Scene, fresh: boolean): number {
-    const near = this.ground.benches.filter((b) => Math.hypot(b.x - scene.x, b.z - scene.z) < scene.reach);
-    const bench = near[Math.floor(this.random() * near.length)];
-    if (!bench || (!fresh && !scene.hidden(bench.x, bench.z))) return 0;
-    if (this.people.some((p) => Math.hypot(p.pose.x - bench.x, p.pose.z - bench.z) < 1.2)) return 0;
-    const size = this.random() < 0.6 ? 1 : 2;
-    if (this.free.length < size) return 0;
-    const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
-    const a = bench.h * RAD;
-    const until = this.clock + 60 + this.random() * 400;
-    for (let rank = 0; rank < size; rank++) {
-      const side = size > 1 ? (rank ? 0.42 : -0.42) : (this.random() - 0.5) * 0.7;
-      const p = this.add(bench.x, bench.z, group);
-      this.put(p, bench.x + Math.cos(a) * side + Math.sin(a) * 0.04, bench.z + Math.sin(a) * side - Math.cos(a) * 0.04, bench.h);
-      p.pose.clip = this.cast.clip(p.figure.sex, "sit");
-      Object.assign(p, { seated: true, until, then: "join" });
+  /** A free seat not too far away. */
+  private seat(scene: Scene, reach: number, fresh: boolean): Ground["seats"][number] | null {
+    const { seats } = this.ground;
+    for (let i = 0; i < 8 && seats.length; i++) {
+      const seat = seats[Math.floor(this.random() * seats.length)]!;
+      if (Math.hypot(seat.x - scene.x, seat.z - scene.z) > reach || (!fresh && !scene.hidden(seat.x, seat.z))) continue;
+      if (!this.people.some((p) => Math.hypot(p.pose.x - seat.x, p.pose.z - seat.z) < 0.5)) return seat;
     }
-    return size;
+    return null;
+  }
+
+  /** Somebody clears the snow off a bench. Returns 1 when there is one to clear. */
+  private sweep(scene: Scene, fresh: boolean): number {
+    const seat = this.people.some((p) => p.sweeping) ? null : this.seat(scene, scene.reach * 0.6, fresh);
+    if (!seat || !this.free.length) return 0;
+    const a = seat.heading * RAD;
+    const [x, z] = [seat.x + Math.sin(a) * 0.72, seat.z - Math.cos(a) * 0.72];
+    if (seat.table || this.ground.kindAt(x, z) === "building" || this.people.some((p) => Math.hypot(p.pose.x - x, p.pose.z - z) < 1.2)) return 0;
+    const p = this.add(x, z, null);
+    this.put(p, x, z, seat.heading + 180);
+    Object.assign(p, { sweeping: true, reading: false, until: this.clock + 25 + this.random() * 40, then: "join" });
+    return 1;
+  }
+
+  /** Someone sits down, sometimes with friends beside or across from them. Returns how many. */
+  private rest(scene: Scene, fresh: boolean): number {
+    const first = this.seat(scene, scene.reach, fresh);
+    if (!first || !this.free.length) return 0;
+    const taken = (s: XZ) => this.people.some((p) => Math.hypot(p.pose.x - s.x, p.pose.z - s.z) < 0.4);
+    const size = this.random() < (first.table ? 0.35 : 0.6) ? 1 : first.table ? 2 + Math.floor(this.random() * 2) : 2;
+    const seats = [first, ...this.ground.seats.filter((s) => s !== first && Math.abs(Math.hypot(s.x - first.x, s.z - first.z) - 1.05) < 0.6 && !taken(s))].slice(0, Math.min(size, this.free.length));
+    const group: Group | null = seats.length > 1 ? { members: [], speaker: 0, until: 0 } : null;
+    const until = this.clock + 60 + this.random() * 400;
+    for (const { x, z, heading, table } of seats) {
+      const p = this.add(x, z, group);
+      this.put(p, x, z, heading);
+      p.pose.clip = this.cast.clip(p.figure.sex, "sit");
+      Object.assign(p, { seated: true, table, until, then: "join" });
+    }
+    return seats.length;
   }
 
   /** Puts a new person on the stage, standing. The caller says where they go. */
@@ -356,7 +386,7 @@ export class Crowd {
     const still = this.cast.clip(figure.sex, this.random() < 0.5 ? "idle" : "breathe");
     const person: Person = {
       row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
-      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false,
+      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false, table: false, sweeping: false,
       reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0,
     };
     group?.members.push(person);
@@ -376,12 +406,14 @@ export class Crowd {
 
   /** Starts a walk. */
   send(p: Person, track: Track, s: number, then: Next): void {
-    p.seated = false;
+    p.seated = p.sweeping = false;
     p.track = track;
     p.s = s;
     p.then = then;
     const { sex } = p.figure;
-    p.gait = this.cast.clip(sex, p.pace > 2 ? "jog" : p.pace > 1.5 ? "brisk" : p.seed < 0.5 ? "walk" : "walk2");
+    // Friends side by side walk differently.
+    const own = (p.seed + p.rank * 0.5) % 1 < 0.5;
+    p.gait = this.cast.clip(sex, p.pace > 2 ? "jog" : p.pace > 1.5 ? "brisk" : p.pace < 1.15 ? "walk" : own ? "walk2" : sex === "f" ? "walk" : "brisk");
   }
 
   /** Someone unlike the people around: the same face or the same outfit should be far away. */
@@ -464,8 +496,8 @@ export class Crowd {
     const { pose } = p;
     const flagAt = (s: number) => track.flags[clamp(Math.round(s / STEP), 0, track.flags.length - 1)]!;
     let speed = p.pace * (flagAt(p.s + 0.5) & STAIRS ? 0.55 : 1);
-    const slick = !p.deck && scene.weather.temperature < 1 && (scene.weather.snowDepth > 0.01 || scene.weather.wetness > 0.3);
-    if (slick) speed *= p.pace > 2 ? 0.85 : 0.95;
+    const slick = !p.deck && slippery(scene.weather);
+    if (slick) speed *= p.pace > 2 ? 0.85 : 0.9;
 
     // Friends keep level with the one who leads, who waits when they fall behind.
     const friends = p.group?.members;
@@ -475,7 +507,9 @@ export class Crowd {
         const lag = Math.max(...friends.map((m) => (m.track === track ? p.s - m.s - Math.floor(m.rank / 2) : 0)));
         if (lag > 1.2) speed *= 0.7;
       } else {
-        const behind = this.tight(p) ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * 0.08;
+        // After a narrow place one steps out to the side first and draws level then.
+        const beside = p.rank % 2 ? Math.abs(p.lane - friends[p.rank - 1]!.lane) : 1;
+        const behind = this.tight(p) ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * Math.max(0.08, (0.55 - beside) * 1.6);
         speed = clamp(leader.v + (leader.s - behind - p.s) * 0.9, 0, p.pace + 0.55);
       }
     }
@@ -623,24 +657,39 @@ export class Crowd {
     if (p.track ? p.v > 0.3 : p.v > 0.6) this.play(p, p.gait);
     else if (p.track) this.play(p, p.still);
     else if (p.seated) this.play(p, this.cast.clip(sex, "sit"));
+    // A few sweeps, a pause to look at it, and on.
+    else if (p.sweeping) this.play(p, (this.clock * 0.09 + p.seed) % 1 < 0.7 ? this.cast.clip(sex, "brush") : p.still);
     else if (p.reading) this.play(p, this.cast.clip(sex, "phone"));
     else if (group) this.play(p, speaking ? this.cast.clip(sex, "talk") : p.seed < 0.5 ? this.cast.clip(sex, "listen") : p.still);
     else this.play(p, p.still);
 
     const { clip } = pose;
-    pose.phase += clip.stride ? (p.v * dt) / (clip.stride * pose.height) : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
+    const slick = !p.deck && slippery(scene.weather);
+    if (clip.stride) {
+      // Two steps at this speed, a little different for everybody. On snow they are short and flat.
+      const wanted = (0.5 + 0.68 * p.v) * (0.95 + ((p.seed * 13.7) % 1) * 0.1) * (slick ? 0.8 : 1);
+      const short = clamp(1 - wanted / clip.stride, 0, 0.55);
+      pose.short += clamp(short - pose.short, -dt * 0.35, dt * 0.35);
+    }
+    const round = (c: Clip) => c.stride * pose.height * (1 - pose.short);
+    pose.phase += clip.stride ? (p.v * dt) / round(clip) : (dt / clip.seconds) * (0.9 + p.seed * 0.2);
     if (pose.before) {
-      pose.beforePhase += pose.before.stride ? (p.v * dt) / (pose.before.stride * pose.height) : dt / pose.before.seconds;
+      pose.beforePhase += pose.before.stride ? (p.v * dt) / round(pose.before) : dt / pose.before.seconds;
       pose.fade -= dt / (pose.before.name === "sit" ? 1 : 0.4); // getting up takes a moment
       if (pose.fade <= 0) pose.before = null, pose.fade = 0;
     }
-    // Arms: reading a phone or talking with the hands while walking.
-    const upper = p.seated ? (p.reading ? "phone" : null) : clip.stride && p.pace < 2 ? (p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : null) : null;
-    if (upper) {
+    // Arms: reading a phone, talking with the hands, or kept warm in pockets.
+    const chill = clamp((8 - scene.weather.feelsLike) / 16, 0, 1);
+    const habit = (p.seed * 7.31) % 1;
+    const rest = p.slip > 0 || p.sweeping ? null : habit < 0.12 + chill * 0.43 ? "pockets" : p.figure.bag && habit > 0.8 ? "strap" : null;
+    const upper = p.seated ? (p.reading ? "phone" : p.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
+      : p.pace > 2 ? null : p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : rest;
+    if (upper && pose.upper?.name !== upper && pose.upperShare > 0.05) pose.upperShare -= dt * 3; // let go of one thing first
+    else if (upper) {
       pose.upper = this.cast.clip(sex, upper);
       pose.upperPhase += dt / pose.upper.seconds;
     }
-    pose.upperShare += clamp((upper ? (upper === "phone" ? 0.94 : 0.55) : 0) - pose.upperShare, -dt * 2.2, dt * 2.2);
+    if (!upper || pose.upper?.name === upper) pose.upperShare += clamp((upper ? (upper === "talk" ? 0.55 : 0.96) : 0) - pose.upperShare, -dt * 2.2, dt * 2.2);
     if (pose.upperShare < 0.002 && !upper) pose.upper = null;
 
     // Heads turn to friends and now and then to something else, never for long.
@@ -652,8 +701,14 @@ export class Crowd {
     pose.leanSide = wobble * 0.13 * p.slipSide * Math.cos((1 - p.slip) * 9);
     pose.drop = p.seated ? 0.035 : wobble * 0.05;
     let floor = pose.y;
+    pose.snow = 0;
     if (p.track?.y) floor = p.track.y[clamp(Math.round(p.s / STEP), 0, p.track.y.length - 1)]!;
-    else if (!p.deck) floor = this.ground.heightAt(pose.x, pose.z);
+    else if (!p.deck) {
+      // Boots press shallow snow halfway down and sink into deep snow.
+      const snow = this.ground.snowAt(pose.x, pose.z);
+      pose.snow = Math.min(snow * 0.55, 0.15);
+      floor = this.ground.heightAt(pose.x, pose.z) + snow - pose.snow;
+    }
     pose.y += Math.abs(floor - pose.y) > 1.5 ? floor - pose.y : (floor - pose.y) * Math.min(dt * 9, 1);
   }
 

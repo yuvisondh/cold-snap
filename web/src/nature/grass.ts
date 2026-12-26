@@ -9,6 +9,7 @@ import {
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
+import type { Planted } from "./areas";
 import type { Plant } from "./place";
 import { settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
 
@@ -42,8 +43,16 @@ export function patchy(x: number, z: number, size: number, seed: number): number
 
 const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const);
 
-/** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown to 1 left alone). */
-export function growth(world: Pick<World, "ground">, near: Plant[], x: number, z: number): { density: number; long: number; wild: number } {
+/** Whatever grass grows round: a trunk, a shrub or, without a trunk too, a boulder. */
+export type Standing = Pick<Plant, "x" | "z" | "spread" | "trunk" | "evergreen">;
+
+/** The mower goes this far from the walks into the prairie grass. */
+const MOWN = 0.8;
+
+/** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown, 1 left alone, 2 prairie). */
+export function growth(
+  world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark">,
+): { density: number; long: number; wild: number } {
   const kind = world.ground.kindAt(x, z);
   if (kind === "building" || kind === "road" || kind === "water") return { density: 0, long: 0, wild: 0 };
   let edge = 4;
@@ -61,9 +70,14 @@ export function growth(world: Pick<World, "ground">, near: Plant[], x: number, z
     if (wall <= 0.5 && lucky > 0.58) return { density: 0.1, long: 0.13, wild: 0.6 };
     return lucky > 0.9 && patchy(x, z, 9, 4) > 0.55 ? { density: 0.02, long: 0.07, wild: 0.4 } : { density: 0, long: 0, wild: 0 };
   }
+  if (planted?.bark(x, z)) return { density: patchy(x, z, 1.3, 7) > 0.88 ? 0.03 : 0, long: 0.08, wild: 0.4 };
+  const deep = planted?.long(x, z) ?? 0;
+  if (deep > MOWN) return { density: 0.55 + 0.4 * patchy(x, z, 2.7, 5), long: 0.36 + 0.24 * patchy(x, z, 4.3, 6), wild: 2 };
   let wild = smooth(0.66, 0.8, patchy(x, z, 26, 1)) * smooth(1.5, 4, edge) * 0.85;
   // Mowers do not reach walls and trunks.
   if (wall <= 0.5) wild = Math.max(wild, 0.35 + 0.4 * patchy(x, z, 2.3, 2));
+  // Where nobody has trimmed for a while, tufts hang over the edge of the paving.
+  if (edge <= 0.5 && deep === 0) wild = Math.max(wild, 0.62 * smooth(0.55, 0.75, patchy(x, z, 1.4, 8)) * smooth(0.35, 0.6, patchy(x, z, 17, 9)));
   // People cut corners: thin, short grass beside paths.
   let density = (edge <= 0.5 ? 0.5 : edge <= 1 ? 0.8 : 1) * (0.55 + 0.45 * smooth(0.25, 0.6, patchy(x, z, 3.1, 5)));
   for (const p of near) {
@@ -87,13 +101,13 @@ export class Grass {
   private readonly data: Float32Array;
   private readonly size: number;
   private at = { i: NaN, j: NaN };
-  private readonly plants = new Map<string, Plant[]>();
+  private readonly plants = new Map<string, Standing[]>();
   private readonly layers: { blades: number; count: number; geometry: InstancedBufferGeometry; patches: InstancedBufferAttribute; mesh: Mesh }[] = [];
   private readonly frustum = new Frustum();
   private readonly matrix = new Matrix4();
   private readonly ball = new Sphere(new Vector3(), 1.7);
 
-  constructor(private readonly world: World, plants: Plant[]) {
+  constructor(private readonly world: World, plants: Standing[], private readonly planted: Planted) {
     const { map, blades, steps, bent } = LIMITS[world.tier];
     this.size = map;
     this.data = new Float32Array(map * map * 4);
@@ -201,7 +215,7 @@ export class Grass {
       for (let a = i - half; a < i + half; a++) {
         if (a >= old.i - half && a < old.i + half && b >= old.j - half && b < old.j + half) continue;
         const [px, pz] = [(a + 0.5) * CELL, (b + 0.5) * CELL];
-        const { density, long, wild } = growth(this.world, this.around(px, pz), px, pz);
+        const { density, long, wild } = growth(this.world, this.around(px, pz), px, pz, this.planted);
         const mask = this.size - 1;
         this.data.set([this.world.heightAt(px, pz), density, long, wild], ((b & mask) * this.size + (a & mask)) * 4);
       }
@@ -210,9 +224,9 @@ export class Grass {
   }
 
   private nearKey = "";
-  private nearList: Plant[] = [];
+  private nearList: Standing[] = [];
   /** Plants that may stand within a few metres. */
-  private around(x: number, z: number): Plant[] {
+  private around(x: number, z: number): Standing[] {
     const [i, j] = [Math.floor(x / 8), Math.floor(z / 8)];
     const key = `${i},${j}`;
     if (key !== this.nearKey) {
@@ -226,12 +240,13 @@ export class Grass {
 
 const random = (p: V2): F => fract(sin(p.dot(vec2(12.9898, 78.233))).mul(43758.5453));
 
-function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 | 5, reach: number): { position: V3; uv: V2; wear: V4 } {
+function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 | 5, reach: number): { position: V3; uv: V2; wear: V4; dry: F } {
   const patch = attribute<"vec4">("sod", "vec4");
   const blade = int(vertexIndex).div(corners);
   const corner = int(vertexIndex).mod(corners);
   const uvOut = varyingProperty("vec2", "vBladeUv");
   const wearOut = varyingProperty("vec4", "vBladeWear");
+  const dryOut = varyingProperty("float", "vBladeDry");
   const position = Fn(() => {
     const own = random(patch.xy.mul(0.37)).toVar();
     // Evenly spread for any number of blades, turned and shifted per patch so no pattern repeats.
@@ -239,16 +254,20 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     spread.assign(select(fract(own.mul(13.7)).greaterThan(0.5), spread, spread.yx));
     const luck = fract(float(blade).mul(0.618034).add(own.mul(3.1))).toVar();
     const root = patch.xy.add(spread.mul(PATCH)).toVar();
-    // Tufts: blades lean towards the nearest clump.
-    const clump = floor(root.div(0.19)).toVar();
-    const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(0.19);
-    root.assign(mix(root, heart, 0.42));
+    const load = (at: V2) => textureLoad(map, ivec2(int(at.x).bitAnd(size - 1) as unknown as I, int(at.y).bitAnd(size - 1) as unknown as I)) as unknown as V4;
+    // Tufts: blades lean towards the nearest clump. Prairie grass grows in tussocks a foot across with gaps between.
+    const tussock = load(floor(root.div(CELL))).w.greaterThan(1.5).toVar();
+    const tuft = select(tussock, float(0.31), float(0.19)).toVar();
+    const clump = floor(root.div(tuft)).toVar();
+    const heart = clump.add(vec2(random(clump), random(clump.add(3.7)))).mul(tuft);
+    root.assign(mix(root, heart, select(tussock, float(0.58), float(0.42))));
     const lush = random(clump.add(9.1)).toVar();
 
     const q = root.div(CELL).sub(0.5).toVar();
     const [cell, part] = [floor(q).toVar(), fract(q).toVar()];
-    const load = (dx: number, dz: number) => textureLoad(map, ivec2(int(cell.x).add(dx).bitAnd(size - 1) as unknown as I, int(cell.y).add(dz).bitAnd(size - 1) as unknown as I)) as unknown as V4;
-    const here = mix(mix(load(0, 0), load(1, 0), part.x), mix(load(0, 1), load(1, 1), part.x), part.y).toVar();
+    const here = mix(mix(load(cell), load(cell.add(vec2(1, 0))), part.x), mix(load(cell.add(vec2(0, 1))), load(cell.add(1)), part.x), part.y).toVar();
+    const prairie = smoothstep(1, 1.7, here.w).toVar();
+    here.w.assign(min(here.w, 1));
 
     const drawn = patch.z.mul(blades);
     const index = float(blade);
@@ -282,7 +301,8 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
     normalLocal.assign(normalize(vec3(0, 0.75, 0).add(normalize(eye).mul(0.45)).add(side.mul(edge.mul(0.5)))));
     uvOut.assign(vec2(edge, t));
     wearOut.assign(vec4(1, 0, 0, luck.mul(0.7).add(here.w.mul(0.3))));
+    dryOut.assign(prairie.mul(shared.straw));
     return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)));
   })();
-  return { position, uv: uvOut, wear: wearOut };
+  return { position, uv: uvOut, wear: wearOut, dry: dryOut };
 }

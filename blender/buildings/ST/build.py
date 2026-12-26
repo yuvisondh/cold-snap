@@ -75,6 +75,7 @@ def solid(b, faces, material, ribs=True):
     corners = [p for f in faces for p in f]
     middle = [sum(p[k] for p in corners) / len(corners) for k in range(3)]
     middle[1] = min(p[1] for p in corners)
+    drawn = set()
     for i, f in enumerate(faces):
         u, v = [[f[j][k] - f[0][k] for k in range(3)] for j in (1, 2)]
         n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
@@ -82,8 +83,10 @@ def solid(b, faces, material, ribs=True):
             f = f[::-1]
         uvs = [(math.hypot(p[0] - f[0][0], p[2] - f[0][2]), p[1]) for p in f]
         b.mesh.face(material, f, uvs, 0.6, 0.2, b.chance(i, 7))
-        if ribs and b.level == 0:
-            b.tube(f + f[:1], 0.05, DARK, 4)
+        for p, q in zip(f, f[1:] + f[:1]):
+            if ribs and b.level == 0 and frozenset((p, q)) not in drawn:
+                drawn.add(frozenset((p, q)))
+                b.tube([p, q], 0.05, DARK, 4)
 
 
 def crystal(b, ring, high, low):
@@ -159,7 +162,7 @@ def build(b):
                 for a, c, v0, v1 in b.visible(wall.cell):
                     for v in (v1 - 0.9, v1 - 3.0, v1 - 5.1):
                         if v > v0 + 0.3:
-                            wall.sheet(a, c, v, v + 0.03, 0.006, "concrete#7d7162", body=False)
+                            wall.sheet(a, c, v, v + 0.03, 0.025, "concrete#7d7162", body=False)
     roll(b, THEATRES, DRUMS + 0.05)
     drums.roof(ROOF, coping=ROLL)
     for a, c in (((153.5, -169.2), (157.1, -188.0)), ((157.2, -181.3), (177.1, -181.5)), ((140.5, -194.9), (155.3, -194.6)), ((155.6, -193.9), (171.8, -200.6))):
