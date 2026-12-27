@@ -15,6 +15,7 @@ const WANT = {
   gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
   boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2], umbrella: [330, 130, 34],
 };
+const STREAK = 3; // times the usual stretch of the picture on a part
 const SPAN = 3.4; // metres covered by 16 bits, from -1.2
 
 const { parts, ...rest } = JSON.parse(readFileSync(`${RAW}parts.json`));
@@ -39,7 +40,7 @@ function weld(part) {
 }
 
 /** `lock` keeps points where they are: true for all along an open edge, or a mark for each point. */
-function simplify(mesh, tri, triangles, loose, lock) {
+function simplify(mesh, tri, triangles, loose, lock, worst = 1) {
   if (tri.length <= triangles * 3) return tri;
   const looks = new Float32Array(mesh.n * 6);
   for (let i = 0; i < mesh.n; i++) {
@@ -50,7 +51,7 @@ function simplify(mesh, tri, triangles, loose, lock) {
   const far = triangles < 200;
   const prune = lock === true ? ["LockBorder"] : lock || loose ? [] : ["Prune"]; // hair is loose strips: keep them
   const weights = far ? [0.1, 0.1, 0.1, 0.1, 0.1, 0.2] : [0.35, 0.35, 0.35, 0.6, 0.6, 0.4];
-  let [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, lock === true ? null : lock ?? null, triangles * 3, 1, far ? ["Permissive", ...prune] : prune);
+  let [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, lock === true ? null : lock ?? null, triangles * 3, worst, far ? ["Permissive", ...prune] : prune);
   if (lock) return out;
   if (out.length > triangles * 4.5) [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, null, triangles * 3, 1, ["Permissive", ...prune]);
   if (out.length > triangles * 5) [out] = MeshoptSimplifier.simplifySloppy(tri, mesh.pos, 3, null, triangles * 3, 1);
@@ -116,6 +117,54 @@ function rings(mesh, tri, cuts, sides) {
   return [Uint32Array.from(out), marks];
 }
 
+/** The number of the piece of cloth each triangle belongs to: a shirt's hem, trousers and shoes may touch without being joined. */
+function cloths(mesh, tri) {
+  const parent = new Map(), place = (p, i) => `${mesh.tag[tri[i - (i % 3)] * 2]},${[0, 1, 2].map((k) => Math.round(mesh.pos[p * 3 + k] * 2e4))}`;
+  const top = (key) => {
+    while (parent.get(key) !== key) key = parent.get(key);
+    return key;
+  };
+  const names = Array.from(tri, place);
+  for (const name of names) parent.set(name, name);
+  for (let i = 0; i < names.length; i += 3) for (const k of [1, 2]) parent.set(top(names[i + k]), top(names[i]));
+  return (i) => top(names[i]);
+}
+
+/**
+ * Triangles that ended up between two distant places of the picture show a streak of everything in between. They get one
+ * plain colour instead: what the detailed shape shows nearest to their middle, on the same side of the body.
+ */
+function plain(mesh, tri, detail) {
+  const mean = (list, t, of, wide) => Array.from({ length: wide }, (_, k) => (of[list[t] * wide + k] + of[list[t + 1] * wide + k] + of[list[t + 2] * wide + k]) / 3);
+  const apart = (a, b, of, wide) => Math.hypot(...Array.from({ length: wide }, (_, k) => of[a * wide + k] - of[b * wide + k]));
+  const stretch = (list, t) => Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => apart(list[t + a], list[t + b], mesh.uv, 2) / Math.max(apart(list[t + a], list[t + b], mesh.pos, 3), 0.01)));
+  const known = Array.from({ length: detail.length / 3 }, (_, t) => ({ at: mean(detail, t * 3, mesh.pos, 3), faces: mean(detail, t * 3, mesh.normal, 3), uv: mean(detail, t * 3, mesh.uv, 2), tag: mesh.tag.slice(detail[t * 3] * 2, detail[t * 3] * 2 + 2), stretch: stretch(detail, t * 3) }));
+  const most = known.map((k) => k.stretch).sort((a, b) => a - b)[known.length >> 1] * STREAK;
+  const sound = known.filter((k) => k.stretch < most);
+  const out = Uint32Array.from(tri), extra = [];
+  for (let t = 0; t < tri.length; t += 3) {
+    if (stretch(tri, t) < most) continue;
+    const at = mean(tri, t, mesh.pos, 3), faces = mean(tri, t, mesh.normal, 3);
+    let best, least = Infinity;
+    for (const k of sound) {
+      const off = Math.hypot(...at.map((v, i) => v - k.at[i])) + (faces.reduce((sum, v, i) => sum + v * k.faces[i], 0) < 0.2 ? 0.2 : 0);
+      if (off < least) [best, least] = [k, off];
+    }
+    for (let k = 0; k < 3; k++) {
+      out[t + k] = mesh.n + extra.length;
+      extra.push([tri[t + k], best]);
+    }
+  }
+  for (const [key, wide] of [["pos", 3], ["normal", 3], ["uv", 2], ["bone", 4], ["weight", 4], ["tag", 2]]) {
+    const longer = new Float32Array((mesh.n + extra.length) * wide);
+    longer.set(mesh[key]);
+    extra.forEach(([p, look], i) => longer.set(look[key] ?? mesh[key].subarray(p * wide, (p + 1) * wide), (mesh.n + i) * wide));
+    mesh[key] = longer;
+  }
+  mesh.n += extra.length;
+  return out;
+}
+
 /** Where the neck comes out of a collar, metres above the ground. */
 const NECK = { f: 1.46, m: 1.53 };
 /** How much of their width the neck and the lower half of the head keep when they shrink: the worst of ten slices, seen from the front and the side. */
@@ -147,22 +196,23 @@ function shrinkHead(mesh, tri, triangles, part) {
 /**
  * A hat and the head in it shrink on their own, so the hat stays round and closed. Trousers shrink in bands between the
  * heights where a coat or a boot may end, and keep the points two bands share, so what is covered can be left out without a
- * hole. Far away each leg also shrinks on its own, or one of them would vanish.
+ * hole. So does every piece of cloth, or a shirt's hem would run into the trousers. Far away each leg also shrinks on its own,
+ * or one of them would vanish.
  */
 function shrink(mesh, tri, triangles, { kind, cuts }) {
   if (cuts) {
     const far = triangles < 100;
     let lock = true;
     if (far) [tri, lock] = rings(mesh, tri, cuts, 6);
-    const pieces = new Map();
+    const pieces = new Map(), cloth = far ? null : cloths(mesh, tri);
     for (let i = 0; i < tri.length; i += 3) {
       const three = tri.subarray(i, i + 3), middle = (k) => (mesh.pos[three[0] * 3 + k] + mesh.pos[three[1] * 3 + k] + mesh.pos[three[2] * 3 + k]) / 3;
       const band = cuts.filter((cut) => cut < middle(1)).length;
-      const key = far && band < cuts.length && middle(0) < 0 ? -1 - band : band;
+      const key = cloth ? `${band} ${cloth(i)}` : band < cuts.length && middle(0) < 0 ? -1 - band : band;
       if (!pieces.has(key)) pieces.set(key, []);
       pieces.get(key).push(...three);
     }
-    return Uint32Array.from([...pieces.values()].flatMap((piece) => [...simplify(mesh, Uint32Array.from(piece), Math.max(Math.round((triangles * piece.length) / tri.length), 8), true, lock)]));
+    return Uint32Array.from([...pieces.values()].flatMap((piece) => [...simplify(mesh, Uint32Array.from(piece), Math.max(Math.round((triangles * piece.length) / tri.length), 8), true, lock, far || triangles > 500 ? 1 : 0.05)]));
   }
   const loose = ["head", "toque", "pompom"].includes(kind);
   if (!["toque", "pompom"].includes(kind)) return simplify(mesh, tri, triangles, loose);
@@ -228,8 +278,9 @@ const index = parts.map((part) => {
   const face = ["head", "toque", "pompom"].includes(part.kind);
   const outside = face || part.kind === "body" ? open(mesh, near) : near;
   const smaller = face ? shrinkHead : shrink;
-  const mid = smaller(mesh, outside, WANT[part.kind][1], part);
-  const far = smaller(mesh, mid, WANT[part.kind][2], part);
+  const clothed = (tri) => (part.kind === "legs" || part.kind === "body" ? plain(mesh, tri, near) : tri);
+  const small = smaller(mesh, outside, WANT[part.kind][1], part);
+  const mid = clothed(small), far = clothed(smaller(mesh, small, WANT[part.kind][2], part));
   const local = new Map();
   const start = [lowPoints[0].length, nearPoints[0].length];
   for (const [tris, into] of [[far, lowPoints], [mid, lowPoints], [near, nearPoints]]) for (const i of tris) if (!local.has(i)) (local.set(i, local.size), addPoint(into, mesh, i));
