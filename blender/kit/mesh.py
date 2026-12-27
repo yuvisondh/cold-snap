@@ -8,8 +8,9 @@ from .city import ground_at
 FAMILIES = set("brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint "
                "asphalt paving rubber plastic fabric fence mesh lamp".split())
 AO_REACH = 6.0
-LARGE = 2.5  # Faces with a longer diagonal get the corner shade that fits their inside.
-SPOTS = np.array([[(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v] for u, v in ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))])
+LARGE = 2.5  # Faces longer than this both ways get the corner shade that fits their inside.
+SPOTS = {4: [((1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v) for u in (0.15, 0.5, 0.85) for v in (0.15, 0.5, 0.85)],
+         3: [(1 - u - v, u, v, 0) for u, v in ((1 / 3, 1 / 3), (0.1, 0.1), (0.8, 0.1), (0.1, 0.8), (0.45, 0.1), (0.1, 0.45), (0.45, 0.45))]}
 
 
 class Mesh:
@@ -102,22 +103,44 @@ def samples(a, level):
     return look, first, back.reshape(-1)
 
 
-def fit(a, openness, measure):
+def fit(a, openness, measure, cast):
     """Gives large faces the corner values that come closest to the true shade inside them. Shade ends a few metres from
-    what casts it, but colour runs on from corner to corner, so a small rail at one end would stain a whole wall."""
-    corners, values = [], []
-    for f in np.nonzero(a["keep"] & (a["count"] == 4))[0].tolist():
-        at = np.arange(a["start"][f], a["start"][f] + 4)
-        q, n = a["pos"][at], a["flat"][f]
-        if min(np.linalg.norm(q[2] - q[0]), np.linalg.norm(q[3] - q[1])) >= LARGE:
-            true = [measure((p + n * 0.03).tolist(), n.tolist()) for p in SPOTS @ q]
-            corners.append(at)
-            values.append(np.clip(np.linalg.solve(SPOTS, true), 0, 1))
-    if corners:  # Neighbours on one plane share their corners, so that no line shows where they meet.
-        corners, values = np.concatenate(corners), np.concatenate(values)
-        key = np.round(np.concatenate([a["pos"][corners] * 50, a["nor"][corners] * 20], 1)).astype(np.int64)
-        back = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1)
-        openness[corners] = (np.bincount(back, values) / np.bincount(back))[back]
+    what casts it, but colour runs on from corner to corner, so a parapet would stain a whole roof."""
+    from mathutils import Vector
+    corners, weights, true, size = [], [], [], []
+    for f in np.nonzero(a["keep"])[0].tolist():
+        s, c, n = int(a["start"][f]), int(a["count"][f]), a["flat"][f]
+        q = a["pos"][s:s + c]
+        across = q[2:] - q[:2] if c == 4 else q - np.roll(q, 1, 0)
+        if np.sort(np.linalg.norm(across, axis=1))[-2] < LARGE:
+            continue
+        spots, out = [], Vector(n)
+        for w in SPOTS[c]:
+            p = (np.array(w[:c]) @ q + n * 0.03).tolist()
+            hit = cast(p, out, AO_REACH)[1]
+            if hit is None or hit.dot(out) < 0:  # Otherwise the spot is hidden inside something that stands on the face.
+                spots.append((w, measure(p, n.tolist())))
+        area = np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) * (c - 2) / 2
+        for w, value in spots:
+            corners.append([s, s + 1, s + 2, s + c - 1])
+            weights.append(w)
+            true.append(value)
+            size.append(area / len(spots))
+    if not corners:
+        return
+    corners, weights = np.array(corners), np.array(weights)
+    # Neighbours on one plane share their corners, so that no line shows where they meet.
+    used = np.unique(corners)
+    key = np.round(np.concatenate([a["pos"][used] * 50, a["nor"][used] * 20], 1)).astype(np.int64)
+    back = np.zeros(len(openness), int)
+    back[used] = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1)
+    at, pull = back[corners], weights * np.array(size)[:, None]
+    total = np.bincount(at.ravel(), pull.ravel())
+    value = np.bincount(back[used], openness[used]) / np.bincount(back[used])
+    for _ in range(80):  # Every corner moves by the mean error of the spots around it.
+        error = (true - (weights * value[at]).sum(1))[:, None] * pull
+        value = np.clip(value + np.bincount(at.ravel(), error.ravel()) / total, 0, 1)
+    openness[used] = value[back[used]]
 
 
 def bake(a, level):
@@ -144,7 +167,7 @@ def bake(a, level):
         return 1 - shade / len(rays)
 
     openness = np.array([measure(p, n) for p, n in zip(look[first].tolist(), nor[first].tolist())])[back]
-    fit(a, openness, measure)
+    fit(a, openness, measure, cast)
     colour = np.empty((len(pos), 4))
     colour[:, 0] = openness
     colour[:, 1] = a["wear"][:, 0]
