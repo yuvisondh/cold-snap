@@ -1,4 +1,4 @@
-import { Vector3 } from "three/webgpu";
+import { Scene, Vector3, type WebGPURenderer } from "three/webgpu";
 import { expect, test } from "vitest";
 import type { CampusMap } from "./campus";
 import { extent, Shadows } from "./shadows";
@@ -50,3 +50,57 @@ for (const [name, quality] of [["laptop", LAPTOP], ["phone", PHONE]] as const) {
     });
   }
 }
+
+test("a map drawn before the sun moved on still fits the ground", () => {
+  const { shadows, eye } = plain(LAPTOP, 0.3);
+  // About six seconds of real sun.
+  expect(shadows["follow"](new Vector3(0.0003, Math.sin(0.3003), Math.cos(0.3003)).normalize())).toBe(false);
+  LAPTOP.radii.forEach((radius, i) => {
+    const box = shadows["boxes"][i]!.value;
+    const texel = (radius * 2) / LAPTOP.size;
+    const centre = eye.clone().addScaledVector(new Vector3(0, 0, -1), radius * LAPTOP.ahead[i]!);
+    for (let turn = 0; turn < 24; turn++) {
+      const place = new Vector3(centre.x + Math.cos((turn * Math.PI) / 12) * radius * 0.9, 0, centre.z + Math.sin((turn * Math.PI) / 12) * radius * 0.9);
+      // Where the shader looks, against where the camera drew it.
+      const drawn = place.clone().project(shadows["cameras"][i]!);
+      const across = (place.dot(shadows["across"].value) - box.x) / box.z;
+      const upward = (place.dot(shadows["upward"].value) - box.y) / box.z;
+      expect((Math.hypot(across - drawn.x, upward - drawn.y) * radius) / texel).toBeLessThan(1);
+    }
+  });
+  // A jump in time does not fit any more.
+  expect(shadows["follow"](new Vector3(0, 1, 0))).toBe(true);
+});
+
+test("no frame draws more than one large map, and every map soon follows the sun", () => {
+  const shadows = new Shadows(LAPTOP, {} as CampusMap, true);
+  let into: unknown;
+  let drawn: unknown[] = [];
+  // Only counts what is drawn into the sun shadow maps.
+  const renderer = new Proxy({}, {
+    get: (_, name) =>
+      name === "setRenderTarget" ? (target: unknown) => (into = target)
+      : name === "render" ? (_scene: unknown, camera: unknown) => into === shadows["target"] && drawn.push(camera)
+      : () => null,
+  }) as WebGPURenderer;
+  const eye = new Vector3(40, 1.7, -25);
+  const ahead = new Vector3(0, 0, -1);
+  const waiting = new Map<unknown, number>();
+  let steps = 0;
+  for (let frame = 0; frame < 40 * 60; frame++) {
+    // The sky turns 15 degrees an hour.
+    const height = 0.2 + ((frame / 60) * Math.PI) / 12 / 3600;
+    const before = shadows["aim"].clone();
+    drawn = [];
+    shadows.update(renderer, new Scene(), eye, ahead, new Vector3(0, Math.sin(height), Math.cos(height)), frame === 0);
+    if (!frame) continue;
+    if (!before.equals(shadows["aim"])) {
+      steps++;
+      for (const camera of shadows["cameras"]) waiting.set(camera, frame);
+    }
+    expect(drawn.length).toBeLessThanOrEqual(1);
+    for (const camera of drawn) waiting.delete(camera);
+    for (const since of waiting.values()) expect(frame - since).toBeLessThan(8);
+  }
+  expect(steps).toBeGreaterThan(4);
+});

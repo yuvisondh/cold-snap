@@ -33,6 +33,7 @@ interface Active {
   rivals: { name: string; recording: string }[];
   /** Elevators on the usual way there. */
   rides: Ride[];
+  door: Point | null;
   /** Milliseconds: where the first rival was closest to here. */
   rivalMs: number;
   endTicks: () => void;
@@ -109,7 +110,7 @@ export async function startRace(challenge: Challenge, mode: "ranked" | "practice
   clearRoute();
   view("world");
   lock(true);
-  active = { challenge, mode, weather, run: null, rivals: [], rides: way?.rides ?? [], rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
+  active = { challenge, mode, weather, run: null, rivals: [], rides: way?.rides ?? [], door: way?.points.at(-1) ?? null, rivalMs: 0, endTicks: () => {}, weatherBefore: world.weatherWish };
   if (mode === "ranked") world.weatherWish = weather;
   world.teleport = { x: challenge.from.x, z: challenge.from.z, y: challenge.from.y, heading: bearing(challenge.from, facing) };
   world.paused = true;
@@ -160,6 +161,8 @@ export function ghosts(): (Point & { heading: number; name: string })[] {
   });
 }
 export const goalId = (): string | null => active?.challenge.to.id ?? null;
+/** Where the way to the goal ends, usually at a door. */
+export const goalDoor = (): Point | null => active?.door ?? null;
 
 const LEVELS = [[0.5, "Half your warmth is gone"], [0.25, "You are freezing. Get inside"], [0.02, "Frozen. You can only shuffle"]] as const;
 const MILD_LEVELS = [[0.5, "Half your strength is gone"], [0.25, "You are worn out. Get inside"], [0.02, "Exhausted. You can only shuffle"]] as const;

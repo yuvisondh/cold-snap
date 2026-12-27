@@ -560,10 +560,10 @@ export class Shell {
 
   /** The mat, the sill and the green sign above the way out. Frames and moving glass are in doors.ts. */
   private entrance(build: Builder, i: number): void {
-    const { x, y, z, ax, az, h = 2.5 } = this.plan.doors[i]!;
+    const { x, y, z, ax, az } = this.plan.doors[i]!;
     const s = new Spot(x, y, z, -az, ax);
     const [w, d] = [1.25, 0.15];
-    s.box(build, ["paint", 0xd9d2c0], -w, w, h, 2.8, 0, d, "fb");
+    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "fb");
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);

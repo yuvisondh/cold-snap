@@ -25,7 +25,10 @@ from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from fetch_trees import KINDS
+from fetch_trees import KINDS as CITY_KINDS
+
+# The site adds two kinds after the City's: the clipped hedge, and the willow. See `plantCampus` in web/src/nature/place.ts.
+KINDS = [*CITY_KINDS, "clipped", "willow"]
 
 HERE = Path(__file__).parent
 OUT = HERE / "osm" / "planting.json"
@@ -40,6 +43,12 @@ LIBRARY_QUAD = box(-150, 0, -60, 78)
 NOT_THERE = [Point(-199.84, -217.9)]
 # The foot of MacKimmie Tower: since the rebuild there are steps, lawn and a path, and none of the shrubs the City still lists.
 TOWER_STEPS = LineString([(30.5, 30), (34.5, 36), (41, 47)])
+# South-east plaza of the student centre: a planted island, a hedge along the lawn, and the trees right of the walk.
+ISLAND = Point(-156.5, 20.4)
+WILLOW_HEDGE = [LineString([(-170.3, 35), (-170.3, 30.2)]), LineString([(-170.5, 27), (-171.5, 21.5)])]
+# Open sky and the bare round tower in the photo, where the City's canopy gave three blue spruces and one spruce.
+PLAZA_VIEW = box(-175, 17, -168, 26.5)
+WALK_SIDE = Point(-151.18, 9.98)
 # Metres from the bank down to the water of the library pool.
 POOL_DEPTH = 0.8
 
@@ -132,6 +141,8 @@ def main():
     for number, bed in enumerate(map(area, ground["beds"])):
         clear(bed.buffer(0.3), lambda r: r[5] == 0 or bed.distance(BANK) < 120)
         inner = open_part(bed)
+        if bed.contains(ISLAND):
+            continue
         if bed.distance(LETTER_BED) < 0.5:
             # Low shrubs behind the letters, which stay in full view.
             for x, z in scatter(inner.buffer(-0.25).difference(LETTERS.buffer(0.5)), 0.6, random):
@@ -186,6 +197,25 @@ def main():
             height = random.uniform(4, 5)
             rows.append(plant("elm", x, z, height, height * 0.3, height * 0.0125))
             rounds.append([x, z, 0.6])
+
+    # The plaza has its own random numbers, so that nothing else on campus moves.
+    random = np.random.default_rng(1967)
+    clear(PLAZA_VIEW, lambda r: r[2] in NEEDLES)
+    clear(WALK_SIDE.buffer(0.5))
+    clear(unary_union(WILLOW_HEDGE).buffer(1.2), lambda r: r[5] == 0)
+    rows.append(plant("willow", -156.0, 20.0, 5, 1.7, 0.05))
+    # The map joins the island to an older bed beside it. Juniper covers both and hangs over the edge.
+    bed = next(b for b in map(area, ground["beds"]) if b.contains(ISLAND))
+    for x, z in scatter(open_part(bed).buffer(-0.25), 0.75, random):
+        if math.hypot(x + 156.0, z - 20.0) > 0.4:
+            rows.append(plant("juniper", x, z, random.uniform(0.5, 0.65), 0.75))
+    for line in WILLOW_HEDGE:
+        for step in np.linspace(0, line.length, round(line.length / 0.85) + 1):
+            p = line.interpolate(step)
+            rows.append(plant("willow", p.x + random.uniform(-0.15, 0.15), p.y + random.uniform(-0.15, 0.15), random.uniform(2, 2.5), 1.1))
+    # A broad crown that hangs low over the edge of the walk, with tall shrubs under it.
+    rows.append(plant("elm", -151.9, 9.3, 9, 3.6, 0.16))
+    rows += [plant("lilac", x, z, random.uniform(2, 2.6), 1.2) for x, z in ((-154.0, 9.4), (-153.0, 10.4), (-149.4, 10.0))]
 
     free = ways_out()
     shapely.prepare(free)
