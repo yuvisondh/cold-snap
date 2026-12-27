@@ -145,16 +145,23 @@ export class Builder {
   sheet(columns: number, rows: number, at: (k: number, j: number) => V3, look: (k: number, j: number, mirrored: boolean) => Look | null, mirror = false, crease = 0.76): void {
     const points = Array.from({ length: columns * rows }, (_, i) => at(i % columns, Math.floor(i / columns)));
     const point = (k: number, j: number) => points[j * columns + k]!;
+    /** Both triangles of a cell that is twisted by more than about 18 degrees. */
+    const twisted = new Map<V3, [V3, V3]>();
     const normals = Array.from({ length: (columns - 1) * (rows - 1) }, (_, i) => {
       const k = i % (columns - 1);
       const j = Math.floor(i / (columns - 1));
       const [a, b, c, d] = [point(k, j), point(k + 1, j), point(k + 1, j + 1), point(k, j + 1)];
-      return faceNormal(a, c, d) ?? faceNormal(a, b, c) ?? ([0, 1, 0] as V3);
+      const [lower, upper] = [faceNormal(a, b, c), faceNormal(a, c, d)];
+      if (!lower || !upper || lower[0] * upper[0] + lower[1] * upper[1] + lower[2] * upper[2] > 0.95) return upper ?? lower ?? ([0, 1, 0] as V3);
+      const middle = faceNormal([0, 0, 0], [c[0] - a[0], c[1] - a[1], c[2] - a[2]], [d[0] - b[0], d[1] - b[1], d[2] - b[2]]) ?? upper;
+      twisted.set(middle, [lower, upper]);
+      return middle;
     });
     const face = (k: number, j: number) => (k < 0 || j < 0 || k >= columns - 1 || j >= rows - 1 ? undefined : normals[j * (columns - 1) + k]);
-    const smooth = (own: V3, k: number, j: number): V3 => {
+    const smooth = (own: V3, k: number, j: number, cell = own): V3 => {
       const sum: V3 = [0, 0, 0];
-      for (const n of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
+      for (const other of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
+        const n = other === cell ? own : other;
         if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > crease) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
       }
       // On the centre line the mirrored half joins in: the sideways parts cancel out.
@@ -168,10 +175,21 @@ export class Builder {
         const own = face(k, j)!;
         const corners = [[k, j], [k + 1, j], [k + 1, j + 1], [k, j + 1]] as const;
         const [a, b, c, d] = corners.map(([q, r]) => point(q, r)) as [V3, V3, V3, V3];
-        const [na, nb, nc, nd] = corners.map(([q, r]) => smooth(own, q, r)) as [V3, V3, V3, V3];
         const right = look(k, j, false);
-        if (right) this.quad(a, b, c, d, right, [na, nb, nc, nd]);
         const left = mirror && look(k, j, true);
+        const halves = twisted.get(own);
+        if (halves) {
+          // One direction for both would light the half that is in sight like the half that turns away.
+          for (const [half, order] of [[halves[0], [0, 1, 2]], [halves[1], [0, 2, 3]]] as const) {
+            const [p, q, r] = order.map((i) => [a, b, c, d][i]!) as [V3, V3, V3];
+            const [np, nq, nr] = order.map((i) => smooth(half, ...corners[i]!, own)) as [V3, V3, V3];
+            if (right) this.triangle(p, q, r, right, [np, nq, nr]);
+            if (left) this.triangle(flip(q), flip(p), flip(r), left, [flip(nq), flip(np), flip(nr)]);
+          }
+          continue;
+        }
+        const [na, nb, nc, nd] = corners.map(([q, r]) => smooth(own, q, r)) as [V3, V3, V3, V3];
+        if (right) this.quad(a, b, c, d, right, [na, nb, nc, nd]);
         if (left) this.quad(flip(b), flip(a), flip(d), flip(c), left, [flip(nb), flip(na), flip(nd), flip(nc)]);
       }
     }

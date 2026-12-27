@@ -579,7 +579,7 @@ function lampUnits(b: Builder, kind: CarKind, shape: Shape, length: number, at: 
     const k = back[i]!;
     // It gets lower towards its front end.
     return skin(k, y + tall * (1 - bands[j]!) * 1.17 * (at[back.at(-1)!]! - at[k]!), 0.014);
-  }, (i, j) => (j !== 1 ? TAIL_DARK : i === back.length + 1 ? REVERSE : TAIL), true);
+  }, (i, j) => (j !== 1 ? TAIL_DARK : i === back.length + 1 ? REVERSE : TAIL), true, 0.5);
   // The gap above the rear bumper.
   const [seam, gap] = [shape.sill + 0.3, zAt(length) - 0.003];
   b.quad([rw * 0.98, seam, gap], [-rw * 0.98, seam, gap], [-rw * 0.98, seam + 0.009, gap], [rw * 0.98, seam + 0.009, gap], GAP);

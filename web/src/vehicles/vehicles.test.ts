@@ -306,9 +306,31 @@ describe("road vehicles close up", () => {
         for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(normal, index[i + k]!).normalize().dot(face), where).toBeGreaterThan(0.75);
         // From behind, a face that looks forwards is seen edge-on and mirrors the sky or the snow as a white sliver.
         expect(face.z, where).toBeLessThan(-0.05);
+        // A face in sight of someone behind the car is not lit as if it turned away from them.
+        const drawn = [0, 1, 2].reduce((sum, k) => sum.add(new Vector3().fromBufferAttribute(normal, index[i + k]!)), new Vector3()).normalize();
+        for (const side of [-1.7, 1.7]) {
+          const eye = new Vector3(side, 1.65, -3.9).sub(a).normalize();
+          if (eye.dot(face) > 0.2) expect(eye.dot(drawn), where).toBeGreaterThan(0.1);
+        }
         lamps++;
       }
       expect(lamps, kind).toBeGreaterThan(20);
+    }
+  });
+
+  test("both halves of a twisted panel are lit the way they face", () => {
+    const shapes = [...KINDS.flatMap((kind) => (["far", "middle"] as const).map((level) => [`${kind}, ${level}`, car(kind, level, null)] as const)), ...(["s200", "sd160"] as const).map((kind) => [kind, trainHalf(kind).far] as const)];
+    for (const [name, shape] of shapes) {
+      const geometry = shape.geometry();
+      const [position, normal, index] = [geometry.getAttribute("position"), geometry.getAttribute("normal"), geometry.index!.array];
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const face = b.clone().sub(a).cross(c.clone().sub(a));
+        // Smaller than a hand nobody sees it at the distance of these shapes.
+        if (face.length() / 2 < 0.01) continue;
+        face.normalize();
+        for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(normal, index[i + k]!).normalize().dot(face), `${name}, at ${a.toArray().map((v) => v.toFixed(2)).join()}`).toBeGreaterThan(0.76);
+      }
     }
   });
 
