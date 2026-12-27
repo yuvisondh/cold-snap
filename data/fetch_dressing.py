@@ -79,6 +79,7 @@ def ground(parts):
                                   if e.get("tags", {}).get(key) in values and e["geometry"][0] == e["geometry"][-1] and e["tags"].get("indoor") != "yes"]
     beds, ponds, reeds = shape("leisure", "garden"), shape("natural", "water"), shape("natural", "wetland")
     beds += [(0, Point(x, z).buffer(r, 8)) for x, z, r in studied.ISLANDS]
+    beds += [(0, area(r)) for c in studied.COURTS for r in c["beds"]]
     planted = unary_union([s for _, s in beds])
     lawns, pavers, walks = [], [], []
     for e in parts:
@@ -93,6 +94,10 @@ def ground(parts):
         walks += rings(paved.difference(wide.buffer(0.02)))
         water = unary_union([s for _, s in ponds])
         lawns += [p for p in polygons(holes.difference(planted).difference(water)) if p.area > 2]
+    for c in studied.COURTS:
+        green = [area(r) for r in c["lawns"]]
+        walks += rings(area(c["paved"]).difference(unary_union(green)))
+        lawns += green
     # The map itself says that this outline is rough; the photographs show a wide round one.
     pavers += [{"rings": r, **BANDS} for i in PATIOS for r in rings(area(world(ways[i]["geometry"])).buffer(1.4, 6))]
     prairie = unary_union([area(world(ways[i]["geometry"])) for i in PRAIRIE])

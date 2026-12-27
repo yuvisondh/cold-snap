@@ -163,7 +163,14 @@ export const BANNER = { wide: 0.55, high: 1.2, top: 3.55 };
 export const THINGS: Record<string, Kind> = {
   bin: {
     far: 170, post: () => 0.29,
-    make(s) {
+    make(s, { c }) {
+      if (c === "cast") {
+        // Older halls: a heavy drum of washed gravel concrete with an open black liner.
+        s.use("concrete", "#a89f8f", { dirt: 0.3, wear: 0.15 }).at().lathe([[0.25, -0.05], [0.255, 0.01], [0.285, 0.7], [0.283, 0.725], [0.268, 0.73], [0.235, 0.728], [0.23, 0.7]], 24);
+        s.use("tinted", "#101112", { rough: 0.6 }).at().lathe([[0.232, 0.735], [0.218, 0.738], [0.2, 0.42], [0, 0.41]], 20);
+        roundCap(s, 0, 0.735, 0, 0.25, 0.6);
+        return;
+      }
       // A black drum of upright bars round a liner, with a domed lid.
       iron(s, "#17191b").at().lathe([[0.2, 0.02], [0.24, 0.03], [0.24, 0.8], [0.2, 0.82]], 20);
       iron(s, "#232628", { rough: 0.5 });

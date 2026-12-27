@@ -12,7 +12,7 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 STUDIED = [
     (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
     (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-160, 12, 8), (-171, -213, 14),
-    (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4),
+    (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4), (-321.5, 201, 4.5), (-268, 321.7, 4.4),
     # In front of the wooden doors of Craigie Hall G, and of the main doors of Science B.
     (-77.5, 70.5, 3.5), (-10.4, -133.7, 2),
 ]
@@ -22,6 +22,18 @@ ON_A_BANK = {(144.2, 43.94)}
 
 # Stretches of walk that a photograph shows without furniture: middle and radius. What the rules put there is left out at the end.
 SEEN_EMPTY = [(88, -20.5, 8), (75, -5, 8)]
+
+# Courts that no map shows, worked out from a photograph (University of Calgary, Yamnuska Hall, undated, before 2020).
+COURTS = [
+    # Between the two western wings of Yamnuska Hall: concrete with a lawn in two pieces, shrubs along both walls. Seen from
+    # x = -600 to the glass front, guessed west of that. OpenStreetMap has the two walks through it, at z = 317.4 and 328.5.
+    dict(
+        paved=[(-607.2, 316.4), (-603, 313.6), (-599.6, 313.7), (-591.8, 314.9), (-577.1, 315.6), (-574.5, 314.8), (-571.1, 314.7), (-571.1, 333.2), (-596, 333.6), (-603, 333), (-607.2, 329.7)],
+        lawns=[[(-590.7, 323.4), (-581.0, 322.8), (-580.7, 326.6), (-586.5, 327.2)], [(-601, 323.6), (-592.2, 323.1), (-588.4, 327.3), (-597, 327.4)]],
+        beds=[[(-603, 311.9), (-571.1, 311.9), (-571.1, 314.7), (-574.5, 314.8), (-577.1, 315.6), (-591.8, 314.9), (-599.6, 313.7), (-603, 313.6)],
+              [(-596, 333.6), (-571.1, 333.2), (-571.1, 335.8), (-596, 335.6)]],
+    ),
+]
 
 SWANN_MALL = [
     # Gathering place: flag on a low timber platform, long block benches in the notch west of the walk.
@@ -116,6 +128,12 @@ HOMES = [
     # Cascade Hall: a pair of boxes on each side of the porch. Olympus Hall: one bin and a small rack by the porch.
     ("bins", -583.5, 229.3, 180, 3, dict(c="pair")), ("bins", -591.2, 229.3, 180, 3, dict(c="pair")),
     ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -449.0, 310.5, 15, 3, dict(n=3, c="black")),
+    # Drums of gravel concrete at the older halls: by the canopy posts of the Dining Centre, and on both sides of the way to Rundle Hall.
+    ("bin", -318.1, 199.0, 327, 3, dict(c="cast")), ("bin", -324.89, 204.01, 327, 3, dict(c="cast")),
+    ("bin", -268.3, 319.9, 282, 3, dict(c="cast")), ("bin", -269.1, 323.6, 282, 3, dict(c="cast")),
+    # Yamnuska Hall, court between the western wings: benches on pale concrete feet, three with a back (camera solved, 1 to 2 m).
+    ("quad_bench", -598.1, 314.9, 180, 3, dict(c="back")), ("quad_bench", -582.4, 316.3, 180, 3, dict(c="back")), ("quad_bench", -573.4, 315.8, 270, 3, {}),
+    ("quad_bench", -574.2, 331.7, 270, 3, dict(c="back")), ("quad_bench", -581.9, 332.1, 0, 3, {}),
 ]
 
 # Red garden chairs, more than 200 of them since April 2026, "in high-traffic areas" (University news, 29 April 2026).
