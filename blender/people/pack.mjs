@@ -11,7 +11,7 @@ const RAW = "data/raw/people/";
 const OUT = "web/public/people/";
 /** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,300 and 230. */
 const WANT = {
-  body: [4400, 800, 120], head: [2600, 440, 60], wrapped: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
+  body: [4400, 800, 120], head: [2600, 640, 110], wrapped: [2600, 640, 110], toque: [2700, 640, 110], pompom: [2800, 640, 110], legs: [1100, 230, 56], hands: [800, 90, 10],
   gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
   boots: [640, 110, 20], pack: [700, 70, 12], phone: [32, 12, 2], umbrella: [330, 130, 34],
 };
@@ -159,7 +159,7 @@ function addPoints(mesh, extra) {
  * Triangles that ended up between two distant places of the picture show a streak of everything in between. They get one
  * plain colour instead: what the detailed shape shows nearest to their middle, on the same side of the body.
  */
-function plain(mesh, tri, detail) {
+function plain(mesh, tri, detail, where = () => true) {
   const mean = (list, t, of, wide) => Array.from({ length: wide }, (_, k) => (of[list[t] * wide + k] + of[list[t + 1] * wide + k] + of[list[t + 2] * wide + k]) / 3);
   const apart = (a, b, of, wide) => Math.hypot(...Array.from({ length: wide }, (_, k) => of[a * wide + k] - of[b * wide + k]));
   const stretch = (list, t) => Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => apart(list[t + a], list[t + b], mesh.uv, 2) / Math.max(apart(list[t + a], list[t + b], mesh.pos, 3), 0.01)));
@@ -168,7 +168,7 @@ function plain(mesh, tri, detail) {
   const sound = known.filter((k) => k.stretch < most);
   const out = Uint32Array.from(tri), extra = [];
   for (let t = 0; t < tri.length; t += 3) {
-    if (stretch(tri, t) < most) continue;
+    if (stretch(tri, t) < most || ![0, 1, 2].every((k) => where(tri[t + k]))) continue;
     const at = mean(tri, t, mesh.pos, 3), faces = mean(tri, t, mesh.normal, 3);
     let best, least = Infinity;
     for (const k of sound) {
@@ -228,7 +228,7 @@ function eyes(mesh, balls) {
 
 /** What meets the eye first at 25 x 36 spots from chin to hat, from the front and from both sides: skin, hair or hat, and where in the picture. */
 function glance(mesh, tri, eye) {
-  const out = [], size = 25, rows = 36, deep = tri.reduce((sum, i) => sum + mesh.pos[i * 3 + 2], 0) / tri.length;
+  const out = [], size = 25, rows = 36, deep = mesh.middle;
   for (const turn of [-0.6, 0, 0.6]) {
     const [c, s] = [Math.cos(turn), Math.sin(turn)], depth = new Float32Array(size * rows).fill(-9), hit = Array(size * rows).fill(null);
     const flat = (i) => {
@@ -244,7 +244,7 @@ function glance(mesh, tri, eye) {
         const z = p[2] * w + q[2] * u + r[2] * v;
         if (u < 0 || v < 0 || w < 0 || z <= depth[y * size + x]) continue;
         depth[y * size + x] = z;
-        hit[y * size + x] = { slot: mesh.tag[tri[t] * 2], uv: [0, 1].map((k) => mesh.uv[tri[t] * 2 + k] * w + mesh.uv[tri[t + 1] * 2 + k] * u + mesh.uv[tri[t + 2] * 2 + k] * v) };
+        hit[y * size + x] = { z, slot: mesh.tag[tri[t] * 2], uv: [0, 1].map((k) => mesh.uv[tri[t] * 2 + k] * w + mesh.uv[tri[t + 1] * 2 + k] * u + mesh.uv[tri[t + 2] * 2 + k] * v) };
       }
     }
     out.push(...hit);
@@ -257,22 +257,48 @@ function astray(before, after) {
   return seen.filter(([b, a]) => !a || a.slot !== b.slot || (b.slot === 0 && Math.hypot(a.uv[0] - b.uv[0], a.uv[1] - b.uv[1]) > 0.06)).length / seen.length;
 }
 
+const [GAP, HANGS] = [6, 0.3];
+/** The share of these spots where one looks through a gap in a simpler head at its inside. Hair over eyes and cheeks counts for a part. */
+function spoilt(before, after) {
+  const seen = before.map((b, i) => [b, after[i], Math.floor((i % 900) / 25)]).filter(([b]) => b);
+  return seen.reduce((sum, [b, a, row]) => sum + (!a || a.z < b.z - 0.04 ? 1 : row < 22 && b.slot === 0 && a.slot !== 0 ? HANGS : 0), 0) / seen.length;
+}
+
+/** Marks the points along which these pieces of a head meet, so that they still do when each has shrunk on its own. */
+function seams(mesh, pieces) {
+  const place = (i) => [0, 1, 2].map((k) => Math.round(mesh.pos[i * 3 + k] * 1e4)).join(), at = pieces.map((tri) => new Set([...new Set(tri)].map(place)));
+  return Uint8Array.from({ length: mesh.n }, (_, i) => (at.filter((set) => set.has(place(i))).length > 1 ? 1 : 0));
+}
+
+/** Triangles of the largest surface with skin on it: the face and the scalp behind it, without loose strips of hair. */
+function closed(mesh, tri) {
+  const names = new Map(), root = [], find = (i) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+  const at = Array.from(tri, (i) => { const key = [0, 1, 2].map((k) => Math.round(mesh.pos[i * 3 + k] * 1e4)).join(); if (!names.has(key)) names.set(key, root.push(root.length) - 1); return names.get(key); });
+  for (let t = 0; t < at.length; t += 3) for (const k of [1, 2]) root[find(at[t + k])] = find(at[t]);
+  const skin = new Map();
+  for (let t = 0; t < at.length; t += 3) if (mesh.tag[tri[t] * 2] === 0) skin.set(find(at[t]), (skin.get(find(at[t])) ?? 0) + 1);
+  const most = [...skin].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return Array.from({ length: at.length / 3 }, (_, t) => find(at[t * 3]) === most);
+}
+
 /**
  * Shrinking a head likes to pull a strip of hair across the face, and gives up the neck now and then. So skin, hair and hat
- * shrink on their own, and a few budgets and shares are tried, until one keeps the face and the neck.
+ * shrink on their own, and a few budgets and shares are tried, with and without fixed seams, or with the scalp left on the face,
+ * until one keeps the face and the neck and shows no gap.
  */
 function shrinkHead(mesh, tri, triangles, part, face, eye) {
   const cap = !["toque", "pompom"].includes(part.kind) ? 0 : triangles < 200 ? 0.42 : 0.34;
-  const which = (i) => (mesh.tag[tri[i - (i % 3)] * 2] === 0 ? 0 : cap && mesh.tag[tri[i - (i % 3)] * 2] === HAT ? 2 : 1);
-  const [skin, hair, hat] = [0, 1, 2].map((group) => tri.filter((_, i) => which(i) === group));
-  let best, least = Infinity;
-  for (const more of [1, 1.15, 1.3, 1.5]) for (const share of [0.45, 0.55, 0.65, 0.75]) {
+  const which = (i) => (mesh.tag[tri[i - (i % 3)] * 2] === 0 ? 0 : cap && mesh.tag[tri[i - (i % 3)] * 2] === HAT ? 2 : 1), one = closed(mesh, tri);
+  const cut = [0, 1, 2].map((group) => tri.filter((_, i) => which(i) === group)), whole = [0, 1, 2].map((group) => tri.filter((_, i) => (which(i) === 1 && one[Math.floor(i / 3)] ? 0 : which(i)) === group));
+  let best, least = Infinity, gap;
+  for (const [[skin, hair, hat], lock] of [[cut, null], [cut, seams(mesh, cut)], [whole, null]]) for (const more of [1, 1.15, 1.3, 1.5]) for (const share of [0.45, 0.55, 0.65, 0.75]) {
     const budget = triangles * more, bare = budget * (1 - cap);
-    const small = Uint32Array.from([...simplify(mesh, skin, Math.round(bare * share), true), ...simplify(mesh, hair, Math.round(bare * (1 - share)), true), ...simplify(mesh, hat, Math.round(budget * cap), false)]);
-    const off = astray(face, glance(mesh, small, eye)) + Math.max(0, 0.75 - keeps(mesh, tri, small, NECK[part.sex])) + 0.08 * (more - 1);
-    if (off < least) [best, least] = [small, off];
+    const small = Uint32Array.from([...simplify(mesh, skin, Math.round(bare * share), true, lock), ...simplify(mesh, hair, Math.round(bare * (1 - share)), true, lock), ...simplify(mesh, hat, Math.round(budget * cap), false, lock)]);
+    const seen = glance(mesh, small, eye), gone = spoilt(face, seen);
+    const off = astray(face, seen) + GAP * gone + Math.max(0, 0.75 - keeps(mesh, tri, small, NECK[part.sex])) + 0.08 * (small.length / 3 / triangles - 1);
+    if (off < least) [best, least, gap] = [small, off, gone];
   }
-  console.log(`${part.kind} ${part.name}`.padEnd(26), triangles, "->", best.length / 3, "astray", least.toFixed(2));
+  console.log(`${part.kind} ${part.name}`.padEnd(26), triangles, "->", best.length / 3, "astray", least.toFixed(2), "spoilt", gap.toFixed(3));
   return best;
 }
 
@@ -378,10 +404,13 @@ const index = parts.map((part) => {
   let mid, far;
   if (face) {
     const balls = eyeballs(mesh), loose = new Set(balls.flat());
+    mesh.middle = near.reduce((sum, i) => sum + mesh.pos[i * 3 + 2], 0) / near.length;
     const eye = balls.flat().reduce((sum, p) => sum + mesh.pos[p * 3 + 1], 0) / loose.size, seen = glance(mesh, near, eye);
     const head = open(mesh, near.filter((_, i) => !loose.has(near[i - (i % 3)])));
-    mid = [...shrinkHead(mesh, head, middle, part, seen, eye), ...eyes(mesh, balls)];
-    far = shrinkHead(mesh, head, away, part, seen, eye);
+    const rough = shrinkHead(mesh, head, middle, part, seen, eye), sight = eyes(mesh, balls);
+    far = plain(mesh, shrinkHead(mesh, head, away, part, seen, eye), near);
+    // A strand that shows a streak of forehead is a light patch in dark hair. Lashes and brows stay as they are.
+    mid = [...plain(mesh, rough, near, (i) => ![0, HAT].includes(mesh.tag[i * 2]) && mesh.pos[i * 3 + 1] > eye + 0.035), ...sight];
   } else if (part.kind === "pack") {
     const bag = near.filter((_, i) => near[i - (i % 3)] < part.points - 2 * STRAP[0] * STRAP[1]), small = shrink(mesh, bag, middle, part);
     mid = [...small, ...straps(mesh, part, 10, 0.012)];

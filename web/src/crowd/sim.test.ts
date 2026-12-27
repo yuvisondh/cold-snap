@@ -26,7 +26,8 @@ describe("people on campus", () => {
   it.each(PLACES)("around %s they stay out of walls and roads and off each other", (name, x, z) => {
     const count = { all: 0, wall: 0, road: 0, grass: 0, alike: 0, touch: 0, stuck: 0, friends: 0 };
     const walls: string[] = [];
-    run(stage(250), sceneAt("2026-10-07T10:50:30-06:00", x, z, 250), 100, (people) => {
+    // Who meets whom is chance, and any change of the paths deals it anew: so three class changes together.
+    for (const seed of [5, 6, 7]) run(stage(250, seed), sceneAt("2026-10-07T10:50:30-06:00", x, z, 250), 100, (people) => {
       for (const p of people) {
         count.all++;
         const kind = kindAt(p.pose.x, p.pose.z);
@@ -46,7 +47,7 @@ describe("people on campus", () => {
     });
     const share = Object.fromEntries(Object.entries(count).map(([k, v]) => [k, +(v / count.all).toFixed(4)]));
     console.log(name, count.all, JSON.stringify(share), [...new Set(walls)].slice(0, 12).join(" "));
-    expect(count.all).toBeGreaterThan(3000);
+    expect(count.all).toBeGreaterThan(9000);
     expect(share.wall).toBeLessThan(0.002);
     expect(share.road).toBeLessThan(0.002);
     expect(share.grass).toBeLessThan(0.12);
