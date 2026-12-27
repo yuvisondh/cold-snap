@@ -199,11 +199,19 @@ export function courts(angle: Uint8Array, paved: Uint8Array, w: number, h: numbe
     }
     edge.push(...court);
   }
-  // Out to the edge of the paving, two cells away.
-  for (let ring = 0; ring < 2; ring++) {
+  // Out to the edge of the paving, and on under walls: their cells hold the last metre of the court.
+  const under: number[] = [];
+  for (let ring = 0; ring < 5; ring++) {
     const next: number[] = [];
-    for (const i of edge) for (const d of [1, -1, w, -w]) if (inner(i + d) && !owner[i + d] && paved[i + d]! > 20) { owner[i + d] = owner[i]!; next.push(i + d); }
-    edge = next;
+    for (const i of edge) {
+      for (const d of [1, -1, w, -w]) {
+        if (!inner(i + d) || owner[i + d] || paved[i + d]! > 20 !== ring < 3) continue;
+        owner[i + d] = owner[i]!;
+        next.push(i + d);
+      }
+    }
+    under.push(...edge);
+    edge = ring === 2 ? [...under, ...next] : next;
   }
   // An edge is hardly wider than a cell, and plain differences there lean towards 0, 45 and 90 degrees, by up to 8. Blurred, by 1.5.
   const soft = Float32Array.from(paved);
