@@ -383,7 +383,7 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods - 0.02) / 0.14) - 0.35);
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
   // Shovelled edge beside walks.
-  const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
+  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);

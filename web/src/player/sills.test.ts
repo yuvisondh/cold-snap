@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import openings from "../../../data/osm/openings.json";
 import { Follow } from "./route";
-import { floors, site } from "./site.testkit";
+import { site } from "./site.testkit";
 
 /** Two upper doors of Scurfield Hall open into the link to Mathison Hall, which has no rooms. No route leads there. */
 const SHUT = [115, 116];
