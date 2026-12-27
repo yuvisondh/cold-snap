@@ -295,9 +295,25 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     lampUnits(b, kind, shape, length, at, sections, zAt, skin);
     if (near) details(b, kind, shape, at, sections, zAt, skin);
     else for (const side of [-1, 1]) {
-      const [s, look] = [roof[0]![0] + 0.42, kind === "sedan" || kind === "suv" ? PAINT : TRIM];
-      const [y, x0, x1] = [along(deck, s) + 0.04, half * 0.9, half + 0.22];
-      b.box([side > 0 ? x0 : -x1, y, zAt(s) - 0.05], [side > 0 ? x1 : -x0, y + 0.17, zAt(s) + 0.06], look);
+      const s = roof[0]![0] + 0.42;
+      const [y, high] = [along(deck, s) + 0.04, truck || kind === "van" ? 0.24 : 0.16];
+      const face = (look: Look, ...corners: V3[]) => {
+        const p = corners.map(([x, up, ahead]): V3 => [side * x, y + up, zAt(s) + ahead]);
+        if (side < 0) p.reverse();
+        b.triangle(p[0]!, p[1]!, p[2]!, look);
+        if (p[3]) b.triangle(p[0]!, p[2]!, p[3], look);
+      };
+      // The arm begins inside the window, which is not see-through at this level. Nobody sees it or the mirror from below.
+      const [a0, a1] = [half * 0.8, half + 0.05];
+      face(TRIM, [a1, 0.02, -0.025], [a0, 0.02, -0.025], [a0, 0.07, 0], [a1, 0.07, 0]);
+      face(TRIM, [a0, 0.02, 0.025], [a1, 0.02, 0.025], [a1, 0.07, 0], [a0, 0.07, 0]);
+      // Seen from above, the housing is a triangle with its glass at the back.
+      const [inner, outer, nose] = [half + 0.02, half + 0.22, half + 0.06];
+      const look = kind === "sedan" || kind === "suv" ? PAINT : TRIM;
+      face(MIRROR, [outer, 0, -0.05], [inner, 0, -0.05], [inner, high, -0.05], [outer, high, -0.05]);
+      face(look, [nose, 0, 0.06], [outer, 0, -0.05], [outer, high, -0.05], [nose, high, 0.06]);
+      face(look, [inner, 0, -0.05], [nose, 0, 0.06], [nose, high, 0.06], [inner, high, -0.05]);
+      face(look, [nose, high, 0.06], [outer, high, -0.05], [inner, high, -0.05]);
     }
     // Rubber along the lower and upper edge of the side windows, a little proud of the panes.
     const panes = at.map((_, k) => k).filter((k) => near && at[k]! > sail - 1e-6 && at[k]! < (kind === "van" ? 2.2 : solidTo) + 1e-6);
@@ -480,7 +496,7 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
     const y = along(shape.deck, s) + 0.04;
     // Mirror: a box with round corners and a domed front, its glass set into the back.
     const [r, deep] = truckLike ? [0.12, 0.062] : [0.075, 0.055];
-    b.tube([side * shape.half * 0.9, y + r, zAt(s)], [side * (shape.half + 0.03), y + r, zAt(s)], 0.022, 5, TRIM);
+    b.tube([side * shape.half * 0.84, y + r, zAt(s)], [side * (shape.half + 0.03), y + r, zAt(s)], 0.022, 5, TRIM);
     const rounded = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v));
     const rim = (k: number, size: number, z: number): V3 => {
       const a = side > 0 ? Math.PI - (k / 12) * Math.PI * 2 : (k / 12) * Math.PI * 2;
@@ -545,13 +561,16 @@ function lampUnits(b: Builder, kind: CarKind, shape: Shape, length: number, at: 
   const tall = sedan ? 0.13 : 0.32;
   const rw = sections.at(-1)![3]![0];
   const back = at.map((_, k) => k).filter((k) => at[k]! > length - 0.3 && at[k]! < s0 + 1e-6);
-  const side = sections[back.at(-1)!]![2]![0];
   const bands = [0, 0.34, 0.66, 1];
   const height = (v: number) => rear - tall + tall * v;
   /** Share of the way up the tail, from its lower edge to the deck. */
   const up = (y: number) => Math.min(Math.max((y - 0.045 - y1) / (y0 - y1), 0), 1);
   const tail = (x: number, y: number, lift = 0.012): V3 => [x, y, zAt(s1 + (s0 - s1) * up(y)) - lift];
-  const outer = (y: number) => rw + (side - rw) * Math.sqrt(up(y)) + 0.016;
+  // The side of the body turns in below the deck, and the lamp with it. The corner stays far enough in that no face there looks forwards.
+  const outer = (y: number) => {
+    const [x, , z] = skin(back.at(-1)!, y, 0.014);
+    return Math.min(rw + (skin(back.at(-1)!, y, 0)[0] - rw) * Math.sqrt(up(y)) + 0.016, x - (z - tail(0, y, 0.022)[2]) * 0.36);
+  };
   const inner = rw * (sedan ? 0.5 : 0.76);
   const white = inner + (rw - inner) * 0.34;
   b.sheet(back.length + 3, bands.length, (i, j) => {
@@ -560,7 +579,7 @@ function lampUnits(b: Builder, kind: CarKind, shape: Shape, length: number, at: 
     const k = back[i]!;
     // It gets lower towards its front end.
     return skin(k, y + tall * (1 - bands[j]!) * 1.17 * (at[back.at(-1)!]! - at[k]!), 0.014);
-  }, (i, j) => (j !== 1 ? TAIL_DARK : i === back.length + 1 ? REVERSE : TAIL), true);
+  }, (i, j) => (j !== 1 ? TAIL_DARK : i === back.length + 1 ? REVERSE : TAIL), true, 0.5);
   // The gap above the rear bumper.
   const [seam, gap] = [shape.sill + 0.3, zAt(length) - 0.003];
   b.quad([rw * 0.98, seam, gap], [-rw * 0.98, seam, gap], [-rw * 0.98, seam + 0.009, gap], [rw * 0.98, seam + 0.009, gap], GAP);

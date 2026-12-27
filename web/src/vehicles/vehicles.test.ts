@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
@@ -267,6 +267,70 @@ describe("road vehicles close up", () => {
         for (let k = 0; k < 3; k++) expect(normal.getY(index[i + k]!), kind).toBeGreaterThan(own.y - 0.08);
       }
       expect(rear, kind).toBeGreaterThan(1);
+    }
+  });
+
+  test("mirrors hang on the body, not in the air beside it", () => {
+    for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
+      const geometry = car(kind, level).geometry();
+      const position = geometry.getAttribute("position");
+      const body = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
+      const half = carSize(kind).width / 2;
+      const outside = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i)).filter((p) => p.x > half + 0.03 && p.y > 0.9);
+      const [low, high] = [Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.y))];
+      const [back, front] = [Math.min(...outside.map((p) => p.z)), Math.max(...outside.map((p) => p.z))];
+      for (const side of [-1, 1]) {
+        const window = new Raycaster(new Vector3(0, low, back), new Vector3(side, 0, 0)).intersectObject(body)[0]!.distance;
+        // Looking down on it, there is something at every step from there to the mirror.
+        const depths = Array.from({ length: 13 }, (_, i) => back + ((front - back) * (i + 0.5)) / 13);
+        for (let x = window + 0.002; x < half + 0.15; x += 0.005) {
+          const down = (z: number) => new Raycaster(new Vector3(side * x, high + 0.01, z), new Vector3(0, -1, 0), 0, high - low + 0.015).intersectObject(body);
+          expect(depths.some((z) => down(z).length), `${kind}, ${level}, ${(side * x).toFixed(3)}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("rear lamps are lit the way they face, up to their corners", () => {
+    for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
+      const geometry = car(kind, level, level === "near" ? new Builder() : null).geometry();
+      const [position, normal, tint, glow] = ["position", "normal", "tint", "glow"].map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute, BufferAttribute];
+      const index = geometry.index!.array;
+      let lamps = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        // Brake lights that are red.
+        if (!(glow.getY(index[i]!) > 0) || tint.getY(index[i]!) > 0.05) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        const where = `${kind}, ${level}, at ${a.toArray().map((v) => v.toFixed(2)).join()}`;
+        for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(normal, index[i + k]!).normalize().dot(face), where).toBeGreaterThan(0.75);
+        // From behind, a face that looks forwards is seen edge-on and mirrors the sky or the snow as a white sliver.
+        expect(face.z, where).toBeLessThan(-0.05);
+        // A face in sight of someone behind the car is not lit as if it turned away from them.
+        const drawn = [0, 1, 2].reduce((sum, k) => sum.add(new Vector3().fromBufferAttribute(normal, index[i + k]!)), new Vector3()).normalize();
+        for (const side of [-1.7, 1.7]) {
+          const eye = new Vector3(side, 1.65, -3.9).sub(a).normalize();
+          if (eye.dot(face) > 0.2) expect(eye.dot(drawn), where).toBeGreaterThan(0.1);
+        }
+        lamps++;
+      }
+      expect(lamps, kind).toBeGreaterThan(20);
+    }
+  });
+
+  test("both halves of a twisted panel are lit the way they face", () => {
+    const shapes = [...KINDS.flatMap((kind) => (["far", "middle"] as const).map((level) => [`${kind}, ${level}`, car(kind, level, null)] as const)), ...(["s200", "sd160"] as const).map((kind) => [kind, trainHalf(kind).far] as const)];
+    for (const [name, shape] of shapes) {
+      const geometry = shape.geometry();
+      const [position, normal, index] = [geometry.getAttribute("position"), geometry.getAttribute("normal"), geometry.index!.array];
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const face = b.clone().sub(a).cross(c.clone().sub(a));
+        // Smaller than a hand nobody sees it at the distance of these shapes.
+        if (face.length() / 2 < 0.01) continue;
+        face.normalize();
+        for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(normal, index[i + k]!).normalize().dot(face), `${name}, at ${a.toArray().map((v) => v.toFixed(2)).join()}`).toBeGreaterThan(0.76);
+      }
     }
   });
 
