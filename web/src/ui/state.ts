@@ -70,7 +70,8 @@ export function applySettings(): void {
 }
 
 /** Whether the page is held in the hand, without keys to walk with. */
-export const touch = (): boolean => matchMedia("(pointer: coarse)").matches;
+const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
+export const touch = (): boolean => coarse?.matches ?? false;
 export const now = (): number => state.world?.time ?? Date.now();
 /** Rough walking time: the straight line and a third more. Good enough until a real way is asked for. */
 export function awaySeconds(to: { x: number; z: number }): number {

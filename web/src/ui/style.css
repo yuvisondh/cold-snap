@@ -153,8 +153,6 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 .chill { opacity: 0; transition: opacity 0.6s; background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #41728c55 74%, #12303fcc 100%); }
 .chill[data-hot="true"] { background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #d99a5a4d 74%, #8f4519a6 100%); }
 .breath { position: absolute; z-index: 1; left: 50%; bottom: 16%; width: 46vmin; height: 30vmin; translate: -50% 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #ffffff8c, #ffffff40 45%, transparent); }
-.breath.out { animation: breathe 1.6s ease-out; }
-@keyframes breathe { 0% { opacity: 0; scale: 0.35; } 25% { opacity: 0.75; } 100% { opacity: 0; scale: 1.35; translate: -50% -9vmin; } }
 
 /* ---- Longer panels, which people open ---- */
 #surface[data-sheet="true"] { max-height: min(40rem, 78dvh); }
