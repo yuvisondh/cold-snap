@@ -6,7 +6,7 @@ import type { Shape } from "./shape";
 const CHEEK = 0.22;
 const TREAD = 0.32;
 /** The top step reaches this far over the walk, where the ground still dips towards the steps. */
-const LIP = 0.12;
+const LIP = 0.3;
 
 type P3 = [number, number, number];
 
@@ -105,9 +105,12 @@ export class Steps {
       const over = Math.max(s - line.length, 0);
       return [q.x + q.lx * side - q.lz * over, y, q.z + q.lz * side + q.lx * over];
     };
-    // The lawn at the top may lie a little above the last tread.
-    const end = point(line.length + LIP, 0, 0);
-    const brim = Math.max(treads.at(-1)![2], this.heights.ground(end[0], end[2], false));
+    /** Ground behind the top step, for every line across. The lip runs out into it, up or down. */
+    const across = [-half, -half * 0.33, half * 0.33, half];
+    const brim = across.map((side) => {
+      const [x, , z] = point(line.length + LIP, side, 0);
+      return this.heights.ground(x, z, false) + 0.004;
+    });
     let below = bottom;
     for (const [from, to, y] of treads) {
       // Seen from above no riser shows. What tells the treads apart is the dark strip along each edge, which building codes
@@ -124,11 +127,10 @@ export class Steps {
       // Rows from the foot of the riser over the nosing to the next riser, right to left across.
       const rows = [
         [from, below - 0.01], [from, y - 0.014], ...cuts.map((s) => [s, y] as const),
-        ...(to >= line.length ? [[to + LIP, brim], [to + LIP, y - 0.28]] : []),
+        ...(to >= line.length ? [[to + LIP, y], [to + LIP, y - 0.15]] : []),
       ] as [number, number][];
-      const across = [-half, -half * 0.33, half * 0.33, half];
       const back = to >= line.length ? rows.length : 1 + cuts.length;
-      shape.sweep(rows.map(([s, h]) => across.map((o) => point(s, o, h))), rows.map(([s, h]) => s + h), (r, lane) => [
+      shape.sweep(rows.map(([s, h]) => across.map((o, k) => point(s, o, s > line.length ? h - y + brim[k]! : h))), rows.map(([s, h]) => s + h), (r, lane) => [
         r === 1 || r === 2 ? 0.9 : lane === 1 ? 0.35 : 0.1, r === 0 ? 0.75 : r >= rows.length - 1 ? 0.6 : 0.18,
         light * (r === 0 ? 0.72 : strip && (r === 4 || r === 5) ? 0.55 : r >= back ? 0.7 : 1),
       ]);

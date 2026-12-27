@@ -9,6 +9,7 @@ from shapely import STRtree, contains_xy, make_valid, prepare, union_all
 from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import fetch_streets  # noqa: E402
 import lay_ground  # noqa: E402
 
 DATA = Path(__file__).parent.parent
@@ -232,7 +233,7 @@ def test_paving_does_not_climb_walls(built):
     high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
     # What is left are real slopes beside a wall. The loading ramp of MacEwan Hall is one between walls.
     high = [h for h in high if not (-381 < h[0] < -369 and 56 < h[1] < 64)]
-    # A pocket of 4 m2 in the terrace over the eastern court of Murray Fraser Hall, 1 m from a drop of 4 m: too close for a 2 m grid.
+    # A pocket over the eastern court of Murray Fraser Hall. It lies under the paving of the plaza: nobody stands on the ground there.
     high = [h for h in high if not (107 < h[0] < 112 and 95 < h[1] < 100)]
     assert len(high) < 45, high
     assert high[0][2] < 0.9, high[:5]
@@ -240,14 +241,46 @@ def test_paving_does_not_climb_walls(built):
 
 
 def test_the_plaza_meets_the_west_door_of_professional_faculties():
-    """Half a metre to 7 m out and as wide as the door the ground stays within a step below the floor; the terrace behind the wall keeps its height."""
+    """Half a metre to 7 m out and as wide as the door the ground stays within a step below the floor."""
     door = next(d for d in lay_ground.public_doors() if d["place"] == "PF" and d["x"] < 100)
     out, side = (v.ravel() for v in np.meshgrid(np.arange(0.2, 7, 0.4), np.arange(-1.5, 1.6, 0.5)))
     ground = ground_at(door["x"] + door["ax"] * out - door["az"] * side, door["z"] + door["az"] * out + door["ax"] * side)
     assert ground.max() < door["y"] + 0.02 and ground.min() > door["y"] - 0.5
     assert ground[out < 1.5].min() > door["y"] - 0.2
-    walk = np.linspace([97.6, 74.2], [101.9, 92.7], 80)
-    assert np.ptp(ground_at(*walk.T)) < 0.15
+
+
+def test_the_ground_stays_under_the_plaza_that_the_models_draw():
+    """No lawn or paving looks through the plaza of Murray Fraser Hall and the terrace of Professional Faculties. On the walks
+    over them the ground is less than half a metre lower, which is how the page knows that people walk on the floor there."""
+    outline, floor = fetch_streets.plaza()
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(60, 130, 0.25), np.arange(60, 135, 0.25)))
+    on = contains_xy(outline.buffer(-0.02), x, z)
+    x, z = x[on], z[on]
+    assert len(x) > 20000
+    assert (ground_at(x, z) - floor(x, z)).max() < 0
+    assert outline.buffer(-0.4).difference(area("inside")).area < 1
+    for e in PATHS["edges"]:
+        if e["kind"] != "outdoor":
+            continue
+        ends = [PATHS["nodes"][e[k]] for k in "ab"]
+        line = LineString([(ends[0]["x"], ends[0]["z"]), *e.get("pts", []), (ends[1]["x"], ends[1]["z"])]).intersection(outline.buffer(-0.5))
+        for q in (line.interpolate(m) for m in np.arange(0, line.length, 0.5)):
+            assert floor(q.x, q.y) - ground_at(np.array(q.x), np.array(q.y)) < 0.48, (e["a"], e["b"], q)
+
+
+def test_flights_end_on_ground_that_people_can_walk():
+    """The ground runs on from the top and the foot of outdoor steps, not up or down a bank. The first metre behind a flight
+    along the wall of the engineering blocks once climbed 76 %."""
+    steep = []
+    for s in MAPPED["steps"]:
+        points = np.array(s["p"]).reshape(-1, 2)
+        for end, before in ((points[0], points[1]), (points[-1], points[-2])):
+            way = (end - before) / np.hypot(*(end - before))
+            at = [end + way * k for k in (0.3, 1.3)]
+            slope = float(ground_at(*at[1]) - ground_at(*at[0]))
+            if abs(slope) > 0.4:
+                steep.append((*end.round(1).tolist(), round(slope, 2)))
+    assert not steep
 
 
 def test_the_ground_meets_the_sill_of_every_public_door():
