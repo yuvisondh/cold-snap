@@ -14,18 +14,26 @@ import type { Answer, Ask } from "./worker";
  *   mixer.ts    turns that into at most 24 voices with a volume, a side and a dullness
  *   recipes.ts  names every sound; air, steps, life, machines and body make them
  * Reads: `settings.sound` (0 is off), weather, player steps, traffic, `trains`, doors, race. Writes nothing.
- * The sound system is made while the campus loads, because that can hold up the page for a while. It stands still, and no
- * sound is made, before the first tap or key. Nothing plays in a hidden tab.
+ * The sound system is made while the campus loads and stands still until the first tap or key. No sound is made before
+ * that, and nothing plays in a hidden tab.
  */
 
 const WAKERS = ["pointerdown", "pointerup", "touchend", "keydown", "keyup"] as const;
 
 export async function create(world: World): Promise<Module> {
   if (typeof Worker === "undefined" || typeof AudioContext === "undefined") return {};
-  const sound = new Sound(world);
+  let sound: Sound | null = null;
+  let touched = false;
+  // The first sound system holds up the page while the browser looks for loudspeakers, up to 2 s. Asked for the list
+  // first, it looks for them in the background, and the page goes on.
+  const devices = navigator.mediaDevices as MediaDevices | undefined;
+  void Promise.resolve(devices?.enumerateDevices()).catch(() => {}).then(() => {
+    sound = new Sound(world);
+    if (touched) sound.wake();
+  });
   // Kept for the whole visit: a phone call can stop the sound clock, and only a new touch may start it again.
-  for (const kind of WAKERS) addEventListener(kind, () => sound.wake(), { capture: true, passive: true });
-  return { update: (dt) => sound.update(dt) };
+  for (const kind of WAKERS) addEventListener(kind, () => { touched = true, sound?.wake(); }, { capture: true, passive: true });
+  return { update: (dt) => sound?.update(dt) };
 }
 
 class Sound {
