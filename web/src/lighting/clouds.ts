@@ -88,14 +88,20 @@ export class Clouds {
       // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
       const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
       const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
+      // More than a few fair-weather clouds are made of round cells a few hundred metres wide. They tear the edges, until the
+      // sky closes, and hang from the underside. The sun does not see the hollows between them: it would shine in below the base.
+      const lumps = smoothstep(0.14, 0.34, light.cover).mul(crisp.mul(2.5).min(1)).toVar();
+      const torn = lumps.mul(fall(0.55, 0.85, light.cover)).toVar();
+      const cells = texture3D(this.noise, vec3(q.x, height, q.z).div(vec3(2600, 4000, 2600))).level(BASE).g.sub(0.5).toVar();
+      if (curls) level.subAssign(float(0.5).sub(cells).mul(lumps).mul(0.21));
       const rise = smoothstep(0, 0.12, level).mul(mix(fall(0.35, 1, level), fall(0.8, 1, level), smoothstep(0.7, 1, light.cover)));
-      const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
+      const body = shape.add(cells.mul(torn).mul(0.33)).sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
       If(body.greaterThan(0), () => {
         const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g.toVar();
         if (curls) wisps.assign(mix(wisps, texture3D(this.noise, vec3(q.z, height, q.x).div(293)).level(BASE).g, crisp.mul(crisp).mul(0.4)));
-        // Firm cloud ends in billows. Thin cloud frays into threads instead of falling apart into balls.
-        const loss = mix(wisps, wisps.oneMinus(), smoothstep(0.08, 0.45, body));
-        body.subAssign(mix(float(0.5), loss, crisp).mul(0.42).mul(body.oneMinus().max(0)));
+        // Firm cloud ends in billows. The thin edge of a small cloud frays into threads instead of falling apart into balls.
+        const loss = mix(wisps, wisps.oneMinus(), max(smoothstep(0.08, 0.45, body), torn));
+        body.subAssign(mix(float(0.5), loss, crisp).mul(mix(float(0.42), float(0.7), torn)).mul(body.oneMinus().max(0)));
       });
       return body.saturate().mul(0.028);
     }) as unknown as (p: Vec3, height: Float, crisp: Float) => Float;
@@ -216,16 +222,19 @@ export class Clouds {
       this.shadowPass.run(renderer, this.shadowTarget);
       const side = Math.sqrt(this.tiles);
       const tile = this.size / side;
+      const cover = light.cover.value;
       for (let left = atOnce ? this.tiles : pieces; left > 0; left--) {
         if (atOnce || this.tile === 0) {
           // Another amount of cloud is another sky, which must not show through.
-          if (Math.abs(light.cover.value - this.covered) > 0.03) this.skies = 0;
-          this.covered = light.cover.value;
+          if (Math.abs(cover - this.covered) > 0.03) this.skies = 0;
+          this.covered = cover;
           this.moved.value.copy(light.drift.value).sub(this.painted);
           this.painted.copy(light.drift.value);
           this.renew.value = Math.max(1 / ++this.skies, 0.35);
         }
         this.late.value.copy(light.drift.value).sub(this.painted);
+        // All pieces of one sky have the same amount of cloud, or their edges would show while the weather changes.
+        light.cover.value = this.covered;
         const into = this.domes[this.writing]!;
         into.scissorTest = !atOnce;
         into.scissor.set((this.tile % side) * tile, Math.floor(this.tile / side) * tile, tile, tile);
@@ -241,6 +250,7 @@ export class Clouds {
         this.writing = this.domes.findIndex((dome) => dome.texture !== this.older.value && dome.texture !== this.newer.value);
         if (atOnce) break;
       }
+      light.cover.value = cover;
     });
     this.blend.value = (this.tile + 1) / this.tiles;
   }
