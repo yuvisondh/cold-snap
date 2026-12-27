@@ -72,16 +72,17 @@ for (const [name, show] of Object.entries(STATES)) {
   });
 }
 
-test("search shows four places at most, each with a name and minutes only", () => {
+test("search shows four places at most, each with a name and room for the minutes", () => {
   const hit = (id: string) => ({ spot: spotById(id)!, score: 1, via: null, room: null });
-  const list = faces.hits(["ICT", "TFDL", "AD", "MFH", "SS", "SH"].map(hit), nothing, () => 300);
+  const list = faces.hits(["ICT", "TFDL", "AD", "MFH", "SS", "SH"].map(hit), nothing);
   const seen = look(list);
   expect(seen.controls).toBe(HITS);
-  expect(seen.words).toEqual(["min", "min", "min", "min"]);
+  // No number of its own: a guess here and the real way on the card would be two answers to one question.
+  expect(seen.words).toEqual([]);
 });
 
 test("search shows one name for a place, the one people know", () => {
-  const shown = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).children.map((line) => (line as Tag).children.map((c) => c.textContent).join(" "));
+  const shown = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).children.map((line) => (line as Tag).children.map((c) => c.textContent).join(" ").trim());
   expect(shown("library")).toEqual(["TFDL Taylor Family Digital Library", "HNSC MacKimmie Library"]);
   expect(shown("ict 121")).toEqual(["ICT Room 121"]);
   expect(shown("tower")[0]).toBe("EDT Education Tower");

@@ -81,6 +81,9 @@
 .line .icon { color: var(--accent); }
 .none { padding: 0.5rem 0.6rem; }
 .when { white-space: nowrap; color: var(--mute); margin-left: auto; }
+/* Room for the minutes, so that nothing moves when they come. */
+.when[data-to] { min-width: 3.3em; text-align: right; }
+.heading .figure:empty { min-width: 3em; }
 .code { min-width: 2.7rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; color: var(--mute); }
 .code.red { background: #b32b36; color: #fff; border-radius: 0.45rem; padding: 0.25rem 0.4rem 0.15rem; text-align: center; min-width: 2.3rem; margin-right: 0.4rem; white-space: nowrap; }
 .course { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 650; white-space: nowrap; }
