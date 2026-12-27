@@ -1,7 +1,7 @@
 import { Color, IcosahedronGeometry, Vector3 } from "three";
 import type { Shape } from "../streets/shape";
 import { brushed, cast, iron, rect, TAU, type Kind, type P3 } from "./parts";
-import { cap, roundCap, saddle } from "./snow";
+import { cap, crust, roundCap, saddle } from "./snow";
 
 /*
  * Stand-ins for sculptures: same place, same size, same general shape, simplified on purpose.
@@ -93,7 +93,7 @@ function bird(s: Shape): void {
   }
 }
 
-/** A lump of rock. `paint` lays patches of colour over it, coat over coat. */
+/** A lump of rock with snow on top. `paint` lays patches of colour over it, coat over coat. */
 function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: string[] = [], square = 1): void {
   const ball = new IcosahedronGeometry(1, s.near ? 7 : 2);
   const position = ball.getAttribute("position");
@@ -128,6 +128,19 @@ function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: str
     return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize(), reach: 0.62 + rand(i + 280) * 0.3, colour: new Color(hex) };
   });
   const first = part.position.length / 3;
+  const snow: { normal: number[]; high: number[] } = { normal: [], high: [] };
+  // Round on top, thin at its edge, and lower on small stones.
+  const share = Math.min(0.3 + size[0] * 0.8, 0.9);
+  const lies = (v: Vector3) => {
+    const t = Math.min(Math.max((v.y + 0.06 * Math.sin(v.x * 5 + seed) * Math.sin(v.z * 6) - 0.46) / 0.5, 0), 1);
+    return Math.sqrt(t * (2 - t)) * t ** 0.4 * share;
+  };
+  /** The same place on the snow of a cold week. */
+  const above = (v: Vector3): P3 => {
+    const [x, y, z] = push(v);
+    return [x, y + lies(v) * 0.2, z];
+  };
+  const slope = ([x, y, z]: P3, a: P3, b: P3) => new Vector3(a[0] - x, a[1] - y, a[2] - z).cross(new Vector3(b[0] - x, b[1] - y, b[2] - z)).normalize();
   const e = 0.03;
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i).normalize();
@@ -136,8 +149,11 @@ function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: str
     const side = Math.abs(p.y) > 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
     const u = new Vector3().crossVectors(side, p).normalize();
     const w = new Vector3().crossVectors(p, u);
-    const [a, b] = [push(q.copy(p).addScaledVector(u, e).normalize()), push(q.copy(p).addScaledVector(w, e).normalize())];
-    const n = new Vector3(a[0] - here[0], a[1] - here[1], a[2] - here[2]).cross(new Vector3(b[0] - here[0], b[1] - here[1], b[2] - here[2])).normalize();
+    const [a, b] = [q.copy(p).addScaledVector(u, e).normalize().clone(), q.copy(p).addScaledVector(w, e).normalize().clone()];
+    const n = slope(here, push(a), push(b));
+    const m = slope(above(p), above(a), above(b));
+    snow.normal.push(m.x, m.y, m.z);
+    snow.high.push(lies(p));
     let hue: Color | null = null;
     for (const c of patches) if (p.dot(c.n) + 0.13 * Math.sin(p.x * 9 + c.reach * 40) * Math.sin(p.z * 11) > c.reach) hue = c.colour;
     part.position.push(...here);
@@ -150,6 +166,7 @@ function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: str
     part.glow.push(0, 0, 0, 0);
   }
   for (let i = 0; i < position.count; i++) part.index.push(first + i);
+  crust(s, part.position.slice(first * 3), snow.normal, snow.high);
 }
 
 /** White memorial with five square columns on a gentle curve, a beam in two parts and a glass disc between them. */
@@ -356,7 +373,6 @@ export const ART: Record<string, Kind> = {
     make(s) {
       rock(s, [0, 0.62, 0], [1.05, 1.0, 0.8], 3, "#7d5a40", ["#c9432e", "#e6e2d6", "#2c5c8f", "#d8b32a", "#1d1e20", "#e4ddca", "#c7b51f", "#1f4f3c", "#d9d13c"]);
       rock(s, [1.75, 0.22, 0.15], [0.58, 0.52, 0.42], 8, "#8a5f42", ["#b03226", "#d9b52c"]);
-      roundCap(s, 0, 1.5, 0, 0.55, 0.9);
     },
   },
   /** Natural stone; n is its width, w its height. */
@@ -364,7 +380,6 @@ export const ART: Record<string, Kind> = {
     far: 200, post: ({ n = 1 }) => n * 0.45,
     make(s, { n = 1, w = n * 0.62, x = 0, c = "#9a8d78" }) {
       rock(s, [0, w * 0.323, 0], [n * 0.52, w * 0.677, n * 0.42], Math.abs(x) % 17, c);
-      roundCap(s, 0, w * 0.855, 0, n * 0.26, 0.9);
     },
   },
   /** Rough block of pale sandstone at the edge of a plaza. n is its length. */
@@ -372,7 +387,6 @@ export const ART: Record<string, Kind> = {
     far: 200, post: ({ n = 1 }) => n * 0.42,
     make(s, { n = 1, x = 0, c = "#c2a883" }) {
       rock(s, [0, n * 0.24, 0], [n * 0.47, n * 0.32, n * 0.33], Math.abs(x) % 17, c, [], 0.62);
-      roundCap(s, 0, n * 0.53, 0, n * 0.3, 0.9);
     },
   },
   colonnade: { far: 500, box: () => [8, 3, 0.7], make: colonnade },

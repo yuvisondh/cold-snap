@@ -174,8 +174,8 @@ MAPPED = [
     # plaza of the City's map, seen from the end in one and from the front in the other.
     ("colonnade", 95.5, -95.0, 148, 4, {}),
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
-    # Two works before the energy building; the map has the vault as one point, 1.2 m from here. It is the largest.
-    ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.3, -312.2, 193, 4, dict(n=2.4, w=2.8)),
+    # Two works before the energy building; the map has the vault as one point, about a metre from here. It is the largest.
+    ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.0, -312.15, 193, 4, dict(n=2.4, w=2.8)),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
     # Study patio by the Dining Centre (built 2024, photographs of October 2024): stones at its north-east end, two sets

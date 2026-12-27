@@ -276,7 +276,7 @@ export const THINGS: Record<string, Kind> = {
         });
         s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.1, 0.006, n - 0.1, 0);
         growing(s, 0.705, n * 0.4, season, "gold");
-        cap(s, 0, 0.71, 0, n - 0.05, n - 0.05);
+        cap(s, 0, 0.7, 0, n, n);
         return;
       }
       cast(s, n, 0.75, n, -0.03, "#b7b0a3", -0.05);

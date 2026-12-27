@@ -90,6 +90,18 @@ export function saddle(s: Shape, half: number, top: number, length: number, shar
   }
 }
 
+/** Snow on a lump of rock: three corners make a triangle, `high` says how far each rises. Triangles that stay bare are left out. */
+export function crust(s: Shape, position: readonly number[], normal: readonly number[], high: readonly number[]): void {
+  s.use("snow", "#ffffff");
+  const part = s.parts.get("snow")!;
+  for (let i = 0; i < high.length; i += 3) {
+    if (!high[i] && !high[i + 1] && !high[i + 2]) continue;
+    const first = part.position.length / 3;
+    for (let k = i; k < i + 3; k++) push(part, position[k * 3]!, position[k * 3 + 1]! + 0.002, position[k * 3 + 2]!, normal[k * 3]!, normal[k * 3 + 1]!, normal[k * 3 + 2]!, high[k]!);
+    part.index.push(first, first + 1, first + 2);
+  }
+}
+
 function push(part: Part, x: number, y: number, z: number, nx: number, ny: number, nz: number, high: number): void {
   part.position.push(x, y, z);
   part.normal.push(nx, ny, nz);
