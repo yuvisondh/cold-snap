@@ -107,8 +107,6 @@ for (const tier of ["laptop", "phone"] as const) {
     const wrong: string[] = [];
     let spots = 0;
     for (const piece of plan.pieces) {
-      // The plan leaves out a metre of wall in the library's western corner.
-      if (piece.place === "TFDL" && piece.use === "library") continue;
       const [minX, maxX, minZ, maxZ] = boxOf(piece.rings[0]!);
       for (let x = Math.ceil(minX / GRID) * GRID + 0.14; x < maxX; x += GRID) {
         for (let z = Math.ceil(minZ / GRID) * GRID + 0.29; z < maxZ; z += GRID) {

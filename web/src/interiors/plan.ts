@@ -49,6 +49,8 @@ export interface Sign {
   x: number; y: number; z: number;
   ax: number; az: number;
   lines: ["left" | "up" | "right", place: string][];
+  /** The same for people who come from the other side. */
+  back: Sign["lines"];
 }
 
 /**
