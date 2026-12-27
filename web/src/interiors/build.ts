@@ -46,6 +46,9 @@ export class Builder {
   /** Upright faces are cut into parts about this wide and high, so that light can vary. */
   part: readonly [wide: number, high: number] = [1.5, 1.1];
 
+  /** Metres towards the room at which a level strip along a wall takes its light. Its own middle lies along the wall. */
+  inward: UV = [0, 0];
+
   /** Corners within 1 / `grain` metres that look the same way share their light: it is the slow part. */
   constructor(private readonly light: LightAt, private readonly simple = false, private readonly grain = 10) {}
 
@@ -98,7 +101,7 @@ export class Builder {
       bucket.tint.push(...tintOf(colour), 255);
       bucket.color.push(this.open * 255, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
       const inward = flat / Math.max(Math.hypot(mx - p[0], mz - p[2]), 0.05);
-      bucket.indoor.push(...this.lit(p[0] + (mx - p[0]) * inward, p[1], p[2] + (mz - p[2]) * inward, nx, ny, nz));
+      bucket.indoor.push(...this.lit(p[0] + (mx - p[0]) * inward + this.inward[0], p[1], p[2] + (mz - p[2]) * inward + this.inward[1], nx, ny, nz));
     });
     for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);
   }
