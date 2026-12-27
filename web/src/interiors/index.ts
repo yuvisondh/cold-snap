@@ -93,9 +93,11 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   group.add(inner, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();
+  const ready = new Set<string>();
   /** Everything near the person is one mesh per material. */
   const rooms = new Rooms((kind, name) => shell.make(kind, name), (family, geometry, visible) => {
     let mesh = meshes.get(family);
+    const fresh = !mesh;
     if (!mesh) {
       mesh = new Mesh(undefined, material(family));
       mesh.receiveShadow = true;
@@ -106,7 +108,8 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     mesh.visible = visible;
     mesh.geometry.dispose();
     mesh.geometry = geometry;
-  });
+    if (fresh) void world.prepare(mesh).then(() => ready.add(family));
+  }, (family) => ready.has(family));
   const list = (near: string[], seen: string[], things: string[]): Wish[] => [
     ...near.map((name) => ["shell", name] as const),
     ...seen.filter((name) => !near.includes(name)).map((name) => ["far", name] as const),
