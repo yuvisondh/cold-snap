@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from "three/webgpu";
+import { Matrix4 } from "three/webgpu";
 import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
@@ -449,16 +449,20 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
     }, () => GAP);
     const s = shape.roof[0]![0] + 0.42;
     const y = along(shape.deck, s) + 0.04;
-    // Mirror: a rounded housing, flatter than it is high, with the glass facing back.
-    const [x0, x1, r] = [side * (shape.half + 0.012), side * (shape.half + 0.222), truckLike ? 0.115 : 0.086];
-    b.tube([side * shape.half * 0.9, y + r, zAt(s)], [x0, y + r, zAt(s)], 0.022, 5, TRIM);
-    b.within(new Matrix4().makeTranslation(0, y + r, zAt(s)).scale(new Vector3(1, 1, 0.62)), () => {
-      const look = truckLike ? TRIM : PAINT;
-      const rounds = [[0, 0.8], [0.12, 0.94], [0.5, 1], [0.8, 0.93], [0.94, 0.78], [1, 0.55]].map(([k, size]) => [x0 + (x1 - x0) * k!, r * size!] as const);
-      for (const [i, [x, size]] of rounds.slice(0, -1).entries()) b.tube([x, 0, 0], [rounds[i + 1]![0], 0, 0], size, 14, look, i === 0 || i === rounds.length - 2, rounds[i + 1]![1]);
-      const [a, c] = side > 0 ? [x1 - 0.015, x0 + 0.015] : [x0 - 0.015, x1 + 0.015];
-      b.quad([a, -r * 0.6, -r * 0.97], [c, -r * 0.6, -r * 0.97], [c, r * 0.6, -r * 0.97], [a, r * 0.6, -r * 0.97], MIRROR);
-    });
+    // Mirror: a box with round corners and a domed front, its glass set into the back.
+    const [r, deep] = truckLike ? [0.12, 0.062] : [0.075, 0.055];
+    b.tube([side * shape.half * 0.9, y + r, zAt(s)], [side * (shape.half + 0.03), y + r, zAt(s)], 0.022, 5, TRIM);
+    const rounded = (v: number) => Math.sign(v) * Math.sqrt(Math.abs(v));
+    const rim = (k: number, size: number, z: number): V3 => {
+      const a = side > 0 ? Math.PI - (k / 12) * Math.PI * 2 : (k / 12) * Math.PI * 2;
+      return [side * (shape.half + 0.117) + rounded(Math.cos(a)) * 0.105 * size, y + r + rounded(Math.sin(a)) * r * size, zAt(s) + z * deep];
+    };
+    const rings: [size: number, z: number][] = [[0.86, -0.9], [1, -1], [0.97, 0.1], [0.8, 0.72], [0.42, 1], [0, 1.04]];
+    b.sheet(13, rings.length, (k, j) => rim(side > 0 ? 12 - k : k, ...rings[j]!), (_, j) => (truckLike || j === 0 ? TRIM : PAINT));
+    for (let k = 1; k < 11; k++) {
+      const [q, u] = side > 0 ? [k, k + 1] : [k + 1, k];
+      b.triangle(rim(0, 0.86, -0.9), rim(q, 0.86, -0.9), rim(u, 0.86, -0.9), MIRROR);
+    }
   }
   b.tube([-0.5, shape.sill + 0.05, zAt(at.at(-1)! - 0.2)], [-0.5, shape.sill + 0.05, zAt(at.at(-1)! + 0.012)], 0.032, 7, CHROME);
   // Fuel door on the right, and the aerial.

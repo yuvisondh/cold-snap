@@ -26,6 +26,14 @@ test("a typical year stays in Calgary's range and never jumps", () => {
   }
 });
 
+test("the middle of each month has the published mean temperature", () => {
+  // Another row of the same normals, so a slip in either table shows.
+  [-7.09, -5.35, -1.57, 4.57, 9.72, 13.68, 16.51, 15.8, 10.97, 5.15, -2.41, -6.81].forEach((mean, month) => {
+    const day = Date.parse("2026-01-01T00:00-06:00") + Math.floor(((month + 0.5) / 12) * 365) * 86400_000;
+    expect(Math.abs((typicalWeather(day + 6 * 3600_000).temperature + typicalWeather(day + 16 * 3600_000).temperature) / 2 - mean)).toBeLessThan(0.15);
+  });
+});
+
 test("coldest before dawn, warmest in the afternoon", () => {
   const at = (hour: string) => typicalWeather(Date.parse(`2026-07-15T${hour}:00-06:00`)).temperature;
   expect(at("06")).toBeLessThan(at("00")), expect(at("06")).toBeLessThan(at("09")), expect(at("16")).toBeGreaterThan(at("12"));
