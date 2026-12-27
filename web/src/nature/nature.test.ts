@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
-import { DataTexture, NodeMaterial } from "three/webgpu";
+import { DataTexture, NodeMaterial, PerspectiveCamera, type InstancedBufferAttribute, type InstancedBufferGeometry, type Mesh } from "three/webgpu";
 import { texture } from "three/tsl";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GroundKind } from "../world/ground";
 import { seeded } from "../world/random";
-import { CAMPUS } from "../world/world";
+import { CAMPUS, type World } from "../world/world";
 import { Area, Planted, type GroundFile } from "./areas";
-import { growth, tallest } from "./grass";
-import { lying } from "./litter";
+import { Grass, growth, tallest } from "./grass";
+import { Impostors } from "./impostors";
+import { Litter, lying } from "./litter";
 import { sprigSheet } from "./pictures";
 import { hedges, plant, plantCampus, withMapped, without, type GardenFile, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
-import { BUDGET, Library } from "./plants";
+import { BUDGET, Library, PlantField, viewer } from "./plants";
+import { Rocks } from "./rocks";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
@@ -273,5 +275,96 @@ describe("pictures of trees", () => {
     const painted = picture(4);
     node.value = painted;
     expect(sprigSheet(world)).toBe(painted);
+  });
+});
+
+describe("surfaces", () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("are built without a complaint from three.js, which leaves out what it complains about", () => {
+    const said = [vi.spyOn(console, "error"), vi.spyOn(console, "warn")];
+    const material = () => ({ with: (parts: object) => Object.assign(new NodeMaterial(), parts) });
+    for (const tier of ["laptop", "phone"] as const) {
+      const world = { tier, posts: [], material, terrain: { heightAt: () => 0 }, heightAt: () => 0, ground: { kindAt: () => "grass" } } as unknown as World;
+      const [library, planted] = [new Library(kinds, growSprays()), new Planted({ prairie: [], beds: [] }, [])];
+      for (const Part of [PlantField, Impostors]) new Part(world, library, place(), new DataTexture(new Uint8Array(4), 1, 1));
+      new Grass(world, [], planted);
+      new Litter(world, library, [], planted);
+      new Rocks(world, city);
+    }
+    for (const spy of said) expect(spy.mock.calls).toEqual([]);
+  });
+});
+
+describe("walking", () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  // Every question to the ground moves this clock on, so the load of the machine does not matter. The steps are chosen
+  // so that a strip of lawn and a row of leaves cost what they did when measured, about 10 and 15 ms, or more.
+  let clock = 0;
+
+  /** Grass and leaves in a made-up park. */
+  function park() {
+    const kindAt = (x: number, z: number): GroundKind => ((clock += 0.0007), Math.abs(z) < 2 ? "path" : Math.hypot(x % 40, z - 14) < 4 ? "building" : "grass");
+    const camera = new PerspectiveCamera(60, 1.6, 0.1, 500);
+    const material = () => ({ with: () => new NodeMaterial() });
+    const world = { tier: "laptop", posts: [], camera, material, ground: { kindAt }, heightAt: (x: number, z: number) => ((clock += 0.001), Math.sin(x / 9) + z / 50) } as unknown as World;
+    const trees = Array.from({ length: 200 }, (_, i) => ({ x: (i % 40) * 5, z: Math.floor(i / 40) * 7 - 14, spread: 3, trunk: 0.2, evergreen: i % 5 === 0, kind: i % 3 }) as Plant);
+    const planted = new Planted({ prairie: [], beds: [[[[30, 4], [40, 4], [40, 9], [30, 9]]]] }, []);
+    const library = new Library(kinds, growSprays());
+    const [grass, litter] = [new Grass(world, trees, planted), new Litter(world, library, trees, planted)];
+    const step = (x: number, slice: number) => {
+      camera.position.set(x, 1.7, 0.5);
+      camera.lookAt(x + 10, 1.5, 0.5);
+      camera.updateMatrixWorld();
+      viewer.value.copy(camera.position);
+      const from = clock;
+      grass.update(from + slice);
+      litter.update(from + slice);
+      return clock - from;
+    };
+    const finished = () => {
+      const count = (litter.mesh.geometry as InstancedBufferGeometry).instanceCount;
+      const lying = ["spot", "sort"].map((name) => (litter.mesh.geometry.getAttribute(name).array as Float32Array).slice(0, count * 4));
+      return { grass: (grass["data"] as Float32Array).slice(), lying };
+    };
+    return { step, finished };
+  }
+
+  it("never holds up a frame, and grows the same as all at once", () => {
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const [slow, hasty] = [park(), park()];
+    slow.step(20, 2);
+    hasty.step(20, Infinity);
+    // Whoever arrives looks round first.
+    for (let frame = 0; frame < 240; frame++) slow.step(20, 2);
+    let [longest, before] = [0, 0];
+    // Then a jog of 4 m/s at 60 frames a second, and a second of rest at the end.
+    for (let frame = 1; frame <= 900; frame++) {
+      const x = 20 + Math.min(frame, 840) / 15;
+      longest = Math.max(longest, slow.step(x, 2));
+      before = Math.max(before, hasty.step(x, Infinity));
+    }
+    expect(before).toBeGreaterThan(20);
+    expect(longest).toBeLessThan(5);
+    expect(slow.finished()).toEqual(hasty.finished());
+    expect(slow.finished().lying[0]!.length).toBeGreaterThan(1000);
+  });
+
+  it("gets a new list of far plants over several frames, but at once after a jump", () => {
+    const world = { tier: "laptop", material: () => ({ with: (parts: object) => Object.assign(new NodeMaterial(), parts) }) } as unknown as World;
+    const library = new Library(kinds, growSprays());
+    const [walker, jumper, fresh] = [0, 1, 2].map(() => new Impostors(world, library, place(), new DataTexture(new Uint8Array(4), 1, 1))) as [Impostors, Impostors, Impostors];
+    const list = ({ objects }: Impostors) => (objects[0] as Mesh).geometry.getAttribute("place") as InstancedBufferAttribute;
+    for (const far of [walker, jumper]) far.update({ x: 0, z: 0 });
+    expect(list(walker).version).toBe(1);
+    walker.update({ x: 12, z: 5 });
+    expect(list(walker).version).toBe(1);
+    for (let frame = 0; frame < 60; frame++) walker.update({ x: 13, z: 5 });
+    fresh.update({ x: 12, z: 5 });
+    expect(list(walker).version).toBe(2);
+    expect(list(walker).array).toEqual(list(fresh).array);
+    jumper.update({ x: 400, z: 5 });
+    expect(list(jumper).version).toBe(2);
   });
 });
