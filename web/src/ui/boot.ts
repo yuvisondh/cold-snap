@@ -1,9 +1,9 @@
 import "./style.css";
 import * as faces from "./faces";
-import { choose } from "./guide";
+import { choose, showTimes } from "./guide";
 import { search, spotById } from "./search";
-import { bring, close, inWorld, loading, map, opened, query, say, sheet, start, trouble, view, type Face } from "./screen";
-import { awaySeconds, startPoint } from "./state";
+import { bring, close, inWorld, loading, map, opened, query, reshape, say, sheet, start, trouble, view, type Face } from "./screen";
+import { startPoint } from "./state";
 
 /*
  * The page works in two stages. This file draws search, the 2D map and everything built on them at once, then
@@ -21,9 +21,10 @@ function finder(): Face {
   let announced = 0;
   const refresh = () => {
     const text = query().trim();
-    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) body.replaceChildren(m.openers()); });
+    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) reshape(() => body.replaceChildren(m.openers())); });
     const found = search(text, startPoint());
-    body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room), awaySeconds));
+    reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
+    showTimes(body);
     clearTimeout(announced);
     announced = window.setTimeout(() => say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found"), 600);
   };

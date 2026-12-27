@@ -26,6 +26,14 @@ export function replace(parent: Element, ...children: Child[]): void {
   put(parent, ...children);
 }
 
+/** The size of the window, kept because asking for it can lay out the whole page. */
+export const room = { width: 0, height: 0 };
+if (typeof window !== "undefined") {
+  const measure = () => { room.width = innerWidth; room.height = innerHeight; };
+  measure();
+  addEventListener("resize", measure);
+}
+
 /** Sets text only when it changed, so screen readers and layout are left alone. */
 export function setText(element: Element, text: string): void {
   if (element.textContent !== text) element.textContent = text;

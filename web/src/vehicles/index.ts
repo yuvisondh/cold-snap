@@ -1,4 +1,4 @@
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type BufferGeometry, type Material } from "three/webgpu";
+import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type BufferGeometry, type Material } from "three/webgpu";
 import crossingsAndMore from "../../../data/osm/street.json";
 import roads from "../../../data/osm/roads.json";
 import { seeded } from "../world/random";
@@ -15,11 +15,12 @@ import { compass, type Pose, type XZ } from "./line";
 import { look, surface, thinWires } from "./looks";
 import { buildOverpass, onDeck } from "./overpass";
 import { Signs, type Sign } from "./signs";
+import { parkedCar, settle, taken } from "./stalls";
 import { PLATFORM, STATION } from "./place";
 import { buildStation, CLOSED } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
-import { TRUCK, trainDoors } from "./train";
-import { carPoses, Trains, type Train } from "./trains";
+import { TRUCK, trainDoors, trainSign } from "./train";
+import { carPoses, Trains, type CarPoses, type Train } from "./trains";
 import { Traffic, type Disc, type Scene } from "./traffic";
 
 export { underStationRoof } from "./station";
@@ -52,7 +53,11 @@ export async function create(world: World): Promise<Module> {
   add(station.concrete.surfaceGeometry(), surface(world, "concrete#b0aa9e"));
   add(station.roof.surfaceGeometry(), surface(world, "metal#46759e"));
   const trim = add(station.trim.geometry(), tinted);
-  add(station.glass.geometry(), look(world, "vehicleglass"));
+  // The glass look reads paint (colour, dirt) and lamps per vehicle; the station's panes share one set: some dust, no lamps.
+  const panes = station.glass.geometry();
+  panes.setAttribute("paint", new InstancedBufferAttribute(new Float32Array([0, 0, 0, 0.25]), 4));
+  panes.setAttribute("power", new InstancedBufferAttribute(new Float32Array(4), 4));
+  add(panes, look(world, "vehicleglass"));
   world.lamps.push(...station.lamps);
   world.platform = {
     ...PLATFORM, closed: CLOSED, things: station.things,
@@ -66,9 +71,18 @@ export async function create(world: World): Promise<Module> {
   const { north, south, crossovers } = redLine(land);
   const wires = thinWires(tinted);
   part = "tracks";
+  /** On phones, lengths of track far away are left out. */
+  const lengths: Mesh[] = [];
   for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
-    add(piece.trim.geometry(), wires);
-    world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
+    // Only pieces with an overhead wire carry the numbers that the wire look reads.
+    const trim = piece.trim.geometry();
+    const steel = add(trim, trim.hasAttribute("slide") ? wires : tinted);
+    const stones = add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84"));
+    world.solids.push(stones);
+    if (phone) for (const mesh of [steel, stones]) {
+      mesh.geometry.computeBoundingSphere();
+      lengths.push(mesh);
+    }
   }
   part = "shadows";
   const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
@@ -89,7 +103,7 @@ export async function create(world: World): Promise<Module> {
   const fleet = new Fleet(world, random);
   objects.push(...fleet.meshes);
 
-  const signs = new Signs(station.signs.length + 24);
+  const signs = new Signs(station.signs.length + 32);
   station.signs.forEach((sign, i) => signs.set(i, sign));
   objects.push(signs.mesh);
 
@@ -170,6 +184,7 @@ export async function create(world: World): Promise<Module> {
 
     let next = station.signs.length;
     for (const bus of buses.list) next = busSigns(signs, next, bus, at);
+    for (const train of trains.list) next = trainSigns(signs, next, train, at);
     signs.mesh.count = next;
 
     openDoors();
@@ -179,6 +194,7 @@ export async function create(world: World): Promise<Module> {
       plain.visible = far;
       trim.visible = !far;
     }
+    for (const mesh of lengths) mesh.visible = mesh.geometry.boundingSphere!.distanceToPoint(at) < 200;
     let count = 0;
     for (const bus of buses.list) {
       const length = busLength(bus.long);
@@ -305,23 +321,43 @@ function busSigns(signs: Signs, next: number, bus: Bus, eye: { x: number; z: num
   const main = bus.long ? BUS.front : BUS.city;
   busOn(bus, main.nose - main.base, FRONT);
   if (Math.hypot(FRONT.x - eye.x, FRONT.z - eye.z) > 110) return next;
-  const [front, back] = [busAt(bus, main.nose - main.base, FRONT), busAt(bus, main.nose, HERE)];
+  stand(busAt(bus, main.nose, HERE), busAt(bus, main.nose - main.base, FRONT));
+  let words = WORDS.get(bus.id);
+  if (!words) WORDS.set(bus.id, (words = `${bus.route} ${headsignOf(bus.id) ?? ""}`.toUpperCase()));
+  putSign(signs, next++, -0.85, 2.56, main.nose - 0.055, 0, 1.7, 0.24, words);
+  putSign(signs, next++, -1.292, 2.42, main.nose - 2.75, -Math.PI / 2, 0.95, 0.17, words);
+  if (!bus.long) putSign(signs, next++, 0.35, 2.42, main.tail - 0.006, Math.PI, 0.7, 0.22, bus.route);
+  return next;
+}
+
+/** The destination at both ends of a train. */
+function trainSigns(signs: Signs, next: number, train: Train, eye: { x: number; z: number }): number {
+  const { y, z, width, height } = trainSign(train.kind);
+  for (let end = 0; end < 2; end++) {
+    const { joint, front, rear } = carPoses(train, end * (train.cars - 1), TRUCK, POSES);
+    if (Math.hypot(joint.x - eye.x, joint.z - eye.z) > 90) continue;
+    stand(joint, end ? rear : front);
+    let words = WORDS.get(train.id);
+    if (!words) WORDS.set(train.id, (words = (headsignOf(train.id) ?? "").toUpperCase()));
+    putSign(signs, next++, -width / 2, y, z, 0, width, height, words);
+  }
+  return next;
+}
+
+/** Turns BODY into the space of a vehicle that stands on two points of its way. */
+function stand(back: Pose, front: Pose): void {
   const length = Math.hypot(front.x - back.x, front.y - back.y, front.z - back.z);
   const [fx, fy, fz] = [(front.x - back.x) / length, (front.y - back.y) / length, (front.z - back.z) / length];
   const flat = Math.hypot(fx, fz);
   const [lx, lz] = [fz / flat, -fx / flat];
   BODY.set(lx, -fx * fy / flat, fx, back.x, 0, flat, fy, back.y, lz, -fz * fy / flat, fz, back.z, 0, 0, 0, 1);
-  const put = (x: number, y: number, z: number, turn: number, width: number, height: number, text: string) => {
-    SIGN.matrix.makeRotationY(turn).setPosition(x, y, z).premultiply(BODY);
-    signs.set(next++, Object.assign(SIGN, { width, height, text }));
-  };
-  let words = WORDS.get(bus.id);
-  if (!words) WORDS.set(bus.id, (words = `${bus.route} ${headsignOf(bus.id)}`.toUpperCase()));
-  put(-0.85, 2.56, main.nose - 0.055, 0, 1.7, 0.24, words);
-  put(-1.292, 2.42, main.nose - 2.75, -Math.PI / 2, 0.95, 0.17, words);
-  if (!bus.long) put(0.35, 2.42, main.tail - 0.006, Math.PI, 0.7, 0.22, bus.route);
-  return next;
 }
+
+function putSign(signs: Signs, i: number, x: number, y: number, z: number, turn: number, width: number, height: number, text: string): void {
+  SIGN.matrix.makeRotationY(turn).setPosition(x, y, z).premultiply(BODY);
+  signs.set(i, Object.assign(SIGN, { width, height, text }));
+}
+const POSES: CarPoses = { joint: pose(), front: pose(), rear: pose() };
 const FRONT = pose();
 const BODY = new Matrix4();
 const SIGN: Sign = { matrix: new Matrix4(), width: 0, height: 0, text: "", style: "led" };
@@ -335,9 +371,6 @@ function busyness(time: number): number {
   const share = h < 5 ? 0.12 : h < 7 ? 0.5 : h < 10 ? 1 : h < 15 ? 0.8 : h < 19 ? 1 : h < 22 ? 0.6 : 0.35;
   return share * (day.startsWith("S") ? 0.7 : 1);
 }
-
-/** Every stall always gets the same car, or none. */
-const taken = (i: number) => seeded(i * 7919 + 3)() < 0.46;
 
 /** What people bump into: one box for every parked car on campus, never drawn. */
 function parkedBoxes(world: World): InstancedMesh {
@@ -366,33 +399,4 @@ function nearestParked(world: World, known: Map<number, Parked>, most: number, r
     known.set(i, car);
     return car;
   });
-}
-
-function parkedCar(world: World, stall: World["stalls"][number], i: number): Parked {
-  const random = seeded(i * 7919 + 3);
-  random();
-  const { kind, paint } = dress(random, 0.004);
-  const { length, back, wheelbase } = carSize(kind);
-  // One in four backs in, and nobody parks perfectly straight.
-  const heading = ((stall.heading + (random() < 0.25 ? 180 : 0) + (random() - 0.5) * 5) * Math.PI) / 180;
-  const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
-  const shift = back - length / 2 + (random() - 0.5) * 0.4;
-  const aside = (random() - 0.5) * 0.24;
-  const [bx, bz] = [stall.x + dx * shift - dz * aside, stall.z + dz * shift + dx * aside];
-  const y = world.terrain.heightAt(bx, bz);
-  return { key: `p${i}`, kind, paint, stood: null, settled: false, back: { x: bx, y, z: bz, dx, dz }, rise: (world.terrain.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
-}
-
-/** Puts a parked car on the exact ground as soon as that is known. */
-function settle(car: Parked, ground: Ground): void {
-  if (car.settled) return;
-  const { back } = car;
-  const { wheelbase } = carSize(car.kind);
-  const y = ground.exact(back.x, back.z);
-  const front = ground.exact(back.x + back.dx * wheelbase, back.z + back.dz * wheelbase);
-  if (y === null || front === null) return;
-  back.y = y;
-  car.rise = (front - y) / wheelbase;
-  car.settled = true;
-  car.stood = null;
 }

@@ -4,7 +4,7 @@ import math
 
 WHITE, PALE, GREY, RED = "metal#e4e3df", "metal#d3d4d0", "metal#b0b2b2", "metal#a3202b"
 ZINC, FRAME, HAND, PLANT = "metal#4b5053", "metal#e9eaea", "metal#45484a", "metal#b4b6b6"
-GLASS, GREEN, CELLS, ROOF = "glass#3f5650", "glass#5f8f83", "glass#1f2a38", "roof#b7b6b0"
+GLASS, GREEN, CELLS, ROOF = "glass#3f5650", "glass#5f8f83", "plastic#1f2a38", "roof#b7b6b0"
 
 GROUND, FLOOR = 6.5, 4.26
 ROW = 1.42  # Three rows of panels to a storey.

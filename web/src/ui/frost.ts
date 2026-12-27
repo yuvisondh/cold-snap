@@ -1,4 +1,4 @@
-import { h } from "./dom";
+import { h, room } from "./dom";
 import { under } from "./screen";
 import { saved } from "./state";
 import { isHot } from "./words";
@@ -70,12 +70,13 @@ export function frost(cold: number, feelsLike = 0): void {
   chill.dataset.hot = String(isHot({ feelsLike }));
   canvas.hidden = feelsLike > 2 || cold < 0.02;
   if (canvas.hidden) { drawn = -1; return; }
-  const size = `${innerWidth}x${innerHeight}`;
+  const { width, height } = room;
+  const size = `${width}x${height}`;
   if (size !== grownFor) {
     grownFor = size;
-    canvas.width = innerWidth;
-    canvas.height = innerHeight;
-    needles = growFerns(innerWidth, innerHeight);
+    canvas.width = width;
+    canvas.height = height;
+    needles = growFerns(width, height);
     drawn = -1;
   }
   if (Math.abs(cold - drawn) < 0.012) return;
@@ -106,7 +107,9 @@ export function breathe(seconds: number, speed: number, show: boolean): void {
   if (nextBreath > 0 || saved.reducedMotion) return;
   nextBreath = speed > 4.5 ? 1.7 : speed > 2 ? 2.3 : 3.6;
   if (!show) return;
-  breath.classList.remove("out");
-  void breath.offsetWidth; // restarts the animation
-  breath.classList.add("out");
+  breath.animate([
+    { opacity: 0, scale: 0.35, easing: "ease-out" },
+    { opacity: 0.75, offset: 0.25, easing: "ease-out" },
+    { opacity: 0, scale: 1.35, translate: "-50% -9vmin" },
+  ], 1600);
 }
