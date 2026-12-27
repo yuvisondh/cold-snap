@@ -15,6 +15,8 @@ export class Leaves {
   private readonly scuttled = uniform(new Vector2());
   private readonly rolled = uniform(0);
   private readonly rush = uniform(0);
+  /** Share of the sun that broken cloud lets through on average. Where each cloud's shadow lies, only lighting knows. */
+  private readonly open = uniform(1);
 
   constructor(private readonly air: Air, private readonly most: number) {
     const material = cardMaterial();
@@ -53,8 +55,15 @@ export class Leaves {
     const tone = air.random(10);
     const gold = mix(vec3(0.62, 0.36, 0.05), vec3(0.7, 0.5, 0.09), air.random(11));
     const albedo = select(tone.lessThan(0.62), gold, select(tone.lessThan(0.88), vec3(0.27, 0.14, 0.055), vec3(0.3, 0.33, 0.07)));
-    const facing = front.cross(right).normalize().dot(shared.sunDirection).abs().mul(0.75).add(0.25);
-    material.colorNode = varying(air.lightAt(at).mul(albedo).mul(facing.mul(0.6).add(0.6)));
+    // A flying leaf is thin enough to shine from both sides. A lying one is lit from above like the lawn, and between the
+    // blades it gets less of the sky and hardly any of a very low sun.
+    const normal = front.cross(right).normalize().toVar();
+    const slant = normal.dot(shared.sunDirection).toVar();
+    const above = slant.mul(select(normal.y.lessThan(0), -1, 1)).max(0).mul(shared.sunDirection.y.mul(4).clamp(0, 1));
+    const sky = select(flying, mix(shared.groundLight, shared.skyLight, 0.7), shared.skyLight.mul(0.7));
+    const sun = shared.sunColour.mul(select(flying, slant.abs(), above)).mul(air.sunAt(at)).mul(this.open);
+    // Leaves on the ground are duller than those that have just let go.
+    material.colorNode = varying(sky.add(sun).add(air.lampsAt(at)).div(Math.PI).mul(albedo).mul(select(flying, 1, 0.7)));
     const speed = select(flying, vec3(air.wind.x.mul(pace), pace.mul(-1.1), air.wind.y.mul(pace)), vec3(0, 0, 0));
     material.mrtNode = motion(air, at, at.sub(speed.mul(air.step)) as unknown as V3);
     // A pointed oval with a stem line.
@@ -70,11 +79,12 @@ export class Leaves {
     this.mesh.visible = false;
   }
 
-  update(dt: number, leaves: number, autumn: number, snowCover: number, wetness: number): void {
+  update(dt: number, leaves: number, autumn: number, snowCover: number, wetness: number, cloudCover: number): void {
     // Most fall while the trees thin out; those on the ground stay until snow covers them.
     this.strength.value = autumn * Math.min(1.25 - leaves * 0.75, 1) * (1 - Math.min(snowCover * 1.6, 1));
     this.mesh.visible = this.strength.value > 0.02;
     if (!this.mesh.visible) return;
+    this.open.value = 1 - 0.7 * cloudCover;
     const { wind, speed } = this.air;
     this.mesh.count = Math.round(this.most * (this.air.calm.value ? 0.6 : 1));
     this.dropped.value = (this.dropped.value + dt * 1.1) % LAP;

@@ -120,7 +120,7 @@ export async function create(world: World): Promise<Module> {
       fall.update(dt, now.precipitation, now.intensity, now.temperature);
       drift.update(cold, now.temperature, speed, now.precipitation === "snow" ? now.intensity : 0);
       splashes.update(rain, now.temperature > 0.5 ? cold * Math.min(now.temperature / 5, 1) : 0, now.wetness);
-      fallen.update(dt, leaves, autumn, cold, now.wetness);
+      fallen.update(dt, leaves, autumn, cold, now.wetness, now.cloudCover);
       breath.update(dt, now.temperature);
     },
   };
