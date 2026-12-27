@@ -62,11 +62,12 @@ function weighted(random: Random, list: [string, number][]): string {
 }
 
 /**
- * What somebody does about rain: a hood up, an umbrella, or nothing. Everything else they wear stays the same, so that a
+ * What somebody does about rain: a hood up, an umbrella, or nothing. Phones are put away. Everything else they wear stays the same, so that a
  * shower does not change people's clothes before one's eyes.
  */
 function shelter(figure: Figure, library: Library, random: Random): Figure {
   const { sex, person, jacket } = figure;
+  figure = { ...figure, wears: figure.wears.filter((w) => !w.startsWith("phone")), phone: false };
   const choice = random();
   const hood = jacket && library.has("hooded", `${jacket}-${sex}`) && library.has("toque", person) && figure.wears.includes(`head ${person}`);
   if (hood && choice < 0.55) {
@@ -74,8 +75,7 @@ function shelter(figure: Figure, library: Library, random: Random): Figure {
     return { ...figure, wears };
   }
   if (choice > (hood ? 0.8 : 0.5)) return figure;
-  // One hand for the umbrella and one in a pocket leaves none for a phone.
-  return { ...figure, wears: [...figure.wears.filter((w) => !w.startsWith("phone")), `umbrella umbrella-${sex}`], phone: false, umbrella: true };
+  return { ...figure, wears: [...figure.wears, `umbrella umbrella-${sex}`], umbrella: true };
 }
 
 /** Chooses `count` people. Heads come up in turn, so everybody is seen before anybody returns in other clothes. The same `seed` gives the same people, dry or in the rain. */
