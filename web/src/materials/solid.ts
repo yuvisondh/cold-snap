@@ -160,11 +160,14 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     colour.assign(mix(colour, mix(colour.mul(1.3).add(0.015), e.rgb.mul(mid.r.mul(0.5).add(0.75)), e.w), worn.mul(0.75)));
     rough.assign(mix(rough, float(0.8), worn.mul(0.4)));
 
-    // Run-off streaks and soot, stronger in corners. The mesh says where water runs (blue); a plain wall gets a few of its own.
-    const wall = up.abs().oneMinus().clamp(0, 1);
+    // Dirt from the mesh (blue), more in corners. Where it grows towards the top of a piece there is a ledge, sill or coping above: rain
+    // runs down from it in streaks, faint on pale walls. Where it grows downwards it is splash from the ground, a plain soft band.
     const streaks = smoothstep(0.42, 0.95, runs.b.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
-    const few = smoothstep(0.42, 0.8, runs.r).mul(smoothstep(0.3, 0.7, vast.b)).mul(1.4);
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.max(pale.mul(0.8)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const few = smoothstep(0.42, 0.8, runs.r).mul(smoothstep(0.3, 0.7, vast.b).mul(0.7).add(0.3));
+    const [across, down] = [dFdx(vec2(wear.b, positionWorld.y)).toVar(), dFdy(vec2(wear.b, positionWorld.y)).toVar()];
+    const rise = across.x.mul(across.y).add(down.x.mul(down.y)).div(across.y.mul(across.y).add(down.y.mul(down.y)).max(1e-9));
+    const below = smoothstep(0.005, 0.03, rise).mul(smoothstep(0.1, 0.35, wear.b));
+    const grime = wear.b.mul(0.3).add(below.mul(streaks).mul(few).mul(d.z).mul(2.5).mul(tidy.max(pale.mul(0.65)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
