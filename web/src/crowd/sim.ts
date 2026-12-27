@@ -623,7 +623,9 @@ export class Crowd {
     p.stuck = p.v < 0.2 ? p.stuck + dt : Math.max(p.stuck - dt * 0.5, 0);
 
     // Walk towards a point a little ahead, so corners are rounded and feet always follow the body.
-    pointOn(track, p.s + 0.75 + p.v * 0.45, p.lane, this.at);
+    const ahead = p.s + 0.75 + p.v * 0.45;
+    // Nobody turns before they are through the door they come from.
+    pointOn(track, p.s < 0.9 ? Math.min(ahead, Math.max(p.s + 0.3, 1.1)) : ahead, p.lane, this.at);
     const off = turn(Math.atan2(this.at.x - pose.x, -(this.at.z - pose.z)) / RAD - pose.heading);
     const most = (60 + 110 * Math.min(p.v, 1.5)) * dt;
     pose.heading += clamp(off * Math.min(dt * 5, 1), -most, most);
