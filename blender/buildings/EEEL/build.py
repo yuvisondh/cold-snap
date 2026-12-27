@@ -226,26 +226,37 @@ def north(b, wall):
     screen(wall, u(15), u(-4), 16.6, 2, 4.2)
 
 
-def eaves(b, outer):
-    """The thin dark roof plate: its underside climbs from the wall to a sharp edge."""
-    inner = [(WEST, SOUTH), (EAST, SOUTH), (EAST, NORTH), (WEST, NORTH)]
-    deck = [(WEST + 0.3, SOUTH - 0.3), (EAST - 0.3, SOUTH - 0.3), (EAST - 0.3, NORTH + 0.3), (WEST + 0.3, NORTH + 0.3)]
+def rings(b, steps):
+    """Faces between outlines at their heights: (outline, height, material of the faces up to the next one)."""
     g = b.ground
-    rings = [(inner, TOP - 0.35, DARK), (outer, 27.35, DARK), (outer, 27.5, ROOF), (deck, 27.5, ROOF), (deck, 26.3, None)]
-    for (low, y0, material), (high, y1, _) in zip(rings, rings[1:]):
+    for (low, y0, material), (high, y1, _) in zip(steps, steps[1:]):
         for i in range(4):
             k = (i + 1) % 4
             p = [(low[i][0], g + y0, low[i][1]), (low[k][0], g + y0, low[k][1]), (high[k][0], g + y1, high[k][1]), (high[i][0], g + y1, high[i][1])]
             size = max(abs(low[k][0] - low[i][0]), abs(low[k][1] - low[i][1]))
             b.mesh.face(material, p, [(0, y0), (size, y0), (size, y1 + 0.5), (0, y1 + 0.5)], 0, 0.25, 0.5, None, True)
+
+
+def eaves(b, outer):
+    """The thin dark roof plate: its underside climbs from the wall to a sharp edge."""
+    inner = [(WEST, SOUTH), (EAST, SOUTH), (EAST, NORTH), (WEST, NORTH)]
+    deck = [(WEST + 0.3, SOUTH - 0.3), (EAST - 0.3, SOUTH - 0.3), (EAST - 0.3, NORTH + 0.3), (WEST + 0.3, NORTH + 0.3)]
+    rings(b, [(inner, TOP - 0.35, DARK), (outer, 27.35, DARK), (outer, 27.5, ROOF), (deck, 27.5, ROOF), (deck, 26.3, None)])
     b.flat(deck, 26.3, ROOF, body=True)
 
 
 def canopy(b, x0, x1, z0, z1, top, columns, facing, thick=0.5):
     """Flat white plate with a metal lip and a boarded wood underside, on slim steel columns with foot plates."""
-    outline = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)]
-    b.slab(outline, top - thick, top, WHITE, soffit=SOFFIT, upper=ROOF)
-    b.flat(outline, top + 0.03, ROOF, body=True)
+    outline, lip = [(x0, z1), (x1, z1), (x1, z0), (x0, z0)], 0.03
+    edge = [(x0 - lip, z1 + lip), (x1 + lip, z1 + lip), (x1 + lip, z0 - lip), (x0 - lip, z0 - lip)]
+    b.flat(outline, top - thick, SOFFIT, down=True)
+    if b.level == 0:
+        rings(b, [(outline, top - thick, WHITE), (outline, top - 0.14, FRAME), (edge, top - 0.14, FRAME), (edge, top, None)])
+    elif b.level == 1:
+        rings(b, [(outline, top - thick, WHITE), (outline, top - 0.14, FRAME), (outline, top, None)])
+    else:
+        rings(b, [(outline, top - thick, WHITE), (outline, top, None)])
+    b.flat(outline if b.level else edge, top, ROOF, body=True)
     for x, z in columns:
         spot = b.place(x, z, facing, y=0)
         low = spot.ground(0)
@@ -256,8 +267,6 @@ def canopy(b, x0, x1, z0, z1, top, columns, facing, thick=0.5):
             spot.box(-0.19, 0.19, top - thick - 0.04, top - thick, -0.19, 0.19, FRAME, back=True)
     if b.level == 2:
         return
-    lip = 0.03
-    b.slab([(x0 - lip, z1 + lip), (x1 + lip, z1 + lip), (x1 + lip, z0 - lip), (x0 - lip, z0 - lip)], top - 0.14, top, FRAME)
     # Joints between the boards run out from the wall; downlights sit in rows about 3 m apart.
     spot = b.place((x0 + x1) / 2, (z0 + z1) / 2, facing, y=0)
     along, deep = ((x1 - x0), (z1 - z0)) if facing in "NS" else ((z1 - z0), (x1 - x0))
