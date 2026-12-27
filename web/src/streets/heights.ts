@@ -301,7 +301,7 @@ export class Heights {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
     if (!s) return 0;
-    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)), 0);
+    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)));
   }
 
   /** One 32 m square of the map, if it is here. */
@@ -363,6 +363,9 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5);
   return Math.max(lawn + walk, road) - 0.03;
 }
+
+/** Snow sinks to nothing towards its rim. The same step as in ground.ts. */
+const settled = (snow: number) => Math.max(snow, 0) * smooth((snow - 0.015) / 0.065);
 
 const smooth = (t: number) => {
   const v = clamp01(t);
