@@ -530,6 +530,8 @@ def plaza(b):
     while rings[-1] < 74:
         rings += [rings[-1] + 0.8, rings[-1] + 5.0]
     spot = lambda r, k: (x0 + r * math.cos(turn * k), z0 + r * math.sin(turn * k))
+    at = lambda x, z: (round(x, 2), round(z, 2))
+    faces, lean = [], {}
     for n, (r0, r1) in enumerate(zip(rings, rings[1:])):
         for k in range(round(math.pi / turn)):
             quad = [spot(r0, k), spot(r1, k), spot(r1, k + 1), spot(r0, k + 1)]
@@ -540,13 +542,21 @@ def plaza(b):
                     break
             else:
                 for tri in b.triangulate([(x, -z) for x, z in piece]):
-                    points = [piece[i] for i in tri]
-                    b.mesh.face(PAVER if n % 2 else BAND, [(x, paving_at(x, z), z) for x, z in points], points, 0, 0.15, 0.5, None, True)
+                    (ax, ay, az), (cx, cy, cz), (ex, ey, ez) = points = [(x, paving_at(x, z), z) for x, z in (piece[i] for i in tri)]
+                    out = ((cy - ay) * (ez - az) - (cz - az) * (ey - ay), (cz - az) * (ex - ax) - (cx - ax) * (ez - az), (cx - ax) * (ey - ay) - (cy - ay) * (ex - ax))
+                    smooth = out[1] > 0.8 * math.hypot(*out)
+                    faces.append((PAVER if n % 2 else BAND, points, smooth))
+                    for x, _, z in points if smooth else ():
+                        lean[at(x, z)] = [a + b for a, b in zip(lean.get(at(x, z), (0, 0, 0)), out)]
+    # Shaded like the pieces around each corner, so that low winter sun shows no lines between them.
+    for material, points, smooth in faces:
+        ups = [lean[at(x, z)] for x, _, z in points] if smooth else ()
+        b.mesh.face(material, points, [(x, z) for x, _, z in points], 0, 0.15, 0.5, [[v / math.hypot(*up) for v in up] for up in ups] or None, True)
     for i, foot in OPEN.items():  # The curb on the open sides, down into the sunken ground beside it.
         (ax, az), (cx, cz) = EDGE[i], EDGE[i + 1]
-        n = max(1, round(math.dist(EDGE[i], EDGE[i + 1]) / 4))
+        n = max(1, round(math.dist(EDGE[i], EDGE[i + 1])))
         line = [(ax + (cx - ax) * k / n, az + (cz - az) * k / n) for k in range(n + 1)]
         for k, ((px, pz), (qx, qz)) in enumerate(zip(line, line[1:])):
-            t0, t1 = paving_at(px, pz) - 0.03, paving_at(qx, qz) - 0.03
+            t0, t1 = paving_at(px, pz) - 0.005, paving_at(qx, qz) - 0.005
             f0, f1 = min(t0 - 0.8, foot), min(t1 - 0.8, foot)
-            b.mesh.face(PALE, [(px, f0, pz), (qx, f1, qz), (qx, t1, qz), (px, t0, pz)], [(k * 4, f0), (k * 4 + 4, f1), (k * 4 + 4, t1), (k * 4, t0)], 0.3, 0.2, 0.5, None, False)
+            b.mesh.face(PALE, [(px, f0, pz), (qx, f1, qz), (qx, t1, qz), (px, t0, pz)], [(k, f0), (k + 1, f1), (k + 1, t1), (k, t0)], 0.3, 0.2, 0.5, None, False)

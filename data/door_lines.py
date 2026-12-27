@@ -2,8 +2,9 @@
 
 OpenStreetMap draws a path straight to a building's middle; `build_interiors.py` then cuts the opening where the wall
 is. Every outdoor line that ends indoors is bent here: straight through the middle of its door, and outside around the
-corners of the building. Entrances get the spot of their modelled door, places indoors the height of their floor. Called by fetch_paths.py, so doors come from
-the last run of build_interiors.py.
+corners of the building. Entrances get the spot of their modelled door, places indoors the height of their floor, and
+lines over a modelled flight the spots where it begins and ends. Called by fetch_paths.py, so doors and rooms come from
+the last run of build_interiors.py, and steps outdoors from that of fetch_streets.py.
 """
 import heapq
 import json
@@ -11,7 +12,7 @@ import math
 from pathlib import Path
 
 from build_interiors import Terrain
-from shapely import LineString, Point, Polygon, STRtree, make_valid
+from shapely import LineString, Point, Polygon, STRtree, get_coordinates, make_valid
 from shapely.ops import unary_union
 
 HERE = Path(__file__).parent
@@ -22,6 +23,7 @@ LEVEL = 1.4  # metres a floor may differ from the ground outside and still be on
 DETOUR = 15.0  # a longer way round means that the line does not belong to this door
 SAME = 3.0  # metres between the spot on the map and the modelled door of one entrance
 REACH = 9.0  # metres from a door to the place indoors where its path ends
+CLIMB = 0.2  # share of a flight that a line must cover to climb it, and not only touch its end from the side
 
 
 def load(name):
@@ -140,7 +142,8 @@ def through_doors(paths, openings, indoor, buildings, ground):
 
 
 def real_doors(paths, openings):
-    """Notes with each entrance where its modelled door stands, if that is not the spot on the City's wall.
+    """Notes with each entrance where its modelled door stands, if that is not the spot on the City's wall. The door is
+    the nearest to that spot or to the end of the path, because the City's wall can be far from a door in a recess.
 
     `wall` and `facing` stay as they are, because build_interiors.py finds its doors by them.
     """
@@ -148,10 +151,55 @@ def real_doors(paths, openings):
     for place in paths["places"].values():
         for entrance in place["entrances"]:
             entrance.pop("door", None)
-            x, z, way = min(doors, key=lambda d: math.dist(d[:2], entrance["wall"]))
+            node = paths["nodes"][entrance["node"]]
+            near = lambda d: min(math.dist(d[:2], entrance["wall"]), math.dist(d[:2], (node["x"], node["z"])))
+            x, z, way = door = min(doors, key=near)
             off = math.dist((x, z), entrance["wall"])
-            if off < SAME and (off > 0.3 or abs((way - entrance["facing"] + 180) % 360 - 180) > 10):
+            if near(door) < SAME and (off > 0.3 or abs((way - entrance["facing"] + 180) % 360 - 180) > 10):
                 entrance["door"] = [round(x, 2), round(z, 2), way]
+
+
+def note_steps(paths, indoor, flights):
+    """Notes where a modelled flight begins and ends on a line that the map does not call stairs, so that directions can
+    name it: `steps`, two spots for each. Outdoors those are straight lines over a plaza with steps in it, closed to wheels here."""
+    nodes, found = paths["nodes"], 0
+    pieces = [p for p in indoor["pieces"] if p["kind"] == "stairs"]
+    rooms = [make_valid(Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2])))) for p in pieces]
+    axes = [LineString(list(zip(f["p"][::2], f["p"][1::2]))) for f in flights]
+    ways = [axis.buffer(f["w"] / 2, cap_style="flat") for axis, f in zip(axes, flights)]
+    indoors, outdoors = STRtree(rooms), STRtree(ways)
+    for edge in paths["edges"]:
+        edge.pop("steps", None)
+        if edge["kind"] == "stairs" or edge["on"] == "elevator":
+            continue
+        a, b = nodes[edge["a"]], nodes[edge["b"]]
+        line = LineString([(a["x"], a["z"]), *map(tuple, edge.get("pts", [])), (b["x"], b["z"])])
+        on = []
+        floors = [n["y"] for n in (a, b) if "y" in n] or [-math.inf, math.inf]
+        for i in indoors.query(line, predicate="intersects"):
+            low, high = sorted(pieces[i]["slope"][2::3])
+            part = line.intersection(rooms[i])
+            # A flight one storey away is not on this line.
+            if low < max(floors) + 0.3 and high > min(floors) - 0.3 and part.length > 0.4:
+                on.append(part)
+        # Bridges pass over flights; a plaza keeps the layer of its upper end.
+        for i in outdoors.query(line, predicate="intersects") if not edge.get("layer") or edge["on"] == "plaza" else []:
+            part = line.intersection(ways[i])
+            along = [axes[i].project(Point(p)) for p in get_coordinates(part)]
+            if max(along) - min(along) > CLIMB * axes[i].length:
+                on.append(part)
+                edge["noWheels"] = True
+        spans = []
+        for low, high in sorted((min(along), max(along)) for along in ([line.project(Point(p)) for p in get_coordinates(part)] for part in on)):
+            # The rooms have a flight in slices.
+            if spans and low < spans[-1][1] + 0.1:
+                spans[-1][1] = max(high, spans[-1][1])
+            else:
+                spans.append([low, high])
+        if spans:
+            edge["steps"] = [[[round(v, 2) for v in line.interpolate(d).coords[0]] for d in span] for span in spans]
+            found += 1
+    return found
 
 
 def main():
@@ -162,8 +210,9 @@ def main():
     real_doors(paths, openings)
     for node, y in indoor["nodes"]:
         paths["nodes"][node]["y"] = y
+    stepped = note_steps(paths, indoor, load("osm/streets.json")["steps"])
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
-    print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one")
+    print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one, {stepped} run over steps")
     return changed, left
 
 

@@ -226,7 +226,7 @@ def mapped_things(site, parts):
             x, z = Polygon(t["points"]).centroid.coords[0]
         if kind == "amenity=bench":
             made = "bench_concrete" if tags.get("material") == "concrete" else "bench_back" if tags.get("backrest") == "yes" else "bench"
-            site.put(made, x, z, 0.95, heading, c=random.choice(("warm", "grey")))
+            site.put(made, x, z, 0.95, heading, c=dice(round(x), round(z)).choice(("warm", "grey")))
         elif kind == "amenity=waste_basket":
             mixed = "recycling" in tags.get("waste", "")
             site.put("bins" if mixed else "bin", x, z, 0.95 if mixed else 0.45, heading, **({"c": "blue"} if mixed else {}))
@@ -257,6 +257,11 @@ def mapped_things(site, parts):
             site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1), **({"c": "plates"} if shape.contains(Point(studied.RED_PLATES)) else {}))
 
 
+def dice(*place):
+    """Chance that depends on the place alone, so that a new walk or door somewhere moves nothing elsewhere."""
+    return random.Random(repr(place))
+
+
 def fit_racks(site):
     """Racks were placed by their middle. Slides one along itself, or takes hoops away, until all of it leaves walks and walls free."""
     for t in site.out:
@@ -284,41 +289,46 @@ def at_doors(site):
             sx, sz = -oz, ox  # to the side
             if not CORE.buffer(120).contains(Point(x, z)) or e["kind"] in ("emergency", "service", "staircase", "garage") or e.get("private"):
                 continue
-            side = random.choice((1, -1))
+            luck = dice(building, n)
+            side = luck.choice((1, -1))
             spot = lambda out, along: (x + ox * out + sx * along, z + oz * out + sz * along)
-            colour = random.choice(("black", "blue"))
+            colour = luck.choice(("black", "blue"))
             if n == 0:
                 site.put("bins", *spot(1.1, side * 2.9), 1.2 if colour == "black" else 0.95, e["facing"], tries=2.8, c=colour)
             else:
                 site.put("bin", *spot(1.1, side * 2.4), 0.4, e["facing"], tries=2)
-            if building == "SB" or random.random() < 0.45:
+            if building == "SB" or luck.random() < 0.45:
                 for k in (1, -1):
                     # Science B has square cast tubs in the photographs.
                     site.put("tub" if building == "SB" else "planter", *spot(2, k * 3.6), 0.6, e["facing"], tries=1.2)
             if not site.near(("rack",), x, z, 34):
-                site.put("rack", *spot(3.2, -side * 5.5), 1.7, e["facing"], tries=5, n=random.randint(3, 6), c="black")
-            if random.random() < 0.5 and site.put("grit", *spot(0.9, -side * 2.6), 0.55, e["facing"], tries=1.6, s="winter"):
+                site.put("rack", *spot(3.2, -side * 5.5), 1.7, e["facing"], tries=5, n=luck.randint(3, 6), c="black")
+            if luck.random() < 0.5 and site.put("grit", *spot(0.9, -side * 2.6), 0.55, e["facing"], tries=1.6, s="winter"):
                 site.put("shovel", *spot(0.35, -side * 3.6), 0.15, e["facing"], tries=0.8, s="winter")
-            if random.random() < 0.3:
+            if luck.random() < 0.3:
                 site.put("ash", *spot(4.5, side * 3.4), 0.15, e["facing"], tries=1.2)
 
 
 def along_walks(site):
     """Benches and bins along the main walks, a low light where a walk is dark, and a few notice boards."""
-    for way in site.walks:
+    middle = lambda way: tuple(round(v) for v in way.interpolate(0.5, normalized=True).coords[0])
+    for way in sorted(site.walks, key=lambda way: (middle(way), way.length)):
         if way.length < 12 or not CORE.contains(way):
             continue
-        s = random.uniform(4, 14)
+        luck = dice(*middle(way))
+        if way.coords[0] > way.coords[-1]:
+            way = way.reverse()
+        s = luck.uniform(4, 14)
         while s < way.length - 3:
             a, b = way.interpolate(s - 0.5), way.interpolate(s + 0.5)
             dx, dz = b.x - a.x, b.y - a.y
-            side = random.choice((1, -1))
+            side = luck.choice((1, -1))
             x, z = way.interpolate(s).coords[0]
             half = site.reach(x, z, -dz * side, dx * side)
             px, pz = x - dz * side * (half + 0.7), z + dx * side * (half + 0.7)
             if half < 8.5 and not site.near(SEATS, px, pz, 42):
                 heading = compass(dz * side, -dx * side)
-                if site.put(random.choice(("bench", "bench_back", "bench_back")), px, pz, 0.95, heading, tries=0.8, c=random.choice(("warm", "warm", "grey"))):
+                if site.put(luck.choice(("bench", "bench_back", "bench_back")), px, pz, 0.95, heading, tries=0.8, c=luck.choice(("warm", "warm", "grey"))):
                     if not site.near(("bin", "bins"), px, pz, 30):
                         site.put("bin", px + dx * 1.7, pz + dz * 1.7, 0.4, heading, tries=0.8)
             s += 26
@@ -332,8 +342,8 @@ def frange(a, b, step):
 
 def warm_half(site, parts):
     """What is only out between the winters: tables where the map has seats outside, and the red garden chairs."""
-    luck = random.Random(26)
     for e in parts:
+        luck = dice(e["id"])
         tags = e.get("tags", {})
         if tags.get("leisure") != "outdoor_seating" or tags.get("outdoor_seating") == "roof" or e["id"] in PATIOS:
             continue
@@ -344,6 +354,7 @@ def warm_half(site, parts):
             if room and site.put("cafe", x, z, 1.05, luck.uniform(0, 359), tries=0, way=0.45, n=luck.choice((2, 3, 3, 4)), s="warm"):
                 room -= 1
     for x, z, count in studied.RED_CHAIRS:
+        luck = dice(x, z)
         size = {2: 1.15, 3: 1.65, 4: 1.8}[count]
         ring = ((x + r * 0.5 * math.cos(a * math.pi / 8), z + r * 0.5 * math.sin(a * math.pi / 8)) for r in range(26) for a in range(16))
         at = next((p for p in ring if site.free(*p, size, 0.9) and not site.clear.intersects(Point(p).buffer(0.8))), None)
@@ -428,7 +439,6 @@ def write(path, data):
 
 
 def main():
-    random.seed(77)
     parts = elements()
     write(HERE / "osm" / "ground.json", ground(parts))
     site = Site()
@@ -442,7 +452,7 @@ def main():
                  or any(math.dist((t["x"], t["z"]), (x, z)) < r for x, z, r in studied.SEEN_EMPTY)]
     digging(site)
     warm_half(site, parts)
-    site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK and t not in trampling]
+    site.out = [t for t in site.out if t not in trampling]
     fit_racks(site)
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",

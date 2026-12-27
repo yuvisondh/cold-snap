@@ -34,6 +34,8 @@ export interface Footing {
   heightAt(x: number, z: number): number;
   /** How much of that height is a ploughed heap. Steep as they are, people climb over them. */
   heapAt?(x: number, z: number): number;
+  /** The ground as surveyed. The drawn one has a trench under the stones of the tracks. */
+  surveyAt?(x: number, z: number): number;
   /** Depth of loose snow. */
   snowAt(x: number, z: number): number;
   /** 0 good grip, 1 polished ice. */
@@ -335,7 +337,9 @@ export class Walker {
       const floor = this.footing.floorAt(x, z, guess);
       if (floor !== null) return floor;
     }
-    return Math.max(ground, this.obstacles.deckUnder(x, y ?? ground, z, 1));
+    const survey = this.footing.surveyAt?.(x, z) ?? ground;
+    const over = y === undefined && survey > ground + 2 ? this.obstacles.deckUnder(x, survey + 0.3, z, 1) : -Infinity;
+    return Math.max(ground, this.obstacles.deckUnder(x, y ?? ground, z, 1), over);
   }
 
   private freeSpot(x: number, z: number, y?: number): [number, number] {

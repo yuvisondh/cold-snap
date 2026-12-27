@@ -4,7 +4,7 @@ import frame from "../../../data/city/terrain.json";
 import { Terrain } from "../world/terrain";
 import { BONE, FLESH, POSE } from "./motion";
 import { makePose, sitDown, type Seat } from "./people";
-import { motion } from "./stage.testkit";
+import { motion, sceneAt, stage } from "./stage.testkit";
 
 const bones = new Float32Array(POSE);
 const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, import.meta.url));
@@ -57,6 +57,24 @@ describe("sitting", () => {
       expect(Math.abs(gap)).toBeLessThan(0.012);
       for (const sole of soles) expect(Math.abs(sole)).toBeLessThan(0.12);
     }
+  });
+
+  // Dressing puts chairs away when the season changes, while people sit on them.
+  it.each([["sits on", "seated", 0, 15], ["sweeps", "sweeping", 0.2, -5]] as const)("ends when the chair somebody %s is put away", (_, doing, snowDepth, warmth) => {
+    const seats = Array.from({ length: 24 }, (_, i): Seat => ({ x: 60 + (i % 6) * 5, y: 0.46, z: -20 + Math.floor(i / 6) * 5, heading: 0, table: false }));
+    const crowd = stage(120, 5, { seats, kindAt: () => "path" });
+    const scene = sceneAt("2026-10-07T12:55:00-06:00", 70, -12, 120);
+    Object.assign(scene.weather, { snowDepth, temperature: warmth, feelsLike: warmth });
+    const busy = () => crowd.people.filter((p) => p[doing]);
+    for (let f = 0; f < 900 && !busy().length; f++) crowd.update(1 / 30, scene);
+    expect(busy().length).toBeGreaterThan(0);
+    const near = (s: Seat) => busy().some((p) => Math.hypot(p.pose.x - s.x, p.pose.z - s.z) < 0.8);
+    seats.splice(0, Infinity, ...seats.filter((s) => !near(s)));
+    scene.hidden = () => false; // even before the visitor's eyes
+    const there = crowd.people.length;
+    crowd.update(1 / 30, scene);
+    for (const p of busy()) expect(seats.some((s) => Math.hypot(p.pose.x - s.x, p.pose.z - s.z) < 0.8)).toBe(true);
+    expect(crowd.people.length).toBeGreaterThan(there - 12); // everybody else stays
   });
 
   // The dressing module places the seats.

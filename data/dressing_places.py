@@ -10,18 +10,16 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
-    (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
+    (76, 34, 17), (40, -1, 15), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
     (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-160, 12, 8), (-171, -213, 14),
     (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4), (-321.5, 201, 4.5), (-268, 321.7, 4.4),
     # In front of the wooden doors of Craigie Hall G, and of the main doors of Science B.
     (-77.5, 70.5, 3.5), (-10.4, -133.7, 2),
 ]
 
-# The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
-ON_A_BANK = {(144.2, 43.94)}
-
-# Stretches of walk that a photograph shows without furniture: middle and radius. What the rules put there is left out at the end.
-SEEN_EMPTY = [(88, -20.5, 8), (75, -5, 8)]
+# Stretches of walk that a photograph shows without furniture, and banks too steep for a bench, which the rules know nothing
+# of: middle and radius. What the rules put there is left out at the end, so that nothing else moves.
+SEEN_EMPTY = [(88, -20.5, 8), (75, -5, 10), (144, 44, 3), (139.5, 37, 2), (-217, -224, 2)]
 
 # Courts that no map shows, worked out from a photograph (University of Calgary, Yamnuska Hall, undated, before 2020).
 COURTS = [

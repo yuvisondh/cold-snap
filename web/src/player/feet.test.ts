@@ -19,6 +19,7 @@ const WAYS = {
   paving: [60, -20, 67, -7.9], lawn: [-60, -10, -60, 4], "lawn to path": [-20, 10, -8.6, 10],
   "heap up": [hx - wide - 3.4, hz, hx + 1.2, hz], "heap down": [hx + 1.2, hz, hx - wide - 3.4, hz],
 } as const;
+const STARTS = 12;
 /** Bones of the left and the right leg. */
 const LEGS = [14, 18];
 
@@ -44,16 +45,16 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
     /** Share of a stride until which a foot carries the body: longer at a walk. */
     const stands = pace ? 0.35 : 0.5;
     const seen = { ball: [] as number[], heel: [] as number[], swing: [] as number[], kick: [] as number[], jolt: [] as number[], stretch: [] as number[], slide: [] as number[], hips: [] as number[], bob: [] as number[], brink: 0 };
-    // From four places, so that the steps come at other moments of a stride.
-    for (const back of [0, 0.3, 0.6, 0.9]) {
-      const [sx, sz] = [x - Math.sin((heading * Math.PI) / 180) * back, z + Math.cos((heading * Math.PI) / 180) * back];
-      walker.place(sx, sz, heading);
+    // Every start at another moment of a stride, whatever the walker did before.
+    for (let start = 0; start < STARTS; start++) {
+      walker.place(x, z, heading);
+      walker.stride = start / STARTS;
       stand.tick();
       const legs = new Legs();
       const [pose, flat] = [person(heading), person(heading)];
       const body = { was: NaN, rise: NaN, hip: NaN, sank: NaN };
       const feet = LEGS.map(() => ({ was: NaN, before: NaN, x: NaN, z: NaN }));
-      for (let i = 0; i < 60 * 40 && Math.hypot(walker.x - sx, walker.z - sz) < Math.hypot(tx - x, tz - z); i++) {
+      for (let i = 0; i < 60 * 40 && Math.hypot(walker.x - x, walker.z - z) < Math.hypot(tx - x, tz - z); i++) {
         walker.step({ angle: Math.round((heading / 360) * 256) & 255, push: 15, pace, jump: false }, { speed: 1, sprint: true });
         stand.tick();
         const { heading: faces, speed, stride, leanSide, leanForward, air, stumble } = walker;
@@ -69,11 +70,11 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
         if (!process.env.PLAIN) {
           legs.plant(out, 0, (b, into) => motion.jointAt("m", b, out, 0, into), {
             ...pose, base: pose.y, heading: (faces * Math.PI) / 180, slope: stand.pitch, stride, pace: strideLength(speed),
-            gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (a, b, ahead) => stand.under(a, b, ahead),
+            gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (a, b, ahead, any) => stand.under(a, b, ahead, any),
           }, 1 / 60);
         }
         seen.stretch.push(...[14, 15, 18, 19].map((b, k) => Math.abs(bone(b) - long[k]!)));
-        const steady = Math.hypot(walker.x - sx, walker.z - sz) > [1.5, 2, 3][pace] && speed > 0.8;
+        const steady = Math.hypot(walker.x - x, walker.z - z) > [1.5, 2, 3][pace] && speed > 0.8;
         if (steady) seen.jolt.push(Math.abs(pose.y - body.was - body.rise) || 0);
         [body.rise, body.was] = [pose.y - body.was, pose.y];
         const sinks = hip - joint(14)[1];
@@ -91,9 +92,9 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
             const brink = name.startsWith("heap") && change > 0.14;
             if (brink) seen.brink++;
             else if (walker.grounded && flatBall < 0.02 && since > 0.1 && since < 0.7) {
-              // On the way up it may leave the step early, when the leg behind runs out of length, but never go through it.
-            const off = by - flatBall - sole(bx, bz);
-            seen.ball.push(since < stands ? off : Math.min(off, 0));
+                // On the way up it may leave the step early, when the leg behind runs out of length, but never go through it.
+              const off = by - flatBall - sole(bx, bz);
+              seen.ball.push(since < stands ? off : Math.min(off, 0));
               seen.slide.push(Math.hypot(bx - foot.x, bz - foot.z) || 0);
             }
             // On the way up a heel may hang over the edge of a step.
