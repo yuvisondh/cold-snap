@@ -132,6 +132,9 @@ def build(b):
     b.unit(-309.5, -72.0, 2.0, 2.6, 1.3, facing=60)
     b.slopes("metal#a7abac")
     b.rest()
+    # The lane at the south corner lies lower than the survey says, so the walls go on down there.
+    left, right = [max(blocks[0].side(way), key=lambda w: w.width) for way in ("SW", "SE")]
+    b.wall([wall.at(u, 0)[::2] for wall, u in ((left, 57.0), (right, 0), (right, 1.0))], -3.8, left.bottom, FOOT).cell.fill()
 
 
 VIEWS = {
