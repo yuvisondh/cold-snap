@@ -232,7 +232,7 @@ export function startGuide(): void {
 function endGuide(): void {
   if (walker.walking()) walker.stopWalking();
   state.following = false;
-  strayed = 0;
+  strayed = anew.metres = 0;
 }
 
 export function walkForMe(): void {
@@ -257,6 +257,10 @@ export interface Where {
 }
 
 let strayed = 0;
+/** Ways planned because somebody strayed: how many, and for how many more metres the hints of the last one show. */
+export const anew = { ways: 0, metres: 0 };
+/** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
+export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.caveat(state.route);
 /** Looks where the person is on the way. Called a few times a second while 3D runs. */
 export function follow(seconds: number): Where | "arrived" | null {
   const { route, following, world } = state;
@@ -264,13 +268,17 @@ export function follow(seconds: number): Where | "arrived" | null {
   const { x, z, speed } = world.player;
   const at = walker.progress(x, z);
   if (at.arrived) return "arrived";
+  anew.metres = Math.max(anew.metres - speed * seconds, 0);
   strayed = at.offRoute ? strayed + seconds : 0;
   if (strayed > 6) {
     strayed = 0;
     say("Finding a new way from here");
     void plan().then(() => {
       const { problem } = state;
-      if (!problem) return;
+      if (!problem) {
+        if (state.following) Object.assign(anew, { ways: anew.ways + 1, metres: 30 });
+        return;
+      }
       state.following = false;
       trouble(problem.text, problem.fix, problem.run);
     });

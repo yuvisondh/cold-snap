@@ -123,10 +123,10 @@ export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): H
 export const way = ({ seconds, open }: { seconds: number; open: Run }): HTMLElement =>
   h("button", { type: "button", class: "cue way", onclick: open }, steer("arrow"), h("span", { class: "figure" }, walk(seconds)));
 
-export const pause = ({ seconds, spot, walking, walk: walkOn, more, end }: {
-  seconds: number; spot: Spot; walking: boolean; walk: Run | null; more: Run; end: Run;
+export const pause = ({ seconds, spot, hints, walking, walk: walkOn, more, end }: {
+  seconds: number; spot: Spot; hints?: HTMLElement | false; walking: boolean; walk: Run | null; more: Run; end: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, name(spot.name)), h("span", { class: "figure" }, walk(seconds))),
+  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, name(spot.name)), h("span", { class: "figure" }, walk(seconds))), hints,
     row(walkOn && main(walking ? "Stop" : "Walk me", walkOn), side("Steps", more), side("End", end)));
 
 /** Before 3D runs, people tap through the way themselves. */

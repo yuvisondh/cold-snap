@@ -4,12 +4,12 @@ import { nextDepartures, stopsNear, vehiclesAt, watchLive, type Stop } from "../
 import { h, setText } from "./dom";
 import * as faces from "./faces";
 import { due, metres, walk } from "./format";
-import { choose, clearRoute, cueAt, follow, setStep, turnTo, walkForMe, walker, type Where } from "./guide";
+import { anew, choose, clearRoute, cueAt, follow, newHints, setStep, turnTo, walkForMe, walker, type Where } from "./guide";
 import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
 import { openToday, raceFace } from "./race";
 import { save as record } from "./saves";
-import { bring, close, inWorld, map, open, opened, say, sheet, type Face } from "./screen";
+import { bring, close, inWorld, map, open, opened, reshape, say, sheet, type Face } from "./screen";
 import { STATION, type Spot } from "./search";
 import { now, save, saved, state, touch } from "./state";
 import { across, PLATFORM } from "../vehicles/place";
@@ -108,6 +108,8 @@ function beat(): void {
   }
   // A new way is on its way: what shows stays until it is here.
   if (state.following && !state.route) return;
+  const read = where && !anew.metres && current?.body.querySelector("p.quiet");
+  if (read) reshape(() => read.remove());
   const race = raceFace();
   // "Run" and "Jump" are there for as long as someone walks or races. Beside a question even the ring leaves, until a thumb is put down.
   // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
@@ -143,7 +145,8 @@ const leaves = () => faces.departure({ next: stop!.next, now: now(), open: stop!
 let current: Face | null = null;
 function show(moment: Moment, where: Where | null): void {
   const { route, world, step } = state;
-  const put = (key: string, make: () => Face) => bring(key, () => (current = make()));
+  // Another way is news, also where the moment stays the same.
+  const put = (key: string, make: () => Face) => bring(`${key} ${anew.ways}`, () => (current = make()));
   const stopKey = stop ? `${stop.stop.id} ${due(stop.next.at, now())}` : "";
   switch (moment) {
     case "arrive": {
@@ -164,7 +167,7 @@ function show(moment: Moment, where: Where | null): void {
       const words = rideWords(ride!.from, ride!.to);
       put(`ride ${ride!.step}`, () => {
         say(`Take the elevator ${words}`);
-        return { name: "cue", body: faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask) };
+        return { name: "cue", body: noted(faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask)) };
       });
       return figure(reach);
     }
@@ -179,7 +182,7 @@ function show(moment: Moment, where: Where | null): void {
       if (next === null) return put("way", way);
       put(`cue ${next}`, () => {
         say(route!.steps[next]!.text);
-        return { name: "cue", body: faces.cue(cueAt(next, where!.metres), ask) };
+        return { name: "cue", body: noted(faces.cue(cueAt(next, where!.metres), ask)) };
       });
       return figure(where!.metres);
     }
@@ -192,10 +195,12 @@ function show(moment: Moment, where: Where | null): void {
   }
 }
 
-const way = (): Face => ({ name: "way", body: faces.way({ seconds: state.route!.seconds, open: ask }) });
+/** With the hints of a new way under it. */
+const noted = (body: HTMLElement): HTMLElement => { const hints = newHints(); return hints ? h("div", {}, body, hints) : body; };
+const way = (): Face => ({ name: "way", body: noted(faces.way({ seconds: state.route!.seconds, open: ask })) });
 /** What someone on the way can do besides walking on. */
 const choices = (): Face => ({ name: "pause", body: faces.pause({
-  seconds: state.route!.seconds, spot: state.to!, walking: walker.walking(),
+  seconds: state.route!.seconds, spot: state.to!, hints: newHints(), walking: walker.walking(),
   walk: walker.walkTo && (() => { walkForMe(); close(); }), more: () => void sheet("place", state.to!), end: clearRoute,
 }) });
 const ask = () => open(choices());

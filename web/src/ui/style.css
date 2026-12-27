@@ -119,6 +119,8 @@ kbd { font: 650 0.8125rem/1 var(--text); display: grid; place-items: center; wid
 .cue .figure { color: var(--mute); }
 button.cue { min-height: 3.3rem; min-width: 14rem; padding: 0.7rem 1.2rem 0.6rem 1rem; }
 button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
+div > button.cue:not(:last-child) { width: 100%; }
+button.cue + .quiet { padding: 0 1.2rem 0.8rem; }
 .way .icon { width: 1.6rem; height: 1.6rem; }
 :is([data-face="cue"], [data-face="way"]) .face { padding: 0; }
 
