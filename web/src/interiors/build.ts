@@ -40,6 +40,8 @@ export class Builder {
   private readonly known = new Map<number, Light>();
   /** How open to the sky the next polygons are. 0.2 is indoors: no rain, snow or frost. */
   open = 0.2;
+  /** Upright faces are cut into parts about this wide and high, so that light can vary. */
+  part: readonly [wide: number, high: number] = [1.5, 1.1];
 
   /** Corners within 1 / `grain` metres that look the same way share their light: it is the slow part. */
   constructor(private readonly light: LightAt, private readonly simple = false, private readonly grain = 10) {}
@@ -54,10 +56,11 @@ export class Builder {
 
   /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` and `edge` may differ per corner. */
   polygon([family, colour]: Surface, points: readonly V3[], uv: (p: V3, i: number) => UV, dirt: number | ((p: V3) => number) = 0, edge: number | readonly number[] = 0, random = 0.5): void {
-    const [a, b] = [points[0]!, points[1]!];
+    const a = points[0]!;
     let [nx, ny, nz] = [0, 0, 0];
+    // All corners count: cutting leaves two of them in one place now and then.
     for (let i = 2; i < points.length; i++) {
-      const c = points[i]!;
+      const [b, c] = [points[i - 1]!, points[i]!];
       nx += (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
       ny += (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
       nz += (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -69,13 +72,17 @@ export class Builder {
     let bucket = this.buckets.get(name);
     if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
     const first = bucket.position.length / 3;
+    // Floors and ceilings end right at a wall. Their light is taken a little inside, or it would come from behind the wall too.
+    const flat = Math.abs(ny) > 0.7 ? 0.03 : 0;
+    const [mx, mz] = [0, 2].map((k) => points.reduce((sum, p) => sum + p[k]!, 0) / points.length) as [number, number];
     points.forEach((p, i) => {
       bucket.position.push(p[0], p[1], p[2]);
       bucket.normal.push(nx, ny, nz);
       bucket.uv.push(...uv(p, i));
       bucket.tint.push(...tintOf(colour), 255);
       bucket.color.push(this.open * 255, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
-      bucket.indoor.push(...this.lit(p[0], p[1], p[2], nx, ny, nz));
+      const inward = flat / Math.max(Math.hypot(mx - p[0], mz - p[2]), 0.05);
+      bucket.indoor.push(...this.lit(p[0] + (mx - p[0]) * inward, p[1], p[2] + (mz - p[2]) * inward, nx, ny, nz));
     });
     for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);
   }
@@ -84,8 +91,8 @@ export class Builder {
   upright(surface: Surface, x1: number, z1: number, x2: number, z2: number, low: UV, high: UV, from = 0, dirt: number | ((p: V3) => number) = 0, edge = 0): void {
     const m = Math.hypot(x2 - x1, z2 - z1);
     if (m < 1e-4) return;
-    const across = Math.ceil(m / 1.5 - 0.1) || 1;
-    const up = Math.ceil((Math.max(high[0] - low[0], high[1] - low[1]) / 1.1) - 0.1) || 1;
+    const across = Math.ceil(m / this.part[0] - 0.1) || 1;
+    const up = Math.ceil((Math.max(high[0] - low[0], high[1] - low[1]) / this.part[1]) - 0.1) || 1;
     const at = (i: number, j: number): V3 => {
       const [s, t] = [i / across, j / up];
       const [a, b] = [low[0] + (low[1] - low[0]) * s, high[0] + (high[1] - high[0]) * s];
@@ -111,31 +118,37 @@ export class Builder {
   }
 }
 
-/** Puts the triangles of several cells into one geometry. */
-export function join(parts: Part[]): BufferGeometry {
+/** Does all the steps of a piece of work at once. */
+export function whole<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** Puts the triangles of several cells into one geometry, in steps of one cell. */
+export function* join(parts: Part[]): Generator<void, BufferGeometry> {
+  const corners = parts.reduce((sum, p) => sum + p.position.length / 3, 0);
   const geometry = new BufferGeometry();
-  const merge = <T extends Float32Array | Uint8Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
-    const all = new Type(parts.reduce((sum, p) => sum + p[name].length, 0));
-    let at = 0;
-    for (const p of parts) {
-      all.set(p[name], at);
-      at += p[name].length;
-    }
-    return all;
-  };
-  geometry.setAttribute("position", new BufferAttribute(merge("position", Float32Array), 3));
-  geometry.setAttribute("normal", new BufferAttribute(merge("normal", Float32Array), 3));
-  geometry.setAttribute("uv", new BufferAttribute(merge("uv", Float32Array), 2));
-  geometry.setAttribute("tint", new BufferAttribute(merge("tint", Uint8Array), 4, true));
-  geometry.setAttribute("color", new BufferAttribute(merge("color", Uint8Array), 4, true));
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(corners * 3), 3));
+  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(corners * 3), 3));
+  geometry.setAttribute("uv", new BufferAttribute(new Float32Array(corners * 2), 2));
+  geometry.setAttribute("tint", new BufferAttribute(new Uint8Array(corners * 4), 4, true));
+  geometry.setAttribute("color", new BufferAttribute(new Uint8Array(corners * 4), 4, true));
   // This attribute packs plain numbers into halves by itself. Numbers packed before would arrive as thousands.
-  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Float32Array), 4));
-  const index = merge("index", Uint32Array);
+  geometry.setAttribute("indoor", new Float16BufferAttribute(new Float32Array(corners * 4), 4));
+  const index = new Uint32Array(parts.reduce((sum, p) => sum + p.index.length, 0));
+  yield;
   let [at, first] = [0, 0];
   for (const p of parts) {
-    for (let i = 0; i < p.index.length; i++) index[at + i]! += first;
+    for (const name of ["position", "normal", "uv", "tint", "color", "indoor"] as const) {
+      const { array, itemSize } = geometry.getAttribute(name) as BufferAttribute;
+      array.set(p[name], first * itemSize);
+    }
+    for (let i = 0; i < p.index.length; i++) index[at + i] = p.index[i]! + first;
     at += p.index.length;
     first += p.position.length / 3;
+    yield;
   }
   geometry.setIndex(new BufferAttribute(index, 1));
   return geometry;

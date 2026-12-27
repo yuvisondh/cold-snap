@@ -1,4 +1,4 @@
-import { h, iconButton, replace } from "./dom";
+import { h, iconButton, replace, room } from "./dom";
 import * as faces from "./faces";
 import { calgary } from "./format";
 import { CampusMap } from "./map/map";
@@ -65,7 +65,13 @@ export function open(face: Face): void {
   held = face;
   if (face.name !== "search") pill.input.value = "";
   draw();
-  if (face.name !== "search") (face.focus ?? slot.querySelector<HTMLElement>("h2[tabindex], button, input"))?.focus({ preventScroll: true });
+  if (face.name === "search") return;
+  // Looked for when it is time, because a face may be drawn again until then.
+  const first = () => face.focus ?? slot.querySelector<HTMLElement>("h2[tabindex], button, input");
+  const focus = () => { if (held === face) first()?.focus({ preventScroll: true }); };
+  // A phone only brings up its keyboard at once. Anything else waits until this frame is done, because focus needs the page laid out.
+  if (first()?.matches("input")) focus();
+  else setTimeout(focus);
 }
 
 export function close(): void {
@@ -128,19 +134,55 @@ function draw(): void {
   root.dataset.away = "false";
   if (isNew) fill(face);
   else {
+    fades = !still;
     reshape(() => fill(face));
-    if (!still) slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
   }
   face.tick?.(now());
 }
 
+/*
+ * Sizes are read when the window or the surface has changed, and then kept. Asking for one between two changes makes
+ * the browser lay out the whole page in the middle of a frame.
+ */
+interface Size { width: number; height: number }
+/** Distance of the surface from the top of the window. Null until it is measured. */
+let top: number | null = null;
+let size: Size = { width: 0, height: 0 };
+/** While the surface grows: the size it comes from, and its movement. */
+let from: Size | null = null;
+let growing: Animation | null = null;
+/** Whether what is new inside has yet to fade in. */
+let fades = false;
+
+/** Called by the browser once the page is laid out and before it is drawn, so this costs no extra layout. */
+function measured([entry]: ResizeObserverEntry[], sizes: ResizeObserver): void {
+  const { inlineSize: width, blockSize: height } = entry!.borderBoxSize[0]!;
+  size = { width, height };
+  top ??= surface.offsetTop;
+  inset();
+  if (fades) slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
+  fades = false;
+  if (!from || (from.width === width && from.height === height)) return void (from = null);
+  // Not looked at while it grows, because the size it will have is known already.
+  sizes.unobserve(surface);
+  const px = (s: Size) => ({ width: `${s.width}px`, height: `${s.height}px` });
+  growing = surface.animate([px(from), px(size)], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
+  growing.onfinish = () => { from = growing = null; measure(); };
+}
+const sizes = new ResizeObserver(measured);
+/** Asks for the size once more, which is answered also when it stays the same. */
+const measure = () => { sizes.unobserve(surface); sizes.observe(surface, { box: "border-box" }); };
+
 /** Changes what the surface holds and lets it grow or shrink to the new size. */
 export function reshape(change: () => void): void {
-  const from = surface.getBoundingClientRect();
+  // In the middle of a movement it goes on from where it is. A change that is not measured yet keeps its start.
+  const done = growing?.effect?.getComputedTiming().progress ?? 1;
+  const start = !from ? size : !growing ? from : { width: from.width + (size.width - from.width) * done, height: from.height + (size.height - from.height) * done };
+  growing?.cancel();
+  growing = null;
   change();
-  if (saved.reducedMotion) return;
-  const to = surface.getBoundingClientRect();
-  surface.animate([{ width: `${from.width}px`, height: `${from.height}px` }, { width: `${to.width}px`, height: `${to.height}px` }], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
+  from = saved.reducedMotion ? null : start;
+  measure();
 }
 
 function fill(face: Face | null): void {
@@ -157,7 +199,6 @@ function fill(face: Face | null): void {
   else if (mapBox.parentElement !== root) root.prepend(mapBox);
   mapBox.hidden = !face?.map && !inMap();
   map.mini = !!face?.map;
-  inset();
 }
 
 /** Tells whatever is on screen that it has changed. */
@@ -170,7 +211,10 @@ export function view(to: "map" | "world"): void {
   if (to === "world" && !state.world) return;
   root.dataset.view = document.body.dataset.view = to;
   fill(shown ?? null);
-  if (to === "map") requestAnimationFrame(() => { inset(); showRoute(); });
+  if (to !== "map") return;
+  showRoute();
+  // One frame later the sizes of the map and the surface are known for certain.
+  requestAnimationFrame(() => requestAnimationFrame(showRoute));
 }
 
 export function showRoute(): void {
@@ -182,9 +226,9 @@ export function showRoute(): void {
 
 /** Tells the map which part of the screen is free: under the surface, or beside a long one where there is room. */
 function inset(): void {
-  const { bottom, right, height } = surface.getBoundingClientRect();
-  const beside = innerWidth > 900 && height > innerHeight * 0.4;
-  map.inset = { left: beside ? right : 0, right: 0, top: beside ? 0 : Math.min(bottom, innerHeight * 0.6), bottom: 0 };
+  const { width, height } = size;
+  const beside = room.width > 900 && height > room.height * 0.4;
+  map.inset = { left: beside ? (room.width + width) / 2 : 0, right: 0, top: beside ? 0 : Math.min((top ?? 0) + height, room.height * 0.6), bottom: 0 };
 }
 
 /** Read aloud by screen readers. */
@@ -259,6 +303,7 @@ export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): 
     e.stopImmediatePropagation();
     canvas.dispatchEvent(new PointerEvent("pointercancel", e));
   }, true);
-  addEventListener("resize", inset);
+  measure();
+  addEventListener("resize", () => { top = null; measure(); });
   setInterval(() => { shown?.tick?.(now()); theme(); }, 1000);
 }

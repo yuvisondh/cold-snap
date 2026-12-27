@@ -12,6 +12,8 @@ export interface Now {
   guided: boolean;
   /** Has walked since the guiding began. */
   gone: boolean;
+  /** Without the 3D campus, where people tap through the way themselves. */
+  byHand: boolean;
   /** Seconds without a step. */
   still: number;
   /** Has walked at all since arriving. */
@@ -31,9 +33,9 @@ export function momentOf(now: Now): Moment {
   if (now.guided) {
     if (now.ride) return "ride";
     if (now.lost) return "lost";
-    // Whoever has yet to set off, or stands at a turn, wants to know where to go. A stop on the way asks for more.
-    if (now.turning || !now.gone) return "cue";
-    return now.still > STILL ? "pause" : "way";
+    if (now.turning || now.byHand) return "cue";
+    // Whoever has yet to set off sees an arrow to the way, which may lie behind them. A stop later on asks for more.
+    return now.gone && now.still > STILL ? "pause" : "way";
   }
   if (now.note) return "note";
   if (!now.stepped) return "arrive";

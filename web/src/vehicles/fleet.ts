@@ -9,7 +9,7 @@ import { car, carSize, driver, driverSeat, type CarKind } from "./car";
 import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
 import { Builder } from "./mesh";
-import { trainHalf, trainJoint, TRUCK, type TrainKind } from "./train";
+import { trainHalf, trainJoint, trainSeat, TRUCK, type TrainKind } from "./train";
 import { carPoses, type CarPoses, type Train } from "./trains";
 import type { Car, Traffic } from "./traffic";
 
@@ -26,7 +26,9 @@ export interface Parked {
   kind: CarKind;
   paint: Trim["paint"];
   back: Pose;
+  /** Slope of the ground from its rear wheels to its front ones, and from its right to its left. */
   rise: number;
+  tilt: number;
   /** On the exact ground, not only near it. */
   settled: boolean;
   /** Where it and its shadow are drawn, worked out when it is first seen. Null again after it has moved. */
@@ -38,7 +40,7 @@ export class Fleet {
   readonly meshes: InstancedMesh[] = [];
   readonly puffs: Puffs;
   private readonly batches: Batch[] = [];
-  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch }>;
+  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch; seat: Matrix4 }>;
   private readonly joint: Batch;
   private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; glass: Batch }>;
   private readonly busFar: Batch;
@@ -59,10 +61,13 @@ export class Fleet {
   private readonly poses: CarPoses = { joint: pose(), front: pose(), rear: pose() };
   private readonly back = pose();
   private warm = isWarm();
+  /** Share of the usual passengers on trains. */
+  private readonly full: number;
   private readonly front = pose();
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
+    this.full = phone ? 0.4 : 1;
     this.near = phone ? { train: 17, bus: 20, car: 24, parked: 20, middle: 0 } : { train: 62, bus: 62, car: 24, parked: 20, middle: 55 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
@@ -75,8 +80,8 @@ export class Fleet {
       return batch;
     };
     for (const kind of TRAINS) {
-      const half = trainHalf(kind, this.warm);
-      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40) };
+      const half = trainHalf(kind, this.warm, this.full);
+      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
@@ -120,7 +125,7 @@ export class Fleet {
   /** The season has changed, so the people on board change their clothes. */
   private dress(): void {
     this.warm = isWarm();
-    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm).body.geometry());
+    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm, this.full).body.geometry());
     for (const part of PARTS) this.bus[part].body.replace(bus(part, this.warm).body.geometry());
   }
 
@@ -176,6 +181,11 @@ export class Fleet {
           model.body.put(key, this.matrix, trim);
           set(trim.power, 0, 0, night, 0);
           model.glass.put(key, this.matrix, trim);
+          if (first && this.driver) {
+            set(trim.paint, 0.03, 0.04, 0.07, 0);
+            set(trim.doors, 0, 0);
+            this.driver.put(key, this.part.multiplyMatrices(this.matrix, model.seat), trim);
+          }
         } else {
           set(trim.power, head, tail, 0.15 + 9 * night, 1);
           model.far.put(key, this.matrix, trim);
@@ -198,7 +208,7 @@ export class Fleet {
     for (const { part, back, front } of busPoses(vehicle)) {
       if (!onMap(front)) continue;
       const size = BUS[part];
-      this.stand(back, front, 0);
+      this.stand(back, front, lean(back, front));
       const length = size.nose - size.tail;
       const middle = (size.nose + size.tail) / 2;
       const x = back.x + this.matrix.elements[8]! * middle;
@@ -236,7 +246,7 @@ export class Fleet {
     const away = this.away(back.x, back.z);
     const lit = night > 0.05 && away < 150;
     if (away > SHADOW && !lit && !this.seen(back.x, back.y + 0.8, back.z, 5)) return;
-    this.stand(back, traffic.at(vehicle, tail - size.wheelbase, front), 0);
+    this.stand(back, traffic.at(vehicle, tail - size.wheelbase, front), lean(back, front));
     // The amber light of service trucks blinks.
     set(this.trim.power, 1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0);
     if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
@@ -257,7 +267,7 @@ export class Fleet {
       const { wheelbase, length, width, height, back: tail } = carSize(kind);
       const { front } = this;
       Object.assign(front, { x: back.x + back.dx * wheelbase, y: back.y + parked.rise * wheelbase, z: back.z + back.dz * wheelbase });
-      this.stand(back, front, 0);
+      this.stand(back, front, Math.atan(parked.tilt));
       parked.stood = { matrix: this.matrix.clone(), shadow: stretch(new Matrix4(), this.matrix, length / 2 - tail, width, height, length) };
     }
     if (away < SHADOW) this.carShadow.put(parked.key, parked.stood.shadow, NONE);
@@ -318,6 +328,8 @@ export class Fleet {
 const SHADOW = 110;
 const NONE: Trim = { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] };
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
+/** How far a vehicle leans to the right on a road that falls to that side, in radians. */
+const lean = (back: Pose, front: Pose) => Math.atan(((back.tilt ?? 0) + (front.tilt ?? 0)) / 2);
 const onMap = ({ x, z }: Pose) => x > CAMPUS.minX && x < CAMPUS.maxX && z > CAMPUS.minZ && z < CAMPUS.maxZ;
 
 function set(to: number[], a: number, b: number, c = 0, d = 0): void {

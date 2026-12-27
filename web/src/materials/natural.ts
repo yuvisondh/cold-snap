@@ -6,12 +6,12 @@ import { shared } from "../world/shared";
 import { lawnColour, STRAW } from "./ground";
 import type { Textures } from "./load";
 import {
-  bump, connect, local, out, plainNormal, SNOW, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3,
+  bump, connect, local, out, plainNormal, SNOW, SurfaceMaterial, surfaceBroken, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3,
 } from "./surface";
 
 const toView = (n: V3): V3 => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
 
-/** Lying snow: wind ripples, glitter, blue light inside, sand and boot marks from the wear values. */
+/** Lying snow: wind ripples, glitter, blue light inside; sand, boot marks and ploughed blocks from the wear values. */
 export function snowMaterial(tex: Sampler): SurfaceMaterial {
   return connect(new SurfaceMaterial({ color: 0xffffff }), Fn(() => {
     const xz = positionWorld.xz.toVar();
@@ -19,6 +19,9 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     const flat: V2 = xz;
     const wear = surfaceWear().toVar();
     const near = tex.layer("snow", flat).toVar();
+    // Ploughed snow lies in blocks of 7 to 28 cm with smaller lumps between: broken stone, seven and three times as large.
+    const broken = surfaceBroken().toVar();
+    const blocks = vec4(0.5).toVar();
     // Steep sides of banks are mapped from the side, whichever way they face.
     const steep = smoothstep(0.86, 0.6, n0.y).toVar();
     const eastward = step(n0.z.abs(), n0.x.abs()).toVar();
@@ -31,21 +34,43 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     const mid = tex.noise(flat, 3.7).toVar();
     const fine = tex.noise(flat.yx, 0.83).toVar();
     const away = positionView.length();
+    If(broken.greaterThan(0.01), () => {
+      // Seen from the side on steep faces, like the snow itself.
+      const lay = (v: V3): V2 => mix(v.xz, vec2(mix(v.x, v.z, eastward), v.y), step(0.5, steep)) as unknown as V2;
+      const [p, px, py] = [lay(positionWorld).toVar(), lay(sx).toVar(), lay(sy).toVar()];
+      const large = tex.layer("gravel", p.mul(0.14), px.mul(0.14), py.mul(0.14)).toVar();
+      const small = tex.layer("gravel", p.yx.mul(0.33).add(0.37), px.yx.mul(0.33), py.yx.mul(0.33)).toVar();
+      // The small ones lie in the cracks and in loose drifts of their own.
+      blocks.assign(mix(large, vec4(small.r, small.b, small.g, small.a.mul(0.7)), smoothstep(0.42, 0.58, mid.g.add(large.a.sub(0.5).mul(-0.5)))));
+      // The edge of a fresh stretch follows the blocks.
+      broken.assign(smoothstep(0.3, 0.6, broken.add(blocks.a.sub(0.5).mul(0.4))));
+    });
 
     const trod = smoothstep(0.1, 0.7, wear.g.add(mid.g.sub(0.5).mul(0.6)).mul(smoothstep(0, 0.1, wear.g))).toVar();
     const dirt = smoothstep(0.25, 0.8, wear.b.add(mid.r.sub(0.5).mul(0.55)).add(near.a.sub(0.5).mul(-0.3)).mul(smoothstep(0, 0.08, wear.b))).toVar();
+    // Boots leave round shallow dents: the stone pattern, blurred until only lumps of 10 to 20 cm are left.
+    const dents = vec4(0.5).toVar();
+    If(trod.add(dirt).greaterThan(0.01), () => {
+      dents.assign(tex.layer("gravel", positionWorld.xz.mul(0.42), sx.xz.mul(0.42).add(vec2(0.02, 0)), sy.xz.mul(0.42).add(vec2(0, 0.02))));
+    });
     const melt = shared.wetness.mul(0.6).toVar();
     const colour = SNOW.mul(near.r.mul(2)).mul(wide.a.mul(0.1).add(0.93)).toVar();
-    colour.mulAssign(trod.mul(-0.14).add(1).mul(melt.mul(-0.16).add(1)));
+    colour.mulAssign(trod.mul(dents.a.sub(0.5).mul(0.12).sub(0.14)).add(1).mul(melt.mul(-0.16).add(1)));
+    // Hollows between the blocks see less sky, and on steep sides the facets that look down see less than those that look up. From afar only a soft change is left.
+    const close = smoothstep(18, 9, away).toVar();
+    const crack = smoothstep(0.62, 0.1, blocks.a).mul(broken).mul(close).toVar();
+    const facet = blocks.a.sub(0.5).mul(0.1).add(blocks.b.sub(0.5).mul(steep).mul(0.55)).mul(broken).mul(close);
+    colour.mulAssign(crack.mul(-0.2).add(1).mul(facet.add(1)).mul(broken.mul(mid.r.sub(0.5).mul(0.16).sub(0.04)).add(1)));
     // Ploughed banks: grey crust, brown sand, black specks from exhaust.
     const sand = vec3(0.26, 0.225, 0.18).mul(fine.a.mul(0.7).add(0.65));
     colour.assign(mix(colour, sand, dirt.mul(0.82)));
     colour.mulAssign(smoothstep(0.66, 0.8, fine.g).mul(wear.b).mul(-0.55).add(1));
 
-    const lumps = vec2(fine.g.sub(0.5), fine.r.sub(0.5)).mul(trod.mul(0.9).add(dirt.mul(0.5)));
+    const lumps = dents.gb.sub(0.5).mul(trod.mul(1.5).add(dirt.mul(0.8)));
     // Wind ripples only here and there, as on the ground.
     const windy = smoothstep(0.5, 0.72, tex.noise(xz, 37).g).mul(0.75).add(0.25);
-    const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(lumps).toVar();
+    const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).mul(broken.mul(-0.7).add(1)).add(lumps)
+      .add(blocks.gb.sub(0.5).mul(1.2).mul(broken).mul(close)).toVar();
     // Single crystals flash when they happen to mirror the sun.
     const crystal = tex.noise(flat, 0.61).a.toVar();
     const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();
@@ -58,7 +83,7 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     ))));
     out.rough.assign(mix(mix(float(0.72), float(0.24), flash), float(0.42), melt.max(trod.mul(0.35))).clamp(0.05, 1));
     out.metal.assign(0);
-    out.open.assign(wear.r.mul(0.3).add(0.7).mul(near.a.mul(0.12).add(0.88)));
+    out.open.assign(wear.r.mul(0.3).add(0.7).mul(near.a.mul(0.12).add(0.88)).mul(crack.mul(-0.38).add(1)));
     out.scatter.assign(vec4(vec3(0.52, 0.72, 1).mul(dirt.oneMinus()).mul(0.62), 0.18));
     return colour.clamp(0.03, 0.85);
   })(), { scatter: true });
@@ -89,7 +114,8 @@ export function iceMaterial(tex: Sampler): SurfaceMaterial {
     }
     marks.assign(marks.mul(cloud.b.mul(0.7).add(0.5)).clamp(0, 1));
     const colour = surfaceTint().mul(milky.mul(0.1).add(0.86)).toVar();
-    colour.assign(mix(colour, vec3(0.94, 0.95, 0.96), marks.mul(0.6)));
+    // On white ice the grooves show as thin grey lines.
+    colour.assign(mix(colour, vec3(0.3, 0.36, 0.42), marks.mul(0.85)));
     colour.assign(mix(colour, vec3(0.25, 0.22, 0.18), wear.b.mul(0.2)));
     out.normal.assign(plain.add(t.mul(cloud.g.sub(0.5).mul(0.012))).add(b.mul(cloud.a.sub(0.5).mul(0.012))).normalize());
     out.rough.assign(milky.mul(0.12).add(0.1).add(marks.mul(0.25)).clamp(0.04, 1));

@@ -65,11 +65,12 @@ export const openers = ({ race, next, now, openRace, openTrain }: { race: Challe
 const known = ({ spot, via, room }: Hit, found: Hit[]) =>
   room ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
 
-export function hits(found: Hit[], pick: (hit: Hit) => void, seconds?: (spot: Spot) => number): HTMLElement {
+/** The minutes are left empty for `showTimes` in guide.ts, which works out the real ways. */
+export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
   if (!found.length) return h("p", { class: "quiet none" }, "Nothing found. Try “food” or a code.");
   return h("div", { class: "lines" }, ...found.slice(0, 4).map((hit) =>
     h("button", { type: "button", class: "line", title: hit.spot.name, onclick: () => pick(hit) }, code(hit.spot.id), name(known(hit, found)),
-      seconds ? h("span", { class: "when" }, walk(seconds(hit.spot))) : null)));
+      h("span", { class: "when", "data-to": hit.spot.id }))));
 }
 
 /** The walk as a thin line: how much of it is outside, inside and on stairs. */
@@ -80,9 +81,9 @@ export const strip = (route: Route): HTMLElement =>
 const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
 
 export const place = ({ spot, room, seconds, route, trains, now, go, race, more }: {
-  spot: Spot; room: string | null; seconds: number; route: Route | null; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
+  spot: Spot; room: string | null; seconds: number | null; route: Route | null; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route),
+  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), race && side("Race", race), go ? side("More", more) : main("More", more)));
 
@@ -139,9 +140,9 @@ export const today = ({ race, ranked, weather, start, practise, board }: {
   race: Challenge; ranked: boolean; weather: Weather | null; start: Run; practise: Run; board: Run;
 }): HTMLElement =>
   h("div", { class: "stack" },
-    h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, metres(race.metres))),
+    h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, weather && ranked ? `${degrees(weather.feelsLike)}, ${metres(race.metres)}` : metres(race.metres))),
     h("p", { class: "quiet", "data-name": "" }, `${race.from.name} to ${race.to.name}`),
-    weather && ranked && h("p", {}, `${degrees(weather.feelsLike)}. ${refuge(weather)}. One ranked run daily.`),
+    weather && ranked && h("p", {}, `${refuge(weather)}. One ranked run daily.`),
     row(ranked && main("Race", start), ranked ? side("Practise", practise) : main("Practise", practise), side("Ranks", board)));
 
 export function count(race: Pick<Challenge, "from" | "to">) {

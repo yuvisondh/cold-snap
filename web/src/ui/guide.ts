@@ -1,13 +1,13 @@
 import type { Departure, Point, Route } from "../contracts";
 import { placeById, raceBetween, startOf, type Challenge } from "../game";
 import { cueOf } from "./cues";
-import { h, replace } from "./dom";
+import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
-import { metres, minutes } from "./format";
+import { metres, minutes, walk } from "./format";
 import { rideHere, type Ride } from "./heights";
-import { close, inWorld, map, open, refresh, say, sheet, showRoute, trouble, view, type Face } from "./screen";
+import { close, inWorld, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
 import { nearestSpot, STATION, type Spot } from "./search";
-import { awaySeconds, here, now, save, saved, startPoint, state } from "./state";
+import { here, now, save, saved, startPoint, state } from "./state";
 
 /** Set by index.ts once 3D runs: things only the player module can do. */
 export const walker = {
@@ -22,7 +22,43 @@ export const walker = {
 
 const loadNav = () => import("../nav").then((m) => m.loadNav());
 const ground = () => (state.world ? (x: number, z: number) => state.world!.heightAt(x, z) : undefined);
+/** Where a way begins: a chosen place, where the person stands, or the station before 3D has started. */
+const origin = (to: string) => (state.from !== "here" && state.from.id !== to ? state.from.id : here() ? { x: here()!.x, z: here()!.z } : STATION.id);
 let asked = 0;
+
+/** Seconds to each place from one origin with one set of options. Null where no way is known. */
+const times = new Map<string, number | null>();
+let timesFrom = "";
+let timer = 0;
+
+/**
+ * Fills the minutes into a list of places once the typing pauses: the same way that the place's own card shows, so the
+ * two never differ. One way is worked out per frame, and until then there is no number.
+ */
+export function showTimes(list: HTMLElement, pause = 200): void {
+  clearTimeout(timer);
+  // Someone who has moved or changed the settings has other ways to go.
+  const key = JSON.stringify([origin(""), saved.options]);
+  if (key !== timesFrom) times.clear();
+  timesFrom = key;
+  const put = (box: HTMLElement) => { const seconds = times.get(box.dataset.to!); if (typeof seconds === "number") setText(box, walk(seconds)); };
+  const boxes = [...list.querySelectorAll<HTMLElement>("[data-to]")];
+  boxes.forEach(put);
+  const open = boxes.filter((box) => !times.has(box.dataset.to!));
+  if (!open.length) return;
+  timer = window.setTimeout(async () => {
+    const nav = await loadNav().catch(() => null);
+    const next = () => {
+      const box = open.shift();
+      if (!nav || !box?.isConnected || timesFrom !== key) return;
+      const to = box.dataset.to!;
+      times.set(to, nav.route(origin(to), to, { ...saved.options }, ground())?.seconds ?? null);
+      put(box);
+      requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  }, pause);
+}
 
 /** The way a visitor's own settings give, with the elevators on it, for a race. Null without 3D or a way. */
 export async function wayWithRides(from: string, to: string): Promise<{ points: Point[]; rides: Ride[] } | null> {
@@ -63,11 +99,11 @@ function placeFace(spot: Spot): Face {
     const at = [...body.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
     const { route, room, problem } = state;
     const race = spot === STATION ? null : courseTo(spot);
-    const seconds = route?.seconds || awaySeconds(spot);
-    replace(body, problem ? faces.problem(problem) : faces.place({
-      spot, room, route: route?.steps.length ? route : null, seconds, trains, now: now(), go: seconds < 20 ? null : startGuide,
+    const seconds = route?.seconds ?? null;
+    reshape(() => replace(body, problem ? faces.problem(problem) : faces.place({
+      spot, room, route: route?.steps.length ? route : null, seconds, trains, now: now(), go: seconds !== null && seconds < 20 ? null : startGuide,
       race: race && (() => void import("./race").then((m) => m.startRace(race, "practice"))), more: () => void sheet("place", spot),
-    }));
+    })));
     if (at >= 0) (body.querySelectorAll("button")[at] ?? body.querySelector("button"))?.focus({ preventScroll: true });
   };
   if (spot === STATION) void import("./ambient").then((m) => { trains = m.nextTrains(); draw(); });
@@ -81,11 +117,10 @@ export async function plan(): Promise<void> {
   const id = ++asked;
   Object.assign(state, { route: null, problem: null, step: 0 });
   refresh();
-  const from = state.from !== "here" ? state.from.id : here() ? startPoint() : STATION.id;
   try {
     const nav = await loadNav();
     const { world } = state;
-    const route = nav.route(from, to.id, { ...saved.options }, ground());
+    const route = nav.route(origin(to.id), to.id, { ...saved.options }, ground());
     if (id !== asked) return;
     if (route && world) {
       const place = state.from === "here" ? undefined : placeById(state.from.id);

@@ -53,6 +53,7 @@ export class CampusMap {
   private readonly base = document.createElement("canvas");
   private baseView = { x: 0, z: 0, scale: 0, night: false, w: 0, h: 0 };
   private queued = false;
+  private hidden = true;
   private settle = 0;
   private flight = 0;
   private readonly context = this.canvas.getContext("2d")!;
@@ -65,7 +66,7 @@ export class CampusMap {
     }, { passive: false });
     this.canvas.addEventListener("keydown", (e) => this.key(e));
     this.listenForDrags();
-    new ResizeObserver(() => this.resize()).observe(this.canvas);
+    new ResizeObserver(([entry]) => this.resize(entry!.contentRect)).observe(this.canvas);
   }
 
   async load(): Promise<void> {
@@ -85,13 +86,17 @@ export class CampusMap {
     this.paint();
   }
 
-  private resize(): void {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    if (!w || !h || (w === this.size.w && h === this.size.h)) return;
-    const dpr = Math.min(devicePixelRatio, 2);
-    this.size = { w, h, dpr };
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
+  /** A map that is out of sight has no size. It is not drawn then, and once more when it comes back. */
+  private resize({ width, height }: { width: number; height: number }): void {
+    const w = Math.round(width), h = Math.round(height);
+    this.hidden = !w || !h;
+    if (this.hidden) return;
+    if (w !== this.size.w || h !== this.size.h) {
+      const dpr = Math.min(devicePixelRatio, 2);
+      this.size = { w, h, dpr };
+      this.canvas.width = Math.round(w * dpr);
+      this.canvas.height = Math.round(h * dpr);
+    }
     this.paint();
   }
 
@@ -109,7 +114,7 @@ export class CampusMap {
 
   /** Moves until all points are visible. `still` skips the movement. */
   fit(points: { x: number; z: number }[], still = false): void {
-    this.resize();
+    if (!this.size.w) this.resize({ width: this.canvas.clientWidth, height: this.canvas.clientHeight });
     if (!points.length || !this.size.w) return;
     const xs = points.map((p) => p.x);
     const zs = points.map((p) => p.z);
@@ -240,7 +245,7 @@ export class CampusMap {
 
   /** Draws on the next frame, however often it is called. */
   draw(): void {
-    if (this.queued) return;
+    if (this.queued || this.hidden) return;
     this.queued = true;
     requestAnimationFrame(() => { this.queued = false; this.paint(); });
   }
@@ -283,7 +288,7 @@ export class CampusMap {
 
   private paint(): void {
     const { w, h, dpr } = this.size;
-    if (!w) return;
+    if (!w || this.hidden) return;
     this.refreshBase(false);
     clearTimeout(this.settle);
     if (Math.abs(this.scale / this.baseView.scale - 1) > 0.001) this.settle = window.setTimeout(() => { this.refreshBase(true); this.draw(); }, 140);

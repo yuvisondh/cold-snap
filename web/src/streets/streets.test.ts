@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
+import plaza from "../../../data/city/plaza.json";
 import frame from "../../../data/city/terrain.json";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
@@ -435,6 +436,27 @@ test("lines know their own points", () => {
   expect(line.near(10.5, 2)).toMatchObject({ s: 12 });
   // Walking east, left is north, which is negative z.
   expect(line.spot(3)).toMatchObject({ lx: 0, lz: -1 });
+});
+
+test("people stand on the paving of the plaza at Murray Fraser Hall, and on the ground in the courts below", () => {
+  let paved = 0;
+  const landing = new Decks(mapped.decks, heights, () => "0,0");
+  for (let f = 0; f < plaza.i.length; f += 3) {
+    const [a, b, c] = [0, 1, 2].map((n) => plaza.v.slice(plaza.i[f + n]! * 3, plaza.i[f + n]! * 3 + 3)) as [number[], number[], number[]];
+    const flat = Math.abs((b[2]! - a[2]!) * (c[0]! - a[0]!) - (b[0]! - a[0]!) * (c[2]! - a[2]!));
+    if (flat < 0.02 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 0.5) continue; // a barrier
+    const middle = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3) as [number, number, number];
+    if (landing.heightAt(middle[0], middle[2]) !== null) continue; // the bridge walk ends on the terrace
+    const over = middle[1] - heights.base(middle[0], middle[2]);
+    if (Math.abs(over - 0.5) < 0.1) continue;
+    if (over < 0.5) paved++;
+    if (over < 0.5) expect(heights.heightAt(middle[0], middle[2]), middle.join()).toBeCloseTo(middle[1], 3);
+    else expect(heights.heightAt(middle[0], middle[2]), middle.join()).toBeLessThan(middle[1] - 0.4);
+  }
+  expect(paved).toBeGreaterThan(100);
+  for (const { id, x, z, ax, az, y } of read<{ id: number; x: number; y: number; z: number; ax: number; az: number }[]>("osm/openings.json").filter((d) => d.id === 72 || d.id === 73)) {
+    for (const out of [1, 2]) expect(Math.abs(heights.heightAt(x + ax * out, z + az * out) - y), `door ${id}, ${out} m out`).toBeLessThan(0.3);
+  }
 });
 
 test("the bridge walk rises evenly to the terrace, faces up and out, and people stand on it", () => {

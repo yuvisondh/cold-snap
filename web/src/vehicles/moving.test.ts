@@ -1,23 +1,19 @@
 import { expect, test } from "vitest";
-import { readFileSync } from "node:fs";
 import roads from "../../../data/osm/roads.json";
 import { headsignOf, shapeOf, stopOf, vehiclesAt, type Path } from "../transit";
 import { CAMPUS } from "../world/world";
-import { Terrain } from "../world/terrain";
 import { BUS } from "./bus";
 import { busAt, Buses, BusRoads, busPoses, discs } from "./buses";
+import { bridge, ground } from "./drawn.testkit";
 import { buildLanes, drapeLanes, type Road } from "./lanes";
 import type { Pose } from "./line";
-import { onDeck } from "./overpass";
 import { across, PLATFORM } from "./place";
 import { redLine } from "./track";
 import { carLength, TRUCK } from "./train";
 import { carPoses, Trains } from "./trains";
 
-const file = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.url));
-const terrain = new Terrain(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
-const ground = (x: number, z: number) => terrain.heightAt(x, z);
-const { north, south } = redLine(ground);
+// The tracks follow the survey, as on the page: the drawn ground has a trench under them.
+const { north, south } = redLine(ground.rough);
 const [a, b] = [stopOf("6816")!, stopOf("8566")!];
 const stops = { north: [a.x, a.z], south: [b.x, b.z] } as const;
 const onMap = ({ x, z }: { x: number; z: number }) => x > CAMPUS.minX && x < CAMPUS.maxX && z > CAMPUS.minZ && z < CAMPUS.maxZ;
@@ -63,8 +59,8 @@ test("trains stay on the rails, stop at the platform with open doors, and never 
 
 test("buses keep to the right-hand lane, bend at the joint, and never jump or touch", () => {
   const lanes = buildLanes(roads as unknown as Road[], CAMPUS, []);
-  drapeLanes(lanes, { rough: ground }, { rough: onDeck(ground) });
-  const roadsOf = new BusRoads(lanes, { rough: ground }, { rough: onDeck(ground) });
+  drapeLanes(lanes, ground, bridge);
+  const roadsOf = new BusRoads(lanes, ground, bridge);
   const buses = new Buses(roadsOf, (id) => shapeOf(id) ?? []);
   const before = new Map<string, { x: number; z: number }>();
   let [onLane, checked, jumps] = [0, 0, 0];

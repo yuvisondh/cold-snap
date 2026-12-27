@@ -81,6 +81,9 @@
 .line .icon { color: var(--accent); }
 .none { padding: 0.5rem 0.6rem; }
 .when { white-space: nowrap; color: var(--mute); margin-left: auto; }
+/* Room for the minutes, so that nothing moves when they come. */
+.when[data-to] { min-width: 3.3em; text-align: right; }
+.heading .figure:empty { min-width: 3em; }
 .code { min-width: 2.7rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; color: var(--mute); }
 .code.red { background: #b32b36; color: #fff; border-radius: 0.45rem; padding: 0.25rem 0.4rem 0.15rem; text-align: center; min-width: 2.3rem; margin-right: 0.4rem; white-space: nowrap; }
 .course { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 650; white-space: nowrap; }
@@ -96,6 +99,9 @@ kbd { font: 650 0.8125rem/1 var(--text); display: grid; place-items: center; wid
 
 .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .heading h2 { font-size: 1.2rem; font-weight: 650; line-height: 1.2; }
+/* The weather reads as one thing: how warm, and beside it how it looks. */
+.sky { justify-content: flex-start; align-items: center; }
+.sky .figure { font-size: 1.75rem; }
 .figure { font-size: 1.2rem; font-weight: 500; white-space: nowrap; }
 /* The walk as a thin line: solid is outside, striped is inside, dotted is stairs. */
 .strip { display: flex; gap: 3px; height: 0.4rem; }
@@ -147,14 +153,14 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 @keyframes glow { from { box-shadow: 0 0 0.3rem var(--low); } }
 .finish .heading { align-items: center; }
 .finish h2 { font-size: 3rem; font-weight: 500; line-height: 1; padding-top: 0.5rem; }
+/* Time and buttons side by side, so that the runner stays in sight. */
+@media (max-height: 30rem) { .finish { flex-flow: row wrap; align-items: center; gap: 0.7rem 1rem; } .finish h2 { font-size: 2.1rem; } .finish .actions { flex: 1; } .finish .strip { order: 1; flex: 1 0 100%; } }
 .rank { min-height: 2.75rem; padding: 0.3rem 0.9rem 0.2rem; border-radius: 1.4rem; font-weight: 650; color: var(--gold); }
 .rank:hover { background: var(--field); }
 .frost, .chill { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .chill { opacity: 0; transition: opacity 0.6s; background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #41728c55 74%, #12303fcc 100%); }
 .chill[data-hot="true"] { background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #d99a5a4d 74%, #8f4519a6 100%); }
 .breath { position: absolute; z-index: 1; left: 50%; bottom: 16%; width: 46vmin; height: 30vmin; translate: -50% 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #ffffff8c, #ffffff40 45%, transparent); }
-.breath.out { animation: breathe 1.6s ease-out; }
-@keyframes breathe { 0% { opacity: 0; scale: 0.35; } 25% { opacity: 0.75; } 100% { opacity: 0; scale: 1.35; translate: -50% -9vmin; } }
 
 /* ---- Longer panels, which people open ---- */
 #surface[data-sheet="true"] { max-height: min(40rem, 78dvh); }
@@ -220,13 +226,16 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 
 /* The thumb controls belong to the player module. They look like the surface and stay above ice and breath. */
 body :is(.pad-ring, .pad-button) { z-index: 2; border: 0; box-shadow: var(--shade), inset 0 0 0 1px #ffffff2e; }
-/* Pale by day and by night, because a dark ring is lost on a dark lawn. */
+/* Pale by day and by night, because a dark ring is lost on a dark lawn. At night little more than its outline. */
 body .pad-ring { background: #f5f2eb57; }
 body .pad-ring div { background: #f5f2ebeb; }
+body:has(#ui[data-theme="night"]) .pad-ring { background: #f5f2eb1a; box-shadow: inset 0 0 0 1.5px #f5f2eb8c; }
+body:has(#ui[data-theme="night"]) .pad-ring div { background: #f5f2eb99; }
 body .pad-button { padding: 0.15rem 0 0; background: color-mix(in srgb, var(--plate) var(--glass), transparent); color: var(--ink); font: 600 0.9375rem/1 var(--text); }
 body .pad-button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 body .pad-button { transition: opacity 0.25s; }
-body[data-thumbs="away"] .pad-ring { opacity: 0; }
+/* A thumb brings the ring to where it is put down, and takes it along. */
+body:is([data-thumbs="away"], [data-stick="away"]) .pad-ring { opacity: 0; transition: none; }
 body:is([data-thumbs="resting"], [data-thumbs="away"]) .pad-button:not(:focus-visible) { opacity: 0; pointer-events: none; }
 body .pad-button:focus-visible { outline-color: var(--accent); }
 /* Thumbs steer the campus, so their ring and buttons rest while the map or, on a narrow screen, a longer panel is open. */

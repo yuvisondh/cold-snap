@@ -1,16 +1,18 @@
-import { Group, Mesh, type Material } from "three/webgpu";
+import { Group, Mesh, type Material, type Vector3 } from "three/webgpu";
 import { attribute, texture, uv } from "three/tsl";
 import planUrl from "../../../data/osm/indoor.json?url";
 import type { SurfaceMaterial, V3 } from "../materials/surface";
 import type { Module, World } from "../world/world";
-import { join, type Baked, type Light, type Part } from "./build";
+import type { Light } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
 import { outside } from "./outside";
-import { Floors, sight, type Plan } from "./plan";
+import { Floors, sight, type Door, type Plan } from "./plan";
+import { Rooms, type Wish } from "./rooms";
 import { Sheet } from "./sheet";
-import { CELL, cellOf, Shell } from "./shell";
+import { CELL, Shell } from "./shell";
 import { solidsOf } from "./solids";
+import { REACH, View } from "./view";
 
 /** What other modules may ask about rooms. */
 export interface Indoor {
@@ -20,12 +22,12 @@ export interface Indoor {
   lightAt(x: number, y: number, z: number): Light;
 }
 
-/** Metres that rooms and the things in them are drawn, by tier. Doors are drawn as far away as building models have holes. */
-const REACH = { laptop: { shell: 72, details: 44, doors: 75 }, phone: { shell: 40, details: 18, doors: 22 } };
 /** From outside, rooms show only this close to a door. */
 const DOORSTEP = 16;
-/** Metres from a door at which the pictures for posters and signs are painted, so that nobody waits for them at the door. */
+/** Metres from a door at which the rooms behind it are made, so that nobody waits for them at the door. */
 const PREPARE = 60;
+/** Metres in one frame that nobody walks. */
+const JUMP = 8;
 
 /**
  * The connected corridors, bridges and halls. Illustrative: lines come from OpenStreetMap; widths, heights, rooms and
@@ -62,16 +64,19 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   world.solids.push(...solidsOf(plan, shell.blocks()));
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0) };
 
-  for (const [name, geometry] of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
-    const mesh = new Mesh(geometry, world.material(name));
+  const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
+  for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
+    const mesh = new Mesh(geometry, world.material(material));
     mesh.castShadow = mesh.receiveShadow = true;
+    geometry.computeBoundingSphere();
+    skins.push({ mesh, middle: geometry.boundingSphere!.center, seen });
     group.add(mesh);
     world.solids.push(mesh);
   }
 
   let picture: V3;
   const paint = () => {
-    const signed = new Set(plan.signs.flatMap((s) => s.lines.map(([, place]) => names.get(place)!)));
+    const signed = new Set(plan.signs.flatMap((s) => [...s.lines, ...s.back].map(([, place]) => names.get(place)!)));
     shell.sheet = new Sheet(simple ? 0.5 : 1, [...signed]);
     picture = texture(shell.sheet.texture, uv()).rgb.mul(attribute<"vec4">("tint", "vec4").rgb) as unknown as V3;
   };
@@ -82,55 +87,39 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     return world.material(`${family}#vertex`);
   };
 
-  const rooms = new Group();
+  const inner = new Group();
   const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
   void fitDoors(leaves, plan);
-  group.add(rooms, ...leaves.objects);
+  group.add(inner, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();
-  const made = { shell: new Map<string, Baked>(), details: new Map<string, Baked>() };
-  let shown = "";
+  const ready = new Set<string>();
+  /** Everything near the person is one mesh per material. */
+  const rooms = new Rooms((kind, name) => shell.make(kind, name), (family, geometry, visible) => {
+    let mesh = meshes.get(family);
+    const fresh = !mesh;
+    if (!mesh) {
+      mesh = new Mesh(undefined, material(family));
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      meshes.set(family, mesh);
+      inner.add(mesh);
+    }
+    mesh.visible = visible;
+    mesh.geometry.dispose();
+    mesh.geometry = geometry;
+    if (fresh) void world.prepare(mesh).then(() => ready.add(family));
+  }, (family) => ready.has(family));
+  const list = (near: string[], seen: string[], things: string[]): Wish[] => [
+    ...near.map((name) => ["shell", name] as const),
+    ...seen.filter((name) => !near.includes(name)).map((name) => ["far", name] as const),
+    ...things.map((name) => ["details", name] as const),
+  ];
 
-  /** Everything near the person is one mesh per material, put together again in every new cell. */
-  const show = (parts: Baked[]) => {
-    const byFamily = new Map<string, Part[]>();
-    for (const baked of parts) {
-      for (const [family, part] of baked) {
-        const list = byFamily.get(family);
-        if (list) list.push(part);
-        else byFamily.set(family, [part]);
-      }
-    }
-    for (const mesh of meshes.values()) mesh.visible = false;
-    for (const [family, list] of byFamily) {
-      let mesh = meshes.get(family);
-      if (!mesh) {
-        mesh = new Mesh(undefined, material(family));
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-        meshes.set(family, mesh);
-        rooms.add(mesh);
-      }
-      mesh.geometry.dispose();
-      mesh.geometry = join(list);
-      mesh.visible = true;
-    }
-  };
-
-  /** Cells within reach, nearest first. */
-  const around = (x: number, z: number, reach: number): string[] => {
-    const [column, row] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-    const cells = Math.ceil(reach / CELL);
-    const found: [number, string][] = [];
-    for (let c = -cells; c <= cells; c++) {
-      for (let r = -cells; r <= cells; r++) {
-        const distance = Math.hypot(c, r) * CELL;
-        const name = cellOf((column + c + 0.5) * CELL, (row + r + 0.5) * CELL);
-        if (distance <= reach && shell.has(name)) found.push([distance, name]);
-      }
-    }
-    return found.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
-  };
+  const view = new View(plan, floors, (name) => shell.has(name));
+  /** What someone in the nearest doorway will see. */
+  const beyond = new View(plan, floors, (name) => shell.has(name));
+  const last = { x: Infinity, z: 0 };
 
   return (dt) => {
     const { x, z } = world.camera.position;
@@ -141,37 +130,36 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
     const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points), world.race !== null);
     if (ride) world.teleport = ride;
-    rooms.visible = where !== "street";
-    if (!shell.sheet && (rooms.visible || plan.doors.some((d) => Math.hypot(d.x - x, d.z - z) < PREPARE))) paint();
-    if (!rooms.visible) return;
+    inner.visible = where !== "street";
+    for (const { mesh, middle, seen } of skins) mesh.visible = middle.distanceTo(world.camera.position) < seen;
+    const jump = Math.hypot(x - last.x, z - last.z) > JUMP;
+    [last.x, last.z] = [x, z];
+    const away = (d: Door) => Math.hypot(d.x - x, d.z - z);
+    const door = inside ? null : plan.doors.reduce((a, b) => (away(b) < away(a) ? b : a));
+    if (door && !inner.visible && away(door) > PREPARE) return;
+    if (!shell.sheet) paint();
 
     // Snow on the ground means salt and slush on the floors. Rooms are made again when that changes.
     const now = weather.snowDepth > 0.02 ? 0.85 : weather.wetness > 0.3 ? 0.4 : 0.12;
     if (now !== slush) {
       slush = now;
-      made.shell.clear();
-      shown = "";
+      rooms.renew();
     }
 
-    const wanted = [
-      ...around(x, z, inside ? reach.shell : DOORSTEP + CELL).map((name) => ["shell", name] as const),
-      ...around(x, z, inside ? reach.details : DOORSTEP).map((name) => ["details", name] as const),
-    ];
-    // One new cell a frame keeps walking smooth. After a jump everything has to be there at once.
-    let budget = shown ? 1 : Infinity;
-    let ready = true;
-    for (const [kind, name] of wanted) {
-      if (made[kind].has(name)) continue;
-      if (budget-- <= 0) {
-        ready = false;
-        break;
-      }
-      made[kind].set(name, shell[kind](name));
+    if (door) {
+      const eye = { x: door.x - door.ax, y: door.y + 1.65, z: door.z - door.az };
+      rooms.update(
+        list(view.around(door.x, door.z, DOORSTEP + CELL), view.through(plan.doors.filter((d) => d === door || away(d) < DOORSTEP), { x, z }), view.around(door.x, door.z, DOORSTEP)),
+        list(view.around(eye.x, eye.z, reach.shell), beyond.inside(eye, false), view.around(eye.x, eye.z, reach.details)),
+        jump && inner.visible,
+      );
+    } else {
+      rooms.update(
+        list(view.around(x, z, reach.shell), view.inside(world.camera.position, jump), view.around(x, z, reach.details)),
+        list(view.around(x, z, reach.shell + CELL), [], view.around(x, z, reach.details + CELL)),
+        jump,
+      );
     }
-    const key = wanted.map(([kind, name]) => kind + name).join();
-    if (!ready || key === shown) return;
-    shown = key;
-    show(wanted.map(([kind, name]) => made[kind].get(name)!));
   };
 }
 

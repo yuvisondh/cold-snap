@@ -14,13 +14,13 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Cracks, seal lines, patches, wheel tracks | Asphalt at `at=45,-279,1.7&look=36,0,-290` |
 | Worn grass and shortcuts | Lawn corners where paths meet, `view=tower` |
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
-| Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red |
+| Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red. Blue is dirt: where it grows towards the top of a piece (sill, ledge, coping) rain streaks run down from there, faint on pale walls; where it grows downwards it is splash, a plain band |
 | Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
 | Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
-| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, below about -10 °C (`&cold=1`) a hand of soft frost at the foot of each pane |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, clean panes with a little dust along the foot and in the lower corners, below about -10 °C (`&cold=1`) a hand of soft frost at the foot of each pane |
 | Curtain wall frames | Right half of `&row=facade` |
 | Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, each its own tone, bevelled edges, old gum, a paler worn middle; charcoal bands and flush edges from streets (`layNode`) |
 | Mown lawn | `view=mall` in July: bands a mower wide that turn light or dark with your direction, clover and dry spots; blades one step sharper than the chip would choose |
@@ -31,6 +31,9 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Glass roofs | From above in January: free of snow, because every one covers a heated room; only a thin rim stays above the lower frame |
+| Trodden snow | `wear.g` on the snow sheet: shallow round dents of 10 to 20 cm. Tilts come from a real relief; plain noise used as a tilt turns into camouflage in low sun |
+| Ploughed snow | `wear.a` = 1 on the snow sheet: blocks of 7 to 28 cm with dark cracks, smooth crust where it is 0; from about 15 m only a soft change in brightness |
 | Rink ice | `at=-430,150,1.7&look=-452,1,140`: white in any weather, faint clouds, skate marks as thin arcs close up; lamps are not mirrored in it |
 | Alpha mask | `leaf` keeps its fullness far away |
 | See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |

@@ -33,6 +33,8 @@ Every file shipped with the project that is not original code is listed here.
 | Train door in `web/src/sound/recorded.bin` | "Train arriving at the station" by launemax, [freesound.org/s/250516](https://freesound.org/people/launemax/sounds/250516/); cut and mixed with made sounds by `web/src/sound/cut.py` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Sound of train doors |
 | Hall in `web/src/sound/recorded.bin` | "People Walking Down Uhall" by IESP, [freesound.org/s/339983](https://freesound.org/people/IESP/sounds/339983/); cut and mixed, so that nobody can be understood or recognised | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Sound of people talking far away |
 | Breaths in `web/src/sound/recorded.bin` | "Heaving Breathing.aif" by MAJ061785, [freesound.org/s/85536](https://freesound.org/people/MAJ061785/sounds/85536/); cut and mixed with made sounds | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Sound of a runner's breath |
+| Typical weather for a date: monthly normals 1981 to 2010 of Calgary International Airport, written into `web/src/weather/climate.ts` | Data Source: Environment and Climate Change Canada, GeoMet (`climate-normals`, station 3031093) | [ECCC Data Servers End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/) | Weather when no real report fits |
+| `data/city/plaza.json` | City of Calgary, 3D Buildings and Digital Elevation Model 2 m (as above), laid by `data/lay_plaza.py` from the paving of our own model | Open Government Licence - City of Calgary | Floor over the lower storey of Murray Fraser Hall |
 
 Contains information licensed under the Open Government Licence - City of Calgary and the Open Government Licence - Canada.
 

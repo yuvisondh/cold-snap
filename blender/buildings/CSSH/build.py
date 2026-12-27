@@ -3,7 +3,7 @@ a field of blue solar panels over the sunny half and a timber deck with a ramp."
 import math
 
 SHELL, CEDAR, TIMBER, BLACK, FRAME = "metal#d5d7d6", "wood#c49a6c", "wood#b58a5a", "metal#2b2c2d", "metal#b9bdbe"
-CELLS, WHITE, GLASS = "glass#1f3a68", "metal#e6e8e8", "glass#5b6a70"
+CELLS, WHITE, GLASS = "plastic#1f3a68", "metal#e6e8e8", "glass#5b6a70"
 
 EAST, WEST, MIDDLE = -308.1, -319.95, -314.0
 # The shell from the sunny edge to the back: z and height over the floor at the middle of the

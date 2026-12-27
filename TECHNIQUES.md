@@ -19,7 +19,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 
 | Technique | Used for | Owner | State |
 |---|---|---|---|
-| Signed distance fields | Shapes that melt into each other instead of cutting through: boulders into soil, snowbanks against curbs and walls, drifts, ice, roots into ground, rocky slopes in the far land | nature, streets | deeper |
+| Signed distance fields | Shapes that melt into each other instead of cutting through: boulders into soil, snowbanks against curbs and walls, drifts, ice, roots into ground | nature, streets | deeper |
 | Procedural architecture | Columns, colonnades, canopies, soffits, stairs, mullions, fins, plinths and sculptures made by rule; terrazzo, polished stone and marble where a building has them | kit, modellers | deeper |
 | Edge wear | Chipped curbs, worn steps, rubbed corners | materials | base |
 
@@ -49,7 +49,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 |---|---|---|---|
 | Flow maps | Meltwater along gutters, water down drains and steps, drifting puddle ripples | materials, streets | deeper |
 | Planar reflection | Puddles, ponds, ice | materials | base |
-| Mist and steam | Blown snow and breath work; ground mist on cold mornings, vent and heating plant steam to build | weather | new |
+| Mist and steam | Blown snow, breath, steam from the heating plant, roof stacks, tunnel vents and manholes in the cold, mist over low lawns on still, damp mornings (laptop only) | weather, lighting | base |
 | Particle systems | Snow, rain, splashes, leaves | weather | base |
 | Turbulence | Clouds, haze, stains, wind in grass and flags | all | base |
 

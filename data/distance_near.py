@@ -27,7 +27,8 @@ CHILDRENS_HOSPITAL = "1380615"
 EAVES = 0.4
 # Ground kinds in the red, green and blue of the fine ground picture; black is grass.
 GROUND = {"road": (0, 255, 0), "paved": (0, 255, 0), "sidewalk": (255, 0, 0), "concrete": (255, 0, 0), "path": (255, 0, 0), "gravel": (0, 0, 255), "water": (255, 255, 255)}
-MARGIN, PIXEL = 320, 1.25
+MARGIN, PIXEL = 320, 1.5
+FINE, STEPS = 4, 3  # finer rows and columns drawn per pixel, and how many shares of a pixel are told apart
 csv.field_size_limit(10**9)
 
 
@@ -270,20 +271,19 @@ def on_lots(lots, blocks, streets, ground):
 
 
 def ground_picture(path, middle, half):
-    """Real pavement in a band around campus, one byte per red, green and blue."""
-    west, north = middle[0] - half[0] - MARGIN, middle[1] - half[1] - MARGIN
-    cols, rows = (int(2 * (h + MARGIN) / PIXEL) for h in half)
-    where = Affine.translation(west, north) * Affine.scale(PIXEL)
+    """Real pavement in a band around campus, one byte per red, green and blue: how much of each pixel it covers."""
+    width, height = (2 * (h + MARGIN) for h in half)
+    cols, rows = round(width / PIXEL), round(height / PIXEL)
+    where = Affine.translation(middle[0] - width / 2, middle[1] - height / 2) * Affine.scale(width / cols / FINE, height / rows / FINE)
     order = ["gravel", "road", "paved", "path", "concrete", "sidewalk", "water"]
-    layers = {kind: [] for kind in order}
-    for feature in json.loads(path.read_text())["features"]:
-        for part in shape(feature["geometry"]).geoms:
-            rings = [grid(np.array(r.coords)[:, :2]) for r in (part.exterior, *part.interiors)]
-            layers[KINDS[feature["properties"]["surface_desc"]]].append({"type": "Polygon", "coordinates": [r.tolist() for r in rings]})
+    shapes = [(area, order.index(kind) + 1) for kind, area in paving(path)]
+    drawn = rasterize(sorted(shapes, key=lambda s: s[1]), (rows * FINE, cols * FINE), transform=where, dtype="uint8")
     out = np.zeros((3, rows, cols), np.uint8)
-    for kind in order:
-        if layers[kind]:
-            out[:, rasterize(layers[kind], (rows, cols), transform=where).astype(bool)] = np.array(GROUND[kind], np.uint8)[:, None]
+    for band in range(3):
+        full = np.array([0, *(GROUND[kind][band] > 0 for kind in order)], np.uint8)[drawn]
+        share = full.reshape(rows, FINE, cols, FINE).mean((1, 3))
+        # A few steps are enough for smooth edges and keep the file small.
+        out[band] = np.rint(np.rint(share * STEPS) * (255 / STEPS))
     # Campus itself has its own ground: nothing to store there but a rim for the filter.
     rim = int(MARGIN / PIXEL) + 6
     out[:, rim:-rim, rim:-rim] = 0

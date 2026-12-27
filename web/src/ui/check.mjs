@@ -17,10 +17,21 @@ const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state:
 const press = (p, name) => p.locator("#surface").getByRole("button", { name, exact: true }).click();
 const ask = async (p, text) => { await p.keyboard.press("/"); await p.keyboard.type(text); await p.waitForTimeout(350); };
 
+/** Reads the minutes beside the first place found, picks it, and makes sure that its card says the same. */
+async function pick(p) {
+  const listed = await (await p.waitForFunction(() => document.querySelector("#surface .when[data-to]")?.textContent)).jsonValue();
+  await p.locator("#surface .line").first().click(); await face(p, "place"); await p.waitForSelector(".strip");
+  const card = await p.locator("#surface .heading .figure").textContent();
+  if (card !== listed) throw new Error(`The list says ${listed}, the card says ${card}`);
+}
+
 /** Each flow starts on a fresh page without 3D and calls `see` for every picture. */
 const FLOWS = {
   start: async (p, see) => { await see("arrive"); await p.locator("#where").click(); await face(p, "search"); await p.waitForTimeout(300); await see("empty"); },
-  search: async (p, see) => { await ask(p, "libary"); await see("found"); await p.fill("#where", "zzzz"); await see("nothing"); },
+  search: async (p, see) => {
+    await ask(p, "libary"); await see("found"); await pick(p); await see("place");
+    await p.keyboard.press("Escape"); await ask(p, "zzzz"); await see("nothing");
+  },
   way: async (p, see) => {
     await ask(p, "ict 121"); await p.keyboard.press("Enter"); await face(p, "place"); await p.waitForSelector(".strip"); await see("place");
     await press(p, "More"); await face(p, "way"); await see("more"); await p.getByText("Steps", { exact: true }).click(); await see("steps");
@@ -71,7 +82,8 @@ FLOWS.keys = async (p, see) => {
   if (!(await focused(p)).name.includes("Olympic Oval")) throw new Error("the arrow did not reach the first place");
   await p.keyboard.press("Enter");
   await face(p, "place");
-  if ((await focused(p)).name !== "Go") throw new Error("focus did not move to Go");
+  await p.waitForFunction(() => document.activeElement.textContent === "Go", null, { timeout: 2000 })
+    .catch(async () => { throw new Error(`focus did not move to Go but to "${(await focused(p)).name}"`); });
   await tabTo(p, "More");
   await p.keyboard.press("Enter");
   await face(p, "way");
@@ -114,14 +126,26 @@ const stand = async (p, x, z, heading, y) => {
   await p.waitForFunction(() => !window.world.teleport);
   await p.waitForTimeout(2600);
 };
+/** Walks ahead for a moment, with a thumb on a phone and the W key elsewhere. */
+async function stroll(p, ms, during) {
+  if (!(await p.evaluate(() => matchMedia("(pointer: coarse)").matches))) {
+    await p.keyboard.down("w"); await p.waitForTimeout(ms); await during(); return p.keyboard.up("w");
+  }
+  const thumb = await p.context().newCDPSession(p);
+  const put = (type, ...at) => thumb.send("Input.dispatchTouchEvent", { type, touchPoints: at });
+  const { height } = p.viewportSize();
+  await put("touchStart", { x: 96, y: height - 170 });
+  await put("touchMove", { x: 104, y: height - 208 });
+  await p.waitForTimeout(ms); await during(); await put("touchEnd");
+}
 const WORLD = {
   /** Every state on foot, on one page. */
   tour: async (p, see) => {
     await face(p, "arrive"); await see("arrive");
-    await p.keyboard.down("w"); await p.waitForTimeout(1500); await see("walking"); await p.keyboard.up("w");
+    await stroll(p, 1500, () => see("walking"));
     await face(p, "rest"); await see("rest");
     await ask(p, "lib"); await see("search");
-    await p.locator("#surface .line").first().click(); await face(p, "place"); await p.waitForSelector(".strip"); await see("place");
+    await pick(p); await see("place");
     await press(p, "Go"); await p.waitForTimeout(2600); await see("go");
     await p.locator("button.cue").click(); await face(p, "pause"); await see("choices"); await press(p, "Walk me"); await face(p, "way"); await see("way"); await p.waitForSelector('#ui[data-face="cue"]', { state: "attached", timeout: 60000 }); await see("turn");
     await p.evaluate(() => {

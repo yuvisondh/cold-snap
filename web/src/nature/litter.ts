@@ -21,14 +21,25 @@ const TWIG = 1;
 const CONE = 2;
 const BARK = 3;
 
+/** What lies in one cell: x, y, z, size and turn, thing, kind of tree, random of every piece. */
+interface Cell {
+  spot: Float32Array;
+  sort: Float32Array;
+}
+
 /** Fallen leaves, twigs and cones around the viewer, under their trees and swept together along curbs and walls, and chips of bark in the beds. */
 export class Litter {
   readonly mesh: Mesh;
   private readonly geometry = new InstancedBufferGeometry();
   private readonly data: InstancedBufferAttribute[];
   private readonly trees = new Map<string, Plant[]>();
-  private readonly cells = new Map<string, Float32Array>();
+  private readonly cells = new Map<string, Cell>();
   private at = "";
+  /** Cells around the viewer that are not made yet, the nearest first, and the one being made. */
+  private waiting: [i: number, j: number][] = [];
+  private making: { name: string; work: Generator<undefined, Cell> } | null = null;
+  /** Puts what lies around the viewer into the list, as seen from where the current cell was entered. */
+  private list = () => {};
 
   constructor(private readonly world: World, library: Library, plants: Plant[], private readonly planted: Planted) {
     const { room, reach } = LIMITS[world.tier];
@@ -58,7 +69,8 @@ export class Litter {
     this.mesh.name = "litter";
   }
 
-  update(): void {
+  /** Stops making far cells when the clock says `until`, and goes on in the next frame. */
+  update(until: number): void {
     const { reach, room, full } = LIMITS[this.world.tier];
     const eye = viewer.value;
     const [ci, cj] = [Math.floor(eye.x / CELL), Math.floor(eye.z / CELL)];
@@ -67,27 +79,59 @@ export class Litter {
     const fallen = Math.ceil(lying(autumn.value, leaves.value) * 20) / 20;
     const key = `${ci},${cj},${fallen}`;
     this.mesh.visible = eye.y - this.world.heightAt(eye.x, eye.z) < reach && this.geometry.instanceCount > 0;
-    if (key === this.at) return;
-    this.at = key;
-    const n = Math.ceil(reach / CELL);
-    let count = 0;
+    const away = ([i, j]: [number, number]) => Math.hypot((i + 0.5) * CELL - eye.x, (j + 0.5) * CELL - eye.z);
+    if (key !== this.at) {
+      this.at = key;
+      const n = Math.ceil(reach / CELL);
+      const around: [number, number][] = [];
+      for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) around.push([i, j]);
+      const wanted = new Set(around.map(String));
+      for (const name of this.cells.keys()) if (!wanted.has(name)) this.cells.delete(name);
+      this.waiting = around.filter((c) => !this.cells.has(String(c))).sort((a, b) => away(a) - away(b));
+      const near = around.map((c) => away(c) < full + CELL);
+      this.list = () => this.show(around, near, fallen, room);
+      if (!this.waiting.length) this.list();
+    }
+    let news = false;
+    while (this.waiting.length) {
+      const next = this.waiting[0]!;
+      const name = String(next);
+      if (this.making?.name !== name) this.making = { name, work: this.scatter(...next) };
+      // Pieces have no size yet where the reach ends, so those cells have time. After a jump the closer ones have none.
+      const close = away(next) < reach * 0.75 + CELL / 2;
+      let step = this.making.work.next();
+      while (!step.done && (close || performance.now() < until)) step = this.making.work.next();
+      if (!step.done) break;
+      this.cells.set(name, step.value);
+      this.waiting.shift();
+      news ||= close || !this.waiting.length;
+      if (!close && performance.now() >= until) break;
+    }
+    if (news) this.list();
+  }
+
+  private show(around: [number, number][], near: boolean[], fallen: number, room: number): void {
     const [spot, sort] = this.data.map((d) => d.array as Float32Array) as [Float32Array, Float32Array];
-    const wanted = new Set<string>();
-    for (let i = ci - n; i <= ci + n; i++) {
-      for (let j = cj - n; j <= cj + n; j++) {
-        const name = `${i},${j}`;
-        wanted.add(name);
-        let cell = this.cells.get(name);
-        if (!cell) this.cells.set(name, (cell = this.scatter(i, j)));
-        const near = Math.hypot((i + 0.5) * CELL - eye.x, (j + 0.5) * CELL - eye.z) < full + CELL;
-        for (let k = 0; k < cell.length && count < room && cell[k + 7]! <= fallen; k += near ? 8 : 24, count++) {
-          spot.set(cell.subarray(k, k + 4), count * 4);
-          sort.set(cell.subarray(k + 4, k + 8), count * 4);
-          if (!near) spot[count * 4 + 3]! *= 1.6;
+    let count = 0;
+    around.forEach((c, n) => {
+      const cell = this.cells.get(String(c));
+      if (!cell) return;
+      let pieces = 0;
+      while (pieces * 4 < cell.sort.length && cell.sort[pieces * 4 + 3]! <= fallen) pieces++;
+      if (near[n]) {
+        pieces = Math.min(pieces, room - count);
+        spot.set(cell.spot.subarray(0, pieces * 4), count * 4);
+        sort.set(cell.sort.subarray(0, pieces * 4), count * 4);
+        count += pieces;
+        return;
+      }
+      for (let k = 0; k < pieces && count < room; k += 3, count++) {
+        for (let v = 0; v < 4; v++) {
+          spot[count * 4 + v] = cell.spot[k * 4 + v]! * (v === 3 ? 1.6 : 1);
+          sort[count * 4 + v] = cell.sort[k * 4 + v]!;
         }
       }
-    }
-    for (const name of this.cells.keys()) if (!wanted.has(name)) this.cells.delete(name);
+    });
     this.geometry.instanceCount = count;
     for (const buffer of this.data) {
       buffer.clearUpdateRanges();
@@ -97,20 +141,21 @@ export class Litter {
   }
 
   /**
-   * Everything lying in one cell, eight numbers each: x, y, z, size; turn, thing, kind of tree, random. What lies there
-   * all year comes first, with a negative random number, then the leaves by theirs.
+   * Everything lying in one cell. What lies there all year comes first, with a negative random number, then the leaves by
+   * theirs. It yields every fifty tries, so the work can go on in a later frame.
    */
-  private scatter(i: number, j: number): Float32Array {
+  private *scatter(i: number, j: number): Generator<undefined, Cell> {
     const { ground, heightAt, tier } = this.world;
     const random = seeded(i * 7919 + j * 104729 + 17);
     const [tx, tz] = [Math.floor((i * CELL) / 8), Math.floor((j * CELL) / 8)];
     const near: Plant[] = [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.push(...(this.trees.get(`${tx + a},${tz + b}`) ?? []));
     const bed = [0, 0.5, 1].some((a) => [0, 0.5, 1].some((b) => this.planted.bark((i + a) * CELL, (j + b) * CELL)));
-    if (!near.length && !bed) return new Float32Array(0);
+    if (!near.length && !bed) return { spot: new Float32Array(0), sort: new Float32Array(0) };
     const always: number[] = [];
     const leaves: number[][] = [];
     for (let k = 0; k < LIMITS[tier].tries; k++) {
+      if (k % 50 === 49) yield;
       let x = (i + random()) * CELL;
       let z = (j + random()) * CELL;
       const [pick, luck, turn] = [random(), random(), random() * 6.283];
@@ -147,7 +192,8 @@ export class Litter {
       if (thing === LEAF) leaves.push([...piece, random()]);
       else always.push(...piece, -random());
     }
-    return Float32Array.from([...always, ...leaves.sort((a, b) => a[7]! - b[7]!).flat()]);
+    const all = [...always, ...leaves.sort((a, b) => a[7]! - b[7]!).flat()];
+    return { spot: Float32Array.from(all.filter((_, n) => n % 8 < 4)), sort: Float32Array.from(all.filter((_, n) => n % 8 > 3)) };
   }
 }
 

@@ -10,6 +10,7 @@ import type { Block } from "../streets/blocks";
 import { heapHeights } from "../streets/heaps";
 import { gridOf, type CityStreets, type MappedStreets, type Tracks } from "../streets/heights";
 import { Maker } from "../streets/maker";
+import { plazaGeometry } from "../streets/plaza";
 import { Tiles } from "../streets/tiles";
 import { buildStation } from "../vehicles/station";
 import { PersonCamera } from "./camera";
@@ -38,7 +39,7 @@ function boxes(blocks: Block[]): InstancedMesh {
 export const heightAt = streets.heights.heightAt;
 const solids = [
   boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, shell.blocks()),
-  new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
+  new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
 ];
 
 /** Metres of ploughed snow on the ground. */
