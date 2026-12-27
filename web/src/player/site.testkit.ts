@@ -61,6 +61,7 @@ export async function site(snow: number) {
   const topAt = (x: number, z: number) => Math.max(heightAt(x, z) + snowAt(x, z), heaped(x, z));
   const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: (x, z) => heapAt(x, z, snow), solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt });
   footing.snowAt = snowAt;
+  footing.surveyAt = land;
   const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 6000);
   const view = new PersonCamera(camera, () => obstacles, underOf(footing));
 

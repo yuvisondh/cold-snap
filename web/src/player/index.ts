@@ -71,7 +71,7 @@ export function plantFeet({ leanForward, leanSide, drop }: Pick<Ground, "leanFor
   const { x, y, z, heading, stride, speed, air, sink } = body;
   legs.plant(out, at, jointAt, {
     x, z, base: y - sink, heading: (heading * Math.PI) / 180, slope: stand.pitch, leanForward, leanSide, drop, stride, pace: strideLength(speed),
-    gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (px, pz, ahead) => stand!.under(px, pz, ahead),
+    gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (px, pz, ahead, any) => stand!.under(px, pz, ahead, any),
   }, sincePlanted);
   sincePlanted = 0;
 }
