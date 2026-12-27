@@ -109,7 +109,7 @@ export function iceMaterial(tex: Sampler): SurfaceMaterial {
     marks.assign(marks.mul(cloud.b.mul(0.7).add(0.5)).clamp(0, 1));
     const colour = surfaceTint().mul(milky.mul(0.1).add(0.86)).toVar();
     // On white ice the grooves show as thin grey lines.
-    colour.assign(mix(colour, vec3(0.36, 0.42, 0.48), marks.mul(0.6)));
+    colour.assign(mix(colour, vec3(0.3, 0.36, 0.42), marks.mul(0.85)));
     colour.assign(mix(colour, vec3(0.25, 0.22, 0.18), wear.b.mul(0.2)));
     out.normal.assign(plain.add(t.mul(cloud.g.sub(0.5).mul(0.012))).add(b.mul(cloud.a.sub(0.5).mul(0.012))).normalize());
     out.rough.assign(milky.mul(0.12).add(0.1).add(marks.mul(0.25)).clamp(0.04, 1));
