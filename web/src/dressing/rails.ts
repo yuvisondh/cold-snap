@@ -102,25 +102,45 @@ export const STYLES: Record<string, Style> = {
         const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
         const both = (points: P3[], uv: [number, number][]) => s.face(points, uv).face([...points].reverse(), [...uv].reverse());
         s.use("fence", "#23272a").at();
-        both([up(a, 0.03), up(b, 0.03), up(b, top(b) - 0.05), up(a, top(a) - 0.05)], [[i * l, 0], [(i + 1) * l, 0], [(i + 1) * l, 0.9], [i * l, 0.9]]);
+        // Two layers, half a mesh apart: cord is thicker than wire, and seen from afar a net is a dark veil.
+        for (const o of [0, 0.024]) both([up(a, 0.03 + o / 4), up(b, 0.03 + o / 4), up(b, top(b) - 0.05), up(a, top(a) - 0.05)].map(([x, y, z]): P3 => [x + o / 4, y, z + o / 4]), [[i * l + o, o], [(i + 1) * l + o, o], [(i + 1) * l + o, 0.9 + o], [i * l + o, 0.9 + o]]);
         s.use("tinted", "#d5d4cd", { rough: 0.85, dirt: 0.2 }).at();
         both([up(a, top(a) - 0.055), up(b, top(b) - 0.055), up(b, top(b)), up(a, top(a))], [[0, 0], [l, 0], [l, 0.05], [0, 0.05]]);
       });
     },
   },
-  /** White line on a playing field, 12 cm wide, as high as the tips of mown grass. */
+  /** White line on a playing field, 12 cm wide. Paint sits on the blades: close by they stand in it, further away only their tips show. */
   field_line: {
     bay: 1, tall: 0, far: 210, lawn: true,
     build(s, spots) {
-      s.use("tinted", "#c6c8ba", { rough: 0.95, dirt: 0.3 }).at();
+      // Road paint has gaps where it is worn: here the grass shows through them.
+      s.use("paint", "#d6d8cc", { wear: s.near ? 0.46 : 0.36, dirt: 0.2 }).at();
+      const high = s.near ? 0.015 : 0.05;
       // Square to the line at both ends, and to its turn in between.
       const edge = spots.map((q, i) => {
         const [a, b] = [spots[Math.max(i - 1, 0)]!, spots[Math.min(i + 1, spots.length - 1)]!];
         const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
         const [ox, oz] = [((b[2] - a[2]) / l) * 0.06, (-(b[0] - a[0]) / l) * 0.06];
-        return [[q[0] - ox, q[1] + 0.058, q[2] - oz], [q[0] + ox, q[1] + 0.058, q[2] + oz]] as [P3, P3];
+        return [[q[0] - ox, q[1] + high, q[2] - oz], [q[0] + ox, q[1] + high, q[2] + oz]] as [P3, P3];
       });
       edge.slice(1).forEach(([left, right], i) => s.face([edge[i]![0], left, right, edge[i]![1]]));
+      if (!s.near) return;
+      s.use("tinted", "#d3d6c6", { rough: 0.95, dirt: 0.15 }).at();
+      const { normal } = s.parts.get("tinted")!;
+      const from = normal.length;
+      edge.slice(1).forEach(([left, right], i) => {
+        const many = Math.round(Math.hypot(left[0] - edge[i]![0][0], left[2] - edge[i]![0][2]) * 55);
+        for (let k = 0; k < many; k++) {
+          const t = s.chance();
+          const [x, y, z] = mix(mix(edge[i]![0], left, t), mix(edge[i]![1], right, t), s.chance());
+          const [turn, lean] = [s.chance() * Math.PI, (s.chance() - 0.5) * 0.05];
+          const [ax, az] = [Math.cos(turn) * 0.004, Math.sin(turn) * 0.004];
+          const tip: P3 = [x + az * 250 * lean, y + 0.03 + s.chance() * 0.03, z - ax * 250 * lean];
+          s.face([[x - ax, y - 0.02, z - az], [x + ax, y - 0.02, z + az], tip]).face([[x + ax, y - 0.02, z + az], [x - ax, y - 0.02, z - az], tip]);
+        }
+      });
+      // Lit like the lawn they stand in.
+      for (let n = from; n < normal.length; n += 3) [normal[n], normal[n + 1], normal[n + 2]] = [0, 1, 0];
     },
   },
   /** Upright bars 11 cm apart between two rails: capped posts, none quite straight, rusty where they meet the ground. */
@@ -408,8 +428,8 @@ const heightOn = (profile: [number, number][], s: number): number => {
   return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0 || 1);
 };
 
-/** Handrails on both side walls of a flight of steps, and one or more down the middle of very wide ones. */
-export function stairRails(stair: Stair, s: Shape, colour?: string): void {
+/** Handrails on both side walls of a flight of steps, and one or more down the middle of very wide ones. With `mesh`, wire panels fill the outer ones. */
+export function stairRails(stair: Stair, s: Shape, colour?: string, mesh = false): void {
   const { line, half, treads } = stair;
   const wall = cheek(stair);
   const rail = handrail(stair);
@@ -436,11 +456,30 @@ export function stairRails(stair: Stair, s: Shape, colour?: string): void {
       point(first - 0.01, side, low - 0.13), point(first - 0.06, side, low - 0.1), point(first - 0.06, side, low - 0.03), ...path,
       point(last + 0.26, side, high), point(last + 0.32, side, high - 0.03), point(last + 0.32, side, high - 0.1), point(last + 0.27, side, high - 0.13),
     ], 0.021, 9);
-    if (s.near && onWall) s.tube(stops.map((d) => point(d, side, heightOn(rail, d) - 0.36)), 0.013, 7);
+    const panels = mesh && onWall;
+    if (s.near && onWall && !panels) s.tube(stops.map((d) => point(d, side, heightOn(rail, d) - 0.36)), 0.013, 7);
     const posts = Math.max(Math.round((line.length - 0.3) / 1.5), 1);
     for (let i = 0; i <= posts; i++) {
       const d = 0.15 + ((line.length - 0.3) * i) / posts;
       s.tube([point(d, side, foot(d)), point(d, side, heightOn(rail, d))], 0.019, 8);
+    }
+    if (!panels) continue;
+    // One panel between two posts, cut where the slope of the rail or of the wall changes, in a thin frame.
+    for (let i = 0; i < posts; i++) {
+      const [from, to] = [i, i + 1].map((k) => 0.15 + ((line.length - 0.3) * k) / posts + (k > i ? -0.05 : 0.05)) as [number, number];
+      const cuts = [from, ...[...rail, ...wall].map(([d]) => d).filter((d) => d > from + 0.03 && d < to - 0.03).sort((a, b) => a - b), to];
+      const upper = cuts.map((d) => point(d, side, heightOn(rail, d) - 0.12));
+      const lower = cuts.map((d) => point(d, side, foot(d) + 0.12));
+      steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, s.near ? 5 : 3);
+      s.use("fence", colour ?? GALVANISED).at();
+      for (let k = 1; k < cuts.length; k++) {
+        const quad = [lower[k - 1]!, lower[k]!, upper[k]!, upper[k - 1]!];
+        // Finer than a garden fence, and three layers of it: together they hide about two fifths of what is behind, as in the photograph.
+        for (const o of [0, 0.017, 0.033]) {
+          const uv = quad.map((q, n) => [(n === 0 || n === 3 ? cuts[k - 1]! : cuts[k]!) * 2.6 + o, q[1] * 2.6 + o * 0.4] as [number, number]);
+          s.face(quad, uv).face([...quad].reverse(), [...uv].reverse());
+        }
+      }
     }
   }
 }

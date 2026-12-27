@@ -68,9 +68,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
 }
 
 /** A steel box for one kind of waste, with a slanted hood, door, lock and label. */
-function wasteBox(s: Shape, x: number, w: number, high: number, body: string, tone: string, label: string): void {
+function wasteBox(s: Shape, x: number, w: number, high: number, body: string, tone: string, label: string, lid = body): void {
   s.use("tinted", body, { rough: 0.68, metal: 0.1, dirt: 0.07 }).at(x, 0.06, 0).box(w - 0.012, high - 0.2, 0.56, 0.012);
-  s.at(x, high - 0.16, -0.01).box(w - 0.004, 0.035, 0.6, 0.01);
+  s.use("tinted", lid, { rough: 0.6, metal: 0.1, dirt: 0.1 }).at(x, high - 0.16, -0.01).box(w - 0.004, 0.035, 0.6, 0.01);
   s.at(x, high - 0.125, -0.12).box(w - 0.02, 0.125, 0.32, 0.03);
   s.use("tinted", tone, { rough: 0.45, dirt: 0.05 }).at(x, high - 0.3, 0.2815).sheet(rect(-w / 2 + 0.04, 0, w - 0.08, 0.1), 0);
   // The opening: a dark round or wide mouth below the hood.
@@ -83,10 +83,10 @@ function wasteBox(s: Shape, x: number, w: number, high: number, body: string, to
   brushed(s).at(x + w / 2 - 0.09, 0.5, 0.281, 0, Math.PI / 2).lathe([[0.016, 0], [0.016, 0.008], [0, 0.009]], 10);
 }
 
-const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][] }> = {
+const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][]; lid?: string }> = {
   black: { body: "#17191c", high: 1.22, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "BOTTLES"], ["#2b5b86", "PAPER"], ["#4b7a3f", "COMPOST"]] },
   blue: { body: "#56636f", high: 1.2, boxes: [["#2d3033", "LANDFILL"], ["#2b5b86", "MIXED"], ["#4b7a3f", "COMPOST"]] },
-  pair: { body: "#1c2534", high: 1.18, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "MIXED"]] },
+  pair: { body: "#1c2534", lid: "#c1c3be", high: 1.18, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "MIXED"]] },
 };
 
 function poster(s: Shape, x: number, y: number, z: number, turn: number, w: number, h: number): void {
@@ -190,10 +190,10 @@ export const THINGS: Record<string, Kind> = {
   bins: {
     far: 190, box: ({ c = "blue" }) => [STATIONS[c]!.boxes.length * 0.56, 1.2, 0.6],
     make(s, { c = "blue" }) {
-      const { body, high, boxes } = STATIONS[c] ?? STATIONS.blue!;
+      const { body, high, boxes, lid } = STATIONS[c] ?? STATIONS.blue!;
       const w = 0.56;
       iron(s, "#17191b").at(0, -0.03, 0).box(boxes.length * w - 0.04, 0.09, 0.5, 0.006);
-      boxes.forEach(([tone, label], i) => wasteBox(s, (i - (boxes.length - 1) / 2) * w, w, high, body, tone, label));
+      boxes.forEach(([tone, label], i) => wasteBox(s, (i - (boxes.length - 1) / 2) * w, w, high, body, tone, label, lid));
       cap(s, 0, high, -0.12, boxes.length * w - 0.04, 0.3, 0, 0.9);
     },
   },
@@ -313,8 +313,8 @@ export const THINGS: Record<string, Kind> = {
       s.use("tinted", "#a9a294", { rough: 0.6, dirt: 0.1 }).at(0, 0.31, 0.0605).sheet(rect(-0.47, 0, 0.94, 0.5), 0.002);
       cap(s, 0, 1.35, 0, 1.08, 0.12, 0, 0.6);
       if (!s.near) return;
-      s.use("tinted", "#4c5a50").at(0, 1.1, 0.0625).text(t, 0.085, "centre", 0.16);
-      for (let i = 0; i < 3; i++) s.at(-0.42, 0.99 - i * 0.055, 0.061).sheet(rect(0, 0, 0.5 + s.chance() * 0.3, 0.014), 0);
+      s.use("tinted", "#4c5a50").at(0, 1.1, 0.0625).text(t, 0.085, "centre", 0.23);
+      for (let i = 0; i < 3; i++) s.at(-0.42, 0.98 - i * 0.055, 0.0625).sheet(rect(0, 0, 0.5 + s.chance() * 0.3, 0.018), 0);
     },
   },
   /** Folding board on the ground in front of a door. */

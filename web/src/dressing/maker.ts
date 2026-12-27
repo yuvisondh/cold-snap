@@ -25,8 +25,8 @@ export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...A
 export interface Dressing {
   things: Thing[];
   runs: Run[];
-  /** Looks of handrails on steps: nearest steps to x, z get this colour, or none. */
-  stairs?: { x: number; z: number; c?: string; none?: boolean }[];
+  /** Looks of handrails on steps: nearest steps to x, z get this colour, or none, and wire panels below them. */
+  stairs?: { x: number; z: number; c?: string; none?: boolean; mesh?: boolean }[];
 }
 
 /** How much of a square is drawn: 3 everything, 2 plain shapes with shadows, 1 without shadows, 0 only what stands tall. */
@@ -68,7 +68,7 @@ export class Maker {
   private readonly heights: Heights;
   private readonly models = new Map<string, Shape>();
   private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
-  private readonly rails = new Map<Steps["stairs"][number], string | undefined>();
+  private readonly rails = new Map<Steps["stairs"][number], { c?: string; mesh?: boolean }>();
 
   constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, private readonly frame: Frame, grid: Float32Array<ArrayBuffer>) {
     // Where the City measured a roof or missed a pond.
@@ -89,7 +89,7 @@ export class Maker {
       const look = looks.find((l) => Math.hypot(l.x - x, l.z - z) < 4);
       const railed = () => stair.treads.length > 2 && mapped.steps.some(({ p, rail }) => rail && stair.line.near(p[0]!, p[1]!).away < 0.3 && stair.line.near(p.at(-2)!, p.at(-1)!).away < 0.3);
       if (look ? look.none : !railed()) continue;
-      this.rails.set(stair, look ? look.c : "#4b1f1c");
+      this.rails.set(stair, look ?? { c: "#4b1f1c" });
       this.square(x, z).stairs.push(stair);
     }
   }
@@ -103,11 +103,11 @@ export class Maker {
 
   private bumps: Heights | undefined;
 
-  /** How far a lawn lies above or below the plain ground: the same sum as `uneven` in streets/heights.ts. */
-  private lawn(x: number, z: number): number {
+  /** How far lawn or asphalt lies above or below the plain ground: the same sums as `uneven` in streets/heights.ts. */
+  private bump(x: number, z: number, fine: number, slow: number): number {
     // Takes a moment to make, and few squares need it.
     this.bumps ??= new Heights(this.frame, this.heights.grid, noiseTile(), 4);
-    return 0.022 * this.bumps.noiseAt(x, z, 0) + 0.03 * this.bumps.noiseAt(x, z, 1) + 0.004;
+    return fine * this.bumps.noiseAt(x, z, 0) + slow * this.bumps.noiseAt(x, z, 1);
   }
 
   /** Height a thing stands on. */
@@ -133,9 +133,9 @@ export class Maker {
     const shape = new Shape(near, seeded(name.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
     for (const { style, spots, first, last, run } of here.pieces) {
       if (style.far <= LEAVES_OUT[level] || !isOut(run.s, season)) continue;
-      style.build(shape, style.lawn ? spots.map(([x, y, z]) => [x, y + this.lawn(x, z), z]) : spots, { first, last }, run);
+      style.build(shape, style.lawn ? spots.map(([x, y, z]) => [x, y + 0.004 + this.bump(x, z, 0.022, 0.03), z]) : spots, { first, last }, run);
     }
-    if (level) for (const stair of here.stairs) stairRails(stair, shape, this.rails.get(stair));
+    if (level) for (const stair of here.stairs) stairRails(stair, shape, this.rails.get(stair)?.c, this.rails.get(stair)?.mesh);
     add(pack(shape));
     const place = new Matrix4();
     for (const thing of here.things) {
@@ -144,7 +144,8 @@ export class Maker {
       const foot = this.foot(thing);
       place.makeRotationY(turnOf(thing.h)).setPosition(thing.x, foot, thing.z);
       const parts = pack(this.model(thing, near, season), place);
-      if (kind.flat) for (const { position } of parts.values()) for (let i = 0; i < position.length; i += 3) position[i + 1]! += this.floor(position[i]!, position[i + 2]!) - foot;
+      const bumpy = near && kind.flat === "asphalt";
+      if (kind.flat) for (const { position } of parts.values()) for (let i = 0; i < position.length; i += 3) position[i + 1]! += this.floor(position[i]!, position[i + 2]!) - foot + (bumpy ? this.bump(position[i]!, position[i + 2]!, 0, 0.012) : 0);
       add(parts);
     }
     return [...made].map(([look, list]) => [look, joinParts(list)]);

@@ -11,7 +11,7 @@ import type { Season } from "./season";
 /** Room for vertices and corners in one mesh, near and far. A look opens another mesh when its last one is full. */
 const ROOM: Partial<Record<Look, [number, number]>> = { tinted: [60000, 160000], concrete: [24000, 60000], wood: [24000, 60000] };
 const LITTLE: [number, number] = [16000, 48000];
-const SHADOWLESS = new Set<Look>(["snow", "glass", "lamp"]);
+const SHADOWLESS = new Set<Look>(["snow", "glass", "lamp", "paint"]);
 
 /** Snow rises on seats, tables and piers with the snow on the ground; see snow.ts. */
 function lifted(material: SurfaceMaterial): Material {
@@ -110,6 +110,7 @@ export class Stage {
   private readonly eye = new Vector3();
   private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
   private readonly snow: Mesh[] = [];
+  private readonly lines: Mesh[] = [];
   private readonly own = new Map<Look, Material>();
 
   /** Squares with anything in them, and with anything tall; empty until the worker has placed it all. */
@@ -179,6 +180,8 @@ export class Stage {
     }
     const lying = shared.snowDepth.value > 0.008;
     for (const mesh of this.snow) mesh.visible = lying;
+    // Snow this deep has covered painted lines by its look alone; drawn any longer, they show as dark bands.
+    for (const mesh of this.lines) mesh.visible = shared.snowDepth.value < 0.03;
   }
 
   private put(look: Look, part: Packed, shadow: boolean): () => void {
@@ -198,6 +201,7 @@ export class Stage {
     const key = `${look}${shadow}`;
     this.pages.set(key, [...(this.pages.get(key) ?? []), page]);
     if (look === "snow") this.snow.push(page.mesh);
+    if (look === "paint") this.lines.push(page.mesh);
     this.show(page.mesh);
     return page;
   }

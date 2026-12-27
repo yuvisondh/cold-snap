@@ -191,7 +191,7 @@ def soccer(x, z, h, long, wide):
     ex, ez = math.sin(math.radians(h)), -math.cos(math.radians(h))
     on = lambda a, b: (round(x + ex * a - ez * b, 2), round(z + ez * a + ex * b, 2))
     l, w = long / 2, wide / 2
-    lines = [[on(-l, w), on(l, w)], [on(-l, -w), on(l, -w)], [on(0, -w), on(0, w)], [on(9.15 * math.cos(math.tau * i / 32), 9.15 * math.sin(math.tau * i / 32)) for i in range(33)]]
+    lines = [[on(-l, w), on(l, w)], [on(-l, -w), on(l, -w)], [on(0, -w), on(0, w)], [on(9.15 * math.cos(math.tau * i / 64), 9.15 * math.sin(math.tau * i / 64)) for i in range(65)]]
     for end in (-1, 1):
         lines.append([on(end * l, -w), on(end * l, w)])
         for deep, half in ((16.5, 20.16), (5.5, 9.16)):
@@ -270,8 +270,9 @@ MAPPED_RUNS = [
 # Mapped fences that look different from what the map says: a point near their start, and the style.
 RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
 
-# Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none.
-STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, "")]
+# Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none,
+# "mesh" for wire panels under the rail. The last one is the west entrance of CCIT: dark red, with fine mesh of the same colour.
+STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""), (-336.9, -269.63, "#6e2722", "mesh")]
 
 # Ground under works that stand in beds, so that nothing is planted through them: x, z, heading, width, length. A little less
 # than they cover, because without the bed there is grass.

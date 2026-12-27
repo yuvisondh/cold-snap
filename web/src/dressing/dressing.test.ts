@@ -141,14 +141,17 @@ describe("models", () => {
 describe("rails", () => {
   it("lay the lines of a playing field on the bumps of its lawn", () => {
     const heights = new Heights(frame, gridOf(terrain, frame), noiseTile(), 4);
-    const { position } = new Map(maker.chunk("-27,2", 3, "summer")).get("tinted")!;
+    const parts = new Map(maker.chunk("-27,2", 3, "summer"));
+    const position = [...parts.get("paint")!.position, ...parts.get("tinted")!.position];
     expect(position.length).toBeGreaterThan(100);
     const above = Array.from({ length: position.length / 3 }, (_, i) => {
       const [x, y, z] = [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
       return y - heights.base(x, z) - 0.022 * heights.noiseAt(x, z, 0) - 0.03 * heights.noiseAt(x, z, 1) - 0.004;
     });
-    expect(Math.min(...above)).toBeGreaterThan(0.045);
-    expect(Math.max(...above)).toBeLessThan(0.07);
+    // The mark itself, and the blades that stand in it.
+    expect(above.filter((y) => Math.abs(y - 0.015) < 0.004).length).toBeGreaterThan(100);
+    expect(Math.min(...above)).toBeGreaterThan(-0.02);
+    expect(Math.max(...above)).toBeLessThan(0.09);
   });
 
   it("follow their steps within 5 cm", () => {

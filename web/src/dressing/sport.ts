@@ -4,23 +4,25 @@ import { iron, TAU, type Kind, type P3 } from "./parts";
 /** Tennis courts and playing fields: what is painted on asphalt, and what stands there. Nets, fences and lines on grass are in rails.ts. */
 
 const LINE = 0.05;
-/** High enough over the asphalt not to flicker, low enough to vanish under the first snow. */
-const OVER = 0.016;
+
+/** The same heights as the paint on roads: close by it follows every bump of the asphalt. */
+const over = (s: Shape) => (s.near ? 0.004 : 0.02);
 
 /** A painted rectangle from one corner to the other, cut so that it can follow the ground. */
 function painted(s: Shape, x0: number, z0: number, x1: number, z1: number): void {
+  const y = over(s);
   const [w, d] = [x1 - x0, z1 - z0];
   const n = Math.max(Math.ceil(Math.max(w, d) / (s.near ? 1 : 2)), 1);
   for (let i = 0; i < n; i++) {
     const [a, b] = [i / n, (i + 1) / n];
     const [xa, xb, za, zb] = w > d ? [x0 + w * a, x0 + w * b, z0, z1] : [x0, x1, z0 + d * a, z0 + d * b];
-    s.face([[xa, OVER, za], [xa, OVER, zb], [xb, OVER, zb], [xb, OVER, za]]);
+    s.face([[xa, y, za], [xa, y, zb], [xb, y, zb], [xb, y, za]]);
   }
 }
 
 /** Lines of a tennis court, 23.77 by 10.97 metres. Its net stands across the middle. */
 function court(s: Shape): void {
-  s.use("tinted", "#cfcdc6", { rough: 0.85, dirt: 0.3 }).at();
+  s.use("paint", "#dcdad2", { wear: 0.32, dirt: 0.3 }).at();
   const [long, wide, single, service] = [11.885, 5.485, 4.115, 6.4];
   for (const side of [1, -1]) {
     for (const z of [wide, single]) painted(s, -long, side * z - LINE / 2, long, side * z + LINE / 2);
@@ -36,12 +38,12 @@ const REACH = 1.25;
 
 /** Yellow lane and half circle in front of a hoop. The post stands on the origin. */
 function lane(s: Shape): void {
-  s.use("tinted", "#b8963a", { rough: 0.85, dirt: 0.4 }).at();
+  s.use("paint", "#d3a21c", { wear: 0.42, dirt: 0.3 }).at();
   const [half, from, to] = [2.45, REACH - 0.6, REACH + 4.6];
   for (const side of [1, -1]) painted(s, side * half - LINE / 2, from, side * half + LINE / 2, to);
   painted(s, -half, to - LINE / 2, half, to + LINE / 2);
   const n = s.near ? 16 : 8;
-  const on = (k: number, r: number): P3 => [Math.cos((k / n) * Math.PI) * r, OVER, to + Math.sin((k / n) * Math.PI) * r];
+  const on = (k: number, r: number): P3 => [Math.cos((k / n) * Math.PI) * r, over(s), to + Math.sin((k / n) * Math.PI) * r];
   for (let i = 0; i < n; i++) s.face([on(i, 1.775), on(i + 1, 1.775), on(i + 1, 1.825), on(i, 1.825)]);
 }
 
@@ -86,8 +88,8 @@ function goal(s: Shape): void {
 }
 
 export const SPORT: Record<string, Kind> = {
-  court: { far: 210, flat: true, make: court },
-  lane: { far: 120, flat: true, make: lane },
+  court: { far: 210, flat: "asphalt", make: court },
+  lane: { far: 120, flat: "asphalt", make: lane },
   hoop: { far: 260, post: () => 0.06, make: hoop },
   /** n is its height. */
   mast: { far: 900, post: () => 0.17, make: (s, { n = 15, c }) => mast(s, n, c === "steel") },
