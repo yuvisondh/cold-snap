@@ -137,9 +137,9 @@ function sofa(build: Builder, s: Spot, colour: number, simple: boolean): void {
   }
   s.box(build, cloth, -0.8, 0.8, 0.12, 0.3, -0.29, 0.38, "fk");
   for (const u of [-0.88, 0.84]) for (const o of [-0.32, 0.34]) s.box(build, LEG, u, u + 0.04, 0, 0.12, o, o + 0.04, "fklr");
-  for (const u of [-0.8, 0.005]) {
-    cushion(build, cloth, s, [u, u + 0.795], [0.28, 0.45], [-0.2, 0.42], 0.035);
-    cushion(build, cloth, s, [u, u + 0.795], [0.24, 0.84], [-0.3, -0.12], 0.04, -0.07);
+  for (const u of [-0.8, 0]) {
+    cushion(build, cloth, s, [u, u + 0.8], [0.28, 0.45], [-0.2, 0.42], 0.035);
+    cushion(build, cloth, s, [u, u + 0.8], [0.24, 0.84], [-0.3, -0.12], 0.04, -0.07);
   }
   for (const u of [-0.93, 0.8]) cushion(build, cloth, s, [u, u + 0.13], [0.12, 0.6], [-0.36, 0.42], 0.03);
 }

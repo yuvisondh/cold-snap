@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry } from "three/webgpu";
 import meta from "../../../data/distance/shape.json";
 import { seeded } from "../world/random";
 import type { Piece } from "./arc";
+import { bends } from "./lie";
 import { readNear, type Near } from "./near";
 
 /*
@@ -13,9 +14,7 @@ import { readNear, type Near } from "./near";
 export type Tier = "laptop" | "phone";
 type Rings = readonly number[];
 
-/** Along the campus edge the land follows the ground of the campus this closely. */
-const CLOSE = 0.1;
-/** There it drops almost straight down, so that no gap shows. A slope would lie over hollows of the campus, such as the cutting of the railway. */
+/** At the campus edge the land drops almost straight down, so that no gap shows. A slope would lie over hollows of the campus, such as the cutting of the railway. */
 export const DROP = { in: 0.5, down: 7 };
 
 export interface Data {
@@ -75,20 +74,6 @@ function spokes(every: number): Float32Array {
 
 /** Metres from the middle to the side of the campus rectangle. */
 const edge = (angle: number) => Math.min(meta.half[0]! / Math.max(Math.abs(Math.sin(angle)), 1e-9), meta.half[1]! / Math.max(Math.abs(Math.cos(angle)), 1e-9));
-
-/** Shares of the way from 0 to 1 at which a straight line over the ground needs a point to stay close to it. */
-function bends(ground: (share: number) => number, metres: number, from = 0, to = 1): number[] {
-  const [y0, y1] = [ground(from), ground(to)];
-  // Four looks a metre: the ground has a height every 2 m, with kinks between.
-  const steps = Math.ceil((to - from) * metres * 4);
-  let [worst, where] = [CLOSE, 0];
-  for (let i = 1; i < steps; i++) {
-    const share = from + ((to - from) * i) / steps;
-    const off = Math.abs(ground(share) - y0 - ((y1 - y0) * i) / steps);
-    if (off > worst) [worst, where] = [off, share];
-  }
-  return where ? [...bends(ground, metres, from, where), where, ...bends(ground, metres, where, to)] : [];
-}
 
 /** Hills, valley and mountains. `wild` is the share of open prairie: 0 in town, 1 on Nose Hill and in the mountains. */
 export function landGeometry(data: Data, campusHeight: (x: number, z: number) => number): BufferGeometry {
