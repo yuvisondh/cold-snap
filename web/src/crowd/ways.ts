@@ -1,4 +1,6 @@
+import { ramps, steps } from "../../../data/osm/streets.json";
 import type { Nav } from "../nav";
+import { Line } from "../streets/lines";
 import type { GroundKind } from "../world/ground";
 
 /** Where people can walk: ways between real doors, and how much room there is beside them. Plain numbers. */
@@ -16,6 +18,36 @@ const SHOULDER = 0.32;
 const REACH = 2.5;
 const SLICE = 0.25;
 const SLICES = (2 * REACH) / SLICE + 1;
+/** Metres that people draw together sideways for each metre they walk. */
+const GATHER = 0.15;
+
+/** Pieces of the low walls beside steps and of the walls of sunken ways, by squares of 8 m. The map of the ground does not show them. */
+interface Wall { x: number; z: number; dx: number; dz: number }
+const SQUARE = 8;
+/** From the edge of the way to the middle of the wall. */
+const THICK = 0.11;
+const squareOf = (x: number, z: number) => (Math.floor(x / SQUARE) + 4096) * 8192 + Math.floor(z / SQUARE) + 4096;
+const walls = new Map<number, Wall[]>();
+/** `spare` metres before and after the way, people already keep between its walls. */
+function wall(p: number[], half: number, spare: number, stands: (corner: number) => boolean): void {
+  const line = new Line(p);
+  const ends = line.corners.map((c, i) => {
+    const { x, z, lx, lz } = line.spot(c);
+    const on = i === 0 ? -spare : i === line.corners.length - 1 ? spare : 0;
+    return [x + lx * half - lz * on, z + lz * half + lx * on] as const;
+  });
+  for (let i = 1; i < ends.length; i++) {
+    if (!stands(i - 1) && !stands(i)) continue;
+    const [[x, z], [bx, bz]] = [ends[i - 1]!, ends[i]!];
+    const piece = { x, z, dx: bx - x, dz: bz - z };
+    for (let c = Math.floor((Math.min(x, bx) - REACH) / SQUARE); c * SQUARE <= Math.max(x, bx) + REACH; c++) for (let r = Math.floor((Math.min(z, bz) - REACH) / SQUARE); r * SQUARE <= Math.max(z, bz) + REACH; r++) {
+      const square = squareOf(c * SQUARE, r * SQUARE);
+      if (!walls.get(square)?.push(piece)) walls.set(square, [piece]);
+    }
+  }
+}
+for (const { p, w } of steps) for (const side of [1, -1]) wall(p, side * (w / 2 + THICK), 0.5, () => true);
+for (const { p, w, f, l, r } of ramps) for (const [side, top] of [[1, l], [-1, r]] as const) wall(p, side * (w / 2 + THICK), 0, (i) => top[i]! - f[i]! > 0.4);
 
 export interface Door {
   place: string;
@@ -289,10 +321,24 @@ export class Ways {
       const wide = track.x[b]! - track.x[a]!, deep = track.z[b]! - track.z[a]!;
       const l = Math.sqrt(wide * wide + deep * deep) || 1;
       const rx = -deep / l, rz = wide / l;
+      // As far as the next wall on each side.
+      let left = -Infinity, right = Infinity;
+      const near = walls.get(squareOf(track.x[i]!, track.z[i]!));
+      if (near) for (let k = 0; k < near.length; k++) {
+        const { x, z, dx, dz } = near[k]!;
+        const across = rx * dz - rz * dx;
+        if (Math.abs(across) < 1e-6) continue;
+        const wx = x - track.x[i]!, wz = z - track.z[i]!;
+        const along = (wx * rz - wz * rx) / across;
+        if (along < 0 || along > 1) continue;
+        const o = (wx * dz - wz * dx) / across;
+        if (o < 0) left = Math.max(left, o);
+        else right = Math.min(right, o);
+      }
       for (let k = 0; k < SLICES; k++) {
         const o = k * SLICE - REACH;
         const kind = UNDERFOOT[this.kindAt(track.x[i]! + rx * o, track.z[i]! + rz * o)];
-        under[k] = kind === ROAD ? (crossing[i] ? HARD : BAD) : kind;
+        under[k] = o < left || o > right ? BAD : kind === ROAD ? (crossing[i] ? HARD : BAD) : kind;
       }
       // On a narrow walk people step onto the grass beside it to let others by.
       const hard = room(under, false, 1.6, found) && found[1]! - found[0]! > 0.8;
@@ -317,6 +363,11 @@ export class Ways {
     for (let i = 3; i < n - 4; i++) {
       for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.high[i]!); tries++) track.high[i] = Math.max(track.high[i]! - 0.25, track.low[i]!);
       for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.low[i]!); tries++) track.low[i] = Math.min(track.low[i]! + 0.25, track.high[i]!);
+    }
+    // Friends draw together on the way to a narrow place, not at its first step.
+    for (let i = n - 2; i >= 0; i--) {
+      const left = Math.max(track.low[i]!, track.low[i + 1]! - GATHER * STEP), right = Math.min(track.high[i]!, track.high[i + 1]! + GATHER * STEP);
+      if (left <= right) track.low[i] = left, track.high[i] = right;
     }
     return true;
   }
