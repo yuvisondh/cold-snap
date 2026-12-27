@@ -15,7 +15,7 @@
       "part": "main",
       "sides": ["S"],
       "azimuth": 180,
-      "wall": "metal#c3c8cb",
+      "wall": "metal#a7aeb5",
       "trim": "glass#4d5a86",
       "window": {
         "type": "strip",
@@ -29,10 +29,10 @@
         "frame": "metal#8d9296",
         "note": "continuous band of glass on each upper storey, shaded by stacked fins"
       },
-      "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and in front of it three long flat metal fins 0.85 m apart (four on the ground floor), standing 0.67 m out. The first is 2.6 m above the lower edge of the glass. They run almost end to end and stop beside the green screens.",
+      "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and in front of it three long flat metal fins 0.85 m apart (four on the ground floor), standing 0.67 m out. The first is 2.6 m above the lower edge of the glass. A fin is a pale nose with dark tilted slats behind it, held by a pale bar at every column. They run almost end to end and stop beside the green screens.",
       "features": [
-        "Steel panels about 1.6 x 0.8 m, each slightly dished so it catches the sky differently: 70 columns between plain steel posts 0.53 m wide at the corners",
-        "Two bright green screens of upright metal blades, 1.2 m apart and 1.0 m deep. Each blade is a curved sheet: its smooth round back faces west, its front edge is a flat strip, and its hollow east side carries a tube and small shelves about 0.5 m apart",
+        "Steel panels about 1.6 x 0.8 m, each a shallow tray that stands out furthest at its lower edge: bright bevels upright, a thin dark lap below. 70 columns between plain steel posts 0.53 m wide at the corners",
+        "Two bright green screens of upright metal blades, 1.2 m apart and 1.0 m deep. Each blade is a curved sheet: its smooth round back faces west, its front edge is a flat strip that shines pale green, the half next to the wall lies in shadow, and its hollow east side carries a tube and small shelves about 0.5 m apart",
         "Tall screen: 15 blades, x -2.7 to 13.9, in two rows at 12.05-15.2 and 15.8-18.9 m. A dark slot with a metal rail lies between the rows; two more rails run under the lower row and behind the top of the upper one",
         "Wide screen over the south door: 18 blades, x -50.2 to -30.0, 4.9-8.5 m, under a plain pale strip 1.3 m high that reaches up to the shingles; the same strip lies above the tall screen",
         "Behind the tall screen smooth steel sheet without shingles, 13 columns wide (x -5.7 to 14.8), from one row below it up to the strip",
@@ -43,7 +43,7 @@
     {
       "part": "main",
       "sides": ["E", "W"],
-      "wall": "metal#c3c8cb",
+      "wall": "metal#a7aeb5",
       "trim": "glass#4d5a86",
       "window": {
         "type": "punched",
@@ -65,7 +65,7 @@
       "part": "main",
       "sides": ["N"],
       "azimuth": 359,
-      "wall": "metal#c3c8cb",
+      "wall": "metal#a7aeb5",
       "trim": "glass#4d5a86",
       "window": {
         "type": "punched",
@@ -154,7 +154,7 @@
   "assumptions": [
     "Panel and fin sizes read against storey height, about 15 percent uncertain.",
     "The walls stand 1.5 m inside the City outline, which follows the roof plate.",
-    "South wall: measured in two photographs whose cameras were solved, the University's evening picture from the south-west (average error 0.3 of 1500 pixels) and Wikimedia Commons DSC00147 from the south-east, CC0 (1.2 of 5472 pixels). Points seen in both agree to 5 cm. Screens, rails and fins are good to 0.1 m; the clear panes, the pale strip and the smooth sheet to 0.3 m. The bulge of a blade (0.2 m) and the height of a fin's nose (0.13 m) are by eye.",
+    "South wall: measured in two photographs whose cameras were solved, the University's evening picture from the south-west (average error 0.3 of 1500 pixels) and Wikimedia Commons DSC00147 from the south-east, CC0 (1.2 of 5472 pixels). Points seen in both agree to 5 cm. Screens, rails and fins are good to 0.1 m; the clear panes, the pale strip and the smooth sheet to 0.3 m. The bulge of a blade (0.2 m), the height of a fin's nose (0.13 m) and the bevels of the steel trays are by eye. The shadow on the blades and between the slats is painted: darker colours stand in for it.",
     "These measures are fitted to this model: places in proportion between its end walls, heights in proportion between its storeys.",
     "Smooth steel behind the tall screen: seen in DSC00147 as a strip 0.8 m wide east of the last blade, below the lower rail and above the upper one, and as a blurred green reflection in the west. Behind the wide screen the same is a guess.",
     "The green box on the north side: place, size and ribs are by eye, about 2 m uncertain. No photograph shows it closely.",
