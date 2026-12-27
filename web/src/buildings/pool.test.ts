@@ -190,3 +190,23 @@ for (const tier of ["laptop", "phone"] as const) {
     expect(pool.meshes[0]!.visible).toBe(true);
   }, 60_000);
 }
+
+test("a building is there again after it was hidden, though the script has let go of its corners", () => {
+  const owners = new Map(buildings.slice(0, 20).map((b, i) => [b.id, [parts[i]!]]));
+  const pool = new Pool(owners, () => new MeshBasicNodeMaterial());
+  const { index, attributes, drawRange, boundingSphere } = pool.meshes[0]!.geometry;
+  const before = index!.array.slice();
+  // What the graphics chip answers once it has a list.
+  for (const list of [...Object.values(attributes), index!]) (list as BufferAttribute).onUploadCallback();
+  expect(attributes["position"]!.array).toHaveLength(0);
+  expect(boundingSphere!.radius).toBeGreaterThan(10);
+
+  const third = buildings[2]!.id;
+  pool.show(third, false);
+  pool.update();
+  expect(drawRange.count).toBe(before.length - parts[2]!.index.length);
+  pool.show(third, true);
+  pool.update();
+  expect(drawRange.count).toBe(before.length);
+  expect(index!.array).toEqual(before);
+});
