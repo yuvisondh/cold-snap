@@ -129,7 +129,10 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
       const line = mix(float(560), float(1900), summer);
       const lying = smoothstep(-160, 160, height.add(ribs.mul(900)).sub(line)).mul(rock.mul(0.87).add(0.1));
       colour.assign(mix(colour, vec3(0.15, 0.15, 0.152).mul(ribs.mul(0.9).add(1)), rock));
-      colour.assign(mix(colour, SNOW, lying.mul(smoothstep(-0.7, -0.4, ribs).mul(0.75).add(0.25))));
+      // Spurs too small for the mesh turn away from the sun: white in the light, blue in the shade.
+      const spurs = mx_noise_float(vec3(place.x.div(1300), height.div(700), place.y.div(1300)).add(50));
+      const peaks = mix(vec3(0.34, 0.43, 0.6), vec3(0.96, 0.97, 1), smoothstep(-0.12, 0.1, spurs));
+      colour.assign(mix(colour, peaks, lying.mul(smoothstep(-0.7, -0.4, ribs).mul(0.75).add(0.25))));
     });
     return mix(colour, SNOW, shared.snowCover.mul(smoothstep(900, 400, height)).mul(0.4));
   })();
