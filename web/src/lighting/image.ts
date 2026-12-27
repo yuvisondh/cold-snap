@@ -297,8 +297,8 @@ export class Image {
       for (const each of falls) each.visible = true;
       if (temporal) {
         velocity.setProjectionMatrix(null as unknown as Matrix4);
-        camera.projectionMatrix.copy(this.still);
-        camera.projectionMatrixInverse.copy(this.still).invert();
+        // Made afresh, not put back: three.js turns the camera to reversed depth only while it draws the first frame.
+        camera.updateProjectionMatrix();
       }
 
       this.fallsNow.value = falls.length;

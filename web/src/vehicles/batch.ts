@@ -31,15 +31,26 @@ export class Batch {
     // One buffer for all per-copy numbers: graphics cards allow only eight buffers per model.
     this.data = new InstancedInterleavedBuffer(new Float32Array(capacity * NUMBERS), NUMBERS, 1);
     this.data.setUsage(DynamicDrawUsage);
-    geometry.setAttribute("paint", new InterleavedBufferAttribute(this.data, 4, 0));
-    geometry.setAttribute("power", new InterleavedBufferAttribute(this.data, 4, 4));
-    geometry.setAttribute("doors", new InterleavedBufferAttribute(this.data, 4, 8));
+    this.addNumbers(geometry);
     this.mesh = new InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
     this.mesh.count = 0;
     this.mesh.visible = false;
+  }
+
+  private addNumbers(geometry: BufferGeometry): void {
+    geometry.setAttribute("paint", new InterleavedBufferAttribute(this.data, 4, 0));
+    geometry.setAttribute("power", new InterleavedBufferAttribute(this.data, 4, 4));
+    geometry.setAttribute("doors", new InterleavedBufferAttribute(this.data, 4, 8));
+  }
+
+  /** Another model for the same copies. */
+  replace(geometry: BufferGeometry): void {
+    this.addNumbers(geometry);
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
   }
 
   put(key: string, matrix: Matrix4, trim: Trim): void {
