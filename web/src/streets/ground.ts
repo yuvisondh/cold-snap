@@ -207,12 +207,13 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
 
   /**
    * Metres of snow per pixel, below 0 where none lies: the grid is too coarse for its thin rim. Crumbs of several sizes break the line.
+   * They cut only what is thinner than 13 mm, where the sheet has sunk to a film; a cut through thicker snow leaves a dark step.
    */
   const crumbled = Fn(() => {
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const m = around(p).toVar();
-    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4).max(film(m as unknown as V4)).add(crumbs.mul(0.045)).sub(0.002), -1);
+    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4).max(film(m as unknown as V4)).add(crumbs.max(-0.25).mul(0.045)).sub(0.002), -1);
   });
 
   /**
@@ -283,8 +284,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     if (!snow) {
       material.maskNode = there() as never;
       material.layNode = lay();
-      // Trodden slush turns white before the sheet begins.
-      material.snowNode = smoothstep(-0.034, 0, groundSnow).mul(step(0.004, shared.snowDepth));
+      // Trodden slush turns white in the last centimetres before the sheet begins. A cleared road gives -0.03.
+      material.snowNode = smoothstep(-0.012, 0.004, groundSnow).mul(step(0.004, shared.snowDepth));
     }
     else {
       material.maskNode = crumbled().greaterThan(0) as never;
