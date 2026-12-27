@@ -118,7 +118,7 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     // A rough surface in a narrow place sees walls more than sky.
     const at = (direction: Vec3, roughness: Float): Vec3 => {
       const share = around.a.clamp(0.05, 1);
-      return sky.soft(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
+      return sky.mirrored(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
     };
     // Glass and puddles outdoors ask for more. A puddle lies near the viewer, and what stands beside it must join its
     // image there, so it first looks for what the ray strikes, once per pixel. Glass must above all keep lines straight.

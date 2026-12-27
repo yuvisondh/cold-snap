@@ -78,7 +78,7 @@ export function puff(air: Air, vents: Vent[], since: Vector2[], mark: F, half: b
   const rising = age.mul(-SLOWING).exp().mul(way.z).add(lift.mul(0.667).div(age.max(0.4).pow(0.333)));
   const going = vec3(air.carried.x.mul(way.w), rising, air.carried.y.mul(way.w)) as unknown as V3;
   const before = place(age.sub(air.step).max(0) as unknown as F, gone.sub(air.carried.mul(air.step)) as unknown as V2);
-  return { at, before, going, age, life, radius: radius(age), mouth, look, share: way.w, speed, count: from.length, from };
+  return { at, before, going, age, life, longest: way.x, radius: radius(age), mouth, look, share: way.w, speed, count: from.length, from };
 }
 
 /** White plumes over stacks, roof vents, tunnel vents and manholes in the cold. One draw; nothing is loaded or drawn while it is mild. */
@@ -111,13 +111,15 @@ export class Steam {
     const material = cardMaterial();
     // Plumes far away stand in the haze like everything else.
     material.fog = true;
-    const { at, before, going, age, life, radius, mouth, look, share, speed, count } = puff(air, list, this.past.since, this.mark as unknown as F, this.half);
+    const { at, before, going, age, life, longest, radius, mouth, look, share, speed, count } = puff(air, list, this.past.since, this.mark as unknown as F, this.half);
     const gap = cameraPosition.sub(at).length();
     // The colder and stiller it is, the longer the drops last before the dry air takes them.
     const lasts = mix(float(0.3), float(1), this.amount).div(speed.mul(0.09).add(1)).mul(1.25).min(1);
     const old = age.div(life).div(lasts).min(1).toVar();
     const thin = mouth.w.min(0.7).mul(0.9).div(radius).pow(0.8);
-    const alpha = look.x.mul(this.amount.pow(0.7)).mul(thin).mul(smoothstep(0, 0.03, old)).mul(smoothstep(0.25, 1, old).oneMinus())
+    // The few puffs that live long end up alone. They must be faint by then, or each would show as a ball.
+    const spread = smoothstep(0.2, 0.85, age.div(longest).div(lasts)).oneMinus();
+    const alpha = look.x.mul(this.amount.pow(0.7)).mul(thin).mul(spread).mul(smoothstep(0, 0.03, old)).mul(smoothstep(0.25, 1, old).oneMinus())
       .mul(smoothstep(look.y.mul(0.6), look.y, gap).oneMinus()).mul(smoothstep(0.5, 3.5, gap)).toVar();
 
     // Cards face the camera and are drawn out along the way the steam is going.
@@ -141,11 +143,12 @@ export class Steam {
     const coarse = air.noise.sample(cloth);
     const fine = air.noise.sample(cloth.mul(2.7).add(0.31));
     const uv = varying(corner.mul(2)) as unknown as V2;
-    const round = uv.length();
     const worn = varying(old);
+    // The noise pulls the outline of old steam apart.
+    const round = uv.add(fine.rb.sub(0.5).mul(worn).mul(3)).length().toVar();
     // Young steam holds together. The older it is, the more its shape is the noise's and the less the puff's own, so that it ends in shreds, not in balls.
     const body = coarse.r.mul(0.55).add(fine.g.mul(0.45)).sub(0.5).mul(worn.mul(3.6).add(1)).add(round.oneMinus().mul(worn.mul(-0.6).add(1.2))).add(0.1).sub(worn.mul(0.9));
-    const dense = smoothstep(0, worn.mul(0.3).add(1), body).mul(smoothstep(0.35, 1, round).oneMinus()).toVar();
+    const dense = smoothstep(0, worn.mul(0.3).add(1), body).mul(smoothstep(0.35, 1, round).oneMinus()).mul(smoothstep(0.75, 1, uv.length()).oneMinus()).toVar();
     // Mouths at the ground: the card must not end in a line where it meets the pavement.
     const above = varying(spot.y.sub(mouth.y));
     material.opacityNode = dense.mul(varying(alpha)).mul(smoothstep(-0.05, varying(radius.mul(0.5)), above));
