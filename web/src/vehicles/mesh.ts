@@ -165,6 +165,23 @@ export class Builder {
     }
   }
 
+  /** A round lamp on a curved front: `at` gives the point of the front at a distance sideways and up from the lamp's middle. */
+  disc(at: (dx: number, dy: number) => V3, radius: number, look: Look): void {
+    const rim = (i: number) => at(Math.cos((i / 12) * Math.PI * 2) * radius, Math.sin((i / 12) * Math.PI * 2) * radius);
+    const flat = faceNormal(rim(0), rim(4), rim(8))!;
+    for (let i = 1; i < 11; i++) this.triangle(rim(0), rim(i), rim(i + 1), look, [flat, flat, flat]);
+  }
+
+  /** A wiper at rest along the foot of a windscreen: an arm, and the blade on its outer half. `at` gives a point on the pane. */
+  wiper(w: Wiper, at: (x: number, up: number) => V3, arm: Look, blade: Look): void {
+    const on = (out: number, lift: number): V3 => {
+      const [x, y, z] = at(w.x + out, w.up + out * 0.06);
+      return [x, y, z + lift];
+    };
+    this.tube(on(0, 0.03), on(w.reach * 0.6, 0.055), 0.013, 5, arm);
+    this.tube(on(w.reach * 0.22, 0.025), on(w.reach, 0.025), 0.011, 4, blade);
+  }
+
   geometry(): BufferGeometry {
     const count = this.looks.length;
     const normal = new Int8Array(count * 4);

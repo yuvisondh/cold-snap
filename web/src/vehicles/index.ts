@@ -18,8 +18,8 @@ import { Signs, type Sign } from "./signs";
 import { PLATFORM, STATION } from "./place";
 import { buildStation, CLOSED } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
-import { TRUCK, trainDoors } from "./train";
-import { carPoses, Trains, type Train } from "./trains";
+import { TRUCK, trainDoors, trainSign } from "./train";
+import { carPoses, Trains, type CarPoses, type Train } from "./trains";
 import { Traffic, type Disc, type Scene } from "./traffic";
 
 export { underStationRoof } from "./station";
@@ -89,7 +89,7 @@ export async function create(world: World): Promise<Module> {
   const fleet = new Fleet(world, random);
   objects.push(...fleet.meshes);
 
-  const signs = new Signs(station.signs.length + 24);
+  const signs = new Signs(station.signs.length + 32);
   station.signs.forEach((sign, i) => signs.set(i, sign));
   objects.push(signs.mesh);
 
@@ -170,6 +170,7 @@ export async function create(world: World): Promise<Module> {
 
     let next = station.signs.length;
     for (const bus of buses.list) next = busSigns(signs, next, bus, at);
+    for (const train of trains.list) next = trainSigns(signs, next, train, at);
     signs.mesh.count = next;
 
     openDoors();
@@ -305,23 +306,43 @@ function busSigns(signs: Signs, next: number, bus: Bus, eye: { x: number; z: num
   const main = bus.long ? BUS.front : BUS.city;
   busOn(bus, main.nose - main.base, FRONT);
   if (Math.hypot(FRONT.x - eye.x, FRONT.z - eye.z) > 110) return next;
-  const [front, back] = [busAt(bus, main.nose - main.base, FRONT), busAt(bus, main.nose, HERE)];
+  stand(busAt(bus, main.nose, HERE), busAt(bus, main.nose - main.base, FRONT));
+  let words = WORDS.get(bus.id);
+  if (!words) WORDS.set(bus.id, (words = `${bus.route} ${headsignOf(bus.id) ?? ""}`.toUpperCase()));
+  putSign(signs, next++, -0.85, 2.56, main.nose - 0.055, 0, 1.7, 0.24, words);
+  putSign(signs, next++, -1.292, 2.42, main.nose - 2.75, -Math.PI / 2, 0.95, 0.17, words);
+  if (!bus.long) putSign(signs, next++, 0.35, 2.42, main.tail - 0.006, Math.PI, 0.7, 0.22, bus.route);
+  return next;
+}
+
+/** The destination at both ends of a train. */
+function trainSigns(signs: Signs, next: number, train: Train, eye: { x: number; z: number }): number {
+  const { y, z, width, height } = trainSign(train.kind);
+  for (let end = 0; end < 2; end++) {
+    const { joint, front, rear } = carPoses(train, end * (train.cars - 1), TRUCK, POSES);
+    if (Math.hypot(joint.x - eye.x, joint.z - eye.z) > 90) continue;
+    stand(joint, end ? rear : front);
+    let words = WORDS.get(train.id);
+    if (!words) WORDS.set(train.id, (words = (headsignOf(train.id) ?? "").toUpperCase()));
+    putSign(signs, next++, -width / 2, y, z, 0, width, height, words);
+  }
+  return next;
+}
+
+/** Turns BODY into the space of a vehicle that stands on two points of its way. */
+function stand(back: Pose, front: Pose): void {
   const length = Math.hypot(front.x - back.x, front.y - back.y, front.z - back.z);
   const [fx, fy, fz] = [(front.x - back.x) / length, (front.y - back.y) / length, (front.z - back.z) / length];
   const flat = Math.hypot(fx, fz);
   const [lx, lz] = [fz / flat, -fx / flat];
   BODY.set(lx, -fx * fy / flat, fx, back.x, 0, flat, fy, back.y, lz, -fz * fy / flat, fz, back.z, 0, 0, 0, 1);
-  const put = (x: number, y: number, z: number, turn: number, width: number, height: number, text: string) => {
-    SIGN.matrix.makeRotationY(turn).setPosition(x, y, z).premultiply(BODY);
-    signs.set(next++, Object.assign(SIGN, { width, height, text }));
-  };
-  let words = WORDS.get(bus.id);
-  if (!words) WORDS.set(bus.id, (words = `${bus.route} ${headsignOf(bus.id)}`.toUpperCase()));
-  put(-0.85, 2.56, main.nose - 0.055, 0, 1.7, 0.24, words);
-  put(-1.292, 2.42, main.nose - 2.75, -Math.PI / 2, 0.95, 0.17, words);
-  if (!bus.long) put(0.35, 2.42, main.tail - 0.006, Math.PI, 0.7, 0.22, bus.route);
-  return next;
 }
+
+function putSign(signs: Signs, i: number, x: number, y: number, z: number, turn: number, width: number, height: number, text: string): void {
+  SIGN.matrix.makeRotationY(turn).setPosition(x, y, z).premultiply(BODY);
+  signs.set(i, Object.assign(SIGN, { width, height, text }));
+}
+const POSES: CarPoses = { joint: pose(), front: pose(), rear: pose() };
 const FRONT = pose();
 const BODY = new Matrix4();
 const SIGN: Sign = { matrix: new Matrix4(), width: 0, height: 0, text: "", style: "led" };

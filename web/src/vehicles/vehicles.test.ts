@@ -8,6 +8,7 @@ import { Builder } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
+import { carLength, trainHalf } from "./train";
 
 const file = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.url));
 const terrain = new Terrain(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
@@ -128,6 +129,17 @@ test("the spiral ramp opens onto the footpath at its lower end", () => {
   expect(fences).toBe(0);
 }, 60000);
 
+test("nothing inside a train sticks out through its front", () => {
+  for (const kind of ["s200", "sd160"] as const) {
+    const position = trainHalf(kind).body.geometry().getAttribute("position");
+    let reach = 0;
+    for (let i = 0; i < position.count; i++) if (position.getY(i) > 0.75) reach = Math.max(reach, position.getZ(i));
+    // The coupler, lower down, reaches the full length; the nose ends some 0.3 m before it.
+    expect(reach, kind).toBeLessThan(carLength(kind) / 2 - 0.22);
+    expect(reach, kind).toBeGreaterThan(carLength(kind) / 2 - 0.4);
+  }
+});
+
 describe("road vehicles close up", () => {
   const KINDS: CarKind[] = ["sedan", "suv", "pickup", "van", "plow"];
 
@@ -170,7 +182,7 @@ describe("road vehicles close up", () => {
       car(kind, "near", glass);
       return [kind, glass, 0.6] as const;
     });
-    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const]) {
+    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const, ["s200", trainHalf("s200").glass, 10.8] as const, ["sd160", trainHalf("sd160").glass, 11.2] as const]) {
       const geometry = glass.geometry();
       const [position, finish] = [geometry.getAttribute("position"), geometry.getAttribute("finish")];
       let swept = 0;

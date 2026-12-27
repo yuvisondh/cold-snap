@@ -219,11 +219,7 @@ function ends(shape: Shape, b: Builder): void {
     for (const side of [-1, 1]) {
       // Two round lamps with chrome rings in a dark housing that follows the curve.
       for (const x of [0.74, 0.94]) for (const [r, lift, look] of [[0.092, 0.014, CHROME], [0.074, 0.02, HEAD]] as const) {
-        const rim = (i: number): V3 => {
-          const [dx, dy] = [Math.cos((i / 12) * Math.PI * 2) * r, Math.sin((i / 12) * Math.PI * 2) * r];
-          return [side * x + dx, 0.75 + dy, nose - curve(Math.abs(side * x + dx)) + lift];
-        };
-        for (let i = 1; i < 11; i++) b.triangle(rim(0), rim(i), rim(i + 1), look);
+        b.disc((dx, dy) => [side * x + dx, 0.75 + dy, nose - curve(Math.abs(side * x + dx)) + lift], r, look);
       }
       b.box([side > 0 ? 1.12 : -1.24, 2.88, nose - 0.45], [side > 0 ? 1.24 : -1.12, 2.93, nose - 0.35], AMBER);
       // Mirror on an arm in front of the corner.
@@ -235,15 +231,7 @@ function ends(shape: Shape, b: Builder): void {
     // The bumper wraps round the corners and has a rounded edge.
     const bumper: [y: number, out: number][] = [[0.27, 0], [0.31, 0.05], [0.5, 0.06], [0.55, 0.035], [0.56, -0.02]];
     b.sheet(NOSE.length, bumper.length, (k, j) => [NOSE[k]![0] + (k > 2 ? bumper[j]![1] * 0.5 : 0), bumper[j]![0], nose - NOSE[k]![1] + bumper[j]![1] * (k > 2 ? 0.5 : 1)], () => TRIM, true);
-    // At rest the wipers lie along the foot of the windscreen: an arm, and the blade on its outer half.
-    for (const w of WIPERS) {
-      const on = (out: number, lift: number): V3 => {
-        const [x, y, z] = windscreen(nose, (w.x + out) / HALF, (w.up + out * 0.06) / (ROWS[HEAD_ROW]![1] - ROWS[SILL]![1]));
-        return [x, y, z + lift];
-      };
-      b.tube(on(0, 0.03), on(w.reach * 0.6, 0.055), 0.013, 5, TRIM);
-      b.tube(on(w.reach * 0.22, 0.025), on(w.reach, 0.025), 0.011, 4, BLACK);
-    }
+    for (const w of WIPERS) b.wiper(w, (x, up) => windscreen(nose, x / HALF, up / (ROWS[HEAD_ROW]![1] - ROWS[SILL]![1])), TRIM, BLACK);
     // Bicycle rack folded up against the front.
     for (const y of [0.62, 0.95]) b.tube([-0.7, y, nose + 0.12], [0.7, y, nose + 0.12], 0.02, 5, TRIM);
     for (const x of [-0.7, 0, 0.7]) b.tube([x, 0.5, nose + 0.05], [x, 0.98, nose + 0.12], 0.018, 5, TRIM);

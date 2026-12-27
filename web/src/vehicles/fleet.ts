@@ -9,7 +9,7 @@ import { car, carSize, driver, driverSeat, type CarKind } from "./car";
 import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
 import { Builder } from "./mesh";
-import { trainHalf, trainJoint, TRUCK, type TrainKind } from "./train";
+import { trainHalf, trainJoint, trainSeat, TRUCK, type TrainKind } from "./train";
 import { carPoses, type CarPoses, type Train } from "./trains";
 import type { Car, Traffic } from "./traffic";
 
@@ -38,7 +38,7 @@ export class Fleet {
   readonly meshes: InstancedMesh[] = [];
   readonly puffs: Puffs;
   private readonly batches: Batch[] = [];
-  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch }>;
+  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch; seat: Matrix4 }>;
   private readonly joint: Batch;
   private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; glass: Batch }>;
   private readonly busFar: Batch;
@@ -76,7 +76,7 @@ export class Fleet {
     };
     for (const kind of TRAINS) {
       const half = trainHalf(kind, this.warm);
-      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40) };
+      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
@@ -176,6 +176,11 @@ export class Fleet {
           model.body.put(key, this.matrix, trim);
           set(trim.power, 0, 0, night, 0);
           model.glass.put(key, this.matrix, trim);
+          if (first && this.driver) {
+            set(trim.paint, 0.03, 0.04, 0.07, 0);
+            set(trim.doors, 0, 0);
+            this.driver.put(key, this.part.multiplyMatrices(this.matrix, model.seat), trim);
+          }
         } else {
           set(trim.power, head, tail, 0.15 + 9 * night, 1);
           model.far.put(key, this.matrix, trim);
