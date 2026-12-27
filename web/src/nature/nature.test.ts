@@ -4,6 +4,7 @@ import { texture } from "three/tsl";
 import { describe, expect, it } from "vitest";
 import type { GroundKind } from "../world/ground";
 import { seeded } from "../world/random";
+import { CAMPUS } from "../world/world";
 import { Area, Planted, type GroundFile } from "./areas";
 import { growth, tallest } from "./grass";
 import { lying } from "./litter";
@@ -77,6 +78,22 @@ describe("grass", () => {
   it("never grows on roads or in buildings", () => {
     expect(grow(-3).density).toBe(0);
     expect(grow(25).density).toBe(0);
+  });
+
+  it("puts weeds on paving into the crack at a wall, and leaves the forecourt before it clean", () => {
+    const court = { ground: { kindAt: (x: number) => (x < 20 ? "paved" : "building") } } as never;
+    const weeds = (x: number) => Array.from({ length: 400 }, (_, i) => growth(court, [], x, i * 0.7).density).filter((d) => d > 0.05).length;
+    // A few clumps, no row: 2 to 12 of 100 places.
+    expect(weeds(19.9)).toBeGreaterThan(8);
+    expect(weeds(19.9)).toBeLessThan(48);
+    expect(weeds(19.6)).toBe(0);
+  });
+
+  it("ends with the campus, beyond which nobody knows where the roads are", () => {
+    const lawn = (x: number, z: number) => growth({ ground: { kindAt: () => "grass" } as never }, [], x, z).density;
+    expect(lawn(88, CAMPUS.minZ + 2)).toBeGreaterThan(0);
+    expect(lawn(88, CAMPUS.minZ - 1)).toBe(0);
+    expect(lawn(CAMPUS.maxX + 1, 0)).toBe(0);
   });
 
   it("is thinner beside the path and longer against the wall", () => {

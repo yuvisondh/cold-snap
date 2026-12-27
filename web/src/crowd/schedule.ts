@@ -41,16 +41,19 @@ const NONE: Break[] = [];
 /** Minutes at which classes end and start. */
 export const breaks = (day: number): readonly Break[] => (day === 1 || day === 3 || day === 5 ? SHORT : day === 2 || day === 4 ? LONG : NONE);
 
+/** Rises from 0 to 1 between two minutes and falls again between two others. */
+function swell(minute: number, from: number, full: number, drain: number, gone: number): number {
+  return Math.max(Math.min((minute - from) / (full - from), (gone - minute) / (gone - drain), 1), 0);
+}
+
 /** 0 to 1: how much of a class change is under way. It swells quickly once classes end and drains until just after the next start. */
 export function changeover({ day, minute }: Moment): number {
-  let most = 0;
-  const swell = (from: number, full: number, drain: number, gone: number) => {
-    const up = Math.min(Math.max((minute - from) / (full - from), 0), 1);
-    const down = Math.min(Math.max((gone - minute) / (gone - drain), 0), 1);
-    most = Math.max(most, Math.min(up, down));
-  };
-  if (day >= 1 && day <= 5) swell(7 * 60 + 25, 7 * 60 + 45, 7 * 60 + 58, 8 * 60 + 5); // first classes
-  for (const { end, start } of breaks(day)) swell(end, end + 3, start - 2, start + 5);
+  let most = day >= 1 && day <= 5 ? swell(minute, 7 * 60 + 25, 7 * 60 + 45, 7 * 60 + 58, 8 * 60 + 5) : 0; // first classes
+  const all = breaks(day);
+  for (let i = 0; i < all.length; i++) {
+    const { end, start } = all[i]!;
+    most = Math.max(most, swell(minute, end, end + 3, start - 2, start + 5));
+  }
   return most;
 }
 

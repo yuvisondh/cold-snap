@@ -94,6 +94,18 @@ export class Ways {
   private readonly heap = new Heap();
   private readonly tracks = new Map<string, Track[]>();
   private made = 0;
+  // Working space, kept because a way is worked out in most frames while people set off. `line` holds x, z and flag of each corner.
+  private readonly line: number[] = [];
+  private corners = 0;
+  private readonly xs: number[] = [];
+  private readonly zs: number[] = [];
+  private readonly marks: number[] = [];
+  private low = new Float32Array(512);
+  private high = new Float32Array(512);
+  private crossing = new Uint8Array(512);
+  private readonly under = new Uint8Array(SLICES);
+  private readonly found = new Float64Array(2);
+  private readonly spot = { x: 0, z: 0, dx: 0, dz: 0 };
   /** Cost of each path per metre: people keep off lawns unless the way round is much longer. */
   private readonly effort: Float32Array;
   /** New walks that may still be worked out now. The owner refills it every frame, so no frame has too much to do. */
@@ -175,16 +187,16 @@ export class Ways {
   private follow(start: number, tree: Tree): Track[] {
     const { nodes, edges } = this.nav;
     const out: Track[] = [];
-    let line: [number, number, number][] = [];
+    this.corners = 0;
     let begun = start;
     let spoiled = false;
     const finish = (end: number) => {
-      if (!spoiled && line.length > 1) {
-        const [from, to] = [this.doorAt.get(begun), this.doorAt.get(end)];
-        const track = from && to && this.make(line, from, to);
+      if (!spoiled && this.corners > 1) {
+        const from = this.doorAt.get(begun), to = this.doorAt.get(end);
+        const track = from && to && this.make(from, to);
         if (track) out.push(track);
       }
-      line = [];
+      this.corners = 0;
       spoiled = false;
       begun = end;
     };
@@ -198,9 +210,14 @@ export class Ways {
       } else {
         if (e.on === "road" && e.m > 6) spoiled = true;
         const flag = e.on === "crossing" || e.on === "road" ? CROSSING : e.kind === "stairs" ? STAIRS : 0;
-        const bends = (e.a === node ? e.pts ?? [] : [...(e.pts ?? [])].reverse()).map(([x, z]) => [x, z, flag] as [number, number, number]);
-        const [a, b] = [nodes[node]!, nodes[other]!];
-        line.push([a.x, a.z, flag], ...bends, [b.x, b.z, flag]);
+        const a = nodes[node]!, b = nodes[other]!;
+        const bends = e.pts?.length ?? 0;
+        this.corner(this.corners++, a.x, a.z, flag);
+        for (let i = 0; i < bends; i++) {
+          const bend = e.pts![e.a === node ? i : bends - 1 - i]!;
+          this.corner(this.corners++, bend[0], bend[1], flag);
+        }
+        this.corner(this.corners++, b.x, b.z, flag);
       }
       node = other;
       if (tree.next[node]! < 0) finish(node);
@@ -208,103 +225,122 @@ export class Ways {
     return out;
   }
 
-  /** Evens a line out to a point per metre, rounds its corners, and measures the room to each side. */
-  private make(line: [number, number, number][], from: Door, to: Door): Track | null {
-    // Doors: begin and end behind the wall, so people come out of it and go into it.
-    const beside = (d: Door, out: number): [number, number, number] => {
-      const a = (d.facing * Math.PI) / 180;
-      return [d.x + Math.sin(a) * out, d.z - Math.cos(a) * out, 0];
-    };
-    line = [beside(from, -0.9), beside(from, 1.2), ...line.slice(1, -1), beside(to, 1.2), beside(to, -0.9)];
-    const xs: number[] = [], zs: number[] = [], flags: number[] = [];
+  private corner(i: number, x: number, z: number, flag: number): void {
+    this.line[i * 3] = x;
+    this.line[i * 3 + 1] = z;
+    this.line[i * 3 + 2] = flag;
+  }
+
+  /** A point straight out from a door, or behind its wall. */
+  private beside(i: number, d: Door, out: number): void {
+    const a = (d.facing * Math.PI) / 180;
+    this.corner(i, d.x + Math.sin(a) * out, d.z - Math.cos(a) * out, 0);
+  }
+
+  /** Evens the line out to a point per metre, rounds its corners, and measures the room to each side. */
+  private make(from: Door, to: Door): Track | null {
+    const { line, xs, zs, marks } = this;
+    // Doors: begin and end behind the wall, so people come out of it and go into it. The first and last corner were the doors themselves.
+    const inner = this.corners - 2;
+    for (let i = (inner + 1) * 3 - 1; i >= 3; i--) line[i + 3] = line[i]!;
+    this.beside(0, from, -0.9);
+    this.beside(1, from, 1.2);
+    this.beside(inner + 2, to, 1.2);
+    this.beside(inner + 3, to, -0.9);
+    let n = 0;
     let carry = 0;
-    for (let i = 1; i < line.length; i++) {
-      const [ax, az] = line[i - 1]!;
-      const [bx, bz, flag] = line[i]!;
-      const length = Math.hypot(bx - ax, bz - az);
+    for (let i = 3; i < (inner + 4) * 3; i += 3) {
+      const ax = line[i - 3]!, az = line[i - 2]!, wide = line[i]! - ax, deep = line[i + 1]! - az;
+      const length = Math.sqrt(wide * wide + deep * deep);
       for (; carry <= length; carry += STEP) {
         const t = length ? carry / length : 0;
-        xs.push(ax + (bx - ax) * t);
-        zs.push(az + (bz - az) * t);
-        flags.push(flag);
+        xs[n] = ax + wide * t;
+        zs[n] = az + deep * t;
+        marks[n++] = line[i + 2]!;
       }
       carry -= length;
     }
-    const n = xs.length;
     if (n < 12) return null;
-    const soft = (v: number[]) => v.map((p, i) => {
-      const reach = Math.min(2, i, n - 1 - i);
-      let sum = 0;
-      for (let k = -reach; k <= reach; k++) sum += v[i + k]!;
-      return reach ? sum / (2 * reach + 1) : p;
-    });
     const track: Track = {
-      id: this.made++, x: Float32Array.from(soft(xs)), z: Float32Array.from(soft(zs)), low: new Float32Array(n), high: new Float32Array(n),
-      flags: Uint8Array.from(flags), length: (n - 1) * STEP,
+      id: this.made++, x: new Float32Array(n), z: new Float32Array(n), low: new Float32Array(n), high: new Float32Array(n),
+      flags: new Uint8Array(n), length: (n - 1) * STEP,
     };
+    for (let i = 0; i < n; i++) {
+      const reach = Math.min(2, i, n - 1 - i);
+      let x = 0, z = 0;
+      for (let k = i - reach; k <= i + reach; k++) x += xs[k]!, z += zs[k]!;
+      track.x[i] = x / (2 * reach + 1);
+      track.z[i] = z / (2 * reach + 1);
+      track.flags[i] = marks[i]!;
+    }
     return this.measure(track) ? track : null;
   }
 
   private measure(track: Track): boolean {
     const n = track.x.length;
     const { flags } = track;
-    const low = new Float32Array(n), high = new Float32Array(n);
-    const under = new Uint8Array(SLICES);
-    const crossing = new Uint8Array(n);
+    if (this.low.length < n) [this.low, this.high, this.crossing] = [new Float32Array(2 * n), new Float32Array(2 * n), new Uint8Array(2 * n)];
+    const { low, high, crossing, under, found } = this;
+    crossing.fill(0, 0, n);
     for (let i = 0; i < n; i++) for (let k = Math.max(i - 2, 0); k < Math.min(i + 3, n); k++) crossing[i]! |= flags[k]! & CROSSING;
-    const found: [number, number] = [0, 0];
     let blocked = 0;
     for (let i = 0; i < n; i++) {
-      const [a, b] = [Math.max(i - 1, 0), Math.min(i + 1, n - 1)];
-      const l = Math.hypot(track.x[b]! - track.x[a]!, track.z[b]! - track.z[a]!) || 1;
-      const rx = -(track.z[b]! - track.z[a]!) / l, rz = (track.x[b]! - track.x[a]!) / l;
+      const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1);
+      const wide = track.x[b]! - track.x[a]!, deep = track.z[b]! - track.z[a]!;
+      const l = Math.sqrt(wide * wide + deep * deep) || 1;
+      const rx = -deep / l, rz = wide / l;
       for (let k = 0; k < SLICES; k++) {
         const o = k * SLICE - REACH;
         const kind = UNDERFOOT[this.kindAt(track.x[i]! + rx * o, track.z[i]! + rz * o)];
         under[k] = kind === ROAD ? (crossing[i] ? HARD : BAD) : kind;
       }
       // On a narrow walk people step onto the grass beside it to let others by.
-      const hard = room(under, false, 1.6, found) && found[1] - found[0] > 0.8;
+      const hard = room(under, false, 1.6, found) && found[1]! - found[0]! > 0.8;
       if (hard || room(under, true, 0.8, found)) {
         const limit = hard ? REACH : 0.6;
-        low[i] = Math.max(found[0], Math.min(-limit, found[1]));
-        high[i] = Math.min(found[1], Math.max(limit, found[0]));
-      } else if (i >= 4 && i <= n - 5) blocked++;
+        low[i] = Math.max(found[0]!, Math.min(-limit, found[1]!));
+        high[i] = Math.min(found[1]!, Math.max(limit, found[0]!));
+      } else {
+        low[i] = high[i] = 0;
+        if (i >= 4 && i <= n - 5) blocked++;
+      }
       if (blocked) return false;
     }
     // Agree with the neighbours, so nobody is pinched where the room changes.
     for (let i = 0; i < n; i++) {
-      const [a, c] = [Math.max(i - 1, 0), Math.min(i + 1, n - 1)];
+      const a = Math.max(i - 1, 0), c = Math.min(i + 1, n - 1);
       const left = Math.max(low[a]!, low[i]!, low[c]!), right = Math.min(high[a]!, high[i]!, high[c]!);
       track.low[i] = left <= right ? left : low[i]!;
       track.high[i] = left <= right ? right : high[i]!;
     }
     // Look again along the finished edges and pull them in where they touch something between two points.
-    const p = { x: 0, z: 0, dx: 0, dz: 0 };
-    const bad = (i: number, lane: number) => {
-      for (let half = 0; half < 1; half += 0.5) {
-        pointOn(track, i + half, lane, p);
-        const kind = UNDERFOOT[this.kindAt(p.x, p.z)];
-        if (kind === BAD || (kind === ROAD && !crossing[i])) return true;
-      }
-      return false;
-    };
     for (let i = 3; i < n - 4; i++) {
-      for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && bad(i, track.high[i]!); tries++) track.high[i] = Math.max(track.high[i]! - 0.25, track.low[i]!);
-      for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && bad(i, track.low[i]!); tries++) track.low[i] = Math.min(track.low[i]! + 0.25, track.high[i]!);
+      for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.high[i]!); tries++) track.high[i] = Math.max(track.high[i]! - 0.25, track.low[i]!);
+      for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.low[i]!); tries++) track.low[i] = Math.min(track.low[i]! + 0.25, track.high[i]!);
     }
     return true;
   }
+
+  /** Whether an edge at this point, or half way to the next, is in a wall or on a road. */
+  private touches(track: Track, i: number, lane: number): boolean {
+    for (let half = 0; half < 1; half += 0.5) {
+      pointOn(track, i + half, lane, this.spot);
+      const kind = UNDERFOOT[this.kindAt(this.spot.x, this.spot.z)];
+      if (kind === BAD || (kind === ROAD && !this.crossing[i])) return true;
+    }
+    return false;
+  }
 }
 
+const good = (kind: number, grass: boolean) => kind === HARD || (grass && kind === GRASS);
+
 /** The stretch of good ground nearest to the middle, less a shoulder at each side. False when it is further off than `furthest`. */
-function room(under: Uint8Array, grass: boolean, furthest: number, out: [number, number]): boolean {
-  const good = (k: number) => under[k] === HARD || (grass && under[k] === GRASS);
+function room(under: Uint8Array, grass: boolean, furthest: number, out: Float64Array): boolean {
   let nearest = Infinity;
   for (let i = 0; i < SLICES; i++) {
-    if (!good(i)) continue;
+    if (!good(under[i]!, grass)) continue;
     let j = i;
-    while (j + 1 < SLICES && good(j + 1)) j++;
+    while (j + 1 < SLICES && good(under[j + 1]!, grass)) j++;
     let from = i * SLICE - REACH, to = j * SLICE - REACH;
     if (i > 0) from += SHOULDER;
     if (j < SLICES - 1) to -= SHOULDER;
