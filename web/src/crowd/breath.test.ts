@@ -7,7 +7,7 @@ import type { Actor } from "./renderer";
 const FRAME = 1 / 60;
 
 function stage(temperature = -5) {
-  const world = { camera: { position: { x: 0, y: 1.7, z: 3 } }, weather: { temperature }, player: { indoors: false } };
+  const world = { camera: { position: { x: 0, y: 1.7, z: 3 } }, weather: { temperature }, player: { indoors: false }, lamps: [] as World["lamps"] };
   const person = (row: number, x = 0) => ({ row, seed: (row * 0.37 + 0.5) % 1, shown: true, pose: { x, y: 0, z: 0, heading: 0, look: 0, leanForward: 0, height: 1, sex: "f" } });
   const visitor = person(0), others: ReturnType<typeof person>[] = [];
   const breath = new Breath(world as unknown as World);
@@ -51,6 +51,15 @@ describe("breath in the cold", () => {
     const { run, world } = stage();
     world.player.indoors = true;
     expect(Math.max(...run(5))).toBe(0);
+  });
+
+  it("shines near lamps and not far from them", () => {
+    const { run, world, breath } = stage();
+    const red = () => breath["lit"].getX(0);
+    world.lamps.push({ x: 3, y: 4, z: 0, colour: [40, 30, 20] }, { x: 60, y: 4, z: 0, colour: [4000, 3000, 2000] });
+    while (!run(FRAME)[0]);
+    expect(red()).toBeGreaterThan(40 / 20);
+    expect(red()).toBeLessThan(40 / 9);
   });
 
   it("comes faster from a runner", () => {

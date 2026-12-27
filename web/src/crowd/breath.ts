@@ -19,6 +19,8 @@ interface Puff {
   /** Which way it was blown. */
   dx: number; dz: number;
   start: number;
+  /** Lamp light where it began. */
+  red: number; green: number; blue: number;
   /** Where the person was a frame ago. */
   lastX: number; lastZ: number;
   gone: boolean;
@@ -31,6 +33,8 @@ export class Breath {
   private readonly at = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
   /** Which way it was blown along x and z, a number of its own, and how dense it is. */
   private readonly blown = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+  /** Light of the lamps around it, for a white thing. */
+  private readonly lit = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
   private readonly puffs = new Map<number, Puff>();
   private clock = 0;
   private count = 0;
@@ -44,6 +48,7 @@ export class Breath {
     geometry.instanceCount = 0;
     const at = instancedBufferAttribute(this.at, "vec4") as unknown as Node<"vec4">;
     const blown = instancedBufferAttribute(this.blown, "vec4") as unknown as Node<"vec4">;
+    const lit = instancedBufferAttribute(this.lit, "vec4") as unknown as Node<"vec4">;
     const age = at.w;
     const material = new NodeMaterial();
     Object.assign(material, { transparent: true, depthWrite: false, lights: false, fog: false });
@@ -57,13 +62,16 @@ export class Breath {
     const spread = axis.mul(corner.x.mul(along.length().mul(0.7).add(1))).add(vec2(axis.y.negate(), axis.x).mul(corner.y)).mul(size);
     material.vertexNode = cameraProjectionMatrix.mul(vec4(eye.add(vec3(spread, 0)), 1));
 
-    // Lit by the sky alone: it is too thin to show the sun.
-    material.colorNode = mix(shared.groundLight, shared.skyLight, 0.75).div(Math.PI);
+    // Lit by the sky and by lamps: it is too thin to show the sun.
+    material.colorNode = varying(mix(shared.groundLight, shared.skyLight, 0.75).add(lit.xyz.mul(shared.night)).div(Math.PI));
     const strength = varying(blown.w.mul(smoothstep(0, 0.1, age)).mul(smoothstep(0.3, 1, age).oneMinus()).mul(eye.length().smoothstep(0.3, 0.9)));
     const place = varying(vec3(corner.mul(2.6), blown.z.mul(40).add(age.mul(0.9))));
-    const torn = smoothstep(-0.9, 0.35, mx_noise_float(place).add(mx_noise_float(place.mul(2.3)).mul(0.5)));
-    const middle = varying(corner.mul(2)).length().pow(2).oneMinus().max(0).pow(1.5);
-    material.opacityNode = strength.mul(middle).mul(torn);
+    const [slow, fast] = [mx_noise_float(place).toVar(), mx_noise_float(place.mul(2.3)).toVar()];
+    const torn = smoothstep(-0.9, 0.35, slow.add(fast.mul(0.5)));
+    // The noise pulls the outline apart as it ages, or each would show as a ball. Nothing reaches the edge of the card.
+    const from = varying(corner.mul(2)).toVar();
+    const middle = from.add(vec2(slow, fast).mul(varying(age)).mul(0.9)).length().pow(2).oneMinus().max(0).pow(1.5);
+    material.opacityNode = strength.mul(middle).mul(torn).mul(smoothstep(0.7, 1, from.length()).oneMinus());
     material.mrtNode = keepBelow();
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -81,14 +89,14 @@ export class Breath {
     } else if (this.puffs.size) this.puffs.clear();
     (this.mesh.geometry as InstancedBufferGeometry).instanceCount = this.count;
     this.mesh.visible = this.count > 0;
-    this.at.needsUpdate = this.blown.needsUpdate = true;
+    this.at.needsUpdate = this.blown.needsUpdate = this.lit.needsUpdate = true;
   }
 
   private breathe({ pose, row, seed, shown }: Actor, dt: number, dense: number): void {
     const { camera } = this.world;
     if (this.count >= MOST || !shown || (pose.x - camera.position.x) ** 2 + (pose.z - camera.position.z) ** 2 > NEAR ** 2) return;
     let puff = this.puffs.get(row);
-    if (!puff) this.puffs.set(row, (puff = { x: 0, y: 0, z: 0, dx: 0, dz: 0, start: this.clock - HANGS - seed * (CALM - HANGS), lastX: pose.x, lastZ: pose.z, gone: true }));
+    if (!puff) this.puffs.set(row, (puff = { x: 0, y: 0, z: 0, dx: 0, dz: 0, red: 0, green: 0, blue: 0, start: this.clock - HANGS - seed * (CALM - HANGS), lastX: pose.x, lastZ: pose.z, gone: true }));
     const moved = Math.hypot(pose.x - puff.lastX, pose.z - puff.lastZ);
     puff.lastX = pose.x;
     puff.lastZ = pose.z;
@@ -102,6 +110,7 @@ export class Breath {
       puff.y = pose.y + pose.height * (pose.sex === "f" ? 1.53 : 1.62);
       puff.z = pose.z + puff.dz * reach;
       puff.start = this.clock;
+      this.light(puff);
       puff.gone = false;
     }
     const seconds = this.clock - puff.start;
@@ -109,6 +118,19 @@ export class Breath {
     // Blown out for a hand's width or two, then it drifts with the wind and rises a little.
     const out = 0.26 * (1 - Math.exp(-3.5 * seconds)), drift = seconds * seconds * 0.12;
     this.at.setXYZW(this.count, puff.x + puff.dx * out + shared.wind.value.x * drift, puff.y - out * 0.15 + seconds * 0.07, puff.z + puff.dz * out + shared.wind.value.y * drift, seconds / HANGS);
+    this.lit.setXYZ(this.count, puff.red, puff.green, puff.blue);
     this.blown.setXYZW(this.count++, puff.dx, puff.dz, seed, dense);
+  }
+
+  /** Adds up the lamps within 20 m. Once for each breath is enough. */
+  private light(puff: Puff): void {
+    puff.red = puff.green = puff.blue = 0;
+    for (const { x, y, z, colour } of this.world.lamps) {
+      const square = (x - puff.x) ** 2 + (y - puff.y) ** 2 + (z - puff.z) ** 2 + 0.5;
+      if (square > 400) continue;
+      puff.red += colour[0] / square;
+      puff.green += colour[1] / square;
+      puff.blue += colour[2] / square;
+    }
   }
 }
