@@ -11,6 +11,8 @@ export interface Trim {
 }
 
 const NUMBERS = 12;
+/** Three.js writes the length of a list of matrices into the shader, and every length is a program of its own: a batch takes the shortest of these that holds its copies. */
+const ROOMS = [64, 220];
 
 /**
  * Many copies of one model in one draw. Call `put` for every copy each frame, then `flush`.
@@ -26,13 +28,15 @@ export class Batch {
   private readonly filled: Uint32Array;
   private frame = 1;
 
-  constructor(geometry: BufferGeometry, material: Material, private readonly capacity: number) {
-    this.filled = new Uint32Array(capacity);
+  /** Draws at most `most` copies. */
+  constructor(geometry: BufferGeometry, material: Material, private readonly most: number) {
+    const room = ROOMS.find((n) => n >= most) ?? most;
+    this.filled = new Uint32Array(room);
     // One buffer for all per-copy numbers: graphics cards allow only eight buffers per model.
-    this.data = new InstancedInterleavedBuffer(new Float32Array(capacity * NUMBERS), NUMBERS, 1);
+    this.data = new InstancedInterleavedBuffer(new Float32Array(room * NUMBERS), NUMBERS, 1);
     this.data.setUsage(DynamicDrawUsage);
     this.addNumbers(geometry);
-    this.mesh = new InstancedMesh(geometry, material, capacity);
+    this.mesh = new InstancedMesh(geometry, material, room);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -43,7 +47,8 @@ export class Batch {
   private addNumbers(geometry: BufferGeometry): void {
     geometry.setAttribute("paint", new InterleavedBufferAttribute(this.data, 4, 0));
     geometry.setAttribute("power", new InterleavedBufferAttribute(this.data, 4, 4));
-    geometry.setAttribute("doors", new InterleavedBufferAttribute(this.data, 4, 8));
+    // Up to eight attributes, the matrices included, models without doors share one build of their shader.
+    if (geometry.hasAttribute("slide")) geometry.setAttribute("doors", new InterleavedBufferAttribute(this.data, 4, 8));
   }
 
   /** Another model for the same copies. */
@@ -56,7 +61,7 @@ export class Batch {
   put(key: string, matrix: Matrix4, trim: Trim): void {
     let slot = this.slots.get(key);
     if (slot === undefined) {
-      if (this.keys.length >= this.capacity) return;
+      if (this.keys.length >= this.most) return;
       slot = this.keys.push(key) - 1;
       this.slots.set(key, slot);
     }
