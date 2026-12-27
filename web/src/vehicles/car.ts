@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from "three/webgpu";
+import { Matrix4 } from "three/webgpu";
 import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
@@ -457,7 +457,7 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
       const a = side > 0 ? Math.PI - (k / 12) * Math.PI * 2 : (k / 12) * Math.PI * 2;
       return [side * (shape.half + 0.117) + rounded(Math.cos(a)) * 0.105 * size, y + r + rounded(Math.sin(a)) * r * size, zAt(s) + z * deep];
     };
-    const rings = [[0.86, -0.9], [1, -1], [0.97, 0.1], [0.8, 0.72], [0.42, 1], [0, 1.04]] as const;
+    const rings: [size: number, z: number][] = [[0.86, -0.9], [1, -1], [0.97, 0.1], [0.8, 0.72], [0.42, 1], [0, 1.04]];
     b.sheet(13, rings.length, (k, j) => rim(side > 0 ? 12 - k : k, ...rings[j]!), (_, j) => (truckLike || j === 0 ? TRIM : PAINT));
     for (let k = 1; k < 11; k++) {
       const [q, u] = side > 0 ? [k, k + 1] : [k + 1, k];
