@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from shapely import STRtree, make_valid, prepare, union_all
+from shapely import STRtree, contains_xy, make_valid, prepare, union_all
 from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -187,3 +187,43 @@ def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     assert count > 110
     assert not short, short
     assert not lonely, lonely
+
+
+def ground_at(x, z):
+    """Height of the bare ground as the page smooths it (web/src/streets/heights.ts), with the lifted points."""
+    meta = json.loads((DATA / "city" / "terrain.json").read_text())
+    grid = np.fromfile(DATA / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+    for i, y in MAPPED["lift"]:
+        grid.flat[i] = y
+    u, v = (x - meta["x"]) / meta["cell"], (z - meta["z"]) / meta["cell"]
+    c, r = np.floor(u).astype(int), np.floor(v).astype(int)
+    part = lambda t: [(1 - t) ** 3 / 6, (3 * t**3 - 6 * t * t + 4) / 6, (-3 * t**3 + 3 * t * t + 3 * t + 1) / 6, t**3 / 6]  # noqa: E731
+    across, down = part(u - c), part(v - r)
+    return sum(down[j] * across[i] * grid[r + j - 1, c + i - 1] for i in range(4) for j in range(4))
+
+
+def test_paving_does_not_climb_walls(built):
+    """The survey runs through walls and bends the ground at them. Paving 1.5 m from a wall may lie 0.3 m below its foot at most."""
+    clear, outdoors = area("clear"), built.difference(lay_ground.outdoors())
+    steps = union_all([LineString(list(zip(s["p"][::2], s["p"][1::2]))).buffer(s["w"] / 2 + 0.5) for s in MAPPED["steps"]])
+    for shape in (outdoors, steps):
+        prepare(shape)
+    spots = []
+    for p in lay_ground.pieces(outdoors, 1):
+        for ring in (p.exterior, *p.interiors):
+            s = np.arange(0.5, ring.length, 1.0)
+            a, q, b = (np.array([ring.interpolate(v + o).coords[0] for v in s]).reshape(-1, 2) for o in (-0.2, 0, 0.2))
+            n = np.stack([(b - a)[:, 1], (a - b)[:, 0]], 1) / np.maximum(np.hypot(*(b - a).T), 0.01)[:, None]
+            spots += [np.hstack([q + n * k * o for o in (0.15, 0.8, 1.5)]) for k in (1, -1)]
+    spots = np.vstack(spots)
+    spots = spots[(np.abs(spots[:, 0] + 325) < 915) & (np.abs(spots[:, 1] - 51) < 789)]
+    foot, half, far = spots[:, :2], spots[:, 2:4], spots[:, 4:]
+    keep = ~contains_xy(outdoors, *foot.T) & ~contains_xy(outdoors, *far.T) & contains_xy(clear, *half.T) & contains_xy(clear, *far.T) & ~contains_xy(steps, *foot.T)
+    foot, far = foot[keep], far[keep]
+    assert len(foot) > 8000
+    rise = ground_at(*foot.T) - ground_at(*far.T)
+    high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
+    # What is left are real slopes beside a wall, and the loading ramp of MacEwan Hall around (-375, 59).
+    assert len(high) < 45, high
+    assert rise.max() < 0.9, high[:5]
+    assert not [h for h in high if 62 < h[0] < 126 and 62 < h[1] < 132], high

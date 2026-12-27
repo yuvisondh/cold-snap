@@ -114,10 +114,15 @@ def footprints():
     return walls, walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
 
 
+def survey():
+    """The City's 2 m heights: where the grid lies, and world metres."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    return meta, np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+
+
 def terrain():
     """Ground height in world metres at x, z."""
-    meta = json.loads((HERE / "city" / "terrain.json").read_text())
-    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+    meta, grid = survey()
 
     def height(x, z):
         c, r = round((x - meta["x"]) / meta["cell"]), round((z - meta["z"]) / meta["cell"])
@@ -148,6 +153,34 @@ def pools(ponds, height):
                 lift.append([r * meta["cols"] + c, round(float(sum(h * w for h, w in near) / sum(w for _, w in near)), 3)])
         out += [{"p": flat(p.exterior.coords[:-1]), "y": round(float(level), 2)} for p in inside]
     return out, lift
+
+
+# Sunken courts of Murray Fraser Hall: their doors were set to the open ground, so the rule below holds at them too.
+COURTS = [box(76, 112, 96, 132), box(104, 98, 126, 120), box(62, 62, 98, 84)]
+# Landing between the two flights of nine steps down to the southern court.
+LANDING, LEVEL = Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.6), -1.15
+APART = 0.3  # metres
+
+
+def behind_walls():
+    """The survey runs through buildings, so points behind a wall bend the ground in front of it. No ground is drawn there:
+    where they are APART from the open ground in front, they take its height. Ground at public doors stays as it was measured."""
+    meta, grid = survey()
+    x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
+    doors = shapely.union_all([Point(d["x"], d["z"]).buffer(4) for d in lay_ground.public_doors()]).difference(shapely.union_all(COURTS))
+    hidden = shapely.contains_xy(lay_ground.buildings().difference(lay_ground.outdoors()).buffer(1), x, z)
+    total, share = np.zeros(grid.shape), np.zeros(grid.shape)
+    for i in range(-2, 3):
+        for j in range(-2, 3):
+            if i or j:
+                w = np.roll(~hidden, (i, j), (0, 1)) * math.hypot(i, j) ** -3
+                share += w
+                total += w * np.roll(grid, (i, j), (0, 1))
+    level = np.where(share > 0, total / np.maximum(share, 1e-9), grid)
+    level[~hidden | shapely.contains_xy(doors, x, z)] = np.nan
+    lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
+    lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
+    return [[i, y] for i, y in lift.items()]
 
 
 def doorsteps(height):
@@ -907,7 +940,7 @@ def main():
     shapely.prepare(clear)
 
     ponds, lift = pools(kinds.get("water", []), terrain())
-    lift += doorsteps(terrain())
+    lift += behind_walls() + doorsteps(terrain())
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
     for e in paths["edges"] if paths else []:
