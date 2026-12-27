@@ -112,20 +112,36 @@ def footprints():
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
     well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
-    return walls, shapely.union_all([well_inside, *halls()])
+    floors, sills = rooms(height)
+    return walls, well_inside.union(floors).difference(sills)
 
 
-def halls():
-    """Floor behind the glass of every public door. Some models stand outside the City's outline, and paving would show in them."""
-    floors = []
+def rooms(height):
+    """Floors the ground would show on: rooms up to the wall itself, and the first metres behind every public door, because
+    some models stand outside the City's outline. And the sills: a hall's floor reaches 0.6 m out of its door, but there the
+    ground goes on."""
+    solid = lay_ground.buildings().difference(lay_ground.outdoors())
+    out, floors, sills = [], [], []
     for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
         shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
-        floors.append((p["y"] if "y" in p else min(p["slope"][2], p["slope"][5]), Polygon(shell, holes).buffer(0.02)))
-    out = []
+        low, top = (p["y"], p["y"]) if "y" in p else sorted((p["slope"][2], p["slope"][5]))
+        floor = Polygon(shell, holes).buffer(0.02)
+        floors.append((low, floor))
+        if any(low - 0.15 < height(x, z) < top + p["h"] for x, z in shell):
+            out.append(floor.intersection(solid))
     for d in lay_ground.public_doors():
         behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
-        out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))
-    return out
+        level = [f for y, f in floors if abs(y - d["y"]) < 1.5]
+        out.append(shapely.union_all([f for f in level if f.intersects(behind)]).intersection(behind))
+        if not opens_on(d, level):
+            sills.append(lay_ground.before(d, 0, 0.7, d["width"] / 2 + 0.1))
+    return shapely.union_all(out), shapely.union_all(sills)
+
+
+def opens_on(door, floors):
+    """Whether a door leads from one building straight into the next."""
+    ahead = Point(door["x"] + door["ax"] * 1.2, door["z"] + door["az"] * 1.2)
+    return any(f.contains(ahead) for f in floors)
 
 
 def survey():
@@ -173,8 +189,12 @@ def pools(ponds, height):
 
 # Sunken courts of Murray Fraser Hall: their doors were set to the open ground, so the rule below holds at them too.
 COURTS = [box(76, 112, 96, 132), box(104, 98, 126, 120), box(62, 62, 98, 84)]
-# Landing between the two flights of nine steps down to the southern court.
-LANDING, LEVEL = Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15
+LEVELS = [
+    # Landing between the two flights of nine steps down to the southern court.
+    (Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15),
+    # Behind the west door of CCIT, whose sill lies at 5.67. The survey falls to 4.5 there, the terrace outside lies at 6.0.
+    (box(-331, -273, -327, -267), 5.63),
+]
 APART = 0.3  # metres
 DECKED = 2.2  # metres around a walk over a deck
 
@@ -202,7 +222,8 @@ def behind_walls(paths):
     level[~hidden | shapely.contains_xy(shapely.union_all([doors, decks, tracks]), x, z)] = np.nan
     level[:2] = level[-2:] = level[:, :2] = level[:, -2:] = np.nan  # `roll` wraps around, and the land beyond goes on from these points.
     lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
-    lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
+    for place, y in LEVELS:
+        lift |= {int(i): y for i in np.flatnonzero(shapely.contains_xy(place, x, z))}
     return [[i, y] for i, y in lift.items()]
 
 

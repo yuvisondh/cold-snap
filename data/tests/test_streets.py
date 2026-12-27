@@ -168,6 +168,11 @@ def test_courts_drain_and_walks_have_manholes(road, built):
         assert not wrong, (name, wrong[:5])
 
 
+def test_no_strip_of_lawn_is_too_narrow_to_mow():
+    """Two surveys leave gaps between walks that belong together: 252 of them, 890 m2, before they were paved."""
+    assert lay_ground.strips(lay_ground.kinds()).area < 40
+
+
 def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     """2.5 m deep and 0.6 m wider than the frame on each side, with a way to the walks of the campus, which are 1.2 m wide or more."""
     clear = area("clear")
@@ -227,6 +232,8 @@ def test_paving_does_not_climb_walls(built):
     high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
     # What is left are real slopes beside a wall. The loading ramp of MacEwan Hall is one between walls.
     high = [h for h in high if not (-381 < h[0] < -369 and 56 < h[1] < 64)]
+    # A pocket of 4 m2 in the terrace over the eastern court of Murray Fraser Hall, 1 m from a drop of 4 m: too close for a 2 m grid.
+    high = [h for h in high if not (107 < h[0] < 112 and 95 < h[1] < 100)]
     assert len(high) < 45, high
     assert high[0][2] < 0.9, high[:5]
     assert not [h for h in high if 62 < h[0] < 126 and 62 < h[1] < 132], high
@@ -241,6 +248,17 @@ def test_the_plaza_meets_the_west_door_of_professional_faculties():
     assert ground[out < 1.5].min() > door["y"] - 0.2
     walk = np.linspace([97.6, 74.2], [101.9, 92.7], 80)
     assert np.ptp(ground_at(*walk.T)) < 0.15
+
+
+def test_the_ground_meets_the_sill_of_every_public_door():
+    """No step of more than a stair's riser at the sill, and nothing steep in the first metre."""
+    off = []
+    for d in lay_ground.public_doors():
+        for out in (0.1, 0.3, 1.0):
+            by = float(ground_at(np.array(d["x"] + d["ax"] * out), np.array(d["z"] + d["az"] * out))) - d["y"]
+            if abs(by) > 0.2:
+                off.append((d["place"], d["id"], out, round(by, 2)))
+    assert not off, off
 
 
 def test_the_ground_under_the_tracks_is_the_survey():
@@ -261,6 +279,31 @@ def test_the_rim_of_the_height_grid_is_the_survey():
 def test_no_ground_is_drawn_behind_public_doors():
     pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
     gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0) for r in CITY["inside"]])
+    pieces = json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]
+    floors = [(p["y"], Polygon(pairs(p["rings"][0]))) for p in pieces if "y" in p]
     for d in lay_ground.public_doors():
         for back in (0.4, 1.2, 1.8):  # Interiors' floors go at least this deep.
             assert contains_xy(gone, d["x"] - d["ax"] * back, d["z"] - d["az"] * back), (d["place"], d["x"], d["z"], back)
+        between = any(abs(y - d["y"]) < 1.5 and f.contains(Point(d["x"] + d["ax"] * 1.2, d["z"] + d["az"] * 1.2)) for y, f in floors)  # From one building into the next.
+        for out in (0.1, 0.3, 0.6):
+            assert between or not contains_xy(gone, d["x"] + d["ax"] * out, d["z"] + d["az"] * out), (d["place"], d["x"], d["z"], out)
+
+
+def test_no_ground_is_drawn_on_the_floors_of_rooms():
+    """The rim of ground along the walls ends where a floor begins; before, 230 m2 of floor lay under it."""
+    pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
+    gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0.1) for r in CITY["inside"]])
+    solid = lay_ground.buildings().difference(lay_ground.outdoors()).buffer(-0.05)
+    prepare(gone), prepare(solid)
+    under = 0
+    for p in json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]:
+        if "slope" in p:
+            continue
+        floor = Polygon(pairs(p["rings"][0]), [pairs(h) for h in p["rings"][1:]]).buffer(0)
+        x0, z0, x1, z1 = floor.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, 0.25), np.arange(z0, z1, 0.25)))
+        at = contains_xy(floor, x, z) & contains_xy(solid, x, z) & ~contains_xy(gone, x, z)
+        if at.any():
+            above = ground_at(x[at], z[at]) - p["y"]
+            under += ((above > 0.02) & (above < p["h"])).sum() / 16
+    assert under < 4, under

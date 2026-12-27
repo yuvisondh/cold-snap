@@ -130,6 +130,28 @@ describe("ground slices", () => {
 });
 
 describe("heights", () => {
+  test("the ground ends on the outline of a building, not in teeth", () => {
+    let [edges, off] = [0, 0];
+    for (const rings of read<CityStreets>("city/streets.json").inside) {
+      const ring = rings[0]!;
+      for (let i = 0; i + 3 < ring.length; i += 2) {
+        const [ax, az, bx, bz] = [ring[i]!, ring[i + 1]!, ring[i + 2]!, ring[i + 3]!];
+        const long = Math.hypot(bx - ax, bz - az);
+        if (long < 6) continue;
+        for (const t of [0.35, 0.42, 0.5, 0.58, 0.65]) {
+          const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+          const [ox, oz] = [((bz - az) / long) * 0.05, (-(bx - ax) / long) * 0.05];
+          const [one, other] = [heights.sample(x + ox, z + oz), heights.sample(x - ox, z - oz)];
+          if (!one || !other) continue;
+          edges++;
+          if (one.clear > HIDE === other.clear > HIDE) off++;
+        }
+      }
+    }
+    expect(edges).toBeGreaterThan(2000);
+    expect(off / edges).toBeLessThan(0.02);
+  });
+
   test("trains and the lanes of Crowchild Trail keep the City's ground, whatever is levelled around them", () => {
     const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [] }, tiles, frame, gridOf(terrain, frame), 4).heights;
     type Lines = { points: [number, number][] }[];
@@ -253,6 +275,45 @@ describe("stairs", () => {
         expect(highest.middle).toBeLessThan(0.02);
         expect(highest.side).toBeGreaterThan(0.05);
       }
+    }
+  });
+
+  test("have a dark strip along every edge, so a flight seen from above is no slide", () => {
+    for (const stair of steps.stairs) {
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position, tint } = shape.parts.get("concrete")!;
+      const seen = stair.treads.map(() => ({ strip: 255, plain: 0 }));
+      for (let i = 0; i < position.length / 3; i++) {
+        const [x, y, z] = [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
+        const { s, left } = stair.line.near(x, z);
+        const k = stair.treads.findIndex(([, , h]) => Math.abs(h - y) < 0.001);
+        if (k < 0 || Math.abs(left) > stair.half * 0.5) continue;
+        const [from, to] = stair.treads[k]!;
+        const light = tint[i * 4]!;
+        if (s > from + 0.02 && s < from + 0.09) seen[k]!.strip = Math.min(seen[k]!.strip, light);
+        if (s > from + 0.02 && s < to - 0.02) seen[k]!.plain = Math.max(seen[k]!.plain, light);
+      }
+      seen.forEach(({ strip, plain }, k) => {
+        if (stair.treads[k]![1] - stair.treads[k]![0] > 0.24) expect(strip).toBeLessThan(plain * 0.65);
+      });
+    }
+  });
+
+  test("reach over the edge of the walk at the top, down into the ground, so no slit is left", () => {
+    for (const stair of steps.stairs) {
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position } = shape.parts.get("concrete")!;
+      const end = stair.line.spot(stair.line.length);
+      const lip: number[] = [];
+      for (let i = 0; i < position.length; i += 3) {
+        const [x, y, z] = [position[i]! - end.x, position[i + 1]!, position[i + 2]! - end.z];
+        if (x * -end.lz + z * end.lx > 0.08 && Math.abs(x * end.lx + z * end.lz) < stair.half * 0.5) lip.push(y);
+      }
+      const ground = heights.heightAt(end.x - end.lz * 0.2, end.z + end.lx * 0.2);
+      expect(Math.max(...lip)).toBeGreaterThan(ground - 0.02);
+      expect(Math.min(...lip)).toBeLessThan(ground - 0.1);
     }
   });
 

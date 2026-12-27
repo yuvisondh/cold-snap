@@ -177,7 +177,8 @@
     "Blinds behind the windows of 1967 hang at chance heights.",
     "Card readers and the lights over the south doors are ordinary fittings placed by judgement.",
     "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye.",
-    "The landings under the railings of the two stage doors follow the concrete pads in the City's surface data; their height and the single step are judged from the ground."
+    "The landings under the railings of the two stage doors follow the concrete pads in the City's surface data; their height and the single step are judged from the ground.",
+    "Every wall stands on the City model's line. No photo shows the south side or the small roofs that slope from the old rooms' roof down to 10.8 m, so both follow the City's shape, with plain panels."
   ],
   "unseen": ["south sides", "west block"]
 }
