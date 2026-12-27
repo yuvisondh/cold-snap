@@ -147,8 +147,10 @@ MAPPED_RUNS = [
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
     ("cable", [(-122.85, 66.31), (-126.05, 80.25)], 5, {}),
     ("cable", [(-127.35, 66.01), (-129.9, 77.34)], 3, {}),
-    # Side of the raised walk where it meets the terrace of Murray Fraser Hall; the building's model has the rest of this rail.
-    ("guard", [(94.25, 75.77), (92.71, 73.03)], 4, dict(y=[1.42, 1.42])),
+    # Sides of the raised walk from the end of its parapets to the terraces of Murray Fraser Hall and Professional Faculties, whose
+    # models have the rest of these rails. The map has both, on the east 1 m too far in; how they look there is a guess.
+    ("guard", [(94.25, 75.77), (92.71, 73.03), (91.7, 70.74)], 4, dict(y=[1.42, 1.34, 1.23])),
+    ("guard", [(98.4, 66.95), (100.86, 70.72)], 3, dict(y=[1.23, 1.42])),
 ]
 
 # Mapped fences that look different from what the map says: a point near their start, and the style.
