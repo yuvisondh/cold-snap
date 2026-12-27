@@ -291,12 +291,12 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     });
 
     lay(lawn.mul(isBed), () => {
-      // Bark mulch: red-brown chips, 3 to 8 cm long, lying every way, with dark gaps.
+      // Bark mulch: weathered grey-brown chips, 3 to 8 cm long, lying every way, with dark gaps.
       const [flat, across] = [vec2(0.55, 1.1), vec2(1.2, 0.5)];
       const one = tex.layer("gravel", xz.mul(flat), dx.mul(flat), dy.mul(flat)).toVar();
       const two = tex.layer("gravel", xz.yx.mul(across).add(0.37), dx.yx.mul(across), dy.yx.mul(across)).toVar();
       const chip = mix(one, two, smoothstep(-0.12, 0.12, two.a.sub(one.a))).toVar();
-      const bark = mix(vec3(0.2, 0.088, 0.045), vec3(0.33, 0.2, 0.125), smoothstep(0.3, 0.7, chip.r.mul(0.7).add(fine.r.mul(0.3)))).mul(broad.r.mul(0.4).add(0.72));
+      const bark = mix(vec3(0.075, 0.045, 0.03), vec3(0.17, 0.115, 0.08), smoothstep(0.3, 0.7, chip.r.mul(0.7).add(fine.r.mul(0.3)))).mul(broad.r.mul(0.4).add(0.72));
       return {
         colour: mix(vec3(0.022, 0.015, 0.011), bark, smoothstep(0.22, 0.6, chip.a)),
         slopes: chip.gb, height: chip.a.mul(0.6).add(0.3), rough: float(0.96), porous: float(0.95),
@@ -345,17 +345,17 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const lying = shared.snowCover.mul(wear.r.mul(1.2).sub(0.2).clamp(0, 1));
     const amount = lying.mul(1.42).sub(walked.mul(0.88)).sub(wheels.mul(hard).mul(0.34)).sub(mid.r.mul(0.32).add(broad.g.mul(0.22)).add(fine.g.mul(0.1))).sub(height.mul(mix(float(0.3), float(0.08), smoothstep(0.02, 0.12, shared.snowDepth)))).toVar();
     const snow = smoothstep(0, 0.13, amount).max(rim).mul(puddle.mul(local.frozen.oneMinus()).oneMinus()).toVar();
-    // Trodden snow is lumpy, thin, and grey with sand.
+    // Trodden snow is lumpy, thin, and grey with sand, in wide soft patches. Its lumps stay shallow: the winter sun is low, and steep ones look like camouflage.
     const tread = fine.g.sub(0.5).mul(1.6).add(mid.g.sub(0.5));
-    const slush = walked.mul(smoothstep(0.2, 0.75, mid.g.mul(0.6).add(fine.r.mul(0.5)).add(shared.wetness.mul(0.25)))).toVar();
-    const dirty = slush.mul(0.5).add(walked.mul(0.16)).add(isRoad.mul(0.3).add(wheels.mul(0.25)).mul(hard)).add(wear.b.mul(0.5)).clamp(0, 0.85).mul(rim.oneMinus()).toVar();
+    const slush = walked.mul(smoothstep(0.15, 1, mid.g.mul(0.8).add(fine.r.mul(0.25)).add(shared.wetness.mul(0.25)))).toVar();
+    const dirty = slush.mul(0.36).add(walked.mul(0.22)).add(isRoad.mul(0.3).add(wheels.mul(0.25)).mul(hard)).add(wear.b.mul(0.5)).clamp(0, 0.85).mul(rim.oneMinus()).toVar();
     const white = SNOW.mul(flakes.r.mul(2)).mul(wide.a.mul(0.08).add(0.95)).mul(rim.mul(-0.12).add(1));
     const packed = mix(white, vec3(0.3, 0.27, 0.235).mul(fine.a.mul(0.5).add(0.75)), dirty);
     colour.assign(mix(colour, packed, snow));
     rough.assign(mix(rough, mix(float(0.7), float(0.4), slush.mul(shared.wetness).add(slush.mul(0.35)).clamp(0, 1)), snow));
     // Wind ripples only here and there; elsewhere the cover is soft and nearly flat.
     const windy = smoothstep(0.5, 0.72, broad.g).mul(0.75).add(0.25).toVar();
-    const drift = flakes.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(vec2(tread.mul(0.22), fine.r.sub(0.5).mul(0.35)).mul(walked));
+    const drift = flakes.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).add(vec2(tread.mul(0.07), fine.r.sub(0.5).mul(0.11)).mul(walked));
     bend.assign(mix(bend, drift, snow));
 
     // Frost whitens blades and stones that see the open sky.
