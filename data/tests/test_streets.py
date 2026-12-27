@@ -248,6 +248,17 @@ def test_the_plaza_meets_the_west_door_of_professional_faculties():
     assert np.ptp(ground_at(*walk.T)) < 0.15
 
 
+def test_the_ground_meets_the_sill_of_every_public_door():
+    """No step of more than a stair's riser at the sill, and nothing steep in the first metre."""
+    off = []
+    for d in lay_ground.public_doors():
+        for out in (0.1, 0.3, 1.0):
+            by = float(ground_at(np.array(d["x"] + d["ax"] * out), np.array(d["z"] + d["az"] * out))) - d["y"]
+            if abs(by) > 0.2:
+                off.append((d["place"], d["id"], out, round(by, 2)))
+    assert not off, off
+
+
 def test_the_ground_under_the_tracks_is_the_survey():
     meta = json.loads((DATA / "city" / "terrain.json").read_text())
     tracks = union_all([LineString(t["points"]) for t in json.loads((DATA / "osm" / "rail.json").read_text())["tracks"]]).buffer(7)

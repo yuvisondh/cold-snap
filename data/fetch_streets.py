@@ -189,8 +189,12 @@ def pools(ponds, height):
 
 # Sunken courts of Murray Fraser Hall: their doors were set to the open ground, so the rule below holds at them too.
 COURTS = [box(76, 112, 96, 132), box(104, 98, 126, 120), box(62, 62, 98, 84)]
-# Landing between the two flights of nine steps down to the southern court.
-LANDING, LEVEL = Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15
+LEVELS = [
+    # Landing between the two flights of nine steps down to the southern court.
+    (Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15),
+    # Behind the west door of CCIT, whose sill lies at 5.67. The survey falls to 4.5 there, the terrace outside lies at 6.0.
+    (box(-331, -273, -327, -267), 5.63),
+]
 APART = 0.3  # metres
 DECKED = 2.2  # metres around a walk over a deck
 
@@ -218,7 +222,8 @@ def behind_walls(paths):
     level[~hidden | shapely.contains_xy(shapely.union_all([doors, decks, tracks]), x, z)] = np.nan
     level[:2] = level[-2:] = level[:, :2] = level[:, -2:] = np.nan  # `roll` wraps around, and the land beyond goes on from these points.
     lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
-    lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
+    for place, y in LEVELS:
+        lift |= {int(i): y for i in np.flatnonzero(shapely.contains_xy(place, x, z))}
     return [[i, y] for i, y in lift.items()]
 
 
