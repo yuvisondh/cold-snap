@@ -18,10 +18,12 @@ const golden = (i: number, count: number, spread: number): [number, number] => {
 };
 
 export interface ShadowQuality {
-  /** Metres each cascade reaches from the camera, near to far. */
+  /** Metres each cascade reaches from its centre, near to far. */
   radii: number[];
   size: number;
   /** Which cascade each frame redraws, over and over. -1 for none. */
+  /** How far ahead of the camera each cascade is centred, as a share of its reach. */
+  ahead: number[];
   order: number[];
   /** Looks at what is in the way, to set how soft a shadow is. 0 gives every shadow the same narrow edge. */
   search: number;
@@ -44,6 +46,7 @@ export class Shadows {
   private readonly aim = new Vector3();
   private readonly turn = new Matrix4();
   private readonly depth: DepthTexture;
+  private readonly centre = new Vector3();
   private count = 0;
 
   /** `reversed` when the renderer stores near as 1 and far as 0. */
@@ -70,8 +73,8 @@ export class Shadows {
     (this.material as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   }
 
-  /** Redraws the cascades that are due. `sun` points at the light. World matrices must be up to date. */
-  update(renderer: WebGPURenderer, scene: Scene, centre: Vector3, sun: Vector3, all: boolean): void {
+  /** Redraws the cascades that are due. `view` is where the camera looks, `sun` points at the light. World matrices must be up to date. */
+  update(renderer: WebGPURenderer, scene: Scene, eye: Vector3, view: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
     const turned = this.aim.angleTo(sun) > 0.0004;
     if (turned) {
@@ -92,7 +95,7 @@ export class Shadows {
         if (!due[i]) return;
         // In the widest map a texel is a quarter of a metre: only buildings and trees, which bring shapes of their own.
         renderer.setRenderObjectFunction(cast(renderer, i > 1));
-        this.aimCamera(camera, i, centre);
+        this.aimCamera(camera, i, this.centre.copy(eye).addScaledVector(view, this.quality.radii[i]! * this.quality.ahead[i]!));
         renderer.setRenderTarget(this.target, i);
         renderer.render(scene, camera);
       });

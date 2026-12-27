@@ -44,8 +44,8 @@ export async function create(world: World): Promise<Module> {
   const bounce = off.has("bounce") ? null : new Bounce(map, cover, view, lamps);
   const shadows = new Shadows(
     rich
-      ? { radii: [14, 60, 260], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
-      : { radii: [25, 110], size: 1024, order: [0, -1, 0, 1, 0, -1], search: 0, taps: 0 },
+      ? { radii: [14, 60, 260], ahead: [0.55, 0.35, 0], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
+      : { radii: [25, 110], ahead: [0.5, 0.2], size: 1024, order: [0, -1, 0, 1, 0, -1], search: 0, taps: 0 },
     map,
     renderer.reversedDepthBuffer,
   );
@@ -76,6 +76,7 @@ export async function create(world: World): Promise<Module> {
   /** Where the last picture was taken from. */
   const seen = new Vector3();
   let frame = 0;
+  const looking = new Vector3();
   /** When sun, moon and stars were last put in their places. */
   let placed = 0;
   let exposure = 1;
@@ -168,7 +169,7 @@ export async function create(world: World): Promise<Module> {
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
       const bright = shared.sunColour.value.g > DARK;
-      if (!off.has("shadows") && bright) shadows.update(renderer, scene, eye, shared.sunDirection.value, now || !shaded);
+      if (!off.has("shadows") && bright) shadows.update(renderer, scene, eye, camera.getWorldDirection(looking), shared.sunDirection.value, now || !shaded);
       shaded = bright;
       image.setScale(pace.scale(world.settings.quality));
       // Only a real cut starts a new picture: other light, or the eye in another place. Nothing on campus moves 5 m in a frame.
