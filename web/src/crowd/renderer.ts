@@ -1,6 +1,6 @@
 import {
   BufferAttribute, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial,
-  type NodeMaterial, RedFormat, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
+  type NodeMaterial, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
 } from "three/webgpu";
 import {
   cameraPosition, cross, dFdx, dFdy, dot, faceDirection, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
@@ -106,15 +106,16 @@ export class CrowdRenderer {
 
     // Longest list any person has at each level; shorter ones collapse to nothing.
     const capacity = { near: this.levels.nearMost, mid: this.levels.midMost };
+    this.draws.push(
+      this.draw("skin", capacity.near, 0, 4, true), this.draw("cloth", capacity.near, 1, 4, true),
+      this.draw("skin", capacity.mid, 2, 3, laptop), this.draw("cloth", capacity.mid, 3, 3, laptop),
+      this.draw("far", rows, 4, 2, false),
+    );
     const [near, mid, far] = this.levels.shadows as [number, number, number];
     this.draws.push(
-      this.draw("skin", capacity.mid, 2, 3, laptop), this.draw("cloth", capacity.mid, 3, 3, laptop), this.draw("far", rows, 4, 2, false),
-      this.draw("shadow", mid, 2, 3, false), this.draw("shadow", mid, 3, 3, false), this.draw("shadow", far, 4, 2, false),
-    );
-    // Phones never load the fine shapes.
-    if (laptop) this.draws.push(
-      this.draw("skin", capacity.near, 0, 4, true), this.draw("cloth", capacity.near, 1, 4, true),
       this.draw("shadow", near, 0, 4, false), this.draw("shadow", near, 1, 4, false),
+      this.draw("shadow", mid, 2, 3, false), this.draw("shadow", mid, 3, 3, false),
+      this.draw("shadow", far, 4, 2, false),
     );
     this.objects.push(...this.draws.map((d) => d.mesh));
   }
@@ -179,8 +180,8 @@ export class CrowdRenderer {
 
     seen.sort((a, b) => a.distance - b.distance);
     for (const draw of this.draws) draw.begin();
-    const [midSkin, midCloth, far, midSkinShadow, midClothShadow, farShadow, ...finest] = this.draws as [Draw, Draw, Draw, Draw, Draw, Draw, ...Draw[]];
-    const [nearSkin, nearCloth, nearSkinShadow, nearClothShadow] = finest as [Draw, Draw, Draw, Draw]; // there once `detailed` is true
+    const [nearSkin, nearCloth, midSkin, midCloth, far, ...shadows] = this.draws as [Draw, Draw, Draw, Draw, Draw, ...Draw[]];
+    const [nearSkinShadow, nearClothShadow, midSkinShadow, midClothShadow, farShadow] = shadows as [Draw, Draw, Draw, Draw, Draw];
     let [close, middle] = [0, 0];
     const detailed = this.library.detailed;
     for (const { actor, distance, visible } of seen) {
@@ -306,9 +307,8 @@ export class CrowdRenderer {
     })() as unknown as V3;
 
     const picture = (from: Library["colour"]) => texture(from, place).depth(int(layer.add(0.5))) as unknown as V4;
-    // Between strands of hair one sees through, and so does the sun. Phones have a picture of these gaps alone.
-    const gaps = picture(library.surface);
-    const strands = level < 2 ? (library.surface.format === RedFormat ? gaps.x : gaps.z).greaterThan(0.42) : null;
+    // Between strands of hair one sees through, and so does the sun.
+    const strands = level < 2 ? picture(library.surface).z.greaterThan(0.42) : null;
     if (look === "shadow") {
       const plain = new MeshBasicNodeMaterial({ side: DoubleSide });
       plain.positionNode = bend;
