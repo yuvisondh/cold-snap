@@ -19,9 +19,9 @@ export class Cover {
   readonly wideCols: number;
   readonly wideRows: number;
   /** Taken at the corners of cells, where the terrain's own 2 m samples are, so blending between them is exact. */
-  readonly ground: Float32Array;
+  ground: Float32Array;
   /** x and z away from the nearest walls, up to 1 long: strongest at corners and wall feet, gone about 15 m away. */
-  readonly push: Float32Array;
+  push: Float32Array;
 
   constructor(private readonly terrain: Pick<Terrain, "heightAt">, buildings: Building[], readonly area: Rect, readonly cell: number) {
     this.cols = Math.round((area.maxX - area.minX) / cell);

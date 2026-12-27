@@ -8,6 +8,7 @@ import {
 } from "three/tsl";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
+import { chipOnly } from "../world/upload";
 import type { World } from "../world/world";
 import type { Cover } from "./cover";
 
@@ -99,6 +100,7 @@ export class Air {
       map.unpackAlignment = 1;
       map.needsUpdate = true;
     }
+    for (const map of [this.roofMap, this.groundMap, this.pushMap]) chipOnly(map);
   }
 
   /** Adds up this frame's movement. `wind` is metres per second along world x and z. */

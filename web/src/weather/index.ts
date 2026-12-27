@@ -38,6 +38,8 @@ export async function create(world: World): Promise<Module> {
   // Empty until the first cold day: steam loads, and mist is worked out, only when there is some.
   const vapour = new Group();
   const steam = new Steam(air, !laptop, (x, z) => world.terrain.heightAt(x, z), (mesh) => vapour.add(mesh));
+  // Only mist reads these two again, and phones have none.
+  if (!laptop) cover.ground = cover.push = new Float32Array(0);
   const mist = laptop ? new Mist(() => mistCells(cover, (x, z) => world.ground.kindAt(x, z), CAMPUS)) : null;
 
   /** The real or typical weather, moving on between two reports. */
