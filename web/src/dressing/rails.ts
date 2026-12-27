@@ -155,6 +155,23 @@ export const STYLES: Record<string, Style> = {
       });
     },
   },
+  /** Low wall to sit on round the plaza with the white columns: a dark body under a pale top. */
+  seat_wall: {
+    bay: 1.5, tall: 0.46, wide: 0.42, far: 240,
+    build(s, spots, { first, last }) {
+      spots.slice(1).forEach((b, i) => {
+        const a = spots[i]!;
+        const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        const [m, turn] = [mix(a, b, 0.5), heading(a, b)];
+        s.use("concrete", "#8d8a84", { dirt: 0.2 }).at(m[0], m[1] - 0.25, m[2], turn).box(long + 0.03, 0.63, 0.34, 0.01);
+        s.use("concrete", "#c2beb4", { dirt: 0.12 }).at(m[0], m[1] + 0.38, m[2], turn).box(long + 0.05, 0.08, 0.42, 0.015);
+        cap(s, m[0], m[1] + 0.46, m[2], long, 0.4, turn, 0.8);
+      });
+      for (const [end, next] of [first && [spots[0]!, spots[1]!], last && [spots.at(-1)!, spots.at(-2)!]].filter((e): e is [P3, P3] => !!e)) {
+        s.use("concrete", "#b3a596", { dirt: 0.16 }).at(end[0], end[1] - 0.25, end[2], heading(end, next)).box(0.5, 0.74, 0.5, 0.02);
+      }
+    },
+  },
   /** Five round tubes, the guard above the engineering court. */
   guard: {
     bay: 1.5, tall: 1.07, far: 200,

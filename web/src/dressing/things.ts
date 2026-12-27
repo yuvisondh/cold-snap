@@ -1,3 +1,4 @@
+import { KINDS as LAMPS } from "../streets/furniture";
 import type { Shape } from "../streets/shape";
 import { board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
 import type { Season } from "./season";
@@ -10,13 +11,13 @@ const pick = <T>(s: Shape, list: readonly T[]): T => list[Math.floor(s.chance() 
 /** Lies along its own x, wheels on the ground. `lean` tips it against the stand. */
 function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): void {
   s.at(x, 0, z, turn, lean);
-  const paint = pick(s, ["#8b1e22", "#1d3f66", "#2b2d30", "#c7c9c4", "#2f5b3a", "#c06a1f", "#16181a", "#5b7c8c"]);
+  const paint = pick(s, ["#b8262c", "#2a62a6", "#2b2d30", "#dcddd8", "#3d8450", "#dd7a22", "#8d9498", "#7faabf"]);
   const tyre = 0.016 + s.chance() * 0.008;
   const mud = s.chance() < 0.6;
   for (const o of [-0.52, 0.52]) {
     const round = s.near ? 22 : 8;
     const ring = Array.from({ length: round }, (_, i): P3 => [o + Math.cos((i / round) * TAU) * 0.335, 0.345 + Math.sin((i / round) * TAU) * 0.335, 0]);
-    s.use("tinted", "#151516", { rough: 0.85, dirt: 0.3 }).tube(ring, tyre, 6, true);
+    s.use("tinted", "#151516", { rough: 0.85, dirt: 0.3 }).tube(ring, tyre, 5, true);
     if (!s.near) continue;
     s.use("tinted", "#8f9396", { rough: 0.35, metal: 0.8 });
     s.tube(ring.map(([a, b]) => [o + (a - o) * 0.93, 0.345 + (b - 0.345) * 0.93, 0] as P3), 0.008, 4, true);
@@ -30,7 +31,7 @@ function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): vo
     const from = o < 0 ? 0.6 : 0.35;
     s.tube(Array.from({ length: 8 }, (_, i): P3 => [o + Math.cos(from + (i / 7) * 2.2) * 0.372, 0.345 + Math.sin(from + (i / 7) * 2.2) * 0.372, 0]), 0.018, 5);
   }
-  s.use("tinted", paint, { rough: 0.32, metal: 0.25, dirt: 0.12 });
+  s.use("tinted", paint, { rough: 0.32, dirt: 0.08 });
   const [crank, seat, head, hub] = [[-0.06, 0.29, 0], [-0.2, 0.78, 0], [0.36, 0.82, 0], [-0.52, 0.345, 0]] as const;
   for (const [p, q, r] of [[crank, seat, 0.017], [crank, [0.39, 0.72, 0], 0.02], [seat, head, 0.016], [crank, hub, 0.011], [seat, hub, 0.009]] as const) s.tube([p, q], r, 7);
   s.use("tinted", "#26272a", { rough: 0.4, metal: 0.4 });
@@ -56,7 +57,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
     if (c === "coil") {
       s.tube([[-0.31, -0.02, 0], [-0.31, 0.62, 0], [-0.22, 0.78, 0], [0, 0.84, 0], [0.22, 0.78, 0], [0.31, 0.62, 0], [0.31, -0.02, 0]], 0.03, 9);
     } else {
-      s.tube([[0, -0.02, -0.38], [0, 0.55, -0.38], [0, 0.7, -0.345], [0, 0.8, -0.25], [0, 0.85, -0.12], [0, 0.86, 0], [0, 0.85, 0.12], [0, 0.8, 0.25], [0, 0.7, 0.345], [0, 0.55, 0.38], [0, -0.02, 0.38]], 0.024, 9);
+      const bends = s.near ? 10 : 6;
+      const bow = Array.from({ length: bends + 1 }, (_, k): P3 => [0, 0.5 + Math.sin((k / bends) * Math.PI) * 0.36, Math.cos((k / bends) * Math.PI) * -0.38]);
+      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 8);
       if (s.near) for (const z of [-0.38, 0.38]) s.at(x, 0, z).lathe([[0.065, 0], [0.065, 0.008], [0.03, 0.012]], 10);
     }
     const [here, slide, flip, skew] = [s.chance(), s.chance(), s.chance(), s.chance()];
@@ -160,7 +163,14 @@ export const BANNER = { wide: 0.55, high: 1.2, top: 3.55 };
 export const THINGS: Record<string, Kind> = {
   bin: {
     far: 170, post: () => 0.29,
-    make(s) {
+    make(s, { c }) {
+      if (c === "cast") {
+        // Older halls: a heavy drum of washed gravel concrete with an open black liner.
+        s.use("concrete", "#a89f8f", { dirt: 0.3, wear: 0.15 }).at().lathe([[0.25, -0.05], [0.255, 0.01], [0.285, 0.7], [0.283, 0.725], [0.268, 0.73], [0.235, 0.728], [0.23, 0.7]], 24);
+        s.use("tinted", "#101112", { rough: 0.6 }).at().lathe([[0.232, 0.735], [0.218, 0.738], [0.2, 0.42], [0, 0.41]], 20);
+        roundCap(s, 0, 0.735, 0, 0.25, 0.6);
+        return;
+      }
       // A black drum of upright bars round a liner, with a domed lid.
       iron(s, "#17191b").at().lathe([[0.2, 0.02], [0.24, 0.03], [0.24, 0.8], [0.2, 0.82]], 20);
       iron(s, "#232628", { rough: 0.5 });
@@ -342,14 +352,22 @@ export const THINGS: Record<string, Kind> = {
       if (!s.near) return;
       const hexes = c.split(" ");
       t.split("|").forEach((line, i) => {
-        // Three thin passes that do not quite cover each other, like a stick of chalk.
+        // Three passes that do not quite cover each other, like a stick of chalk held flat.
         for (let k = 0; k < 3; k++) {
-          s.use("tinted", hexes[i % hexes.length]!, { rough: 1, dirt: 0.55 }).at((s.chance() - 0.5) * 0.02, 0.012, i * 0.34 + k * 0.007, 0, -Math.PI / 2, (s.chance() - 0.5) * 0.03).text(line, 0.24, "centre", 0.035);
+          s.use("tinted", hexes[i % hexes.length]!, { rough: 1, dirt: 0.12 }).at((s.chance() - 0.5) * 0.03, 0.012 + k * 0.001, i * 0.5 + k * 0.012, 0, -Math.PI / 2, (s.chance() - 0.5) * 0.03).text(line, 0.36, "centre", 0.07);
         }
       });
     },
   },
   /** Backpack someone put down beside their seat. */
+  wire_flag: {
+    far: 40,
+    make(s, { c = "#e8316a" }) {
+      if (!s.near) return;
+      s.use("tinted", "#8d9092", { rough: 0.4, metal: 0.8 }).at().tube([[0, -0.03, 0], [0.012, 0.5, 0.004]], 0.0018, 4);
+      s.use("tinted", c, { rough: 0.55 }).at(0.012, 0.4, 0.004).sheet([[0, 0], [0.13, 0.012], [0.125, 0.095], [0, 0.1]], 0.001);
+    },
+  },
   bag: {
     far: 40,
     make(s) {
@@ -385,6 +403,11 @@ export const THINGS: Record<string, Kind> = {
       s.use("tinted", "#d9d8d2", { rough: 0.8 }).at().tube([[0.1, 1.3, 0], [0.09, n * 0.5, 0], [0.055, n - 0.14, 0]], 0.004, 4);
       brushed(s).at(0.09, 1.3, 0).box(0.03, 0.12, 0.02, 0.005);
     },
+  },
+  /** The path lamp of streets, shorter, on a pillar of the raised walk. */
+  pier_lamp: {
+    far: 420, post: () => 0.1, light: { colour: LAMPS.lamp_path!.light!.colour, y: 3.38, z: 0 },
+    make: (s) => LAMPS.lamp_path!.make(s, { k: "lamp_path", x: 0, z: 0, h: 0, n: 3.4 }),
   },
   /** Two banner arms on a lamp post that stands at the same spot; the cloth between them is in cloth.ts. */
   banner: {

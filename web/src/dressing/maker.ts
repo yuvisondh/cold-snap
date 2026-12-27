@@ -189,8 +189,8 @@ export class Maker {
         const [w, h, d] = kind.box(thing);
         own.blocks.push([thing.x, y + h / 2, thing.z, w, h, d, turn]);
       }
-      const { k, x, z, n, c } = thing;
-      if (k === "banner" || k === "flagpole") plan.hangings.push({ k: k === "banner" ? "banner" : "flag", x, y, z, turn, n: n ?? (k === "banner" ? 4.5 : 10), c: c ?? "" });
+      const { k, x, z, n, w, c } = thing;
+      if (k === "banner" || k === "flagpole") plan.hangings.push({ k: k === "banner" ? "banner" : "flag", x, y, z, turn, n: n ?? (k === "banner" ? 4.5 : 10), w, c: c ?? "" });
     }
     for (const piece of this.pieces) (piece.run.s ? plan.out[piece.run.s] : plan).blocks.push(...railBlocks(piece));
     plan.changing = [...this.squares].filter(([, here]) => here.things.some((t) => t.s || KINDS[t.k]!.turns) || here.pieces.some((p) => p.run.s)).map(([name]) => name);

@@ -133,6 +133,8 @@ export class Shell {
     const [column, row] = name.split(",").map(Number) as [number, number];
     const build = new Builder(this.light.at, this.options.simple);
     if (far) build.part = [6, 4];
+    // On a phone, wider parts make up for the triangles that keep the sun out.
+    else if (this.options.simple) build.part = [2, 1.1];
     for (const i of pieces) yield* this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL], far);
     for (const n of walls) {
       yield* this.wall(build, n, far);
@@ -381,7 +383,7 @@ export class Shell {
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
     const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
-    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xdad9d3] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
+    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xcdcac1] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
     const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
     const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
@@ -396,10 +398,16 @@ export class Shell {
       const top = (p: XZ): V3 => [p[0], rink?.roof(p[0], p[1]) ?? heightOf(piece, p[0], p[1]) + piece.h, p[1]];
       if (piece.kind === "stairs") {
         build.polygon(overhead, area.map(top), to);
+        build.shade(area.map(top));
+        // Under the treads, or a low sun would come up through the stairs.
+        build.shade(area.map(([x, z]): V3 => [x, heightOf(piece, x, z) - 0.09, z]));
         this.steps(build, piece, area, look);
         yield;
         continue;
       }
+      // The floor reaches a step out of a door, the ceiling does not.
+      const covered = (part: XZ[]) => doors.reduce((parts, d) => parts.flatMap((p) => around(d, p)), [part]).filter((p) => p.length > 2);
+      if (!rink && !glass.length) for (const part of covered(area)) build.shade(part.map(top));
       // Squares of two tiles, so that light and dirt can change across the floor.
       const flat = area.map((p) => to([p[0], 0, p[1]]));
       const [u0, u1] = [Math.min(...flat.map((p) => p[0])), Math.max(...flat.map((p) => p[0]))];
@@ -414,10 +422,10 @@ export class Shell {
           const m = [square.reduce((s, p) => s + p[0], 0) / square.length, square.reduce((s, p) => s + p[1], 0) / square.length] as const;
           build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirt, 0.35 * chance(m[0], m[1], 3));
           if (open(m[0], m[1])) continue;
-          // The floor reaches a step out of a door, the ceiling does not.
-          let parts = [area];
-          for (const d of doors) if (area.some(([x, z]) => beyond(d, x, z))) parts = parts.flatMap((part) => around(d, part));
-          for (const part of parts) if (part.length > 2) build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
+          for (const part of area.some(([x, z]) => doors.some((d) => beyond(d, x, z))) ? covered(area) : [area]) {
+            build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
+            if (rink || glass.length) build.shade(part.map(top));
+          }
         }
         yield;
       }
@@ -446,8 +454,12 @@ export class Shell {
       if (!within(s.x, s.z)) continue;
       if (kind === "round") s.box(build, lamp, -0.2, 0.2, -0.08, 0, -0.2, 0.2, "fklrb");
       else if (kind === "panel") {
-        s.box(build, lamp, -TILE + 0.03, TILE - 0.03, -0.012, 0, -TILE / 2 + 0.03, TILE / 2 - 0.03, "b");
-        s.box(build, ["paint", 0xf2f1ec], -TILE, TILE, -0.008, 0, -TILE / 2, TILE / 2, "b");
+        // The rim goes around the lamp, never behind it: paint is drawn a little nearer than it is and would cover the light. Phones do without.
+        const rim = this.options.simple ? 0 : 0.03;
+        const [u, o] = [TILE - rim, TILE / 2 - rim];
+        s.box(build, lamp, -u, u, -0.012, 0, -o, o, "b");
+        const sides = [[-TILE, TILE, o, TILE / 2], [-TILE, TILE, -TILE / 2, -o], [u, TILE, -o, o], [-TILE, -u, -o, o]] as const;
+        if (rim) for (const [u0, u1, o0, o1] of sides) s.box(build, ["paint", 0xf2f1ec], u0, u1, -0.012, 0, o0, o1, "b");
       } else {
         // A bowl on a cable.
         s.box(build, ["metal", look.accent], -0.24, 0.24, 0, 0.22, -0.24, 0.24, "fklrt");
@@ -552,14 +564,22 @@ export class Shell {
       const next = this.plan.pieces[this.floors.under((x1 + x2) / 2 + ox, (z1 + z2) / 2 + oz, (low[0] + low[1]) / 2)];
       if (!next || m < 0.05) {
         // A corner where nothing goes on, or the slit between two walls that miss each other.
-        if (kind === Edge.Header) build.upright(look.wall, x1, z1, x2, z2, low, [high[0] + 0.02, high[1] + 0.02]);
+        if (kind === Edge.Header) {
+          build.upright(look.wall, x1, z1, x2, z2, low, [high[0] + 0.02, high[1] + 0.02]);
+          build.shade([[x1, low[0], z1], [x2, low[1], z2], [x2, high[1], z2], [x1, high[0], z1]]);
+        }
         return;
       }
       const over: UV = [heightOf(next, x1 + ox, z1 + oz), heightOf(next, x2 + ox, z2 + oz)];
       // Treads lie up to half a step above the slope that feet follow.
       const tread = next.kind === "stairs" ? RISER / 2 : 0;
-      if (kind === Edge.Step) build.upright(["terrazzo", 0x8a8378], x1, z1, x2, z2, low, [over[0] + tread, over[1] + tread]);
-      else build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], [high[0] + 0.02, high[1] + 0.02]);
+      if (kind === Edge.Step) {
+        build.upright(["terrazzo", 0x8a8378], x1, z1, x2, z2, low, [over[0] + tread, over[1] + tread]);
+        build.shade([[x1, low[0], z1], [x2, low[1], z2], [x2, over[1], z2], [x1, over[0], z1]]);
+      } else {
+        build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], [high[0] + 0.02, high[1] + 0.02]);
+        build.shade([[x1, over[0] + next.h, z1], [x2, over[1] + next.h, z2], [x2, high[1], z2], [x1, high[0], z1]]);
+      }
       return;
     }
 
@@ -601,8 +621,14 @@ export class Shell {
       if (!this.rinks.has(piece)) build.polygon(look.wall, ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
     }
     const list = this.windows.get(n) ?? [];
+    const shut = (a: number, b: number, from: number, to: number) => {
+      if (b - a > 0.01 && to - from > 0.01) build.shade([s.at(a, slope * a + from, 0), s.at(b, slope * b + from, 0), s.at(b, slope * b + to, 0), s.at(a, slope * a + to, 0)]);
+    };
     let at = 0;
     for (const w of list) {
+      shut(at, w.from, drop, piece.h);
+      shut(w.from, w.to, drop, w.sill);
+      shut(w.from, w.to, w.head, piece.h);
       yield* cover(at, w.from, 0.07, roof);
       // Windows stay level on a ramp: the wall around them overlaps by as much as the floor rises along half of one.
       const over = (Math.abs(slope) * (w.to - w.from)) / 2;
@@ -613,6 +639,7 @@ export class Shell {
       yield;
     }
     yield* cover(at, m, 0.07, roof);
+    shut(at, m, drop, piece.h);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
@@ -692,15 +719,33 @@ export class Shell {
   // --- Doors, signs and lifts --------------------------------------------------------------------------------------
 
   /** The mat, the sill and the green sign above the way out. Frames and moving glass are in doors.ts. */
-  private entrance(build: Builder, i: number): void {
-    const { x, y, z, ax, az } = this.plan.doors[i]!;
+  private entrance(build: Builder, n: number): void {
+    const { x, y, z, ax, az } = this.plan.doors[n]!;
     const s = new Spot(x, y, z, -az, ax);
     const [w, d] = [1.25, 0.15];
     s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "flrb");
     // Behind the ends of the walls, which do not all reach the frame.
     for (const u of [-w - 0.15, w]) s.sheet(build, ["paint", 0xd9d2c0], u, u + 0.15, 0, 2.82, -0.004);
+    for (const [u0, u1, low] of [[-w - 0.15, -w, 0], [-w, w, 2.5], [w, w + 0.15, 0]] as const) build.shade([s.at(u0, low, 0), s.at(u1, low, 0), s.at(u1, 2.82, 0), s.at(u0, 2.82, 0)]);
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
-    s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
+    // The mat bends with a floor that starts to climb or fall right behind the door.
+    const mat = (u: number, out: number): V3 => {
+      const [px, , pz] = s.at(u, 0, out);
+      return [px, (this.floors.floorAt(px, pz, y) ?? y) + 0.012, pz];
+    };
+    const near = d + 0.05;
+    let end = near;
+    const level = (out: number) => [-1.1, 0, 1.1].every((u) => {
+      const [px, , pz] = s.at(u, 0, out);
+      return this.plan.pieces[this.floors.under(px, pz, y)]?.kind !== "stairs";
+    });
+    while (end < 2.1 && level(end + 0.1)) end += 0.1;
+    const parts = [mat(-1.1, end), mat(1.1, end)].every((p) => Math.abs(p[1] - y) < 0.015) ? 1 : 5;
+    for (let i = 0; i < parts; i++) for (let j = 0; j < parts; j++) {
+      const [u0, u1] = [i, i + 1].map((k) => -1.1 + (2.2 * k) / parts) as [number, number];
+      const [o0, o1] = [j, j + 1].map((k) => near + ((end - near) * k) / parts) as [number, number];
+      build.polygon(["rubber", 0x26282a], [mat(u0, o1), mat(u1, o1), mat(u1, o0), mat(u0, o0)], (p) => [p[0], p[2]], this.options.slush());
+    }
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
     // In snow the caretakers put out a yellow sign: two boards that lean together.
     if (this.options.slush() < 0.5 || chance(x, z, 41) > 0.6) return;
@@ -760,11 +805,11 @@ function beyond(d: Door, x: number, z: number): boolean {
   return out > 0.01 && out < 0.7 && Math.abs(across) < 1.4;
 }
 
-/** The parts of a convex area that do not lie on a doorstep: inside the door, left of it and right of it. */
+/** The parts of a convex area that do not lie on a doorstep: inside the door, farther out, left of it and right of it. */
 function around(d: Door, area: XZ[]): XZ[][] {
-  const [side, across] = [1.25, d.x * d.az - d.z * d.ax];
+  const [side, across, out] = [1.25, d.x * d.az - d.z * d.ax, d.x * d.ax + d.z * d.az];
   const middle = clip(clip(area, d.az, -d.ax, across - side), -d.az, d.ax, -across - side);
-  return [clip(middle, -d.ax, -d.az, -d.x * d.ax - d.z * d.az), clip(area, d.az, -d.ax, across + side), clip(area, -d.az, d.ax, -across + side)];
+  return [clip(middle, -d.ax, -d.az, -out), clip(middle, d.ax, d.az, out + 0.7), clip(area, d.az, -d.ax, across + side), clip(area, -d.az, d.ax, -across + side)];
 }
 
 /** Keeps the part of a convex area where x * nx + z * nz is at least `least`. */

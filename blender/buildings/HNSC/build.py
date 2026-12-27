@@ -5,9 +5,10 @@ import math
 from kit import city
 
 GLASS, LOW_GLASS, SOLAR = "glass#5d6f7c", "glass#56676b", "glass#1c222b"
-FRAME, DARK, WHITE, STEEL = "metal#6f6a60", "metal#2b2e31", "metal#e2e4e4", "metal#c3c7c9"
+CELLS = "glass#434d57"  # Solar cells from further away, where the clear gaps between them no longer show: a third of the pane is light.
+FRAME, DARK, WHITE, STEEL = "metal#a7a8a4", "metal#2b2e31", "metal#e2e4e4", "metal#c3c7c9"
 SOFFIT, VEIL, GRAVEL, RED = "metal#6e6963", "mesh#cbc5b8", "gravel#a5a7a8", "metal#d8463a"
-CURB, SHADE = "concrete#c9c7c1", "metal#d3d3cd"
+CURB, SHADE, EDGE = "concrete#c9c7c1", "metal#d3d3cd", "metal#b3b8b7"
 # The City roof outline, with the small jogs at the back of the link made straight.
 OUTER = [(40.8, -42.0), (-33.3, 0.2), (-18.0, 27.1), (-11.5, 23.5), (-0.7, 42.6), (20.9, 30.2), (10.1, 11.2), (56.2, -15.1)]
 PLANT, LIFT = [(-6.5, -7.3), (-24.1, 2.7), (-16.8, 15.4), (0.8, 5.4)], [(1.7, 0.4), (3.8, 4.2), (11.1, 0.1), (8.9, -3.7)]
@@ -97,7 +98,7 @@ def solar(b, wall, density, corner=None, way=1):
 def _cells(b, wall, u, across, v, up, left):
     room = dict(rnd=b.chance(left, v), body=False, uv=(left, 0.0))
     if b.level:
-        return wall.sheet(u + 0.03, u + across * 0.2 - 0.06, v, v + up * 0.2 - 0.03, 0.03, SOLAR, **room)
+        return wall.sheet(u + 0.03, u + across * 0.2 - 0.06, v, v + up * 0.2 - 0.03, 0.03, CELLS, **room)
     for i in range(across):
         wall.sheet(u + i * 0.2, u + i * 0.2 + 0.165, v, v + up * 0.2 - 0.035, 0.03, SOLAR, **room)
     for j in range(1, up):  # The clear gaps between rows of cells.
@@ -233,27 +234,29 @@ GLYPHS = {
 }
 
 
-# From photos hn_1 and hn_6: how wide each letter is, and the clear gap after it.
+# From photos hn_1 and hn_6: how wide each letter is, and the clear gap after it, before all of it is scaled to HEIGHT.
 SPELLING = (("U", 1.17, 0.08), ("C", 1.26, 0.3), ("A", 1.22, 0.13), ("L", 0.93, 0.13), ("G", 1.14, 0.34), ("A", 1.22, 0.38), ("R", 1.13, 0.42), ("Y", 1.22, 0.0))
+HEIGHT = 1.1
 
 
 def letters(b, wall, middle, d):
-    """Free-standing plain block letters on the paving, 1.35 m tall and half a metre thick, in a row 11 m long."""
-    long = sum(wide + gap for _, wide, gap in SPELLING)
+    """Free-standing plain block letters on the paving, 1.1 m tall and 0.4 m thick, in a row 9 m long."""
+    size = HEIGHT / 1.35
+    long = sum(wide + gap for _, wide, gap in SPELLING) * size
     u = middle - long / 2
     base = min(wall.ground(u + long * i / 8, d) for i in range(9))
     for letter, wide, gap in SPELLING:
-        shapes = GLYPHS[letter]
+        shapes, wide, gap = GLYPHS[letter], wide * size, gap * size
         stretch, start = wide / max(p for shape in shapes for p, _ in shape), u
         u += wide + gap
         for shape in shapes:
-            ring = [(start + p * stretch, base + q * 1.35 / 1.6) for p, q in shape]  # The shapes are drawn 1.6 m tall.
-            wall.plate([(p, q, d + 0.24) for p, q in ring], RED, rnd=0.5)
+            ring = [(start + p * stretch, base + q * HEIGHT / 1.6) for p, q in shape]  # The shapes are drawn 1.6 m tall.
+            wall.plate([(p, q, d + 0.2) for p, q in ring], RED, rnd=0.5)
             if b.level == 2:
                 continue
-            wall.plate([(p, q, d - 0.24) for p, q in ring[::-1]], RED, rnd=0.5)
+            wall.plate([(p, q, d - 0.2) for p, q in ring[::-1]], RED, rnd=0.5)
             for (p, q), (r, s) in zip(ring, ring[1:] + ring[:1]):
-                wall.plate([(p, q, d - 0.24), (r, s, d - 0.24), (r, s, d + 0.24), (p, q, d + 0.24)], RED, rnd=0.5)
+                wall.plate([(p, q, d - 0.2), (r, s, d - 0.2), (r, s, d + 0.2), (p, q, d + 0.2)], RED, rnd=0.5)
 
 
 def veil(b, a, c, slant):
@@ -294,6 +297,22 @@ def box_window(wall, u0, u1, v0, v1):
     for t in (0.0, 0.33, 0.67, 1.0) if wall.b.level == 0 else ():
         u = a + (c - a - 0.05) * t
         wall.box(u, u + 0.05, low, high, d, d + 0.05, DARK)
+
+
+def floor_lines(b, wall, corner=None, way=1):
+    """The pale line at every floor, and the white edge of the ceiling below it that shows through the glass (photos hn_3, hn_6, hsc_land)."""
+    v = FOOT
+    for h in ROWS:
+        reach = max(REACH * (1 - v / HIGH), 0) if corner is not None else 0
+        a, e = (reach, wall.width) if way > 0 else (0, wall.width - reach)
+        if v > FOOT:
+            if b.level == 2:
+                wall.sheet(a, e, v - 0.1, v + 0.1, 0.05, FRAME, body=False)
+            else:
+                wall.box(a, e, v - 0.06, v + 0.06, 0, 0.08, FRAME)
+        if h > 3:
+            wall.sheet(a, e, v + h - 0.48, v + h - 0.06, 0.012, EDGE, body=False)
+        v += h
 
 
 def blinds(b, wall):
@@ -377,6 +396,7 @@ def build(b):
             end_wall = wall
         elif wall.facing == "SW" and wall.width > 28:
             solar(b, wall, lambda t: 0.35)
+        floor_lines(b, wall, wall.width if mall else 0.0 if end else None, -1 if mall else 1)
         if wall.facing != "NE" or wall.width > 28:  # Not behind the box window and the canopy.
             blinds(b, wall)
     ground_floor(b, ground)
@@ -429,7 +449,6 @@ def build(b):
     for k in range(4):
         porch.light(porch.width - 7.2 + k * 2.0, FOOT - 0.13, 1.6, 0.2, 0.2)
     end_wall.sign("Hunter Student Commons", end_wall.width - 0.6, FOOT + 0.22, 0.42, WHITE, d=0.12, align="RIGHT")
-    end_wall.box(end_wall.width - 7.76, end_wall.width - 7.54, FOOT + 0.2, FOOT + 0.66, 0.1, 0.14, RED)
     if b.level == 0:  # Lights under the box, and a camera at the shared doors.
         end_wall.downlights(8.0, end_wall.width - 0.5, -0.9, -0.3, FOOT, 3.0, 0.16)
         porch.box(porch.width - 0.5, porch.width - 0.4, FOOT - 0.24, FOOT - 0.12, 0.4, 0.62, DARK, back=True)

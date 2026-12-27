@@ -1,5 +1,5 @@
 import {
-  AddEquation, Color, CustomBlending, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, NodeMaterial, OneFactor,
+  AddEquation, Color, CustomBlending, DepthTexture, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, NodeMaterial, OneFactor,
   OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, OrthographicCamera, RenderTarget, RGBAFormat, Scene, type Texture,
 } from "three/webgpu";
 import { attribute, cos, cross, float, floor, Fn, fract, int, length, max, mix, normalize, select, sin, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
@@ -68,9 +68,13 @@ export interface Pictures {
  */
 export function photograph(world: World, library: Library, shots: Shot[], columns: number, rows: number, wide: number, tall: number, sheet: "leaf" | "parts", twigs?: Texture): Pictures {
   const target = new RenderTarget(columns * wide, rows * tall, {
-    format: RGBAFormat, depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4,
+    format: RGBAFormat, depthTexture: new DepthTexture(columns * wide, rows * tall), generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 4,
   });
-  const take = (sprigs: Texture) => draw(world, library, shots, target, columns, rows, sheet, sprigs, twigs);
+  const take = (sprigs: Texture) => {
+    draw(world, library, shots, target, columns, rows, sheet, sprigs, twigs);
+    // Only needed to sort the leaves. It takes as much memory as the pictures themselves.
+    target.depthTexture!.dispose();
+  };
   return { target, take };
 }
 

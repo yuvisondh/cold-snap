@@ -10,6 +10,20 @@
     {"node": 12216209331, "to": [-286.58, 210.48], "why": "DC, corner of the upper corridor. OpenStreetMap runs it along the outside wall; the map and the City shape differ by a metre here."},
     {"node": 279072684, "to": [-285.45, 209.83], "why": "DC, door at the end of that corridor. Only a private way to International House goes on from it, so it stays shut and inside the wall."}
   ],
+  "noEntry": [
+    {"node": 1958821679, "why": "SH, south side. The door is in the link to Mathison Hall, which has no rooms in the model, so nobody could go in."},
+    {"node": 12075938273, "why": "SH, south side, the second door in that link."}
+  ],
+  "noWheelsNote": "Corridors without steps on the map that need a flight in the model, because doors at ground height hold both ends. The real corridor may well be step-free, but step-free routes must not lead over a flight.",
+  "noWheels": [
+    {"nodes": [279226416, 12255708724], "why": "CHE, from the bridge to the Arts Parkade down to the corridor, 2.2 m in 12 m."},
+    {"nodes": [12289144935, 198605284], "why": "SS, behind the door to the plaza, 1 m in 6 m."},
+    {"nodes": [12215062885, 12231992331], "why": "MH, up to the main floor, 2.9 m in 42 m. Another corridor crosses halfway on the same floor, so a ramp ends too low."},
+    {"nodes": [12195786081, 12195786080], "why": "MSC, from the western floor down to the east doors, 2.7 m in 29 m."},
+    {"nodes": [12195786080, 12195786082], "why": "MSC, the same step from the north, 2.7 m in 13 m."},
+    {"nodes": [12289143100, 12289144924], "why": "ST, from the bridge to BI down into the building, 1.1 m in 8 m."},
+    {"nodes": [12282857807, 12282857804], "why": "SB, to the door at (17, -149). The steps move here, so that the corridor from the north can become a ramp."}
+  ],
   "links": [
     {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
     {"from": "BI", "to": "BI", "points": [[232, -196], [243.23, -180.47]]},
@@ -131,6 +145,11 @@
     {"model": "MFH", "x": 39.9, "y": 4.29, "z": 86.9, "ax": 0.496, "az": 0.868, "depth": 7.4, "width": 6.4, "up": 1.2},
     {"model": "MFH", "x": 30.27, "y": 4.29, "z": 93.48, "ax": 0.496, "az": 0.868, "depth": 4.0, "width": 23.5, "up": 1.2},
     {"model": "MFH", "x": 25.81, "y": 4.29, "z": 106.08, "ax": 0.872, "az": -0.49, "depth": 2.7, "width": 17.0, "up": 1.2},
-    {"model": "HNSC", "x": 4.01, "y": 3.22, "z": 27.77, "ax": 0.458, "az": 0.889, "depth": 6.0, "width": 4.4}
+    {"model": "HNSC", "x": 4.01, "y": 3.22, "z": 27.77, "ax": 0.458, "az": 0.889, "depth": 6.0, "width": 4.4},
+    {"model": "SS", "x": 155.24, "y": 2.79, "z": -162.75, "ax": 0.871, "az": -0.491, "depth": 1.0, "width": 1.3},
+    {"model": "ES", "x": 13.85, "y": 2.79, "z": -234.33, "ax": 0.0, "az": 1.0, "depth": 0.8, "width": 0.9, "height": 2.9},
+    {"model": "MT", "x": 31.15, "y": -1.77, "z": 68.31, "ax": 0.499, "az": 0.867, "depth": 0.8, "width": 1.0},
+    {"model": "MFH", "x": 84.64, "y": -2.13, "z": 79.55, "ax": 0.077, "az": 0.997, "depth": 0.6, "width": 4.0},
+    {"model": "MFH", "x": 87.97, "y": -2.13, "z": 78.94, "ax": 0.334, "az": 0.943, "depth": 0.6, "width": 3.0}
   ]
 }

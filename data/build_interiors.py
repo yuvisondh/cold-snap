@@ -36,6 +36,8 @@ SKIN = 0.22
 """From the inside of a wall to its outside, where no building stands around a passage."""
 PORCH = 0.6
 """How far the indoor floor reaches out of a public door."""
+DOORWAY = 2.4
+"""Level floor behind a public door, from its place on the map."""
 PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
 """Kinds of door that lead visitors into a building."""
 HIGH, SLAB = 2.8, 0.15
@@ -43,6 +45,19 @@ TUNNEL = 2.35  # Least height of a tunnel. It keeps its roof under the lawn, by 
 """Usual height of a corridor, and the least thickness of a floor."""
 SUNK = [((-301.06, 207.38), (-296.63, 192.13), -2.81)]
 """Where a tunnel has too little ground above it, here under the walkway beside Dining Centre: its line and a guessed floor height."""
+RAMPS = [
+    # Science B: the crossing by the south-east door. That door is lower, so it keeps a few steps.
+    (2.02, -146.46, 2.58), (11.06, -146.53, 2.15), (14.58, -146.32, 2.15), (18.4, -145.1, 2.15), (19.8, -142.51, 2.15), (25.2, -132.6, 1.54),
+    # Social Sciences, from the Science Theatres side up to the lifts
+    (124.8, -151.8, 1.71), (126.1, -149.3, 1.71), (127.0, -147.6, 1.71), (125.9, -147.3, 1.71), (130.7, -150.9, 1.71), (130.1, -147.2, 1.71),
+    (129.14, -142.0, 1.92), (135.79, -141.3, 2.19), (138.3, -142.8, 2.19),
+    # Murray Fraser Hall, the half floor behind the west door
+    (34.75, 80.57, 1.16), (37.3, 79.1, 1.16), (36.3, 83.7, 1.16), (42.8, 72.7, 1.16), (38.0, 80.5, 1.16),
+]
+"""Floor heights (x, z, height) that spread a climb over several corridors. The map shows no steps there, so each part
+has to be a ramp of 1:12 at most. Corners stay level: ramps of different heights would leave a ledge where they meet."""
+DEEP = {"MFH": 0.8}
+"""How far rooms stay behind the outline of a building whose windows are set back deeper than the usual 0.3 m."""
 SAME = 0.25
 """Floors closer than this in height are one room."""
 
@@ -422,6 +437,8 @@ def heights(graph, buildings, ground):
     # Lowered last, so that the corridors that lead there ramp down and every other floor stays where it is.
     for a, b, depth in SUNK:
         y |= {n: depth for n in y if abs(y[n] - depth) < 1 and LineString([a, b]).distance(Point(nodes[n][:2])) < 2 * WIDE}
+    for x, z, height in RAMPS:
+        y |= {n: height for n in y if abs(y[n] - height) < 1 and math.dist(nodes[n][:2], (x, z)) < 0.1}
     return nodes, edges, y
 
 
@@ -484,7 +501,7 @@ def strip(points, half):
     return LineString(points).buffer(half, cap_style="flat", join_style="mitre", mitre_limit=2.5)
 
 
-def lay_floors(graph, nodes, edges, y, inner, through):
+def lay_floors(graph, nodes, edges, y, inner, deep, through):
     """All floor pieces. Pieces never overlap where people could be in both."""
     near = {}
     for e in edges:
@@ -519,12 +536,18 @@ def lay_floors(graph, nodes, edges, y, inner, through):
             flat(e["place"], y[e["a"]], [a, b], w)
             reach[k] = (e["m"], e["m"])
             continue
-        stub = 0.05 if e["kind"] == "stairs" else min(WIDE + 0.1, e["m"] * 0.3)
+        stub = 0.05 if e["kind"] == "stairs" else min(WIDE + 0.1, e["m"] * 0.25)
         room = e["m"] - 2 * stub
         run = min(abs(rise) / 0.05, room) if abs(rise) / room <= RAMP else min(abs(rise) / CLIMB, room)
         if abs(rise) / run > STEEP:
             run = min(abs(rise) / STEEP, e["m"] - 0.1)
-        s0, s1 = (e["m"] - run) / 2, (e["m"] + run) / 2
+        s0 = (e["m"] - run) / 2
+        # A door needs level floor to swing over, so steps keep away from it.
+        if e["a"] in leads_out:
+            s0 = max(s0, min(DOORWAY, e["m"] - run - stub))
+        if e["b"] in leads_out:
+            s0 = min(s0, max(e["m"] - run - DOORWAY, stub))
+        s1 = s0 + run
         p0, p1 = along(a, b, s0), along(a, b, s1)
         steps = abs(rise) / run > RAMP * 1.05
         count = max(1, math.ceil(abs(rise) / 0.8))
@@ -588,7 +611,7 @@ def lay_floors(graph, nodes, edges, y, inner, through):
     tree = STRtree(porches)
     for p in pieces:
         x0, z0, x1, z1 = p.shape.bounds
-        room = [clip_by_rect(inner, x0 - 1, z0 - 1, x1 + 1, z1 + 1), p.core.buffer(CORE + 0.2, cap_style="square"), *(porches[i] for i in tree.query(p.shape))]
+        room = [clip_by_rect(deep.get(p.place, inner), x0 - 1, z0 - 1, x1 + 1, z1 + 1), p.core.buffer(CORE + 0.2, cap_style="square"), *(porches[i] for i in tree.query(p.shape))]
         p.shape = p.shape.intersection(unary_union(room)).difference(unary_union([f for height, f in beyond if p.y1 is None and abs(height - p.y0) < 0.1]))
     return apart(pieces)
 
@@ -660,7 +683,7 @@ def furnish(hall, lines):
     return {"way": [ux, uz], "spots": [c for x, z in spots if free.contains(Point(x, z)) for c in (x, z)]}
 
 
-def open_halls(pieces, inner):
+def open_halls(pieces, inner, lifts):
     """Adds the rooms of HALLS and turns the wide parts of level floors into rooms with a higher ceiling."""
     halls = []
     for place, use, x, z, w, d, turn, h in HALLS:
@@ -680,6 +703,15 @@ def open_halls(pieces, inner):
             # The model of HNSC closes its ground floor with a slab 3.34 m over this floor.
             halls.append(Piece(p.place, "hall", part.intersection(p.shape), p.y0, h=3.3 if p.place == "HNSC" else 4.2))
             halls[-1].use = USES.get(p.place, "lobby")
+    # A lift in the middle of a wide room keeps its shaft: a block behind the doors.
+    for s in lifts:
+        shaft = strip([(s["x"] - s["ax"] * m, s["z"] - s["az"] * m) for m in (0.7, 2.7)], 1.15)
+        for stop in s["stops"]:
+            level = [p for p in pieces + halls if p.y1 is None and abs(p.y0 - stop) < 0.02 and p.shape.intersects(shaft)]
+            free = unary_union([p.shape for p in level]).difference(unary_union([p.core.buffer(CORE, cap_style="flat") for p in level if p.core is not None]))
+            if free.intersection(shaft).area > 0.99 * shaft.area:
+                for p in level:
+                    p.shape = p.shape.difference(shaft)
     out = list(pieces)
     for hall in halls:
         for p in out:
@@ -975,7 +1007,8 @@ def list_passages(buildings, pieces):
                 if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
                     room = min(q.h for q in pieces if q.shape.distance(spot) < 1 and abs(q.y(spot.x, spot.y) - height) < 0.5)
                     # The kit leaves out holes that start more than 1.5 m under a building. Nothing stands down there anyway.
-                    foot = max(height, bottom[name] - 1.4)
+                    # It keeps the lowest 3 cm of what it cuts, so the hole starts a little under the floor.
+                    foot = max(height - 0.04, bottom[name] - 1.4)
                     out.append({"place": p.place, **spare, "y": foot, "height": (room if room < HIGH else HIGH) + 0.1 + height - foot})
     return out
 
@@ -1108,7 +1141,8 @@ def build(graph, buildings, ground):
     inner = land.buffer(-0.3, join_style="mitre")
     halls, extra = lobbies(graph, nodes, y, ground, inner)
     through = path_doors(graph, nodes, edges, y, ground, land)
-    pieces = lay_floors(graph, nodes, edges, y, inner, through) + halls
+    deep = {place: land.buffer(-d, join_style="mitre") for place, d in DEEP.items()}
+    pieces = lay_floors(graph, nodes, edges, y, inner, deep, through) + halls
     # Below a hanging bridge nothing but the doorsteps of its buildings reaches out.
     steps = unary_union([strip(door_line(nodes[d["node"]], d)[0], DOOR) for _, d in open_doors(graph, nodes)])
     for area, deck in [(footprint(b).buffer(0.25, join_style="mitre").difference(steps), b["over"]) for b in buildings if "over" in b]:
@@ -1138,10 +1172,10 @@ def build(graph, buildings, ground):
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
-    pieces = end_at_walls(open_halls(pieces, inner), open_ground, ground)
+    pieces = end_at_walls(open_halls(pieces, inner, list_lifts(nodes, edges, y)), open_ground, ground)
     for p in pieces:
         if p.use:  # Leaves out slivers of a few centimetres, whose walls would face the wrong way.
-            p.shape = max(parts(p.shape.buffer(-0.02, join_style="mitre").buffer(0.02, join_style="mitre")), key=lambda g: g.area)
+            p.shape = max(parts(p.shape.buffer(-0.02, join_style="mitre").buffer(0.02, join_style="mitre").intersection(p.shape)), key=lambda g: g.area)
     lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
     lamps = hang_lamps(pieces, lines)
     plan = {

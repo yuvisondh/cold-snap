@@ -66,6 +66,9 @@ const STAIRS = { x: -178.2, low: -226, high: -218.4 };
 const STEPS = { x: -180.59, z: -184.69, up: 44.4 };
 const WIDE_STEPS = { x: 385, z: 777.09, up: 101 };
 
+/** Nearly three metres west of the foot of a large heap of ploughed snow, in the parking lot. */
+const HEAP = [155.4, -57.16];
+
 /** Prepares the page to draw a person eight times next to each other. */
 const makeStrips = (page) => page.evaluate(() => {
   const sheet = Object.assign(document.createElement("canvas"), { width: 8 * 220, height: 0 });
@@ -349,6 +352,7 @@ const scenes = {
         ["down the steps, side", along(WIDE_STEPS, 14.5), WIDE_STEPS.up - 90, "KeyA", 0.6, 0.85],
         ["over the lawn, side", [62, -60], 90, "KeyD", 0.6, 0.85],
         ["over paving, side", [58, -46], 90, "KeyD", 0.6, 0.85],
+        ["up a ploughed heap, side", HEAP, 0, "KeyD", 0.6, 0.85],
       ]) {
         await set(page, { teleport: { x, z, heading } });
         await settled(page, 8000);

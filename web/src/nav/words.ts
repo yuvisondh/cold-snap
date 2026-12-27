@@ -1,6 +1,6 @@
 /** Turns the edges of a route into short, plain instructions. */
 import type { Point, Route, RouteStep } from "../contracts";
-import type { PathEdge, XZ } from "./graph";
+import { project, type PathEdge, type XZ } from "./graph";
 
 /** One edge, or part of one, in walking order. */
 export interface Leg {
@@ -41,6 +41,8 @@ interface Bit {
   forward: boolean;
   metres: number;
   seconds: number;
+  /** On a modelled flight, whatever the map calls the line. */
+  steps: boolean;
 }
 
 interface Piece {
@@ -71,7 +73,11 @@ export function describe(legs: Leg[], context: Context): Route {
 
 /** Straight bits with heights. Bridge decks run level or straight between their ends instead of dipping to the road. */
 function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
-  const lines = legs.map((leg) => leg.line.map(([x, z]): Point => ({ x, y: heightAt(x, z), z })));
+  /** From where to where along each leg there are steps. */
+  const flights = legs.map(({ edge, line }) => (edge.steps ?? [])
+    .map((ends) => ends.map(([x, z]) => project(line, x, z).along).sort((a, b) => a - b) as [number, number])
+    .filter(([from, to]) => to - from > 0.1));
+  const lines = legs.map((leg, i) => withStops(leg.line, flights[i]!.flat()).map(([x, z]): Point => ({ x, y: heightAt(x, z), z })));
   for (let i = 0; i < legs.length; i++) {
     if (!legs[i]!.edge.layer) continue;
     let j = i;
@@ -95,28 +101,45 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
   return legs.flatMap((leg, i) => {
     const line = lines[i]!;
     const length = line.reduce((d, p, k) => d + (k ? flat(line[k - 1]!, p) : 0), 0);
+    let walked = 0;
+    const along = line.map((p, k) => (walked += k ? flat(line[k - 1]!, p) : 0));
+    const climb = flights[i]!;
+    const climbed = (at: number) => climb.reduce((d, [from, to]) => d + Math.min(Math.max(at - from, 0), to - from), 0);
     if (leg.whole) {
-      // Indoors the floors count, not the ground outside.
+      // Indoors the floors count, not the ground outside. Where there are steps, only they climb.
       const [from, to] = (leg.forward ? [leg.edge.a, leg.edge.b] : [leg.edge.b, leg.edge.a]).map(floorOf);
-      let walked = 0;
       if (leg.edge.in !== undefined && from !== undefined && to !== undefined) line.forEach((p, k) => {
-        walked += k ? flat(line[k - 1]!, p) : 0;
-        p.y = from + (to - from) * (length ? walked / length : k / (line.length - 1));
+        p.y = from + (to - from) * (climb.length ? climbed(along[k]!) / climbed(length) : length ? along[k]! / length : k / (line.length - 1));
       });
       line[0]!.y = from ?? line[0]!.y;
       line.at(-1)!.y = to ?? line.at(-1)!.y;
     }
     return line.slice(1).map((b, k): Bit => {
       const share = length ? flat(line[k]!, b) / length : 1 / (line.length - 1);
-      return { choice: k === 0 && leg.choice, a: line[k]!, b, edge: leg.edge, forward: leg.forward, metres: leg.metres * share, seconds: leg.seconds * share };
+      const middle = (along[k]! + along[k + 1]!) / 2;
+      const steps = climb.some(([from, to]) => from < middle && middle < to);
+      return { choice: k === 0 && leg.choice, a: line[k]!, b, edge: leg.edge, forward: leg.forward, metres: leg.metres * share, seconds: leg.seconds * share, steps };
     });
+  });
+}
+
+/** The line with a point at each of these distances along it. */
+function withStops(line: XZ[], stops: number[]): XZ[] {
+  let walked = 0;
+  return line.flatMap((p, k) => {
+    if (!k) return [p];
+    const [x, z] = line[k - 1]!;
+    const length = Math.hypot(p[0] - x, p[1] - z);
+    const here = stops.map((s) => (s - walked) / length).filter((t) => t * length > 0.01 && (1 - t) * length > 0.01).sort((a, b) => a - b);
+    walked += length;
+    return [...here.map((t): XZ => [x + (p[0] - x) * t, z + (p[1] - z) * t]), p];
   });
 }
 
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
-function howOf(e: PathEdge): How {
-  if (e.kind === "stairs") return "stairs";
+function howOf({ edge: e, steps }: Bit): How {
+  if (e.kind === "stairs" || steps) return "stairs";
   if (e.in === undefined) return e.on === "bridge" ? "bridge" : "walk";
   return e.on === "tunnel" || e.on === "elevator" ? e.on : e.on === "bridge" ? "skyway" : "room";
 }
@@ -124,7 +147,7 @@ function howOf(e: PathEdge): How {
 /** Neighbouring bits of the same sort become one piece. */
 function group(bits: Bit[]): Piece[] {
   const pieces: Piece[] = [];
-  for (const bit of bits) add(pieces, { how: howOf(bit.edge), place: bit.edge.in ?? null, bits: [bit] });
+  for (const bit of bits) add(pieces, { how: howOf(bit), place: bit.edge.in ?? null, bits: [bit] });
   return pieces;
 }
 
@@ -274,7 +297,7 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
 
   switch (piece.how) {
     case "stairs": {
-      const climbs = piece.bits.reduce((m, b) => m + (b.edge.up === undefined ? 0 : b.edge.up === b.forward ? b.metres : -b.metres), 0);
+      const climbs = piece.bits.reduce((m, b) => m + (b.steps ? Math.sign(b.b.y - b.a.y) * b.metres : b.edge.up === undefined ? 0 : b.edge.up === b.forward ? b.metres : -b.metres), 0);
       return start(`Take the stairs${climbs > 0 ? " up" : climbs < 0 ? " down" : ""}`) + arriving;
     }
     case "elevator":

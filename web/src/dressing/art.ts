@@ -94,7 +94,7 @@ function bird(s: Shape): void {
 }
 
 /** A lump of rock. `paint` lays patches of colour over it, coat over coat. */
-function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: string[] = []): void {
+function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: string[] = [], square = 1): void {
   const ball = new IcosahedronGeometry(1, s.near ? 7 : 2);
   const position = ball.getAttribute("position");
   s.use("tinted", base, { rough: paint.length ? 0.62 : 0.88, dirt: 0.12 }).at();
@@ -118,7 +118,9 @@ function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: str
       if (f > d) k = Math.min(k, lerp(d / f, 1, 0.12));
     }
     const rough = 1 + 0.022 * Math.sin(v.x * 11 + seed) * Math.sin(v.y * 13) + 0.016 * Math.sin(v.z * 23 + v.x * 17);
-    return [at[0] + v.x * k * rough * size[0], at[1] + v.y * k * rough * size[1], at[2] + v.z * k * rough * size[2]];
+    // Below 1 the ball bulges into a block.
+    const [x, y, z] = [v.x, v.y, v.z].map((c) => Math.sign(c) * Math.abs(c) ** square * k * rough) as P3;
+    return [at[0] + x * size[0], at[1] + y * size[1], at[2] + z * size[2]];
   };
   const patches = paint.map((hex, i) => {
     const [a, y] = [rand(i + 200) * TAU, rand(i + 240) * 1.3 - 0.35];
@@ -286,6 +288,14 @@ export const ART: Record<string, Kind> = {
     make(s, { n = 1, x = 0, c = "#9a8d78" }) {
       rock(s, [0, n * 0.2, 0], [n * 0.52, n * 0.42, n * 0.42], Math.abs(x) % 17, c);
       roundCap(s, 0, n * 0.53, 0, n * 0.26, 0.9);
+    },
+  },
+  /** Rough block of pale sandstone at the edge of a plaza. n is its length. */
+  sandstone: {
+    far: 200, post: ({ n = 1 }) => n * 0.42,
+    make(s, { n = 1, x = 0, c = "#c2a883" }) {
+      rock(s, [0, n * 0.24, 0], [n * 0.47, n * 0.32, n * 0.33], Math.abs(x) % 17, c, [], 0.62);
+      roundCap(s, 0, n * 0.53, 0, n * 0.3, 0.9);
     },
   },
   colonnade: { far: 500, box: () => [8, 3, 0.7], make: colonnade },
