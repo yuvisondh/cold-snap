@@ -140,7 +140,8 @@ describe("heights", () => {
     for (let x = -500; x < 400; x += 17.3) {
       for (let z = -400; z < 400; z += 16.1) {
         const s = heights.sample(x, z)!;
-        if (s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
+        // Behind walls the survey is levelled with the open ground in front (`behind_walls` in data/fetch_streets.py).
+        if (s.sink > 0.004 || s.clear > HIDE || steps.heightAt(x, z) !== null) continue;
         off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
       }
     }
