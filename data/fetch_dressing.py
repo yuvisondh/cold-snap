@@ -132,6 +132,7 @@ class Site:
         ground = read("osm/ground.json")
         self.road, self.clear, self.built = merged(mapped["low"]).buffer(0.25), merged(mapped["clear"]), merged(city["built"])
         self.water = unary_union([make_valid(Polygon(r[0])) for r in ground["ponds"]])
+        self.beds = unary_union([make_valid(Polygon(r[0], r[1:])) for r in ground["beds"]])
         for shape in (self.road, self.clear, self.built, self.water):
             shapely.prepare(shape)
         nodes = paths["nodes"]
@@ -411,10 +412,13 @@ def main():
     site.busy += [(x, z, 1.3) for _, x, z, *_ in (*studied.THINGS, *studied.MAPPED)]
     mapped_things(site, parts)
     at_doors(site)
+    before = len(site.out)
     along_walks(site)
+    # A bench that the map has in a garden is real. The ones added here stay out of the flowers.
+    trampling = [t for t in site.out[before:] if site.beds.contains(Point(t["x"], t["z"]))]
     digging(site)
     warm_half(site, parts)
-    site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK]
+    site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK and t not in trampling]
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",
         "things": [*rows(studied.MAPPED), *site.out], "runs": [*lines(studied.MAPPED_RUNS), *fences()],
