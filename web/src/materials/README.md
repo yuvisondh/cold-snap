@@ -26,7 +26,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Mown lawn | `view=mall` in July: bands a mower wide that turn light or dark with your direction, clover and dry spots; blades one step sharper than the chip would choose |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
 | Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
-| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by |
+| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by; paved areas wider than about 5 m have one slab direction, along their walls (`courts()` in `maps.ts`) |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
