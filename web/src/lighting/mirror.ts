@@ -2,7 +2,7 @@ import {
   DepthTexture, FloatType, LinearMipmapLinearFilter, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Material, type Object3D, type RenderTarget, type Scene,
   type WebGPURenderer,
 } from "three/webgpu";
-import { dFdx, dFdy, Discard, float, Fn, Loop, max, mix, positionWorld, texture, uv, vec2, vec3, vec4 } from "three/tsl";
+import { Break, dFdx, dFdy, Discard, float, Fn, If, Loop, max, mix, positionWorld, texture, uv, vec2, vec3, vec4 } from "three/tsl";
 import { aside, Pass, perFrame, swappable, target, type Float, type Vec3, type Vec4 } from "./gpu";
 import { sphereDirection, sphereUv, type SkyView } from "./sky";
 
@@ -10,6 +10,8 @@ const BASE = float(0);
 const [NEAR, FAR] = [0.3, 20_000];
 /** Metres after which a reflected ray no longer cares how far things are. */
 const REACH = 1500;
+/** The spots around a pixel of a side, as shares of its width, where something nearer is looked for. */
+const AROUND = [[0, 0], ...[0.006, 0.012].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos((i * Math.PI) / 4), far * Math.sin((i * Math.PI) / 4)]))] as [number, number][];
 /** Six views, each a quarter turn wide: where to look, and which way is up. */
 const SIDES = [
   [1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1],
@@ -58,9 +60,13 @@ export class Mirror {
       // Each direction belongs to the side it points at most.
       Discard(max(x.abs(), y.abs()).greaterThan(deep.mul(1.004)));
       const place = vec2(x, y.negate()).div(deep.max(0.01)).mul(0.5).add(0.5).toVar();
-      const stored = texture(this.depth).sample(place).level(BASE).r as unknown as Float;
-      // 1 at the near end, 0 far away.
-      const close = reversed ? stored : stored.oneMinus();
+      // 1 at the near end, 0 far away. The nearest thing within about a degree counts, so that a tree and the sky between
+      // its twigs move as one.
+      const close = float(0).toVar();
+      for (const [ax, ay] of AROUND) {
+        const stored = texture(this.depth).sample(place.add(vec2(ax, ay))).level(BASE).r as unknown as Float;
+        close.assign(close.max(reversed ? stored : stored.oneMinus()));
+      }
       const near = close.mul(FAR - NEAR).add(NEAR).div(NEAR * FAR).mul(deep);
       const colour = texture(this.side.texture).sample(place).level(BASE).rgb;
       const safe = colour.greaterThanEqual(0).all().and(colour.lessThan(60000).all());
@@ -72,16 +78,38 @@ export class Mirror {
   hit(direction: Vec3): Vec4 {
     return Fn(() => {
       const from = positionWorld.sub(this.centre).toVar();
-      const along = float(40).toVar();
-      // The picture knows how far things are from its own centre. A few guesses find where the ray meets them. Distances
-      // are blurred over about ten degrees, so that a tree moves as one: with sharper ones, each spot of sky between its
-      // branches would land somewhere else.
-      Loop(4, () => {
-        const look = from.add(direction.mul(along)).normalize().toVar();
-        const near = this.shown.sample(sphereUv(look as unknown as Vec3)).level(float(5.5)).a.clamp(1 / REACH, 0.2);
-        along.assign(mix(along, look.div(near).sub(from).dot(direction).clamp(0.5, REACH), 0.75));
+      // Above 1, the place so far along the ray lies behind what the picture shows in its direction.
+      const depth = (along: Float) => {
+        const spot = from.add(direction.mul(along)).toVar();
+        return spot.length().mul(this.shown.sample(sphereUv(spot.normalize() as unknown as Vec3)).level(float(1)).a);
+      };
+      const found = float(REACH).toVar();
+      const clear = float(0).toVar();
+      const before = float(0).toVar();
+      const along = float(0.7).toVar();
+      Loop(16, () => {
+        If(depth(along).lessThan(1), () => {
+          clear.assign(1);
+        }).ElseIf(clear.greaterThan(0), () => {
+          // Between the last step and this one the ray went behind something. Where?
+          const [low, high] = [before.toVar(), along.toVar()];
+          Loop(4, () => {
+            const middle = low.add(high).mul(0.5).toVar();
+            const behind = depth(middle).greaterThan(1).toVar();
+            high.assign(behind.select(middle, high));
+            low.assign(behind.select(low, middle));
+          });
+          found.assign(high);
+          // Close behind it, the ray has struck it. Far behind, it only passes out of sight there and goes on.
+          If(depth(high).lessThan(1.12), () => Break());
+          clear.assign(0);
+        });
+        before.assign(along);
+        along.mulAssign(1.62);
       });
-      return vec4(positionWorld.add(direction.mul(along)), this.known);
+      // A ray that came back into sight and met nothing more goes to the sky.
+      const open = clear.greaterThan(0).and(along.greaterThan(REACH));
+      return vec4(positionWorld.add(direction.mul(open.select(float(REACH), found))), this.known);
     })() as unknown as Vec4;
   }
 
@@ -91,7 +119,7 @@ export class Mirror {
       const far = hit.xyz.sub(positionWorld).length();
       const way = positionWorld.add(direction.mul(far)).sub(this.centre).normalize().toVar();
       // Where the picture is squeezed together, a blurrier copy keeps it calm. The map has about 340 texels per radian.
-      const squeezed = dFdx(way).length().max(dFdy(way).length()).mul(340).max(1).log2();
+      const squeezed = dFdx(way).length().max(dFdy(way).length()).mul(340).clamp(1, 6).log2();
       const seen = this.shown.sample(sphereUv(way as unknown as Vec3)).level(roughness.mul(9).max(squeezed)).rgb;
       return mix(this.sky.soft(direction, roughness), seen, hit.w);
     })() as unknown as Vec3;
