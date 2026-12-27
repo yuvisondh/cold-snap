@@ -216,10 +216,10 @@ export class Wardrobe {
         const slot = library.slot(a);
         if (hatless && slot === "hat") return;
         if (chin && (slot === "skin" || slot === "hair")) {
-          // Under a gaiter there is no skin, and no hair beside or before the ears. Its edge is highest at the nose.
+          // Under a gaiter there is no skin, and no hair beside or before the ears. Its edge is highest at the nose. Women's hair falls over it, men's stays in it.
           const [x, y, z] = [0, 1, 2].map((k) => (library.read(a).at[k]! + library.read(b).at[k]! + library.read(c).at[k]!) / 3) as [number, number, number];
           const edge = z > 0.05 ? chin + 0.03 : chin;
-          if (y < edge && y > chin - 0.2 && (slot === "skin" ? Math.abs(x) < 0.12 : z > -0.03)) return;
+          if (y < edge && y > chin - 0.2 && (slot === "skin" ? Math.abs(x) < 0.12 : z > -0.03 || part.sex === "m")) return;
         }
         if (raised && slot === "hair" && (outside(a) || outside(b) || outside(c))) return;
         if (legs) {
