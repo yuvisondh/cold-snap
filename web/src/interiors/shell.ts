@@ -383,7 +383,7 @@ export class Shell {
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
     const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
-    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xdad9d3] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
+    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xcdcac1] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
     const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
     const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
@@ -454,8 +454,12 @@ export class Shell {
       if (!within(s.x, s.z)) continue;
       if (kind === "round") s.box(build, lamp, -0.2, 0.2, -0.08, 0, -0.2, 0.2, "fklrb");
       else if (kind === "panel") {
-        s.box(build, lamp, -TILE + 0.03, TILE - 0.03, -0.012, 0, -TILE / 2 + 0.03, TILE / 2 - 0.03, "b");
-        s.box(build, ["paint", 0xf2f1ec], -TILE, TILE, -0.008, 0, -TILE / 2, TILE / 2, "b");
+        // The rim goes around the lamp, never behind it: paint is drawn a little nearer than it is and would cover the light. Phones do without.
+        const rim = this.options.simple ? 0 : 0.03;
+        const [u, o] = [TILE - rim, TILE / 2 - rim];
+        s.box(build, lamp, -u, u, -0.012, 0, -o, o, "b");
+        const sides = [[-TILE, TILE, o, TILE / 2], [-TILE, TILE, -TILE / 2, -o], [u, TILE, -o, o], [-TILE, -u, -o, o]] as const;
+        if (rim) for (const [u0, u1, o0, o1] of sides) s.box(build, ["paint", 0xf2f1ec], u0, u1, -0.012, 0, o0, o1, "b");
       } else {
         // A bowl on a cable.
         s.box(build, ["metal", look.accent], -0.24, 0.24, 0, 0.22, -0.24, 0.24, "fklrt");
