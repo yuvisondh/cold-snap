@@ -291,6 +291,27 @@ describe("road vehicles close up", () => {
     }
   });
 
+  test("rear lamps are lit the way they face, up to their corners", () => {
+    for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
+      const geometry = car(kind, level, level === "near" ? new Builder() : null).geometry();
+      const [position, normal, tint, glow] = ["position", "normal", "tint", "glow"].map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute, BufferAttribute];
+      const index = geometry.index!.array;
+      let lamps = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        // Brake lights that are red.
+        if (!(glow.getY(index[i]!) > 0) || tint.getY(index[i]!) > 0.05) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const face = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+        const where = `${kind}, ${level}, at ${a.toArray().map((v) => v.toFixed(2)).join()}`;
+        for (let k = 0; k < 3; k++) expect(new Vector3().fromBufferAttribute(normal, index[i + k]!).normalize().dot(face), where).toBeGreaterThan(0.75);
+        // From behind, a face that looks forwards is seen edge-on and mirrors the sky or the snow as a white sliver.
+        expect(face.z, where).toBeLessThan(-0.05);
+        lamps++;
+      }
+      expect(lamps, kind).toBeGreaterThan(20);
+    }
+  });
+
   test("wipers sweep part of the windscreen and no other pane", () => {
     const panes = KINDS.map((kind) => {
       const glass = new Builder();

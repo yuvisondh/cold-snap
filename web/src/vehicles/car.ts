@@ -561,13 +561,16 @@ function lampUnits(b: Builder, kind: CarKind, shape: Shape, length: number, at: 
   const tall = sedan ? 0.13 : 0.32;
   const rw = sections.at(-1)![3]![0];
   const back = at.map((_, k) => k).filter((k) => at[k]! > length - 0.3 && at[k]! < s0 + 1e-6);
-  const side = sections[back.at(-1)!]![2]![0];
   const bands = [0, 0.34, 0.66, 1];
   const height = (v: number) => rear - tall + tall * v;
   /** Share of the way up the tail, from its lower edge to the deck. */
   const up = (y: number) => Math.min(Math.max((y - 0.045 - y1) / (y0 - y1), 0), 1);
   const tail = (x: number, y: number, lift = 0.012): V3 => [x, y, zAt(s1 + (s0 - s1) * up(y)) - lift];
-  const outer = (y: number) => rw + (side - rw) * Math.sqrt(up(y)) + 0.016;
+  // The side of the body turns in below the deck, and the lamp with it. The corner stays far enough in that no face there looks forwards.
+  const outer = (y: number) => {
+    const [x, , z] = skin(back.at(-1)!, y, 0.014);
+    return Math.min(rw + (skin(back.at(-1)!, y, 0)[0] - rw) * Math.sqrt(up(y)) + 0.016, x - (z - tail(0, y, 0.022)[2]) * 0.36);
+  };
   const inner = rw * (sedan ? 0.5 : 0.76);
   const white = inner + (rw - inner) * 0.34;
   b.sheet(back.length + 3, bands.length, (i, j) => {
