@@ -3,6 +3,7 @@ const clear = { cloudCover: 0.15, snowDepth: 0, wetness: 0, precipitation: "none
 const snow = { temperature: -9, feelsLike: -14, cloudCover: 0.3, snowDepth: 0.2, wetness: 0, precipitation: "none" };
 const SCENES = {
   snow: ["2027-01-15T12:30-07:00", snow],
+  cold: ["2027-01-15T12:30-07:00", { ...snow, temperature: -28, feelsLike: -37 }],
   july: ["2026-07-15T15:00-06:00", { ...clear, temperature: 24, feelsLike: 24 }],
   october: ["2026-10-10T16:30-06:00", { ...clear, temperature: 9, feelsLike: 7, cloudCover: 0.5, wetness: 0.8 }],
   night: ["2027-01-15T21:00-07:00", snow],
