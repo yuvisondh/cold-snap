@@ -5,6 +5,7 @@ import laptopMap from "../../../data/distance/laptop.webp?url";
 import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
 import { shared } from "../world/shared";
+import { chipOnly } from "../world/upload";
 import type { Module, World } from "../world/world";
 import { Arc } from "./arc";
 import { clearness, landLook, nearLook, roofLook, treeLook } from "./looks";
@@ -68,5 +69,5 @@ async function picture(url: string): Promise<Texture> {
   map.minFilter = LinearMipmapLinearFilter;
   map.anisotropy = 8;
   map.needsUpdate = true;
-  return map;
+  return chipOnly(map);
 }
