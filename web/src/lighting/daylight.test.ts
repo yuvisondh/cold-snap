@@ -39,3 +39,15 @@ test("closed cloud takes the colour out of a sunset", () => {
   expect(redness(0)).toBeGreaterThan(2);
   expect(redness(1)).toBeLessThan(1.35);
 });
+
+test("shade is opened up in strong summer sun and left alone otherwise", () => {
+  const sky = new Sky();
+  const at = (time: string, cloudCover: number, snowDepth: number) => {
+    const { skyLight, sunColour, source, fill } = sky.at(Date.parse(time), { cloudCover, snowDepth } as Weather);
+    return { fill, contrast: 1 + (sunColour[1] * source.direction[1]) / (skyLight[1] * fill) };
+  };
+  for (const cover of [0, 0.15, 0.4]) expect(at("2026-07-15T15:00:00-06:00", cover, 0).contrast).toBeLessThan(4.5);
+  expect(at("2026-07-15T15:00:00-06:00", 1, 0).fill).toBe(1);
+  expect(at("2026-07-15T23:30:00-06:00", 0, 0).fill).toBe(1);
+  for (const cover of [0.1, 0.5, 1]) expect(at("2026-01-14T10:52:00-07:00", cover, 0.2).fill).toBeLessThan(1.05);
+});

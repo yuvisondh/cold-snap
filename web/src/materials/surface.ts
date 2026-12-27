@@ -48,6 +48,8 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   layNode: V4 | null = null;
   /** Light that enters and leaves again: rgb its colour, alpha the share that comes through from behind. */
   scatterNode: V4 | null = null;
+  /** With `scatterNode`: so thin that the light of the sky behind comes through too, as in leaves. */
+  sheet = false;
   /** Double glazing: the normal of the pane behind, in view space. It mirrors the surroundings a second time. */
   innerNode: V3 | null = null;
   /** Ground only: where it is wet enough to mirror real buildings, trees and lamps and not just the sky, 0 to 1. */
@@ -77,7 +79,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   }
 
   override setupLightingModel(): PhysicalLightingModel {
-    return this.poolNode ? new PoolModel() : this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
+    return this.poolNode ? new PoolModel() : this.sheet ? new SheetModel() : this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
   }
 }
 
@@ -101,6 +103,16 @@ interface Surroundings {
   hit?(direction: V3): V4;
   /** Radiance from the real surroundings, once `hit` is known. */
   mirror?(direction: V3, roughness: F, hit: V4): V3;
+}
+
+/** Leaves: what the sky sends from behind comes through as well, not only the sun. */
+class SheetModel extends ScatterModel {
+  override indirectDiffuse(builder: NodeBuilder): void {
+    super.indirectDiffuse(builder);
+    const scatter = (builder.material as SurfaceMaterial).scatterNode!;
+    const { ambientOcclusion, irradiance, reflectedLight } = (builder as unknown as { context: { ambientOcclusion: F; irradiance: V3; reflectedLight: { indirectDiffuse: V3 } } }).context;
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(ambientOcclusion).mul(scatter.rgb).mul(scatter.a.mul(1.5)).mul(diffuseColor.rgb).div(Math.PI));
+  }
 }
 
 /** Two panes a finger apart. They never lie quite parallel, so everything they mirror is seen twice, slightly shifted. */

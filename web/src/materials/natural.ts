@@ -151,14 +151,15 @@ export function leafMaterial(tex: Sampler, leaves: Textures["leaves"]): SurfaceM
     out.rough.assign(mix(mix(float(0.55), float(0.85), turned), float(0.28), shared.wetness.mul(0.7)).max(snow.mul(0.75)));
     out.metal.assign(0);
     out.normal.assign(plain);
-    // Inner leaves see little sky, so they neither catch nor mirror much of it. Needles let no light through.
+    // Inner leaves see little sky, so they catch and mirror less of it. Needles let no light through.
     out.open.assign(wear.r.mul(0.75).add(0.25));
-    out.gloss.assign(wear.r.mul(wear.r).mul(0.35));
+    out.gloss.assign(wear.r.mul(0.7));
     const thin = smoothstep(0.55, 0.45, leaf.b).mul(leaf.b.oneMinus()).mul(isLeaf).mul(snow.oneMinus());
-    out.scatter.assign(vec4(mix(vec3(0.95, 1.2, 0.35), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
+    out.scatter.assign(vec4(mix(vec3(0.7, 1.2, 0.4), vec3(1.25, 0.95, 0.5), turned).mul(thin), 0.85));
     return colour.clamp(0.01, 0.85);
   })(), { scatter: true });
   material.specularIntensityNode = out.gloss;
+  material.sheet = true;
   material.maskFor = ({ leafNode, uvNode }) => (leafNode ? vec4(leafNode) : leaves.sample(uvNode ?? uv())).a.greaterThan(0.5);
   material.maskNode = material.maskFor(material);
   return material;

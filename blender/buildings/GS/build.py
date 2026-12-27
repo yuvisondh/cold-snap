@@ -57,7 +57,7 @@ def build(b):
     for u in (5.2, 11.4):
         south.wall_light(u, foot(south, u) + 3.75, 0.36, 0.14, 0.3, TRIM)
     # The map's door near the south-east corner gets a small canopy.
-    door = b.place(-1038.19, SOUTH, "S", y=0.0)
+    door = b.place(-1036.2, SOUTH, "S", y=0.0)
     door.canopy(-1.5, 1.5, 2.85, 1.0, 0.1, TRIM, lights=2.0)
 
     f = b.place(RIDGE, NORTH, "S", y=0.0)

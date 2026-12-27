@@ -8,6 +8,8 @@ const DUSK_TOP: Rgb = [0.62, 1.18, 1.35];
 const DUSK_RIM: Rgb = [1.05, 1.05, 0.6];
 /** Photographs open up the shade a little; this does the same by strengthening the sky against the sun. */
 const SKY_LIFT = 1.5;
+/** How many times stronger than the sky the sun on open ground may look before shade is opened up. A summer noon has 6 to 8. */
+const CONTRAST = 3.1;
 /** The full moon, brighter than life so that snow and paths stay readable. */
 const MOON: Rgb = [0.000038, 0.00004, 0.000047];
 /** Downtown lies to the south-east and lights the sky there. */
@@ -43,6 +45,8 @@ export interface Daylight {
   night: number;
   /** How strongly the eye has opened for the dark; multiplies all natural light. */
   opening: number;
+  /** Times the sky light that surfaces get, 1 while the sun is low or behind cloud. Snow opens the shade by itself. */
+  fill: number;
   /** First guess for exposure; the image fine-tunes it. */
   exposure: number;
   starTurn: number;
@@ -155,6 +159,7 @@ export class Sky {
     const clearSun = map((c) => direct[c]! * opening);
     const skyLight = map((c) => (flat[c]! * (1 - cover) + covered[c]! * cover) * opening + city[c]!);
     const sunColour = map((c) => clearSun[c]! * (1 - overcast));
+    const fill = 1 + Math.max((luminance(sunColour) * height) / luminance(skyLight) / CONTRAST - 1, 0) * (1 - night) * (1 - 0.8 * snow);
     const albedo = 0.17 + 0.55 * snow;
     // Sun on the ground, less what broken cloud blocks on average.
     const groundLight = map((c) => albedo * (skyLight[c]! + sunColour[c]! * height * (1 - 0.7 * cover)));
@@ -166,7 +171,7 @@ export class Sky {
     const exposure = Math.min(0.62 / (seen + 0.028) ** 0.72, 6.5 - 3 * night) * (1 - 0.12 * snow) * (1 + 0.65 * overcast * (1 - night)) * (1 + 0.35 * (1 - snow) * (1 - night));
 
     return {
-      sun, moon, source, clearSun, sunColour, skyLight, groundLight, haze, night, opening, exposure,
+      sun, moon, source, clearSun, sunColour, skyLight, groundLight, haze, night, opening, fill, exposure,
       cloudShade: map((c) => ((flat[c]! * 0.75 + covered[c]! * 0.6) / Math.PI) * opening + city[c]! / Math.PI),
       lowCloudSun: aloft(2),
       highCloudSun: aloft(6),
