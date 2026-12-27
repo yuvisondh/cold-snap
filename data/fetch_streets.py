@@ -728,14 +728,20 @@ def add_line(out, body, offset, inside):
 
 STALL = (5.4, 2.65)
 AISLES = (6.0, 6.6, 7.2)
+# Not for cars although the City's class is "paved": the running track south-east of campus, two groups of tennis courts and a
+# basketball court. Middle and how far a lot's own middle may lie from it.
+SPORTS = [(455, 590, 90), (-581, 146, 20), (374, 443, 20), (-242, 837, 10)]
+
+
+def for_cars(lot):
+    return all(lot.centroid.distance(Point(x, z)) > r for x, z, r in SPORTS)
 
 
 def parking(kinds, blocked):
     """Stalls as x, z, compass degrees. All stalls of a lot are parallel, in rows on both sides of straight aisles."""
     stalls = []
     for paved in polygons(shapely.union_all(kinds["paved"]).buffer(0.05)):
-        # The running track south-east of campus is in the City's "paved" class.
-        if paved.area < 420 or paved.centroid.distance(Point(455, 590)) < 90:
+        if paved.area < 420 or not for_cars(paved):
             continue
         # Lots that only touch through a driveway each have their own direction.
         cores = polygons(paved.buffer(-4.5))
@@ -948,8 +954,9 @@ def street_details(roads, area, kinds, stalls):
         x0, z0, x1, z1 = lot.bounds
         for _ in range(int(lot.area / 840)):
             x, z = random.uniform(x0, x1), random.uniform(z0, z1)
-            if lot.buffer(-1).contains(Point(x, z)):
-                potholes.append([*flat([(x, z)]), round(random.uniform(0.2, 0.5), 2)])
+            size = round(random.uniform(0.2, 0.5), 2) if lot.buffer(-1).contains(Point(x, z)) else 0
+            if size and for_cars(lot):
+                potholes.append([*flat([(x, z)]), size])
     return [m for m in manholes if not DECK.contains(Point(m[:2]))], potholes
 
 
@@ -988,6 +995,7 @@ def snow_heaps(kinds, area, stalls, lines):
     for lot in polygons(shapely.union_all(kinds["paved"]).buffer(0.1).simplify(0.5)):
         if lot.area < 700 or lot.centroid.distance(Point(455, 590)) < 90:
             continue
+        ploughed = for_cars(lot)
         coords = list(lot.exterior.coords)[:-1]
         for a, b, c in zip(coords[-1:] + coords[:-1], coords, coords[1:] + coords[:1]):
             if math.dist(a, b) < 9 or math.dist(b, c) < 9:
@@ -996,7 +1004,7 @@ def snow_heaps(kinds, area, stalls, lines):
             v = ((a[1] - b[1]) / math.dist(a, b) + (c[1] - b[1]) / math.dist(b, c)) / 2
             radius = random.uniform(1.6, 3.4)
             p = Point(b[0] + u * radius * 1.3, b[1] + v * radius * 1.3)
-            if lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))) and not len(walks.query(p.buffer(radius * 1.25 + 0.5), "intersects")):
+            if ploughed and lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))) and not len(walks.query(p.buffer(radius * 1.25 + 0.5), "intersects")):
                 out.append([*flat([p.coords[0]]), round(radius, 1)])
     return out
 
@@ -1202,6 +1210,12 @@ def stairs(things, rail, clear, built):
         if tags.get("incline") == "down":
             points.reverse()
         out.append({"p": flat(points), "w": round(width, 2), "n": int(tags.get("step_count", 0) or 0), "rail": tags.get("handrail") != "no"})
+        if tags.get("ramp:wheelchair") == "yes" and not out[-1]["n"]:
+            out[-1]["ramp"] = True  # Mapped as steps, but wheelchairs roll here.
+    flights = shapely.union_all([LineString(list(zip(s["p"][::2], s["p"][1::2]))).buffer(s["w"] / 2 + 0.25, cap_style="flat") for s in out if "ramp" not in s])
+    for s in out:
+        if "ramp" in s:  # It ends beside the steps it leads around.
+            s["p"] = flat(max(shapely.get_parts(LineString(list(zip(s["p"][::2], s["p"][1::2]))).difference(flights)), key=lambda l: l.length).coords)
     return out
 
 
