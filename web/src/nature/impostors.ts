@@ -23,6 +23,8 @@ export class Impostors {
   private readonly data: InstancedBufferAttribute[];
   private readonly cells: { x: number; z: number; plants: Plant[] }[] = [];
   private at = { x: Infinity, z: Infinity };
+  /** The next list while it is made. The graphics card shows the last one until then. */
+  private making: Generator<undefined, void> | null = null;
 
   constructor(world: World, library: Library, plants: Plant[], twigs: Texture) {
     const phone = world.tier === "phone";
@@ -76,16 +78,27 @@ export class Impostors {
     }
   }
 
-  /** Puts nearby plants first, which is all shadows need. Only when the viewer has moved a good way. */
+  /** Makes a new list when the viewer has moved a good way: for a walker a piece per frame, after a jump at once. */
   update(eye: { x: number; z: number }): void {
-    if (Math.hypot(eye.x - this.at.x, eye.z - this.at.z) < 10) return;
-    this.at = { x: eye.x, z: eye.z };
+    const moved = Math.hypot(eye.x - this.at.x, eye.z - this.at.z);
+    if (!this.making && moved >= 10) {
+      this.at = { x: eye.x, z: eye.z };
+      this.making = this.list(this.at);
+    }
+    do {
+      if (this.making?.next().done) this.making = null;
+    } while (this.making && moved > 50);
+  }
+
+  /** Puts nearby plants first, which is all shadows need. */
+  private *list(eye: { x: number; z: number }): Generator<undefined, void> {
     const away = (c: { x: number; z: number }) => Math.hypot(c.x - eye.x, c.z - eye.z);
     this.cells.sort((a, b) => away(a) - away(b));
     const [place, form, detail] = this.data.map((d) => d.array as Float32Array) as [Float32Array, Float32Array, Float32Array];
     let count = 0;
     let shadows = 0;
-    for (const cell of this.cells) {
+    for (const [n, cell] of this.cells.entries()) {
+      if (n % 50 === 0) yield;
       const distance = away(cell);
       for (const p of cell.plants) {
         if (p.trunk === 0 && distance > 60 + 330 * p.importance) break;

@@ -27,7 +27,7 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   tile: { colour: 0xdcdcd6, layer: "metal", bump: 0.3, rough: 0.22, porous: 0.05, units: [0.2, 0.1, 0.004, 0], uneven: 0.1, blotch: 0.05, streak: 0.1, edge: 0xb0a89c, fill: 0x8a857c },
   asphalt: { colour: 0x55534f, layer: "asphalt", bump: 1, rough: 0.88, porous: 0.85, blotch: 0.2, streak: 0, edge: 0x7a766f },
   rubber: { colour: 0x353536, layer: "concrete", size: 0.6, bump: 0.5, rough: 0.82, porous: 0.1, blotch: 0.08, streak: 0.05 },
-  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1 },
+  plastic: { colour: 0xd0d0cc, layer: "concrete", size: 0.5, bump: 0.12, rough: 0.42, porous: 0.02, blotch: 0.04, streak: 0.1, tidy: 1 },
   fabric: { colour: 0x6b7280, layer: "fabric", bump: 1, rough: 0.94, porous: 0.75, blotch: 0.08, streak: 0, fuzz: 0.55 },
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
   // Indoors.

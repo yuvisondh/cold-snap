@@ -9,6 +9,7 @@ import type { Thing } from "./furniture";
 import { Heights, noiseTile, type CityStreets, type Frame, type LampRow, type MappedStreets } from "./heights";
 import { Landmarks } from "./landmarks";
 import { Marks } from "./marks";
+import { Plaza } from "./plaza";
 import { Pools } from "./pools";
 import { Props } from "./props";
 import { chunkOf, joinParts, pack, Shape, type Look, type Packed } from "./shape";
@@ -52,7 +53,8 @@ export class Maker {
     tiles.sink(this.steps.holes);
     this.pools = new Pools(mapped.pools, heights, chunkOf);
     this.decks = new Decks(mapped.decks, heights, chunkOf);
-    heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z) ?? this.pools.heightAt(x, z);
+    const plaza = new Plaza(heights);
+    heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z) ?? this.pools.heightAt(x, z) ?? plaza.heightAt(x, z);
     this.landmarks = new Landmarks(heights, chunkOf);
     this.props = new Props(this.things(), heights);
     this.curbs = new Curbs(mapped.curbs, heights, chunkOf);

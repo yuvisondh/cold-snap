@@ -1,6 +1,6 @@
 import { seeded } from "../world/random";
 import { passenger } from "./figures";
-import { Builder, unswept, type Look, type V3, type Wiper } from "./mesh";
+import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
  * City buses: a 12.2 m low-floor bus and an 18.3 m articulated one in two parts.
@@ -50,10 +50,11 @@ const ROOF = M(0xc9cbc9, 0.55, 0, { dirt: 0.08 });
 const UNDER = M(0x0e0e0f, 0.95, 0, { open: 0.1, dirt: 0.08 });
 const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.03 });
 const RIM = M(0x8f9294, 0.45, 0.7, { open: 0.6, dirt: 0.06 });
-const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4, lamp: [2, 0.12] });
-const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.55, lamp: [2, 0.2] });
-const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
+const FLOOR = M(0x3e4043, 0.8, 0, { open: INDOORS, lamp: [2, 0.12] });
+const LINING = M(0xcfcdc5, 0.6, 0, { open: INDOORS, lamp: [2, 0.2] });
+const SEAT = M(0x2c4270, 0.95, 0, { open: INDOORS, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: INDOORS, lamp: [2, 0.2] });
+const DESK = M(0x17191c, 0.6, 0, { open: INDOORS });
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.15, 0, { lamp: [0, 1] });
 const TAIL = M(0xc3120c, 0.25, 0, { lamp: [1, 1] });
@@ -219,11 +220,7 @@ function ends(shape: Shape, b: Builder): void {
     for (const side of [-1, 1]) {
       // Two round lamps with chrome rings in a dark housing that follows the curve.
       for (const x of [0.74, 0.94]) for (const [r, lift, look] of [[0.092, 0.014, CHROME], [0.074, 0.02, HEAD]] as const) {
-        const rim = (i: number): V3 => {
-          const [dx, dy] = [Math.cos((i / 12) * Math.PI * 2) * r, Math.sin((i / 12) * Math.PI * 2) * r];
-          return [side * x + dx, 0.75 + dy, nose - curve(Math.abs(side * x + dx)) + lift];
-        };
-        for (let i = 1; i < 11; i++) b.triangle(rim(0), rim(i), rim(i + 1), look);
+        b.disc((dx, dy) => [side * x + dx, 0.75 + dy, nose - curve(Math.abs(side * x + dx)) + lift], r, look);
       }
       b.box([side > 0 ? 1.12 : -1.24, 2.88, nose - 0.45], [side > 0 ? 1.24 : -1.12, 2.93, nose - 0.35], AMBER);
       // Mirror on an arm in front of the corner.
@@ -235,15 +232,7 @@ function ends(shape: Shape, b: Builder): void {
     // The bumper wraps round the corners and has a rounded edge.
     const bumper: [y: number, out: number][] = [[0.27, 0], [0.31, 0.05], [0.5, 0.06], [0.55, 0.035], [0.56, -0.02]];
     b.sheet(NOSE.length, bumper.length, (k, j) => [NOSE[k]![0] + (k > 2 ? bumper[j]![1] * 0.5 : 0), bumper[j]![0], nose - NOSE[k]![1] + bumper[j]![1] * (k > 2 ? 0.5 : 1)], () => TRIM, true);
-    // At rest the wipers lie along the foot of the windscreen: an arm, and the blade on its outer half.
-    for (const w of WIPERS) {
-      const on = (out: number, lift: number): V3 => {
-        const [x, y, z] = windscreen(nose, (w.x + out) / HALF, (w.up + out * 0.06) / (ROWS[HEAD_ROW]![1] - ROWS[SILL]![1]));
-        return [x, y, z + lift];
-      };
-      b.tube(on(0, 0.03), on(w.reach * 0.6, 0.055), 0.013, 5, TRIM);
-      b.tube(on(w.reach * 0.22, 0.025), on(w.reach, 0.025), 0.011, 4, BLACK);
-    }
+    for (const w of WIPERS) b.wiper(w, (x, up) => windscreen(nose, x / HALF, up / (ROWS[HEAD_ROW]![1] - ROWS[SILL]![1])), TRIM, BLACK);
     // Bicycle rack folded up against the front.
     for (const y of [0.62, 0.95]) b.tube([-0.7, y, nose + 0.12], [0.7, y, nose + 0.12], 0.02, 5, TRIM);
     for (const x of [-0.7, 0, 0.7]) b.tube([x, 0.5, nose + 0.05], [x, 0.98, nose + 0.12], 0.018, 5, TRIM);
@@ -286,10 +275,10 @@ function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): void {
   for (const [mid] of shape.doors) for (const x of [-0.75, 0.3]) b.tube([x, FLOOR_Y, mid - 0.7], [x, 2.6, mid - 0.7], 0.018, 6, POLE);
   for (const x of [-0.42, 0.42]) b.tube([x, 2.15, z0 + 0.4], [x, 2.15, z1 - 1.6], 0.016, 5, POLE);
   if (shape.driver) {
-    b.box([0.1, FLOOR_Y, z1 - 0.35], [1.2, 1.1, z1 - 0.05], TRIM, "y");
+    b.box([0.1, FLOOR_Y, z1 - 0.35], [1.2, 1.1, z1 - 0.05], DESK, "y");
     const wheel = (i: number): V3 => [0.62 + Math.cos((i / 10) * Math.PI * 2) * 0.22, 1.15 + Math.sin((i / 10) * Math.PI * 2) * 0.1, z1 - 0.46 + Math.sin((i / 10) * Math.PI * 2) * 0.19];
-    for (let i = 0; i < 10; i++) b.tube(wheel(i), wheel(i + 1), 0.017, 3, TRIM);
-    b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, TRIM);
+    for (let i = 0; i < 10; i++) b.tube(wheel(i), wheel(i + 1), 0.017, 3, DESK);
+    b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, DESK);
     b.box([0.36, 0.85, z1 - 1.25], [0.88, 0.95, z1 - 0.8], SEAT);
     b.box([0.36, 0.95, z1 - 1.32], [0.88, 1.65, z1 - 1.24], SEAT);
     passenger(b, 0.62, 0.45, z1 - 1.02, 0, false, seeded(8), warm);

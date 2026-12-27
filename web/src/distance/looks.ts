@@ -1,6 +1,7 @@
 import { DoubleSide, type Material, type Node, type Texture } from "three/webgpu";
 import {
-  abs, attribute, cameraPosition, dFdx, dFdy, float, floor, Fn, fract, frontFacing, hash, mat3, max, min, mix, positionGeometry, positionLocal, select, smoothstep, texture, uv, varying, vec2, vec3, vec4,
+  abs, attribute, cameraPosition, dFdx, dFdy, float, floor, Fn, fract, frontFacing, hash, If, mat3, max, min, mix, mx_fractal_noise_float, mx_noise_float, positionGeometry, positionLocal, select, smoothstep, texture, uniform, uv, varying, vec2,
+  vec3, vec4,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
@@ -11,6 +12,7 @@ import { meta } from "./shape";
 type F = Node<"float">;
 type V2 = Node<"vec2">;
 type V3 = Node<"vec3">;
+type V4 = Node<"vec4">;
 type Look = Parameters<SurfaceMaterial["with"]>[0];
 
 /** Up to this distance everything stands where it really is. Beyond, only one metre in `SQUEEZE` is left. */
@@ -32,19 +34,38 @@ const squeezed = Fn(() => {
 
 const summer = shared.leaves;
 
+/** How much clearer the air high in the mountains is than the haze over town: 0 to 1, set each frame. */
+export const clearness = uniform(0);
+
+/** The Earth curves away, the air bends light back a little: the same number as in data/fetch_distance.py. */
+const BEND = (2 * 6_371_000) / 0.87;
+const SNOW = vec3(0.79, 0.81, 0.84);
+
 /** Ground of town, prairie and mountains, by the land cover picture; close to campus by a finer one of the real paving. */
 export function landLook(world: World, map: Texture, first: Texture): Material {
   const base = world.material("stucco") as SurfaceMaterial;
   const place = varying(positionGeometry.xz, "vLandPlace");
-  const height = varying(positionGeometry.y, "vLandHeight");
   const wild = varying(attribute("wild", "float"), "vLandWild");
   const spot = place.sub(vec2(cx, cz)).div(2 * meta.map).add(0.5);
+  // The mesh drops with the curved Earth. Trees and snow go by the height above campus.
+  const height = varying(positionGeometry.y.add(positionGeometry.xz.dot(positionGeometry.xz).div(BEND)), "vLandHeight");
 
-  /** The first blocks: concrete, asphalt and gravel, and how much this picture counts here. */
+  const at = place.sub(vec2(cx, cz)).div(vec2(hx + meta.margin, hz + meta.margin)).mul(0.5);
+  /** 1 in the first blocks, where the finer picture counts. */
+  const within = smoothstep(0.5, 0.485, max(abs(at.x), abs(at.y))).toVar("landWithin");
+  /** The first blocks: concrete, asphalt, gravel and water. The picture holds shares of a pixel, cut here into clean outlines. */
   const close = Fn(() => {
-    const at = place.sub(vec2(cx, cz)).div(vec2(hx + meta.margin, hz + meta.margin)).mul(0.5).toVar();
-    const out = abs(at);
-    return vec4(texture(first, at.add(0.5)).rgb, smoothstep(0.5, 0.485, max(out.x, out.y)));
+    // Its pixels are 1.5 m wide with a few steps of cover: four readings 1.2 m apart make straight edges of them.
+    const near = (x: number, y: number) => texture(first, at.add(0.5).add(vec2(x, y).mul(0.3).div(vec2(hx + meta.margin, hz + meta.margin)))).rgb;
+    const seen = near(-1, -1).add(near(1, -1)).add(near(-1, 1)).add(near(1, 1)).mul(0.25).toVar();
+    const water = min(min(seen.r, seen.g), seen.b).toVar();
+    seen.subAssign(water);
+    const all = seen.r.add(seen.g).add(seen.b).toVar();
+    const cut = (v: F) => {
+      const soft = v.fwidth().mul(0.7).clamp(0.04, 0.5).toVar();
+      return smoothstep(float(0.5).sub(soft), soft.add(0.5), v);
+    };
+    return vec4(seen.div(all.max(0.01)).mul(cut(all)), cut(water));
   })().toVar("landClose");
 
   /** Shares of roof, paving, trees and water. Outside the picture there is an even mix. */
@@ -56,44 +77,102 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
     const inside = smoothstep(0.498, 0.47, max(out.x, out.y));
     const usual = vec3(0.1, 0.16, 0.18).mul(wild.oneMinus());
     const wide = vec4(mix(usual, seen, inside), water.mul(inside));
-    const pond = smoothstep(0.55, 0.92, min(min(close.r, close.g), close.b)).toVar();
     // Real houses and trees stand there, so the ground under them is lawn.
-    const near = vec4(0, max(close.r, max(close.g, close.b.mul(0.6))).mul(pond.oneMinus()), wide.b.mul(0.25), pond);
-    return mix(wide, near, close.a);
+    const near = vec4(0, close.r.add(close.g).mul(close.a.oneMinus()), wide.b.mul(0.25), close.a);
+    return mix(wide, near, within);
   })().toVar("landCover");
+
+  /** Growth and wear every few metres, about -1 to 1. Further out it would be finer than a pixel. */
+  const patches = Fn(() => {
+    const found = vec2(0).toVar();
+    If(within.greaterThan(0.01), () => { found.assign(vec2(mx_noise_float(place.div(9.7)), mx_noise_float(place.div(3.3))).mul(within)); });
+    return found;
+  })().toVar("landPatches");
 
   const tint = Fn(() => {
     const c = cover;
     const spots = hash(floor(place.x.div(17)).add(floor(place.y.div(17)).mul(613)).add(400_000)).toVar();
-    const lawn = mix(vec3(0.24, 0.195, 0.11), vec3(0.085, 0.125, 0.032), summer);
+    // The lawns of campus, whose colours are in materials/ground.ts.
+    const lush = vec3(0.078, 0.117, 0.024).mul(patches.y.mul(0.45).add(1)).toVar();
+    lush.assign(mix(lush, vec3(0.2, 0.165, 0.06), smoothstep(0.1, 0.6, patches.x).mul(0.2)));
+    const lawn = mix(vec3(0.24, 0.195, 0.11).mul(patches.y.mul(0.25).add(1)), lush, summer);
     const prairie = mix(vec3(0.25, 0.2, 0.115), vec3(0.17, 0.165, 0.065), summer);
     const colour = mix(lawn, prairie, wild).toVar();
-    // Mountains: dark forest up to the tree line, then rock.
-    const forest = smoothstep(180, 420, height).mul(smoothstep(1130, 950, height)).toVar();
-    colour.assign(mix(colour, vec3(0.03, 0.042, 0.026), forest.mul(0.85)));
-    colour.assign(mix(colour, vec3(0.17, 0.165, 0.16), smoothstep(950, 1130, height)));
     const bare = mix(vec3(0.085, 0.07, 0.056), vec3(0.03, 0.04, 0.022), 0.3);
     const green = mix(vec3(0.04, 0.068, 0.018), vec3(0.2, 0.125, 0.025), shared.autumn.mul(spots.mul(0.6).add(0.4)));
     colour.assign(mix(colour, mix(bare, green, summer), c.b));
-    colour.assign(mix(colour, vec3(0.115, 0.11, 0.104), c.g));
     colour.assign(mix(colour, vec3(0.12, 0.105, 0.094).mul(spots.mul(0.9).add(0.55)), c.r));
-    const dry = close.a.mul(c.a.oneMinus()).toVar();
-    colour.assign(mix(colour, vec3(0.27, 0.262, 0.245), close.r.mul(dry)));
-    colour.assign(mix(colour, vec3(0.2, 0.18, 0.15), close.b.mul(close.g.oneMinus()).mul(close.r.oneMinus()).mul(dry)));
+    colour.assign(mix(colour, vec3(0.2, 0.18, 0.15), close.b.mul(within)));
     return mix(colour, vec3(0.035, 0.055, 0.055), c.a);
+  })();
+
+  /** Paving with its own snow: driven and trodden to a sandy grey, as on the roads of campus. */
+  const paving = Fn(() => {
+    const share = close.r.div(close.r.add(close.g).max(0.01)).toVar();
+    const soft = share.fwidth().mul(0.7).clamp(0.04, 0.5).toVar();
+    const concrete = smoothstep(float(0.5).sub(soft), soft.add(0.5), share).mul(within).toVar();
+    // Resurfaced strips, each with its own age, on the same squares as on campus.
+    const block = floor(place.div(vec2(23, 17)));
+    const age = mix(float(0.5), hash(block.x.add(block.y.mul(71)).add(9000)), within);
+    const rough = patches.x.add(patches.y).mul(0.5).toVar();
+    const plain = mix(mix(vec3(0.08, 0.081, 0.083), vec3(0.113, 0.115, 0.116), age), vec3(0.27, 0.262, 0.245), concrete).mul(patches.x.mul(0.2).add(patches.y.mul(0.16)).add(1));
+    const walked = mix(float(0.95), float(0.8), concrete).toVar();
+    const lying = smoothstep(0, 0.13, shared.snowCover.mul(1.42).sub(walked.mul(0.88)).sub(0.3).sub(rough.mul(0.5)));
+    const dirty = mix(float(0.69), float(0.33), concrete).add(rough.mul(0.35)).clamp(0, 0.85);
+    // Snow lets blue light through, which the ground of campus works out for itself.
+    const packed = mix(SNOW, vec3(0.3, 0.27, 0.235), dirty).mul(vec3(0.97, 1.03, 1.12));
+    return mix(plain.mul(shared.wetness.mul(-0.5).add(1)), packed, lying);
+  })();
+
+  /** Everything from the foothills on: dark forest, grey rock in ribs and ledges, snow by season. */
+  const wide = smoothstep(180, 420, height).toVar("landWide");
+  const mountain = Fn(() => {
+    // In winter there is snow between the trees.
+    const colour = mix(vec3(0.13, 0.16, 0.2), vec3(0.03, 0.042, 0.026), summer).toVar();
+    If(height.greaterThan(500), () => {
+      const ribs = mx_fractal_noise_float(vec3(place.x.div(1700), height.div(520), place.y.div(1700)), 3).toVar();
+      const rock = smoothstep(1100, 1300, height.add(ribs.mul(250))).toVar();
+      // In July only gullies near the summits keep snow. In winter all rock is white but for steep ledges; the forest stays dark.
+      const line = mix(float(560), float(1900), summer);
+      const lying = smoothstep(-160, 160, height.add(ribs.mul(900)).sub(line)).mul(rock.mul(0.87).add(0.1));
+      colour.assign(mix(colour, vec3(0.15, 0.15, 0.152).mul(ribs.mul(0.9).add(1)), rock));
+      // Spurs too small and steep for the mesh: blue in the shade, white where they face the sun.
+      const spurs = mx_noise_float(vec3(place.x.div(1300), height.div(700), place.y.div(1300)).add(50));
+      const behind = smoothstep(-0.5, 0.5, shared.sunDirection.xz.dot(place.negate().normalize()));
+      const peaks = mix(vec3(0.34, 0.43, 0.6), vec3(mix(float(0.5), float(1.35), behind)), smoothstep(-0.12, 0.1, spurs));
+      colour.assign(mix(colour, peaks, lying.mul(smoothstep(-0.7, -0.4, ribs).mul(0.75).add(0.25))));
+    });
+    return mix(colour, SNOW, shared.snowCover.mul(smoothstep(900, 400, height)).mul(0.4));
   })();
 
   const wear = Fn(() => {
     const c = cover;
-    const steep = smoothstep(180, 420, height).mul(smoothstep(1130, 950, height)).mul(0.5);
-    const open = float(1).sub(c.g.mul(0.56)).sub(c.b.mul(0.63)).sub(c.r.mul(0.3)).sub(c.a.mul(0.4)).sub(steep);
-    return vec4(open.clamp(0.25, 1), 0, 0, 0.5);
+    return vec4(float(1).sub(c.b.mul(0.63)).sub(c.r.mul(0.3)).sub(c.a.mul(0.4)).clamp(0.25, 1), 0, 0, 0.5);
   })();
 
   const material = dress(base, { uv: place, tint, wear });
-  // Open water mirrors the sky; ice and snow do not.
-  material.roughnessNode = mix(material.roughnessNode as never, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
+  const plain = vec3(material.colorNode as unknown as V3);
+  material.colorNode = Fn(() => {
+    const colour = plain.toVar();
+    colour.assign(mix(colour, paving, cover.g));
+    return mix(colour, mountain, wide);
+  })() as never;
+  // Grass and trees hardly mirror the sky, paving some. Open water does; ice and snow do not.
+  const growing = cover.g.add(cover.a).add(cover.r).oneMinus().clamp(0, 1).max(wide);
+  const dull = growing.mul(0.88).add(cover.g.mul(within).mul(shared.wetness.mul(-0.2).add(0.75))).min(0.88);
+  material.specularIntensityNode = dull.mul(shared.snowCover.oneMinus()).oneMinus() as never;
+  // Walls dry in patches, roads evenly.
+  const road = mix(material.roughnessNode as unknown as F, mix(float(0.93), float(0.45), shared.wetness), cover.g.mul(within).mul(shared.snowCover.oneMinus()));
+  material.roughnessNode = mix(road, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
   material.emissiveNode = streetLights(map, place, spot);
+  // Haze lies over town and foothills, and the summits stand above most of it. Clean air is blue: over tens of kilometres
+  // it colours forest and shaded snow, while snow in the sun stays white and about as bright as the sky.
+  const usual = material.setupFog.bind(material);
+  material.setupFog = (builder, lit) => {
+    const hazy = usual(builder, lit) as V4;
+    const air = mix(vec3(1), vec3(0.62, 0.92, 1.45), smoothstep(15_000, 50_000, place.length()).mul(clearness).mul(1.5).min(1));
+    return mix(hazy.mul(vec4(air, 1)), lit as V4, smoothstep(500, 1300, height).mul(clearness));
+  };
   return material;
 }
 
