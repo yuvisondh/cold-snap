@@ -6,7 +6,7 @@ import { followFloor } from "./heights";
 import { Marks } from "./marks";
 import { raceFrame, resumeWaiting, runner } from "./race";
 import { passport } from "./saves";
-import { map, opened, refresh, sheet, view } from "./screen";
+import { inWorld, loading, map, opened, refresh, sheet, view } from "./screen";
 import { spotById, STATION } from "./search";
 import { applySettings, save, saved, state } from "./state";
 
@@ -31,14 +31,19 @@ export async function create(world: World): Promise<Module> {
   if (state.to) await plan();
 
   const marks = new Marks(world);
-  // Someone who is reading the map or a panel is not pulled away. "Campus" appears in the search field instead.
-  view(map.touched || opened() || state.following ? "map" : "world");
-  resumeWaiting();
+  /** Changes from the map to the campus, once the first pictures of it are drawn. */
+  const arrive = () => {
+    loading(false);
+    // Someone who is reading the map or a panel is not pulled away. "Campus" is in the search field for them.
+    if (!inWorld()) view(map.touched || opened() || state.following ? "map" : "world");
+    resumeWaiting();
+  };
 
-  let slow = 0, second = 0, camera = saved.camera, flying = false;
+  let arrived = false, slow = 0, second = 0, camera = saved.camera, flying = false;
   return {
     objects: marks.objects,
     update(dt) {
+      if (!arrived && document.body.dataset.ready) arrived = true, arrive();
       slow += dt;
       second += dt;
       raceFrame(dt);
