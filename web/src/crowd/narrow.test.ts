@@ -5,7 +5,7 @@ import { Line } from "../streets/lines";
 import { kindAt, nav } from "./ground.testkit";
 import type { Group, Person } from "./sim";
 import { sceneAt, stage } from "./stage.testkit";
-import { pointOn, Ways, type Track } from "./ways";
+import { pointOn, Ways, type Door, type Track } from "./ways";
 
 /** Steps have a low wall on both sides. Ways sunk into the ground have one where the ground beside them is at least 40 cm higher. */
 const deep = (side: number[], floor: number[]) => side.map((y, i) => y - floor[i]! >= 0.4);
@@ -31,12 +31,14 @@ function wrong(way: Narrow, x: number, z: number, onSteps: boolean): number {
 interface Walk { way: Narrow; track: Track; from: number; to: number }
 const at = { x: 0, z: 0, dx: 0, dz: 0 };
 const tracks = new Set<Track>();
+const doors: Door[] = [];
 /** For every narrow way one real walk in each direction, on it or beside it. */
 const walks = new Map<string, Walk>();
 beforeAll(() => {
   const places = JSON.parse(readFileSync(new URL("../../../data/campus/places.json", import.meta.url), "utf8")) as { id: string }[];
   const ways = new Ways(nav, kindAt, [...places.map((p) => p.id), "STATION"]);
-  for (const [from, doors] of ways.doors) for (let d = 0; d < doors.length; d++) for (const to of ways.doors.keys()) for (const track of ways.between(from, to, d, false)) tracks.add(track);
+  doors.push(...[...ways.doors.values()].flat());
+  for (const [from, { length }] of ways.doors) for (let d = 0; d < length; d++) for (const to of ways.doors.keys()) for (const track of ways.between(from, to, d, false)) tracks.add(track);
   for (const track of tracks) for (const way of narrow) {
     const near: { i: number; s: number; on: boolean }[] = [];
     for (let i = 0; i < track.x.length; i++) {
@@ -71,54 +73,101 @@ it("no walk leads through a side wall or beside the steps", () => {
   const all = [...bad.values()].reduce((n, b) => n + b.points, 0);
   console.log(`${tracks.size} walks; ${new Set([...walks.values()].map((w) => w.way)).size} of ${narrow.length} narrow ways are on or beside one\nedges: ${all} of ${points} points wrong\n${found.join("\n")}`);
   expect(all).toBe(0);
+  // Without the walls there are 6377 walks. Only those through a gap that nobody fits in may be missing.
+  expect(tracks.size).toBeGreaterThan(6340);
 });
 
-it("friends draw together between the walls of steps and sunken ways", () => {
-  const all = [...walks.values()];
-  const lines: string[] = [];
-  let sum = 0;
-  for (const size of [1, 2, 3, 4]) for (const home of [0.35, 0.8]) {
-    // Everybody walks at once, so some meet others there and must keep to the way as well.
-    const crowd = stage(all.length * size, size);
-    const scene = sceneAt("2026-10-07T10:51:00-06:00", 0, 0, 0, { reach: 5000, hidden: () => false });
-    crowd.update(1 / 30, scene);
-    const groups = all.map(({ way, track, from, to }) => {
-      const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
-      const begin = Math.max(from - 14, 1);
-      const people: Person[] = [];
-      for (let rank = 0; rank < size; rank++) {
-        const p = crowd.add(0, 0, group);
-        crowd.send(p, track, begin, "vanish");
-        p.home = home;
-        p.pace = 1.25;
-        p.s = Math.max(begin - rank * 0.4, 0.3);
-        p.lane = Math.min(Math.max((rank % 2 ? 0.36 : -0.36) + home, track.low[begin]!), track.high[begin]!);
-        pointOn(track, p.s, p.lane, at);
-        crowd.put(p, at.x, at.z, (Math.atan2(at.dx, -at.dz) * 180) / Math.PI);
-        people.push(p);
-      }
-      return { way, track, to, people, bodies: 0, out: 0, worst: 0, sideways: 0 };
+/** Sends friends along each walk at the same time, so some meet others there and must keep to the way as well. */
+function send(size: number, home: number, starts: { track: Track; begin: number }[], snowDepth: number) {
+  const crowd = stage(starts.length * size, size);
+  const feelsLike = snowDepth ? -8 : 8;
+  const scene = sceneAt("2026-10-07T10:51:00-06:00", 0, 0, 0, {
+    reach: 5000, hidden: () => false, weather: { temperature: feelsLike, feelsLike, windSpeed: 2, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth, wetness: 0 },
+  });
+  crowd.update(1 / 30, scene);
+  const groups = starts.map(({ track, begin }) => {
+    const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
+    return Array.from({ length: size }, (_, rank): Person => {
+      const p = crowd.add(0, 0, group);
+      crowd.send(p, track, begin, "vanish");
+      p.home = home;
+      p.pace = 1.25;
+      p.s = crowd["tight"](p) ? begin - rank * 0.95 : begin - Math.floor(rank / 2) - rank * 0.12;
+      p.lane = crowd["laneFor"](p);
+      pointOn(track, p.s, p.lane, at);
+      crowd.put(p, at.x, at.z, (Math.atan2(at.dx, -at.dz) * 180) / Math.PI);
+      return p;
     });
+  });
+  return { groups, step: () => crowd.update(1 / 30, scene) };
+}
+
+it.each([["bare ground", 0], ["20 cm of snow", 0.2]])("friends draw together between the walls of steps and sunken ways, on %s", (name, snowDepth) => {
+  const all = [...walks.values()];
+  const lines: string[] = [name];
+  let sum = 0, fastest = 0;
+  for (const size of [1, 2, 3, 4]) for (const home of [0.35, 0.8]) {
+    const { groups, step } = send(size, home, all.map(({ track, from }) => ({ track, begin: Math.max(from - 14, 1) })), snowDepth);
+    const found = all.map(({ way }) => ({ way, bodies: 0, out: 0, worst: 0, sideways: 0, fast: 0 }));
+    const last = groups.map((g) => g.map((p) => ({ x: p.pose.x, z: p.pose.z })));
     for (let f = 0; f < 30 * 60; f++) {
-      const before = groups.map((g) => g.people.map((p) => p.lane));
-      crowd.update(1 / 30, scene);
-      for (const [i, g] of groups.entries()) for (const [k, p] of g.people.entries()) {
-        if (p.track !== g.track || p.s > g.to + 4) continue;
+      const before = groups.map((g) => g.map((p) => p.lane));
+      step();
+      for (const [i, people] of groups.entries()) for (const [k, p] of people.entries()) {
+        const { way, track, to } = all[i]!;
+        const g = found[i]!, was = last[i]![k]!;
+        const speed = Math.hypot(p.pose.x - was.x, p.pose.z - was.z) * 30;
+        [was.x, was.z] = [p.pose.x, p.pose.z];
+        if (p.track !== track || p.s > to + 4) continue;
+        if (f) g.fast = Math.max(g.fast, speed);
         g.sideways = Math.max(g.sideways, Math.abs(p.lane - before[i]![k]!) * 30);
-        pointOn(g.track, p.s, 0, at);
-        const middle = g.way.line.near(at.x, at.z);
-        if (middle.away > g.way.half + 4) continue;
-        const off = wrong(g.way, p.pose.x, p.pose.z, g.way.steps && middle.away < g.way.half);
+        pointOn(track, p.s, 0, at);
+        const middle = way.line.near(at.x, at.z);
+        if (middle.away > way.half + 4) continue;
+        const off = wrong(way, p.pose.x, p.pose.z, way.steps && middle.away < way.half);
         g.bodies++;
         if (off) g.out++;
         g.worst = Math.max(g.worst, off);
       }
     }
-    const [bodies, out] = [groups.reduce((n, g) => n + g.bodies, 0), groups.reduce((n, g) => n + g.out, 0)];
+    const [bodies, out] = [found.reduce((n, g) => n + g.bodies, 0), found.reduce((n, g) => n + g.out, 0)];
     sum += out;
-    lines.push(`${size} friends, ${home} m right: ${out} of ${bodies} (${((out / bodies) * 100).toFixed(2)} %), on ${groups.filter((g) => g.out).length} of ${groups.length} walks, fastest sideways ${Math.max(...groups.map((g) => g.sideways)).toFixed(2)} m/s`);
-    for (const g of groups.filter((g) => g.out).sort((a, b) => b.worst - a.worst).slice(0, 8)) lines.push(`    ${g.way.name}: ${g.out} of ${g.bodies}, up to ${g.worst.toFixed(2)} m`);
+    fastest = Math.max(fastest, ...found.map((g) => g.fast));
+    lines.push(`${size} friends, ${home} m right: ${out} of ${bodies} (${((out / bodies) * 100).toFixed(2)} %), on ${found.filter((g) => g.out).length} of ${found.length} walks, fastest sideways ${Math.max(...found.map((g) => g.sideways)).toFixed(2)} m/s, fastest body ${Math.max(...found.map((g) => g.fast)).toFixed(2)} m/s`);
+    for (const g of found.filter((g) => g.out).sort((a, b) => b.worst - a.worst).slice(0, 8)) lines.push(`    ${g.way.name}: ${g.out} of ${g.bodies}, up to ${g.worst.toFixed(2)} m`);
   }
   console.log(lines.join("\n"));
   expect(sum).toBe(0);
+  // Nobody jumps to get there: the pace here is 1.25 m/s, and friends hurry a little to catch up.
+  expect(fastest).toBeLessThan(2);
 }, 240_000);
+
+it("four friends go through a door one after the other, not through the wall beside it", () => {
+  const ways = new Map<string, { track: Track; end: boolean; door: Door }>();
+  for (const track of tracks) for (const end of [false, true]) {
+    const i = end ? track.x.length - 1 : 0;
+    const away = (d: Door) => Math.hypot(d.x - track.x[i]!, d.z - track.z[i]!);
+    const door = doors.reduce((a, b) => (away(b) < away(a) ? b : a));
+    if (track.length > 20 && away(door) < 1) ways.set(`${door.x},${door.z},${end}`, { track, end, door });
+  }
+  const all = [...ways.values()];
+  const { groups, step } = send(4, 0.8, all.map(({ track, end }) => ({ track, begin: end ? track.length - 12 : 0 })), 0);
+  const past: number[] = [];
+  const last = groups.map((g) => g.map(() => NaN));
+  for (let f = 0; f < 30 * 20; f++) {
+    step();
+    for (const [i, people] of groups.entries()) for (const [k, p] of people.entries()) {
+      const { track, end, door } = all[i]!;
+      if (p.track !== track || (end ? track.length - p.s : p.s) > 3) continue;
+      const a = (door.facing * Math.PI) / 180;
+      const [dx, dz] = [p.pose.x - door.x, p.pose.z - door.z];
+      const out = dx * Math.sin(a) - dz * Math.cos(a);
+      if (out * last[i]![k]! < 0) past.push(Math.abs(dx * Math.cos(a) + dz * Math.sin(a)));
+      last[i]![k] = out;
+    }
+  }
+  past.sort((a, b) => a - b);
+  console.log(`${all.length} ways through doors, ${past.length} people: middle ${past[past.length >> 1]!.toFixed(2)} m, 99 % ${past[Math.floor(past.length * 0.99)]!.toFixed(2)} m, worst ${past.at(-1)!.toFixed(2)} m from the middle of the door`);
+  expect(past.length).toBeGreaterThan(all.length * 3);
+  expect(past.at(-1)).toBeLessThan(0.45);
+}, 120_000);
