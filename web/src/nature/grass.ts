@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
-import type { World } from "../world/world";
+import { CAMPUS, type World } from "../world/world";
 import type { Planted } from "./areas";
 import type { Plant } from "./place";
 import { airy, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
@@ -52,6 +52,8 @@ export function growth(
   world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark">,
 ): { density: number; long: number; wild: number } {
   const kind = world.ground.kindAt(x, z);
+  // Beyond the campus the ground map knows no roads and calls everything grass.
+  if (x < CAMPUS.minX || x > CAMPUS.maxX || z < CAMPUS.minZ || z > CAMPUS.maxZ) return { density: 0, long: 0, wild: 0 };
   if (kind === "building" || kind === "road" || kind === "water") return { density: 0, long: 0, wild: 0 };
   let edge = 4;
   let wall = 4;
@@ -63,9 +65,10 @@ export function growth(
     }
   }
   if (kind !== "grass") {
-    // Weeds find the crack where paving meets a wall, and now and then one in the open.
+    // Weeds find the crack where paving meets a wall, a few short clumps along each, and now and then one in the open.
     const lucky = patchy(x, z, 1.7, 3);
-    if (wall <= 0.5 && lucky > 0.58) return { density: 0.1, long: 0.13, wild: 0.6 };
+    const crack = AROUND.some(([cx, cz]) => world.ground.kindAt(x + cx * 0.2, z + cz * 0.2) === "building");
+    if (crack && patchy(x, z, 0.7, 12) > 0.84) return { density: 0.1, long: 0.13, wild: 0.6 };
     return lucky > 0.9 && patchy(x, z, 9, 4) > 0.55 ? { density: 0.02, long: 0.07, wild: 0.4 } : { density: 0, long: 0, wild: 0 };
   }
   if (planted?.bark(x, z)) return { density: patchy(x, z, 1.3, 7) > 0.88 ? 0.03 : 0, long: 0.08, wild: 0.4 };
@@ -120,7 +123,8 @@ export class Grass {
     const add = (count: number, room: number, corners: 3 | 5) => {
       const geometry = new InstancedBufferGeometry();
       const index = new Uint32Array(count * (corners === 5 ? 9 : 3));
-      const order = corners === 5 ? [0, 1, 2, 2, 1, 3, 2, 3, 4] : [0, 1, 2];
+      // Corner 0 is on the right as the viewer sees it. The other way round the blades show their backs and are lit from below.
+      const order = corners === 5 ? [1, 0, 2, 1, 2, 3, 3, 2, 4] : [1, 0, 2];
       for (let b = 0; b < count; b++) index.set(order.map((c) => c + b * corners), b * order.length);
       geometry.setIndex(new BufferAttribute(index, 1));
       const blank = new BufferAttribute(new Float32Array(count * corners * 3), 3);

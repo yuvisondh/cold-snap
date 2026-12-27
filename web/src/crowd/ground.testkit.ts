@@ -35,7 +35,7 @@ function draw(): Uint8Array {
 
 const grid = draw();
 export const kindAt = (x: number, z: number): GroundKind => {
-  const [col, row] = [Math.floor((x - CAMPUS.minX) * SCALE), Math.floor((z - CAMPUS.minZ) * SCALE)];
+  const col = Math.floor((x - CAMPUS.minX) * SCALE), row = Math.floor((z - CAMPUS.minZ) * SCALE);
   return col < 0 || row < 0 || col >= cols || row >= rows ? "grass" : KINDS[grid[row * cols + col]!]!;
 };
 export const nav = makeNav(read("osm/paths.json"));
