@@ -127,6 +127,14 @@ export class SkyView {
     return this.aroundNode.sample(sphereUv(d)).level(blur.mul(6)).rgb as unknown as Vec3;
   }
 
+  /** What a surface mirrors of all this: blurred as widely as its roughness spreads light. */
+  mirrored(d: Vec3, roughness: Float): Vec3 {
+    const levels = Math.log2(this.around.width) - 1;
+    // The smallest copies are only a few texels wide.
+    const level = roughness.mul(roughness.negate().add(2)).mul(levels).min(levels - 1.5);
+    return this.aroundNode.sample(sphereUv(d)).level(level).rgb as unknown as Vec3;
+  }
+
   update(renderer: WebGPURenderer): void {
     aside(renderer, () => this.aroundPass.run(renderer, this.around));
   }

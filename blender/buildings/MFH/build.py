@@ -12,6 +12,14 @@ ROOF, PAVER, BAND, STEEL = "roof#b9bab8", "paving#aaa49b", "paving#77736d", "met
 DARK, LENS = "metal#3d4245", "metal#ded9cb"
 FLOOR = -0.6  # World height that everything counts from: the ground at the main front.
 DECK = 1.46
+# Rim of the round plaza, with a window recess of the Professional Faculties building at (109, 97), and the lines of the
+# railings along its two sunken courts. data/lay_plaza.py makes the floor and the barriers for people from the same lines.
+EDGE = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (93.4, 125.3), (113.3, 116.9), (115.1, 116.1), (114.4, 112.8),
+        (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.5), (110.65, 99.52), (111.5, 98.69), (108.98, 96.1), (108.13, 96.93),
+        (104.4, 93.1), (94.4, 76.1), (92.5, 77.0), (88.7, 78.6), (86.6, 79.3), (82.7, 79.6), (76.0, 78.9), (75.7, 88.2), (75.7, 111.3), (82.0, 111.3)]
+OPEN = {5: -1.7, 13: -2.8, 17: -2.8, 18: 9}  # Sides of EDGE without a wall or railing, and how deep their curb reaches.
+GUARDS = ([(87.5, 118.4), (87.9, 121.4), (88.7, 123.6), (90.1, 125.9), (90.6, 126.5), (93.4, 125.3)],
+          [(113.3, 116.9), (115.1, 116.1), (114.5, 112.8), (113.5, 110.6), (111.7, 107.9), (109.4, 105.9), (107.5, 104.9)])
 # World heights of the window sills and heads, storey by storey.
 SECOND, THIRD, FOURTH = (4.62, 7.3), (8.7, 11.4), (13.0, 15.75)
 FRAME_TOP, BEAM, GROOVE = 8.55, 6.65, 7.3
@@ -423,8 +431,8 @@ def build(b):
             for cell in (one, two):
                 cell.curtain(GLASS, FRAME, cols=1, out=0.08, plate=True)
             rail(wall, 0.1, wall.width - 0.1, 1.07, -0.15)
-    guard(b, [(87.5, 118.4), (87.9, 121.4), (88.7, 123.6), (90.1, 125.9), (90.6, 126.5)])
-    guard(b, [(115.1, 116.1), (114.5, 112.8), (113.5, 110.6), (111.7, 107.9), (109.4, 105.9), (107.5, 104.9)])
+    for line in GUARDS:
+        guard(b, line)
 
     main.roof(ROOF, coping=PALE)
     for part in (south, west, third, second, first, low, link):
@@ -461,12 +469,18 @@ def paving_at(x, z):
     return min(DECK, 0.02 + max(city.ground_at(x + dx, z + dz) for dx in (-1.6, 0, 1.6) for dz in (-1.6, 0, 1.6)))
 
 
-def guard(b, points):
-    """A low wall with a rail along the edge of a sunken court. Its top follows the paving."""
+def dotted(points, step=1.6):
+    """The same line with more points on it, about `step` metres apart."""
     line = [points[0]]
     for a, c in zip(points, points[1:]):
-        n = max(1, round(math.dist(a, c) / 1.6)) if b.level == 0 else 1
+        n = max(1, round(math.dist(a, c) / step))
         line += [(a[0] + (c[0] - a[0]) * i / n, a[1] + (c[1] - a[1]) * i / n) for i in range(1, n + 1)]
+    return line
+
+
+def guard(b, points):
+    """A low wall with a rail along the edge of a sunken court. Its top follows the paving."""
+    line = dotted(points) if b.level == 0 else points
     ring = ledge(line)
     inner = ring[len(line):][::-1]
     tops = [paving_at(*p) + 0.2 for p in line]
@@ -510,8 +524,6 @@ def cut(points, a, c):
 def plaza(b):
     """The paved plaza over the lower storey, draped over the surveyed ground, with dark bands around the middle of the
     round court, and a curb where it meets the street."""
-    edge = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (115.1, 116.1), (114.4, 112.8), (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.5), (104.4, 93.1), (94.4, 76.1),
-            (92.5, 77.0), (88.7, 78.6), (86.6, 79.3), (82.7, 79.6), (76.0, 78.9), (75.7, 88.2), (75.7, 111.3), (82.0, 111.3)]
     x0, z0 = 82.0, 56.7
     turn = math.radians(6 if b.level == 0 else 12)
     rings = [21.0]
@@ -521,7 +533,7 @@ def plaza(b):
     for n, (r0, r1) in enumerate(zip(rings, rings[1:])):
         for k in range(round(math.pi / turn)):
             quad = [spot(r0, k), spot(r1, k), spot(r1, k + 1), spot(r0, k + 1)]
-            piece = edge
+            piece = EDGE
             for a, c in zip(quad, quad[1:] + quad[:1]):
                 piece = cut(piece, a, c)
                 if len(piece) < 3:
@@ -530,9 +542,9 @@ def plaza(b):
                 for tri in b.triangulate([(x, -z) for x, z in piece]):
                     points = [piece[i] for i in tri]
                     b.mesh.face(PAVER if n % 2 else BAND, [(x, paving_at(x, z), z) for x, z in points], points, 0, 0.15, 0.5, None, True)
-    for i, foot in ((4, -1.7), (11, -2.8), (12, 9)):  # The curb on the open sides, down into the sunken ground beside it.
-        (ax, az), (cx, cz) = edge[i], edge[i + 1]
-        n = max(1, round(math.dist(edge[i], edge[i + 1]) / 4))
+    for i, foot in OPEN.items():  # The curb on the open sides, down into the sunken ground beside it.
+        (ax, az), (cx, cz) = EDGE[i], EDGE[i + 1]
+        n = max(1, round(math.dist(EDGE[i], EDGE[i + 1]) / 4))
         line = [(ax + (cx - ax) * k / n, az + (cz - az) * k / n) for k in range(n + 1)]
         for k, ((px, pz), (qx, qz)) in enumerate(zip(line, line[1:])):
             t0, t1 = paving_at(px, pz) - 0.03, paving_at(qx, qz) - 0.03

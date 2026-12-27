@@ -161,8 +161,11 @@ describe("rails", () => {
     const raised = fences.filter(({ tags }) => Number(tags.layer ?? 0) > 0 || Number(tags.level ?? 0) > 0);
     expect(raised.length).toBeGreaterThan(0);
     const beside = files.flatMap((f) => f.runs).filter((run) => raised.some(({ points }) => new Line(points.flat()).near(run.p[0]!, run.p[1]!).away < 0.3));
-    // What is left of them stands on the walk that carries it.
-    for (const { p, y } of beside) expect(y, `${p.slice(0, 2)}`).toEqual(Array(p.length / 2).fill(mapped.decks[0]!.y));
+    // What is left of them stands on the walk that carries it, near its upper end.
+    for (const { p, y } of beside) expect(Math.min(...(y ?? [-9])), `${p.slice(0, 2)}`).toBeGreaterThan(mapped.decks[0]!.y - 0.2);
+    // The map does not say of every railing that it is raised.
+    const under = files.flatMap((f) => f.runs).filter(({ p, y }) => !y && mapped.decks.some((deck) => p.some((x, i) => i % 2 === 0 && new Line(deck.p).near(x, p[i + 1]!).away < deck.w / 2)));
+    expect(under.map(({ p }) => p)).toEqual([]);
   });
 });
 
