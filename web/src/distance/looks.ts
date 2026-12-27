@@ -139,7 +139,7 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
       // Spurs too small and steep for the mesh: blue in the shade, white where they face the sun.
       const spurs = mx_noise_float(vec3(place.x.div(1300), height.div(700), place.y.div(1300)).add(50));
       const behind = smoothstep(-0.5, 0.5, shared.sunDirection.xz.dot(place.negate().normalize()));
-      const peaks = mix(vec3(0.34, 0.43, 0.6), vec3(mix(float(0.5), float(1), behind)), smoothstep(-0.12, 0.1, spurs));
+      const peaks = mix(vec3(0.34, 0.43, 0.6), vec3(mix(float(0.5), float(1.35), behind)), smoothstep(-0.12, 0.1, spurs));
       colour.assign(mix(colour, peaks, lying.mul(smoothstep(-0.7, -0.4, ribs).mul(0.75).add(0.25))));
     });
     return mix(colour, SNOW, shared.snowCover.mul(smoothstep(900, 400, height)).mul(0.4));
@@ -165,12 +165,13 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
   const road = mix(material.roughnessNode as unknown as F, mix(float(0.93), float(0.45), shared.wetness), cover.g.mul(within).mul(shared.snowCover.oneMinus()));
   material.roughnessNode = mix(road, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
   material.emissiveNode = streetLights(map, place, spot);
-  // Haze lies over town and foothills. The summits stand above most of it, and clean air turns what is far away blue.
+  // Haze lies over town and foothills, and the summits stand above most of it. Clean air is blue: over tens of kilometres
+  // it colours forest and shaded snow, while snow in the sun stays white and about as bright as the sky.
   const usual = material.setupFog.bind(material);
   material.setupFog = (builder, lit) => {
     const hazy = usual(builder, lit) as V4;
-    const air = mix(vec3(1), vec3(0.86, 1, 1.2), smoothstep(250, 900, height));
-    return mix(hazy, lit as V4, smoothstep(500, 1300, height).mul(clearness)).mul(vec4(air, 1));
+    const air = mix(vec3(1), vec3(0.62, 0.92, 1.45), smoothstep(15_000, 50_000, place.length()).mul(clearness).mul(1.5).min(1));
+    return mix(hazy.mul(vec4(air, 1)), lit as V4, smoothstep(500, 1300, height).mul(clearness));
   };
   return material;
 }
