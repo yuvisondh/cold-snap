@@ -1,6 +1,6 @@
 import { type Node } from "three/webgpu";
 import {
-  dFdx, dFdy, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, time, vec2, vec3, vec4,
+  dFdx, dFdy, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, time, varying, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { connect, local, out, plainNormal, snowMask, SNOW, soak, spray, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2 } from "./surface";
@@ -34,7 +34,8 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const change = (x: F) => vec2(dFdx(x), dFdy(x)).length();
     const known = framed ? null : change(wear.g).greaterThan(1e-5).toVar();
     const width = known ? select(known, change(coord.x).div(change(wear.g).max(1e-5)), float(1.6)).toVar() : float(1.5);
-    const climb = float(0.35).sub(wear.b).div(0.25).toVar();
+    // The model builder adds soil near the ground, up to 0.85. Cut it off per corner, or two thirds of a ground-floor pane count as its foot.
+    const climb = varying(float(0.35).sub(surfaceWear().b).max(0).div(0.25), "vClimb").toVar();
     const height = known ? select(known, change(coord.y).div(change(climb).max(1e-5)), float(STOREY)).toVar() : float(3.05);
     const spot = (known
       ? select(known, vec2(wear.g, climb), fract(coord.div(vec2(1.6, STOREY))))
@@ -172,7 +173,7 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     // Two panes keep the room's warmth in: clear down to about -10 °C, then frost grows a hand up from the foot, thinning out into mist.
     const vein = (n: F) => n.sub(0.5).abs().mul(-5).add(1).max(0);
     const feather = vein(near2.r).mul(0.5).add(vein(tex.noise(coord.yx, 0.27).g).mul(0.35).mul(fine)).add(dust.g.mul(0.35));
-    const corner = smoothstep(0.08, 0, aside).mul(0.3).add(smoothstep(0.2, 0, foot).mul(0.8)).add(own.y.mul(0.12));
+    const corner = smoothstep(0.08, 0, aside).mul(0.3).add(smoothstep(0.42, 0, foot).mul(0.85)).add(own.y.mul(0.12));
     const cold = smoothstep(0.38, 0.8, local.frost).mul(outside).toVar();
     const frost = cold.mul(smoothstep(0.4, 1.15, corner.mul(cold.mul(0.4).add(0.6)).add(feather.mul(0.25)))).mul(0.75).toVar();
     const mist = cold.mul(smoothstep(0.35, 0.05, foot.add(smear.r.sub(0.5).mul(0.2)))).mul(0.3).toVar();
