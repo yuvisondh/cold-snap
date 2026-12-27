@@ -109,6 +109,46 @@ def tall_glass(cell, i=0):
     teal(high, max(2, round(cell.w / 1.5)))
 
 
+def mall(b, wall):
+    """The front to the mall: four tall windows between broad piers under one deep beam, with a door in the third."""
+    lower, beam = above(wall, 3.2)
+    bay = (wall.width - 2.0) / 4
+    piers, openings = split(lower, [(2.0 + bay * i, bay - 2.0) for i in range(4)])
+    for part in beam.cols(1.0 + bay / 2, *[bay / 2] * 7, None) if b.level == 0 else [beam]:
+        part.panels(PALE, 9.0, 9.0, gap=0.02, depth=0.025)
+    for pier in piers:
+        pier.fill(PALE)
+    for i, cell in enumerate(openings):
+        body, lintel = cell.recess(0.14, PALE).rows(2.6 - FLOOR - cell.v0, None)
+        lintel.fill(PALE)
+        left, middle, right = body.cols(0.32, None, 0.32)
+        left.fill(PALE)
+        right.fill(PALE)
+        floor = -2.46 - FLOOR  # The paving, level as far as the door; then the lawn rises.
+        rise = max(floor, *(wall.ground(cell.u0 + cell.w * t, 1.0) for t in (0.5, 1.0))) + 0.33 if i > 1 else floor + 0.33
+        if i == 2:
+            floor = wall.ground(cell.u0 + 0.9, 0.5) + 0.02
+            foot, glass = middle.rows(floor - middle.v0, None)
+            foot.fill(PALE)
+            door, window = glass.recess(0.42, PALE).cols(1.1, None)
+            leaf, over = door.rows(2.2, None)
+            leaf.doors(FRAME, GLASS, leaves=1)
+            over.curtain(GLASS, FRAME, cols=1, rows=(1.4,), out=0.08, plate=True)
+            reader(wall, cell.u0 - 0.35, floor + 1.05)
+        else:
+            foot, window = middle.rows(rise - middle.v0, None)
+            foot.fill(PALE)
+            window = window.recess(0.42, PALE)
+        base, window = window.rows(rise - floor if i == 2 else 0.14, None)
+        base.fill(BRICK)
+        window.curtain(GLASS, FRAME, cols=2, rows=[window.h * t for t in (0.2, 0.4, 0.82)], cap=0.07, out=0.08, plate=True)
+        if b.level == 0 and i != 2:  # Blinds behind the upper panes, let down to different heights.
+            for k in range(2):
+                if b.chance(i, k) < 0.6:
+                    u = window.u0 + window.w / 2 * k
+                    wall.sheet(u + 0.06, u + window.w / 2 - 0.06, window.v1 - window.h * (0.18 + 0.3 * b.chance(k, i)), window.v1 - 0.05, window.d - 0.02, STRIP, edge=PANE, dirt=(0.35, 0.1), body=False)
+
+
 def pale(b, cell, windows=0, sill=1.5, head=3.6):
     """The lowest storey in pale precast, with a groove under its cap and wide deep-set windows."""
     low, groove, cap = cell.rows(3.72 - FLOOR - cell.v0, 0.06, None)
@@ -158,9 +198,9 @@ def build(b):
     low = block(b, [(33.0, 122.3), (37.9, 131.7), (48.6, 131.7), (48.9, 124.1), (44.0, 117.0), (38.0, 117.0)], 3.9, 0.6, PALE)
     pylon = block(b, [(36.95, 81.05), (40.95, 87.35), (39.0, 88.7), (35.0, 82.3)], 17.0, 1.2)
     link = block(b, [(18.1, 124.8), (19.3, 127.1), (32.2, 119.8), (30.9, 117.5)], 8.3, 0.13, PALE, foot=3.9)
-    rim = block(b, [(76.2, 78.2), (81.2, 78.9), (83.5, 79.0), (85.2, 78.8), (87.5, 78.3), (90.6, 77.1), (93.9, 75.4), (94.4, 76.1), (92.5, 77.1), (88.7, 78.7), (86.6, 79.4), (82.7, 79.7), (76.2, 79.0)], 1.69, 0, PALE)
-    court = block(b, ledge([(82.65, 118.35), (87.5, 118.4)]), 1.6, 0, PALE, foot=-2.9)
-    yard = block(b, ledge([(111.6, 100.5), (107.5, 104.9)]), 1.6, 0, PALE, foot=-3.1)
+    rim = block(b, [(76.2, 78.2), (81.2, 78.9), (83.5, 79.0), (85.2, 78.8), (87.5, 78.3), (90.6, 77.1), (93.9, 75.4), (94.4, 76.1), (92.5, 77.1), (88.7, 78.7), (86.6, 79.4), (82.7, 79.7), (76.2, 79.0)], 1.69, 0, PALE, foot=-3.0)
+    court = block(b, ledge([(82.65, 118.35), (87.5, 118.4)]), 1.6, 0, PALE, foot=-3.3)
+    yard = block(b, ledge([(111.6, 100.5), (107.5, 104.9)]), 1.6, 0, PALE, foot=-3.3)
     first.bend = second.bend = third.bend = rim.bend = 25
 
     # The outer sides: the frame with glass or brick between its piers, and the two brick storeys over it.
@@ -312,32 +352,7 @@ def build(b):
             wall.cell.fill()
     for wall in first.walls:
         if starts(wall, 76.3, 78.2):  # The lowest curved front, on the plaza.
-            floor = wall.ground(wall.width - 3.4) + 0.05
-            lower, cap = above(wall, 3.3)
-            cap.panels(PALE, 4.5, 2.0, gap=0.025, depth=0.03)
-            bay = (wall.width - 0.9) / 5
-            piers, openings = split(lower, [(0.9 + bay * i, bay - 0.9) for i in range(5)])
-            for pier in piers:
-                pier.fill(PALE)
-            for i, cell in enumerate(openings):
-                if i < 4:
-                    inner = cell.recess(0.35, PALE)
-                    foot, strip, lintel = inner.rows(0.9 + floor - inner.v0, 2.3, None)
-                    walls, windows = split(strip, [((strip.w - 2.6) / 2, 2.6)])
-                    for part in (foot, lintel, *walls):
-                        bricks(b, part)
-                    teal(windows[0], 2)
-                    continue
-                foot, inner = cell.recess(0.9, PALE).rows(floor - cell.v0, None)
-                foot.fill(PALE)
-                one, door, two = inner.cols(None, 2.2, 0.8)
-                leaf, over = door.rows(2.4, None)
-                leaf.doors(FRAME, GLASS)
-                reader(wall, cell.u1 + 0.3, floor + 1.05)
-                if b.level == 0:
-                    wall.downlights(cell.u0 + 0.5, cell.u1 - 0.5, -0.8, -0.1, cell.v1 - 0.002, 1.6, 0.2, LENS)
-                for part in (one, over, two):
-                    part.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,) if part.h > 3 else (), out=0.1, plate=True)
+            mall(b, wall)
         elif starts(wall, 18.9, 74.6):  # The west doors, in a glass bay.
             left, glass, right = wall.cell.cols(9.4, 5.2, None)
             pale(b, left)
@@ -374,7 +389,13 @@ def build(b):
     for wall in rim.walls:
         if wall.facing in ("N", "NE", "NW") and wall.width > 10:
             lower, groove, cap = wall.cell.rows(wall.cell.h - 0.75, 0.06, None)
-            lower.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
+            plain, opening, end = lower.cols(lower.w - 5.9, 4.4, None)
+            plain.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
+            end.fill(PALE)
+            foot, open_, lintel = opening.rows(-2.44 - FLOOR - opening.v0, 2.9, None)
+            foot.fill(PALE)
+            lintel.fill(PALE)
+            open_.recess(0.35, PALE).curtain(GLASS, FRAME, cols=1.47, rows=(2.2,), cap=0.07, out=0.08, plate=True)
             groove.recess(0.05, SHADE).fill(SHADE)
             cap.fill(PALE)
             for i in range(3):  # Round wall lamps.
@@ -383,16 +404,17 @@ def build(b):
             rail(wall, 0.2, wall.width - 0.2, 0.55, -0.35)
         else:
             wall.cell.fill()
-    for part, floor in ((court, -0.87), (yard, -1.5)):  # Doors of the lower storey, down in the sunken courts.
+    for part, floor in ((court, -2.42), (yard, -2.4)):  # Doors of the lower storey, down in the sunken courts.
         for wall in part.walls:
             if wall.facing not in ("S", "SE", "E") or wall.width < 3:
                 wall.cell.fill()
                 continue
+            wall.ground = lambda u, d=0.0, floor=floor: floor - FLOOR  # The site levels the courts; the survey does not.
             at = 3.38 if part is court else 2.1
             left, glass, right = wall.cell.cols(at - 1.4, 2.8, None)
             for cell in (left, right):
                 cell.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
-            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.15, None)
+            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.5, None)
             foot.fill(PALE)
             lintel.fill(PALE)
             reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
@@ -448,7 +470,7 @@ def guard(b, points):
     ring = ledge(line)
     inner = ring[len(line):][::-1]
     tops = [paving_at(*p) + 0.2 for p in line]
-    feet = [min(city.ground_at(p[0] + dx, p[1] + dz) for dx in (-2, 0, 2) for dz in (-2, 0, 2)) - 0.5 for p in line]
+    feet = [min(-3.1, min(city.ground_at(p[0] + dx, p[1] + dz) for dx in (-2, 0, 2) for dz in (-2, 0, 2)) - 0.5) for p in line]
     along = 0.0
     for i in range(len(line) - 1):
         (ax, az), (cx, cz), (dx, dz), (ex, ez) = line[i], line[i + 1], inner[i + 1], inner[i]
@@ -488,7 +510,7 @@ def cut(points, a, c):
 def plaza(b):
     """The paved plaza over the lower storey, draped over the surveyed ground, with dark bands around the middle of the
     round court, and a curb where it meets the street."""
-    edge = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (115.1, 116.1), (114.4, 112.8), (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.4), (104.4, 93.1), (94.4, 76.1),
+    edge = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (115.1, 116.1), (114.4, 112.8), (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.5), (104.4, 93.1), (94.4, 76.1),
             (92.5, 77.0), (88.7, 78.6), (86.6, 79.3), (82.7, 79.6), (76.0, 78.9), (75.7, 88.2), (75.7, 111.3), (82.0, 111.3)]
     x0, z0 = 82.0, 56.7
     turn = math.radians(6 if b.level == 0 else 12)
@@ -508,10 +530,11 @@ def plaza(b):
                 for tri in b.triangulate([(x, -z) for x, z in piece]):
                     points = [piece[i] for i in tri]
                     b.mesh.face(PAVER if n % 2 else BAND, [(x, paving_at(x, z), z) for x, z in points], points, 0, 0.15, 0.5, None, True)
-    for i in (4, 11, 12):  # The curb on the open sides.
+    for i, foot in ((4, -1.7), (11, -2.8), (12, 9)):  # The curb on the open sides, down into the sunken ground beside it.
         (ax, az), (cx, cz) = edge[i], edge[i + 1]
         n = max(1, round(math.dist(edge[i], edge[i + 1]) / 4))
         line = [(ax + (cx - ax) * k / n, az + (cz - az) * k / n) for k in range(n + 1)]
         for k, ((px, pz), (qx, qz)) in enumerate(zip(line, line[1:])):
             t0, t1 = paving_at(px, pz) - 0.03, paving_at(qx, qz) - 0.03
-            b.mesh.face(PALE, [(px, t0 - 0.8, pz), (qx, t1 - 0.8, qz), (qx, t1, qz), (px, t0, pz)], [(k * 4, 0), (k * 4 + 4, 0), (k * 4 + 4, 0.8), (k * 4, 0.8)], 0.3, 0.2, 0.5, None, False)
+            f0, f1 = min(t0 - 0.8, foot), min(t1 - 0.8, foot)
+            b.mesh.face(PALE, [(px, f0, pz), (qx, f1, qz), (qx, t1, qz), (px, t0, pz)], [(k * 4, f0), (k * 4 + 4, f1), (k * 4 + 4, t1), (k * 4, t0)], 0.3, 0.2, 0.5, None, False)

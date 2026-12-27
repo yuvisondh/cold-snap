@@ -57,10 +57,9 @@ export class Leaves {
     let [panes, bars, far] = [0, 0, 0];
     const put = (d: Door, mesh: InstancedMesh, index: number, u: number, up: number, w: number, h: number, t: number, out = 0.05) => {
       const [ux, uz, o] = [d.az, -d.ax, out - (this.depth.get(d) ?? 0)];
-      const fit = (d.h ?? 2.5) / 2.5;
       this.matrix.set(
         ux * w, 0, d.ax * t, d.x + ux * u + d.ax * o,
-        0, h * fit, 0, d.y + up * fit,
+        0, h, 0, d.y + up,
         uz * w, 0, d.az * t, d.z + uz * u + d.az * o,
         0, 0, 0, 1);
       mesh.setMatrixAt(index, this.matrix);
