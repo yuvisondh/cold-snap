@@ -6,7 +6,7 @@
   "architect": "DIALOG with Busby Perkins+Will",
   "height_note": "34 m is the rooftop plant; the main roof is 27.5 m.",
   "parts": [
-    {"name": "main", "roof_m": 27.5, "storeys": 5, "floor_m": 5.2, "ground_floor_m": 6.6},
+    {"name": "main", "roof_m": 27.5, "storeys": 5, "floor_m": 5.0, "ground_floor_m": 7.1},
     {"name": "north entrance", "roof_m": 6.5, "storeys": 1, "floor_m": 6.5, "ground_floor_m": 6.5},
     {"name": "annex", "roof_m": 5.0, "storeys": 1, "floor_m": 5.0, "ground_floor_m": 5.0, "shape": "2251627"}
   ],
@@ -29,12 +29,12 @@
         "frame": "metal#8d9296",
         "note": "continuous band of glass on each upper storey, shaded by stacked fins"
       },
-      "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and in front of it three long flat metal fins 0.85 m apart (four on the ground floor), standing 0.67 m out. The first is 2.6 m above the lower edge of the glass. A fin is a pale nose with dark tilted slats behind it, held by a pale bar at every column. They run almost end to end and stop beside the green screens.",
+      "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and in front of it three long flat metal fins 0.85 m apart (four on the ground floor), standing 0.67 m out. The first is 2.45 m above the lower edge of the glass. A fin is a pale nose with dark tilted slats behind it, held by a pale bar at every column. They run almost end to end and stop beside the green screens.",
       "features": [
-        "Steel panels about 1.6 x 0.8 m, each a shallow tray that stands out furthest at its lower edge: bright bevels upright, a thin dark lap below. 70 columns between plain steel posts 0.53 m wide at the corners",
+        "Steel panels about 1.6 x 0.83 m, on one grid of rows from 0.43 m up to the roof: a storey is six rows, a glass band takes three of them, each a shallow tray that stands out furthest at its lower edge: bright bevels upright, a thin dark lap below. 70 columns between plain steel posts 0.53 m wide at the corners",
         "Two bright green screens of upright metal blades, 1.2 m apart and 1.0 m deep. Each blade is a curved sheet: its smooth round back faces west, its front edge is a flat strip that shines pale green, the half next to the wall lies in shadow, and its hollow east side carries a tube and small shelves about 0.5 m apart",
-        "Tall screen: 15 blades, x -2.7 to 13.9, in two rows at 12.05-15.2 and 15.8-18.9 m. A dark slot with a metal rail lies between the rows; two more rails run under the lower row and behind the top of the upper one",
-        "Wide screen over the south door: 18 blades, x -50.2 to -30.0, 4.9-8.5 m, under a plain pale strip 1.3 m high that reaches up to the shingles; the same strip lies above the tall screen",
+        "Tall screen: 15 blades, x -2.7 to 13.9, in two rows at 12.0-15.1 and 15.6-18.6 m. A dark slot with a metal rail lies between the rows; two more rails run under the lower row and behind the top of the upper one",
+        "Wide screen over the south door: 18 blades, x -50.2 to -30.0, 4.9-8.6 m, under a plain pale strip 1.0 m high that reaches up to the shingles; the same strip lies above the tall screen",
         "Behind the tall screen smooth steel sheet without shingles, 13 columns wide (x -5.7 to 14.8), from one row below it up to the strip",
         "Clear panes two columns wide and one shingle row high, right under the glass band: on every storey at x -54.6 to -51.5, and east of the tall screen on the second and third storey above the ground floor"
       ],
@@ -47,18 +47,22 @@
       "trim": "glass#4d5a86",
       "window": {
         "type": "punched",
-        "bay_m": 12,
-        "per_bay": 2,
-        "w_m": 2.4,
-        "h_m": 3.0,
+        "bay_m": 1.5,
+        "per_bay": 1,
+        "w_m": 1.5,
+        "h_m": 3.3,
         "sill_m": 1.0,
         "recess_m": 0.2,
         "glass": "glass#4d5a86",
         "frame": "metal#8d9296",
-        "note": "windows only in the middle 17 m of the wall, on four storeys"
+        "note": "windows only in the middle 12 of 24 columns, on four storeys, each four rows of panels high with a bar one row above the sill"
       },
-      "rhythm": "End walls (about 41 m) of overlapping dished steel panels like shingles. In the middle, four rows of windows are crossed by long slanting silver blades about 14 m long that lean at 45 degrees across the whole field.",
-      "features": ["Clear glass squares left and right of the blades on each storey"],
+      "rhythm": "End walls (about 41 m) of overlapping dished steel panels like shingles. In the middle, four rows of windows are crossed by long slanting silver blades 1.6 m apart that climb at 45 degrees towards the north. They start seven and a half columns from the south corner, end eight columns from the north one, and reach from 5.9 to 25.5 m.",
+      "features": [
+        "Clear glass left and right of the blades on each storey",
+        "Ground floor of the east wall, from the south corner: panels, two pale steel H-posts with the glass front between them, panels, then plain concrete up to 4.5 m with two wide windows at 2.0-3.05 m",
+        "North edge of the east canopy: a screen of olive-grey panels 1.8 m high, square to the wall, with a low pale concrete wall at its outer end"
+      ],
       "confidence": 5
     },
     {
@@ -129,7 +133,12 @@
       "canopy": "flat plate on two columns",
       "note": "Main door, faces the campus"
     },
-    {"side": "E", "type": "glass doors", "canopy": "white flat canopy about 14 m wide on steel columns", "note": ""},
+    {
+      "side": "E",
+      "type": "pair of white glass doors in a glass front 3 m wide between two steel posts",
+      "canopy": "white flat canopy 9.7 m wide and 5.3 m deep without outer columns, boarded underside with a steel strip from each post",
+      "note": "Towards Lot 20"
+    },
     {
       "side": "N",
       "type": "glass doors by the bus stop",
@@ -155,14 +164,15 @@
     "Panel and fin sizes read against storey height, about 15 percent uncertain.",
     "The walls stand 1.5 m inside the City outline, which follows the roof plate.",
     "South wall: measured in two photographs whose cameras were solved, the University's evening picture from the south-west (average error 0.3 of 1500 pixels) and Wikimedia Commons DSC00147 from the south-east, CC0 (1.2 of 5472 pixels). Points seen in both agree to 5 cm. Screens, rails and fins are good to 0.1 m; the clear panes, the pale strip and the smooth sheet to 0.3 m. The bulge of a blade (0.2 m), the height of a fin's nose (0.13 m) and the bevels of the steel trays are by eye. The shadow on the blades and between the slats is painted: darker colours stand in for it.",
-    "These measures are fitted to this model: places in proportion between its end walls, heights in proportion between its storeys.",
+    "End walls: windows and blades measured in the same two photographs, good to 0.1 m; how far the blades stand out (0.95 m) is by eye.",
+    "These measures are fitted to this model: places in proportion between its end walls, heights as measured, storeys 5.0 m (5.01 m in both photographs).",
     "Smooth steel behind the tall screen: seen in DSC00147 as a strip 0.8 m wide east of the last blade, below the lower rail and above the upper one, and as a blurred green reflection in the west. Behind the wide screen the same is a guess.",
-    "The green box on the north side: place, size and ribs are by eye, about 2 m uncertain. No photograph shows it closely.",
-    "Open: the storeys measure 5.0 m in both photographs, here they are 5.2 m. 5.0 m would still give the City's roof height: first glass at 7.1 m, four storeys up to 27.1 m, roof plate up to 27.5 m.",
+    "North side: the heights of the glass and of the green box, its place, size and ribs are by eye, about 2 m uncertain. No photograph shows it closely.",
     "Open: the walls stand 0.7 m inside the roof edge in both photographs, here 1.5 m. In the 0.8 m between lie the outer end of the east lobby with its door and that door's point in the walking graph, and edges of the paving on the east, west and north. No other rooms, doors or walking lines.",
-    "East end: position of the door and of the two shutters of the loading dock.",
+    "East entrance: measured in DSC00147, good to 0.1 m near the door and 0.3 m at the screen. The left edge of the glass front, the foot of the second post, the far end of the low wall and the wall north of z -350 are hidden there and are guesses.",
+    "Open: the real glass doors stand 3.2 m further north than the door point of the map (z -336.4 instead of -333.25), with the two columns of panels south of them. Here the glass front and these panels have changed places, so that the door meets its point and its lobby.",
     "The storage tanks north-east of the building are not in the City shape and are left out.",
-    "Canopies: thickness, columns, board joints and rows of ceiling lights are by eye; only the west canopy is seen close enough to check."
+    "Canopies: thickness, columns, board joints and rows of ceiling lights are by eye; only the west and east canopies are seen close enough to check."
   ],
   "unseen": [
     "annex",
