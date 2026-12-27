@@ -256,6 +256,15 @@ there: spot on the City wall, metres behind it, and metres to the right as seen 
 LOW = {(86.03, 118.4): 2.15}
 """Doors under a wall that is too low for the usual 2.5 m, and how high they are."""
 
+FORECOURTS = {(-200.23, -60.54): 4.7, (-209.96, -54.98): 4.7, (86.03, 118.4): -2.42, (109.12, 103.54): -2.4}
+"""Doors on forecourts that streets levels, and how high those lie: before the Student Centre in the north-west, and the
+courts of Murray Fraser Hall. The City's ground slopes there."""
+
+
+def door_ground(node, door, ground):
+    x, z = door_line(node, door)[0][-2]
+    return FORECOURTS.get((round(x, 2), round(z, 2))) or ground(*doorstep(node, door)) + 0.05
+
 
 @functools.cache
 def city_walls():
@@ -375,7 +384,7 @@ def heights(graph, buildings, ground):
     fixed = {n: start[n] for n in ids & outside}
     for _, door in open_doors(graph, nodes):
         if door["node"] in fixed:
-            fixed[door["node"]] = ground(*doorstep(nodes[door["node"]], door)) + 0.05
+            fixed[door["node"]] = door_ground(nodes[door["node"]], door, ground)
     # Bends were added in the same order as the edges, so a bridge finds its own nodes again.
     extra = len(graph["nodes"])
     for e in graph["edges"]:
@@ -881,7 +890,7 @@ def list_doors(graph, nodes, floor, ground):
             continue
         (_, wall, _), out = door_line(nodes[d["node"]], d)
         # A bridge end is no door to the street below it.
-        if abs(floor[d["node"]] - ground(*doorstep(nodes[d["node"]], d))) > 0.5:
+        if abs(floor[d["node"]] - door_ground(nodes[d["node"]], d, ground)) > 0.5:
             continue
         low = LOW.get((round(wall[0], 2), round(wall[1], 2)))
         doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1], **({"h": low} if low else {})})
