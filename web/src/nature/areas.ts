@@ -45,11 +45,22 @@ const BESIDE = 0.6;
 export class Planted {
   readonly prairie: Area[];
   private readonly beds: Area[];
+  private readonly stairs: Area[];
 
   /** `stairs`: width first, then the line along the middle as x, z, x, z. */
-  constructor(ground: GroundFile, private readonly rounds: [number, number, number][], private readonly stairs: number[][] = []) {
+  constructor(ground: GroundFile, private readonly rounds: [number, number, number][], stairs: number[][] = []) {
     this.prairie = ground.prairie.map((r) => new Area(r));
     this.beds = ground.beds.map((r) => new Area(r));
+    this.stairs = stairs.flatMap(([width, ...line]) => Array.from({ length: line.length / 2 - 1 }, (_, i) => {
+      const [ax, az, bx, bz] = line.slice(i * 2, i * 2 + 4) as [number, number, number, number];
+      const far = Math.hypot(bx - ax, bz - az);
+      const [dx, dz] = [(bx - ax) / far, (bz - az) / far];
+      const corner = (along: number, side: number): [number, number] => {
+        const aside = side * (width! / 2 + BESIDE);
+        return [ax + dx * along + dz * aside, az + dz * along - dx * aside];
+      };
+      return new Area([[corner(-BESIDE, 1), corner(far + BESIDE, 1), corner(far + BESIDE, -1), corner(-BESIDE, -1)]]);
+    }));
   }
 
   /** Metres from the edge of the prairie grass, 0 outside it. */
@@ -59,19 +70,7 @@ export class Planted {
 
   /** On stairs or a deck. The ground map does not know them and calls half of them grass. */
   firm(x: number, z: number): boolean {
-    return this.stairs.some(([width, ...line]) => {
-      const half = width! / 2 + BESIDE;
-      const last = line.length - 4;
-      for (let i = 0; i <= last; i += 2) {
-        const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number];
-        const far = Math.hypot(bx - ax, bz - az);
-        const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / far;
-        const aside = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / far;
-        if (aside < half && along > (i ? 0 : -BESIDE) && along < far + (i < last ? 0 : BESIDE)) return true;
-        if (i && Math.hypot(x - ax, z - az) < half) return true;
-      }
-      return false;
-    });
+    return this.stairs.some((a) => a.depth(x, z) > 0);
   }
 
   bark(x: number, z: number): boolean {
