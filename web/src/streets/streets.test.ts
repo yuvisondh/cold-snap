@@ -367,7 +367,7 @@ describe("stairs", () => {
           for (const q of [a, b, c]) {
             const { s, left } = stair.line.near(q.x, q.z);
             // The back edge reaches 2 mm into the riser.
-            const tread = stair.treads.find(([, to]) => s < to + 0.006)!;
+            const tread = stair.treads.find(([, to]) => s < to + 0.003)!;
             const over = q.y - tread[2];
             expect(over).toBeGreaterThan(0);
             expect(over).toBeLessThan(0.14);
