@@ -159,7 +159,7 @@ function addPoints(mesh, extra) {
  * Triangles that ended up between two distant places of the picture show a streak of everything in between. They get one
  * plain colour instead: what the detailed shape shows nearest to their middle, on the same side of the body.
  */
-function plain(mesh, tri, detail) {
+function plain(mesh, tri, detail, where = () => true) {
   const mean = (list, t, of, wide) => Array.from({ length: wide }, (_, k) => (of[list[t] * wide + k] + of[list[t + 1] * wide + k] + of[list[t + 2] * wide + k]) / 3);
   const apart = (a, b, of, wide) => Math.hypot(...Array.from({ length: wide }, (_, k) => of[a * wide + k] - of[b * wide + k]));
   const stretch = (list, t) => Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => apart(list[t + a], list[t + b], mesh.uv, 2) / Math.max(apart(list[t + a], list[t + b], mesh.pos, 3), 0.01)));
@@ -168,7 +168,7 @@ function plain(mesh, tri, detail) {
   const sound = known.filter((k) => k.stretch < most);
   const out = Uint32Array.from(tri), extra = [];
   for (let t = 0; t < tri.length; t += 3) {
-    if (stretch(tri, t) < most) continue;
+    if (stretch(tri, t) < most || ![0, 1, 2].every((k) => where(tri[t + k]))) continue;
     const at = mean(tri, t, mesh.pos, 3), faces = mean(tri, t, mesh.normal, 3);
     let best, least = Infinity;
     for (const k of sound) {
@@ -407,8 +407,10 @@ const index = parts.map((part) => {
     mesh.middle = near.reduce((sum, i) => sum + mesh.pos[i * 3 + 2], 0) / near.length;
     const eye = balls.flat().reduce((sum, p) => sum + mesh.pos[p * 3 + 1], 0) / loose.size, seen = glance(mesh, near, eye);
     const head = open(mesh, near.filter((_, i) => !loose.has(near[i - (i % 3)])));
-    mid = [...shrinkHead(mesh, head, middle, part, seen, eye), ...eyes(mesh, balls)];
+    const rough = shrinkHead(mesh, head, middle, part, seen, eye), sight = eyes(mesh, balls);
     far = plain(mesh, shrinkHead(mesh, head, away, part, seen, eye), near);
+    // A strand that shows a streak of forehead is a light patch in dark hair. Lashes and brows stay as they are.
+    mid = [...plain(mesh, rough, near, (i) => ![0, HAT].includes(mesh.tag[i * 2]) && mesh.pos[i * 3 + 1] > eye + 0.035), ...sight];
   } else if (part.kind === "pack") {
     const bag = near.filter((_, i) => near[i - (i % 3)] < part.points - 2 * STRAP[0] * STRAP[1]), small = shrink(mesh, bag, middle, part);
     mid = [...small, ...straps(mesh, part, 10, 0.012)];
