@@ -36,6 +36,7 @@ class Node {
     this.starts = at;
     if (!this.loop) this.stops = at + this.buffer!.duration / this.playbackRate.value;
     this.context.sources.add(this);
+    this.context.begun.push({ name: this.buffer!.name ?? "", at, size: this.to!.to!.gain.value });
   }
   stop(): void { this.stops = Math.min(this.stops, this.context.currentTime); }
   get playing(): boolean { return this.starts < Infinity && this.stops > this.context.currentTime; }
@@ -45,6 +46,8 @@ export class Studio {
   currentTime = 0;
   sampleRate = 48_000;
   readonly sources = new Set<Node>();
+  /** Every sound that was started, with its time and size. */
+  readonly begun: { name: string; at: number; size: number }[] = [];
   readonly destination = new Node(this);
   readonly nodes: Node[] = [];
   private make = (): Node => {

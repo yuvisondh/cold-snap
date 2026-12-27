@@ -90,6 +90,31 @@ export function tuned(x: Float32Array, shape: Curve): Float32Array {
   return Float32Array.from(re);
 }
 
+/** Puts a loop into a large room far from the listener: only what the walls give back within `seconds` is left. */
+export function distant(x: Float32Array, seconds: number, random: Random): Float32Array {
+  const n = x.length;
+  const [re, im] = [Float64Array.from(x), new Float64Array(n)];
+  const [roomRe, roomIm] = [new Float64Array(n), new Float64Array(n)];
+  for (let i = 0; i < seconds * RATE; i++) roomRe[i] = (random() - 0.5) * Math.exp((-6.9 * i) / (seconds * RATE));
+  fft(re, im), fft(roomRe, roomIm);
+  for (let k = 0; k < n; k++) {
+    const [a, b] = [re[k]!, im[k]!];
+    re[k] = a * roomRe[k]! - b * roomIm[k]!, im[k] = a * roomIm[k]! + b * roomRe[k]!;
+  }
+  fft(im, re);
+  return Float32Array.from(re);
+}
+
+/** Adds what a roof, a wall and the ground nearby throw back within `seconds`, each time duller and softer. */
+export function nearby(x: Float32Array, size: number, seconds: number, random: Random): Float32Array {
+  const back = filter(Float32Array.from(x), "low", 2600);
+  for (let i = 0; i < 16; i++) {
+    const t = between(0.009, seconds, random);
+    add(x, back, (random() < 0.5 ? -1 : 1) * size * (1 - t / seconds) * between(0.5, 1, random), t * RATE);
+  }
+  return x;
+}
+
 export type Pass = "low" | "high" | "band" | "bell";
 
 /** Second-order filter in place. A loop is run through once more first, so that it stays seamless. */

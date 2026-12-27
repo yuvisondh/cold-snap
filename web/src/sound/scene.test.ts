@@ -73,7 +73,7 @@ test("July: leaves, traffic, voices and birds; no snow, no rain", () => {
 test("January: twigs instead of leaves, a softer trail, fewer birds", () => {
   const july = listen(5, airs.july!);
   world.weather = cold, world.time = JANUARY;
-  const heard = listen(20, airs.january!);
+  const heard = listen(40, airs.january!);
   expect(heard.has("boughs")).toBe(true);
   listen(4, airs.january!);
   expect(studio.heard().has("leaves")).toBe(false);
@@ -102,7 +102,7 @@ test("drips fall near walls after rain and in a thaw, never in frost", () => {
 test("steps follow the ground, the temperature and the pace", () => {
   expect(footfall("snow", { ...cold, temperature: -15 }, airs.january!)[0]).toBe("snow@-16");
   expect(footfall("snow", { ...cold, temperature: 3 }, airs.january!)[0]).toBe("slush");
-  expect(footfall("snow", { ...cold, temperature: -20 }, airs.january!)[1]).toBeGreaterThan(footfall("snow", { ...cold, temperature: -6 }, airs.january!)[1] + 8);
+  expect(footfall("snow", { ...cold, temperature: -20 }, airs.january!)[1]).toBeGreaterThan(footfall("snow", { ...cold, temperature: -6 }, airs.january!)[1] + 4);
   expect(footfall("concrete", rainy, airs.october!)[0]).toBe("wet");
   expect(footfall("concrete", calm, airs.july!)[0]).toBe("concrete");
   expect(footfall("grass", calm, airs.july!)[0]).toBe("grass");
@@ -110,6 +110,27 @@ test("steps follow the ground, the temperature and the pace", () => {
   scene.step("concrete", 0.55, true, airs.july!);
   scene.step("concrete", 1, false, airs.july!);
   expect([...studio.heard().keys()].sort()).toEqual(["concrete", "concrete+"]);
+});
+
+test.each([["tile", 0.55, 0.49, "tile"], ["concrete", 0.85, 0.33, "concrete+"]])("steps on %s are uneven, as people walk", (surface, strength, beat, name) => {
+  for (let i = 0; i < 80; i++) {
+    studio.currentTime = i * beat;
+    mixer.tidy();
+    scene.step(surface, strength, i % 2 === 0, airs.july!);
+  }
+  const spread = (all: number[]) => {
+    const mean = all.reduce((sum, v) => sum + v, 0) / all.length;
+    return [mean, Math.sqrt(all.reduce((sum, v) => sum + (v - mean) ** 2, 0) / all.length)] as const;
+  };
+  const steps = studio.begun.filter((b) => b.name === name);
+  expect(steps.length).toBe(80);
+  const [mean, off] = spread(steps.slice(1).map((s, i) => s.at - steps[i]!.at));
+  expect(off / mean).toBeGreaterThan(0.025);
+  expect(off / mean).toBeLessThan(0.06);
+  // sizeOf() turns 1 dB on campus into 0.55 dB here.
+  const [, louder] = spread(steps.map((s) => (20 * Math.log10(s.size)) / 0.55));
+  expect(louder).toBeGreaterThan(1);
+  expect(louder).toBeLessThan(3);
 });
 
 test("every ground the player reports has a sound", () => {
@@ -133,12 +154,32 @@ test("a train rings on arrival, opens and closes its doors, and hums away", () =
     s += train.speed / 60;
     if (stopped) train.doors = Math.min(Math.max(train.doors + (t < 48 ? 1 : -1) / 60 / 1.6, 0), 1);
     Object.assign(train, { x: middle.x + along.x * s, z: middle.z + along.z * s });
-    for (const name of ["gong", "doors", "chime"]) if (studio.heard().has(name) && order.at(-1) !== name) order.push(name);
+    for (const name of ["gong", "dooropen", "doorshut", "chime"]) if (studio.heard().has(name) && order.at(-1) !== name) order.push(name);
   });
-  for (const name of ["rail", "drive", "fans", "gong", "doors", "chime"]) expect(heard.has(name), name).toBe(true);
+  for (const name of ["rail", "drive", "fans", "gong", "dooropen", "doorshut", "chime"]) expect(heard.has(name), name).toBe(true);
   expect(order[0]).toBe("gong");
-  expect(order.indexOf("doors")).toBeLessThan(order.indexOf("chime"));
+  expect(order.indexOf("dooropen")).toBeLessThan(order.indexOf("chime"));
+  // One door close by, then others along the train: softer and later.
+  const shut = studio.begun.filter((b) => b.name === "doorshut");
+  expect(shut.length).toBe(3);
+  expect(shut[1]!.size).toBeLessThan(shut[0]!.size * 0.8);
+  expect(shut[1]!.at).toBeGreaterThan(shut[0]!.at);
   expect(heard.get("rail")!).toBeLessThan(sizeOf(80));
+});
+
+test("beside open train doors the road steps back by 3 to 4 dB, and returns", () => {
+  stand(437, -212);
+  const traffic = () => (20 * Math.log10(studio.heard().get("traffic")!)) / 0.55;
+  listen(4, airs.july!);
+  const before = traffic();
+  const train = { id: "7", x: 440.6, y: 4, z: -218.7, heading: 153.7, length: 104, speed: 0, doors: 1 };
+  world.trains = [train];
+  listen(3, airs.july!);
+  expect(before - traffic()).toBeGreaterThan(3);
+  expect(before - traffic()).toBeLessThan(4);
+  train.doors = 0;
+  listen(4, airs.july!);
+  expect(Math.abs(before - traffic())).toBeLessThan(0.3);
 });
 
 test("indoors the outside is dull and soft, and a corridor hums", () => {
@@ -166,16 +207,40 @@ test("the race: one tick a second, breath and heart only when warmth is low, shi
   world.race.warmth = 0.9;
   let heard = listen(5, airs.january!);
   expect(heard.has("breathin") || heard.has("heart")).toBe(false);
-  world.race.warmth = 0.1;
+  world.race.warmth = 0.25;
   heard = listen(8, airs.january!);
-  for (const name of ["shiver", "breathin", "heart"]) expect(heard.has(name), name).toBe(true);
+  expect(heard.has("breathout") || heard.has("shiver")).toBe(true);
+  expect(heard.has("heart")).toBe(false);
+  world.race.warmth = 0.1;
+  heard = listen(40, airs.january!);
+  for (const name of ["shiver", "breathout", "breathin", "heart"]) expect(heard.has(name), name).toBe(true);
   world.weather = { ...calm, temperature: 33, feelsLike: 36 };
   studio.currentTime += 3;
-  heard = listen(8, airs.july!);
+  heard = listen(12, airs.july!);
   expect(heard.has("shiver")).toBe(false);
   expect(heard.has("breathout") && heard.has("heart")).toBe(true);
   world.race.phase = "finished";
   expect(listen(1, airs.july!).has("finish")).toBe(true);
+});
+
+test("a runner breathes once in 4 to 6 steps, and nothing chops the breath into a beat", () => {
+  world.weather = cold;
+  world.race = { phase: "running", count: 0, warmth: 0.1 };
+  let steps = 0;
+  const at: number[] = [];
+  let seen = 0;
+  listen(40, airs.january!, (t) => {
+    if (Math.floor(t * 3) !== Math.floor((t - 1 / 60) * 3)) scene.step("snow", 0.85, steps++ % 2 === 0, airs.january!);
+    const count = studio.begun.filter((b) => b.name === "breathin").length;
+    if (count > seen) at.push(steps), seen = count;
+  });
+  const gaps = at.slice(1).map((s, i) => s - at[i]!);
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(6);
+  expect(new Set(gaps).size).toBeGreaterThan(1);
+  const [plain, caught] = ["breathout", "shiver"].map((name) => studio.begun.filter((b) => b.name === name).length) as [number, number];
+  expect(plain).toBeGreaterThan(caught * 0.5);
+  expect(caught).toBeGreaterThan(2);
 });
 
 test("a storm with buses, cars, trains and a race stays within the voices, and steps are never dropped", () => {

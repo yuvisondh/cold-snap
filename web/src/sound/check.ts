@@ -80,7 +80,7 @@ const SCENES: Record<string, Setting> = {
   road: { seconds: 20, from: 5, season: "july", at: [-100, -290], each: (world, t, dt) => drive(world, t, dt) },
   "road-wet": { seconds: 20, from: 5, season: "october", at: [-100, -290], each: (world, t, dt) => drive(world, t, dt) },
   indoors: {
-    seconds: 16, from: 1, season: "july", at: [-190, -44], walk: [1.6, "concrete"],
+    seconds: 16, from: 1, season: "july", at: [-140.5, -44.2], walk: [1.6, "concrete"],
     each: (world, t) => {
       world.player.indoors = t > 5;
       world.surface = t > 5 ? "tile" : "concrete";

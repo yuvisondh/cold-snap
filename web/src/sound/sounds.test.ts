@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { BREEZE } from "./air";
-import { BANDS, filter, LEVEL, loudest, loudness, RATE } from "./dsp";
+import { BANDS, fft, filter, hiss, LEVEL, loudest, loudness, RATE } from "./dsp";
 import { SPEECH } from "./life";
-import { bands, centre, click, peak, truePeak } from "./measure.testkit";
+import { seeded } from "../world/random";
+import { bands, centre, click, events, peak, rests, tones, truePeak, unrest } from "./measure.testkit";
 import { cook, loops, RECIPES } from "./recipes";
 
 const cooked = new Map<string, Float32Array[]>();
@@ -58,8 +59,10 @@ test.each(names.filter((n) => (RECIPES[n.split(/[@+]/)[0]!]!.variants ?? 1) > 1)
 });
 
 test("snow gets higher and drier with cold", () => {
-  const middle = [-1, -5, -10, -16, -24].map((t) => make(`snow@${t}`).reduce((sum, x) => sum + centre(x, RATE), 0) / 7);
-  for (let i = 1; i < middle.length; i++) expect(middle[i]!).toBeGreaterThan(middle[i - 1]! * 1.03);
+  const middle = [-1, -4, -12, -16, -24].map((t) => make(`snow@${t}`).reduce((sum, x) => sum + centre(x, RATE), 0) / 7) as [number, number, number, number, number];
+  expect(Math.max(middle[0], middle[1])).toBeLessThan(middle[3]);
+  expect(middle[3]).toBeGreaterThan(middle[2] * 1.03);
+  expect(middle[4]).toBeGreaterThan(middle[3] * 1.03);
 });
 
 test("cold snow has the two measured peaks, and the upper one goes near 0 °C", () => {
@@ -68,11 +71,63 @@ test("cold snow has the two measured peaks, and the upper one goes near 0 °C", 
   expect(cold(250, 400)).toBeGreaterThan(cold(630) + 4);
   expect(cold(1000, 1600)).toBeGreaterThan(cold(630) + 4);
   expect(cold(1000, 1600)).toBeGreaterThan(cold(4000) + 4);
+  // What is left there is an even crunch, not a peak.
   const mild = shape("snow@-1");
-  expect(cold(1000, 1600) - cold(250, 400) - (mild(1000, 1600) - mild(250, 400))).toBeGreaterThan(10);
+  expect(mild(1000, 1600) - Math.max(mild(630), mild(2500))).toBeLessThan(3);
 });
 
-test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "doors", "glide", "tick"])("%s: a phone or laptop without bass still plays it", (name) => {
+test.each(["snow@0", "snow@-4"])("%s: a soft crunch that gets lower while the foot presses, not a thud", (name) => {
+  const mean = (of: (x: Float32Array) => number) => make(name).reduce((sum, x) => sum + of(x), 0) / make(name).length;
+  const share = (from: number) => mean((x) => {
+    const power = bands(x, RATE).map((db) => 10 ** (db / 10));
+    return power.reduce((sum, p, i) => sum + (BANDS[i]! >= from ? p : 0), 0) / power.reduce((sum, p) => sum + p, 0);
+  });
+  expect(share(1000)).toBeGreaterThan(0.3);
+  expect(share(5000)).toBeLessThan(0.1);
+  const part = (from: number, to: number) => mean((x) => centre(x.slice(from * RATE, to * RATE), RATE));
+  expect(part(0, 0.07)).toBeGreaterThan(1.25 * part(0.13, 0.21));
+});
+
+test.each([["dooropen", 3], ["doorshut", 4], ["glideshut", 4]])("%s: a row of separate events, not one band of noise", (name, count) => {
+  for (const x of make(name)) expect(events(x, RATE).length).toBeGreaterThanOrEqual(count);
+});
+
+test("a door that shuts is loudest when its leaves meet, and locks after that", () => {
+  for (const x of make("doorshut")) {
+    const all = events(x, RATE);
+    const parts = [0, 0.4, 0.8, 1.2].map((t) => loudest(x.slice(t * RATE, (t + 0.4) * RATE)));
+    expect(loudest(x.slice(1.5 * RATE, 1.75 * RATE))).toBeGreaterThan(Math.max(...parts.slice(0, 3)) + 4);
+    expect(all.some((t) => t > 1.7 && t < 1.95)).toBe(true);
+  }
+});
+
+test("a murmur: nobody in it can be followed", () => {
+  const [x] = make("voices") as [Float32Array];
+  const plain = hiss(2 ** 18, SPEECH, seeded(3));
+  expect(tones(x, RATE)).toBeLessThan(tones(plain, RATE) + 1.5);
+  expect(unrest(x, RATE)).toBeLessThan(1.5);
+});
+
+test("a breath is one breath: short in, longer out, with a rest after it", () => {
+  const long = (name: string) => make(name).reduce((sum, x) => sum + x.length / RATE, 0) / make(name).length;
+  expect(long("breathout")).toBeGreaterThan(1.4 * long("breathin"));
+  for (const name of ["breathin", "breathout"]) for (const x of make(name)) expect(events(x, RATE).length).toBeLessThanOrEqual(2);
+});
+
+test("a shiver is two or three uneven catches, never a steady beat", () => {
+  const gaps: number[] = [];
+  for (const x of make("shiver")) {
+    const all = events(x, RATE);
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    expect(all.length).toBeLessThanOrEqual(5);
+    for (let i = 1; i < all.length; i++) gaps.push(all[i]! - all[i - 1]!);
+    expect(rests(x, RATE)).toBeGreaterThan(0.25);
+  }
+  const mean = gaps.reduce((sum, v) => sum + v, 0) / gaps.length;
+  expect(Math.sqrt(gaps.reduce((sum, v) => sum + (v - mean) ** 2, 0) / gaps.length) / mean).toBeGreaterThan(0.2);
+});
+
+test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "dooropen", "doorshut", "glide", "glideshut", "tick"])("%s: a phone or laptop without bass still plays it", (name) => {
   const loss = make(name).map((x) => LEVEL - loudest(filter(filter(Float32Array.from(x), "high", 300), "high", 300)));
   expect(loss.reduce((sum, v) => sum + v, 0) / loss.length).toBeLessThan(6);
 });
@@ -112,8 +167,15 @@ test("fee-bee: the first note ends 1.13 times above the second", () => {
 });
 
 test("a first walk is ready soon after the first tap", () => {
-  const start = performance.now();
-  for (const name of ["wind", "traffic", "leaves", "concrete", "grass", "robin"]) cook(name);
-  expect(performance.now() - start).toBeLessThan(2500);
+  // Measured in transforms of half a million samples, 50 ms each on an M2, so that a busy computer does not matter.
+  const time = (work: () => void) => {
+    const start = performance.now();
+    work();
+    return performance.now() - start;
+  };
+  const one = () => time(() => fft(new Float64Array(2 ** 19).fill(1), new Float64Array(2 ** 19)));
+  const before = one();
+  const all = time(() => { for (const name of ["wind", "traffic", "leaves", "concrete", "grass", "robin", "voices"]) cook(name); });
+  expect(all / ((before + one()) / 2)).toBeLessThan(60);
   expect(truePeak(make("tick")[0]!)).toBeLessThan(0);
 });

@@ -1,26 +1,46 @@
-import { add, between, filter, noise, ping, RATE, shaped, silence, type Random } from "./dsp";
+import { add, between, filter, hump, noise, ping, RATE, shaped, silence, type Random } from "./dsp";
 
 /* The runner's own body, and the two sounds of the interface. */
 
-/** Air drawn in through a scarf or let go. In deep cold the breath out shakes. */
+/**
+ * One breath of somebody who runs. In: short and thin, through the teeth. Out: longer, falling, with a trace of voice at
+ * the start. Breath noise falls with pitch and has weak peaks at about 500, 1700 and below 3000 Hz (Werner and others 2023).
+ * `catches` are the moments at which a shiver stops the air: two or three, at uneven distances.
+ */
 export function breath(out: boolean, shiver: boolean, random: Random): Float32Array {
-  const long = out ? 0.95 : 0.7;
+  const long = out ? between(0.78, 0.98, random) : between(0.42, 0.52, random);
   const x = noise(long * RATE, random);
-  if (out) shaped(x, [0, 0], [0.09, 1], [0.4, 0.6], [long - 0.02, 0]);
-  else shaped(x, [0, 0], [0.32, 0.9], [0.5, 1], [long - 0.02, 0]);
-  if (shiver) {
-    // Jaw and chest tremble about nine times a second.
-    let phase = random() * 6;
-    for (let i = 0; i < x.length; i++) {
-      phase += (2 * Math.PI * (9 + 1.6 * Math.sin(i / 2900))) / RATE;
-      x[i]! *= 0.55 + 0.45 * Math.sin(phase);
+  const size = between(0.94, 1.07, random);
+  if (out) {
+    // The voice lets go of the air before it falls silent.
+    let phase = 0;
+    for (let i = 0; i < 0.36 * RATE; i++) {
+      const s = i / (0.36 * RATE);
+      phase = (phase + ((118 - 26 * s) * size * (1 + 0.05 * (random() - 0.5))) / RATE) % 1;
+      x[i]! += 3.2 * (1 - s) ** 2 * (phase < 0.4 ? Math.sin((Math.PI * phase) / 0.4) - 0.25 : -0.25);
     }
   }
-  const open = between(0.94, 1.07, random);
-  const [low, high] = out ? [620, 1750] : [1250, 2900];
-  const y = filter(Float32Array.from(x), "band", low * open, 1.1);
-  add(y, filter(Float32Array.from(x), "band", high * open, 1.4), 0.7);
-  return filter(filter(add(y, filter(x, "band", 4200, 1), 0.15), "high", 200), "low", 6500);
+  // Air never flows evenly.
+  let [flow, aim] = [1, 1];
+  for (let i = 0; i < x.length; i++) {
+    if (i % 1500 === 0) aim = between(0.72, 1.35, random);
+    flow += (aim - flow) * 0.0012;
+    x[i]! *= flow;
+  }
+  if (out) shaped(x, [0, 0], [between(0.05, 0.09, random), 1], [0.3, 0.42], [0.55, 0.14], [long - 0.01, 0]);
+  else shaped(x, [0, 0], [0.16, 0.55], [long - 0.11, 1], [long - 0.01, 0]);
+  if (shiver) {
+    let t = between(0.1, 0.16, random);
+    for (let i = random() < 0.5 ? 2 : 3; i > 0; i--) {
+      const wide = between(0.028, 0.045, random);
+      for (let k = Math.floor((t - 0.1) * RATE); k < (t + 0.1) * RATE && k < x.length; k++) if (k >= 0) x[k]! *= 1 - 0.94 * hump(k / RATE, t, wide);
+      t += between(0.11, 0.26, random);
+    }
+  }
+  const part = (hz: number, q: number, share: number) => [filter(Float32Array.from(x), "band", hz * size, q), share] as const;
+  const y = silence(long);
+  for (const [sound, share] of out ? [part(520, 1.2, 1), part(1450, 1.6, 0.55), part(2700, 1.6, 0.2)] : [part(540, 1.6, 0.25), part(1750, 1.5, 0.8), part(3100, 1.3, 0.5)]) add(y, sound, share);
+  return filter(filter(y, "high", 180), "low", out ? 4200 : 6000);
 }
 
 /** One heartbeat, felt in the ears: a low double knock. The upper part lets small speakers carry it. */

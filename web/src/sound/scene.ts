@@ -72,13 +72,17 @@ export class Scene {
   private looked = { x: Infinity, z: 0 };
   private inside = 0;
   private wallNear = 0;
+  /** 1 beside a train with open doors: there the ear turns away from the road. */
+  private beside = 0;
   /** Metres of the camera above a person's head, 0 while following someone. */
   private height = 0;
   private sinceWall = 9;
   private count = -1;
   private phase = "";
-  private toBreath = 0;
-  private breathOut = false;
+  /** Steps so far, and at which one the next breath starts. */
+  private strides = 0;
+  private breathAt = 0;
+  private sinceBreath = 9;
   private toBeat = 0;
   private toDrip = 1;
   /** Cosine and sine of where the right ear points: along east and south. */
@@ -103,9 +107,12 @@ export class Scene {
   step(surface: string, strength: number, left: boolean, air: Air): void {
     const { weather } = this.world;
     const [name, level] = footfall(surface, weather, air);
-    const run = strength > 0.74 ? "+" : "";
-    this.mixer.play(name + run, "self", {
-      level: level + 14 * Math.log10(strength / 0.56), pan: (left ? -1 : 1) * (0.07 + 0.05 * this.random()), rate: 0.95 + 0.1 * this.random(), rank: 5,
+    const run = strength > 0.74;
+    this.strides++;
+    // Nobody walks like a clock: the time between steps varies by 3 to 4 percent, and one foot is a little heavier.
+    this.mixer.play(run ? `${name}+` : name, "self", {
+      level: level + 14 * Math.log10(strength / 0.56) + (left ? 0.5 : -0.5) + 5 * (this.random() - 0.5), pan: (left ? -1 : 1) * (0.07 + 0.05 * this.random()),
+      rate: (left ? 0.98 : 1.01) * (0.95 + 0.1 * this.random()), delay: (run ? 0.027 : 0.043) * this.random() + (left ? 0 : 0.005), rank: 5,
     });
   }
 
@@ -166,7 +173,7 @@ export class Scene {
     const flow = this.flow(time);
     const away = Math.hypot(around.trail, height);
     // Buildings and lawns take away more and more of it: 8 dB from half a kilometre on.
-    beds.traffic.hear(dt, 59 - 13 * Math.log10(Math.max(away, 60) / 100) - 8 * smooth(120, 500, away) + 10 * Math.log10(flow) + 3.5 * wet - 4 * hush, 1, (1200 + 5200 * Math.exp(-away / 330)) * (1 + 0.5 * wet) * (1 - 0.4 * hush), this.side(around.trailEast, around.trailSouth) * 0.7, "traffic", 1);
+    beds.traffic.hear(dt, 59 - 13 * Math.log10(Math.max(away, 60) / 100) - 8 * smooth(120, 500, away) + 10 * Math.log10(flow) + 3.5 * wet - 4 * hush - 3.5 * this.beside, 1, (1200 + 5200 * Math.exp(-away / 330)) * (1 + 0.5 * wet) * (1 - 0.4 * hush), this.side(around.trailEast, around.trailSouth) * 0.7, "traffic", 1);
 
     const heavy = Math.sqrt(rain);
     const out = (1 - inside) * (height > 0 ? 0 : 1);
@@ -186,10 +193,10 @@ export class Scene {
     // In bitter cold and in rain people keep moving, or stay in.
     const mild = smooth(-22, 8, weather.feelsLike) * (weather.precipitation === "none" ? 1 : 0.4);
     const outdoors = life * (0.3 + 0.7 * mild) * (0.06 + around.lively) * (30 / (1 + (this.height / 15) ** 2));
-    beds.voices.hear(dt, (outdoors > 0.4 ? 35 + db(outdoors) : 0) - 2 * air.snowCover, 1, 3200, 0, "voices", 1.5);
+    beds.voices.hear(dt, (outdoors > 0.4 ? 33 + db(outdoors) : 0) - 2 * air.snowCover, 1, 3200, 0, "voices", 1.5);
     beds.vent.hear(dt, 40 * inside);
     const hall = life * (0.12 + around.lively) * 60;
-    beds.hall.hear(dt, inside > 0 && hall > 0.4 ? (38 + db(hall) * 1.1) * inside : 0, 0.96, 3600, 0, "voices", 1);
+    beds.hall.hear(dt, inside > 0 && hall > 0.4 ? (29 + db(hall) * 1.1) * inside : 0, 0.96, 2600, 0, "voices", 1);
   }
 
   /** Cars on Crowchild Trail: 1 in the rush hour. */
@@ -248,6 +255,7 @@ export class Scene {
     const { x, y, z } = camera.position;
     const middle = platform ? platform.point((platform.start + platform.end) / 2, 0) : null;
     let voice = 0;
+    let beside = 0;
     for (const train of trains) {
       if (Math.hypot(train.x - x, train.z - z) > 700) continue;
       const h = (train.heading * Math.PI) / 180;
@@ -259,6 +267,7 @@ export class Scene {
       const pan = this.side(dx / (away + 6), dz / (away + 6)) * 0.8;
       const fall = away < 40 ? 13 * Math.log10(away / 15) : 5.5 + 20 * Math.log10(away / 40);
       const dull = 700 + 12_000 * Math.exp(-away / 150);
+      if (train.doors > 0) beside = Math.max(beside, 1 - smooth(7, 16, away));
       const known = this.known.get(train.id) ?? { doors: train.doors, speed: train.speed, rung: true, seen: 0 };
       this.known.set(train.id, known);
       const pull = clamp((train.speed - known.speed) / dt, -1.5, 1.5);
@@ -267,14 +276,14 @@ export class Scene {
         const v = train.speed;
         rail.hear(dt, v > 0.4 ? 76 + 30 * Math.log10(v / 16.7) - fall : 0, clamp((v / TRAIN_SPEED) ** 0.4, 0.45, 1.25), dull, pan, "rail", 0.25);
         drive.hear(dt, v > 0.4 ? 62 + 14 * Math.log10(v / TRAIN_SPEED) + 5 * Math.abs(pull) - fall : 0, clamp(v / TRAIN_SPEED, 0.12, 1.8), dull * 0.6, pan, "drive", 0.25);
-        fans.hear(dt, 57 - fall, 1, dull, pan);
+        fans.hear(dt, 53 - fall, 1, dull, pan);
       }
       const gap = middle ? Math.hypot(train.x - middle.x, train.z - middle.z) : Infinity;
       // Rings once on the way in and once before it leaves.
       if (gap < 110 && train.speed > 3 && pull < -0.3 && !known.rung) known.rung = true, this.call("gong", 66 - fall, pan, dull);
       if (gap > 220) known.rung = false;
-      if (known.doors < 0.02 && train.doors >= 0.02) this.call("doors", 63 - fall, pan, dull), this.call("air", 56 - fall, pan, dull);
-      if (known.doors > 0.98 && train.doors <= 0.98) this.call("chime", 58 - fall, pan, dull), this.call("doors", 62 - fall, pan, dull, 0.5);
+      if (known.doors < 0.02 && train.doors >= 0.02) this.row("dooropen", 66 - fall, pan, dull);
+      if (known.doors > 0.98 && train.doors <= 0.98) this.call("chime", 57 - fall, pan, dull), this.row("doorshut", 69 - fall, pan, dull);
       if (gap < 30 && known.speed < 0.25 && train.speed >= 0.25 && train.doors < 0.1) this.call("gong", 64 - fall, pan, dull);
       known.doors = train.doors, known.speed = train.speed, known.seen = this.clock;
     }
@@ -282,11 +291,21 @@ export class Scene {
       const { rail, drive, fans } = this.trains[voice]!;
       rail.hear(dt, 0), drive.hear(dt, 0), fans.hear(dt, 0);
     }
+    // Slow to come back, so that the lock still falls in the quieter moment.
+    this.beside += clamp(beside - this.beside, -dt / 2.5, dt / 0.8);
     if (this.known.size > 24) for (const [id, { seen }] of this.known) if (this.clock - seen > 60) this.known.delete(id);
   }
 
   private call(name: string, level: number, pan: number, cut: number, delay = 0): void {
     this.mixer.play(name, "far", { level, pan, cut, delay, rank: 6 });
+  }
+
+  /** The doors of a train: one close by, and two more along the platform that are later, softer and duller. */
+  private row(name: string, level: number, pan: number, cut: number): void {
+    this.call(name, level, pan, cut);
+    const side = this.random() < 0.5 ? -1 : 1;
+    this.call(name, level - 6, clamp(pan + 0.5 * side, -0.9, 0.9), cut * 0.4, 0.09 + 0.08 * this.random());
+    this.call(name, level - 10, clamp(pan - 0.6 * side, -0.9, 0.9), cut * 0.25, 0.22 + 0.12 * this.random());
   }
 
   /** Doors of buildings, which open for whoever comes near, and of buses. Answers how open to the outside this spot is, 0 to 1. */
@@ -295,8 +314,9 @@ export class Scene {
     const spots = this.around.doors;
     let nearest = Infinity;
     for (let i = 0; i < spots.length; i += 3) {
-      const [dx, dz] = [spots[i]! - player.x, spots[i + 2]! - player.z];
-      const away = Math.hypot(dx, dz);
+      const dx = spots[i]! - player.x;
+      const dz = spots[i + 2]! - player.z;
+      const away = Math.sqrt(dx * dx + dz * dz);
       if (away > 14 && !this.open[i / 3]) continue;
       if (Math.abs(spots[i + 1]! - player.y) > 3) continue;
       nearest = Math.min(nearest, away);
@@ -305,7 +325,7 @@ export class Scene {
       this.open[i / 3] = now;
       const [ex, ez] = [spots[i]! - camera.position.x, spots[i + 2]! - camera.position.z];
       const far = Math.hypot(ex, ez) + 2;
-      this.mixer.play("glide", player.indoors ? "room" : "self", { level: (now ? 52 : 48) - 20 * Math.log10(Math.max(far, 3) / 4), pan: this.side(ex / far, ez / far) * 0.6, rate: now ? 1.05 : 0.88, cut: 6000, rank: 4 });
+      this.mixer.play(now ? "glide" : "glideshut", player.indoors ? "room" : "self", { level: 47 - 20 * Math.log10(Math.max(far, 3) / 4), pan: this.side(ex / far, ez / far) * 0.6, rate: 0.96 + 0.08 * this.random(), cut: 6000, rank: 4 });
     }
     // Bus doors: only a change is worth a look.
     let size = 0;
@@ -355,23 +375,26 @@ export class Scene {
     this.count = count;
     this.phase = phase;
     if (phase !== "running") return;
-    const hot = weather.feelsLike > 12;
     const tired = clamp((0.55 - race!.warmth) / 0.55, 0, 1);
-    this.toBreath -= dt;
-    if (tired > 0 && this.toBreath <= 0) {
-      this.breathOut = !this.breathOut;
-      const shiver = this.breathOut && !hot && race!.warmth < 0.3;
-      const pace = 1 + 0.35 * tired + (hot ? 0.15 : 0);
-      const long = this.mixer.play(shiver ? "shiver" : this.breathOut ? "breathout" : "breathin", "self", {
-        level: 32 + 23 * tired + (player.speed > 4 ? 3 : 0) - (this.breathOut ? 0 : 4), rate: pace * (0.96 + 0.08 * this.random()), rank: 7,
-      });
-      this.toBreath = (long || 0.9) + (this.breathOut ? 0.35 * (1 - tired) + 0.08 : 0.04);
+    this.sinceBreath += dt;
+    // Runners mostly take one breath in two strides, which is four steps, and less often in five or six.
+    if (tired > 0 && this.sinceBreath > 0.9 && (this.strides >= this.breathAt || this.sinceBreath > 3.2)) {
+      const chance = this.random();
+      this.breathAt = this.strides + (chance < 0.5 ? 4 : chance < 0.85 ? 5 : 6);
+      this.sinceBreath = 0;
+      const level = 34 + 20 * tired + (player.speed > 4 ? 2 : 0) + 3 * (this.random() - 0.5);
+      const rate = 1 + 0.12 * tired + 0.1 * (this.random() - 0.5);
+      const drawn = this.mixer.play("breathin", "self", { level: level - 5, rate, rank: 7 });
+      // Only somebody who freezes shivers, and not in every breath.
+      const caught = weather.feelsLike < 12 && race!.warmth < 0.3 && this.random() < 0.45;
+      this.mixer.play(caught ? "shiver" : "breathout", "self", { level, rate, delay: drawn + 0.03 + 0.07 * this.random(), rank: 7 });
     }
-    const heavy = clamp((0.35 - race!.warmth) / 0.35, 0, 1);
+    // The heart comes up only at the very end.
+    const heavy = clamp((0.2 - race!.warmth) / 0.2, 0, 1);
     this.toBeat -= dt;
     if (heavy > 0 && this.toBeat <= 0) {
-      this.toBeat = 60 / (100 + 55 * heavy);
-      this.mixer.play("heart", "self", { level: 38 + 17 * heavy, rate: 0.98 + 0.04 * this.random() + 0.1 * heavy, rank: 7 });
+      this.toBeat = (60 / (100 + 45 * heavy)) * (0.97 + 0.06 * this.random());
+      this.mixer.play("heart", "self", { level: 34 + 12 * heavy, rate: 0.98 + 0.04 * this.random() + 0.1 * heavy, rank: 7 });
     }
   }
 }
@@ -397,7 +420,7 @@ function choose(group: Lane[], traffic: World["traffic"], bus: boolean, x: numbe
     let [best, found] = [lane.found < 0 ? 170 : now * 0.6 - 4, -1];
     for (let i = 0; i < traffic.length; i++) {
       const v = traffic[i]!;
-      const d = Math.hypot(v.x - x, v.z - z);
+      const d = Math.sqrt((v.x - x) ** 2 + (v.z - z) ** 2);
       if (d >= best || v.length > 9 !== bus) continue;
       let used = false;
       for (const other of group) if (other.found === i) used = true;
@@ -415,8 +438,8 @@ function choose(group: Lane[], traffic: World["traffic"], bus: boolean, x: numbe
 export function footfall(surface: string, { temperature, wetness }: Weather, { autumn, straw }: Pick<Air, "autumn" | "straw">): [name: string, level: number] {
   if (surface === "snow") {
     if (temperature > 0.5) return ["slush", 53];
-    // Colder snow is louder, about 1 dB for a degree below -5 °C.
-    return [`snow@${clamp(Math.round(temperature / 4) * 4, -28, 0)}`, 49 + clamp(-5 - temperature, 0, 13)];
+    // Colder snow is louder.
+    return [`snow@${clamp(Math.round(temperature / 4) * 4, -28, 0)}`, 55 + 0.35 * clamp(-5 - temperature, 0, 13)];
   }
   const wet = wetness > 0.45;
   if (surface === "grass") return Math.max(autumn, straw) > 0.6 && !wet ? ["drygrass", 50] : ["grass", 47];

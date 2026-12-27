@@ -1,4 +1,4 @@
-import { add, between, curve, filter, hiss, noise, RATE, shaped, silence, tuned, type Curve, type Random } from "./dsp";
+import { add, between, curve, distant, filter, hiss, noise, RATE, shaped, silence, tuned, type Curve, type Random } from "./dsp";
 
 /* Birds and voices. */
 
@@ -143,7 +143,7 @@ function phrase(pitch: number, size: number, random: Random): Float32Array {
   const end = count * 0.17;
   for (const { long, vowel, tone: aim, stress } of syllables) {
     const n = Math.floor(long * RATE);
-    const breathy = 0.02 + 0.05 * random();
+    const breathy = 0.08 + 0.12 * random();
     for (let i = 0; i < n && at < x.length; i++, at++) {
       if (at % 64 === 0) {
         for (let k = 0; k < 3; k++) {
@@ -166,11 +166,11 @@ function phrase(pitch: number, size: number, random: Random): Float32Array {
       const s = i / n;
       x[at]! += v * stress * Math.min(s / 0.22, (1 - s) / 0.3, 1);
     }
-    if (random() < 0.55) {
+    if (random() < 0.7) {
       // "s" and "sh" are long and high, "t" and "k" short.
       const long = random() < 0.5 ? between(0.05, 0.09, random) : 0.014;
       const air = shaped(noise(RATE * long, random), [0, 0], [long * 0.3, 1], [long, 0]);
-      add(x, filter(air, "band", between(2600, 5600, random), 1.2), 0.035 * stress, Math.max(at - (long * RATE) / 2, 0));
+      add(x, filter(air, "band", between(2600, 5600, random), 1.2), 0.06 * stress, Math.max(at - (long * RATE) / 2, 0));
     }
   }
   return x;
@@ -178,21 +178,32 @@ function phrase(pitch: number, size: number, random: Random): Float32Array {
 
 const strength = (x: Float32Array): number => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
 
-/** People talking near each other, too many to follow anyone. */
+/**
+ * A room or a square full of people, from a distance: a murmur in which nobody can be followed. Thirty
+ * people talk at once, and only what the walls give back of it is heard.
+ */
 export function voices(random: Random): Float32Array {
   const x = new Float32Array(2 ** 19);
-  for (let who = 0; who < 10; who++) {
+  for (let who = 0; who < 5; who++) {
     const woman = who % 2 === 0;
-    const pitch = woman ? between(175, 235, random) : between(95, 140, random);
-    const [size, loud] = [woman ? between(1.1, 1.2, random) : between(0.95, 1.04, random), between(0.5, 1.1, random)];
+    const pitch = woman ? between(170, 240, random) : between(90, 145, random);
+    const size = woman ? between(1.1, 1.2, random) : between(0.95, 1.04, random);
     for (let t = random() * 2; t < 15.5; ) {
       const said = phrase(pitch, size, random);
-      const from = Math.round(t * RATE);
-      for (let i = 0; i < said.length; i++) x[(from + i) % x.length]! += said[i]! * loud;
-      t += said.length / RATE + between(0.25, 2.6, random);
+      for (let k = 0; k < 6; k++) {
+        const from = Math.round((t + k * 2.73 + random() * 2) * RATE);
+        // Each time at another pitch and speed, so it is another person.
+        const [loud, rate] = [between(0.6, 1, random), between(0.86, 1.16, random)];
+        for (let i = 0; i * rate < said.length - 1; i++) {
+          const at = Math.floor(i * rate);
+          x[(from + i) % x.length]! += (said[at]! + (said[at + 1]! - said[at]!) * (i * rate - at)) * loud;
+        }
+      }
+      t += said.length / RATE + between(0.2, 1.4, random);
     }
   }
-  // Steps, bags and cloth fill the gaps.
+  const far = tuned(distant(x, 1.1, random), SPEECH);
+  // Steps, bags, cloth and whispering between the words.
   const rest = hiss(x.length, SPEECH, random);
-  return tuned(add(x, rest, (0.1 * strength(x)) / strength(rest)), SPEECH);
+  return add(far, rest, (0.6 * strength(far)) / strength(rest));
 }

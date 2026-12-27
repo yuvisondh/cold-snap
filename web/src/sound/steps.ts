@@ -111,21 +111,22 @@ function slush(x: Float32Array, parts: [number, number][], random: Random): Floa
  * Every step is a few hundred small breaks. Below about -10 °C they come in even, quick rows, which is the squeak.
  */
 export function snow(temperature: number, run: boolean, random: Random): Float32Array {
-  const x = silence(run ? 0.36 : 0.46);
+  const x = silence(run ? 0.29 : 0.46);
   /** 0 at the melting point, 1 in a deep freeze. */
   const cold = Math.min(Math.max((-temperature - 1) / 17, 0), 1);
-  const [press, push] = run ? [0.05, 0.13] : [0.075, 0.235];
-  const when = () => Math.max(random() < 0.58 ? press + (random() + random() - 1) * 0.07 : push + (random() + random() - 1) * 0.065, 0.004 + 0.02 * random());
+  const [press, push, wide] = run ? [0.036, 0.098, 0.6] : [0.075, 0.235, 1];
+  const when = () => Math.max(random() < 0.58 ? press + (random() + random() - 1) * 0.07 * wide : push + (random() + random() - 1) * 0.065 * wide, 0.004 + 0.02 * random());
   ping(x, 0.006 * RATE, 92, 0.05, 0.5 - 0.2 * cold, { rise: 0.007 });
   const upper = (0.05 + 1.15 * cold) * (temperature > -5 ? 0.35 + (0.65 * -Math.min(temperature, 0)) / 5 : 1);
+  const dull = temperature > -10 ? 1 - 0.045 * (10 + temperature) : 1;
   // Grains pressed together, felt as much as heard.
-  for (let i = 0; i < 150; i++) ping(x, when() * RATE, between(235, 420, random), between(0.012, 0.022, random), 0.09 * uneven(random), { rise: 0.001, turn: random() * 6 });
+  for (let i = 0; i < 150; i++) ping(x, when() * RATE, between(235, 420, random), between(0.012, 0.022, random), 0.09 * dull * uneven(random), { rise: 0.001, turn: random() * 6 });
   // Bonds that break.
   for (let i = 0; i < 260; i++) ping(x, when() * RATE, between(950, 1700, random), between(0.004, 0.009, random), 0.1 * upper * uneven(random), { turn: random() * 6 });
   // Loose crystals: hardly any near the melting point, a dry rustle in the cold.
   for (let i = 0; i < 120 + 260 * cold; i++) ping(x, when() * RATE, between(2200, 5000 + 5500 * cold, random), between(0.001, 0.004, random), (0.02 + 0.035 * cold) * uneven(random));
   if (cold > 0.4) {
-    for (const [middle, long] of [[press, 0.07], [push, 0.075]] as const) {
+    for (const [middle, long] of [[press, 0.07 * wide], [push, 0.075 * wide]] as const) {
       if (random() < 0.25) continue;
       let t = middle - long / 2;
       let beat = between(150, 230, random) * (1 + 0.5 * cold);
@@ -138,7 +139,32 @@ export function snow(temperature: number, run: boolean, random: Random): Float32
       }
     }
   }
+  if (temperature > -10) crunch(x, temperature, run, random);
   return ended(filter(x, "high", 70));
+}
+
+/**
+ * Damp snow does not squeak. It packs: a dense, soft crunch that starts at once and gets lower while the foot presses,
+ * then a small wet sound as the sole comes off. No measurement of it was found; the numbers are a guess.
+ */
+function crunch(x: Float32Array, temperature: number, run: boolean, random: Random): void {
+  const size = Math.min((10 + temperature) / 6, 1);
+  // The closer to melting, the duller.
+  const top = 2900 + 320 * Math.min(-temperature, 4);
+  const parts = run ? [[0.008, 0.12, 1], [0.1, 0.08, 0.5]] as const : [[0.01, 0.21, 1], [0.225, 0.14, between(0.4, 0.7, random)]] as const;
+  for (const [start, long, share] of parts) {
+    // Layer after layer gives way, most of them early. The deeper ones are damped by the snow above.
+    for (let layer = 0; layer < 18; layer++) {
+      const s = layer === 0 ? 0 : random() ** 1.4;
+      const strong = 0.15 * size * share * (1 - s) ** 0.35 * (layer === 0 ? 0.7 : between(0.5, 1.5, random));
+      for (let i = 0; i < 26; i++) {
+        const at = start + long * s - Math.log(1 - random() * 0.98) * 0.009;
+        ping(x, at * RATE, between(420, top * (850 / top) ** s, random), between(0.002, 0.008, random), strong * uneven(random), { turn: random() * 6 });
+      }
+    }
+  }
+  const off = run ? 0.2 : 0.395;
+  for (let i = 0; i < 14; i++) ping(x, (off + 0.035 * random()) * RATE, between(700, 2400, random), between(0.006, 0.014, random), 0.05 * size * uneven(random), { bend: 0.4 });
 }
 
 /** No sound may stop with a jump. */
