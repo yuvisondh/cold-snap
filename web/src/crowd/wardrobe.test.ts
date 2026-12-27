@@ -112,6 +112,18 @@ describe("a face from some distance", () => {
     }
   });
 
+  // Two spots are less than a square centimetre and 15 are 6: under a pixel where the middle shape begins, half of one where the far shape does.
+  it.each([[1, 2], [2, 15]] as const)("has no hole above the eyes, through which one sees the inside of the head (shape %i)", (level, most) => {
+    const open: string[] = [];
+    for (const part of heads) {
+      const [eye, deep] = EYES[part.sex];
+      const spots = Array.from({ length: 13 }, (_, i) => i * 0.007 - 0.042).flatMap((x) => [0.02, 0.026, 0.032, 0.038, 0.044, 0.05].map((up) => front(part, level, x, eye + up).z));
+      const holes = spots.filter((z) => z < deep - 0.05).length;
+      if (holes > most) open.push(`${part.kind} ${part.name}: ${holes} of ${spots.length} spots`);
+    }
+    expect(open.join("\n")).toBe("");
+  }, 60_000);
+
   it("has eyes between its lids", () => {
     for (const part of heads) for (const side of [-1, 1]) {
       const { slot, z } = front(part, 1, side * (part.sex === "f" ? 0.03 : 0.033), EYES[part.sex][0]);
