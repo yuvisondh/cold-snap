@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { bus } from "./bus";
-import { car, carSize, type CarKind } from "./car";
+import { car, carSize, plateOf, type CarKind } from "./car";
 import { board, passenger } from "./figures";
 import { Builder, INDOORS } from "./mesh";
 import { across, PLATFORM } from "./place";
@@ -224,6 +224,49 @@ describe("road vehicles close up", () => {
         checked++;
       }
       expect(checked, kind).toBeGreaterThan(8);
+    }
+  });
+
+  test("a near car shows one number plate and keeps the others inside its tail", () => {
+    // Keys that give every plate there is.
+    const plates = new Map(Array.from({ length: 40 }, (_, i) => plateOf(`p${i}`)).map((p) => [p.join(), p]));
+    expect(plates.size).toBe(3);
+    for (const kind of KINDS) {
+      const geometry = car(kind, "near", new Builder()).geometry();
+      const [position, slide, tint] = ["position", "slide", "tint"].map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute];
+      const strokes = Array.from({ length: position.count }, (_, i) => i).filter((i) => slide.getX(i) || slide.getY(i));
+      // The panel is the only light, unpainted face at the very back behind them.
+      const [x, y] = [position.getX(strokes[0]!), position.getY(strokes[0]!)];
+      const tail = Array.from({ length: position.count }, (_, i) => i).filter((i) => !strokes.includes(i) && tint.getW(i) < 0.1 && Math.abs(Math.abs(position.getX(i)) - 0.155) < 1e-3 && Math.abs(position.getY(i) - y) < 0.2 && Math.abs(x) < 0.155);
+      const panel = Math.min(...tail.map((i) => position.getZ(i)));
+      for (const [right, left] of plates.values()) {
+        const out = strokes.map((i) => position.getZ(i) + slide.getX(i) * right + slide.getY(i) * left - panel);
+        const shown = out.filter((z) => z < 0);
+        expect(shown.length, kind).toBeGreaterThan(20);
+        expect(shown.length, kind).toBeLessThan(strokes.length / 2);
+        expect(Math.max(...shown), kind).toBeLessThan(-0.003);
+        expect(Math.min(...out.filter((z) => z >= 0)), kind).toBeGreaterThan(0.002);
+      }
+    }
+  });
+
+  test("sloping rear windows keep their slope up to the edge, so snow covers them whole", () => {
+    for (const kind of ["sedan", "suv"] as const) {
+      const panes = new Builder();
+      car(kind, "near", panes);
+      const geometry = panes.geometry();
+      const [position, normal] = [geometry.getAttribute("position"), geometry.getAttribute("normal")];
+      const index = geometry.index!.array;
+      let rear = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const own = b.sub(a).cross(c.sub(a)).normalize();
+        if (own.z > -0.25) continue;
+        expect(own.y, kind).toBeGreaterThan(0.5);
+        rear++;
+        for (let k = 0; k < 3; k++) expect(normal.getY(index[i + k]!), kind).toBeGreaterThan(own.y - 0.08);
+      }
+      expect(rear, kind).toBeGreaterThan(1);
     }
   });
 

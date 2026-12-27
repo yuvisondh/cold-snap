@@ -14,7 +14,7 @@ export interface Look {
   /** 0 in deep corners, 1 under open sky. */
   open?: number;
   dirt?: number;
-  /** Which way this face slides when doors open: on the right and on the left side of the vehicle. */
+  /** How far this face slides when doors open: on the right and on the left side of the vehicle. Number plates use it too. */
   slide?: [right: number, left: number];
 }
 

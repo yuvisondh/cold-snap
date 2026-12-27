@@ -3,7 +3,7 @@ import { attribute, cameraPosition, cameraProjectionMatrix, dot, Fn, max, mix, n
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 
-type Family = "tinted" | "vehicle" | "vehicleglass";
+type Family = "tinted" | "vehicle" | "vehicleglass" | "vehiclesnow";
 
 /**
  * The materials module owns these looks. Until it is merged, plain stand-ins with the same attributes:

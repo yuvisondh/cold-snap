@@ -77,8 +77,31 @@ const CHROME = M(0xb8bcc0, 0.2, 0.9);
 const HEAD = M(0xf6f3ea, 0.12, 0, { lamp: [0, 1] });
 const TAIL = M(0xb00d0d, 0.2, 0, { lamp: [1, 1] });
 const PLATE = M(0xd6d7d3, 0.45, 0, { dirt: 0.05 });
-/** Red strokes that look like a plate's letters from a few metres away, without spelling anything. */
-const STROKE = M(0xa3232b, 0.5, 0, { dirt: 0.05 });
+/** Two letters and two digits: shorter than Alberta's usual three and four, so that no car on the road has them. */
+const PLATES: Record<CarKind, [string, string, string]> = {
+  sedan: ["HL 47", "CH 13", "UP 74"], suv: ["LT 17", "HL 71", "CT 41"], pickup: ["TH 43", "LU 17", "PC 71"], van: ["CL 34", "HT 10", "UC 47"], plow: ["LH 30", "TU 41", "PL 17"],
+};
+/** Straight strokes of a letter from corner to corner, in half heights and full widths from the lower left. */
+const LEFT = [0, 0, 0, 2], RIGHT = [1, 0, 1, 2], TOP = [0, 2, 1, 2], LOW = [0, 0, 1, 0], MID = [0, 1, 1, 1], POST = [0.5, 0, 0.5, 2], UPPER_LEFT = [0, 1, 0, 2], UPPER_RIGHT = [1, 1, 1, 2];
+const LETTER: Record<string, number[][]> = {
+  C: [LEFT, TOP, LOW], H: [LEFT, RIGHT, MID], L: [LEFT, LOW], P: [LEFT, TOP, MID, UPPER_RIGHT], T: [TOP, POST], U: [LEFT, RIGHT, LOW],
+  0: [LEFT, RIGHT, TOP, LOW], 1: [POST], 3: [RIGHT, TOP, MID, LOW], 4: [UPPER_LEFT, RIGHT, MID], 7: [TOP, RIGHT],
+};
+/**
+ * A near car carries the strokes of three plates inside its tail. The numbers that open doors elsewhere pull one of them out:
+ * a plate's direction on a circle times the car's moves it by this many metres, and pushes the other two in by half as many.
+ */
+const PULL = 0.016;
+const onCircle = (plate: number, size: number): [number, number] => [size * Math.cos((plate / 3) * 2 * Math.PI), size * Math.sin((plate / 3) * 2 * Math.PI)];
+const STROKES = [0, 1, 2].map((i) => M(0xa3232b, 0.5, 0, { dirt: 0.05, slide: onCircle(i, 1) }));
+const PULLS = [0, 1, 2].map((i) => onCircle(i, -PULL));
+
+/** The `doors` numbers that show one of the plates, always the same one for a car. */
+export function plateOf(key: string): [number, number] {
+  let sum = 0;
+  for (let i = 0; i < key.length; i++) sum = (sum * 31 + key.charCodeAt(i)) % 9973;
+  return PULLS[sum % PULLS.length]!;
+}
 const LETTERS = M(0x7d828a, 0.6);
 /** Clear covers over dark lamp housings, and what shines behind them. */
 const LENS = M(0x4a5056, 0.06, 0.65);
@@ -194,7 +217,8 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     }
     if (j >= 7) {
       if (s < solidFrom) return GLASS;
-      if (s > solidTo && kind !== "van") return GLASS;
+      // The rounded edge of the rear window is black: too steep for snow to stay, it would leave a slit to see through.
+      if (s > solidTo && kind !== "van") return near && j === 7 ? SEAL : GLASS;
     }
     return PAINT;
   };
@@ -287,7 +311,7 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     glass.sheet(at.length, rows.length, (k, j) => {
       const [x, y] = sections[k]![rows[j]!]!;
       return [x * 0.985, y - 0.01, zAt(at[k]!)];
-    }, (k, j) => (look(k, rows[j]!) === GLASS && !(rows[j]! >= 7 && at[k]! < solidFrom - 1e-6) ? PANE : null), true);
+    }, (k, j) => (look(k, rows[j]!) === GLASS && !(rows[j]! >= 7 && at[k]! < solidFrom - 1e-6) ? PANE : null), true, 0.95);
     // The windscreen is a finer sheet, which shows where the wipers go.
     const foot = roof[0]![0];
     const screen = (u: number, v: number): V3 => {
@@ -388,11 +412,13 @@ function lamps(b: Builder, kind: CarKind, shape: Shape, length: number, zAt: (s:
   const rear = kind === "van" || kind === "suv" ? shape.deck.at(-2)![1] - 0.02 : shape.deck.at(-2)![1] - 0.05;
   // Alberta has plates at the back only.
   flat(-0.155, 0.155, rear - 0.3, rear - 0.15, true, PLATE, 0.004);
-  if (level === "near") for (const [i, x] of [-0.115, -0.078, -0.041, 0.041, 0.078, 0.115].entries()) {
-    const [post, bar] = [x + (i % 2 ? 0.009 : -0.009), rear - 0.225 + ((i % 3) - 1) * 0.026];
-    flat(post - 0.0045, post + 0.0045, rear - 0.256, rear - 0.194, true, STROKE, 0.006);
-    flat(x - 0.013, x + 0.013, bar - 0.0045, bar + 0.0045, true, STROKE, 0.007);
-  }
+  if (level === "near") PLATES[kind].forEach((text, i) => [...text].forEach((letter, k) => {
+    for (const [u0, v0, u1, v1] of (LETTER[letter] ?? []) as [number, number, number, number][]) {
+      // Read from behind, where the car's left is on the left.
+      const [x, y] = [0.119 - k * 0.052, rear - 0.257];
+      flat(x - u1 * 0.03 - 0.0045, x - u0 * 0.03 + 0.0045, y + v0 * 0.032 - 0.0045, y + v1 * 0.032 + 0.0045, true, STROKES[i]!, 0.009 - PULL);
+    }
+  }));
   if (!coarse) return;
   const rw = sections.at(-1)![3]![0];
   for (const side of [-1, 1]) {
