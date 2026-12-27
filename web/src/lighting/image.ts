@@ -7,7 +7,7 @@ import {
   uv, vec2, vec3, vec4, velocity,
 } from "three/tsl";
 import { shared } from "../world/shared";
-import { directPart, sunPart } from "./campus-light";
+import { DARK, directPart, sunPart } from "./campus-light";
 import { Eye } from "./eye";
 import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3, type Vec4 } from "./gpu";
 import { light } from "./light";
@@ -26,6 +26,8 @@ export interface ImageParts {
   temporal: boolean;
   bloom: boolean;
   beams: ((depth: DepthTexture, eye: Eye) => Beams) | null;
+  /** Whether somebody's shadow crosses a place on the ground, 0 or 1. */
+  crossed: ((place: Vec3) => Float) | null;
   /** The renderer stores near as 1 and far as 0. */
   reversed: boolean;
 }
@@ -179,7 +181,14 @@ export class Image {
       const out = old.sub(centre).div(half).abs().toVar();
       const beyond = max(out.x, max(out.y, out.z));
       old.assign(beyond.greaterThan(1).select(centre.add(old.sub(centre).div(beyond)), old));
-      const share = weights.div(3).saturate().mul(0.11).add(0.015).add(speed.div(30).saturate().mul(0.12));
+      const share = weights.div(3).saturate().mul(0.11).add(0.015).add(speed.div(30).saturate().mul(0.12)).toVar();
+      if (this.parts.crossed) {
+        // The ground stands still while a walker's shadow moves over it. Slow smoothing would wipe out the thin legs.
+        const p = (getViewPosition as unknown as (place: Vec2, depth: Float, back: unknown) => Vec3)(uv(), front, this.eye.unproject).toVar();
+        If(shared.sunColour.g.greaterThan(DARK).and(p.z.greaterThan(-30)), () => {
+          share.assign(share.max(this.parts.crossed!(this.eye.world.mul(vec4(p, 1)).xyz as unknown as Vec3).mul(0.4)));
+        });
+      }
       const blend = inside.select(max(share, this.fresh), 1);
       return vec4(merge(mix(old, current, blend) as unknown as Vec3).max(0), 1);
     })();
@@ -354,9 +363,14 @@ export class Image {
 
 /** How much of a pixel's light came straight from the sun, and how much from all around. Later passes shade each on its own. */
 function shares() {
-  const total = luminance(output.rgb).max(1e-5);
-  const direct = luminance(directPart).add(luminance(emissive as unknown as Vec3)).div(total);
-  return vec2(direct.oneMinus().saturate(), luminance(sunPart).div(total).saturate());
+  return Fn((builder: unknown) => {
+    const total = luminance(output.rgb).max(1e-5);
+    const direct = luminance(directPart).add(luminance(emissive as unknown as Vec3)).div(total);
+    const around = direct.oneMinus().saturate();
+    // A crown full of leaves already knows how deep inside each sprig sits, and leaves pass light on to each other.
+    if ((builder as { material: { sheet?: boolean } }).material.sheet) around.mulAssign(shared.leaves.mul(-0.5).add(1));
+    return vec2(around, luminance(sunPart).div(total).saturate());
+  })();
 }
 
 /** Average of a picture around each point, reaching `reach` of its pixels out. */

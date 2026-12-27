@@ -98,7 +98,8 @@ export class Bounce {
   private surface(before: Vec3, p: Vec3, under: Vec4, d: Vec3): Vec3 {
     const wall = under.b.sub(max(p.y, under.a)).greaterThan(1.2).toVar();
     const paved = this.campus.plan.sample(mapUv(p.xz)).level(BASE).b;
-    const bare = mix(vec3(0.13, 0.115, 0.06), vec3(0.24, 0.235, 0.23), paved);
+    const lawn = mix(vec3(0.2, 0.165, 0.09), vec3(0.12, 0.185, 0.05), shared.leaves);
+    const bare = mix(lawn, vec3(0.27, 0.265, 0.255), paved);
     const ground = mix(bare, vec3(0.74, 0.76, 0.8), shared.snowCover.mul(paved.mul(-0.45).add(1)));
     const normal = select(wall, vec3(d.x.negate(), 0, d.z.negate()).add(vec3(0, 0.0001, 0)).normalize(), vec3(0, 1, 0)).toVar();
     const albedo = select(wall, vec3(0.36, 0.32, 0.27), ground);
