@@ -317,6 +317,36 @@ describe("stairs", () => {
     }
   });
 
+  test("carry and hold people at their turns, on side walls that reach the ground", () => {
+    const blocks = steps.solids();
+    let turns = 0;
+    for (const stair of steps.stairs) {
+      const { line, half, treads } = stair;
+      for (const s of line.corners.slice(1, -1)) {
+        const { x, z, lx, lz } = line.spot(s);
+        for (const side of [1, -1]) {
+          const on = steps.heightAt(x + lx * side * half * 0.97, z + lz * side * half * 0.97);
+          expect(treads.some(([from, to, y]) => y === on && s > from - 1.5 && s < to + 1.5), `${x}, ${z}`).toBe(true);
+          const [wx, wz] = [x + lx * side * (half + 0.11), z + lz * side * (half + 0.11)];
+          const ends = blocks.filter(([bx, , bz, long, , , turn]) => [1, -1].some((e) => Math.hypot(bx + (e * Math.cos(turn) * long) / 2 - wx, bz - (e * Math.sin(turn) * long) / 2 - wz) < 0.05));
+          expect(ends.length, `${wx}, ${wz}`).toBe(2);
+        }
+        turns++;
+      }
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position } = shape.parts.get("concrete")!;
+      for (let i = 0; i < position.length; i += 3) {
+        const [x, z] = [position[i]!, position[i + 2]!];
+        const { s, left, away } = line.near(x, z);
+        if (s < 0.05 || s > line.length - 0.05 || Math.abs(Math.abs(left) - half - 0.22) > 0.01 || away > Math.abs(left) + 0.01) continue;
+        const foot = Math.min(...Array.from({ length: position.length / 3 }, (_, k) => (Math.hypot(position[k * 3]! - x, position[k * 3 + 2]! - z) < 0.01 ? position[k * 3 + 1]! : Infinity)));
+        expect(foot, `${x}, ${z}`).toBeLessThan(heights.ground(x, z, false));
+      }
+    }
+    expect(turns).toBeGreaterThan(5);
+  });
+
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {
