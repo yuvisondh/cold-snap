@@ -142,7 +142,7 @@ const WORLD = {
     await p.keyboard.press("r"); await face(p, "today"); await p.waitForTimeout(800); await see("today");
     await p.keyboard.press("Escape"); await p.waitForTimeout(2300); await press(p, "Menu"); await see("menu");
     await press(p, "Settings"); await face(p, "settings"); await see("settings");
-    await p.getByText("More weather").click(); await see("weather");
+    await p.locator("summary", { hasText: "More weather" }).click(); await see("weather");
     await p.keyboard.press("Escape"); await p.keyboard.press("m"); await p.waitForTimeout(900); await see("map");
   },
 };
