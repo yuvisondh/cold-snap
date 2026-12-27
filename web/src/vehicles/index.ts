@@ -71,11 +71,18 @@ export async function create(world: World): Promise<Module> {
   const { north, south, crossovers } = redLine(land);
   const wires = thinWires(tinted);
   part = "tracks";
+  /** On phones, lengths of track far away are left out. */
+  const lengths: Mesh[] = [];
   for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
     // Only pieces with an overhead wire carry the numbers that the wire look reads.
     const trim = piece.trim.geometry();
-    add(trim, trim.hasAttribute("slide") ? wires : tinted);
-    world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
+    const steel = add(trim, trim.hasAttribute("slide") ? wires : tinted);
+    const stones = add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84"));
+    world.solids.push(stones);
+    if (phone) for (const mesh of [steel, stones]) {
+      mesh.geometry.computeBoundingSphere();
+      lengths.push(mesh);
+    }
   }
   part = "shadows";
   const shadow = add(station.shadow.surfaceGeometry(), new MeshBasicNodeMaterial());
@@ -187,6 +194,7 @@ export async function create(world: World): Promise<Module> {
       plain.visible = far;
       trim.visible = !far;
     }
+    for (const mesh of lengths) mesh.visible = mesh.geometry.boundingSphere!.distanceToPoint(at) < 200;
     let count = 0;
     for (const bus of buses.list) {
       const length = busLength(bus.long);

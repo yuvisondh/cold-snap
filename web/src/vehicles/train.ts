@@ -109,11 +109,12 @@ export const TRUCK = 8.7;
 /** Height of the red band's upper edge along the side: it swells behind the cab and again over the joint. */
 const swoosh = (z: number) => 1.1 + 0.34 * Math.exp(-(((z - 10.6) / 2.6) ** 2)) + 0.24 * Math.exp(-(((z - 0.4) / 1.9) ** 2));
 
-export function trainHalf(kind: TrainKind, warm = false): { body: Builder; glass: Builder; far: Builder } {
+/** `full` is the share of the usual passengers on board. */
+export function trainHalf(kind: TrainKind, warm = false, full = 1): { body: Builder; glass: Builder; far: Builder } {
   const shape = SHAPES[kind];
   const [body, glass, far] = [new Builder(), new Builder(), new Builder()];
   shell(kind, shape, body, glass);
-  inside(shape, body, warm);
+  inside(shape, body, warm, full);
   underneath(shape, body);
   farShell(kind, shape, far);
   return { body, glass, far };
@@ -299,7 +300,7 @@ function front(shape: Shape, body: Builder, at: Grid, s200: boolean): void {
   body.box([-0.8, 0.28, nose - 0.95], [0.8, 0.6, nose - 0.55], UNDER);
 }
 
-function inside(shape: Shape, b: Builder, warm: boolean): void {
+function inside(shape: Shape, b: Builder, warm: boolean, full: number): void {
   const random = seeded(shape.length * 100);
   const { cab } = shape;
   b.quad([-1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, 0], [-1.27, FLOOR_Y, 0], FLOOR);
@@ -334,13 +335,13 @@ function inside(shape: Shape, b: Builder, warm: boolean): void {
       const zb = back ? z - 0.26 : z + 0.2;
       b.box([x0, FLOOR_Y + 0.46, zb], [x1, FLOOR_Y + 1.05, zb + 0.06], SEAT, "y");
       b.box([x0 + 0.38, FLOOR_Y, z - 0.05], [x0 + 0.5, FLOOR_Y + 0.4, z + 0.05], DESK, "yY");
-      for (const x of [0.52, 1]) if (random() < 0.42) passenger(b, side * x, FLOOR_Y, z, back ? 0 : Math.PI, false, random, warm);
+      for (const x of [0.52, 1]) if (random() < 0.42 * full) passenger(b, side * x, FLOOR_Y, z, back ? 0 : Math.PI, false, random, warm);
     }
   });
   for (const [z, kind] of shape.side) {
     if (kind !== "door") continue;
     for (const x of [-0.5, 0.5]) b.tube([x, FLOOR_Y, z + 0.7], [x, top, z + 0.7], 0.018, 6, POLE);
-    if (random() < 0.8) passenger(b, 0.3 - random() * 0.9, FLOOR_Y, z + 0.4 + random() * 0.7, random() * 6, true, random, warm);
+    if (random() < 0.8 * full) passenger(b, 0.3 - random() * 0.9, FLOOR_Y, z + 0.4 + random() * 0.7, random() * 6, true, random, warm);
   }
   for (const x of [-0.45, 0.45]) b.tube([x, 2.6, 0.4], [x, 2.6, cab - 0.4], 0.016, 5, POLE);
 }

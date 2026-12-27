@@ -61,10 +61,13 @@ export class Fleet {
   private readonly poses: CarPoses = { joint: pose(), front: pose(), rear: pose() };
   private readonly back = pose();
   private warm = isWarm();
+  /** Share of the usual passengers on trains. */
+  private readonly full: number;
   private readonly front = pose();
 
   constructor(private readonly world: World, random: () => number) {
     const phone = world.tier === "phone";
+    this.full = phone ? 0.4 : 1;
     this.near = phone ? { train: 17, bus: 20, car: 24, parked: 20, middle: 0 } : { train: 62, bus: 62, car: 24, parked: 20, middle: 55 };
     const solid = look(world, "vehicle");
     const sliding = withDoors(solid);
@@ -77,7 +80,7 @@ export class Fleet {
       return batch;
     };
     for (const kind of TRAINS) {
-      const half = trainHalf(kind, this.warm);
+      const half = trainHalf(kind, this.warm, this.full);
       this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
@@ -122,7 +125,7 @@ export class Fleet {
   /** The season has changed, so the people on board change their clothes. */
   private dress(): void {
     this.warm = isWarm();
-    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm).body.geometry());
+    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm, this.full).body.geometry());
     for (const part of PARTS) this.bus[part].body.replace(bus(part, this.warm).body.geometry());
   }
 
