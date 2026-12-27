@@ -378,12 +378,18 @@ export class Shell {
 
   // --- Rooms -------------------------------------------------------------------------------------------------------
 
+  /** What a room's ceiling is made of. */
+  private overheadOf(piece: Piece): Surface {
+    const { ceiling } = this.look(piece);
+    return ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xcdcac1] : ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
+  }
+
   private *room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number], far: boolean): Generator<void> {
     const look = this.look(piece);
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
     const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
-    const overhead: Surface = look.ceiling === "tiles" && piece.use !== "ice" && piece.kind !== "stairs" ? ["ceiling", 0xcdcac1] : look.ceiling === "wood" ? ["wood", 0x6e4a30] : ["concrete", 0xb9b4a9];
+    const overhead = this.overheadOf(piece);
     const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
     const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
@@ -617,8 +623,11 @@ export class Shell {
     // Floor and ceiling can end two centimetres before the wall. A narrow ledge goes under and over them.
     if (piece.kind !== "stairs") {
       const ledge = (up: number, o0: number, o1: number) => [s.at(0, up, o1), s.at(m, up + slope * m, o1), s.at(m, up + slope * m, o0), s.at(0, up, o0)];
+      build.inward = [-s.uz * 0.05, s.ux * 0.05];
       build.polygon(["rubber", look.base], ledge(-0.003, -0.01, 0.05), (p) => [p[0], p[2]], 0.25);
-      if (!this.rinks.has(piece)) build.polygon(look.wall, ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
+      // Not of paint, which is drawn a little towards the viewer and would show through the ceiling as a line.
+      if (!this.rinks.has(piece)) build.polygon(this.overheadOf(piece), ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
+      build.inward = [0, 0];
     }
     const list = this.windows.get(n) ?? [];
     const shut = (a: number, b: number, from: number, to: number) => {

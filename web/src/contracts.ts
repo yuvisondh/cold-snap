@@ -58,6 +58,8 @@ export interface RouteStep {
   points: Point[];
   /** Uses a guessed door or an indoor link that nobody has checked on site. */
   unsure?: boolean;
+  /** Step-free walks only: has a part steeper than 1:12 that no other step-free way avoids. */
+  steep?: boolean;
 }
 
 export interface Route {
@@ -66,6 +68,8 @@ export interface Route {
   /** Share of the walking time spent indoors, 0 to 1. */
   indoorShare: number;
   steps: RouteStep[];
+  /** Step-free walks only: passes a curb that nobody has checked for a lowered edge. */
+  curbs?: boolean;
 }
 
 export interface Departure {
