@@ -112,16 +112,21 @@ def footprints():
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
     well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
-    return walls, shapely.union_all([well_inside, *halls()])
+    return walls, shapely.union_all([well_inside, *rooms(height)])
 
 
-def halls():
-    """Floor behind the glass of every public door. Some models stand outside the City's outline, and paving would show in them."""
-    floors = []
+def rooms(height):
+    """Floors the ground would show on: rooms up to the wall itself, and the first metres behind every public door, because
+    some models stand outside the City's outline."""
+    solid = lay_ground.buildings().difference(lay_ground.outdoors())
+    out, floors = [], []
     for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
         shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
-        floors.append((p["y"] if "y" in p else min(p["slope"][2], p["slope"][5]), Polygon(shell, holes).buffer(0.02)))
-    out = []
+        low, top = (p["y"], p["y"]) if "y" in p else sorted((p["slope"][2], p["slope"][5]))
+        floor = Polygon(shell, holes).buffer(0.02)
+        floors.append((low, floor))
+        if any(low - 0.15 < height(x, z) < top + p["h"] for x, z in shell):
+            out.append(floor.intersection(solid))
     for d in lay_ground.public_doors():
         behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
         out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))

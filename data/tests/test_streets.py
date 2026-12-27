@@ -262,3 +262,24 @@ def test_no_ground_is_drawn_behind_public_doors():
     for d in lay_ground.public_doors():
         for back in (0.4, 1.2, 1.8):  # Interiors' floors go at least this deep.
             assert contains_xy(gone, d["x"] - d["ax"] * back, d["z"] - d["az"] * back), (d["place"], d["x"], d["z"], back)
+        assert not contains_xy(gone, d["x"] + d["ax"] * 0.2, d["z"] + d["az"] * 0.2), (d["place"], d["x"], d["z"], "in front")
+
+
+def test_no_ground_is_drawn_on_the_floors_of_rooms():
+    """The rim of ground along the walls ends where a floor begins; before, 230 m2 of floor lay under it."""
+    pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
+    gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0.1) for r in CITY["inside"]])
+    solid = lay_ground.buildings().difference(lay_ground.outdoors()).buffer(-0.05)
+    prepare(gone), prepare(solid)
+    under = 0
+    for p in json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]:
+        if "slope" in p:
+            continue
+        floor = Polygon(pairs(p["rings"][0]), [pairs(h) for h in p["rings"][1:]]).buffer(0)
+        x0, z0, x1, z1 = floor.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, 0.25), np.arange(z0, z1, 0.25)))
+        at = contains_xy(floor, x, z) & contains_xy(solid, x, z) & ~contains_xy(gone, x, z)
+        if at.any():
+            above = ground_at(x[at], z[at]) - p["y"]
+            under += ((above > 0.02) & (above < p["h"])).sum() / 16
+    assert under < 4, under

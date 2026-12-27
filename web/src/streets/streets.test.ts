@@ -129,6 +129,28 @@ describe("ground slices", () => {
 });
 
 describe("heights", () => {
+  test("the ground ends on the outline of a building, not in teeth", () => {
+    let [edges, off] = [0, 0];
+    for (const rings of read<CityStreets>("city/streets.json").inside) {
+      const ring = rings[0]!;
+      for (let i = 0; i + 3 < ring.length; i += 2) {
+        const [ax, az, bx, bz] = [ring[i]!, ring[i + 1]!, ring[i + 2]!, ring[i + 3]!];
+        const long = Math.hypot(bx - ax, bz - az);
+        if (long < 6) continue;
+        for (const t of [0.35, 0.42, 0.5, 0.58, 0.65]) {
+          const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+          const [ox, oz] = [((bz - az) / long) * 0.05, (-(bx - ax) / long) * 0.05];
+          const [one, other] = [heights.sample(x + ox, z + oz), heights.sample(x - ox, z - oz)];
+          if (!one || !other) continue;
+          edges++;
+          if (one.clear > HIDE === other.clear > HIDE) off++;
+        }
+      }
+    }
+    expect(edges).toBeGreaterThan(2000);
+    expect(off / edges).toBeLessThan(0.02);
+  });
+
   test("trains and the lanes of Crowchild Trail keep the City's ground, whatever is levelled around them", () => {
     const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [] }, tiles, frame, gridOf(terrain, frame), 4).heights;
     type Lines = { points: [number, number][] }[];
