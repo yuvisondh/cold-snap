@@ -53,7 +53,7 @@ async function build(world: World): Promise<Mesh[]> {
     return mesh;
   });
   // Shader programs are made in the background; until then the land stays out of the scene.
-  for (const mesh of meshes) await world.renderer.compileAsync(mesh, world.camera, world.scene);
+  for (const mesh of meshes) await world.prepare(mesh);
   return meshes;
 }
 

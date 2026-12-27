@@ -63,7 +63,11 @@ async function load3d(): Promise<void> {
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 60)));
   try {
     const { start: startWorld } = await import("../world/app");
-    await startWorld(document.getElementById("view") as HTMLCanvasElement);
+    await startWorld(document.getElementById("view") as HTMLCanvasElement, () => {
+      if (picture) return;
+      view("map");
+      trouble("3D stopped. The map still works.", "Try again", () => location.reload());
+    });
   } catch (error) {
     console.error(error);
     if (picture) return;
