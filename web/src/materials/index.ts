@@ -2,7 +2,7 @@ import { type Color, type Node } from "three/webgpu";
 import { attribute, float, Fn, uv, vec3 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
-import { glassMaterial, vehicleGlass } from "./glass";
+import { glassMaterial, vehicleGlass, vehicleSnow } from "./glass";
 import { groundMaterial } from "./ground";
 import { loadTextures, type Textures } from "./load";
 import { grassMaterial, iceMaterial, leafMaterial, snowMaterial, waterMaterial } from "./natural";
@@ -41,7 +41,7 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
 };
 
 export const FAMILIES = [
-  ...Object.keys(LOOKS), "glass", "curtainwall", "ground", "grass", "leaf", "snow", "ice", "water", "lamp", "light", "tinted", "vehicle", "vehicleglass",
+  ...Object.keys(LOOKS), "glass", "curtainwall", "ground", "grass", "leaf", "snow", "ice", "water", "lamp", "light", "tinted", "vehicle", "vehicleglass", "vehiclesnow",
 ];
 
 /** Makes and remembers materials by name: "family", "family#rrggbb" or "family#vertex" (colour from the mesh's `tint`). */
@@ -83,6 +83,7 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true, street: true });
       case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true, street: true });
       case "vehicleglass": return vehicleGlass(tex, power, paint, finish);
+      case "vehiclesnow": return vehicleSnow(tex, finish);
       default: throw new Error(`Unknown material family "${family}". Known: ${FAMILIES.join(", ")}`);
     }
   };
