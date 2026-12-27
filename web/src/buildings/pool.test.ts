@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Matrix4, MeshBasicNodeMaterial, Scene, Vector3, type BufferAttribute, type Camera, type WebGPURenderer } from "three/webgpu";
+import { Matrix4, MeshBasicNodeMaterial, OrthographicCamera, Scene, Vector3, type BufferAttribute, type Camera, type WebGPURenderer } from "three/webgpu";
 import { expect, test } from "vitest";
 import views from "../../../qa/views.json";
 import type { CampusMap } from "../lighting/campus";
@@ -41,6 +41,9 @@ const SQUARES = {
 const TIMES = { "January noon": "2026-01-15T12:15-07:00", "late December": "2026-12-28T15:45-07:00", "last sun": "2026-12-28T16:20-07:00", July: "2026-07-15T15:00-06:00" };
 const PLACES = [[-48, -306], ...Object.values(views).map(({ at }) => at.split(",").map(Number))] as [number, number][];
 
+/** The largest share of the campus drawn into a square, at any place and hour. */
+const SHARE = { laptop: 0.55, phone: 0.35 };
+
 /** The pool as lighting's own shadow code draws it. `drawn` is told of every map. */
 function campus(tier: keyof typeof SQUARES, drawn: (camera: Camera, pool: Pool) => void) {
   const owners = new Map(buildings.map((b, i) => [b.id, [parts[i]!]]));
@@ -54,7 +57,8 @@ function campus(tier: keyof typeof SQUARES, drawn: (camera: Camera, pool: Pool) 
       name === "setRenderTarget" ? (_target: unknown, layer: number) => (map = layer)
       : name === "render" ? (scene: Scene, camera: Camera) => {
         if (map === SQUARES[tier].radii.length) return; // The map of walkers.
-        mesh!.onBeforeRender(renderer as never, scene, camera, mesh!.geometry, mesh!.material as never, null as never);
+        // Three asks only a mesh that is visible.
+        if (mesh!.visible) mesh!.onBeforeRender(renderer as never, scene, camera, mesh!.geometry, mesh!.material as never, null as never);
         drawn(camera, pool);
       }
       : () => null,
@@ -117,7 +121,7 @@ for (const tier of ["laptop", "phone"] as const) {
         // Standing still, the list soon holds only what the squares of this place need.
         const here = campus(tier, () => {});
         for (let i = 0; i < 20; i++) here.draw(x, z, 1, sun, !i);
-        expect(here.pool.meshes[0]!.geometry.drawRange.count / whole, where).toBeLessThan(tier === "phone" ? 0.35 : 0.55);
+        expect(here.pool.meshes[0]!.geometry.drawRange.count / whole, where).toBeLessThan(SHARE[tier]);
       }
     }
     expect(gaps).toEqual([]);
@@ -126,6 +130,39 @@ for (const tier of ["laptop", "phone"] as const) {
 }
 
 for (const tier of ["laptop", "phone"] as const) {
+  test(`${tier}: the first drawings after opening and after a jump leave out as much as later ones`, () => {
+    let where = "";
+    const gaps: string[] = [];
+    const large: string[] = [];
+    const { pool, draw } = campus(tier, (camera, pool) => {
+      const id = missing(camera, pool);
+      if (id) gaps.push(`${id} ${where}`);
+      const share = pool.meshes[0]!.geometry.drawRange.count / whole;
+      if (!(share < SHARE[tier])) large.push(`${share.toFixed(2)} ${where}`);
+    });
+    // Lighting first looks at every roof of the campus from below, once.
+    const below = new OrthographicCamera(-3000, 3000, 3000, -3000, 0, 8000);
+    below.position.y = -3000;
+    below.lookAt(0, 0, 0);
+    below.updateMatrixWorld();
+    const [mesh] = pool.meshes;
+    mesh!.onBeforeRender(null as never, null as never, below, mesh!.geometry, mesh!.material as never, null as never);
+    expect(listed(pool)).toEqual(Uint32Array.from(parts, (p) => p.index.length));
+
+    for (const [when, time] of Object.entries(TIMES)) {
+      const sun = new Vector3(...sunAt(Date.parse(time)).direction);
+      // Every place after the one before it. A new hour draws all squares at once, a search only the one whose turn it is.
+      PLACES.forEach(([x, z], jump) => {
+        for (let i = 0; i < 12; i++) {
+          where = `at ${x}, ${z}, ${when}, picture ${i}`;
+          draw(x, z, 1, sun, !jump && i < 6);
+        }
+      });
+    }
+    expect(gaps).toEqual([]);
+    expect(large).toEqual([]);
+  }, 60_000);
+
   test(`${tier}: a run across campus seldom writes the list anew, and back from an empty place the buildings are there at once`, () => {
     let maps = 0;
     const gaps: string[] = [];

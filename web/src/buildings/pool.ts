@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, Mesh, type BufferAttribute, type Camera, type Material } from "three/webgpu";
+import { Box3, Frustum, Matrix4, Mesh, Vector3, type BufferAttribute, type Camera, type Material } from "three/webgpu";
 import { attributes } from "./geometry";
 import { join, type Part } from "./parts";
 
@@ -9,6 +9,7 @@ const KEEP = 240;
 
 const frustum = new Frustum();
 const matrix = new Matrix4();
+const eye = new Vector3();
 
 /**
  * Many still things drawn as one mesh per material family. Each belongs to an owner
@@ -22,6 +23,8 @@ export class Pool {
   /** Per owner of a watched pool: the box around it, the same with a margin, the drawing that last saw it, and whether it is in the list. */
   private readonly places = new Map<string, { box: Box3; wide: Box3; seen: number; listed: boolean }>();
   private drawings = 0;
+  /** Where each camera stood at its last drawing. */
+  private readonly cameras = new WeakMap<Camera, Vector3>();
 
   constructor(owners: Map<string, Part[]>, material: (family: string) => Material) {
     const families = new Map<string, { owner: string; part: Part }[]>();
@@ -68,15 +71,21 @@ export class Pool {
   private look(camera: Camera): void {
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const now = ++this.drawings;
+    // A camera that is new or has jumped makes a fresh start: what was in view before it would only be drawn for nothing.
+    const last = this.cameras.get(camera);
+    const jumped = !last || last.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)) > MARGIN;
+    this.cameras.set(camera, (last ?? new Vector3()).setFromMatrixPosition(camera.matrixWorld));
+    if (jumped) for (const place of this.places.values()) place.seen = now - KEEP;
     let missing = false;
     for (const place of this.places.values()) {
       if (!frustum.intersectsBox(place.box)) continue;
       place.seen = now;
       missing ||= !place.listed;
     }
-    if (!missing && now % KEEP !== 1) return;
+    if (!missing && !jumped && now % KEEP !== 1) return;
     for (const place of this.places.values()) {
-      if (frustum.intersectsBox(place.wide)) place.seen = now;
+      // The first pictures after a jump draw several maps at once, so the margin waits until somebody walks.
+      if (!jumped && frustum.intersectsBox(place.wide)) place.seen = now;
       const listed = now - place.seen < KEEP;
       this.stale ||= listed !== place.listed;
       place.listed = listed;
