@@ -167,11 +167,13 @@ DECKED = 2.2  # metres around a walk over a deck
 
 def behind_walls(paths):
     """The survey runs through buildings, so points behind a wall bend the ground in front of it. No ground is drawn there:
-    where they are APART from the open ground in front, they take its height. Two places stay as they were measured: ground
-    at public doors, and roofs and decks that people walk over, because walkers ask for the height there."""
+    where they are APART from the open ground in front, they take its height. Three places stay as they were measured: ground
+    at public doors, roofs and decks that people walk over, because walkers ask for the height there, and the tracks, which
+    run through the outline of the station."""
     meta, grid = survey()
     built = lay_ground.buildings().difference(lay_ground.outdoors())
     decks = shapely.union_all([w.intersection(built) for w in outdoor_walks(paths) if w.intersects(built)]).buffer(DECKED)
+    tracks = shapely.union_all([LineString(t["points"]) for t in json.loads((HERE / "osm" / "rail.json").read_text())["tracks"]]).buffer(8)
     x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
     doors = shapely.union_all([Point(d["x"], d["z"]).buffer(4) for d in lay_ground.public_doors()]).difference(shapely.union_all(COURTS))
     hidden = shapely.contains_xy(built.buffer(1), x, z)
@@ -183,7 +185,7 @@ def behind_walls(paths):
                 share += w
                 total += w * np.roll(grid, (i, j), (0, 1))
     level = np.where(share > 0, total / np.maximum(share, 1e-9), grid)
-    level[~hidden | shapely.contains_xy(shapely.union(doors, decks), x, z)] = np.nan
+    level[~hidden | shapely.contains_xy(shapely.union_all([doors, decks, tracks]), x, z)] = np.nan
     lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
     lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
     return [[i, y] for i, y in lift.items()]
