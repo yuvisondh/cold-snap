@@ -94,7 +94,8 @@ export function iceMaterial(tex: Sampler): SurfaceMaterial {
     out.normal.assign(plain.add(t.mul(cloud.g.sub(0.5).mul(0.012))).add(b.mul(cloud.a.sub(0.5).mul(0.012))).normalize());
     out.rough.assign(milky.mul(0.12).add(0.1).add(marks.mul(0.25)).clamp(0.04, 1));
     out.metal.assign(0);
-    out.open.assign(wear.r);
+    // Rooms say 0.2 to keep rain out, not because they are dark.
+    out.open.assign(wear.r.mul(0.25).add(0.75));
     out.scatter.assign(vec4(0.6, 0.8, 1, 0.3));
     return colour;
   })(), { scatter: true });
