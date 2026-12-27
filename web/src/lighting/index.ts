@@ -15,6 +15,7 @@ import { Lamps } from "./lamps";
 import { light } from "./light";
 import { Mirror } from "./mirror";
 import { GroundMist } from "./mist";
+import { lendModules } from "./modules";
 import { Pace } from "./pace";
 import { Shadows } from "./shadows";
 import { SkyView } from "./sky";
@@ -36,6 +37,7 @@ const CLOSE = 120;
  */
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
+  lendModules(renderer);
   const query = new URLSearchParams(location.search);
   const off = new Set(query.get("fx")?.split(","));
   const rich = world.tier === "laptop";

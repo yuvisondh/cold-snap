@@ -2,6 +2,7 @@ import {
   DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RedFormat, RepeatWrapping, RGBAFormat, type TextureNode, type WebGPURenderer,
 } from "three/webgpu";
 import { texture } from "three/tsl";
+import { chipOnly } from "../world/upload";
 import type { Picture } from "./maps";
 import { LAYERS } from "./textures";
 import type { Delivery, Order } from "./worker";
@@ -53,8 +54,10 @@ export function loadTextures(renderer: WebGPURenderer, order: Order): { textures
   const show = async (name: Name, sizes: Picture[]) => {
     const real = make(name, sizes);
     if (order.tier === "phone") real.anisotropy = Math.min(real.anisotropy, 2);
-    for (let i = 0; i < (real instanceof DataArrayTexture ? DEPTH : 1); i++) {
+    const pieces = real instanceof DataArrayTexture ? DEPTH : 1;
+    for (let i = 0; i < pieces; i++) {
       await frame();
+      if (i === pieces - 1) chipOnly(real);
       if (real instanceof DataArrayTexture) real.addLayerUpdate(i);
       real.needsUpdate = true;
       renderer.initTexture(real);
