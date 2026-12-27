@@ -216,14 +216,15 @@ export function vehicleGlass(tex: Sampler, power: Node<"vec4">, paint: Node<"vec
     const dust = tex.noise(side, 1.9).toVar();
     const kept = smoothstep(0.42, 0.58, finish.w).toVar();
     const film = smoothstep(0.45, 0.95, dust.b.mul(0.6).add(dust.g.mul(0.5))).mul(paint.a.mul(0.5).add(0.05)).max(kept.mul(paint.a.mul(0.3).add(0.04))).toVar();
-    const lying = snowMask(upward(plain), upward(plain), float(1), dust.g, float(0.5)).mul(kept).toVar();
+    const drops = tex.noise(side, 0.55).toVar();
+    // Snow on a pane hides what is behind it or is not there: half of it would look like snow on the seats.
+    const lying = smoothstep(0.4, 0.6, snowMask(upward(plain), upward(plain), float(1), mix(dust.g, drops.g, 0.5), float(0.5)).mul(kept)).toVar();
     const colour = mix(vec3(0.02, 0.023, 0.025), spray(vec3(0.3, 0.28, 0.25)), film).toVar();
     const rough = float(0.05).add(film.mul(0.6)).toVar();
     soak(colour, rough, shared.wetness.mul(0.5), film);
-    colour.assign(mix(colour, SNOW, lying));
+    colour.assign(mix(colour, SNOW.mul(tex.layer("snow", side).r.mul(2)), lying));
     // Drops stand on the pane and run down it in rain; wipers leave only a few.
     const near = smoothstep(0.012, 0.003, dFdx(side).length().max(dFdy(side).length()));
-    const drops = tex.noise(side, 0.55).toVar();
     const trail = tex.noise(vec2(side.x.mul(2.4), side.y.mul(0.5).add(time.mul(0.12))), 1.1).b;
     const beads = smoothstep(0.7, 0.82, drops.a.mul(0.45).add(drops.g.mul(0.6))).max(smoothstep(0.72, 0.84, trail).mul(local.rain)).mul(shared.wetness).mul(mix(float(0.15), float(1), kept)).mul(near).toVar();
     colour.addAssign(beads.mul(0.05));
