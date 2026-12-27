@@ -29,5 +29,20 @@
     {"from": "END", "to": "CCIT", "points": [[-246, -290], [-256.3, -286.1], [-268, -285], [-300, -280], [-322, -271], [-329.67, -269.96]]},
     {"from": "ENE", "to": "ENF", "points": [[-236, -262], [-232, -236], [-232, -180], [-225, -165]]},
     {"from": "ENF", "to": "ENF", "points": [[-225, -165], [-208.81, -164.96]]}
+  ],
+  "connectorsNote": "Open slots between two outside walls that a corridor crosses. The City shapes have an eave over them, no link. The connector drawn there is a guess: plain walls in the colour of the older neighbour, a flat roof, no windows.",
+  "connectors": [],
+  "wallsNote": "Walls inside the building models that stand across a corridor. The hole is as wide and as high as the corridor there, unless the row has a width or height of its own.",
+  "walls": [
+    {"model": "ES", "x": -15.4, "y": 2.79, "z": -237.37, "ax": -1.0, "az": 0.0, "depth": 1.0},
+    {"model": "ES", "x": -6.7, "y": 2.79, "z": -237.35, "ax": 1.0, "az": -0.01, "depth": 1.0},
+    {"model": "ES", "x": -2.77, "y": 2.79, "z": -234.13, "ax": -0.01, "az": -1.0, "depth": 1.0},
+    {"model": "ES", "x": -2.27, "y": 2.79, "z": -233.82, "ax": 1.0, "az": -0.02, "depth": 1.0},
+    {"model": "ES", "x": 3.64, "y": 2.79, "z": -210.68, "ax": 0.0, "az": -1.0, "depth": 1.0},
+    {"model": "ES", "x": 3.91, "y": 2.79, "z": -214.87, "ax": 0.01, "az": 1.0, "depth": 1.0},
+    {"model": "ES", "x": 10.8, "y": 2.79, "z": -234.3, "ax": -0.01, "az": -1.0, "depth": 1.0},
+    {"model": "ES", "x": 16.03, "y": 2.79, "z": -237.24, "ax": -1.0, "az": 0.01, "depth": 1.0},
+    {"model": "ES", "x": 4.5, "y": 2.79, "z": -238.4, "ax": 0, "az": 1, "depth": 9.0},
+    {"model": "ES", "x": 2.52, "y": 2.79, "z": -212.8, "ax": 1, "az": 0, "depth": 1.0}
   ]
 }

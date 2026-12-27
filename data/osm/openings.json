@@ -214,5 +214,14 @@
 {"id":212,"kind":"passage","place":"ST","x":121.819,"y":0.63,"z":-146.341,"ax":-0.495,"az":-0.869,"width":2.085,"height":2.9,"depth":2.0},
 {"id":213,"kind":"passage","place":"PF","x":156.766,"y":2.64,"z":25.702,"ax":0.496,"az":0.868,"width":3.619,"height":2.9,"depth":2.0},
 {"id":214,"kind":"passage","place":"MFH","x":32.645,"y":-1.77,"z":68.065,"ax":-0.464,"az":-0.886,"width":1.285,"height":2.9,"depth":2.0},
-{"id":215,"kind":"passage","place":"MFH","x":32.969,"y":-1.77,"z":68.625,"ax":-0.504,"az":-0.864,"width":3.7,"height":2.9,"depth":2.0}
+{"id":215,"kind":"passage","place":"MFH","x":32.969,"y":-1.77,"z":68.625,"ax":-0.504,"az":-0.864,"width":3.7,"height":2.9,"depth":2.0},
+{"id":216,"kind":"passage","place":"ES","x":-15.4,"y":2.75,"z":-237.368,"ax":-1.0,"az":0.0,"width":3.64,"height":2.9,"depth":1.0},
+{"id":217,"kind":"passage","place":"ES","x":-6.728,"y":2.75,"z":-240.178,"ax":1.0,"az":-0.01,"width":10.096,"height":2.9,"depth":1.0},
+{"id":218,"kind":"passage","place":"ES","x":4.5,"y":2.75,"z":-234.203,"ax":-0.01,"az":-1.0,"width":18.041,"height":4.5,"depth":1.0},
+{"id":219,"kind":"passage","place":"ES","x":-2.35,"y":2.75,"z":-237.843,"ax":1.0,"az":-0.02,"width":12.356,"height":4.5,"depth":1.0},
+{"id":220,"kind":"passage","place":"SB","x":3.64,"y":2.75,"z":-210.68,"ax":0.0,"az":-1.0,"width":3.65,"height":2.9,"depth":1.0},
+{"id":221,"kind":"passage","place":"ES","x":3.906,"y":2.75,"z":-214.87,"ax":0.01,"az":1.0,"width":3.641,"height":2.9,"depth":1.0},
+{"id":222,"kind":"passage","place":"ES","x":16.0,"y":2.75,"z":-240.202,"ax":-1.0,"az":0.01,"width":9.942,"height":2.9,"depth":1.0},
+{"id":223,"kind":"passage","place":"ES","x":4.5,"y":2.75,"z":-238.4,"ax":0,"az":1,"width":18.04,"height":4.5,"depth":9.0},
+{"id":224,"kind":"passage","place":"ES","x":2.52,"y":2.75,"z":-212.8,"ax":1,"az":0,"width":40.0,"height":2.9,"depth":1.0}
 ]

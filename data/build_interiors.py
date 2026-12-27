@@ -970,6 +970,24 @@ def list_passages(buildings, pieces):
     return out
 
 
+def list_hidden(pieces):
+    """Walls inside the building models that stand across a corridor (`walls` in links_by_hand.json, found by
+    web/src/interiors/models.test.ts). The hole is as wide and as high as the corridor,
+    unless the row says otherwise."""
+    out = []
+    for w in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["walls"]:
+        spot = Point(w["x"], w["z"])
+        level = [p for p in pieces if p.shape.distance(spot) < 1 and abs(p.y(spot.x, spot.y) - w["y"]) < 0.5]
+        across = LineString([(spot.x + w["az"] * s, spot.y - w["ax"] * s) for s in (-20, 20)])
+        chord = min(lines_of(across.intersection(unary_union([p.shape.buffer(0.02) for p in level]))), key=lambda g: g.distance(spot))
+        middle = spot if "width" in w else chord.interpolate(0.5, normalized=True)
+        hole = {"place": level[0].place, "x": middle.x, "y": min(p.y(spot.x, spot.y) for p in level) - 0.04, "z": middle.y, "ax": w["ax"], "az": w["az"],
+                "width": w.get("width", chord.length), "height": w.get("height", max(p.h for p in level) + 0.1), "depth": w["depth"]}
+        if not any(same_way(o, hole) for o in out):
+            out.append(hole)
+    return out
+
+
 def same_way(a, b):
     """Two buildings' walls back to back, or one wall in two pieces: a single hole is enough."""
     apart = math.dist((a["x"], a["y"], a["z"]), (b["x"], b["y"], b["z"]))
@@ -1047,6 +1065,23 @@ def uncovered(graph, pieces, land, inner, ground):
     return out
 
 
+def list_connectors(pieces):
+    """Outsides for corridors that cross an open slot between two buildings (`connectors` in links_by_hand.json)."""
+    out = []
+    for c in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["connectors"]:
+        one, other = c["between"]
+        slot = Polygon([*one, *reversed(other)])
+        spot = slot.centroid
+        level = [p for p in pieces if p.shape.intersects(slot) and abs(p.y(spot.x, spot.y) - c["y"]) < 0.6]
+        body = max(parts(unary_union([p.shape for p in level]).buffer(SKIN, join_style="mitre").intersection(slot)), key=lambda g: g.area)
+        ring = orient(body.simplify(0.02)).exterior.coords[:-1]
+        middles = [Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(ring, ring[1:] + ring[:1])]
+        ends = [k for k, m in enumerate(middles) if min(LineString(w).distance(m) for w in (one, other)) < 0.02]
+        out.append({"y": max(p.y(spot.x, spot.y) for p in level), "h": min(HIGH, *(p.h for p in level)), "ring": [v for q in ring for v in q], "ends": ends, "frames": [],
+                    "wall": int(c["wall"][1:], 16)})
+    return out
+
+
 def build(graph, buildings, ground):
     nodes, edges, y = heights(graph, buildings, ground)
     land = unary_union([footprint(b) for b in buildings]).buffer(0.3, join_style="mitre").buffer(-0.3, join_style="mitre")
@@ -1091,13 +1126,14 @@ def build(graph, buildings, ground):
             for i, p in enumerate(pieces)],
         "walls": raise_walls(pieces, land, doors),
         "doors": doors,
-        "outsides": uncovered(graph, pieces, land, inner, ground),
+        "outsides": uncovered(graph, pieces, land, inner, ground) + list_connectors(pieces),
         "lifts": list_lifts(nodes, edges, y),
         "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
     holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
     holes += [{"kind": "passage", **o, "depth": 2.0} for o in passages]
+    holes += [{"kind": "passage", **o} for o in list_hidden(pieces)]
     openings = [{"id": i, **o} for i, o in enumerate(holes)]
     return tidy(plan), tidy(openings), (nodes, edges, y, pieces, land)
 
