@@ -2,7 +2,7 @@
 beside the tall slab, a brown west end and long low wings. Heights here are world heights."""
 from kit import city
 
-PANEL, FIN, DARK = "precast#cfc5b0", "precast#e6e0d2", "metal#46484a"
+PANEL, FIN, DARK = "precast#d8cdb4", "precast#ece7db", "metal#46484a"
 GLASS, FRAME, BROWN = "glass#56686f", "metal#cdd0cd", "metal#66523f"
 ROOF = "gravel#bcb4a4"
 FLOOR, FIRST, TALL, STEP = 3.9, 20.3, 1.75, 1.75  # Storey, top of the highest windows, window height, fin spacing.

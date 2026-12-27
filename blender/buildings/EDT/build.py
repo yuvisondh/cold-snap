@@ -1,7 +1,7 @@
 """Education Tower: pale precast, 14 storeys of small upright windows in pairs between slim ribs that rise a little above
 the roof, folded panels under every window, and a brown glazed footbridge to Scurfield Hall. World heights."""
-PALE, DARK, GLASS = "precast#d2c8b6", "metal#4c423a", "glass#3b4449"
-BROWN = "metal#5a4334"
+PALE, DARK, GLASS = "precast#dedad1", "metal#4c423a", "glass#3b4449"
+BROWN = "plastic#5a4334"
 TOP, FLOOR, FIRST, COUNT = 48.6, 3.4, 47.35, 14  # Roof, storey, top of the highest windows, storeys.
 PAIR, RIB = 2.92, 0.46
 WIDE, TALL = 0.92, 1.9
@@ -66,7 +66,7 @@ def bridge(block):
         beam.fill(BROWN)
         roof.fill(BROWN)
         glass.recess(0.1, BROWN).window(GLASS, BROWN, cols=n, rows=1, bar=0.18, inset=0)
-    block.soffit("metal#4a382c")
+    block.soffit("plastic#4a382c")
     block.roof("gravel#c3bfb4", coping="metal#d8d5cc")
 
 
@@ -105,5 +105,5 @@ def build(b):
     bridge(lobby)
     bridge(way)
     for x, z in ((229.9, 87.9), (236.9, 83.9), (243.6, 85.3), (247.0, 90.0), (254.0, 85.4), (261.0, 81.4)):  # Legs.
-        b.place(x, z, 150, y=0).box(-0.25, 0.25, -1.8, 4.05, -0.25, 0.25, "precast#b9ae9c", back=True)
+        b.place(x, z, 150, y=0).box(-0.25, 0.25, -1.8, 4.05, -0.25, 0.25, "precast#c6c1b6", back=True)
     b.rest()

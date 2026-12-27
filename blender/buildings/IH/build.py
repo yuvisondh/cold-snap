@@ -3,7 +3,7 @@ colour, orange above and yellow below, and a curved glass slot turns the inner c
 from kit import city
 from kit.wall import PANE
 
-WHITE, SLATE, ORANGE, YELLOW = "metal#e3e4e2", "metal#4b545b", "metal#cf7f4e", "metal#e0ad45"
+WHITE, SLATE, ORANGE, YELLOW = "plastic#e3e4e2", "plastic#4b545b", "plastic#cf7f4e", "plastic#e0ad45"
 GLASS, FRAME, ROOF = "glass#5a7074", "metal#c9cdcc", "gravel#c3c4c2"
 BASE, TOP = 4.35, 23.04
 SILLS = [5.75 + 3.1 * k for k in range(6)]
