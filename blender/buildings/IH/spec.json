@@ -13,7 +13,7 @@
     {
       "part": "wings",
       "sides": ["NW", "S", "SE", "N", "NE", "E", "SW", "W"],
-      "wall": "metal#e3e4e2",
+      "wall": "plastic#e3e4e2",
       "trim": "paint#cf7f4e",
       "window": {
         "type": "strip",
@@ -38,7 +38,7 @@
     {
       "part": "wings",
       "sides": ["NE", "W", "S"],
-      "wall": "metal#4b545b",
+      "wall": "plastic#4b545b",
       "trim": "paint#e0ad45",
       "window": {
         "type": "slot",
@@ -59,7 +59,7 @@
       "part": "low base",
       "sides": ["SW", "NE", "S"],
       "wall": "glass#5a7074",
-      "trim": "metal#4b545b",
+      "trim": "plastic#4b545b",
       "window": {
         "type": "curtainwall",
         "bay_m": 1.5,
@@ -78,7 +78,7 @@
     {
       "part": "porch",
       "sides": ["N", "SW"],
-      "wall": "metal#e3e4e2",
+      "wall": "plastic#e3e4e2",
       "window": {"type": "none"},
       "rhythm": "White flat canopy roof about 14 x 9 m by the drive.",
       "features": [],
