@@ -298,7 +298,9 @@ export class CrowdRenderer {
     // Snow only settles on clothes, and only while it falls: 0.2 of open sky is what the surface under them takes for shelter.
     // It never snows on skin or hair, but shelter would add the dirt of corners, which makes faces grey.
     const base = this.world.material(look === "skin" ? "skin#ffffff" : "fabric#ffffff") as SurfaceMaterial;
-    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint: paint, wear: vec4(look === "skin" ? float(1) : mix(float(0.2), float(0.62), this.snowing.mul(cloth)), 0, 0, who.w) as V4 });
+    // Far people are cloth all over, so what shelter takes from skin and hair is given back, or faces would darken on the way.
+    const tint = look === "far" ? paint.mul(mix(float(1.28), float(1), cloth)) as V3 : paint;
+    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint, wear: vec4(look === "skin" ? float(1) : mix(float(0.2), float(0.62), this.snowing.mul(cloth)), 0, 0, who.w) as V4 });
     material.positionNode = bend;
     material.side = DoubleSide;
     material.specularIntensityNode = gloss;
