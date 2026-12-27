@@ -69,7 +69,7 @@ export class Maker {
     this.curbs = new Curbs(mapped.curbs, heights, chunkOf);
     this.walls = new Walls(mapped.walls, heights, chunkOf);
     this.marks = new Marks(city, mapped.crossings, heights, chunkOf);
-    for (const stair of this.steps.stairs) {
+    for (const stair of [...this.steps.stairs, ...this.steps.slopes]) {
       const { x, z } = stair.line.spot(stair.line.length / 2);
       const name = chunkOf(x, z);
       this.flights.set(name, [...(this.flights.get(name) ?? []), stair]);

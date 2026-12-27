@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
-import { DEEP, DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, TRAIL, WALL, WIND, WINDOW } from "./heights";
+import { DEEP, DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, SHOULDER, TILE, TRAIL, WALL, WIND, WINDOW } from "./heights";
 import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
 type Float = Node<"float">;
@@ -17,6 +17,8 @@ type V4 = Node<"vec4">;
 
 /** Direction of all bands of dark pavers, from +x towards +z. */
 const BANDS = (150.2 * Math.PI) / 180;
+/** The round plaza in front of Science A: dark pavers without bands inside a pale concrete rim, as in photographs of about 2015. */
+const PLAZA = { at: [96.4, -94.2] as const, radius: 9.5, rim: 0.3 };
 
 /** As many walls beside sunken ways as the ground mesh follows at a time. */
 const WALLS = 24;
@@ -137,13 +139,15 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const low = m.x;
     const clear = m.y;
     const wall = m.z.negate().clamp(0, WALL);
+    const hole = max(m.z.negate().sub(DEEP), 0);
     const clods = bumps(p.mul(3.1) as unknown as V2).w;
     const fresh = freshly(p);
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12)).add(fresh.mul(clods).mul(0.22));
     const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
     const track = shaped ? trail(p, m) : float(0);
     const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(track.mul(0.4))) : float(0);
-    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45))
+      .mul(ease(hole.div(SHOULDER) as unknown as Float).mul(ease(hole.oneMinus().sub(0.4).div(0.3) as unknown as Float)).mul(-0.6).add(1));
     const blocks = clods.mul(0.1).add(fresh.mul(0.7).mul(ease(clods.add(0.12).div(0.4) as unknown as Float).sub(0.4)));
     const pushed = sqrt(snow).mul(1.15).min(0.75).mul(fresh.mul(0.45).add(0.75)).mul(blocks.add(1));
     const walk = pushed.mul(0.28).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.6).add(fresh.mul(0.1)).div(fresh.mul(-0.2).add(0.75)) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float)).mul(track.mul(-0.85).add(1));
@@ -173,8 +177,11 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
     const cell = spot.z.mul(grow).toVar();
-    // Points past the edge gather on it: the land beyond has its own mesh.
-    const p = spot.xy.mul(grow).add(centre).clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
+    // The first points past the edge move on to it, the others go far below: the land beyond has its own mesh.
+    const wide = spot.xy.mul(grow).add(centre).toVar();
+    const p = wide.clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
+    const past = abs(wide.sub(p)).toVar();
+    const under = step(cell.mul(0.999), max(past.x, past.y)).mul(20).toVar();
     const keep = within(p as unknown as V2).toVar();
     // Metres to the nearest wall front, negative before it, the nearest point on it, one clear of its corners and the way out of the wall.
     const beyond = float(99).toVar();
@@ -263,7 +270,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const path = max(m.w.negate(), 0).mul(0.8);
       groundWear.assign(vec4(1, max(track.mul(1.1), path), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
-    const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
+    const world3 = vec3(p.x, b.x.add(height).sub(under), p.y).toVar();
     positionPrevious.assign(world3);
     return world3;
   })();
@@ -332,12 +339,15 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const there = max(step(0.12, chance(seed.add(5))), step(abs(stretch.add(1)), 0.5));
     const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(there);
     const m = around(p).toVar();
-    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(step(m.z.negate(), DEEP)).mul(within(p));
+    const round = p.sub(vec2(...PLAZA.at)).length().toVar();
+    const plain = edge(float(PLAZA.radius).sub(round) as unknown as Float).toVar();
+    const rim = plain.mul(edge(round.sub(PLAZA.radius - PLAZA.rim) as unknown as Float));
+    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(step(m.z.negate(), DEEP)).mul(within(p)).max(rim);
     // Finer than a pixel, bands become their average.
     const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
     // Beside a wall the map already leads into the building.
     const known = smoothstep(94, 74, max(sx, sz)).mul(smoothstep(0.25, 0.45, m.z.negate()));
-    return vec4(mix(dark, 0.46, smoothstep(0.7, 2, pixel)), strip, m.y.clamp(-2, 2), known);
+    return vec4(mix(mix(dark, 0.46, smoothstep(0.7, 2, pixel)), 1, plain), strip, m.y.clamp(-2, 2), known);
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {

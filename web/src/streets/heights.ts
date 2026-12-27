@@ -47,7 +47,7 @@ export interface MappedStreets {
   /** Two ends and whether it is a ladder crossing. */
   crossings: [number, number, number, number, number][];
   /** Lower end first where the map says so. */
-  steps: { p: number[]; w: number; n: number; rail: boolean }[];
+  steps: { p: number[]; w: number; n: number; rail: boolean; ramp?: boolean }[];
   walls: { p: number[]; k: string }[];
   /**
    * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
@@ -85,6 +85,9 @@ export const SINK = 0.9;
 
 /** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
 export const TRENCH = 3.4;
+
+/** The ground dips by this much in the last half metre before the trench. Snow lies thin there, or it would stand cut off behind the cap of the wall. */
+export const SHOULDER = 0.02;
 
 /** Walls count within this many metres. Beyond it the same number tells how deep a hole is, so that no wall seems to stand along the rim of a hole. */
 export const WALL = 1.6;
@@ -390,10 +393,12 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+export function lying(s: { low: number; clear: number; wall: number; curb: number; sink?: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+  const { sink = 0 } = s;
   const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
   const open = smooth(-s.clear - 0.5);
-  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4))
+    * (1 - 0.6 * smooth(sink / SHOULDER) * smooth((0.6 - sink) / 0.3));
   // Old banks have sunk and gone smooth, fresh ones are high and broken into blocks. Tracks cut through both.
   const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods + 0.12) / 0.4) - 0.4);
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
