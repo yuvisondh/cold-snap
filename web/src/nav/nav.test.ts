@@ -100,11 +100,8 @@ test("preferring indoors never means more time outside", { timeout: 60_000 }, ()
 
 test("step-free routes have no stairs, and say so when there is none", { timeout: 60_000 }, () => {
   const none = new Set<string>();
-  // A few corridors keep a flight until their ramp is built. FLIGHTS_TO_REPLACE in data/tests/test_paths.py names them.
-  const known = nav.edges.flatMap((e) => (e.steps && !e.noWheels && !e.byHand ? e.steps.flat() : []));
   eachPair(wheels, 1, (route, from, to) => {
-    const stairs = route?.steps.filter((s) => (s.kind === "stairs" || /stairs/.test(s.text)) && !s.points.some((p) => known.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 0.05)));
-    if (stairs) expect(stairs.map((s) => s.text), `${from} to ${to}`).toEqual([]);
+    if (route) expect(route.steps.some((s) => s.kind === "stairs" || /stairs/.test(s.text)), `${from} to ${to}`).toBe(false);
     else none.add(`${from}-${to}`);
   });
   console.log(`${none.size} pairs have no known step-free route`);
