@@ -309,29 +309,40 @@ function rock(build: Builder, s: Spot, r: number, colour: number): void {
   }
 }
 
-/** A leafy plant in a tub: bent leaves, seen from both sides. */
-export function plant(build: Builder, s: Spot, size: number): void {
+/** A leafy plant in a tub. */
+function plant(build: Builder, s: Spot, size: number): void {
   const n = 8;
   const tub = (k: number, up: number, r: number): V3 => s.at(Math.cos((k / n) * 2 * Math.PI) * r, up, Math.sin((k / n) * 2 * Math.PI) * r);
   const clay: Surface = ["concrete", 0x9c9488];
   for (let k = 0; k < n; k++) build.polygon(clay, [tub(k, 0, 0.2 * size), tub(k, 0.45 * size, 0.26 * size), tub(k + 1, 0.45 * size, 0.26 * size), tub(k + 1, 0, 0.2 * size)], (p) => [p[0] + p[2], p[1]]);
   build.polygon(["fabric", 0x3a2c20], Array.from({ length: n }, (_, k) => tub(-k, 0.42 * size, 0.25 * size)), (p) => [p[0], p[2]]);
-  for (let k = 0; k < 22; k++) {
-    const a = k * 2.4 + chance(s.x, s.z, k);
-    const [long, wide] = [(0.7 + chance(s.x, s.z, k + 40) * 0.7) * size, (0.045 + chance(s.x, s.z, k + 80) * 0.05) * size];
-    const lean = 0.25 + (k / 22) * 0.75;
-    const green: Surface = ["fabric", [0x4f7a3a, 0x3f6b35, 0x628c46, 0x35592f][k % 4]!];
-    const rib = (t: number): [number, number] => [Math.sin(t * lean * 1.9) * long * 0.62, 0.42 * size + Math.sin(t * (2.1 - lean)) * long];
-    const leaf = (t: number, side: number, w: number): V3 => {
-      const [r, up] = rib(t);
-      return s.at(Math.cos(a) * r - Math.sin(a) * side * w, up, Math.sin(a) * r + Math.cos(a) * side * w);
-    };
-    const steps: [number, number][] = [[0.05, 0.2], [0.4, 1], [0.75, 0.8], [1, 0.05]];
-    for (let i = 1; i < steps.length; i++) {
-      const [[t0, w0], [t1, w1]] = [steps[i - 1]!, steps[i]!];
-      const quad = [leaf(t0, -1, w0 * wide), leaf(t0, 1, w0 * wide), leaf(t1, 1, w1 * wide), leaf(t1, -1, w1 * wide)];
-      build.polygon(green, quad, (p) => [p[0], p[1]]);
-      build.polygon(green, quad.toReversed(), (p) => [p[0], p[1]]);
+  leaves(build, s.moved(0, 0.4 * size), size);
+}
+
+/** A few stems with folded leaves, seen from both sides. */
+export function leaves(build: Builder, s: Spot, size: number): void {
+  for (let k = 0; k < 6; k++) {
+    // A stem that leans outwards, with leaves all the way up.
+    const roll = (salt: number) => chance(s.x + k, s.z, salt);
+    const [turn, high, lean] = [k * 1.05 + roll(1), (0.75 + roll(2) * 0.6) * size, (0.12 + roll(3) * 0.28) * size];
+    const stem = (t: number, r = 0, a = 0): V3 => s.at(Math.cos(turn) * (0.07 * size + lean * t * t) + Math.cos(a) * r, high * t, Math.sin(turn) * (0.07 * size + lean * t * t) + Math.sin(a) * r);
+    for (const a of [0, 2.1, 4.2]) build.polygon(["wood", 0x6b5a3e], [stem(0, 0.009, a), stem(0.95, 0.005, a), stem(0.95, 0.005, a + 2.1), stem(0, 0.009, a + 2.1)], (p) => [p[0] + p[2], p[1]]);
+    for (let i = 0; i < 10; i++) {
+      const [out, t] = [i * 2.4 + roll(4) * 6, 0.22 + (i / 9) * 0.76];
+      const [long, wide, rise] = [(0.2 + roll(i + 10) * 0.1) * size * (1.15 - t * 0.35), 0.3, 0.75 * t - 0.1 + roll(i + 30) * 0.3];
+      const foot = stem(t);
+      // `along` the rib from foot to tip, `side` across it. Both halves fold up a little and the tip hangs.
+      const at = (along: number, side: number): V3 => {
+        const [r, up] = [long * along, long * (along * rise - along * along * 0.55 + Math.abs(side) * 0.4)];
+        const [c, d] = [Math.cos(out), Math.sin(out)];
+        return [foot[0] + c * r - d * side * long, foot[1] + up, foot[2] + d * r + c * side * long];
+      };
+      const green: Surface = ["fabric", [0x4f7a3a, 0x3f6b35, 0x628c46, 0x35592f][(i + k) % 4]!];
+      for (const side of [-wide, wide]) {
+        const half = [at(0, 0), at(0.4, side), at(0.75, side * 0.7), at(1, 0)];
+        build.polygon(green, half, (p) => [p[0], p[2]]);
+        build.polygon(green, half.toReversed(), (p) => [p[0], p[2]]);
+      }
     }
   }
 }
