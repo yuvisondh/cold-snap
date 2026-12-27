@@ -108,6 +108,14 @@ interface Surroundings {
 
 /** Leaves: what the sky sends from behind comes through as well, not only the sun. */
 class SheetModel extends ScatterModel {
+  /** Whole sprigs share one direction, so the sun would glint on all their leaves at once. In a real crown few of them face it. */
+  override direct(light: LightingModelDirectInput, builder: NodeBuilder): void {
+    const shine = light.reflectedLight.directSpecular as V3;
+    const before = shine.toVar();
+    super.direct(light, builder);
+    shine.assign(mix(before, shine, 0.2));
+  }
+
   override indirectDiffuse(builder: NodeBuilder): void {
     super.indirectDiffuse(builder);
     const scatter = (builder.material as SurfaceMaterial).scatterNode!;
