@@ -13,7 +13,7 @@ const OUT = "web/public/people/";
 const WANT = {
   body: [4400, 800, 120], head: [2600, 440, 60], wrapped: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
   gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
-  boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2], umbrella: [330, 130, 34],
+  boots: [640, 110, 20], pack: [700, 70, 12], phone: [32, 12, 2], umbrella: [330, 130, 34],
 };
 /** Bare, with the ends of a headscarf in the collar, and under two kinds of hat. */
 const HEADS = ["head", "wrapped", "toque", "pompom"];
@@ -142,6 +142,19 @@ function cloths(mesh, tri) {
   return (i) => top(names[i]);
 }
 
+/** Adds points that only a simpler shape has: each is a copy of point `from` with some values changed. Returns the number of the first. */
+function addPoints(mesh, extra) {
+  const first = mesh.n;
+  for (const [key, wide] of [["pos", 3], ["normal", 3], ["uv", 2], ["bone", 4], ["weight", 4], ["tag", 2]]) {
+    const longer = new Float32Array((first + extra.length) * wide);
+    longer.set(mesh[key]);
+    extra.forEach(([from, look], i) => longer.set(look[key] ?? mesh[key].subarray(from * wide, (from + 1) * wide), (first + i) * wide));
+    mesh[key] = longer;
+  }
+  mesh.n += extra.length;
+  return first;
+}
+
 /**
  * Triangles that ended up between two distant places of the picture show a streak of everything in between. They get one
  * plain colour instead: what the detailed shape shows nearest to their middle, on the same side of the body.
@@ -167,13 +180,7 @@ function plain(mesh, tri, detail) {
       extra.push([tri[t + k], best]);
     }
   }
-  for (const [key, wide] of [["pos", 3], ["normal", 3], ["uv", 2], ["bone", 4], ["weight", 4], ["tag", 2]]) {
-    const longer = new Float32Array((mesh.n + extra.length) * wide);
-    longer.set(mesh[key]);
-    extra.forEach(([p, look], i) => longer.set(look[key] ?? mesh[key].subarray(p * wide, (p + 1) * wide), (mesh.n + i) * wide));
-    mesh[key] = longer;
-  }
-  mesh.n += extra.length;
+  addPoints(mesh, extra);
   return out;
 }
 
@@ -194,15 +201,94 @@ function keeps(mesh, before, after, from) {
   return Math.min(...Array.from({ length: 10 }, (_, i) => from + i * 0.018).flatMap((y) => [0, 2].map((k) => width(after, y, k) / width(before, y, k))));
 }
 
-/** Heads have so many strips of hair that a neck is given up now and then. So a few budgets are tried, until one keeps it. */
-function shrinkHead(mesh, tri, triangles, part) {
-  let best, most = 0;
-  for (let more = 1; more < 1.65 && most < 0.75; more += 0.1) {
-    const small = shrink(mesh, tri, Math.round(triangles * more), part), kept = keeps(mesh, tri, small, NECK[part.sex]);
-    if (kept > most || !best) [best, most] = [small, kept];
+/** The two eyeballs of a head: the largest loose pieces of skin about three centimetres wide. Each is the list of its points. */
+function eyeballs(mesh) {
+  const piece = cloths(mesh, mesh.tri), pieces = new Map();
+  for (let i = 0; i < mesh.tri.length; i++) {
+    if (mesh.tag[mesh.tri[i] * 2] !== 0) continue;
+    const key = piece(i - (i % 3));
+    pieces.set(key, (pieces.get(key) ?? new Set()).add(mesh.tri[i]));
   }
-  if (most < 0.75) console.log(`${part.kind} ${part.name}: the neck keeps only ${most.toFixed(2)} of its width with ${best.length / 3} triangles`);
+  const wide = (points, k) => Math.max(...points.map((p) => mesh.pos[p * 3 + k])) - Math.min(...points.map((p) => mesh.pos[p * 3 + k]));
+  return [...pieces.values()].map((set) => [...set]).filter((points) => [0, 1].every((k) => wide(points, k) > 0.024 && wide(points, k) < 0.04)).sort((a, b) => b.length - a.length).slice(0, 2);
+}
+
+/** The front of each eyeball as eight triangles. Shrinking gives the balls up, and hair or a hat behind would show between the lids. */
+function eyes(mesh, balls) {
+  const out = [];
+  for (const points of balls) {
+    const [x, y] = [0, 1].map((k) => (Math.max(...points.map((p) => mesh.pos[p * 3 + k])) + Math.min(...points.map((p) => mesh.pos[p * 3 + k]))) / 2);
+    const front = points.filter((p) => mesh.normal[p * 3 + 2] > 0);
+    const nearest = (u, v) => front.reduce((best, p) => (Math.hypot(mesh.pos[p * 3] - u, mesh.pos[p * 3 + 1] - v) < Math.hypot(mesh.pos[best * 3] - u, mesh.pos[best * 3 + 1] - v) ? p : best));
+    const rim = Array.from({ length: 8 }, (_, i) => nearest(x + 0.0135 * Math.cos((i * Math.PI) / 4), y + 0.0075 * Math.sin((i * Math.PI) / 4)));
+    rim.forEach((p, i) => out.push(nearest(x, y), p, rim[(i + 1) % 8]));
+  }
+  return out;
+}
+
+/** What meets the eye first at 25 x 36 spots from chin to hat, from the front and from both sides: skin, hair or hat, and where in the picture. */
+function glance(mesh, tri, eye) {
+  const out = [], size = 25, rows = 36, deep = tri.reduce((sum, i) => sum + mesh.pos[i * 3 + 2], 0) / tri.length;
+  for (const turn of [-0.6, 0, 0.6]) {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)], depth = new Float32Array(size * rows).fill(-9), hit = Array(size * rows).fill(null);
+    const flat = (i) => {
+      const [x, y, z] = [mesh.pos[i * 3], mesh.pos[i * 3 + 1], mesh.pos[i * 3 + 2] - deep];
+      return [(x * c - z * s + 0.06) / 0.005, (y - eye + 0.075) / 0.005, x * s + z * c];
+    };
+    for (let t = 0; t < tri.length; t += 3) {
+      const [p, q, r] = [flat(tri[t]), flat(tri[t + 1]), flat(tri[t + 2])], area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      if (Math.abs(area) < 1e-9) continue;
+      const [from, to] = [0, 1].map((k) => [Math.max(0, Math.ceil(Math.min(p[k], q[k], r[k]))), Math.min([size, rows][k] - 1, Math.floor(Math.max(p[k], q[k], r[k])))]).reduce((a, [low, high]) => [[...a[0], low], [...a[1], high]], [[], []]);
+      for (let y = from[1]; y <= to[1]; y++) for (let x = from[0]; x <= to[0]; x++) {
+        const u = ((x - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (y - p[1])) / area, v = ((q[0] - p[0]) * (y - p[1]) - (x - p[0]) * (q[1] - p[1])) / area, w = 1 - u - v;
+        const z = p[2] * w + q[2] * u + r[2] * v;
+        if (u < 0 || v < 0 || w < 0 || z <= depth[y * size + x]) continue;
+        depth[y * size + x] = z;
+        hit[y * size + x] = { slot: mesh.tag[tri[t] * 2], uv: [0, 1].map((k) => mesh.uv[tri[t] * 2 + k] * w + mesh.uv[tri[t + 1] * 2 + k] * u + mesh.uv[tri[t + 2] * 2 + k] * v) };
+      }
+    }
+    out.push(...hit);
+  }
+  return out;
+}
+/** The share of these spots where a simpler head shows something else: hair for skin, or skin from another place. */
+function astray(before, after) {
+  const seen = before.map((b, i) => [b, after[i]]).filter(([b]) => b);
+  return seen.filter(([b, a]) => !a || a.slot !== b.slot || (b.slot === 0 && Math.hypot(a.uv[0] - b.uv[0], a.uv[1] - b.uv[1]) > 0.06)).length / seen.length;
+}
+
+/**
+ * Shrinking a head likes to pull a strip of hair across the face, and gives up the neck now and then. So skin, hair and hat
+ * shrink on their own, and a few budgets and shares are tried, until one keeps the face and the neck.
+ */
+function shrinkHead(mesh, tri, triangles, part, face, eye) {
+  const cap = !["toque", "pompom"].includes(part.kind) ? 0 : triangles < 200 ? 0.42 : 0.34;
+  const which = (i) => (mesh.tag[tri[i - (i % 3)] * 2] === 0 ? 0 : cap && mesh.tag[tri[i - (i % 3)] * 2] === HAT ? 2 : 1);
+  const [skin, hair, hat] = [0, 1, 2].map((group) => tri.filter((_, i) => which(i) === group));
+  let best, least = Infinity;
+  for (const more of [1, 1.15, 1.3, 1.5]) for (const share of [0.45, 0.55, 0.65, 0.75]) {
+    const budget = triangles * more, bare = budget * (1 - cap);
+    const small = Uint32Array.from([...simplify(mesh, skin, Math.round(bare * share), true), ...simplify(mesh, hair, Math.round(bare * (1 - share)), true), ...simplify(mesh, hat, Math.round(budget * cap), false)]);
+    const off = astray(face, glance(mesh, small, eye)) + Math.max(0, 0.75 - keeps(mesh, tri, small, NECK[part.sex])) + 0.08 * (more - 1);
+    if (off < least) [best, least] = [small, off];
+  }
+  console.log(`${part.kind} ${part.name}`.padEnd(26), triangles, "->", best.length / 3, "astray", least.toFixed(2));
   return best;
+}
+
+const STRAP = [26, 4]; // rows and columns of points in each strap of a pack, the last pieces wardrobe.py makes
+/** The straps of a pack as plain ribbons of `steps` pieces, moved off the jacket, whose simpler shape would swallow them. */
+function straps(mesh, part, steps, off) {
+  const [rows, cols] = STRAP, extra = [], out = [];
+  for (const strap of [2, 1]) for (let step = 0; step <= steps; step++) {
+    const row = part.points - strap * rows * cols + Math.round((step * (rows - 1)) / steps) * cols, [a, b] = [row + 1, row + 2];
+    const normal = [0, 1, 2].map((k) => mesh.normal[a * 3 + k] + mesh.normal[b * 3 + k]), size = Math.hypot(...normal);
+    for (const p of [a, b]) extra.push([p, { normal: normal.map((v) => v / size), pos: normal.map((v, k) => mesh.pos[p * 3 + k] + (v / size) * off) }]);
+    const n = mesh.n + extra.length - 4;
+    if (step) out.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+  }
+  addPoints(mesh, extra);
+  return out;
 }
 
 /**
@@ -229,7 +315,7 @@ function shrink(mesh, tri, triangles, { kind, cuts }) {
   const loose = HEADS.includes(kind);
   if (!["toque", "pompom"].includes(kind)) return simplify(mesh, tri, triangles, loose);
   const pick = (hat) => tri.filter((_, i) => (mesh.tag[tri[i - (i % 3)] * 2] === HAT) === hat);
-  const share = triangles < 200 ? 0.42 : triangles < 1000 ? 0.34 : 0.22;
+  const share = 0.22;
   return Uint32Array.from([...simplify(mesh, pick(true), Math.round(triangles * share), false), ...simplify(mesh, pick(false), Math.round(triangles * (1 - share)), true)]);
 }
 
@@ -288,11 +374,23 @@ const index = parts.map((part) => {
   const mesh = weld(part);
   const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part);
   const face = HEADS.includes(part.kind);
-  const outside = face || part.kind === "body" ? open(mesh, near) : part.kind === "jacket" ? outer(mesh, near) : near;
-  const smaller = face ? shrinkHead : shrink;
-  const clothed = (tri) => (part.kind === "legs" || part.kind === "body" ? plain(mesh, tri, near) : tri);
-  const small = smaller(mesh, outside, WANT[part.kind][1], part);
-  const mid = clothed(small), far = clothed(smaller(mesh, small, WANT[part.kind][2], part));
+  const [, middle, away] = WANT[part.kind];
+  let mid, far;
+  if (face) {
+    const balls = eyeballs(mesh), loose = new Set(balls.flat());
+    const eye = balls.flat().reduce((sum, p) => sum + mesh.pos[p * 3 + 1], 0) / loose.size, seen = glance(mesh, near, eye);
+    const head = open(mesh, near.filter((_, i) => !loose.has(near[i - (i % 3)])));
+    mid = [...shrinkHead(mesh, head, middle, part, seen, eye), ...eyes(mesh, balls)];
+    far = shrinkHead(mesh, head, away, part, seen, eye);
+  } else if (part.kind === "pack") {
+    const bag = near.filter((_, i) => near[i - (i % 3)] < part.points - 2 * STRAP[0] * STRAP[1]), small = shrink(mesh, bag, middle, part);
+    mid = [...small, ...straps(mesh, part, 10, 0.012)];
+    far = [...shrink(mesh, small, away, part), ...straps(mesh, part, 4, 0.022)];
+  } else {
+    const clothed = (tri) => (part.kind === "legs" || part.kind === "body" ? plain(mesh, tri, near) : tri);
+    const small = shrink(mesh, part.kind === "body" ? open(mesh, near) : part.kind === "jacket" ? outer(mesh, near) : near, middle, part);
+    [mid, far] = [clothed(small), clothed(shrink(mesh, small, away, part))];
+  }
   const local = new Map();
   const start = [lowPoints[0].length, nearPoints[0].length];
   for (const [tris, into] of [[far, lowPoints], [mid, lowPoints], [near, nearPoints]]) for (const i of tris) if (!local.has(i)) (local.set(i, local.size), addPoint(into, mesh, i));

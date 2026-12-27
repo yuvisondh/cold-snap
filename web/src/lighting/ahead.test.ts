@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicNodeMaterial, Scene, type Object3D } from "three/webgpu";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, Scene, type Object3D } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Ahead, shown } from "./ahead";
 
@@ -51,15 +51,36 @@ test("one of a kind is enough, and empty shapes wait until they are filled", asy
   expect(colour).toHaveLength(4);
 });
 
+test("copies of a shape with many numbers per corner are made ready one by one", async () => {
+  const { scene, colour, run } = make();
+  const material = new MeshBasicNodeMaterial();
+  const copies = (extra: number) => {
+    const shape = new BoxGeometry();
+    for (let i = 0; i < extra; i++) shape.setAttribute(`extra${i}`, new BufferAttribute(new Float32Array(24), 1));
+    return new InstancedMesh(shape, material, 5);
+  };
+  // three.js shares one shader between such things only while no more than eight buffers are needed, with two for the places.
+  const [few, alike, many, more] = [copies(3), copies(3), copies(4), copies(4)] as const;
+  scene.add(few, alike, many, more);
+  await run(60);
+  expect(colour).toEqual([few, many, more]);
+});
+
 test("a thing that is far away waits until it is near", async () => {
   let close = false;
   const { scene, colour, run } = make(() => close);
-  scene.add(thing());
+  const first = thing();
+  scene.add(first);
   await run(30);
   expect(colour).toHaveLength(0);
   close = true;
   await run(30);
   expect(colour).toHaveLength(1);
+  // Its surface is there now, so another shape with it costs a small device no texture.
+  close = false;
+  scene.add(new Mesh(new BoxGeometry().deleteAttribute("uv"), first.material), thing());
+  await run(30);
+  expect(colour).toHaveLength(2);
 });
 
 test("asking for a thing puts it first and says when it is done", async () => {
