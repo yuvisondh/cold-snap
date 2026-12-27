@@ -2,8 +2,9 @@
 rust-coloured planks tie some windows together and run round the corners. World heights."""
 from buildings.room_rows import rail, skin
 
-SILVER, LIGHT, RUST, EDGE = "metal#a9adb0", "metal#c3c6c6", "metal#b5512b", "metal#5b5f61"
-GLASS, FRAME, WHITE, ROOF = "glass#5d7f78", "metal#43484b", "metal#dcdedc", "gravel#a7a8a6"
+SILVER, LIGHT, RUST, EDGE = "plastic#8b8f93", "plastic#c3c6c6", "plastic#a54c2e", "plastic#4f5355"
+GLASS, FRAME, WHITE, ROOF = "glass#5d7f78", "metal#43484b", "plastic#dcdedc", "gravel#a7a8a6"
+LINES = {SILVER: "metal#63676a", LIGHT: "metal#8f9394"}  # Joints between the planks.
 FIRST, GROUND, ROOM = 3.4, 3.7, 2.92
 
 
@@ -40,7 +41,7 @@ def side(wall, storeys, floor, material, hidden, known):
             for u in rooms[k % 2::2]:
                 if k or not hidden[0] - 1 < u < hidden[1] + 1:
                     wall.sheet(u + 1.75, u + 1.9, low + 1.72, low + 1.87, 0.025, WHITE, body=False)
-    skin(wall, 0, wall.width, wall.bottom, wall.top, rows, material, GLASS, FRAME)
+    skin(wall, 0, wall.width, wall.bottom, wall.top, rows, material, GLASS, FRAME, line=LINES[material], length=4.4)
     for group in groups:
         rail(wall, *group, EDGE)
 
@@ -60,7 +61,7 @@ def end(wall, storeys, floor, material, back, turns):
         else:
             rows.append((low, low + 1.38, [(*turn(2.3 + 0.5 * (k % 2), 2.75 + 0.5 * (k % 2)), (1.0,))]))
     front = turn(0.0, 10.0)
-    skin(wall, *front, wall.bottom, wall.top, rows, material, GLASS, FRAME)
+    skin(wall, *front, wall.bottom, wall.top, rows, material, GLASS, FRAME, line=LINES[material], length=4.4)
     for group in groups:
         rail(wall, *group, EDGE)
     white, rust = turn(10.0, 11.6), turn(11.6, wall.width)

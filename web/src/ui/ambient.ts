@@ -104,8 +104,8 @@ function beat(): void {
   // A new way is on its way: what shows stays until it is here.
   if (state.following && !state.route) return;
   const race = raceFace();
-  // "Run" and "Jump" are there for as long as someone walks or races.
-  document.body.dataset.thumbs = race?.name === "race" || race?.name === "count" || still < 3 ? "walking" : "resting";
+  // "Run" and "Jump" are there for as long as someone walks or races. Beside a question even the ring leaves, until a thumb is put down.
+  document.body.dataset.thumbs = race ? "walking" : held && !moving ? "away" : still < 3 ? "walking" : "resting";
   if (note && note.until < Date.now()) note = null;
   if (!note && waiting.length && !race && !held && !state.following) {
     const { face, seconds } = waiting.shift()!;

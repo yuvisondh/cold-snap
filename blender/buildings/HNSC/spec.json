@@ -181,7 +181,8 @@
     "The wall sign in the photos carries a small red crest, left out on purpose.",
     "Card readers, the camera and the lights under the end wall are ordinary fittings placed by judgement.",
     "The blinds in the glass are drawn by chance, as many as the photos show.",
-    "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye."
+    "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye.",
+    "The south-west end of the link has a small roof 0.65 m higher than the rest, as in the City model. In every photo the tower hides that end."
   ],
   "unseen": ["NW", "SW"]
 }
