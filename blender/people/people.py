@@ -16,6 +16,7 @@ from wardrobe import TILE
 
 OUT = ROOT / "web" / "public" / "people"
 # Trousers that reach the shoes can be worn under a winter jacket. Hats are left off people who already wear one.
+# bald: no hair on top, or a cap that is part of the head.
 # skin: how far a piece may be from the colour of the hands and still be skin, where the usual 0.2 gets it wrong.
 PEOPLE = {
     "female-adult-01": dict(legs=True, hat=True), "female-adult-03": dict(legs=True, hat=True), "female-adult-05": dict(legs=True, hat=True),
@@ -23,7 +24,7 @@ PEOPLE = {
     "female-adult-12": dict(legs=False, hat=True, skin=0.33), "female-adult-15": dict(legs=False, hat=True, skin=0.30), "business-female-01": dict(legs=True, hat=True),
     "male-adult-01": dict(legs=False, hat=True), "male-adult-04": dict(legs=True, hat=True), "male-adult-05": dict(legs=True, hat=True, skin=0.10),
     "male-adult-07": dict(legs=True, hat=True), "male-adult-09": dict(legs=True, hat=True), "male-adult-12": dict(legs=True, hat=True),
-    "male-adult-15": dict(legs=False, hat=False), "male-adult-16": dict(legs=True, hat=True), "delivery-male-01": dict(legs=True, hat=False),
+    "male-adult-15": dict(legs=False, hat=False, bald=True), "male-adult-16": dict(legs=True, hat=True, bald=True), "delivery-male-01": dict(legs=True, hat=False),
 }
 MODEL = {"f": "female-adult-08", "m": "male-adult-16"}
 # Hem is measured from the hip joint.
@@ -109,7 +110,7 @@ def dress(mesh, rgba, joints, limit):
     return skin
 
 
-def face(mesh, rgba, joints, covered):
+def face(mesh, rgba, joints, covered, bald):
     """Skin or hair on a head. A headscarf counts as a hat, so its colour can change."""
     seen = sample(rgba, mesh.uv)
     eye = (joints["LEye"] + joints["REye"]) / 2
@@ -124,7 +125,13 @@ def face(mesh, rgba, joints, covered):
         mesh.slot = np.where(cloth, SLOT["hat"], SLOT["skin"])
         return
     front = (mesh.pos[:, 2] > eye[2] - 0.045) & (mesh.pos[:, 1] < eye[1] + 0.035)
-    mesh.slot = np.where((alike < 0.42) | front, SLOT["skin"], SLOT["hair"])
+    skin = (alike < 0.42) | front
+    if not bald:
+        # Fair hair is as light as skin. On top, on the back of the head and hanging clear of the neck there is only hair.
+        rear = mesh.pos[:, 2] < eye[2] - 0.125
+        clear = np.hypot(mesh.pos[:, 0], mesh.pos[:, 2] - joints["Neck"][2]) > 0.085
+        skin &= ~((mesh.pos[:, 1] > eye[1] + 0.085) | (rear & ((mesh.pos[:, 1] > eye[1] - 0.055) | clear)))
+    mesh.slot = np.where(skin, SLOT["skin"], SLOT["hair"])
 
 
 def main():
@@ -150,7 +157,7 @@ def main():
         skin = dress(body, sheet.colour[-2], joints, plan.get("skin", 0.20))
         if name == "female-adult-06":  # one long dress, so one colour
             body.slot = np.where(body.slot == SLOT["bottom"], SLOT["top"], body.slot)
-        face(head, sheet.colour[-1], joints, name == "female-adult-06")
+        face(head, sheet.colour[-1], joints, name == "female-adult-06", plan.get("bald", False))
         hair = meshes.get("opacity")
         if hair:
             size = TILE // 2

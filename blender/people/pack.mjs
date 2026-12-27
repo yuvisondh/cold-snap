@@ -49,7 +49,7 @@ function simplify(mesh, tri, triangles, loose, lock) {
   }
   const far = triangles < 200;
   const prune = lock === true ? ["LockBorder"] : lock || loose ? [] : ["Prune"]; // hair is loose strips: keep them
-  const weights = far ? [0.1, 0.1, 0.1, 0.1, 0.1, 0.1] : [0.35, 0.35, 0.35, 0.6, 0.6, 0.4];
+  const weights = far ? [0.1, 0.1, 0.1, 0.1, 0.1, 0.2] : [0.35, 0.35, 0.35, 0.6, 0.6, 0.4];
   let [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, lock === true ? null : lock ?? null, triangles * 3, 1, far ? ["Permissive", ...prune] : prune);
   if (lock) return out;
   if (out.length > triangles * 4.5) [out] = MeshoptSimplifier.simplifyWithAttributes(tri, mesh.pos, 3, looks, SPREAD, weights, null, triangles * 3, 1, ["Permissive", ...prune]);
@@ -114,6 +114,34 @@ function rings(mesh, tri, cuts, sides) {
   }
   for (const i of moved.values()) marks[i] = 1;
   return [Uint32Array.from(out), marks];
+}
+
+/** Where the neck comes out of a collar, metres above the ground. */
+const NECK = { f: 1.46, m: 1.53 };
+/** How much of their width the neck and the lower half of the head keep when they shrink: the worst of ten slices, seen from the front and the side. */
+function keeps(mesh, before, after, from) {
+  const width = (tri, y, k) => {
+    let [low, high] = [Infinity, -Infinity];
+    for (let t = 0; t < tri.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const [p, q] = [tri[t + a] * 3, tri[t + b] * 3], s = (y - mesh.pos[p + 1]) / (mesh.pos[q + 1] - mesh.pos[p + 1]);
+      if (!(s >= 0 && s <= 1)) continue;
+      const at = mesh.pos[p + k] + (mesh.pos[q + k] - mesh.pos[p + k]) * s;
+      [low, high] = [Math.min(low, at), Math.max(high, at)];
+    }
+    return Math.max(high - low, 0);
+  };
+  return Math.min(...Array.from({ length: 10 }, (_, i) => from + i * 0.018).flatMap((y) => [0, 2].map((k) => width(after, y, k) / width(before, y, k))));
+}
+
+/** Heads have so many strips of hair that a neck is given up now and then. So a few budgets are tried, until one keeps it. */
+function shrinkHead(mesh, tri, triangles, part) {
+  let best, most = 0;
+  for (let more = 1; more < 1.65 && most < 0.75; more += 0.1) {
+    const small = shrink(mesh, tri, Math.round(triangles * more), part), kept = keeps(mesh, tri, small, NECK[part.sex]);
+    if (kept > most || !best) [best, most] = [small, kept];
+  }
+  if (most < 0.75) console.log(`${part.kind} ${part.name}: the neck keeps only ${most.toFixed(2)} of its width with ${best.length / 3} triangles`);
+  return best;
 }
 
 /**
@@ -197,9 +225,11 @@ const totals = {};
 const index = parts.map((part) => {
   const mesh = weld(part);
   const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part);
-  const outside = ["head", "toque", "pompom", "body"].includes(part.kind) ? open(mesh, near) : near;
-  const mid = shrink(mesh, outside, WANT[part.kind][1], part);
-  const far = shrink(mesh, mid, WANT[part.kind][2], part);
+  const face = ["head", "toque", "pompom"].includes(part.kind);
+  const outside = face || part.kind === "body" ? open(mesh, near) : near;
+  const smaller = face ? shrinkHead : shrink;
+  const mid = smaller(mesh, outside, WANT[part.kind][1], part);
+  const far = smaller(mesh, mid, WANT[part.kind][2], part);
   const local = new Map();
   const start = [lowPoints[0].length, nearPoints[0].length];
   for (const [tris, into] of [[far, lowPoints], [mid, lowPoints], [near, nearPoints]]) for (const i of tris) if (!local.has(i)) (local.set(i, local.size), addPoint(into, mesh, i));
