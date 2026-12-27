@@ -48,7 +48,7 @@ const solids = [
 ];
 
 /** Ploughed snow: x, z and radius. */
-export const heaps = city.heaps;
+export const heaps = [...city.heaps, ...mapped.heaps];
 /** Metres of ploughed snow on the ground. */
 export const heapAt = heapHeights(heaps, heightAt, (x, z) => streets.heights.base(x, z));
 

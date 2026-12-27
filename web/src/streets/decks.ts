@@ -7,8 +7,8 @@ type P3 = [number, number, number];
 /** Pavers of the courts: length across the walk, depth along it. */
 const PAVER = [0.6, 0.3] as const;
 const [PALE, DARK, SAND] = ["#c9c6bf", "#5b5d60", "#6b665d"];
-/** Rows between dark cross bands, and rows in one band. */
-const [EVERY, BAND] = [21, 3];
+/** Rows in the bands from side to side, dark and pale in turn. */
+const BANDS = [3, 2, 2, 3, 4, 3, 3, 2, 3, 4, 2, 3];
 /** Metres of the terrace behind the high end where the terrain still lies below it. */
 const LANDING = 3.2;
 
@@ -58,22 +58,25 @@ export class Decks {
       shape.at();
       const rows = Math.round(line.length / PAVER[1]);
       const deep = line.length / rows;
-      const dark = (row: number) => row % EVERY < BAND;
+      const bands: { from: number; to: number; tone: string }[] = [];
+      for (let row = 0; row < rows; row = bands.at(-1)!.to) {
+        bands.push({ from: row, to: Math.min(row + BANDS[bands.length % BANDS.length]!, rows), tone: bands.length % 2 ? PALE : DARK });
+      }
       if (shape.near) {
         // Pavers in running bond over a bed of sand that shows in the joints.
         shape.use("concrete", SAND, { dirt: 0.5 });
         quad(0, line.length, -half, half, -0.004);
         for (let row = 0; row < rows; row++) {
-          const tone = dark(row) ? DARK : PALE;
+          const { tone } = bands.find((b) => row < b.to)!;
           for (let l = -half - (row % 2 ? PAVER[0] / 2 : 0); l < half - 0.02; l += PAVER[0]) {
             shape.use("concrete", shade(tone, 0.94 + shape.chance() * 0.1), { dirt: 0.1 + shape.chance() * 0.15, wear: 0.1 });
             quad(row * deep + 0.003, (row + 1) * deep - 0.003, Math.max(l + 0.003, -half), Math.min(l + PAVER[0] - 0.003, half));
           }
         }
       } else {
-        for (let row = 0; row < rows; row += dark(row) ? BAND : EVERY - BAND) {
-          shape.use("concrete", dark(row) ? DARK : PALE, { dirt: 0.15 });
-          quad(row * deep, Math.min(row + (dark(row) ? BAND : EVERY - BAND), rows) * deep, -half, half);
+        for (const { from, to, tone } of bands) {
+          shape.use("concrete", tone, { dirt: 0.15 });
+          quad(from * deep, to * deep, -half, half);
         }
       }
       const foot = Math.min(...line.stops(2).flatMap((s) => [-1, 1].map((side) => { const [x, , z] = at(s, side * (half + 1.5)); return this.heights.base(x, z); }))) - 0.4;
