@@ -39,6 +39,7 @@ LEVELS = [
     ([(85.2, 79.4), (91.8, 77.0), (90.6, 73.7), (84.0, 76.1)], -2.47),
 ]
 HARD = ("road", "paved", "sidewalk", "concrete", "path")
+STRIP = 0.9  # metres; the narrowest boulevard between a curb and a walk is wider
 
 
 def read(path):
@@ -183,6 +184,14 @@ def door_paving(ground):
     return union_all([p for p in pieces(laid, 0.2) if p.buffer(-0.05).area > 0.1]).buffer(0.03), lonely
 
 
+def strips(ground):
+    """Strips of lawn under 0.9 m wide between two pavings: gaps between two surveys, too narrow to mow. Beds stay."""
+    hard = union_all([p for k in HARD if k != "road" for p in ground.get(k, [])])
+    other = [*ground.get("road", []), *ground.get("water", []), *(shape(r) for r in read("osm/ground.json")["beds"])]
+    gap = hard.buffer(STRIP / 2, join_style="mitre").buffer(-STRIP / 2, join_style="mitre").difference(hard).difference(union_all([buildings(), *other]))
+    return union_all([p for p in pieces(gap, 0.3) if p.buffer(-0.06).area > 0.1]).buffer(0.03, join_style="mitre")
+
+
 def main():
     ground = read("osm/ground.json")
     city = {}
@@ -235,7 +244,10 @@ def main():
     out += [{"kind": "concrete", "rings": r} for r in outlines(under_roofs(kinds(out)).simplify(0.05))]
     doors, lonely = door_paving(kinds(out))
     out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]
+    thin = strips(kinds(out))
+    out += [{"kind": "concrete", "rings": r} for r in outlines(thin.simplify(0.08))]
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    print(f"thin strips {thin.area:.0f} m2 in {len(pieces(thin))} pieces")
     print(f"before doors {doors.area:.0f} m2 in {len(pieces(doors))} pieces; no way found from {[(d['place'], d['x'], d['z']) for d in lonely]}")
     print(f"{OUT.name}: {OUT.stat().st_size / 1e3:.0f} kB, pavers {pavers.area:.0f} m2, walks {walks.area:.0f} m2, {lines.area:.0f} m2 more in lines, ponds {ponds.area:.0f} m2")
 
