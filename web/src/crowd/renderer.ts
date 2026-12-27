@@ -7,6 +7,7 @@ import {
   texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
+import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { Wardrobe, type Figure } from "./figures";
 import { POINTS_WIDE, SLOTS, type Library, type Slot } from "./library";
@@ -40,10 +41,16 @@ interface Seen {
 }
 
 const TEXELS = BONES * 3;
-/** Closest and middle distance in metres, and the most people drawn at each. */
+/**
+ * Metres that the shapes which throw shadows stand further from the sun: those that are drawn as well, and simpler ones. Where a
+ * simpler shape sticks out a little, people would lie in patches of their own shadow. But the further behind it stands, the more
+ * sun gets in under hair and hats, so close by everybody throws their own shape. Along the light, the shadow on the ground stays the same.
+ */
+const BEHIND = { own: 0.005, simpler: 0.03 };
+/** Closest and middle distance in metres, the most people drawn at each, and the most who throw a shadow of each shape. */
 const LEVELS = {
-  laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
-  phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
+  laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadows: [3, 8, 46] },
+  phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadows: [1, 2, 14] },
 };
 /**
  * How much nearer to the eye scarves and packs are drawn, metres: close by, at the middle distance and far away. What a jacket
@@ -103,10 +110,13 @@ export class CrowdRenderer {
       this.draw("skin", capacity.near, 0, 4, true), this.draw("cloth", capacity.near, 1, 4, true),
       this.draw("skin", capacity.mid, 2, 3, laptop), this.draw("cloth", capacity.mid, 3, 3, laptop),
       this.draw("far", rows, 4, 2, false),
-      this.draw("shadow", this.levels.shadow, 4, 2, false),
     );
-    // People close by throw a finer shadow.
-    this.draws.push(this.draw("shadow", capacity.near, 2, 3, false), this.draw("shadow", capacity.near, 3, 3, false));
+    const [near, mid, far] = this.levels.shadows as [number, number, number];
+    this.draws.push(
+      this.draw("shadow", near, 0, 4, false), this.draw("shadow", near, 1, 4, false),
+      this.draw("shadow", mid, 2, 3, false), this.draw("shadow", mid, 3, 3, false),
+      this.draw("shadow", far, 4, 2, false),
+    );
     this.objects.push(...this.draws.map((d) => d.mesh));
   }
 
@@ -170,19 +180,23 @@ export class CrowdRenderer {
 
     seen.sort((a, b) => a.distance - b.distance);
     for (const draw of this.draws) draw.begin();
-    const [nearSkin, nearCloth, midSkin, midCloth, far, shadow, closeShadowSkin, closeShadowCloth] = this.draws as [Draw, Draw, Draw, Draw, Draw, Draw, Draw, Draw];
+    const [nearSkin, nearCloth, midSkin, midCloth, far, ...shadows] = this.draws as [Draw, Draw, Draw, Draw, Draw, ...Draw[]];
+    const [nearSkinShadow, nearClothShadow, midSkinShadow, midClothShadow, farShadow] = shadows as [Draw, Draw, Draw, Draw, Draw];
     let [close, middle] = [0, 0];
     const detailed = this.library.detailed;
     for (const { actor, distance, visible } of seen) {
       const { lists } = actor.figure;
       const near = distance < levels.near && close < levels.nearMost;
+      const fine = near && visible && detailed && !!lists[0];
       if (distance < 45) {
-        if (near) closeShadowSkin.add(actor, lists[2]!), closeShadowCloth.add(actor, lists[3]!);
-        else shadow.add(actor, lists[4]!);
+        if (fine && !nearSkinShadow.full) nearSkinShadow.add(actor, lists[0]!, BEHIND.own), nearClothShadow.add(actor, lists[1]!, BEHIND.own);
+        // Who stands beside or behind the camera may still throw a shadow into the picture.
+        else if ((near || (visible && distance < levels.mid)) && !midSkinShadow.full) midSkinShadow.add(actor, lists[2]!, BEHIND.own), midClothShadow.add(actor, lists[3]!, BEHIND.own);
+        else farShadow.add(actor, lists[4]!, BEHIND.simpler);
       }
       if (near) close++;
       if (visible) {
-        if (near && detailed && lists[0]) nearSkin.add(actor, lists[0]), nearCloth.add(actor, lists[1]!);
+        if (fine) nearSkin.add(actor, lists[0]!), nearCloth.add(actor, lists[1]!);
         else if (distance < levels.mid && middle < levels.midMost) middle++, midSkin.add(actor, lists[2]!), midCloth.add(actor, lists[3]!);
         else far.add(actor, lists[4]!);
       }
@@ -202,13 +216,13 @@ export class CrowdRenderer {
 
   private draw(look: "skin" | "cloth" | "far" | "shadow", most: number, list: number, bones: number, bumpy: boolean): Draw {
     const longest = Math.max(...this.wardrobe.figures.map((f) => f.lists[list]?.[1] ?? 0), list < 2 ? 27_000 : list < 4 ? 7500 : 1500);
-    return new Draw(most, longest, look === "shadow", (who) => this.material(look, who, bones, bumpy));
+    return new Draw(most, longest, look === "shadow", (who) => this.material(look, who, list >> 1, bones, bumpy));
   }
 
   /** The materials module makes the surface; this only says where the skin is, which way it faces and what colour it has. */
-  private material(look: "skin" | "cloth" | "far" | "shadow", who: V4, bones: number, bumpy: boolean): NodeMaterial {
+  private material(look: "skin" | "cloth" | "far" | "shadow", who: V4, level: number, bones: number, bumpy: boolean): NodeMaterial {
     const { library } = this;
-    const lift = look === "shadow" ? 0 : LIFT[look === "far" ? 2 : bones < 4 ? 1 : 0]!;
+    const lift = LIFT[level]!;
     const place = varyingProperty("vec2", "vPersonUv") as unknown as V2;
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
@@ -264,12 +278,14 @@ export class CrowdRenderer {
         }
 
         const slot = int(packed.w.bitAnd(uint(15))).toVar() as I;
-        if (lift) {
+        const is = (name: Slot) => slot.equal(SLOTS.indexOf(name));
+        const hips = spot.y.greaterThan(0.6).and(spot.y.lessThan(1));
+        const under = hips.select(is("bottom").select(2 * lift, is("top").select(lift, 0)), 0);
+        // What is drawn further away must not lie in its own shadow.
+        if (look === "shadow") at.subAssign(shared.sunDirection.mul(who.w.add(under)));
+        else if (lift) {
           // Along the line of sight, so that nothing changes its shape or its place in the picture.
-          const is = (name: Slot) => slot.equal(SLOTS.indexOf(name));
-          const hips = spot.y.greaterThan(0.6).and(spot.y.lessThan(1));
-          const under = hips.select(is("bottom").select(-2 * lift, is("top").select(-lift, 0)), 0);
-          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, under)).toVar();
+          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, under.negate())).toVar();
           at.addAssign(nearer);
           if (moves) was.addAssign(nearer);
         }
@@ -288,12 +304,15 @@ export class CrowdRenderer {
       return at;
     })() as unknown as V3;
 
+    const picture = (from: Library["colour"]) => texture(from, place).depth(int(layer.add(0.5))) as unknown as V4;
+    // Between strands of hair one sees through, and so does the sun.
+    const strands = level < 2 ? picture(library.surface).z.greaterThan(0.42) : null;
     if (look === "shadow") {
       const plain = new MeshBasicNodeMaterial({ side: DoubleSide });
       plain.positionNode = bend;
+      plain.maskNode = strands;
       return plain;
     }
-    const picture = (from: Library["colour"]) => texture(from, place).depth(int(layer.add(0.5))) as unknown as V4;
     const paint = Fn(() => {
       const seen = picture(library.colour).toVar();
       const light = seen.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
@@ -310,7 +329,7 @@ export class CrowdRenderer {
     material.specularIntensityNode = gloss;
     // Strips of hair are seen from both sides but belong to one round head, so their normals must not turn over.
     if (look === "skin") material.normalNode = (material.normalNode as V3).mul(faceDirection) as unknown as V3;
-    if (look !== "far") material.maskNode = picture(library.surface).z.greaterThan(0.42);
+    if (strands) material.maskNode = strands;
     if (bumpy) {
       const smooth = material.normalNode as V3;
       material.normalNode = Fn(() => {
@@ -359,14 +378,19 @@ class Draw {
     }
   }
 
+  get full(): boolean {
+    return this.count >= this.most;
+  }
+
   begin(): void {
     this.count = 0;
     this.longest = 0;
   }
 
-  add(actor: Actor, [start, length]: [number, number]): void {
-    if (this.count >= this.most) return;
-    this.who.setXYZW(this.count++, actor.row, start, length, actor.seed);
+  /** `own` is a number for this person: their seed for how worn things are, or `BEHIND` for shadows. */
+  add(actor: Actor, [start, length]: [number, number], own = actor.seed): void {
+    if (this.full) return;
+    this.who.setXYZW(this.count++, actor.row, start, length, own);
     this.longest = Math.max(this.longest, length);
   }
 
