@@ -111,13 +111,34 @@ def footprints():
         if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
-    return walls, walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    return walls, shapely.union_all([well_inside, *halls()])
 
 
-def terrain():
-    """Ground height in world metres at x, z."""
+def halls():
+    """Floor behind the glass of every public door. Some models stand outside the City's outline, and paving would show in them."""
+    floors = []
+    for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
+        shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
+        floors.append((p["y"] if "y" in p else min(p["slope"][2], p["slope"][5]), Polygon(shell, holes).buffer(0.02)))
+    out = []
+    for d in lay_ground.public_doors():
+        behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
+        out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))
+    return out
+
+
+def survey():
+    """The City's 2 m heights: where the grid lies, and world metres."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
-    grid = np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+    return meta, np.fromfile(HERE / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
+
+
+def terrain(lift=()):
+    """Ground height in world metres at x, z, with some points lifted."""
+    meta, grid = survey()
+    for i, y in lift:
+        grid.flat[i] = y
 
     def height(x, z):
         c, r = round((x - meta["x"]) / meta["cell"]), round((z - meta["z"]) / meta["cell"])
@@ -148,6 +169,79 @@ def pools(ponds, height):
                 lift.append([r * meta["cols"] + c, round(float(sum(h * w for h, w in near) / sum(w for _, w in near)), 3)])
         out += [{"p": flat(p.exterior.coords[:-1]), "y": round(float(level), 2)} for p in inside]
     return out, lift
+
+
+# Sunken courts of Murray Fraser Hall: their doors were set to the open ground, so the rule below holds at them too.
+COURTS = [box(76, 112, 96, 132), box(104, 98, 126, 120), box(62, 62, 98, 84)]
+# Landing between the two flights of nine steps down to the southern court.
+LANDING, LEVEL = Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15
+APART = 0.3  # metres
+DECKED = 2.2  # metres around a walk over a deck
+
+
+def behind_walls(paths):
+    """The survey runs through buildings, so points behind a wall bend the ground in front of it. No ground is drawn there:
+    where they are APART from the open ground in front, they take its height. Three places stay as they were measured: ground
+    at public doors, roofs and decks that people walk over, because walkers ask for the height there, and the tracks, which
+    run through the outline of the station."""
+    meta, grid = survey()
+    built = lay_ground.buildings().difference(lay_ground.outdoors())
+    decks = shapely.union_all([w.intersection(built) for w in outdoor_walks(paths) if w.intersects(built)]).buffer(DECKED)
+    tracks = shapely.union_all([LineString(t["points"]) for t in json.loads((HERE / "osm" / "rail.json").read_text())["tracks"]]).buffer(8)
+    x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
+    doors = shapely.union_all([Point(d["x"], d["z"]).buffer(4) for d in lay_ground.public_doors()]).difference(shapely.union_all(COURTS))
+    hidden = shapely.contains_xy(built.buffer(1), x, z)
+    total, share = np.zeros(grid.shape), np.zeros(grid.shape)
+    for i in range(-2, 3):
+        for j in range(-2, 3):
+            if i or j:
+                w = np.roll(~hidden, (i, j), (0, 1)) * math.hypot(i, j) ** -3
+                share += w
+                total += w * np.roll(grid, (i, j), (0, 1))
+    level = np.where(share > 0, total / np.maximum(share, 1e-9), grid)
+    level[~hidden | shapely.contains_xy(shapely.union_all([doors, decks, tracks]), x, z)] = np.nan
+    lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
+    lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
+    return [[i, y] for i, y in lift.items()]
+
+
+def outdoor_walks(paths):
+    ends = paths["nodes"]
+    return [LineString([(ends[e["a"]]["x"], ends[e["a"]]["z"]), *e.get("pts", []), (ends[e["b"]]["x"], ends[e["b"]]["z"])])
+            for e in paths["edges"] if e["kind"] == "outdoor"]
+
+
+def below_terrace(lift, paths):
+    """The west door of Professional Faculties lies 0.35 m above the round plaza, and people walk over a terrace 3.6 m higher
+    close behind its wall. Grid points around it are solved so that the smoothed ground slopes up to the door and still
+    holds the terrace (least squares, both within about 0.1 m)."""
+    meta, raw = survey()
+    grid = raw.copy()
+    for i, y in lift:
+        grid.flat[i] = y
+    built = lay_ground.buildings().difference(lay_ground.outdoors())
+    bridge = LineString([DECKS[0]["p"][:2], DECKS[0]["p"][-2:]]).buffer(DECKS[0]["w"] / 2, cap_style="flat")  # has its own height
+    terrace = shapely.union_all([w.intersection(built) for w in outdoor_walks(paths) if w.intersects(built)]).buffer(0.8).intersection(built).difference(bridge)
+    door = next(d for d in lay_ground.public_doors() if d["place"] == "PF" and d["x"] < 100)
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(80, 104, 0.4), np.arange(68, 86, 0.4)))
+    out = (x - door["x"]) * door["ax"] + (z - door["z"]) * door["az"]
+    side = np.abs((z - door["z"]) * door["ax"] - (x - door["x"]) * door["az"])
+    above = shapely.contains_xy(terrace, x, z)
+    use = above | (~shapely.contains_xy(built, x, z) & (out > 0) & ((x - door["x"]) * -door["az"] + (z - door["z"]) * door["ax"] < 4))
+    x, z, out, side, above = x[use], z[use], out[use], side[use], above[use]
+    u, v = (x - meta["x"]) / meta["cell"], (z - meta["z"]) / meta["cell"]
+    c, r = u.astype(int), v.astype(int)
+    part = lambda t: [(1 - t) ** 3 / 6, (3 * t**3 - 6 * t * t + 4) / 6, (-3 * t**3 + 3 * t * t + 3 * t + 1) / 6, t**3 / 6]  # noqa: E731
+    share = [(part(v - r)[j] * part(u - c)[i], (r + j - 1) * meta["cols"] + c + i - 1) for i in range(4) for j in range(4)]
+    goal = np.where(above, sum(w * raw.flat[at] for w, at in share), door["y"] - 0.05 - 0.3 * np.clip(out / 7, 0, 1))
+    points = np.unique(np.concatenate([at for _, at in share]))
+    sums = np.zeros((len(x), len(points)))
+    for w, at in share:
+        np.add.at(sums, (np.arange(len(x)), np.searchsorted(points, at)), w)
+    heavy = np.where(~above & (out < 2.5) & (side < 2.2), 2, 1)
+    now = grid.flat[points]
+    change = np.linalg.lstsq(np.vstack([sums * heavy[:, None], 0.1 * np.eye(len(points))]), np.concatenate([(goal - sums @ now) * heavy, np.zeros(len(points))]), rcond=None)[0]
+    return [[int(i), round(float(y), 3)] for i, y, by in zip(points, now + change, change) if abs(by) > 0.02]
 
 
 def doorsteps(height):
@@ -907,7 +1001,9 @@ def main():
     shapely.prepare(clear)
 
     ponds, lift = pools(kinds.get("water", []), terrain())
-    lift += doorsteps(terrain())
+    lift += behind_walls(paths)
+    lift += doorsteps(terrain(lift))
+    lift += below_terrace(lift, paths)
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
     for e in paths["edges"] if paths else []:
