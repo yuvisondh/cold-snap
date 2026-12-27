@@ -2,7 +2,7 @@ import { Vector3 } from "three/webgpu";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Bounce } from "./bounce";
-import { CampusLight } from "./campus-light";
+import { CampusLight, DARK } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
 import { Cover } from "./cover";
@@ -71,6 +71,8 @@ export async function create(world: World): Promise<Module> {
   let madeFor = { time: 0, cover: 0, snow: 0 };
   /** How many of those frames are left. */
   let rush = 0;
+  /** Whether the last frame had sun or moon enough for shadows. */
+  let shaded = false;
   /** Where the last picture was taken from. */
   const seen = new Vector3();
   let frame = 0;
@@ -165,7 +167,9 @@ export async function create(world: World): Promise<Module> {
       clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
-      if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
+      const bright = shared.sunColour.value.g > DARK;
+      if (!off.has("shadows") && bright) shadows.update(renderer, scene, eye, shared.sunDirection.value, now || !shaded);
+      shaded = bright;
       image.setScale(pace.scale(world.settings.quality));
       // Only a real cut starts a new picture: other light, or the eye in another place. Nothing on campus moves 5 m in a frame.
       image.render(renderer, scene, camera, exposure, pace.dt, rush === RUSH - 1 || eye.distanceTo(seen) > 5, now);

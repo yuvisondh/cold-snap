@@ -11,6 +11,9 @@ import { light } from "./light";
 import type { Shadows } from "./shadows";
 import type { SkyView } from "./sky";
 
+/** Sunlight or moonlight weaker than this makes no shadows. */
+export const DARK = 1e-5;
+
 export interface Parts {
   campus: CampusMap;
   sky: SkyView;
@@ -75,8 +78,13 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     const place = positionWorld as unknown as Vec3;
 
     const seen = Fn(() => {
-      const share = shadows ? shadows.at(place, normalWorldGeometry as unknown as Vec3) : float(1);
-      return clouds ? share.mul(clouds.shadowAt(place.xz)) : share;
+      const share = float(0).toVar();
+      // Under closed clouds there is no sun to be shaded from.
+      If(shared.sunColour.g.greaterThan(DARK), () => {
+        share.assign(shadows ? shadows.at(place, normalWorldGeometry as unknown as Vec3) : 1);
+        if (clouds) share.mulAssign(clouds.shadowAt(place.xz));
+      });
+      return share;
     })().toVar();
     lights.setupDirectLight(builder, this, {
       lightDirection: shared.sunDirection.transformDirection(cameraViewMatrix),
