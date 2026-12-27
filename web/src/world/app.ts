@@ -14,6 +14,7 @@ import { create as ui } from "../ui";
 import { create as vehicles } from "../vehicles";
 import { create as weather } from "../weather";
 import { repairLoss } from "./lost";
+import { tellUploads } from "./upload";
 import { applyView, viewFromUrl } from "./view";
 import { createWorld, type Module, type World } from "./world";
 
@@ -36,6 +37,7 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
   const renderer = new WebGPURenderer({ canvas, depth: false, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
   repairLoss(renderer, stopped);
   await renderer.init();
+  tellUploads(renderer);
   renderer.info.autoReset = false;
   const world = await createWorld(renderer, tier);
   let view = viewFromUrl(query);
