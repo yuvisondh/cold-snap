@@ -26,7 +26,7 @@ export function visitorFigure(library: Library, season: Season, seed: number, ra
   const winter = season === "deep" || season === "cold";
   const jacket = winter ? "parka" : season === "cool" || rain ? "shell" : null;
   const wears = [`pack pack-${sex}`];
-  const body = LIGHT[sex].includes(person) ? person : LENDS[sex].at(sex === "f" ? 0 : -1)!; // short sleeves and jeans
+  const body = LIGHT[sex].includes(person) ? person : LENDS[sex].at(-1)!; // short sleeves and jeans
   if (!jacket) wears.push(`head ${person}`, `body ${body}`);
   else {
     wears.push(`${rain ? "tucked" : winter ? "toque" : "head"} ${person}`, `jacket ${jacket}-${sex}`, `${rain ? "hooded" : "hood"} ${jacket}-${sex}`);

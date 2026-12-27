@@ -39,8 +39,11 @@ export const LIGHT: Record<Sex, string[]> = {
 };
 /** His knitted cap is part of his head, so he stays away in summer. */
 const CAPPED = "delivery-male-01";
-/** Whose clothes close around every neck. The other light tops leave a hole beside the neck under another head. */
-export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01", "female-adult-15"], m: ["male-adult-01", "male-adult-09", "male-adult-16"] };
+/**
+ * Whose clothes others may borrow. They have to close around every neck: the tank top and the T-shirt of the women leave a
+ * hole beside it under another head. The long-sleeved shirt with skirt and boots fits, but is not for summer.
+ */
+export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01"], m: ["male-adult-01", "male-adult-09", "male-adult-16"] };
 /** Skin of somebody's hands, linear, for the arms of a body they borrow. */
 export const skinOf = (library: Library, person: string): number[] => library.part("body", person).skin!;
 
