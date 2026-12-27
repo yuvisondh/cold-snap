@@ -161,13 +161,15 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
   const growing = cover.g.add(cover.a).add(cover.r).oneMinus().clamp(0, 1).max(wide);
   const dull = growing.mul(0.88).add(cover.g.mul(within).mul(shared.wetness.mul(-0.2).add(0.75))).min(0.88);
   material.specularIntensityNode = dull.mul(shared.snowCover.oneMinus()).oneMinus() as never;
-  material.roughnessNode = mix(material.roughnessNode as never, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
+  // Walls dry in patches, roads evenly.
+  const road = mix(material.roughnessNode as unknown as F, mix(float(0.93), float(0.45), shared.wetness), cover.g.mul(within).mul(shared.snowCover.oneMinus()));
+  material.roughnessNode = mix(road, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
   material.emissiveNode = streetLights(map, place, spot);
   // Haze lies over town and foothills. The summits stand above most of it, and clean air turns what is far away blue.
   const usual = material.setupFog.bind(material);
   material.setupFog = (builder, lit) => {
     const hazy = usual(builder, lit) as V4;
-    const air = mix(vec3(1), vec3(0.94, 1, 1.07), smoothstep(250, 900, height));
+    const air = mix(vec3(1), vec3(0.86, 1, 1.2), smoothstep(250, 900, height));
     return mix(hazy, lit as V4, smoothstep(500, 1300, height).mul(clearness)).mul(vec4(air, 1));
   };
   return material;
