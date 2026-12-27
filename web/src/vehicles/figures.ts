@@ -1,13 +1,13 @@
 import { Matrix4 } from "three/webgpu";
-import type { Builder, Look } from "./mesh";
+import { INDOORS, type Builder, type Look } from "./mesh";
 
 /** Cabin light falls on people too; see FLOOR in train.ts. */
 const LIT: Look["lamp"] = [2, 0.2];
-const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: 0.5, lamp: LIT });
+const cloth = (tint: number): Look => ({ tint, rough: 0.95, metal: 0, open: INDOORS, lamp: LIT });
 const COATS = [0x1d2230, 0x3b2c26, 0x55606a, 0x6e1f24, 0x23402f, 0x8a7a5c, 0x2a3f68, 0x111214, 0x9c9a94].map(cloth);
 const SHIRTS = [0xe4e2dc, 0x9fb4c8, 0x24262c, 0xb5483c, 0x5f7f6a, 0xd9c07a, 0x33507e, 0x8d8f94, 0xc99aa6].map(cloth);
 const TROUSERS = [0x1a1d24, 0x2c3850, 0x3a3631, 0x14151a].map(cloth);
-const SKIN = [0xe0b394, 0xc58c68, 0x8d5a3c, 0x5c3a28, 0xefcab0].map((tint): Look => ({ tint, rough: 0.6, metal: 0, open: 0.5, lamp: LIT }));
+const SKIN = [0xe0b394, 0xc58c68, 0x8d5a3c, 0x5c3a28, 0xefcab0].map((tint): Look => ({ tint, rough: 0.6, metal: 0, open: INDOORS, lamp: LIT }));
 const HAIR = [0x1c1512, 0x3b2618, 0x6e4c2a, 0x0f0e0e, 0x8b8b88].map(cloth);
 /** Hair, and in the cold also toques. */
 const HEADS = [...HAIR, cloth(0x7d1f28), cloth(0x2b4a63)];

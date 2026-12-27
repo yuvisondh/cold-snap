@@ -231,6 +231,12 @@ export const surfaceWear = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
   return colour.itemSize === 4 ? attribute<"vec4">("color", "vec4") : vec4(attribute<"vec3">("color", "vec3"), 0.5);
 });
 
+/** How freshly ploughed snow is, 0 to 1. Only from a `wear` node: in vertex colours the fourth value means something else. */
+export const surfaceBroken = /*@__PURE__*/ Fn((builder: NodeBuilder): F => {
+  const given = surfaceOf(builder).wearNode;
+  return given ? vec4(given).a : float(0);
+});
+
 /** Moves noise per copy, so instanced things are not stained alike. */
 export const instanceShift = vec2(float(instanceIndex).mul(3.71), float(instanceIndex).mul(1.37));
 

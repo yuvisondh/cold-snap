@@ -6,14 +6,18 @@ export const CALGARY_OFFSET = -6 * 3600_000;
 const DAY = 86400_000;
 
 /**
- * Rounded monthly normals for Calgary airport, January to December (Environment Canada, 1981 to 2010).
- * Snow depth and cloud are plain estimates of an ordinary day.
+ * Monthly normals, January to December, 1981 to 2010, of Calgary International Airport (CALGARY INT'L A, 3031093), as published by
+ * Environment and Climate Change Canada: https://api.weather.gc.ca/collections/climate-normals/items?CLIMATE_IDENTIFIER=3031093
+ * Mean daily lowest and highest temperature in °C, median snow depth in cm, mean wind in km/h.
  */
-const LOW = [-13, -11.5, -7.5, -2, 3, 7.5, 10, 9, 4, -1.5, -8, -13];
-const HIGH = [-1, 0.5, 4.5, 11, 16.5, 20, 23, 23, 18, 11.5, 3.5, -1];
-const SNOW = [0.05, 0.05, 0.03, 0.005, 0, 0, 0, 0, 0, 0, 0.02, 0.04];
-const CLOUD = [0.45, 0.45, 0.5, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.4, 0.45, 0.45];
-const WIND = [4, 4, 4.2, 4.6, 4.6, 4.2, 3.8, 3.6, 4, 4, 4, 4];
+const LOW = [-13.23, -11.42, -7.54, -2.04, 3.12, 7.49, 9.82, 8.79, 4.1, -1.41, -8.23, -12.75];
+const HIGH = [-0.92, 0.73, 4.39, 11.15, 16.27, 19.83, 23.15, 22.76, 17.79, 11.67, 3.41, -0.84];
+const SNOW = [3.37, 2.33, 1.62, 0, 0, 0, 0, 0, 0, 0, 1.15, 3.27];
+const WIND = [13.85, 13.65, 14.58, 16.07, 16.06, 15, 13.54, 12.72, 13.39, 14.02, 13.37, 13.68];
+/** The most frequent wind comes from the north in these months and from the south in all others. */
+const NORTHERLY = [3, 4, 5, 6, 7];
+/** The share of daylight without bright sunshine: one minus the published hours of sunshine over the hours the sun is up. */
+const CLOUD = [0.54, 0.48, 0.51, 0.47, 0.48, 0.45, 0.37, 0.37, 0.45, 0.46, 0.54, 0.54];
 
 /** Position in the year, 0 to 1, and hour of the day in Calgary. */
 function calendar(time: number): { year: number; hour: number } {
@@ -38,10 +42,10 @@ export function typicalWeather(time: number): Weather {
   const warmth = 0.5 + 0.5 * Math.cos(swing * Math.PI);
   const low = monthly(LOW, year);
   const temperature = low + (monthly(HIGH, year) - low) * warmth;
-  const windSpeed = monthly(WIND, year) * (0.8 + 0.4 * warmth);
+  const windSpeed = (monthly(WIND, year) / 3.6) * (0.8 + 0.4 * warmth);
   return {
-    temperature, windSpeed, feelsLike: feelsLike(temperature, windSpeed), windFrom: 300,
-    cloudCover: monthly(CLOUD, year), precipitation: "none", intensity: 0, snowDepth: monthly(SNOW, year), wetness: 0,
+    temperature, windSpeed, feelsLike: feelsLike(temperature, windSpeed), windFrom: NORTHERLY.includes(Math.floor(year * 12)) ? 0 : 180,
+    cloudCover: monthly(CLOUD, year), precipitation: "none", intensity: 0, snowDepth: monthly(SNOW, year) / 100, wetness: 0,
   };
 }
 

@@ -4,9 +4,10 @@ import laptop from "../../../data/distance/laptop.bin?url";
 import laptopMap from "../../../data/distance/laptop.webp?url";
 import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
+import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Arc } from "./arc";
-import { landLook, nearLook, roofLook, treeLook } from "./looks";
+import { clearness, landLook, nearLook, roofLook, treeLook } from "./looks";
 import { nearGeometry } from "./near";
 import { landGeometry, meta, read, roofGeometry, treeGeometry } from "./shape";
 
@@ -15,7 +16,14 @@ export async function create(world: World): Promise<Module> {
   const group = new Group();
   group.name = "Distance";
   void build(world).then((meshes) => group.add(...meshes));
-  return { objects: [group] };
+  return {
+    objects: [group],
+    update() {
+      const { cloudCover, intensity } = world.weather;
+      // Cold winter air is the clearest.
+      clearness.value = (0.65 - 0.23 * shared.leaves.value) * (1 - cloudCover) * Math.max(1 - intensity * 20, 0);
+    },
+  };
 }
 
 async function build(world: World): Promise<Mesh[]> {

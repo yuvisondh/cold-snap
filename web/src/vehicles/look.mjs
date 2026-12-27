@@ -16,6 +16,8 @@ const ARRIVE = "2026-12-14T09:35:26-07:00"; // northbound train running into the
 const SCENES = {
   bridge: [[412.7, -239, 7.8], [449.5, 2.5, -189.3], SOUTH, "clear"],
   platform: [[455.3, -181, 1.7], [435.8, 2.6, -227], DAY, "clear"],
+  platformjuly: [[455.3, -181, 1.7], [435.8, 2.6, -227], "2026-07-15T15:01:50-06:00", "warm"],
+  platformwinter: [[455.3, -181, 1.7], [435.8, 2.6, -227], "2027-01-12T12:33:50-07:00", "snowy"],
   under: [[427.4, -240.9, 1.7], [452, 1.5, -190], SOUTH, "clear"],
   road: [[436, -196, 1.7], [431, 3, -215], SOUTH, "clear"],
   campus: [[374, -236, 1.7], [425, 5, -231], DAY, "clear"],

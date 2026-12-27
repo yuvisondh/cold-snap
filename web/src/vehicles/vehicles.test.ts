@@ -4,10 +4,11 @@ import { describe, expect, test } from "vitest";
 import { Terrain } from "../world/terrain";
 import { bus } from "./bus";
 import { car, carSize, type CarKind } from "./car";
-import { Builder } from "./mesh";
+import { Builder, INDOORS } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
+import { carLength, trainHalf } from "./train";
 
 const file = readFileSync(new URL("../../../data/city/terrain.bin", import.meta.url));
 const terrain = new Terrain(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
@@ -128,6 +129,37 @@ test("the spiral ramp opens onto the footpath at its lower end", () => {
   expect(fences).toBe(0);
 }, 60000);
 
+test("no snow lies on seats, floors and people inside buses and trains", () => {
+  // From just above the tyres to just below the ceiling.
+  const cabins: [Builder, low: number, high: number, from: number, to: number][] = [
+    [bus("city", true).body, 1, 2.2, -3, 8.2], [bus("front", false).body, 1, 2.2, -1.6, 8], [bus("rear", false).body, 1, 2.2, -2.5, 3.9],
+    [trainHalf("s200", true).body, 1.3, 2.75, 0.5, 10], [trainHalf("sd160", false).body, 1.3, 2.75, 0.5, 10],
+  ];
+  for (const [body, low, high, from, to] of cabins) {
+    const position = body.geometry().getAttribute("position");
+    const finish = body.geometry().getAttribute("finish");
+    let inside = 0;
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (Math.abs(x) > 1.1 || y < low || y > high || z < from || z > to) continue;
+      inside++;
+      expect(finish.getZ(i), `at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(INDOORS + 0.003);
+    }
+    expect(inside).toBeGreaterThan(500);
+  }
+});
+
+test("nothing inside a train sticks out through its front", () => {
+  for (const kind of ["s200", "sd160"] as const) {
+    const position = trainHalf(kind).body.geometry().getAttribute("position");
+    let reach = 0;
+    for (let i = 0; i < position.count; i++) if (position.getY(i) > 0.75) reach = Math.max(reach, position.getZ(i));
+    // The coupler, lower down, reaches the full length; the nose ends some 0.3 m before it.
+    expect(reach, kind).toBeLessThan(carLength(kind) / 2 - 0.22);
+    expect(reach, kind).toBeGreaterThan(carLength(kind) / 2 - 0.4);
+  }
+});
+
 describe("road vehicles close up", () => {
   const KINDS: CarKind[] = ["sedan", "suv", "pickup", "van", "plow"];
 
@@ -170,7 +202,7 @@ describe("road vehicles close up", () => {
       car(kind, "near", glass);
       return [kind, glass, 0.6] as const;
     });
-    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const]) {
+    for (const [name, glass, ahead] of [...panes, ["city", bus("city").glass, 7.9] as const, ["s200", trainHalf("s200").glass, 10.8] as const, ["sd160", trainHalf("sd160").glass, 11.2] as const]) {
       const geometry = glass.geometry();
       const [position, finish] = [geometry.getAttribute("position"), geometry.getAttribute("finish")];
       let swept = 0;

@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
+import lay_plaza  # noqa: E402
 from geo import grid_to_world  # noqa: E402
 
 CITY = Path(__file__).parents[1] / "city"
@@ -34,3 +35,10 @@ def test_terrain_agrees_with_building_ground_heights():
 def test_surfaces_cover_the_expected_kinds():
     kinds = {s["kind"] for s in json.loads((CITY / "surfaces.json").read_text())}
     assert {"road", "sidewalk", "path", "paved", "concrete", "gravel"} <= kinds
+
+
+def test_the_plaza_under_the_feet_is_the_one_that_is_drawn():
+    """If this fails, plaza() of Murray Fraser Hall or the terrain changed: run data/lay_plaza.py again."""
+    kept, drawn = json.loads(lay_plaza.OUT.read_text()), lay_plaza.floor()
+    corners = [sorted(zip(*[iter(plaza["v"])] * 3)) for plaza in (kept, drawn)]
+    assert np.allclose(*corners, atol=0.011)
