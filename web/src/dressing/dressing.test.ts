@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { gridOf, Heights, noiseTile, type MappedStreets } from "../streets/heights";
@@ -44,7 +45,15 @@ function inside(x: number, z: number, ring: number[]): boolean {
   }
   return hit;
 }
-const within = (x: number, z: number, areas: number[][][]) => areas.some(([outline, ...holes]) => inside(x, z, outline!) && !holes.some((h) => inside(x, z, h)));
+
+/** The box around points x, z, x, z, ..., half a metre wider on every side: what lies outside needs no exact look. */
+function boxOf(p: number[]) {
+  const [xs, zs] = [p.filter((_, i) => i % 2 === 0), p.filter((_, i) => i % 2 === 1)];
+  return { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5 };
+}
+const boxed = (areas: number[][][]) => areas.map(([outline, ...holes]) => ({ outline: outline!, holes, box: boxOf(outline!) }));
+const [built, low] = [boxed(city.built), boxed(mapped.low)];
+const within = (x: number, z: number, areas: typeof built) => areas.some(({ outline, holes, box }) => x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1 && inside(x, z, outline) && !holes.some((h) => inside(x, z, h)));
 
 /** Corners and middle of what a thing takes up on the ground, a little inside its outline. */
 function footprint(thing: Thing): [number, number][] {
@@ -69,7 +78,7 @@ describe("things", () => {
   const onCourts = ({ k, x, z }: Thing) => k === "court" || (x > -601 && x < -562 && z > 116.5 && z < 176);
 
   it("stand outside buildings and off the roads", () => {
-    const bad = solid.filter((t) => !onCourts(t) && footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
+    const bad = solid.filter((t) => !onCourts(t) && footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, low))));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -78,15 +87,23 @@ describe("things", () => {
       const [turn, half] = [turnOf(t.h), ((t.n ?? 5) - 1) * (t.c === "coil" ? 0.31 : 0.4)];
       return [-1, -0.5, 0, 0.5, 1].some((u) => {
         const [x, z] = [t.x + u * half * Math.cos(turn), t.z - u * half * Math.sin(turn)];
-        return within(x, z, city.built) || within(x, z, mapped.low);
+        return within(x, z, built) || within(x, z, low);
       });
     });
     expect(bad.map((t) => `rack ${t.x},${t.z}`)).toEqual([]);
   });
 
   it("leave every route line clear", () => {
-    const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => new Line([paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z])));
-    const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined && footprint(t).some(([x, z]) => lines.some((l) => l.near(x, z).away < 0.45)));
+    const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => {
+      const p = [paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z]);
+      return { line: new Line(p), box: boxOf(p) };
+    });
+    const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined).filter((t) => {
+      const foot = footprint(t);
+      const own = boxOf(foot.flat());
+      const close = lines.filter(({ box }) => box.x0 < own.x1 && own.x0 < box.x1 && box.z0 < own.z1 && own.z0 < box.z1);
+      return foot.some(([x, z]) => close.some(({ line }) => line.near(x, z).away < 0.45));
+    });
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -106,10 +123,9 @@ describe("things", () => {
       // Where a side has no wall, the floor rises to the ground there.
       const spots = f.map((y, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]!, y: [l[i]!, r[i]!].reduce((sum, rim) => sum + (rim - y < LEAST ? rim : y) / 2, 0) })).slice(1, -1);
       expect(Math.max(...spots.map(({ x, z, y }) => ground.base(x, z) - y)), `way ${way}`).toBeGreaterThan(0.4);
-      const low = make([{ things: spots.map(({ x, z }) => ({ k: "rack", x, z, h: 0 })), runs: [] }]);
-      spots.forEach(({ y }, i) => expect(Math.abs(low.foot(low.things[i]!) - y), `rack ${i} in way ${way}`).toBeLessThan(0.05));
+      spots.forEach(({ x, z, y }, i) => expect(Math.abs(maker.foot({ k: "rack", x, z, h: 0 }) - y), `rack ${i} in way ${way}`).toBeLessThan(0.05));
       spots.slice(1).forEach((to, i) => {
-        const [first] = pieces({ k: "chain_link", p: [spots[i]!.x, spots[i]!.z, to.x, to.z] }, low.floor);
+        const [first] = pieces({ k: "chain_link", p: [spots[i]!.x, spots[i]!.z, to.x, to.z] }, maker.floor);
         if (first) expect(Math.abs(first.spots[0]![1] - spots[i]!.y), `fence ${i} in way ${way}`).toBeLessThan(0.05);
       });
     });
@@ -212,7 +228,7 @@ describe("rails", () => {
     const ground = lifted();
     const beside = [...ground.keys()].filter((i) => Math.hypot(frame.x + (i % frame.cols) * frame.cell + 339, frame.z + Math.floor(i / frame.cols) * frame.cell + 273) < 3);
     expect(beside.length).toBeGreaterThan(3);
-    const { steps } = make(files, { ...mapped, lift: [...mapped.lift, ...beside.map((i): [number, number] => [i, ground[i]! + more])] });
+    const { steps } = make([], { ...mapped, lift: [...mapped.lift, ...beside.map((i): [number, number] => [i, ground[i]! + more])] });
     expect(steps.slopes.length).toBeGreaterThan(0);
     for (const ramp of steps.slopes) {
       const { line, half, slope, cheeks } = ramp;
@@ -286,13 +302,26 @@ describe("the seasons", () => {
     expect(bad.map((t) => `${t.k} ${t.s}`)).toEqual([]);
   });
 
+  // One maker serves every season in which the same things are away.
+  const makers = new Map<string, Maker>();
+  const lacking = (other: "winter" | "warm") => {
+    if (!makers.has(other)) makers.set(other, make(files.map((f) => ({ ...f, things: f.things.filter((t) => t.s !== other), runs: f.runs.filter((r) => r.s !== other) }))));
+    return makers.get(other)!;
+  };
+
   // The squares must look as if the things of the other seasons had never been in the data.
   it.each([["summer", "winter"], ["autumn", "winter"], ["spring", "winter"], ["winter", "warm"]] as const)("leave no trace in %s of what belongs to %s", (season, other) => {
-    const without = make(files.map((f) => ({ ...f, things: f.things.filter((t) => t.s !== other), runs: f.runs.filter((r) => r.s !== other) })));
-    const known = new Set(without.plan().chunks);
-    const count = (m: Maker, name: string) => m.chunk(name, 3, season).reduce((sum, [, p]) => sum + p.index.length, 0);
-    for (const name of plan.changing) expect(count(maker, name), name).toBe(known.has(name) ? count(without, name) : 0);
+    const without = lacking(other);
     const left = without.plan();
+    const known = new Set(left.chunks);
+    const kinds = other === "winter" ? winter : warm;
+    const count = (m: Maker, name: string) => m.chunk(name, 3, season).reduce((sum, [, p]) => sum + p.index.length, 0);
+    for (const name of plan.changing) {
+      const here = maker["squares"].get(name)!;
+      // The same things make the same square. Models are shared within a kind, so no thing of these kinds may be here either.
+      if (![...here.things, ...here.pieces.map((p) => p.run)].some((t) => kinds.has(t.k)) && isDeepStrictEqual(here, without["squares"].get(name))) continue;
+      expect(count(maker, name), name).toBe(known.has(name) ? count(without, name) : 0);
+    }
     expect(left.posts).toEqual(plan.posts);
     expect(left.blocks).toEqual(plan.blocks);
     expect(left.out[other]).toEqual({ blocks: [], seats: [], loose: [] });
