@@ -1,6 +1,6 @@
 import type { Departure } from "../../contracts";
 import { alertsNow, directionsLink, findStops, liveAge, nextDepartures, routeInfo, stops, stopsNear, tripAdvice, validTo, type Stop } from "../../transit";
-import { button, h, icon, replace } from "../dom";
+import { button, fold, h, icon, replace } from "../dom";
 import { due, thenDue } from "../format";
 import { choose } from "../guide";
 import { STATION } from "../search";
@@ -22,7 +22,7 @@ function times(list: Departure[], at: number): HTMLElement {
   return h("ul", { class: "times" }, ...[...groups.values()].map(([first, ...rest]) => {
     const later = thenDue(rest.slice(0, 2).map((d) => d.at), at);
     return h("li", {}, badge(first!.route),
-      h("div", {}, h("b", {}, first!.headsign), h("p", { class: "quiet" }, [later, SOURCES[first!.source]].filter(Boolean).join(". "))),
+      h("div", {}, h("b", {}, first!.headsign), h("p", { class: "quiet" }, [later, first!.source !== "scheduled" && SOURCES[first!.source]].filter(Boolean).join(". "))),
       h("span", { class: "when" }, due(first!.at, at)));
   }));
 }
@@ -40,7 +40,7 @@ export function trainsSheet(): Face {
   const { x, z } = startPoint();
   const near = stopsNear(x, z, 1200).filter((s) => s.kind === "bus" && s.campus).slice(0, 14);
   busStop = near.find((s) => s.id === busStop)?.id ?? near[0]?.id ?? null;
-  const pick = h("select", { class: "field", id: "bus-stop", onchange: () => { busStop = pick.value; draw(now()); } },
+  const pick = h("select", { class: "field", id: "bus-stop", "aria-label": "Bus stop", onchange: () => { busStop = pick.value; draw(now()); } },
     ...near.map((s) => h("option", { value: s.id }, `${s.name}: ${s.routes.map((r) => (r === "303" ? "MAX Orange" : r)).join(", ")}`)));
   if (busStop) pick.value = busStop;
 
@@ -51,26 +51,24 @@ export function trainsSheet(): Face {
     replace(buses, list.length ? times(list, at) : h("p", {}, "No more buses here today. Pick another stop, or take the train."));
     const age = liveAge(at);
     status.textContent = age === null
-      ? "Bus times are from the timetable: live times are not available right now. "
-      : `Live bus times, updated ${age < 60 ? `${age} s` : `${Math.round(age / 60)} min`} ago. `;
-    status.textContent += "Calgary Transit does not publish live train times, so trains are always from the timetable.";
+      ? "Times from the timetable. Live bus times are missing right now."
+      : `Trains from the timetable, buses live ${age < 60 ? `${age} s` : `${Math.round(age / 60)} min`} ago.`;
     if (at > Date.parse(`${validTo}T23:59:00-06:00`)) status.textContent += ` The timetable ended on ${validTo}, so times after that are a guess.`;
     replace(notices, ...alertsNow(at).slice(0, 3).map((a) => h("p", { style: "white-space:pre-line" }, a.text)));
   };
   draw(now());
 
   const body = h("div", { class: "stack" }, trains, h("div", { class: "actions" }, button("Walk there", { class: "main", onclick: () => void choose(STATION) })), notices,
-    h("h3", {}, h("label", { htmlFor: "bus-stop" }, "Buses")), pick, buses,
-    toCampus(), status);
+    h("div", {}, fold("Buses", "trains", pick, buses), fold("Getting to campus", "trains", ...toCampus())), status);
   let tick = 0;
   // Redrawn every ten seconds: often enough for minutes, rarely enough for a screen reader.
   return { name: "trains", title: "Trains", body, tick: (at) => { if (tick++ % 10 === 0) draw(at); } };
 }
 
-function toCampus(): HTMLElement {
+function toCampus(): HTMLElement[] {
   const answer = h("div", { class: "stack", role: "status" });
   const list = h("datalist", { id: "stops" });
-  const input = h("input", { class: "field", id: "origin", value: origin, autocomplete: "off", placeholder: "Station, stop or address", enterKeyHint: "go" });
+  const input = h("input", { class: "field", id: "origin", "aria-label": "Where you start", value: origin, autocomplete: "off", placeholder: "Station, stop or address", enterKeyHint: "go" });
   input.setAttribute("list", "stops");
   const suggest = (found: Stop[]) => replace(list, ...[...new Set(found.map((s) => s.name))].map((name) => h("option", { value: name })));
   suggest(stops.filter((s) => s.kind === "train"));
@@ -88,6 +86,5 @@ function toCampus(): HTMLElement {
       h("div", { class: "actions" }, badge(advice.route), advice.change && badge(advice.change.route),
         h("span", { class: "quiet" }, advice.next ? `Next: ${due(advice.next.at, now())}. ${SOURCES[advice.next.source]}` : "Next departure not known")));
   };
-  return h("div", { class: "stack" }, h("h3", {}, h("label", { htmlFor: "origin" }, "Getting to campus")),
-    h("form", { class: "actions", onsubmit: ask }, input, list, h("button", { type: "submit", class: "side" }, "Show")), answer);
+  return [h("form", { class: "actions", onsubmit: ask }, input, list, h("button", { type: "submit", class: "side" }, "Show")), answer];
 }
