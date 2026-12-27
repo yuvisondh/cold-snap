@@ -86,8 +86,8 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     // Feet cut corners: where two paths meet, bare earth reaches into the lawn. Along a straight edge `around.g` is about 0.8.
     const trodden = smoothstep(0.76, 1.12, around.g.mul(0.95).add(mid.r.sub(0.5).mul(0.5)).add(broad.g.sub(0.5).mul(0.4)).add(wear.g.mul(0.9))).toVar();
     const strip = surfaceLay().toVar();
-    // How far into the lawn, in steps of about 2 m, below 0 on paving. Near the camera streets knows the exact edge.
-    const shore = mix(float(0.5).sub(paved), strip.z.mul(-0.5), strip.w).toVar();
+    // How far into the lawn, in steps of about 2 m, below 0 on paving. Near the camera streets knows the exact edge of paving, but not of gravel.
+    const shore = mix(float(0.5).sub(paved), strip.z.mul(-0.5), strip.w.mul(smoothstep(0.5, 0.35, cover.a))).toVar();
     const slope = shore.toVar();
     // Poured concrete, pavers and curbs end in a clean line. Gravel frays into the lawn, and so do corners that feet have cut.
     const frayed = max(smoothstep(0.35, 0.1, max(cover.r, cover.g, cover.b)), smoothstep(0.3, 0.9, trodden), 0.08).toVar();
