@@ -11,7 +11,7 @@ import { strideLength } from "./walker";
 vi.setConfig({ testTimeout: 120000 });
 
 /** A large heap in the parking lot, wherever the map has it now. */
-const [hx, hz, wide] = heaps.reduce((a, b) => (Math.hypot(a[0] - 160, a[1] + 57) < Math.hypot(b[0] - 160, b[1] + 57) ? a : b));
+const [hx, hz, wide] = heaps.filter((h) => h[2] > 2).reduce((a, b) => (Math.hypot(a[0] - 160, a[1] + 57) < Math.hypot(b[0] - 160, b[1] + 57) ? a : b));
 /** Where feet have a hard time: start, end. The stairs are real ones, both ways. */
 const WAYS = {
   "wide stairs up": [382.6, 778.9, 421.6, 786.5], "wide stairs down": [421.6, 786.5, 382.6, 778.9],

@@ -7,7 +7,7 @@ import type { Heights } from "./heights";
 
 const UP = new Vector3(0, 1, 0);
 
-/** Metres from the camera to where heaps get simple, and to where they are left out. */
+/** Metres from the camera to where large heaps get simple, and to where they are left out. Small ones do so sooner. */
 const [CLOSE, GONE] = [60, 600];
 
 /** Above 1, peaks are blunt and feet run out flat. */
@@ -95,7 +95,7 @@ function topOf(shape: BufferGeometry): (x: number, z: number) => number {
   };
 }
 
-/** Loads of snow ploughs leave at the corners of parking lots: lumpy, dirty, and as high as the winter was snowy. */
+/** Loads of snow ploughs leave at the corners of parking lots, and shovels at the corners of lawns: lumpy, dirty, and as high as the winter was snowy. */
 export function createHeaps(world: World, heaps: Heap[], heights: Heights) {
   const phone = world.tier === "phone";
   const [close, away] = [phone ? 5 : 11, phone ? 2 : 5].map((detail) => {
@@ -118,11 +118,12 @@ export function createHeaps(world: World, heaps: Heap[], heights: Heights) {
       from.copy(eye);
       close.count = away.count = 0;
       heaps.forEach((heap, i) => {
-        const [x, z] = heap;
+        const [x, z, radius] = heap;
         const far = Math.hypot(x - eye.x, z - eye.z);
-        const place = far > GONE ? null : heapPlace(heap, i, depth, (x, z) => heights.base(x, z));
+        const large = Math.min(radius / 1.6, 1);
+        const place = far > GONE * large ** 2 ? null : heapPlace(heap, i, depth, (x, z) => heights.base(x, z));
         if (!place) return;
-        const mesh = far < CLOSE ? close : away;
+        const mesh = far < CLOSE * large ? close : away;
         mesh.setMatrixAt(mesh.count++, place);
       });
       for (const mesh of [close, away]) {

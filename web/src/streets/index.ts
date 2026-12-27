@@ -10,6 +10,7 @@ import { createHeaps, heapHeights } from "./heaps";
 import { gridOf, Heights, TILE } from "./heights";
 import { Plaza, plazaGeometry } from "./plaza";
 import { Pools } from "./pools";
+import { Ramps } from "./ramps";
 import { chunkOf } from "./shape";
 import { Stage } from "./stage";
 import { Steps } from "./steps";
@@ -43,8 +44,10 @@ export async function create(world: World): Promise<Module> {
   for (const [i, y] of plan.lift) grid[i] = y;
   const heights = new Heights(frame, grid, plan.noise, perMetre);
   heights.rough = plan.rough;
+  heights.deep = new Ramps(plan.ramps, heights, chunkOf).depth;
   const [steps, decks, pools, plaza] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf), new Pools(plan.pools, heights, chunkOf), new Plaza(heights)];
   heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z) ?? plaza.heightAt(x, z);
+  heights.drift = steps.snowAt;
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
   const heapAt = heapHeights(plan.heaps, world.heightAt, (x, z) => heights.base(x, z));
@@ -54,7 +57,7 @@ export async function create(world: World): Promise<Module> {
   world.posts.push(...plan.posts);
   world.solids.push(blocksMesh(plan.blocks), new Mesh(plazaGeometry(), new MeshBasicMaterial({ visible: false })));
 
-  const ground = createGround(world, heights, frame, plan.tracks);
+  const ground = createGround(world, heights, frame, plan.tracks, plan.fronts);
   const heaps = createHeaps(world, plan.heaps, heights);
   const stage = new Stage(world);
   /** Asked for and not here yet. */
