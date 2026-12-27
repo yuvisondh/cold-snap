@@ -34,7 +34,7 @@ export class Ramps {
       const half = row.w / 2;
       const line = new Line(row.p);
       const end = line.spot(line.length);
-      const closed = heights.base(end.x - end.lz * 0.7, end.z + end.lx * 0.7) - row.f.at(-1)! >= LEAST;
+      const closed = !row.track && heights.base(end.x - end.lz * 0.7, end.z + end.lx * 0.7) - row.f.at(-1)! >= LEAST;
       const start = line.spot(0);
       const whole = new Line([start.x + start.lz * OUT, start.z - start.lx * OUT, ...row.p, ...(closed ? [] : [end.x - end.lz * OUT, end.z + end.lx * OUT])]);
       return { line, half, row, closed, whole, box: [Math.min(...xs) - half - 1, Math.min(...zs) - half - 1, Math.max(...xs) + half + 1, Math.max(...zs) + half + 1] };
