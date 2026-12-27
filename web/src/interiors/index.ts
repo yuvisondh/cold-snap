@@ -1,4 +1,4 @@
-import { Group, Mesh, type Material } from "three/webgpu";
+import { Group, Mesh, type Material, type Vector3 } from "three/webgpu";
 import { attribute, texture, uv } from "three/tsl";
 import planUrl from "../../../data/osm/indoor.json?url";
 import type { SurfaceMaterial, V3 } from "../materials/surface";
@@ -64,9 +64,12 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   world.solids.push(...solidsOf(plan, shell.blocks()));
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0) };
 
-  for (const [name, geometry] of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
-    const mesh = new Mesh(geometry, world.material(name));
+  const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
+  for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
+    const mesh = new Mesh(geometry, world.material(material));
     mesh.castShadow = mesh.receiveShadow = true;
+    geometry.computeBoundingSphere();
+    skins.push({ mesh, middle: geometry.boundingSphere!.center, seen });
     group.add(mesh);
     world.solids.push(mesh);
   }
@@ -125,6 +128,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points), world.race !== null);
     if (ride) world.teleport = ride;
     inner.visible = where !== "street";
+    for (const { mesh, middle, seen } of skins) mesh.visible = middle.distanceTo(world.camera.position) < seen;
     const jump = Math.hypot(x - last.x, z - last.z) > JUMP;
     [last.x, last.z] = [x, z];
     const away = (d: Door) => Math.hypot(d.x - x, d.z - z);

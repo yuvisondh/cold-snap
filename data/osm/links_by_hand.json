@@ -31,7 +31,10 @@
     {"from": "ENF", "to": "ENF", "points": [[-225, -165], [-208.81, -164.96]]}
   ],
   "connectorsNote": "Open slots between two outside walls that a corridor crosses. The City shapes have an eave over them, no link. The connector drawn there is a guess: plain walls in the colour of the older neighbour, a flat roof, no windows.",
-  "connectors": [],
+  "connectors": [
+    {"model": "ENG", "y": 7.1, "wall": "#a48b7b", "between": [[[-178, -237.42], [-166, -237.42]], [[-178, -235.65], [-166, -235.65]]], "why": "Tower of ENG to the block south of it, 1.7 m."},
+    {"model": "ICT", "y": 4.7, "wall": "#a3917a", "between": [[[-104.24, -261.1], [-104.33, -259.55], [-102.89, -255.3]], [[-102.43, -261.1], [-102.43, -255.3]]], "why": "ICT to ENA, across the shaft between them."}
+  ],
   "wallsNote": "Walls inside the building models that stand across a corridor. The hole is as wide and as high as the corridor there, unless the row has a width or height of its own.",
   "walls": [
     {"model": "ES", "x": -15.4, "y": 2.79, "z": -237.37, "ax": -1.0, "az": 0.0, "depth": 1.0},
@@ -42,7 +45,14 @@
     {"model": "ES", "x": 3.91, "y": 2.79, "z": -214.87, "ax": 0.01, "az": 1.0, "depth": 1.0},
     {"model": "ES", "x": 10.8, "y": 2.79, "z": -234.3, "ax": -0.01, "az": -1.0, "depth": 1.0},
     {"model": "ES", "x": 16.03, "y": 2.79, "z": -237.24, "ax": -1.0, "az": 0.01, "depth": 1.0},
+    {"model": "ENG_CCIT_ICT", "x": -224.76, "y": 5.95, "z": -262, "ax": 1.0, "az": 0.0, "depth": 1.2},
+    {"model": "ENG_CCIT_ICT", "x": -172, "y": 3.13, "z": -309.88, "ax": 0.0, "az": -1.0, "depth": 1.2},
+    {"model": "ENG_CCIT_ICT", "x": -166.05, "y": 3.13, "z": -304.3, "ax": 1.0, "az": 0.0, "depth": 1.2},
+    {"model": "ENG_CCIT_ICT", "x": -166.04, "y": 5.95, "z": -267.6, "ax": -1.0, "az": 0.0, "depth": 1.4},
+    {"model": "ENG_CCIT_ICT", "x": -103.71, "y": 4.7, "z": -257.85, "ax": 0.948, "az": -0.319, "depth": 1.0},
+    {"model": "ENG_CCIT_ICT", "x": -102.46, "y": 4.7, "z": -257.51, "ax": -1.0, "az": 0.0, "depth": 1.0},
     {"model": "ES", "x": 4.5, "y": 2.79, "z": -238.4, "ax": 0, "az": 1, "depth": 9.0},
-    {"model": "ES", "x": 2.52, "y": 2.79, "z": -212.8, "ax": 1, "az": 0, "depth": 1.0}
+    {"model": "ES", "x": 2.52, "y": 2.79, "z": -212.8, "ax": 1, "az": 0, "depth": 1.0},
+    {"model": "ENG_CCIT_ICT", "x": -171.81, "y": 7.1, "z": -236.53, "ax": 0, "az": 1, "depth": 2.1}
   ]
 }

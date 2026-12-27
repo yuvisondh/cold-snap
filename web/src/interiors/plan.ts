@@ -56,8 +56,9 @@ export interface Sign {
 /**
  * The outline of a passage that no City building covers. Edge k runs from corner k to the next; `ends` lie inside a building.
  * `frames` carry it, clear of roads: x, z, the direction of the passage and from its middle to a column, five numbers each.
+ * One with a `wall` colour closes the open slot between two buildings: it has no windows and stands on the ground.
  */
-export interface Outside { y: number; h: number; ring: number[]; ends: number[]; frames: number[] }
+export interface Outside { y: number; h: number; ring: number[]; ends: number[]; frames: number[]; wall?: number }
 
 export interface Plan {
   pieces: Piece[];
