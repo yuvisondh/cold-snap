@@ -25,7 +25,7 @@ export interface CityStreets {
   drains: [number, number, number][];
   manholes: [number, number, number][];
   potholes: [number, number, number][];
-  heaps: [number, number, number][];
+  heaps: [number, number, number, number][];
 }
 
 /** x, z, arm direction, height, kind, 1 when painted green. */
@@ -47,21 +47,21 @@ export interface MappedStreets {
   /** Two ends and whether it is a ladder crossing. */
   crossings: [number, number, number, number, number][];
   /** Lower end first where the map says so. */
-  steps: { p: number[]; w: number; n: number; rail: boolean }[];
+  steps: { p: number[]; w: number; n: number; rail: boolean; ramp?: boolean }[];
   walls: { p: number[]; k: string }[];
   /**
    * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
-   * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
+   * every point the floor and the ground to the left and right. `end`: a roller door closes the deep end, `house`: with a building over it.
    */
   /** `track`: the cutting of the railway, whose walls stand beside the rails in the vehicles module. Ends with the mouth of a tunnel. */
-  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; track?: boolean }[];
+  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; house?: boolean; track?: boolean }[];
   /** Gravel between the tracks as high as the stones under the rails: a shallow dish on that side in place of the trench. */
   gravel: number[][][];
   /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
   trodden: number[][];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
-  /** Shovelled heaps at the corners of lawns: x, z, radius. */
+  /** Shovelled heaps at the corners of lawns: x, z, radius, turn. */
   heaps: CityStreets["heaps"];
 }
 
@@ -85,6 +85,9 @@ export const SINK = 0.9;
 
 /** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
 export const TRENCH = 3.4;
+
+/** The ground dips by this much in the last half metre before the trench. Snow lies thin there, or it would stand cut off behind the cap of the wall. */
+export const SHOULDER = 0.02;
 
 /** Walls count within this many metres. Beyond it the same number tells how deep a hole is, so that no wall seems to stand along the rim of a hole. */
 export const WALL = 1.6;
@@ -292,7 +295,7 @@ export class Heights {
   /** Ground without steps. */
   ground(x: number, z: number, holes: boolean): number {
     const s = this.sample(x, z);
-    if (!s) return this.base(x, z) + this.level(x, z);
+    if (!s) return this.base(x, z) + Math.min(this.level(x, z), -this.deep(x, z));
     const sunk = holes ? s.sink : this.deep(x, z);
     return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - sunk;
   }
@@ -390,15 +393,17 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+export function lying(s: { low: number; clear: number; wall: number; curb: number; sink?: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+  const { sink = 0 } = s;
   const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
   const open = smooth(-s.clear - 0.5);
-  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  const thin = 1 - 0.6 * smooth(sink / SHOULDER) * smooth((0.6 - sink) / 0.3);
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4)) * thin;
   // Old banks have sunk and gone smooth, fresh ones are high and broken into blocks. Tracks cut through both.
   const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods + 0.12) / 0.4) - 0.4);
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
   // Shovelled edge beside walks.
-  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
+  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail) * thin;
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);

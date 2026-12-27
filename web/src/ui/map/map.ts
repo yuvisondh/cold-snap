@@ -67,6 +67,11 @@ export class CampusMap {
     this.canvas.addEventListener("keydown", (e) => this.key(e));
     this.listenForDrags();
     new ResizeObserver(([entry]) => this.resize(entry!.contentRect)).observe(this.canvas);
+    // The browser empties both pictures when it takes the graphics chip away.
+    for (const each of [this.canvas, this.base]) each.addEventListener("contextrestored", () => {
+      this.baseView.scale = 0;
+      this.draw();
+    });
   }
 
   async load(): Promise<void> {

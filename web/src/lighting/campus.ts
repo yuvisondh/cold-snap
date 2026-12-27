@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector2, type WebGPURenderer } from "three/webgpu";
+import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, RGFormat, Vector2, type WebGPURenderer } from "three/webgpu";
 import { Fn, int, max, mix, smoothstep, texture, uv, vec2, vec4 } from "three/tsl";
 import { buildingGeometry } from "../world/buildings";
 import { chipOnly } from "../world/upload";
@@ -69,7 +69,7 @@ export const mapUv = (xz: Vec2): Vec2 => xz.sub(vec2(CAMPUS.minX, CAMPUS.minZ)).
 export class CampusMap {
   private readonly heights: DataTexture;
   private readonly made = target("campus map", COLS, ROWS);
-  private readonly work = [target("sun height a", COLS, ROWS), target("sun height b", COLS, ROWS)];
+  private readonly work = ["a", "b"].map((name) => target(`sun height ${name}`, COLS, ROWS, { format: RGFormat }));
   private readonly source;
   private readonly stride = perFrame(new Vector2());
   private readonly drop = perFrame(new Vector2());

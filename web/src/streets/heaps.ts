@@ -3,7 +3,7 @@ import { BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternio
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import type { Heights } from "./heights";
+import type { CityStreets, Heights } from "./heights";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -13,14 +13,13 @@ const [CLOSE, GONE] = [60, 600];
 /** Above 1, peaks are blunt and feet run out flat. */
 const HUMP = 1.25;
 
-/** x, z, metres across from the middle. */
-type Heap = [number, number, number];
+/** x, z, metres across from the middle, and how far it is turned in radians: with the heap, so that it stays as it is when others go. */
+type Heap = CityStreets["heaps"][number];
 /** How deep the foot of a heap lies in the ground. */
 const SUNK = 0.15;
 /** Lumps reach this far beyond the smooth shape, which is one metre in radius. */
 const REACH = 1.25;
 
-const turnOf = (i: number) => i * 2.4;
 /** Half length, height and half width of a heap, or null when there is too little snow for one. */
 function sizeOf(radius: number, depth: number): [number, number, number] | null {
   if (depth <= 0.03) return null;
@@ -29,9 +28,9 @@ function sizeOf(radius: number, depth: number): [number, number, number] | null 
 }
 
 /** Where the drawn shape of a heap goes, or null when there is too little snow for one. */
-export function heapPlace([x, z, radius]: Heap, i: number, depth: number, base: (x: number, z: number) => number): Matrix4 | null {
+export function heapPlace([x, z, radius, turn]: Heap, depth: number, base: (x: number, z: number) => number): Matrix4 | null {
   const size = sizeOf(radius, depth);
-  return size && new Matrix4().compose(new Vector3(x, base(x, z) - SUNK, z), new Quaternion().setFromAxisAngle(UP, turnOf(i)), new Vector3(...size));
+  return size && new Matrix4().compose(new Vector3(x, base(x, z) - SUNK, z), new Quaternion().setFromAxisAngle(UP, turn), new Vector3(...size));
 }
 
 /** Metres of ploughed snow standing on `ground` at a point, for this depth of snow on the lawns. Heaps are placed by the ground without curbs, `base`. */
@@ -51,10 +50,10 @@ export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => num
   return (x, z, depth) => {
     let high = 0;
     for (const i of near.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
-      const [hx, hz, radius] = heaps[i]!;
+      const [hx, hz, radius, turn] = heaps[i]!;
       const size = sizeOf(radius, depth);
       if (!size) return 0;
-      const [c, s] = [Math.cos(turnOf(i)), Math.sin(turnOf(i))];
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
       const [dx, dz] = [x - hx, z - hz];
       top ??= topOf(mound(11));
       const up = top((dx * c - dz * s) / size[0], (dx * s + dz * c) / size[2]);
@@ -117,11 +116,11 @@ export function createHeaps(world: World, heaps: Heap[], heights: Heights) {
       shown = depth;
       from.copy(eye);
       close.count = away.count = 0;
-      heaps.forEach((heap, i) => {
+      heaps.forEach((heap) => {
         const [x, z, radius] = heap;
         const far = Math.hypot(x - eye.x, z - eye.z);
         const large = Math.min(radius / 1.6, 1);
-        const place = far > GONE * large ** 2 ? null : heapPlace(heap, i, depth, (x, z) => heights.base(x, z));
+        const place = far > GONE * large ** 2 ? null : heapPlace(heap, depth, (x, z) => heights.base(x, z));
         if (!place) return;
         const mesh = far < CLOSE * large ? close : away;
         mesh.setMatrixAt(mesh.count++, place);
