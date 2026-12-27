@@ -67,6 +67,11 @@ describe("clothes for the weather", () => {
     for (const person of ["male-adult-15", "female-adult-06"]) for (const count of [32, 64])
       expect(chooseFigures(library, "warm", count, 1).filter((f) => f.person === person && !f.jacket).length, person).toBe(1);
   });
+
+  it("no pack goes over the loose ends of a headscarf, which would come through its straps", () => {
+    for (const season of ["cool", "warm"] as const) for (let seed = 1; seed < 40; seed++) for (const f of [...chooseFigures(library, season, 64, seed), visitorFigure(library, season, seed, false)])
+      if (f.wears.some((w) => w.startsWith("head ") && library.has("wrapped", w.slice(5)))) expect(f.bag, f.wears.join()).toBe(false);
+  });
 });
 
 describe("the visitor's own figure", () => {

@@ -132,7 +132,29 @@ def face(mesh, rgba, joints, covered, bald):
         rear = mesh.pos[:, 2] < eye[2] - 0.125
         clear = np.hypot(mesh.pos[:, 0], mesh.pos[:, 2] - joints["Neck"][2]) > 0.085
         skin &= ~((mesh.pos[:, 1] > eye[1] + 0.085) | (rear & ((mesh.pos[:, 1] > eye[1] - 0.055) | clear)))
-    mesh.slot = np.where(skin, SLOT["skin"], SLOT["hair"])
+    mesh.slot = np.where(blend(mesh, skin), SLOT["skin"], SLOT["hair"])
+
+
+def blend(mesh, skin, small=40):
+    """Gives islands of a few points to what lies around them: shine on a forehead is no hair. Left alone they get lost when
+    pack.mjs shrinks skin and hair on their own, and one looks through the hole at the inside of the head."""
+    # Points in one place are one point, or the seams of the picture would cut islands out of nothing.
+    place = np.unique(np.round(mesh.pos * 1e4).astype(int), axis=0, return_inverse=True)[1].ravel()
+    tri, count = place[mesh.tri], place.max() + 1
+    out = np.zeros(count, bool)
+    out[place] = skin
+    for _ in range(small):
+        pairs = tri[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+        alike = pairs[out[pairs[:, 0]] == out[pairs[:, 1]]]
+        island = connected_components(coo_matrix((np.ones(len(alike)), alike.T), (count, count)), False)[1]
+        shore = pairs[out[pairs[:, 0]] != out[pairs[:, 1]]].ravel()
+        lost = np.isin(island, island[shore]) & (np.bincount(island)[island] < small)
+        if not lost.any():
+            break
+        # The smallest first: an island in an island must not turn over together with it.
+        least = np.bincount(island)[island][lost].min()
+        out[lost & (np.bincount(island)[island] == least)] ^= True
+    return out[place]
 
 
 def main():

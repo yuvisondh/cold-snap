@@ -80,8 +80,11 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     shell.sheet = new Sheet(simple ? 0.5 : 1, [...signed]);
     picture = texture(shell.sheet.texture, uv()).rgb.mul(attribute<"vec4">("tint", "vec4").rgb) as unknown as V3;
   };
+  // Paint is drawn towards the viewer, the more the flatter one looks at it. Down a corridor, walls would cover their doors and boards.
+  const painted = (name: string, inputs = {}) => Object.assign((world.material(name) as SurfaceMaterial).with(inputs), { polygonOffsetFactor: 0 });
   const material = (family: string): Material => {
-    if (family === "print") return (world.material("paint") as SurfaceMaterial).with({ tint: picture });
+    if (family === "print") return painted("paint", { tint: picture });
+    if (family === "paint") return painted("paint#vertex");
     // Pictures with a lamp behind them. The lamp material glows at five times its colour.
     if (family === "show") return (world.material("light") as SurfaceMaterial).with({ tint: picture.mul(0.32) as unknown as V3 });
     return family === SHADE ? new MeshBasicNodeMaterial() : world.material(`${family}#vertex`);
