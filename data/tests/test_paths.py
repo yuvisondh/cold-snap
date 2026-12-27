@@ -164,3 +164,10 @@ def test_outdoor_lines_enter_buildings_through_the_middle_of_a_door():
     changed, left = door_lines.through_doors(paths, load("osm/openings.json"), load("osm/indoor.json"), load("city/buildings.json"), door_lines.Terrain())
     assert not changed and json.dumps(paths) == before
     assert len(left) <= 2  # a stub at MSC and one at ST end in a room without a door
+
+
+def test_entrances_stand_at_their_modelled_doors():
+    doors = [(o["x"], o["z"]) for o in door_lines.load("osm/openings.json") if o["kind"] == "door"]
+    spots = [d.get("door", d["wall"])[:2] for p in GRAPH["places"].values() for d in p["entrances"]]
+    beside = [s for s in spots if 0.31 < min(np.hypot(*np.subtract(s, d)) for d in doors) < 3]
+    assert not beside

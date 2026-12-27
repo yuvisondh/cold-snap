@@ -248,9 +248,11 @@ export async function create(world: World): Promise<Module> {
         const [x, z] = [p.x + p.dz * side, p.z - p.dx * side];
         puffs.add(x, p.y + height, z, -p.dx * 0.9 + p.dx * v * 0.4 + j() * 0.3, 0.35, -p.dz * 0.9 + p.dz * v * 0.4 + j() * 0.3, 0.12, 0.42, 0.34 * cold, 1.6 + random());
       }
-      if (loose > 0.15 && v > 4 && random() < dt * v * 0.9 * loose) {
+      // Tyres throw up twice as much water as snow, and a bus more than a car.
+      if (loose > 0.15 && v > 4 && random() < dt * v * (snowy ? 0.9 : 1.8) * loose) {
         const side = (random() < 0.5 ? -1 : 1) * width * 0.38;
-        puffs.add(p.x + p.dz * side, p.y + 0.2, p.z - p.dx * side, p.dx * v * 0.45 + j(), 0.5 + random() * 0.4, p.dz * v * 0.45 + j(), 0.25, snowy ? 0.9 : 0.6, (snowy ? 0.2 : 0.13) * Math.min(v / 14, 1) * loose, 0.8 + random() * 0.7);
+        const big = width / 1.85;
+        puffs.add(p.x + p.dz * side, p.y + 0.2, p.z - p.dx * side, p.dx * v * 0.45 + j(), 0.5 + random() * 0.4, p.dz * v * 0.45 + j(), 0.25 * big, 0.9 * big, (snowy ? 0.2 : 0.17) * Math.min(v / 11, 1) * loose, 0.8 + random() * 0.7);
       }
     };
     for (const car of traffic.cars) if (near(car.body[2]!.x, car.body[2]!.z)) give(traffic.at(car, car.length - 0.1, HERE), car.v, 1.85, 1, 0.3);
