@@ -13,8 +13,8 @@
       "part": "halls",
       "sides": ["E", "W", "S", "N"],
       "azimuth": 180,
-      "wall": "metal#c3c8ca",
-      "trim": "metal#c22a30",
+      "wall": "plastic#c3c8ca",
+      "trim": "plastic#c22a30",
       "window": {
         "type": "punched",
         "bay_m": 2.6,
@@ -34,7 +34,7 @@
     {
       "part": "halls",
       "sides": ["S", "N"],
-      "wall": "metal#4a5157",
+      "wall": "plastic#4a5157",
       "trim": "concrete#b9b5ab",
       "window": {
         "type": "curtainwall",
@@ -56,7 +56,7 @@
       "part": "connector",
       "sides": ["E", "W", "S", "N"],
       "wall": "glass#7b939a",
-      "trim": "metal#4a5157",
+      "trim": "plastic#4a5157",
       "window": {
         "type": "curtainwall",
         "bay_m": 1.5,

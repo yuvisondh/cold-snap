@@ -5,8 +5,8 @@ import itertools
 from kit import city
 from kit.wall import PANE
 
-SILVER, WHITE, DARK, SLATE, RED = "metal#c3c8ca", "metal#dfe3e3", "metal#424954", "metal#59616b", "metal#c21f2b"
-SHINE, LINE, PALE = "metal#363d48", "metal#22272e", "glass#93abae"
+SILVER, WHITE, DARK, SLATE, RED = "plastic#c3c8ca", "metal#dfe3e3", "plastic#424954", "plastic#59616b", "plastic#c21f2b"
+SHINE, LINE, PALE = "plastic#363d48", "metal#22272e", "glass#93abae"
 GLASS, CLEAR, CONC, ROOF = "glass#7b939a", "glass#5f7a85", "concrete#b9b5ab", "gravel#b9bab8"
 FIRST, FLOOR, TOP = 1.2, 2.88, 18.59
 SINGLE, PAIR = 1.72, 3.7
