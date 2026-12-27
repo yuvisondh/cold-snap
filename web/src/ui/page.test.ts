@@ -47,7 +47,7 @@ test("text on the glass reaches WCAG AA over anything the campus puts behind it"
   const css = read("./style.css");
   const block = (start: string) => css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start)));
   const glass = Number(/--glass: (\d+)%/.exec(css)![1]) / 100;
-  for (const [theme, behind] of [[block(":root {"), BEHIND.day], [block('[data-theme="night"] {'), BEHIND.night]] as const) {
+  for (const [theme, behind] of [[block(":root {"), BEHIND.day], [block('[data-theme="night"], body:has('), BEHIND.night]] as const) {
     const colour = (name: string) => rgb(theme.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!);
     const field = parseInt(theme.match(/--field: #[0-9a-f]{6}([0-9a-f]{2})/)![1]!, 16) / 255;
     for (const scene of behind) {

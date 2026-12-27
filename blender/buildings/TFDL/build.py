@@ -131,9 +131,15 @@ def _beyond(a, c):
 
 def entrance(cell):
     """Clear glass from the ground to the third floor behind a flat white canopy, then the skin again."""
-    below, doors, lobby, second, third, *upper = cell.rows(-cell.v0, 3.4, GROUND - 3.4, FLOOR, 4.2, FLOOR * 2 - 4.2, FLOOR, FLOOR, None)
+    below, doors, lobby, second, third, *upper = cell.rows(0.2 - cell.v0, 3.2, GROUND - 3.4, FLOOR, 4.2, FLOOR * 2 - 4.2, FLOOR, FLOOR, None)
     below.fill()
-    doors.recess(1.6).doors(FRAME, CLEAR, leaves=6)
+    # Three pairs of doors to the right of plain glass. People walk through the middle one (data/osm/openings.json).
+    panes, *parts = doors.recess(1.6, CONCRETE).cols(3.38, 1.9, 0.3, 2.4, 0.3, 1.9, None)
+    for part, pair in zip((panes, *parts), (0, 1, 0, 1, 0, 1, 0)):
+        if pair:
+            part.doors(FRAME, CLEAR)
+        else:
+            part.curtain(CLEAR, FRAME, cols=1.7, rows=(2.3,), out=0.05)
     lobby.curtain(CLEAR, FRAME, cols=1.6)
     for floor in (second, third):
         floor.curtain(CLEAR, FRAME, cols=1.6, rows=(2.4,))

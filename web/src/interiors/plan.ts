@@ -33,6 +33,8 @@ export interface Door {
   /** Middle of the sill on the City wall, and the way out. */
   x: number; y: number; z: number;
   ax: number; az: number;
+  /** Height of the hole, where the wall is too low for the usual 2.5 m. */
+  h?: number;
 }
 
 export interface Lift {

@@ -315,7 +315,7 @@ def ground_floor(b, block):
         plinth.fill(DARK)
         gaps, reader = (), None
         if wall.facing == "E":  # The doors under the cut corner.
-            left, door, right = glazed.cols(None, 2.4, None)
+            left, door, right = glazed.cols((wall.width - 2.4) / 2 + 0.6, 2.4, None)
             low, high = door.rows(2.38, None)
             low.doors(WHITE, LOW_GLASS)
             gaps, reader = [(door.u0, door.u1)], door.u1 + 0.3
@@ -323,7 +323,7 @@ def ground_floor(b, block):
             for side in (left, right):
                 side.curtain(LOW_GLASS, WHITE, cols=1.4, rows=(2.38,))
         elif wall.facing == "NE" and wall.points[0][0] < 30:  # The shared lobby beside the tower.
-            left, one, two, three, right = glazed.cols(wall.width - 7.6, 2.4, 0.5, 2.4, None)
+            left, one, two, three, right = glazed.cols(wall.width - 6.37, 2.4, 0.5, 2.4, None)
             for side in (left, two, right):
                 side.curtain(LOW_GLASS, WHITE, cols=1.5, rows=(2.38,))
             for door in (one, three):

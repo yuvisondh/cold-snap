@@ -64,6 +64,8 @@ def bay(cell, floor, doors=None, panes=1.15, door=None):
     Cells taller than one storey repeat that. `doors` is where a pair of doors starts, from the left. `door` puts a
     single one in the first (0) or last (-1) column."""
     near = cell.wall.b.level == 0
+    if doors is not None:  # People walk in here, so the sill lies on the ground in front of the doors.
+        floor = cell.wall.ground(cell.u0 + doors + 1.2, 0.5) + 0.06
     below, glass, head = cell.rows(max(0.05, floor - cell.v0), None, 0.2)
     below.fill()
     head.fill(FRAME)
@@ -202,8 +204,13 @@ def stage(b, wall):
             stone.fill()
             door.steel_doors(DOOR, steel=STEEL)
     wall.box(west - 0.12, west + 7.82, base + 4.95, base + 5.05, 0, 0.26, RIB)
-    # Railings guard the steps in front of both doors.
+    # A low concrete landing in front of both doors, with a railing on its edge and a step at the higher one.
     for u0, u1 in ((0.7, 2.6), (west + 7.5, wall.width - 0.5)):
+        if b.level == 0:
+            low = min(wall.ground(u, d) for u in (u0, u1) for d in (0.2, 1.7))
+            wall.box(u0, u1, low - 0.2, base, 0, 1.7, PIER, bevel=0.015)
+            if u0 < west:
+                wall.box(u1, u1 + 0.35, low - 0.2, (base + low) / 2, 0.2, 1.7, PIER, bevel=0.015)
         wall.railing([(u0, base, 1.6), (u1, base, 1.6)], FRAME, height=1.05, posts=1.0, rails=(0.15,), infill="bars")
 
 
@@ -290,7 +297,7 @@ def build(b):
                 near.fill()
                 far.fill()
                 x = wall.points[0][0]
-                bay(glass, floor, 0.8 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
+                bay(glass, floor, 1.84 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
             else:
                 wall.cell.fill()
     for tooth in teeth:
@@ -374,7 +381,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.5, None, 0.5)
                 start.fill()
                 end.fill()
-                bay(glass, floor, (glass.w - 2.4) / 2)
+                bay(glass, floor, (glass.w - 2.4) / 2 + 0.16)
             else:
                 wall.cell.fill()
 
@@ -427,8 +434,8 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.9, None, 0.9)
                 floor = highest(wall) + 0.05
                 low, high = glass.rows(4.9 - FLOOR - glass.v0, None)
-                bay(low, floor, (low.w - 2.4) / 2)
-                reader(wall, glass.u1 + 0.25, floor + 1.05)
+                bay(low, floor, (low.w - 2.4) / 2 - 0.43)
+                reader(wall, glass.u1 + 0.25, wall.ground(glass.u1) + 1.1)
                 high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
                 start.fill(PINK)
                 end.fill(PINK)

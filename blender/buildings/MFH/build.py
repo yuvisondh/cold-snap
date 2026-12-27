@@ -11,7 +11,7 @@ BRICK, PALE, SHADE = "brick#c98d7a", "precast#d3c8b8", "precast#8f877b"
 ROOF, PAVER, BAND, STEEL = "roof#b9bab8", "paving#aaa49b", "paving#77736d", "metal#a9aeb0"
 DARK, LENS = "metal#3d4245", "metal#ded9cb"
 FLOOR = -0.6  # World height that everything counts from: the ground at the main front.
-DECK = 1.18
+DECK = 1.46
 # World heights of the window sills and heads, storey by storey.
 SECOND, THIRD, FOURTH = (4.62, 7.3), (8.7, 11.4), (13.0, 15.75)
 FRAME_TOP, BEAM, GROOVE = 8.55, 6.65, 7.3
@@ -159,8 +159,8 @@ def build(b):
     pylon = block(b, [(36.95, 81.05), (40.95, 87.35), (39.0, 88.7), (35.0, 82.3)], 17.0, 1.2)
     link = block(b, [(18.1, 124.8), (19.3, 127.1), (32.2, 119.8), (30.9, 117.5)], 8.3, 0.13, PALE, foot=3.9)
     rim = block(b, [(76.2, 78.2), (81.2, 78.9), (83.5, 79.0), (85.2, 78.8), (87.5, 78.3), (90.6, 77.1), (93.9, 75.4), (94.4, 76.1), (92.5, 77.1), (88.7, 78.7), (86.6, 79.4), (82.7, 79.7), (76.2, 79.0)], 1.69, 0, PALE)
-    court = block(b, ledge([(82.65, 118.35), (87.5, 118.4)]), 1.6, 0, PALE)
-    yard = block(b, ledge([(111.6, 100.5), (107.5, 104.9)]), 1.6, 0, PALE)
+    court = block(b, ledge([(82.65, 118.35), (87.5, 118.4)]), 1.6, 0, PALE, foot=-2.9)
+    yard = block(b, ledge([(111.6, 100.5), (107.5, 104.9)]), 1.6, 0, PALE, foot=-3.1)
     first.bend = second.bend = third.bend = rim.bend = 25
 
     # The outer sides: the frame with glass or brick between its piers, and the two brick storeys over it.
@@ -281,7 +281,7 @@ def build(b):
             bricks(b, upper)
         else:
             wall.cell.fill()
-    b.place(81.95, 107.95, 90, y=DECK - FLOOR).box(-0.32, 0.32, 0, BEAM - DECK, -0.32, 0.32, BRICK, bevel=0.02)
+    b.place(81.95, 107.95, 90, y=DECK - FLOOR).box(-0.32, 0.32, -0.3, BEAM - DECK, -0.32, 0.32, BRICK, bevel=0.02)
 
     # The terraces towards the round plaza.
     for wall in third.walls:
@@ -346,7 +346,7 @@ def build(b):
             foot.fill(PALE)
             lintel.fill(PALE)
             reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
-            one, door, two = bay.recess(0.5, PALE).cols(2.4, 2.2, None)
+            one, door, two = bay.recess(0.5, PALE).cols(2.45, 2.4, None)
             leaf, over = door.rows(2.4, None)
             leaf.doors(FRAME, GLASS)
             for part in (one, over, two):
@@ -388,7 +388,7 @@ def build(b):
             if wall.facing not in ("S", "SE", "E") or wall.width < 3:
                 wall.cell.fill()
                 continue
-            at = 3.38 if part is court else 3.93
+            at = 3.38 if part is court else 2.1
             left, glass, right = wall.cell.cols(at - 1.4, 2.8, None)
             for cell in (left, right):
                 cell.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
@@ -436,7 +436,7 @@ def ledge(points, thick=0.3):
 
 def paving_at(x, z):
     """World height of the plaza: the surveyed ground, without the sunken courts beside it and the planted mounds."""
-    return min(1.4, max(city.ground_at(x + dx, z + dz) for dx in (-1.6, 0, 1.6) for dz in (-1.6, 0, 1.6)))
+    return min(DECK, 0.02 + max(city.ground_at(x + dx, z + dz) for dx in (-1.6, 0, 1.6) for dz in (-1.6, 0, 1.6)))
 
 
 def guard(b, points):

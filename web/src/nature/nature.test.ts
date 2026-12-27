@@ -8,7 +8,7 @@ import { Area, Planted, type GroundFile } from "./areas";
 import { growth, tallest } from "./grass";
 import { lying } from "./litter";
 import { sprigSheet } from "./pictures";
-import { hedges, plant, plantCampus, withMapped, without, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
+import { hedges, plant, plantCampus, withMapped, without, type GardenFile, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
 import { Library } from "./plants";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
@@ -129,11 +129,13 @@ describe("the whole campus", () => {
   it("finds a shape of the right kind and a sound size for every plant in the data", () => {
     const library = new Library(kinds, growSprays());
     const planting = read<PlantingFile>("osm/planting.json");
-    const { plants } = plantCampus(library, city, read<OsmFile>("osm/trees.json"), planting, () => true, () => 0);
+    const beyond = read<GardenFile>("distance/trees.json");
+    const { plants, gardens } = plantCampus(library, city, read<OsmFile>("osm/trees.json"), planting, beyond, () => true, () => 0);
     const real = city.rows.filter(([, , kind]) => city.kinds[kind] !== "boulder").length;
     expect(plants.length).toBeGreaterThan(real - planting.gone.length + planting.rows.length);
     const { names } = library;
-    const wrong = plants.filter((p) => {
+    expect(gardens.length).toBe(beyond.rows.length);
+    const wrong = [...plants, ...gardens].filter((p) => {
       const shape = library.shapes[p.shape];
       return !shape || !kinds[names[p.kind]!]!.shapes.includes(shape) || ![p.x, p.y, p.z, p.wide, p.tall].every(Number.isFinite) || p.tall <= 0 || p.wide <= 0;
     });

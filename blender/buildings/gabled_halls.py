@@ -8,7 +8,7 @@ from kit import city
 from kit.wall import PANE
 from pitched import above, roof_edges, sides
 
-BRICK, CREAM, TAN, SHINGLE = "brick#8d7260", "stucco#cbb99b", "stucco#ad967c", "roof#6d625a"
+BRICK, CREAM, TAN, SHINGLE = "brick#9a7e66", "stucco#cbb99b", "stucco#ad967c", "roof#6d625a"
 BROWN, FRAME, GLASS, STONE = "metal#5a4a40", "metal#453b34", "glass#4a5254", "concrete#b5ad9f"
 TALL, OUT, SPLAY, BAND = 1.4, 0.55, 0.4, 0.45  # Height of a window, how far a bay stands out and narrows, brick over a window.
 

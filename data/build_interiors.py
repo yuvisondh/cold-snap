@@ -16,9 +16,9 @@ from pathlib import Path
 
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
-from shapely.ops import linemerge, unary_union, substring
+from shapely.ops import linemerge, nearest_points, substring, unary_union
 
 HERE = Path(__file__).parent
 STOREY = 4.2
@@ -32,9 +32,6 @@ CORE = 0.75
 """Room each walking line keeps to both sides, whatever else wants to be there."""
 CLEAR = 4.1
 """Air between a road and a bridge over it."""
-HUNG = {"2675945": 6.15}
-"""City shapes with walls down to the street although only a bridge hangs there, and the floor of that bridge.
-The library's is the second storey of both its buildings, as in their models."""
 SKIN = 0.22
 """From the inside of a wall to its outside, where no building stands around a passage."""
 PORCH = 0.6
@@ -239,7 +236,7 @@ SET_BACK = [
     (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
     (-31.87, -118.89, 0.68, 0), (10.44, -135.83, 0.87, 0), (-16.97, -260.86, 1.45, 0),
     # MacEwan Hall and Student Centre
-    (-33.64, -101.83, 0.32, 0), (-63.49, -59.81, -0.32, 0), (-75.27, -57.88, -0.34, 0), (-91.22, -52.3, -0.45, 0), (-111.3, -84.15, 0.92, 0),
+    (-32.91, -99.6, 0.32, 0), (-63.49, -59.81, -0.32, 0), (-75.27, -57.88, -0.34, 0), (-94.05, -50.8, -0.45, 0), (-111.3, -84.15, 0.92, 0),
     (-112.7, -32.2, -0.71, 0), (-163.4, -67.35, 0.86, 0), (-188.57, 16.95, 0.82, 0),
     # The library, Hunter Student Commons, Kinesiology, Olympic Oval
     (-65.12, 54.78, 1.88, 0), (12.52, 15.52, 1.18, 0), (28.72, -35.15, 0.34, 0), (-12.35, -11.77, 0.35, 0), (-227.34, 64.72, 1.01, 0),
@@ -255,6 +252,9 @@ SET_BACK = [
 ]
 """Doors whose wall in the finished building model stands behind the City's wall line, or before it (below 0), as measured
 there: spot on the City wall, metres behind it, and metres to the right as seen from outside."""
+
+LOW = {(86.03, 118.4): 2.15}
+"""Doors under a wall that is too low for the usual 2.5 m, and how high they are."""
 
 
 @functools.cache
@@ -385,7 +385,7 @@ def heights(graph, buildings, ground):
         extra += len(chain) - 2
         line = [tuple(nodes[n][:2]) for n in chain]
         middle = LineString(line).interpolate(0.5, normalized=True)
-        hung = next((HUNG[b["id"]] for b in buildings if b["id"] in HUNG and footprint(b).contains(middle)), None)
+        hung = next((b["over"] for b in buildings if "over" in b and footprint(b).contains(middle)), None)
         deck = (hung or deck_floor(roofs, line) or road_floor(graph, roofs, line, ground)) if e["on"] == "bridge" else None
         for n in chain if deck else []:
             # Where the ground comes up to the deck, the bridge has already landed.
@@ -663,6 +663,11 @@ def open_halls(pieces, inner):
         for part in parts(set_precision(p.shape, 0.001), 0.01):
             done.append(Piece(p.place, p.kind, part, p.y0, p.y1, p.line, p.core, p.h))
             done[-1].use = getattr(p, "use", None)
+    # Hairline scraps join the floor beside them.
+    for scrap in [p for p in done if p.shape.buffer(-0.05).is_empty]:
+        done.remove(scrap)
+        beside = max(done, key=lambda p: p.shape.intersection(scrap.shape.buffer(0.01)).area if p.y1 == scrap.y1 is None and abs(p.y0 - scrap.y0) < 0.02 else 0)
+        beside.shape = set_precision(max(parts(unary_union([beside.shape, scrap.shape.buffer(0.002, join_style="mitre")])), key=lambda g: g.area), 0.001)
     return done
 
 
@@ -791,7 +796,43 @@ def raise_walls(pieces, land, doors):
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
                 outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
                 walls.append([i, *a, *b, int(outside)])
-    return walls
+    return close_corners(walls, pieces, doors)
+
+
+def close_corners(walls, pieces, doors):
+    """Lets walls that end within 3 cm of each other meet in one point, or daylight shows through the joint."""
+    vertices = [MultiPoint([c for r in (p.shape.exterior, *p.shape.interiors) for c in r.coords]) for p in pieces]
+    corners = {}
+
+    def corner(i, x, z):
+        y, column, row = pieces[i].y(x, z), math.floor(x), math.floor(z)
+        around = [c for a in (-1, 0, 1) for b in (-1, 0, 1) for c in corners.get((column + a, row + b), [])]
+        near = [c for c in around if math.dist(c[:2], (x, z)) < 0.03 and abs(c[2] - y) < 0.5]
+        if near:
+            return min(near, key=lambda c: math.dist(c[:2], (x, z)))[:2]
+        own = nearest_points(vertices[i], Point(x, z))[0]
+        if math.dist((own.x, own.y), (x, z)) < 0.02:
+            x, z = own.x, own.y
+        corners.setdefault((column, row), []).append((x, z, y))
+        return x, z
+
+    met = [[w[0], *corner(w[0], *w[1:3]), *corner(w[0], *w[3:5]), w[5]] for w in walls]
+    met = [w for w in met if math.dist(w[1:3], w[3:5]) > 0.001]
+    # Where two floors touch at a slant, a stretch of wall can be missing between two ends. Only at public doors a wall ends for good.
+    for here, there in ((3, 1), (1, 3)):
+        upright = [w for w in met if w[5] < 2]
+        lines, spots = (STRtree([LineString([w[1:3], w[3:5]]) if whole else Point(w[there:there + 2]) for w in upright]) for whole in (True, False))
+        level = lambda k, x, z: abs(pieces[upright[k][0]].y(x, z) - pieces[w[0]].y(x, z)) < 1.5
+        for n, w in enumerate(upright):
+            end = tuple(w[here:here + 2])
+            joined = any(k != n and level(k, *end) for k in lines.query(Point(end).buffer(0.002), predicate="intersects"))
+            if joined or any(math.dist((d["x"], d["z"]), end) < 2 for d in doors):
+                continue
+            near = [upright[k][there:there + 2] for k in spots.query(Point(end).buffer(1.5), predicate="intersects") if k != n and level(k, *end)]
+            if near:
+                other = min(near, key=lambda q: math.dist(q, end))
+                met.append([w[0], *(end + tuple(other) if here == 3 else tuple(other) + end), w[5]])
+    return met
 
 
 def faces_in(p, a, b):
@@ -842,7 +883,8 @@ def list_doors(graph, nodes, floor, ground):
         # A bridge end is no door to the street below it.
         if abs(floor[d["node"]] - ground(*doorstep(nodes[d["node"]], d))) > 0.5:
             continue
-        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
+        low = LOW.get((round(wall[0], 2), round(wall[1], 2)))
+        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1], **({"h": low} if low else {})})
     return doors
 
 
@@ -978,7 +1020,7 @@ def build(graph, buildings, ground):
     pieces = lay_floors(graph, nodes, edges, y, inner, through) + halls
     # Below a hanging bridge nothing but the doorsteps of its buildings reaches out.
     steps = unary_union([strip(door_line(nodes[d["node"]], d)[0], DOOR) for _, d in open_doors(graph, nodes)])
-    for area, deck in [(footprint(b).buffer(0.25, join_style="mitre").difference(steps), HUNG[b["id"]]) for b in buildings if b["id"] in HUNG]:
+    for area, deck in [(footprint(b).buffer(0.25, join_style="mitre").difference(steps), b["over"]) for b in buildings if "over" in b]:
         for p in pieces:
             if max(p.y0, p.y1 or p.y0) < deck - 2 and p.shape.intersects(area):
                 p.shape = max(parts(p.shape.difference(area)), key=lambda g: g.area)
@@ -1007,7 +1049,7 @@ def build(graph, buildings, ground):
         "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
-    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
+    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": d.get("h", 2.5), "depth": 2.0} for d in doors]
     holes += [{"kind": "passage", **o, "height": HIGH + 0.1, "depth": 2.0} for o in passages]
     openings = [{"id": i, **o} for i, o in enumerate(holes)]
     return tidy(plan), tidy(openings), (nodes, edges, y, pieces, land)
