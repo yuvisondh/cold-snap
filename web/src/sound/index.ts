@@ -14,20 +14,18 @@ import type { Answer, Ask } from "./worker";
  *   mixer.ts    turns that into at most 24 voices with a volume, a side and a dullness
  *   recipes.ts  names every sound; air, steps, life, machines and body make them
  * Reads: `settings.sound` (0 is off), weather, player steps, traffic, `trains`, doors, race. Writes nothing.
- * Nothing at all happens before the first tap or key, and nothing plays in a hidden tab.
+ * The sound system is made while the campus loads, because that can hold up the page for a while. It stands still, and no
+ * sound is made, before the first tap or key. Nothing plays in a hidden tab.
  */
 
 const WAKERS = ["pointerdown", "pointerup", "touchend", "keydown", "keyup"] as const;
 
 export async function create(world: World): Promise<Module> {
   if (typeof Worker === "undefined" || typeof AudioContext === "undefined") return {};
-  let sound: Sound | null = null;
+  const sound = new Sound(world);
   // Kept for the whole visit: a phone call can stop the sound clock, and only a new touch may start it again.
-  const wake = () => {
-    if (world.settings.sound > 0) (sound ??= new Sound(world)).wake();
-  };
-  for (const kind of WAKERS) addEventListener(kind, wake, { capture: true, passive: true });
-  return { update: (dt) => sound?.update(dt) };
+  for (const kind of WAKERS) addEventListener(kind, () => sound.wake(), { capture: true, passive: true });
+  return { update: (dt) => sound.update(dt) };
 }
 
 class Sound {
@@ -38,12 +36,16 @@ class Sound {
   private readonly made = new Map<string, AudioBuffer[] | null>();
   private readonly air: Air = { wind: 0, leaves: 0, autumn: 0, straw: 0, night: 0, snowCover: 0 };
   private resting = false;
+  /** Somebody has touched the page with the sound on. */
+  private woken = false;
 
   constructor(private readonly world: World) {
     // On an iPhone this keeps to the silent switch and lets the visitor's own music go on.
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = "ambient";
     this.context = new AudioContext({ latencyHint: "balanced" });
+    // Some browsers let a page they know well play at once. It should still wait for the first touch.
+    void this.context.suspend();
     this.mixer = new Mixer(this.context, this.shelf);
     const around = new Around(world.buildings, world.places);
     this.scene = new Scene(world, this.mixer, around);
@@ -56,10 +58,6 @@ class Sound {
         return buffer;
       }));
     });
-    this.ask(world.ground.area);
-    // The first steps should not be silent ones.
-    this.look();
-    for (const surface of ["concrete", this.air.snowCover > 0.3 ? "snow" : "grass"]) this.shelf(footfall(surface, world.weather, this.air)[0]);
     onStep((surface, strength, left) => { if (this.awake) this.scene.step(surface, strength, left, this.air); });
     document.addEventListener("visibilitychange", () => this.settle());
   }
@@ -69,7 +67,14 @@ class Sound {
   }
 
   wake(): void {
-    if (!this.quiet && !this.awake) void this.context.resume();
+    if (this.quiet) return;
+    if (!this.awake) void this.context.resume();
+    if (this.woken) return;
+    this.woken = true;
+    this.ask(this.world.ground.area);
+    // The first steps should not be silent ones.
+    this.look();
+    for (const surface of ["concrete", this.air.snowCover > 0.3 ? "snow" : "grass"]) this.shelf(footfall(surface, this.world.weather, this.air)[0]);
   }
 
   private get quiet(): boolean {
@@ -89,6 +94,7 @@ class Sound {
 
   /** Fades out and stops the sound clock when nobody should hear anything, and comes back softly. */
   private settle(): void {
+    if (!this.woken) return;
     const { quiet } = this;
     this.mixer.loud(quiet ? 0 : this.world.settings.sound, quiet ? 0.12 : 0.6);
     if (quiet === this.resting) return;
@@ -99,7 +105,7 @@ class Sound {
 
   update(dt: number): void {
     this.settle();
-    if (this.resting || !this.awake) return;
+    if (!this.woken || this.resting || !this.awake) return;
     this.look();
     this.scene.update(dt, this.air);
   }
