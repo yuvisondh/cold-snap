@@ -1,7 +1,8 @@
-import type { Route, RouteOptions, Weather } from "../contracts";
+import type { Route, Weather } from "../contracts";
+import type { Wishes } from "../nav";
 import type { Settings, World } from "../world/world";
 import { STATION, type Spot } from "./search";
-import { isCold } from "./words";
+import { isCold, isSnowy } from "./words";
 
 export interface Saved extends Settings {
   /** "auto" follows daylight on campus: light glass by day, dark glass at night. */
@@ -82,13 +83,18 @@ export const touch = (): boolean => coarse?.matches ?? false;
 export const now = (): number => state.world?.time ?? Date.now();
 /** Where the person is, or null before 3D has started. */
 export const here = () => state.world?.player ?? null;
-/** Whether the weather that shows, or that somebody has just picked, sends people indoors. */
+/** The weather that shows, or that somebody has just picked. */
+const outside = (): Weather | null => (state.world ? state.world.weatherWish ?? state.world.weather : state.weather);
+/** Whether it sends people indoors. */
 export function coldOut(): boolean {
-  const weather = state.world ? state.world.weatherWish ?? state.world.weather : state.weather;
+  const weather = outside();
   return !!weather && isCold(weather);
 }
-/** What ways are looked for by. */
-export const wishes = (): RouteOptions => ({ preferIndoor: saved.options.indoors ?? coldOut(), stepFree: saved.options.stepFree });
+/** What ways are looked for by, and whether snow slows people down outside. */
+export function wishes(): Wishes {
+  const weather = outside();
+  return { preferIndoor: saved.options.indoors ?? coldOut(), stepFree: saved.options.stepFree, snow: !!weather && isSnowy(weather) };
+}
 /** Somebody turned the switch. Back where the weather has it, the weather decides again. */
 export const wantIndoors = (on: boolean): void => save({ options: { ...saved.options, indoors: on === coldOut() ? null : on } });
 export const startPoint = (): { x: number; z: number } => (state.from === "here" ? here() ?? STATION : state.from);
