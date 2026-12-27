@@ -8,7 +8,7 @@ import { fakePage, Tag } from "./page.testkit";
 /** What the guide shows and says, instead of a screen. `passing` is what the moment brings to somebody on the way. */
 const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknown, key: "", said: "" }));
 vi.mock("./screen", () => ({
-  map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; },
+  map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; void import("./voice").then(({ say }) => say(text)); },
   reshape: (change: () => void) => change(), refresh: () => (shown.face as Face | null)?.refresh?.(), showRoute: () => {},
   close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true, opened: () => null,
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
@@ -74,8 +74,20 @@ test("the same way without that wish says nothing of it", async () => {
 
 afterEach(() => { vi.useRealTimers(); });
 
+/** What a screen reader takes up from a box: words that stand in it for half a second. */
+function listen(box: unknown): string[] {
+  const heard: string[] = [];
+  let [words, since] = [(box as Tag).textContent, Infinity];
+  setInterval(() => {
+    const now = (box as Tag).textContent;
+    if (now !== words) [words, since] = [now, Date.now()];
+    else if (words && Date.now() - since >= 500 && heard.at(-1) !== words) heard.push(words);
+  }, 10);
+  return heard;
+}
+
 /** Somebody sets off, loses the way and gets another one. Answers what shows before that, after it, and once they have walked on. */
-async function stray(stepFree: boolean) {
+async function stray(stepFree: boolean, turn = 100) {
   vi.useFakeTimers();
   Object.assign(document, { hidden: false, body: { dataset: {} }, getElementById: () => ({ addEventListener: () => {} }) });
   vi.stubGlobal("window", globalThis);
@@ -87,8 +99,11 @@ async function stray(stepFree: boolean) {
   state.world = { player, heightAt: () => 0, teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
   state.from = "here";
   let offRoute = false;
-  guide.walker.progress = () => ({ along: 0, left: 500, secondsLeft: 400, step: 0, offRoute, arrived: false, next: { metres: 100 } });
+  let first: typeof state.route = null;
+  // Nobody is off a way that begins where they stand.
+  guide.walker.progress = () => ({ along: 0, left: 500, secondsLeft: 400, step: 0, offRoute: offRoute && state.route === first, arrived: false, next: { metres: state.route === first ? 100 : turn } });
   await guide.choose(spotById("GS")!);
+  first = state.route;
   guide.startGuide();
   startAmbient();
   await vi.advanceTimersByTimeAsync(1000);
@@ -96,6 +111,7 @@ async function stray(stepFree: boolean) {
   offRoute = true;
   await vi.advanceTimersByTimeAsync(3000);
   const lost = text(shown.passing);
+  const heard = listen((await import("./voice")).polite);
   await vi.advanceTimersByTimeAsync(3500);
   offRoute = false;
   await vi.advanceTimersByTimeAsync(1000);
@@ -109,7 +125,7 @@ async function stray(stepFree: boolean) {
   const gone = text(shown.passing);
   guide.clearRoute();
   vi.clearAllTimers();
-  return { before, lost, after, later, gone, said };
+  return { before, lost, after, later, gone, said, heard: heard.join(" | ") };
 }
 
 test("whoever strays sees the hints of the new way, until they have walked a little of it", async () => {
@@ -126,4 +142,11 @@ test("whoever strays without that wish sees no hints", async () => {
   const { lost, ...rest } = await stray(false);
   expect(lost).toContain("Back this way");
   for (const words of Object.values(rest)) expect(words).not.toMatch(HINTS);
+});
+
+test("a turn right at the start of the new way does not cut off its hints for a screen reader", async () => {
+  const { state } = await import("./state");
+  const { heard } = await stray(true, 5);
+  expect(state.route).toBeNull();
+  expect(heard).toMatch(/General Services Building\. \d+ min, [\d.]+ k?m\. Steep part\. Curbs not checked\. (Turn|Take|Go|Walk|Continue|Cross|Enter|Leave|Head)/);
 });
