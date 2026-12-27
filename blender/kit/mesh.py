@@ -8,6 +8,8 @@ from .city import ground_at
 FAMILIES = set("brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint "
                "asphalt paving rubber plastic fabric fence mesh lamp".split())
 AO_REACH = 6.0
+LARGE = 2.5  # Faces with a longer diagonal get the corner shade that fits their inside.
+SPOTS = np.array([[(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v] for u, v in ((0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8))])
 
 
 class Mesh:
@@ -100,6 +102,24 @@ def samples(a, level):
     return look, first, back.reshape(-1)
 
 
+def fit(a, openness, measure):
+    """Gives large faces the corner values that come closest to the true shade inside them. Shade ends a few metres from
+    what casts it, but colour runs on from corner to corner, so a small rail at one end would stain a whole wall."""
+    corners, values = [], []
+    for f in np.nonzero(a["keep"] & (a["count"] == 4))[0].tolist():
+        at = np.arange(a["start"][f], a["start"][f] + 4)
+        q, n = a["pos"][at], a["flat"][f]
+        if min(np.linalg.norm(q[2] - q[0]), np.linalg.norm(q[3] - q[1])) >= LARGE:
+            true = [measure((p + n * 0.03).tolist(), n.tolist()) for p in SPOTS @ q]
+            corners.append(at)
+            values.append(np.clip(np.linalg.solve(SPOTS, true), 0, 1))
+    if corners:  # Neighbours on one plane share their corners, so that no line shows where they meet.
+        corners, values = np.concatenate(corners), np.concatenate(values)
+        key = np.round(np.concatenate([a["pos"][corners] * 50, a["nor"][corners] * 20], 1)).astype(np.int64)
+        back = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1)
+        openness[corners] = (np.bincount(back, values) / np.bincount(back))[back]
+
+
 def bake(a, level):
     """Vertex colour, 0 to 1: openness, exposed edge, dirt, random number."""
     from mathutils import Vector
@@ -107,8 +127,9 @@ def bake(a, level):
     look, first, back = samples(a, level)
     cast = bvh(a, True)[0].ray_cast
     directions = hemisphere(20 if level == 0 else 14)
-    cache, openness = {}, np.empty(len(first))
-    for k, (p, n) in enumerate(zip(look[first].tolist(), nor[first].tolist())):
+    cache = {}
+
+    def measure(p, n):
         nk = (round(n[0], 2), round(n[1], 2), round(n[2], 2))
         rays = cache.get(nk)
         if rays is None:
@@ -120,9 +141,12 @@ def bake(a, level):
             distance = cast(p, ray, AO_REACH)[3]
             if distance is not None:
                 shade += 1 - distance / AO_REACH
-        openness[k] = 1 - shade / len(rays)
+        return 1 - shade / len(rays)
+
+    openness = np.array([measure(p, n) for p, n in zip(look[first].tolist(), nor[first].tolist())])[back]
+    fit(a, openness, measure)
     colour = np.empty((len(pos), 4))
-    colour[:, 0] = openness[back]
+    colour[:, 0] = openness
     colour[:, 1] = a["wear"][:, 0]
     dirt = a["wear"][:, 1].copy()
     # Splashes from the ground on upright faces.
