@@ -981,8 +981,12 @@ def list_hidden(pieces):
         across = LineString([(spot.x + w["az"] * s, spot.y - w["ax"] * s) for s in (-20, 20)])
         chord = min(lines_of(across.intersection(unary_union([p.shape.buffer(0.02) for p in level]))), key=lambda g: g.distance(spot))
         middle = spot if "width" in w else chord.interpolate(0.5, normalized=True)
-        hole = {"place": level[0].place, "x": middle.x, "y": min(p.y(spot.x, spot.y) for p in level) - 0.04, "z": middle.y, "ax": w["ax"], "az": w["az"],
-                "width": w.get("width", chord.length), "height": w.get("height", max(p.h for p in level) + 0.1), "depth": w["depth"]}
+        # along a ramp the hole starts at the lower end and reaches the ceiling of the upper one
+        ends = [(spot.x + w["az"] * s, spot.y - w["ax"] * s) for s in (-w["width"] / 2, w["width"] / 2)] if "width" in w else [(spot.x, spot.y)]
+        y = min(p.y(*e) for p in level for e in ends) - 0.04
+        rise = max(p.y(*e) for p in level for e in ends) - 0.04 - y
+        hole = {"place": level[0].place, "x": middle.x, "y": y, "z": middle.y, "ax": w["ax"], "az": w["az"],
+                "width": w.get("width", chord.length), "height": w.get("height", max(p.h for p in level) + 0.1) + rise, "depth": w["depth"]}
         if not any(same_way(o, hole) for o in out):
             out.append(hole)
     return out
@@ -1073,10 +1077,13 @@ def list_connectors(pieces):
         slot = Polygon([*one, *reversed(other)])
         spot = slot.centroid
         level = [p for p in pieces if p.shape.intersects(slot) and abs(p.y(spot.x, spot.y) - c["y"]) < 0.6]
-        body = max(parts(unary_union([p.shape for p in level]).buffer(SKIN, join_style="mitre").intersection(slot)), key=lambda g: g.area)
+        rooms = unary_union([p.shape for p in level])
+        body = max(parts(rooms.buffer(SKIN, join_style="mitre").intersection(slot)), key=lambda g: g.area)
         ring = orient(body.simplify(0.02)).exterior.coords[:-1]
         middles = [Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(ring, ring[1:] + ring[:1])]
-        ends = [k for k, m in enumerate(middles) if min(LineString(w).distance(m) for w in (one, other)) < 0.02]
+        beyond = [Point(m.x + (b[1] - a[1]) / math.dist(a, b), m.y - (b[0] - a[0]) / math.dist(a, b)) for m, a, b in zip(middles, ring, ring[1:] + ring[:1])]
+        # Open towards the two buildings, and where the corridor goes on beside the slot.
+        ends = [k for k, m in enumerate(middles) if min(LineString(w).distance(m) for w in (one, other)) < 0.02 or rooms.contains(beyond[k])]
         out.append({"y": max(p.y(spot.x, spot.y) for p in level), "h": min(HIGH, *(p.h for p in level)), "ring": [v for q in ring for v in q], "ends": ends, "frames": [],
                     "wall": int(c["wall"][1:], 16)})
     return out
