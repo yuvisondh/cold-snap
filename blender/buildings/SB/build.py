@@ -2,7 +2,7 @@
 podium of red-brown brick lecture rooms with pale caps."""
 
 GLASS, FRONT, FRAME = "glass#46525a", "glass#3c4a50", "metal#4a4541"
-BUFF, CAP, BRICK = "precast#d6c4a0", "precast#c9bfae", "brick#85584b"
+BUFF, CAP, BRICK = "precast#d8cbb0", "precast#c9bfae", "brick#85584b"
 WHITE, STEEL, ROOF, TAN = "metal#dcdad3", "metal#a3adb5", "gravel#9aa0a3", "gravel#b3a48e"
 EDGE, SOFFIT, SHADE = "precast#b3afad", "metal#8a7461", "metal#c9c5b8"
 JOINT = 1.4  # Upright joints in the brick, counted in the photo of the front.
@@ -32,7 +32,7 @@ def ribbed(b, wall):
     wide = wall.width / count
     base, shaft, band = wall.cell.rows(FOOT - FLOOR - wall.bottom, BAND - FOOT, None)
     base.fill(BRICK)
-    band.raised(0.2, BUFF).fill(BUFF)
+    band.raised(0.27, BUFF).fill(BUFF)
     sizes, v = [], shaft.v0
     for k in range(5):
         sill = LOW + PITCH * k - 1.0 - FLOOR
@@ -66,7 +66,7 @@ def ribbed(b, wall):
                     wall.sheet(inner.u0 + 0.05, inner.u1 - 0.05, inner.v0 + 0.05 + 4 * pick, inner.v1 - 0.05, inner.d - 0.008, SHADE, body=False)
     for i in range(count + 1 if b.level < 2 else 0):
         u = min(max(i * wide, 0.18), wall.width - 0.18)
-        wall.post(FOOT - FLOOR, BAND - FLOOR, [(u - 0.17, 0), (u - 0.02, 0.2), (u + 0.02, 0.2), (u + 0.17, 0)], BUFF, [0.1, 0.8, 0.8, 0.1], 0.25, b.chance(i, wall.points[0][0]), top=False, bottom=False)
+        wall.post(FOOT - FLOOR, BAND - FLOOR, [(u - 0.16, 0), (u - 0.03, 0.27), (u + 0.03, 0.27), (u + 0.16, 0)], BUFF, [0.1, 0.8, 0.8, 0.1], 0.25, b.chance(i, wall.points[0][0]), top=False, bottom=False)
 
 
 def plain(b, cell, wide):
@@ -104,6 +104,8 @@ def glazed(cell, floor, doors=None, depth=0.35, frame=FRAME):
         pair, above = pair.rows(2.4, None)
         above.curtain(FRONT, frame, cols=1.2, out=0.1, plate=True)
     pair.doors(frame, FRONT)
+    if near and not glass.hidden:  # A flat slab in front, where the ground dips at the wall.
+        wall.box(glass.u0 + doors - 0.3, glass.u0 + doors + 2.7, floor - 0.3, floor - 0.005, 0, 0.7, CAP)
     for part in (left, right):
         part.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.1, plate=True)
 
