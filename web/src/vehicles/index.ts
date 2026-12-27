@@ -67,7 +67,9 @@ export async function create(world: World): Promise<Module> {
   const wires = thinWires(tinted);
   part = "tracks";
   for (const piece of trackPieces(north, south, crossovers, land, world.tier, station.shadow)) {
-    add(piece.trim.geometry(), wires);
+    // Only pieces with an overhead wire carry the numbers that the wire look reads.
+    const trim = piece.trim.geometry();
+    add(trim, trim.hasAttribute("slide") ? wires : tinted);
     world.solids.push(add(piece.ballast.surfaceGeometry(), surface(world, "gravel#8f8b84")));
   }
   part = "shadows";
