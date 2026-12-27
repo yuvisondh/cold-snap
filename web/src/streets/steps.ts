@@ -92,7 +92,13 @@ export class Steps {
     if (!this.cells.size) return null;
     for (const stair of this.cells.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`) ?? []) {
       const { s, left, away } = stair.line.near(x, z);
-      if (away > stair.half + CHEEK || Math.abs(Math.abs(left) - away) > 0.01) continue;
+      const beyond = (s < 1e-6 || s > stair.line.length - 1e-6) && Math.abs(Math.abs(left) - away) > 0.01;
+      // At a turn the outer corner belongs to both straight pieces.
+      const beside = [s - 0.01, s + 0.01].some((d) => {
+        const q = stair.line.spot(d);
+        return Math.abs((x - q.x) * q.lx + (z - q.z) * q.lz) > stair.half + CHEEK;
+      });
+      if (beyond || beside) continue;
       for (const [from, to, y] of stair.treads) if (s >= from - 1e-6 && s <= to + 1e-6) return y;
     }
     return null;
@@ -155,9 +161,11 @@ export class Steps {
       if (line.length - profile.at(-1)![0] > 0.05) profile.push([line.length, top + 0.14]);
       const inner = sign * half;
       const outer = sign * (half + CHEEK);
+      const ground = line.stops(1).map((s) => { const [x, , z] = point(s, outer + sign * 0.1, 0); return this.heights.ground(x, z, false); });
+      const foot = Math.min(...ground) - 0.3;
       const cut = 0.012;
       const lanes = (y: number): [number, number][] => {
-        const list: [number, number][] = [[inner, y - 0.75], [inner, y - cut], [inner + sign * cut, y], [outer - sign * cut, y], [outer, y - cut], [outer, y - 1]];
+        const list: [number, number][] = [[inner, y - 0.75], [inner, y - cut], [inner + sign * cut, y], [outer - sign * cut, y], [outer, y - cut], [outer, Math.min(y - 1, foot)]];
         return sign > 0 ? list : list.reverse();
       };
       const rings = profile.map(([s, y]) => lanes(y).map(([o, h]) => point(s, o, h)));
@@ -191,7 +199,7 @@ export class Steps {
     for (const { line, half, treads, bottom } of this.stairs) {
       line.corners.slice(1).forEach((to, i) => {
         const from = line.corners[i]!;
-        const [a, b] = [line.spot(from + 0.001), line.spot(to - 0.001)];
+        const [a, b] = [line.spot(from), line.spot(to)];
         const high = treads.find(([, end]) => end >= to - 0.01)?.[2] ?? treads.at(-1)![2];
         for (const side of [1, -1]) {
           const o = side * (half + CHEEK / 2);
