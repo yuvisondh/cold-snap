@@ -10,7 +10,7 @@ import { light } from "./light";
 
 /** How far towards the sun a cascade looks for things that throw shadows: a tall tower at a very low sun. */
 const REACH = 900;
-/** Whose shadows cross the ground so fast that smoothing over time has to let go of the picture before. */
+/** Who moves so far from one frame to the next that a map drawn a frame ago would light them through where they stood. */
 const WALKERS = new Set(["crowd", "player"]);
 /** Half the sun's width as an angle, a little widened for the glow around it. */
 const SUN_RADIUS = 0.0047 * 1.25;
@@ -59,8 +59,7 @@ export class Shadows {
   private readonly centre = new Vector3();
   private readonly turn = new Matrix4();
   private readonly depth: DepthTexture;
-  /** Only people and animals, over the same ground as the nearest cascade. */
-  private readonly walked = new RenderTarget(512, 512, { count: 0 } as object);
+  /** Only people and animals, drawn every frame over the ground of the nearest cascade, which leaves them out. The layer after the last cascade. */
   private readonly walkers = new Scene();
   private count = 0;
 
@@ -68,15 +67,12 @@ export class Shadows {
   constructor(private readonly quality: ShadowQuality, private readonly campus: CampusMap, private readonly reversed: boolean) {
     const { radii, size } = quality;
     const depth = (this.depth = new DepthTexture(size, size, FloatType));
-    depth.image.depth = radii.length;
+    depth.image.depth = radii.length + 1;
     (depth as unknown as { isArrayTexture: boolean }).isArrayTexture = true;
     depth.name = "Lighting / sun shadows";
     depth.minFilter = depth.magFilter = NearestFilter;
-    this.target = new RenderTarget(size, size, { depth: radii.length, count: 0, useArrayDepthTexture: true } as object);
+    this.target = new RenderTarget(size, size, { depth: radii.length + 1, count: 0, useArrayDepthTexture: true } as object);
     this.target.depthTexture = depth;
-    this.walked.depthTexture = new DepthTexture(512, 512, FloatType);
-    this.walked.depthTexture.name = "Lighting / walkers' shadows";
-    this.walked.depthTexture.minFilter = this.walked.depthTexture.magFilter = NearestFilter;
     this.walkers.matrixWorldAutoUpdate = false;
     this.boxes = radii.map((radius) => perFrame(new Vector4(0, 0, radius, 0)));
     this.cameras = radii.map((radius) => {
@@ -99,8 +95,7 @@ export class Shadows {
     const { order } = this.quality;
     const turn = order[this.count++ % order.length];
     const due = this.cameras.map((_, i) => all || lost || i === turn);
-    this.walkers.children = this.quality.search ? scene.children.filter((o) => o.visible && WALKERS.has(o.userData["module"])) : [];
-    if (!due.some(Boolean) && !this.walkers.children.length) return;
+    const walkers = (this.walkers.children = scene.children.filter((o) => o.visible && WALKERS.has(o.userData["module"])));
 
     const { overrideMaterial } = scene;
     scene.overrideMaterial = this.walkers.overrideMaterial = this.material;
@@ -111,20 +106,20 @@ export class Shadows {
         renderer.setRenderObjectFunction(cast(renderer, i > 1));
         this.aimCamera(camera, i, this.centre.copy(eye).addScaledVector(view, this.quality.radii[i]! * this.quality.ahead[i]!));
         renderer.setRenderTarget(this.target, i);
+        for (const o of walkers) o.visible = i > 0;
         renderer.render(scene, camera);
       });
-      if (this.quality.search) {
-        renderer.setRenderObjectFunction(cast(renderer, false));
-        renderer.setRenderTarget(this.walked);
-        renderer.render(this.walkers, this.cameras[0]!);
-      }
+      for (const o of walkers) o.visible = true;
+      renderer.setRenderObjectFunction(cast(renderer, false));
+      renderer.setRenderTarget(this.target, this.cameras.length);
+      renderer.render(this.walkers, this.cameras[0]!);
     });
     scene.overrideMaterial = overrideMaterial;
   }
 
   /**
    * Draws things that have cast no shadow yet, until some milliseconds are spent, and gives back the rest. They land in
-   * the small map of walkers, which is drawn afresh later in the frame. Call before `update`.
+   * the map of walkers, which is drawn afresh later in the frame. Call before `update`.
    */
   prepare(renderer: WebGPURenderer, scene: Scene, things: Object3D[]): Object3D[] {
     const casters = things.filter((o) => o.castShadow);
@@ -140,7 +135,7 @@ export class Shadows {
         draw(object, ...rest);
         left.delete(object);
       }) as unknown as DrawObject);
-      renderer.setRenderTarget(this.walked);
+      renderer.setRenderTarget(this.target, this.cameras.length);
       renderer.render(scene, this.cameras[0]!);
     }));
     scene.overrideMaterial = overrideMaterial;
@@ -180,10 +175,7 @@ export class Shadows {
 
   /** How far from the sun's side the nearest thing at a texel is, 0 to 1, or very far where the map is empty. */
   private stored(texel: unknown, layer: unknown): Float {
-    return this.nearest(texture(this.depth).load(texel as never).depth(layer as never) as unknown as Float);
-  }
-
-  private nearest(depth: Float): Float {
+    const depth = texture(this.depth).load(texel as never).depth(layer as never) as unknown as Float;
     const far = (this.reversed ? depth.oneMinus() : depth).toVar();
     // Where nothing was drawn nothing stands in the way, however far behind the map the place in question lies.
     return far.lessThan(1).select(far, 1e6) as unknown as Float;
@@ -228,10 +220,17 @@ export class Shadows {
         const here = q.z.sub(box.w).sub(grain.mul(0.6).add(0.004)).toVar();
         const spin = noise.mul(Math.PI * 2).toVar();
         const [c, s] = [spin.cos().toVar(), spin.sin().toVar()];
+        const nearest = (texel: Vec2): Float => {
+          const found = this.stored(ivec2(texel), layer).toVar();
+          If(layer.equal(0), () => {
+            found.assign(found.min(this.stored(ivec2(texel), int(radii.length))));
+          });
+          return found.mul(range) as unknown as Float;
+        };
         // The map knows the depth in the middle of a texel. Compared with any other point, ground under a low sun shades itself in stripes.
         const behindAt = (offset: Vec2): Float => {
           const texel = middle.add(offset.mul(texels)).floor().toVar();
-          return here.add(texel.add(0.5).sub(middle).div(texels).dot(slope)).sub(this.stored(ivec2(texel), layer).mul(range)) as unknown as Float;
+          return here.add(texel.add(0.5).sub(middle).div(texels).dot(slope)).sub(nearest(texel)) as unknown as Float;
         };
         const around = ([x, y]: [number, number]): Vec2 => vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y)));
 
@@ -243,8 +242,7 @@ export class Shadows {
             const texel = corner.add(vec2(x, y));
             const share = (x ? part.x : part.x.oneMinus()).mul(y ? part.y : part.y.oneMinus());
             const offset = texel.add(0.5).sub(middle).div(texels);
-            const depth = this.stored(ivec2(texel), layer).mul(range) as unknown as Float;
-            lit.addAssign(here.add(offset.dot(slope)).lessThan(depth).select(share, 0));
+            lit.addAssign(here.add(offset.dot(slope)).lessThan(nearest(texel as unknown as Vec2)).select(share, 0));
           }
           return;
         }
@@ -277,19 +275,19 @@ export class Shadows {
 
   /** 1 on ground that somebody's shadow is crossing or has just left, 0 elsewhere. */
   crossed(place: Vec3): Float {
-    const map = texture(this.walked.depthTexture!);
     const box = this.boxes[0]!;
+    const { radii, size } = this.quality;
+    const texels = size / (radii[0]! * 2);
     return Fn(() => {
       const hit = float(0).toVar();
       const above = place.y.sub(this.campus.map.sample(mapUv(place.xz)).level(int(0)).a);
       const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
       If(above.abs().lessThan(0.3).and(this.holds(0, q as unknown as Vec3, float(0.96) as unknown as Float)), () => {
-        const spot = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).div(box.z.mul(2)).add(0.5).mul(512).toVar();
-        const here = q.z.sub(box.w).sub(0.1).div(extent(this.quality.radii[0]!).deep).toVar();
+        const spot = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).mul(texels).add(size / 2).toVar();
+        const here = q.z.sub(box.w).sub(0.1).div(extent(radii[0]!).deep).toVar();
         // A walker leaves a shadow's width behind in a few frames, so look about 15 cm around.
-        for (const [x, y] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]] as const) {
-          const depth = map.load(ivec2(spot.add(vec2(x, y)))).r as unknown as Float;
-          hit.assign(hit.max(this.nearest(depth).lessThan(here).select(1, 0)));
+        for (const [x, y] of [[0, 0], [-0.16, 0], [0.16, 0], [0, -0.16], [0, 0.16]] as const) {
+          hit.assign(hit.max(this.stored(ivec2(spot.add(vec2(x, y).mul(texels))), int(radii.length)).lessThan(here).select(1, 0)));
         }
       });
       return hit;
@@ -317,7 +315,6 @@ export class Shadows {
 
   dispose(): void {
     this.target.dispose();
-    this.walked.dispose();
     this.material.dispose();
   }
 }
