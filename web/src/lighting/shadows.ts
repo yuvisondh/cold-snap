@@ -1,14 +1,16 @@
 import {
   DepthTexture, DoubleSide, FloatType, Matrix4, NearestFilter, NoBlending, NodeMaterial, OrthographicCamera, RenderTarget, Vector3, Vector4,
-  type Material, type Object3D, type Scene, type WebGPURenderer,
+  Scene, type Material, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import { float, Fn, If, int, interleavedGradientNoise, ivec2, max, screenCoordinate, texture, vec2, vec3, vec4 } from "three/tsl";
-import type { CampusMap } from "./campus";
+import { mapUv, type CampusMap } from "./campus";
 import { aside, perFrame, type Float, type Vec2, type Vec3 } from "./gpu";
 import { light } from "./light";
 
 /** How far towards the sun a cascade looks for things that throw shadows: a tall tower at a very low sun. */
 const REACH = 900;
+/** Whose shadows cross the ground so fast that smoothing over time has to let go of the picture before. */
+const WALKERS = new Set(["crowd", "player"]);
 /** Half the sun's width as an angle, a little widened for the glow around it. */
 const SUN_RADIUS = 0.0047 * 1.25;
 
@@ -18,8 +20,10 @@ const golden = (i: number, count: number, spread: number): [number, number] => {
 };
 
 export interface ShadowQuality {
-  /** Metres each cascade reaches from the camera, near to far. */
+  /** Metres each cascade reaches from its centre, near to far. */
   radii: number[];
+  /** How far ahead of the camera each cascade is centred, as a share of its reach. */
+  ahead: number[];
   size: number;
   /** Which cascade each frame redraws, over and over. -1 for none. */
   order: number[];
@@ -42,8 +46,12 @@ export class Shadows {
   private readonly upward = perFrame(new Vector3(0, 1, 0));
   private readonly away = perFrame(new Vector3(0, 0, 1));
   private readonly aim = new Vector3();
+  private readonly centre = new Vector3();
   private readonly turn = new Matrix4();
   private readonly depth: DepthTexture;
+  /** Only people and animals, over the same ground as the nearest cascade. */
+  private readonly walked = new RenderTarget(512, 512, { count: 0 } as object);
+  private readonly walkers = new Scene();
   private count = 0;
 
   /** `reversed` when the renderer stores near as 1 and far as 0. */
@@ -56,6 +64,10 @@ export class Shadows {
     depth.minFilter = depth.magFilter = NearestFilter;
     this.target = new RenderTarget(size, size, { depth: radii.length, count: 0, useArrayDepthTexture: true } as object);
     this.target.depthTexture = depth;
+    this.walked.depthTexture = new DepthTexture(512, 512, FloatType);
+    this.walked.depthTexture.name = "Lighting / walkers' shadows";
+    this.walked.depthTexture.minFilter = this.walked.depthTexture.magFilter = NearestFilter;
+    this.walkers.matrixWorldAutoUpdate = false;
     this.boxes = radii.map((radius) => perFrame(new Vector4(0, 0, radius, 0)));
     this.cameras = radii.map((radius) => {
       const camera = new OrthographicCamera(-radius, radius, radius, -radius, 0, REACH + radius * 1.5);
@@ -70,8 +82,8 @@ export class Shadows {
     (this.material as unknown as { isShadowPassMaterial: boolean }).isShadowPassMaterial = true;
   }
 
-  /** Redraws the cascades that are due. `sun` points at the light. World matrices must be up to date. */
-  update(renderer: WebGPURenderer, scene: Scene, centre: Vector3, sun: Vector3, all: boolean): void {
+  /** Redraws the cascades that are due. `view` is where the camera looks, `sun` points at the light. World matrices must be up to date. */
+  update(renderer: WebGPURenderer, scene: Scene, eye: Vector3, view: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
     const turned = this.aim.angleTo(sun) > 0.0004;
     if (turned) {
@@ -83,19 +95,25 @@ export class Shadows {
     const { order } = this.quality;
     const turn = order[this.count++ % order.length];
     const due = this.cameras.map((_, i) => all || turned || i === turn);
-    if (!due.some(Boolean)) return;
+    this.walkers.children = this.quality.search ? scene.children.filter((o) => o.visible && WALKERS.has(o.userData["module"])) : [];
+    if (!due.some(Boolean) && !this.walkers.children.length) return;
 
     const { overrideMaterial } = scene;
-    scene.overrideMaterial = this.material;
+    scene.overrideMaterial = this.walkers.overrideMaterial = this.material;
     aside(renderer, () => {
       this.cameras.forEach((camera, i) => {
         if (!due[i]) return;
         // In the widest map a texel is a quarter of a metre: only buildings and trees, which bring shapes of their own.
         renderer.setRenderObjectFunction(cast(renderer, i > 1));
-        this.aimCamera(camera, i, centre);
+        this.aimCamera(camera, i, this.centre.copy(eye).addScaledVector(view, this.quality.radii[i]! * this.quality.ahead[i]!));
         renderer.setRenderTarget(this.target, i);
         renderer.render(scene, camera);
       });
+      if (this.quality.search) {
+        renderer.setRenderObjectFunction(cast(renderer, false));
+        renderer.setRenderTarget(this.walked);
+        renderer.render(this.walkers, this.cameras[0]!);
+      }
     });
     scene.overrideMaterial = overrideMaterial;
   }
@@ -193,6 +211,27 @@ export class Shadows {
     return lit;
   }) as unknown as (place: Vec3, normal: Vec3) => Float;
 
+  /** 1 on ground that somebody's shadow is crossing or has just left, 0 elsewhere. */
+  crossed(place: Vec3): Float {
+    const map = texture(this.walked.depthTexture!);
+    const box = this.boxes[0]!;
+    return Fn(() => {
+      const hit = float(0).toVar();
+      const above = place.y.sub(this.campus.map.sample(mapUv(place.xz)).level(int(0)).a);
+      const off = vec2(place.dot(this.across).sub(box.x), place.dot(this.upward).sub(box.y)).toVar();
+      If(above.abs().lessThan(0.3).and(max(off.x.abs(), off.y.abs()).lessThan(box.z.mul(0.96))), () => {
+        const spot = vec2(off.x, off.y.negate()).div(box.z.mul(2)).add(0.5).mul(512).toVar();
+        const here = place.dot(this.away).sub(box.w).sub(0.1).div(box.z.mul(1.5).add(REACH)).toVar();
+        // A walker leaves a shadow's width behind in a few frames, so look about 15 cm around.
+        for (const [x, y] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]] as const) {
+          const depth = map.load(ivec2(spot.add(vec2(x, y)))).r as unknown as Float;
+          hit.assign(hit.max((this.reversed ? depth.oneMinus() : depth).lessThan(here).select(1, 0)));
+        }
+      });
+      return hit;
+    })() as unknown as Float;
+  }
+
   /** Quick answer for a point in the air: one look at the middle cascade near by, the campus map further out. */
   inAir(place: Vec3): Float {
     const { radii, size } = this.quality;
@@ -215,6 +254,7 @@ export class Shadows {
 
   dispose(): void {
     this.target.dispose();
+    this.walked.dispose();
     this.material.dispose();
   }
 }

@@ -43,6 +43,14 @@ export class Clouds {
   private readonly newer;
   private readonly blend = perFrame(1);
   private readonly offset = perFrame(0);
+  /** Metres the clouds move until the live ones reach the sky being painted, and how far that sky is ahead of the one before. */
+  private readonly late = perFrame(new Vector2());
+  private readonly moved = perFrame(new Vector2());
+  /** Share of a new sky that is painted afresh; the rest is the one before, moved on. It takes the grain out. */
+  private readonly renew = perFrame(1);
+  private readonly painted = new Vector2();
+  private skies = 0;
+  private covered = 0;
   private readonly pass: Pass;
   private readonly shadowPass: Pass;
   private readonly shadowTarget = target("cloud shadows", 128, 128, { format: RedFormat, magFilter: LinearFilter });
@@ -68,21 +76,30 @@ export class Clouds {
   private readonly depth = mix(float(700), float(1100), light.cover);
 
   /** Light lost per metre at a point, given in metres from campus with the height separate. */
-  private readonly density = Fn(([p, height, crisp]: [Vec3, Float, Float]): Float => {
-    const level = height.sub(this.bottom).div(this.depth).toVar();
-    const q = p.sub(vec3(light.drift.x, 0, light.drift.y));
-    const shape = texture3D(this.noise, vec3(q.x, height, q.z).div(vec3(7400, 5200, 7400))).level(BASE).r;
-    // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
-    const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
-    const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
-    const rise = smoothstep(0, 0.12, level).mul(mix(fall(0.35, 1, level), fall(0.8, 1, level), smoothstep(0.7, 1, light.cover)));
-    const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
-    If(body.greaterThan(0), () => {
-      const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g;
-      body.subAssign(mix(float(0.5), wisps.oneMinus(), crisp).mul(0.42).mul(body.oneMinus().max(0)));
-    });
-    return body.saturate().mul(0.028);
-  }) as unknown as (p: Vec3, height: Float, crisp: Float) => Float;
+  private readonly density = this.body(false);
+  /** The same with the finest curls, for what the eye sees of a cloud. */
+  private readonly curled = this.body(true);
+
+  private body(curls: boolean) {
+    return Fn(([p, height, crisp]: [Vec3, Float, Float]): Float => {
+      const level = height.sub(this.bottom).div(this.depth).toVar();
+      const q = p.sub(vec3(light.drift.x, 0, light.drift.y));
+      const shape = texture3D(this.noise, vec3(q.x, height, q.z).div(vec3(7400, 5200, 7400))).level(BASE).r;
+      // Fields of cloud and open sky, a few kilometres apart, unless the sky is closed.
+      const field = texture3D(this.noise, vec3(q.x.div(31000), 0.37, q.z.div(31000))).level(BASE).r.sub(0.5);
+      const cover = light.cover.add(field.mul(light.cover).mul(light.cover.oneMinus()).mul(1.8)).toVar();
+      const rise = smoothstep(0, 0.12, level).mul(mix(fall(0.35, 1, level), fall(0.8, 1, level), smoothstep(0.7, 1, light.cover)));
+      const body = shape.sub(cover.max(0).pow(mix(float(1.7), float(0.6), cover.saturate())).mul(1.08).oneMinus()).mul(2.6).mul(rise).toVar();
+      If(body.greaterThan(0), () => {
+        const wisps = texture3D(this.noise, vec3(q.x, height, q.z).div(1150)).level(BASE).g.toVar();
+        if (curls) wisps.assign(mix(wisps, texture3D(this.noise, vec3(q.z, height, q.x).div(293)).level(BASE).g, crisp.mul(crisp).mul(0.4)));
+        // Firm cloud ends in billows. Thin cloud frays into threads instead of falling apart into balls.
+        const loss = mix(wisps, wisps.oneMinus(), smoothstep(0.08, 0.45, body));
+        body.subAssign(mix(float(0.5), loss, crisp).mul(0.42).mul(body.oneMinus().max(0)));
+      });
+      return body.saturate().mul(0.028);
+    }) as unknown as (p: Vec3, height: Float, crisp: Float) => Float;
+  }
 
   /** Share of sunlight that gets through the clouds to a point on the ground. */
   private shade(place: Vec2): Float {
@@ -112,6 +129,7 @@ export class Clouds {
       const near = reach(up, this.bottom).toVar();
       const far = reach(up, this.bottom.add(this.depth)).toVar();
       const stride = far.sub(near).div(steps).toVar();
+      const drawnAt = vec3(this.late.x, 0, this.late.y);
       const travelled = near.add(stride.mul(interleavedGradientNoise(screenCoordinate.xy.add(this.offset)).mul(0.7).add(0.15))).toVar();
       const lobe = (g: number) => float((1 - g * g) / (4 * Math.PI)).div(float(1 + g * g).sub(towards.mul(2 * g)).pow(1.5));
 
@@ -119,10 +137,10 @@ export class Clouds {
       const crisp = near.div(9000).negate().exp().toVar();
 
       Loop(steps, () => {
-        const p = d.mul(travelled).toVar();
+        const p = d.mul(travelled).add(drawnAt).toVar();
         // Height above ground that falls away over the horizon.
         const height = p.y.add(travelled.mul(travelled).div(2 * EARTH)).toVar();
-        const amount = this.density(p, height, crisp).toVar();
+        const amount = this.curled(p, height, crisp).toVar();
         If(amount.greaterThan(0.00002), () => {
           const shadow = float(0).toVar();
           Loop({ start: 0, end: lightSteps, type: "int", condition: "<" }, ({ i }) => {
@@ -170,7 +188,8 @@ export class Clouds {
       const tint = light.highCloudSun.mul(glow).mul(1.5).add(light.cloudShade.mul(mix(float(1.15), float(0.8), light.arch)));
       colour.addAssign(tint.mul(cover).mul(clear));
       clear.mulAssign(cover.oneMinus());
-      return vec4(colour, clear);
+      const from = d.mul(near.add(far).mul(0.5)).sub(vec3(this.moved.x, 0, this.moved.y)).normalize();
+      return mix(this.newer.sample(domeUv(from)).level(BASE), vec4(colour, clear), this.renew);
     })();
   }
 
@@ -185,6 +204,11 @@ export class Clouds {
     return max(this.shadowMap.sample(xz.sub(SHADOW_CENTRE).div(SHADOW_SPAN).add(0.5)).level(BASE).r, 0) as unknown as Float;
   }
 
+  /** The light has changed at once: nothing of the sky so far is worth keeping. */
+  restart(): void {
+    this.skies = this.tile = 0;
+  }
+
   /** Paints the next `pieces` of sky, or all of it at once. */
   update(renderer: WebGPURenderer, atOnce: boolean, pieces = 1): void {
     if (!atOnce && !pieces) return;
@@ -193,6 +217,15 @@ export class Clouds {
       const side = Math.sqrt(this.tiles);
       const tile = this.size / side;
       for (let left = atOnce ? this.tiles : pieces; left > 0; left--) {
+        if (atOnce || this.tile === 0) {
+          // Another amount of cloud is another sky, which must not show through.
+          if (Math.abs(light.cover.value - this.covered) > 0.03) this.skies = 0;
+          this.covered = light.cover.value;
+          this.moved.value.copy(light.drift.value).sub(this.painted);
+          this.painted.copy(light.drift.value);
+          this.renew.value = Math.max(1 / ++this.skies, 0.35);
+        }
+        this.late.value.copy(light.drift.value).sub(this.painted);
         const into = this.domes[this.writing]!;
         into.scissorTest = !atOnce;
         into.scissor.set((this.tile % side) * tile, Math.floor(this.tile / side) * tile, tile, tile);
