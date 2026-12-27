@@ -1,6 +1,14 @@
-import { Mesh, type BufferAttribute, type Material } from "three/webgpu";
+import { Box3, Frustum, Matrix4, Mesh, type BufferAttribute, type Camera, type Material } from "three/webgpu";
 import { attributes } from "./geometry";
 import { join, type Part } from "./parts";
+
+/** Metres around what a camera sees that go into the list along with it, so that walking seldom writes it anew. */
+const MARGIN = 15;
+/** How many drawings an owner stays in the list after a camera last saw it. The shadow squares take turns, a round is 8 at most. */
+const KEEP = 240;
+
+const frustum = new Frustum();
+const matrix = new Matrix4();
 
 /**
  * Many still things drawn as one mesh per material family. Each belongs to an owner
@@ -11,6 +19,9 @@ export class Pool {
   private readonly ranges: { owner: string; index: Uint32Array }[][] = [];
   private readonly hidden = new Set<string>();
   private stale = false;
+  /** Per owner of a watched pool: the box around it, the same with a margin, the drawing that last saw it, and whether it is in the list. */
+  private readonly places = new Map<string, { box: Box3; wide: Box3; seen: number; listed: boolean }>();
+  private drawings = 0;
 
   constructor(owners: Map<string, Part[]>, material: (family: string) => Material) {
     const families = new Map<string, { owner: string; part: Part }[]>();
@@ -36,7 +47,43 @@ export class Pool {
     this.stale = true;
   }
 
-  /** Call once per frame. Does nothing unless something was shown or hidden. */
+  /**
+   * Leaves out owners that no camera has in view. Asked at every drawing with the camera it is for, so an owner is there
+   * from the first drawing that needs it, also after a jump, and nobody has to know where the cameras are.
+   */
+  watch(owners: Map<string, Part[]>): void {
+    for (const [owner, parts] of owners) {
+      const box = new Box3();
+      for (const { position } of parts) box.union(new Box3().setFromArray(position));
+      this.places.set(owner, { box, wide: box.clone().expandByScalar(MARGIN), seen: -KEEP, listed: true });
+    }
+    for (const mesh of this.meshes) {
+      mesh.onBeforeRender = (_renderer, _scene, camera) => {
+        this.look(camera);
+        this.update();
+      };
+    }
+  }
+
+  private look(camera: Camera): void {
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    const now = ++this.drawings;
+    let missing = false;
+    for (const place of this.places.values()) {
+      if (!frustum.intersectsBox(place.box)) continue;
+      place.seen = now;
+      missing ||= !place.listed;
+    }
+    if (!missing && now % KEEP !== 1) return;
+    for (const place of this.places.values()) {
+      if (frustum.intersectsBox(place.wide)) place.seen = now;
+      const listed = now - place.seen < KEEP;
+      this.stale ||= listed !== place.listed;
+      place.listed = listed;
+    }
+  }
+
+  /** Call once per frame, unless the pool is watched. Does nothing unless something was shown or hidden. */
   update(): void {
     if (!this.stale) return;
     this.stale = false;
@@ -45,12 +92,15 @@ export class Pool {
       const index = geometry.index as BufferAttribute;
       let at = 0;
       for (const range of this.ranges[i]!) {
-        if (this.hidden.has(range.owner)) continue;
+        if (this.hidden.has(range.owner) || this.places.get(range.owner)?.listed === false) continue;
         (index.array as Uint32Array).set(range.index, at);
         at += range.index.length;
       }
       geometry.setDrawRange(0, at);
-      mesh.visible = at > 0;
+      // Nobody asks a hidden mesh what it has in view.
+      mesh.visible = at > 0 || this.places.size > 0;
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, at);
       index.needsUpdate = true;
     });
   }
