@@ -562,8 +562,8 @@ def cover_hair(mesh, under):
     return out
 
 
-def gaiter(fit, tile, rect):
-    """A tube of fleece pulled up over the nose."""
+def gaiter(fit, tile, rect, heads):
+    """A tube of fleece pulled up over the nose, wide enough for the chins of all these heads."""
     eye, centre = head_frame(fit.j)
     turn = np.linspace(-np.pi, np.pi, 21)
     front = (np.cos(turn) + 1) / 2
@@ -575,10 +575,10 @@ def gaiter(fit, tile, rect):
     mid = np.linspace(centre[2] + 0.005, fit.neck[2] + 0.012, rows)
     places = np.stack([0 * y, y, mid[:, None] * np.ones_like(y)], -1)
     dirs = np.broadcast_to(np.stack([np.sin(turn), 0 * turn, np.cos(turn)], -1), places.shape)
-    r = fill(cast(places, dirs, fit.head))
-    r = np.clip(r, 0.05, 0.13)
+    r = np.max([fill(cast(places, dirs, head)) for head in heads], 0)
+    r = np.clip(r, 0.05, 0.16)
     soft = gaussian_filter(r[:, :-1], (0.8, 1.1), mode=("nearest", "wrap"))
-    soft = np.concatenate([soft, soft[:, :1]], 1) + 0.006 + 0.012 * smooth(0.55, 1, k)
+    soft = np.maximum(np.concatenate([soft, soft[:, :1]], 1), r) + 0.006 + 0.012 * smooth(0.55, 1, k)
     p = places + dirs * soft[..., None]
     h, w = round(rect[3] * TILE), round(rect[2] * TILE)
     fold = folds((h, w), 24, anywhere(h, w, 0.25, 1), (40, 130), (3, 6), 0.004, (0, 0.1))

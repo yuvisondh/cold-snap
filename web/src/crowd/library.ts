@@ -5,6 +5,7 @@ import {
 
 /** Everything blender/people/ packed for the browser: body parts, garments, their pictures and their points. */
 
+/** What can have a colour of its own. A corner point has room for 16 of them. */
 export const SLOTS = ["skin", "hair", "top", "bottom", "shoes", "jacket", "second", "hat", "scarf", "glove", "bag", "own", "umbrella", "arms"] as const;
 export type Slot = (typeof SLOTS)[number];
 export type Sex = "f" | "m";
@@ -17,7 +18,7 @@ export interface Part {
   style?: string;
   /** Average brightness of each region, linear. */
   tone: Partial<Record<Slot, number>>;
-  /** Height of a coat's lower edge, metres. */
+  /** Height of the edge where what is under it ends: a coat over trousers, a boot, a gaiter over the chin. Metres. */
   hem?: number;
   skin?: number[];
   /** First point in the shared list, how many are there, and where the extra close-up points start. */

@@ -202,6 +202,7 @@ export class CrowdRenderer {
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
     const gloss = varyingProperty("float", "vPersonGloss") as unknown as F;
+    const cloth = varyingProperty("float", "vPersonCloth") as unknown as F;
     const load = (from: typeof this.current, x: I, y: I) => (from as unknown as { load(at: Node): V4 }).load(ivec2(x, y));
 
     const bend = Fn((builder: NodeBuilder) => {
@@ -260,6 +261,7 @@ export class CrowdRenderer {
         dye.assign(vec4(colour.rgb.div(tone), colour.a));
         // Strands and threads shade each other, so they mirror far less of the sky than their smooth shapes would.
         gloss.assign(slot.equal(SLOTS.indexOf("hair")).select(0.15, 0.4));
+        cloth.assign(slot.greaterThan(SLOTS.indexOf("hair")).and(slot.notEqual(SLOTS.indexOf("arms"))).select(1, 0));
       });
       normalLocal.assign(facing);
       if (needsMotion(builder)) positionPrevious.assign(was);
@@ -277,9 +279,9 @@ export class CrowdRenderer {
       const light = seen.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
       return mix(seen.rgb, dye.rgb.mul(light), dye.a.mul(seen.a)).min(0.85);
     })() as unknown as V3;
-    // Snow only settles on people while it falls: `open` is how much sky the surface under them says it sees.
+    // Snow only settles on clothes, and only while it falls: `open` is how much sky the surface under them says it sees.
     const base = this.world.material(look === "skin" ? "skin#ffffff" : "fabric#ffffff") as SurfaceMaterial;
-    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint: paint, wear: vec4(mix(float(0.2), float(0.62), this.snowing), 0, 0, who.w) as V4 });
+    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint: paint, wear: vec4(mix(float(0.2), float(0.62), this.snowing.mul(cloth)), 0, 0, who.w) as V4 });
     material.positionNode = bend;
     material.side = DoubleSide;
     material.specularIntensityNode = gloss;

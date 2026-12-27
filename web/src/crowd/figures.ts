@@ -115,7 +115,7 @@ export function chooseFigures(library: Library, season: Season, count: number, s
       wears.push(`jacket ${jacket}-${sex}`);
       if (hooded) wears.push(`hooded ${jacket}-${sex}`);
       else if (jacket !== "coat") wears.push(`hood ${jacket}-${sex}`);
-      if (random() < rules.neck) wears.push(random() < 0.55 || jacket === "coat" ? `scarf scarf-${sex}` : `gaiter gaiter-${sex}`);
+      if (random() < rules.neck) wears.push(random() < 0.55 || jacket === "coat" || !canHat ? `scarf scarf-${sex}` : `gaiter gaiter-${sex}`);
       const legs = library.parts.filter((p) => p.kind === "legs" && p.sex === sex);
       wears.push(`legs ${pick(random, legs).name}`);
       wears.push(random() < rules.gloves ? `gloves gloves-${sex}` : `hands ${person}`);
@@ -188,8 +188,8 @@ export class Wardrobe {
     const { library } = this;
     const hem = parts.find((p) => p.kind === "jacket")?.hem ?? Infinity;
     const boots = parts.find((p) => p.kind === "boots");
-    let shaft = 0;
-    if (boots?.style === "snow") library.triangles(boots, 1, (a) => (shaft = Math.max(shaft, library.height(a) - 0.045)));
+    const shaft = boots?.hem ?? 0;
+    const chin = parts.find((p) => p.kind === "gaiter")?.hem;
     // Under a raised hood hair stays inside: what would hang out below it or behind it is left out.
     const raised = parts.find((p) => p.kind === "hooded");
     let [floor, back] = [-Infinity, -Infinity];
@@ -207,6 +207,12 @@ export class Wardrobe {
       library.triangles(part, level, (a, b, c) => {
         const slot = library.slot(a);
         if (hatless && slot === "hat") return;
+        if (chin && (slot === "skin" || slot === "hair")) {
+          // Under a gaiter there is no skin, and no hair beside or before the ears. Its edge is highest at the nose.
+          const [x, y, z] = [0, 1, 2].map((k) => (library.read(a).at[k]! + library.read(b).at[k]! + library.read(c).at[k]!) / 3) as [number, number, number];
+          const edge = z > 0.05 ? chin + 0.03 : chin;
+          if (y < edge && y > chin - 0.2 && (slot === "skin" ? Math.abs(x) < 0.12 : z > -0.03)) return;
+        }
         if (raised && slot === "hair" && (outside(a) || outside(b) || outside(c))) return;
         if (legs) {
           const y = (library.height(a) + library.height(b) + library.height(c)) / 3;
@@ -249,7 +255,8 @@ export function chooseColours(figure: Figure, random: Random, out: Float32Array,
   const jacket = pick(random, figure.jacket === "coat" ? WOOL : COATS);
   const knit = pick(random, KNITS);
   set("jacket", jacket, 1);
-  set("second", random() < 0.5 ? pick(random, COATS) : jacket, 1);
+  // Another colour here would end in a blur, because colours are kept at the corners of the triangles.
+  set("second", jacket, 1);
   set("hat", knit, 1);
   set("scarf", random() < 0.4 ? knit : pick(random, KNITS), 1);
   set("glove", pick(random, GLOVES), 1);

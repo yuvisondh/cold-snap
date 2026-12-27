@@ -34,6 +34,34 @@ class Mesh:
         used, tri = np.unique(tri, return_inverse=True)
         return Mesh(self.pos[used], self.normal[used], self.uv[used], self.weight[used], self.slot[used], self.layer[used], tri.reshape(-1, 3))
 
+    def cut(self, y):
+        """The same mesh with an edge all the way round at this height, so that what is below can be left out cleanly."""
+        new, made, tris = {k: [getattr(self, k)] for k in ("pos", "normal", "uv", "weight", "slot", "layer")}, {}, []
+        above = self.pos[:, 1] >= y
+
+        def between(a, b, near):
+            """The point of an edge at the height of the cut, one for each side of it."""
+            key = (min(a, b), max(a, b), above[near])
+            if key not in made:
+                made[key] = len(self.pos) + len(made)
+                t = (y - self.pos[a, 1]) / (self.pos[b, 1] - self.pos[a, 1])
+                for k in ("pos", "normal", "uv", "weight"):
+                    new[k].append((getattr(self, k)[a] * (1 - t) + getattr(self, k)[b] * t)[None])
+                new["slot"].append(self.slot[[near]])
+                new["layer"].append(self.layer[[near]])
+            return made[key]
+
+        for tri in self.tri:
+            up = above[tri]
+            if up.all() or not up.any():
+                tris.append(tri)
+                continue
+            a, b, c = np.roll(tri, -int(np.argmax(up if up.sum() == 1 else ~up)))  # a is alone on its side
+            tris.append([a, between(a, b, a), between(a, c, a)])
+            tris.append([between(a, b, b), b, c])
+            tris.append([between(a, b, b), c, between(a, c, b)])
+        return Mesh(*(np.concatenate(new[k]) for k in ("pos", "normal", "uv", "weight", "slot", "layer")), tris)
+
     def centre(self):
         return self.pos[self.tri].mean(1)
 

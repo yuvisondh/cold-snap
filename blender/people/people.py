@@ -202,9 +202,10 @@ def main():
                 keep(f"{style}-{sex}", kind, sex, mesh, style=style, **({"hem": round(hem, 3)} if kind == "jacket" else {}))
         gear = sheet.reserve()
         hand = joints["R Hand"]
+        heads = [p["head"] for p in loaded.values() if p["sex"] == sex and p["plan"]["hat"]]
         extras = [
             ("scarf", "scarf", wd.scarf(fit, gear, (0, 0, 1, 0.16))),
-            ("gaiter", "gaiter", wd.gaiter(fit, gear, (0, 0.165, 1, 0.11))),
+            ("gaiter", "gaiter", wd.gaiter(fit, gear, (0, 0.165, 1, 0.11), heads)),
             ("snow", "boots", wd.boots(fit, gear, (0, 0.28, 0.5, 0.33))),
             ("leather", "boots", wd.boots(fit, gear, (0.5, 0.28, 0.5, 0.33), shaft=0.19, thick=0.004, kind="leather")),
             ("pack", "pack", wd.backpack(fit, gear, (0, 0.62, 0.7, 0.38))),
@@ -214,7 +215,15 @@ def main():
         ]
         sheet.tile(gear)
         for name, kind, mesh in extras:
-            keep(f"{name}-{sex}", kind, sex, mesh, style=name)
+            more = {}
+            if name == "snow":  # trousers end inside the shaft
+                more["hem"] = round(float(mesh.pos[:, 1].max()) - 0.045, 3)
+                for part in parts:
+                    if part["kind"] == "legs" and part["sex"] == sex:
+                        part["mesh"] = part["mesh"].cut(more["hem"])
+            if name == "gaiter":  # it hides everything of the face below the lowest place of its upper edge
+                more["hem"] = round(float(mesh.pos[:21, 1].min()), 3)
+            keep(f"{name}-{sex}", kind, sex, mesh, style=name, **more)
     for name, person in loaded.items():
         if not person["plan"]["hat"]:
             continue
