@@ -1,6 +1,6 @@
 import type { DepthTexture } from "three/webgpu";
 import {
-  float, Fn, fract, getViewPosition, If, interleavedGradientNoise, Loop, max, mix, screenCoordinate, texture, texture3D, time, uv, vec2, vec3, vec4,
+  float, Fn, fract, getViewPosition, If, interleavedGradientNoise, ivec2, Loop, max, mix, screenCoordinate, texture, texture3D, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { mapUv, type CampusMap } from "./campus";
@@ -21,8 +21,10 @@ const CARRY = 24;
 /** Morning mist lying in the hollows: it creeps along the drift that weather works out and glows in the low sun. */
 export class GroundMist {
   /** Red: sunlight caught, green: sky light caught, blue: share of the light behind that gets through, alpha: distance. */
+  private readonly rough = target("ground mist rough", 1, 1);
   private readonly made = target("ground mist", 1, 1);
   private readonly pass: Pass;
+  private readonly smooth: Pass;
 
   constructor(depth: DepthTexture, eye: Eye, private readonly campus: CampusMap, clouds: Clouds, shadows: Shadows) {
     const depths = texture(depth);
@@ -59,6 +61,25 @@ export class GroundMist {
         return vec4(sun.mul(mix(float(1 / (4 * Math.PI)), forward, 0.6)), sky, clear, p.z.negate().min(60000));
       })(),
     );
+    // A ray between trunks meets the sun in one step or in none, which would sparkle. Its neighbours looked at other places.
+    const rough = texture(this.rough.texture);
+    this.smooth = new Pass(
+      "ground mist",
+      Fn(() => {
+        const at = ivec2(screenCoordinate.xy).toVar();
+        const here = rough.load(at).toVar();
+        const sum = vec3(0).toVar();
+        const total = float(0).toVar();
+        for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+          const texel = rough.load(at.add(ivec2(x, y))).toVar();
+          // Only what lies at a similar distance, so that no trunk gets a rim. Beyond the edge the distance reads as 0.
+          const w = texel.a.sub(here.a).abs().div(here.a.mul(0.08).add(0.05)).negate().exp().toVar();
+          sum.addAssign(texel.rgb.mul(w));
+          total.addAssign(w);
+        }
+        return vec4(sum.div(total), here.a);
+      })(),
+    );
   }
 
   /** Light lost per metre at a place in the air. */
@@ -87,11 +108,13 @@ export class GroundMist {
   }
 
   setSize(width: number, height: number): void {
-    this.made.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
+    for (const each of [this.rough, this.made]) each.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
   }
 
   run(renderer: Parameters<Pass["run"]>[0]): void {
-    if (shared.mist.value > 0) this.pass.run(renderer, this.made);
+    if (shared.mist.value === 0) return;
+    this.pass.run(renderer, this.rough);
+    this.smooth.run(renderer, this.made);
   }
 
   /** Lays the mist over the light that comes from a distance. */
