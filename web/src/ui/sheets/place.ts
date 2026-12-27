@@ -1,4 +1,4 @@
-import type { Route } from "../../contracts";
+import type { Route, RouteStep } from "../../contracts";
 import { button, fold, h, icon, replace, toggle } from "../dom";
 import { factOf, servicesOf } from "../facts";
 import { cueAt, flyTo, jump, letGo, plan, setStep, startGuide } from "../guide";
@@ -7,7 +7,7 @@ import { stampOf } from "../saves";
 import type { Face } from "../screen";
 import { SPOTS, STATION, spotById, type Spot } from "../search";
 import { here, save, saved, startPoint, state } from "../state";
-import { strip } from "../faces";
+import { caveat, strip } from "../faces";
 
 const out = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
 
@@ -24,10 +24,12 @@ function startMenu(): HTMLElement {
   return h("div", { class: "actions" }, h("label", { htmlFor: "from" }, "From"), menu);
 }
 
+/** What is not certain about one step. */
+const doubts = ({ steep, unsure }: RouteStep) => [steep && "Steep part", unsure && "Not checked on site"].filter(Boolean).join(". ");
 const stepList = (route: Route) => h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
   h("li", { "aria-current": state.following && i === state.step ? "step" : null },
     h("button", { type: "button", onclick: () => setStep(i) }, icon(cueAt(i).glyph),
-      h("span", {}, step.text, step.unsure && h("small", { class: "quiet" }, " Not checked on site")), h("span", { class: "figure" }, metres(step.metres))))));
+      h("span", {}, step.text, doubts(step) && h("small", { class: "quiet" }, ` ${doubts(step)}`)), h("span", { class: "figure" }, metres(step.metres))))));
 
 /** Everything about a place and the way to it. */
 export async function placeSheet(spot: Spot): Promise<Face> {
@@ -55,6 +57,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, button(problem.fix, { class: "main", onclick: problem.run })),
       route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds)), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
       route && strip(route),
+      route && caveat(route),
       route && !state.following && h("div", { class: "actions" }, button("Go", { class: "main", onclick: startGuide })));
     steps.hidden = !route;
     replace(walked, route && stepList(route),

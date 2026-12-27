@@ -309,11 +309,16 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
     uses = collections.Counter(n for w in lines for n in w["nodes"])
     rims = {n for *_, rim in areas for n in rim}
     lifts = {n for n, t in tags.items() if t.get("highway") == "elevator"}
+    # A raised curb stops wheels on the crossing that it belongs to, or else on every line that meets it. At a bus stop
+    # the word means the edge of the platform, which people walk along.
+    raised = {n for n, t in tags.items() if t.get("kerb") == "raised" and t.get("highway") != "bus_stop"}
+    crossed = {n for w in lines if w["tags"].get("footway") == "crossing" for n in w["nodes"]}
     stops = rims | lifts | shut | {n for n, t in tags.items() if "entrance" in t} | {n for n, c in uses.items() if c > 1}
     for way in lines:
         ns, about, floor = way["nodes"], describe(way["tags"]), levels(way["tags"])
         if way["id"] in enclosed:
             about = by_hand(enclosed[way["id"]])
+        curbs = raised if about["on"] == "crossing" else raised - crossed
 
         def node(n):
             """Elevators become one node per floor, so that changing floor costs time."""
@@ -329,7 +334,8 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
             if i == len(ns) - 1 or ns[i] in stops:
                 part = ns[start : i + 1]
                 if not (shut - (keyed if "in" not in about else set())) & set(part) and inside.issuperset(part):
-                    graph.add(node(part[0]), node(part[-1]), about, [at[n] for n in part[1:-1]])
+                    high = way["tags"].get("kerb") == "raised" or not curbs.isdisjoint(part)
+                    graph.add(node(part[0]), node(part[-1]), about | ({"noWheels": True} if high else {}), [at[n] for n in part[1:-1]])
                 start = i
     for lift in lifts:
         floors = sorted((k for k in graph.at if str(k).startswith(f"{lift}@")), key=lambda k: float(k.split("@")[1]))

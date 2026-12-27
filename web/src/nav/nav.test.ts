@@ -4,10 +4,11 @@ import places from "../../../data/campus/places.json";
 import type { Route, RouteOptions } from "../contracts";
 import { hasReached } from "../game";
 import { Terrain } from "../world/terrain";
-import { isIndoors, makeNav, STATION } from "./index";
+import { isIndoors, makeNav, STATION, type PathEdge, type PathsFile } from "./index";
 
 const data = new URL("../../../data/", import.meta.url);
-const nav = makeNav(JSON.parse(readFileSync(new URL("osm/paths.json", data), "utf8")));
+const file: PathsFile = JSON.parse(readFileSync(new URL("osm/paths.json", data), "utf8"));
+const nav = makeNav(file);
 const bytes = readFileSync(new URL("city/terrain.bin", data));
 const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
 const ids = [...places.map((p) => p.id), STATION];
@@ -179,6 +180,72 @@ test("steps over guessed doors and hand-added links say so", () => {
   expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.unsure).toBe(true);
   expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.text).toMatch(/ to Energy/);
   expect(nav.route(STATION, "ICT", plain)!.steps.some((s) => s.unsure)).toBe(false);
+});
+
+/** A line west to east with a steep part and a curb on it, then one south, and perhaps a flat way round by the north. */
+function hill(round: boolean) {
+  const edge = (a: number, b: number, m: number, more = {}): PathEdge => ({ a, b, m, kind: "outdoor", on: "path", ...more });
+  const nodes = [[-50, 0], [0, 0], [100, 0], [100, 100], [150, 0], [0, -60], [100, -60], [100, 150]].map(([x, z]) => ({ x: x!, z: z! }));
+  const way = [edge(1, 5, 60), edge(5, 6, 100), edge(6, 2, 60)];
+  return makeNav({ nodes, places: {}, edges: [edge(0, 1, 50), edge(1, 2, 100, { steep: [[[40, 0], [45, 0]]], curb: true }), edge(2, 3, 100), edge(3, 7, 50), edge(2, 4, 50), ...(round ? way : [])] });
+}
+
+test("step-free walks go round a steep part, and name it where there is no way round", () => {
+  const [from, to] = [{ x: -40, z: 0 }, { x: 100, z: 120 }];
+  const round = hill(true).route(from, to, wheels)!;
+  expect(round.metres).toBeCloseTo(40 + 60 + 100 + 60 + 120, 3);
+  expect(round.steps.some((s) => s.steep)).toBe(false);
+  expect(round.curbs).toBeUndefined();
+  const over = hill(false).route(from, to, wheels)!;
+  expect(over.metres).toBeCloseTo(140 + 120, 3);
+  expect(over.steps.map((s) => s.steep)).toEqual([true, undefined]);
+  expect(over.curbs).toBe(true);
+  // Other walks take the short way and say nothing.
+  const plainly = hill(true).route(from, to, plain)!;
+  expect(plainly.metres).toBeCloseTo(260, 3);
+  expect(plainly.steps.some((s) => s.steep) || plainly.curbs).toBeFalsy();
+});
+
+test("only the part of a line that is walked counts as steep", () => {
+  const nav = hill(true);
+  const beyond = nav.route({ x: 60, z: 0 }, { x: 100, z: 50 }, wheels)!;
+  expect([beyond.metres, beyond.steps.some((s) => s.steep)]).toEqual([90, false]);
+  // Both ends on the line, one on each side of the steep part: round it, or over it where nothing else leads there.
+  expect(nav.route({ x: 20, z: 0 }, { x: 70, z: 0 }, wheels)!.metres).toBeGreaterThan(200);
+  const only = hill(false).route({ x: 20, z: 0 }, { x: 70, z: 0 }, wheels)!;
+  expect([only.metres, only.steps.map((s) => s.steep)]).toEqual([50, [true]]);
+});
+
+test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
+  const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
+  const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));
+  expect(parts.length).toBeGreaterThan(100);
+  const wrong: string[] = [];
+  let [count, steep, curbs] = [0, 0, 0];
+  eachPair(wheels, 1, (route, from, to) => {
+    if (!route) return;
+    count++;
+    if (route.curbs) curbs++;
+    if (!route.steps.some((s) => s.steep)) return;
+    steep++;
+    if (flat.route(from, to, wheels)) wrong.push(`${from} to ${to}`);
+  });
+  console.log(`${count} step-free routes, ${steep} with a steep part, ${curbs} over a curb that nobody has checked`);
+  expect(wrong).toEqual([]);
+});
+
+test("step-free routes keep off raised curbs", { timeout: 60_000 }, () => {
+  const raised = (JSON.parse(readFileSync(new URL("osm/street.json", data), "utf8")) as { kind: string; points: [number, number][]; tags: Record<string, string> }[])
+    .filter((t) => t.tags.kerb === "raised" && t.points.length === 1 && t.kind !== "highway=bus_stop").map((t) => t.points[0]!);
+  // Walks may pass such a curb along the sidewalk, but not over the crossing that it belongs to.
+  const high = file.edges.filter((e) => e.on === "crossing").map((e) => [nav.nodes[e.a]!, nav.nodes[e.b]!]).filter((ends) => ends.some((n) => raised.some(([x, z]) => Math.hypot(n.x - x, n.z - z) < 0.05)));
+  expect(high.length).toBeGreaterThan(10);
+  const over = new Set<string>();
+  for (const options of [wheels, { ...wheels, preferIndoor: true }]) eachPair(options, 1, (route, from, to) => {
+    const points = route?.steps.flatMap((s) => s.points) ?? [];
+    for (const ends of high) if (ends.every((n) => points.some((p) => Math.hypot(p.x - n.x, p.z - n.z) < 0.02))) over.add(`${from} to ${to} at ${ends[0]!.x}, ${ends[0]!.z}`);
+  });
+  expect([...over]).toEqual([]);
 });
 
 test("isIndoors is true in corridors and false outside", () => {

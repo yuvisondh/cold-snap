@@ -1,4 +1,7 @@
 """Rebuild every campus data file from its public source."""
+import os
+import subprocess
+
 import build_interiors
 import fetch_buildings
 import fetch_distance
@@ -21,3 +24,6 @@ steps = (
 )
 for step in steps:
     step.main()
+
+# Only the page knows the ground that it draws, so its own code marks steep parts and unchecked curbs on the finished paths.
+subprocess.run(["npx", "vitest", "run", "web/src/nav/wheels.test.ts"], env=os.environ | {"SAVE": "1"}, check=True)
