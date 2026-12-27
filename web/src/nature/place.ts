@@ -127,7 +127,7 @@ export interface GardenFile {
 export function plantCampus(library: Library, all: TreeFile, osm: OsmFile, planting: PlantingFile, beyond: GardenFile, open: (x: number, z: number) => boolean, ground: (x: number, z: number) => number): { city: TreeFile; plants: Plant[]; gardens: Plant[] } {
   const city = without(all, planting.gone);
   // Kinds as the rows number them. Rows that were taken out have the number -1, and boulders have no shape here.
-  const names = [...city.kinds, "clipped"];
+  const names = [...city.kinds, "clipped", "willow"];
   const rows = [...withMapped(city, osm, open), ...planting.rows, ...hedges(planting.hedges, names.indexOf("clipped"))];
   const choose = (kind: number, height: number, luck: number) => {
     const known = library.names.indexOf(names[kind]!);

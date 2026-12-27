@@ -35,6 +35,9 @@ const BIRCH: typeof ELM = {
 const CRAB: typeof ELM = {
   clear: 0.2, crown: (t) => Math.sqrt(Math.max(0, 1 - (1.7 * t - 0.75) ** 2)), leader: false, limbs: 5, splay: 0.85, gnarl: 1, twig: 0.3, pull: 0.2, sprig: 0.38, leaves: 4600, spray: 0.8, pockets: 5,
 };
+const WILLOW: typeof ELM = {
+  clear: 0.12, crown: (t) => Math.sin(Math.PI * (0.18 + 0.74 * t)) ** 0.8, leader: true, gnarl: 0.5, twig: 0.45, pull: 0.25, sprig: 0.26, leaves: 2600, spray: 0.7, pockets: 6,
+};
 const SPRUCE: Omit<Conifer, "height" | "spread" | "trunk"> = {
   clear: 0.035, crown: (t) => (1 - t) ** 0.64 * Math.min(1, 0.85 + t * 2) + 0.05, ring: 0.36, boughs: 7, low: -0.14, high: 0.6, sprig: 0.27, leaves: 12500, spray: 1.25, ragged: 0.35, tufts: false,
 };
@@ -74,6 +77,14 @@ export function growAll(): Record<string, Kind> {
     reed: { shapes: [reed(90, 1.35, 0.42), reed(91, 1.35, 0.42)], evergreen: false, juicy: true, bark: rgb(0xc9b07a), twig: rgb(0xb79c62), leaf: rgb(0x6f8038), autumn: rgb(0xc9b07a), cell: CELL.shrub },
     // Not in the data: the mapped hedges, see `hedges` in place.ts.
     clipped: { shapes: [clipped(84, 1.1, 0.55), clipped(85, 1.1, 0.55)], evergreen: false, bark: rgb(0x554739), twig: rgb(0x5d4433), leaf: rgb(0x445c32), autumn: rgb(0x9e4527), cell: CELL.shrub },
+    // Nor is this one: the silvery hedge and the thin tree on the student centre's plaza, see data/fetch_planting.py.
+    willow: {
+      shapes: [
+        ...bush({ height: 2.2, spread: 1.1, stems: 38, splay: 1.1, pull: 0.5, radius: 0.009, shoots: 8, sprig: 0.17, leaves: 2400, spray: 0.55, bare: 0.02 }, [92, 93]),
+        ...broad(WILLOW, [[5, 1.7, 0.05, 260]], 94),
+      ],
+      evergreen: false, bark: rgb(0x6f675c), twig: rgb(0x77695a), leaf: rgb(0x7b8766), autumn: rgb(0xb3a45c), cell: CELL.shrub,
+    },
   };
 }
 

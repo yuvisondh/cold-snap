@@ -22,7 +22,7 @@ const place = () => plant(city.rows.slice(0, 400), () => 3, (kind) => ({ kind, s
 
 describe("shapes", () => {
   it("exist for every kind in the data, in the same order", () => {
-    expect([...Object.keys(kinds).filter((name) => name !== "clipped"), "boulder"]).toEqual(city.kinds);
+    expect([...Object.keys(kinds).filter((name) => !["clipped", "willow"].includes(name)), "boulder"]).toEqual(city.kinds);
   });
 
   it("come in at least three sizes per tree", () => {
