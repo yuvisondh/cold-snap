@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
 import { describe, expect, test, vi } from "vitest";
 import plaza from "../../../data/city/plaza.json";
 import frame from "../../../data/city/terrain.json";
@@ -12,6 +12,7 @@ import { ringGrid } from "./ground";
 import { gridOf, Heights, HIDE, kerb, lying, noiseTile, TILE, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
+import { Ramps } from "./ramps";
 import { sectorsSeen, SECTORS } from "./sectors";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
@@ -97,6 +98,28 @@ describe("ramps", () => {
       return at(0.7) - at(-0.4) < 0.25;
     });
     expect(wrong).toEqual([]);
+  });
+
+  test("the roller door and the mouth of the tunnel face whoever comes down to them", () => {
+    const shape = new Shape(true, seeded(4));
+    new Ramps(mapped.ramps, heights, () => "here").build("here", shape);
+    const meshes = [...shape.parts.values()].map(({ position, index }) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    });
+    const deep = mapped.ramps.filter((row) => row.end || row.track);
+    expect(deep.length).toBe(2);
+    for (const row of deep) {
+      const line = new Line(row.p);
+      const { x, z, lx, lz } = line.spot(line.length);
+      // Along the way down, at eye height: into the opening and into the wall beside it.
+      for (const [side, up, behind] of [[0, 1.6, 0.2], [row.w / 2 - 0.2, 1.6, 0], [0, row.l.at(-1)! - row.f.at(-1)! - 0.2, 0]] as const) {
+        const eye = new Vector3(x + lx * side + lz * 6, row.f.at(-1)! + up, z + lz * side - lx * 6);
+        const hit = new Raycaster(eye, new Vector3(-lz, 0, lx), 0, 7).intersectObjects(meshes)[0];
+        expect(hit?.distance, `${x} ${z} ${side}`).toBeCloseTo(6 + behind, 0);
+      }
+    }
   });
 
   test("stop people at the edge", () => {

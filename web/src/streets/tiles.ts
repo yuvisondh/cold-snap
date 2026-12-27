@@ -120,6 +120,9 @@ function spread<T>(files: Map<number, T[]>, thing: T, x: number, z: number, reac
   }
 }
 
+/** Metres that gravel lies lower beside the rails, so that the stones under them run out on it. */
+const DISH = 0.14;
+
 export class Tiles {
   private readonly low: Area;
   private readonly clear: Area;
@@ -272,7 +275,7 @@ export class Tiles {
     const [x1, z1] = [p.x0 + TILE, p.z0 + TILE];
     const flights = this.steps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? this.steps : null;
     const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
-    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * clamp01(-gravel[i]! / 0.4) * TRENCH, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
+    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * clamp01(-gravel[i]! / 0.4) * TRENCH, gravel[i]! > 0 ? clamp01((2.9 - rail[i]!) / 0.9) * DISH : 0, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
   }
 }
 

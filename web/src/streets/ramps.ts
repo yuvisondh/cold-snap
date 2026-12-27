@@ -157,7 +157,8 @@ export class Ramps {
   private mouth({ line, half, row }: Ramp, shape: Shape): void {
     const q = line.spot(line.length);
     const [low, top] = [row.f.at(-1)! - 0.4, Math.max(row.l.at(-1)!, row.r.at(-1)!) + 1];
-    const at = (left: number, y: number, on: number): P3 => [q.x + q.lx * left - q.lz * on, y, q.z + q.lz * left + q.lx * on];
+    // Seen from the start of the line, faces look towards it.
+    const at = (right: number, y: number, on: number): P3 => [q.x - q.lx * right - q.lz * on, y, q.z - q.lz * right + q.lx * on];
     const plate = (l0: number, l1: number, y0: number, y1: number, on: number) => shape.face([at(l0, y0, on), at(l1, y0, on), at(l1, y1, on), at(l0, y1, on)]);
     const [wide, high] = [half - 0.6, top - 1.3];
     shape.at().use("concrete", "#a59f93", { dirt: 0.35 });
@@ -174,10 +175,10 @@ export class Ramps {
   private portal(ramp: Ramp, shape: Shape): void {
     const { line, half } = ramp;
     const q = line.spot(line.length);
-    const [ox, oz] = [-q.lz, q.lx]; // out of the ground, against the way down
+    const [ox, oz] = [q.lz, -q.lx]; // out of the ground, against the way down
     const top = Math.max(...[1, -1].map((side) => this.edge(ramp, side, line.length).top));
     const floor = this.floor(ramp, line.length, 0);
-    const at = (left: number, y: number, out: number): P3 => [q.x + q.lx * left + ox * out, y, q.z + q.lz * left + oz * out];
+    const at = (right: number, y: number, out: number): P3 => [q.x - q.lx * right + ox * out, y, q.z - q.lz * right + oz * out];
     const wide = Math.min(half - 0.9, 2.6);
     const high = Math.min(floor + 2.9, top - 0.5);
     const plate = (l0: number, l1: number, y0: number, y1: number, out: number) => shape.face([at(l0, y0, out), at(l1, y0, out), at(l1, y1, out), at(l0, y1, out)]);
@@ -188,9 +189,9 @@ export class Ramps {
     shape.use("concrete", "#aaa497", { wear: 0.5 });
     shape.face([at(-half - THICK, top, 0), at(half + THICK, top, 0), at(half + THICK, top, -THICK), at(-half - THICK, top, -THICK)]);
     shape.use("concrete", "#8f8a80", { dirt: 0.5 });
-    shape.face([at(-wide, floor - 0.1, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(-wide, floor - 0.1, -0.35)]);
-    shape.face([at(wide, high, 0), at(wide, floor - 0.1, 0), at(wide, floor - 0.1, -0.35), at(wide, high, -0.35)]);
-    shape.face([at(-wide, high, 0), at(wide, high, 0), at(wide, high, -0.35), at(-wide, high, -0.35)]);
+    shape.face([at(-wide, high, 0), at(-wide, floor - 0.1, 0), at(-wide, floor - 0.1, -0.35), at(-wide, high, -0.35)]);
+    shape.face([at(wide, floor - 0.1, 0), at(wide, high, 0), at(wide, high, -0.35), at(wide, floor - 0.1, -0.35)]);
+    shape.face([at(wide, high, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(wide, high, -0.35)]);
     railing(at(-half - THICK, top, -THICK / 2), at(half + THICK, top, -THICK / 2), shape);
     // Slats of the door.
     const slats = shape.near ? 24 : 1;

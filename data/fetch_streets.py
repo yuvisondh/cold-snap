@@ -251,12 +251,12 @@ def levels():
     x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
     out = [[int(i), y] for place, y in LEVELS for i in np.flatnonzero(shapely.contains_xy(place, x, z))]
     # Between the tracks, from the end of the platform on, a photo shows gravel as high as the stones under the rails.
-    # It lies 8 cm lower than their top, so that the stones run out on it in an even line. Rails do not follow these points.
+    # Rails do not follow these points.
     tracks = lay_ground.tracks()
     for i in np.flatnonzero(shapely.contains_xy(lay_ground.between_tracks().buffer(2.5).intersection(lay_ground.PAST_PLATFORM), x, z)):
         rail = shapely.ops.nearest_points(tracks, Point(x.flat[i], z.flat[i]))[0]
         c, r = round((rail.x - meta["x"]) / meta["cell"]), round((rail.y - meta["z"]) / meta["cell"])
-        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.3, 2)])
+        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.22, 2)])
     return out
 
 
