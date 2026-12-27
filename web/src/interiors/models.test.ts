@@ -26,7 +26,7 @@ const KNOWN: { id: string; x: number; z: number; metres: number; why: string }[]
 ];
 
 /** Models whose hidden walls are still to be opened. */
-const LATER = new Set<string>(["MH", "DC", "KNA", "KNB", "MT", "OO", "PF", "SB"]);
+const LATER = new Set<string>(["DC", "KNA", "KNB", "MT", "OO", "PF", "SB"]);
 
 interface Stretch {
   from: Vector3;
