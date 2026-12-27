@@ -168,6 +168,11 @@ def test_courts_drain_and_walks_have_manholes(road, built):
         assert not wrong, (name, wrong[:5])
 
 
+def test_no_strip_of_lawn_is_too_narrow_to_mow():
+    """Two surveys leave gaps between walks that belong together: 252 of them, 890 m2, before they were paved."""
+    assert lay_ground.strips(lay_ground.kinds()).area < 40
+
+
 def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     """2.5 m deep and 0.6 m wider than the frame on each side, with a way to the walks of the campus, which are 1.2 m wide or more."""
     clear = area("clear")
