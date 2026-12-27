@@ -15,7 +15,7 @@ export function lineUp(world: World, library: Library, motion: Motion, options: 
   const [, season = "cold", clip = "idle", spacing = "1.1", columns = "10", turn = "0", count = "60", short = "0"] = options;
   const [legs, arms] = clip.split(".") as [ClipName, ClipName?];
   const random = seeded(7);
-  const wardrobe = new Wardrobe(library, chooseFigures(library, season as Season, world.tier === "laptop" ? 64 : 32, random), world.tier === "laptop");
+  const wardrobe = new Wardrobe(library, chooseFigures(library, season as Season, world.tier === "laptop" ? 64 : 32, 7, options.includes("rain")), world.tier === "laptop");
   const renderer = new CrowdRenderer(world, library, motion, wardrobe, 256);
   const marks = new Marks(world, motion);
   const actors: Actor[] = [];

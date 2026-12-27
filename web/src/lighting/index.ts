@@ -96,6 +96,8 @@ export async function create(world: World): Promise<Module> {
   let madeFor = { time: 0, cover: 0, snow: 0 };
   /** How many of those frames are left. */
   let rush = 0;
+  /** For how many frames without a pause the light has jumped, as while somebody drags the hour. */
+  let dragged = 0;
   /** Whether the last frame had sun or moon enough for shadows. */
   let shaded = false;
   /** Where the last picture was taken from. */
@@ -129,12 +131,14 @@ export async function create(world: World): Promise<Module> {
       const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
       if (!day || away > 4 * 60_000 || changed > 0.5) {
         rush = RUSH;
+        dragged++;
         work = null;
         mirror?.restart();
         clouds.restart();
         const steps = begin();
         for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
       } else {
+        dragged = 0;
         // The sun crosses its own width in two minutes. Half a minute between new skies is never seen.
         if (!work && (away > 25_000 || changed > 0.012)) work = begin();
         const step = work?.next();
@@ -195,8 +199,9 @@ export async function create(world: World): Promise<Module> {
       // The first pictures come first, and nothing may disturb the seconds before a race.
       if (frame > SETTLED && !now && world.race?.phase !== "countdown") ahead?.update(scene);
       // After a cut the whole sky is painted at once, as soon as the weather has followed, because everything is lit by it.
-      const whole = now && (frame < RUSH || rush === RUSH - 2);
-      const changed = clouds.update(renderer, whole, now || rich ? 1 : frame % 2);
+      const whole = now && (frame < RUSH || rush === RUSH - 2 || (dragged > 0 && dragged % 4 === 0));
+      // No piece in the frame before: the whole sky would take it for a sky of the same light, and keep half of the old one.
+      const changed = clouds.update(renderer, whole, rush === RUSH - 1 ? 0 : now || rich ? 1 : frame % 2);
       if (changed && !now) bounce?.refresh(false);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);

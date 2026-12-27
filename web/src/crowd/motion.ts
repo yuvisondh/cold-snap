@@ -6,7 +6,7 @@ export const BONES = 22;
 /** Numbers per person: three rows of four for each bone. */
 export const POSE = BONES * 12;
 
-export type ClipName = "walk" | "walk2" | "stroll" | "slow" | "brisk" | "jog" | "run" | "idle" | "breathe" | "talk" | "listen" | "phone" | "sit" | "pockets" | "strap" | "desk" | "brush";
+export type ClipName = "walk" | "walk2" | "stroll" | "slow" | "brisk" | "jog" | "run" | "idle" | "breathe" | "talk" | "listen" | "phone" | "sit" | "pockets" | "strap" | "desk" | "brush" | "umbrella";
 
 export interface Clip {
   name: ClipName;
@@ -209,7 +209,7 @@ export class Motion {
     if (p.upper && p.upperShare > 0.001) {
       this.sample(p.upper, p.upperPhase, other);
       // Hands in pockets leave the shoulders free to swing.
-      graft(now, other, p.upperShare, p.upper.name === "pockets" || p.upper.name === "strap" ? 0.45 : 1);
+      graft(now, other, p.upperShare, p.upper.name === "pockets" || p.upper.name === "strap" ? 0.45 : p.upper.name === "umbrella" ? 0.85 : 1);
     }
     if (p.look || p.nod) {
       turnAbout(now, NAMES.neck, p.look * 0.4, p.nod * 0.4, NECK_UP);
@@ -421,12 +421,35 @@ function sink(pose: Float32Array, seat: number): void {
   }
 }
 
+/** Lowers the hips behind flat feet, the left one further ahead than the right one. */
+function crouch(pose: Float32Array, down: number, left: number, right: number): void {
+  const old = pose.slice();
+  for (let b = 0; b < BONES; b++) pose[b * 7 + 5]! -= down;
+  for (const [thigh, ahead] of [[NAMES.leftThigh, left], [NAMES.rightThigh, right]] as const) {
+    limb(pose, thigh, plus(placeOf(old, thigh + 2), [0, 0, ahead]), [0, 0, 1]);
+    for (const b of [thigh + 2, thigh + 3]) {
+      pose.set(old.subarray(b * 7, b * 7 + 4), b * 7);
+      pose.set(plus(placeOf(old, b), [0, 0, ahead]), b * 7 + 4);
+    }
+  }
+}
+
 /** Rounds the back forward, radians in all. */
 function bow(pose: Float32Array, angle: number): void {
   [0.5, 0.3, 0.2].forEach((share, i) => {
     const above = Array.from({ length: NAMES.legsFrom - 1 - i }, (_, k) => k + 1 + i);
     swing(pose, above, [0, 1, 0], [0, Math.cos(angle * share), Math.sin(angle * share)], placeOf(pose, above[0]!));
   });
+}
+
+/** Where the hand holds an umbrella, from the joint of the upper chest that carries it. The same as in blender/people/wardrobe.py. */
+export const HOLD: Point = [-0.12, 0.06, 0.24];
+
+/** Where a point fixed to a bone is, given from the bone's joint as modelled. */
+function carried(pose: Float32Array, bone: number, [vx, vy, vz]: Point): Point {
+  const [x, y, z, w] = [pose[bone * 7]!, pose[bone * 7 + 1]!, pose[bone * 7 + 2]!, pose[bone * 7 + 3]!];
+  const [tx, ty, tz] = [2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)];
+  return plus(placeOf(pose, bone), [vx + w * tx + y * tz - z * ty, vy + w * ty + z * tx - x * tz, vz + w * tz + x * ty - y * tx]);
 }
 
 const pocket = (pose: Float32Array, side: 1 | -1) => {
@@ -442,18 +465,25 @@ const ARMS: { name: ClipName; frames: number; seconds: number; pose: (pose: Floa
     reach(pose, 1, [x * 0.72, y - 0.15, 0.15], [0.6, -1, -0.1], [-0.35, 0.75, 0.1]);
     pocket(pose, -1);
   } },
+  // The right hand around the pole of an umbrella, the other in a pocket.
+  { name: "umbrella", frames: 1, seconds: 1, pose: (pose) => {
+    const fingers = unit([0.55, 0.3, 0.8]);
+    reach(pose, -1, plus(carried(pose, 3, HOLD), fingers, -0.08), [-0.6, -1, -0.2], fingers);
+    pocket(pose, 1);
+  } },
   // Arms on a table, over a book or a screen.
   { name: "desk", frames: 1, seconds: 1, pose: (pose) => {
     bow(pose, 0.2);
     const [, hip] = placeOf(pose, NAMES.pelvis);
     for (const side of [1, -1] as const) reach(pose, side, [side * 0.17, hip + 0.195, 0.33], [side * 0.7, -1, -0.2], [side * -0.45, -0.1, 0.9]);
   } },
-  // Bent over a bench, sweeping the snow off it from side to side.
+  // Bent over a bench with one foot ahead and soft knees, sweeping the snow off it from side to side.
   { name: "brush", frames: 30, seconds: 1.5, pose: (pose, phase) => {
-    bow(pose, 1.45 + 0.05 * Math.sin(phase * 4 * Math.PI));
     const [, hip] = placeOf(pose, NAMES.pelvis);
+    crouch(pose, 0.17, 0.3, 0.06);
+    bow(pose, 1.38 + 0.04 * Math.sin(phase * 4 * Math.PI));
     const sweep = Math.sin(phase * 2 * Math.PI);
-    reach(pose, -1, [-0.12 + sweep * 0.26, hip - 0.43 + 0.05 * Math.cos(phase * 2 * Math.PI) ** 2, 0.5], [-0.8, 0.1, -0.6], [sweep * 0.2, -0.35, 0.8]);
+    reach(pose, -1, [-0.12 + sweep * 0.18, hip - 0.35 + 0.03 * Math.cos(phase * 2 * Math.PI) ** 2, 0.42], [-0.8, 0.1, -0.6], [sweep * 0.2, -0.8, 0.55]);
     reach(pose, 1, [0.2, hip - 0.16, 0.16], [0.9, 0, -0.5], [0, -0.8, 0.3]);
   } },
 ];

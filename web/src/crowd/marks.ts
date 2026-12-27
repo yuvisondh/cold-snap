@@ -1,9 +1,9 @@
-import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, PlaneGeometry, type Node, type NodeBuilder } from "three/webgpu";
-import { cos, exp, float, Fn, instancedBufferAttribute, length, mrt, positionGeometry, positionPrevious, sin, smoothstep, uniform, varying, vec2, vec3, vec4, velocity } from "three/tsl";
+import { BlendMode, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, NormalBlending, PlaneGeometry, type Node } from "three/webgpu";
+import { cos, exp, float, instancedBufferAttribute, length, mrt, positionGeometry, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { BONE, type Motion } from "./motion";
-import { needsMotion, type Actor, type CrowdRenderer } from "./renderer";
+import type { Actor, CrowdRenderer } from "./renderer";
 
 type F = Node<"float">;
 type V2 = Node<"vec2">;
@@ -148,14 +148,16 @@ class Flat {
   }
 }
 
-/** Lays a square of `size` metres on sloping ground. It does not move, so only the camera's own movement counts. */
+/**
+ * For see-through things: keeps the motion and the shares of light that what lies below has written beside its colour, by
+ * blending with a weight (the last number) of 0. Without this the whole square loses its contact shading and shows as a bright plate.
+ */
+export const keepBelow = () => mrt({ velocity: vec4(0) }).setBlendMode("velocity", new BlendMode(NormalBlending));
+
+/** Lays a square on sloping ground. */
 function lay(material: NodeMaterial, spot: V4, slope: V2, offset: V2): void {
-  material.positionNode = Fn((builder: NodeBuilder) => {
-    const at = spot.xyz.add(vec3(offset.x, offset.dot(slope), offset.y)).toVar();
-    if (needsMotion(builder)) positionPrevious.assign(at);
-    return at;
-  })() as unknown as V3;
-  material.mrtNode = mrt({ velocity: vec4(velocity.xy, 0, 0) });
+  material.positionNode = spot.xyz.add(vec3(offset.x, offset.dot(slope), offset.y)) as unknown as V3;
+  material.mrtNode = keepBelow();
 }
 
 /** Light kept from the ground by the body above it, and darker right at each sole that touches it. */
