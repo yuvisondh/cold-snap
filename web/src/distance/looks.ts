@@ -1,6 +1,6 @@
 import { DoubleSide, type Material, type Node, type Texture } from "three/webgpu";
 import {
-  abs, attribute, cameraPosition, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, frontFacing, hash, If, mat3, max, min, mix, mx_fractal_noise_float, mx_noise_float, positionGeometry, positionLocal, select, smoothstep, texture, uniform, uv, varying, vec2,
+  abs, attribute, cameraPosition, dFdx, dFdy, float, floor, Fn, fract, frontFacing, hash, If, mat3, max, min, mix, mx_fractal_noise_float, mx_noise_float, positionGeometry, positionLocal, select, smoothstep, texture, uniform, uv, varying, vec2,
   vec3, vec4,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
@@ -125,11 +125,11 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
     If(height.greaterThan(500), () => {
       const ribs = mx_fractal_noise_float(vec3(place.x.div(1700), height.div(520), place.y.div(1700)), 3).toVar();
       const rock = smoothstep(1100, 1300, height.add(ribs.mul(250))).toVar();
-      // In July only gullies near the summits keep snow. In winter it lies down into the forest, and only steep ledges are bare.
+      // In July only gullies near the summits keep snow. In winter all rock is white but for steep ledges; the forest stays dark.
       const line = mix(float(560), float(1900), summer);
-      const lying = smoothstep(-160, 160, height.add(ribs.mul(900)).sub(line)).mul(rock.mul(0.65).add(0.3));
+      const lying = smoothstep(-160, 160, height.add(ribs.mul(900)).sub(line)).mul(rock.mul(0.87).add(0.1));
       colour.assign(mix(colour, vec3(0.15, 0.15, 0.152).mul(ribs.mul(0.9).add(1)), rock));
-      colour.assign(mix(colour, SNOW, lying.mul(smoothstep(-0.55, -0.2, ribs).mul(0.75).add(0.25))));
+      colour.assign(mix(colour, SNOW, lying.mul(smoothstep(-0.7, -0.4, ribs).mul(0.75).add(0.25))));
     });
     return mix(colour, SNOW, shared.snowCover.mul(smoothstep(900, 400, height)).mul(0.4));
   })();
@@ -146,12 +146,9 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
     colour.assign(mix(colour, paving, cover.g));
     return mix(colour, mountain, wide);
   })() as never;
-  // Lumps in the snow catch a low sun. Here it lies smooth, so it leans a little towards the light instead.
-  const lean = shared.sunDirection.mul(vec3(1, 0, 1)).mul(shared.snowCover.mul(0.06));
-  material.normalNode = vec3(material.normalNode as unknown as V3).add(cameraViewMatrix.mul(vec4(lean, 0)).xyz).normalize() as never;
   // Grass and trees hardly mirror the sky, paving some. Open water does; ice and snow do not.
   const growing = cover.g.add(cover.a).add(cover.r).oneMinus().clamp(0, 1).max(wide);
-  const dull = growing.mul(0.88).add(cover.g.mul(within).mul(0.45)).min(0.88);
+  const dull = growing.mul(0.88).add(cover.g.mul(within).mul(0.75)).min(0.88);
   material.specularIntensityNode = dull.mul(shared.snowCover.oneMinus()).oneMinus() as never;
   material.roughnessNode = mix(material.roughnessNode as never, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
   material.emissiveNode = streetLights(map, place, spot);
