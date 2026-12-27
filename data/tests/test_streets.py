@@ -271,7 +271,7 @@ def test_paving_does_not_climb_walls(built):
     assert len(foot) > 8000
     rise = ground_at(*foot.T) - ground_at(*far.T)
     high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
-    # What is left are real slopes beside a wall. The loading ramp of MacEwan Hall is one between walls.
+    # What is left are real slopes beside a wall. The lane between the Olympic Oval and Kinesiology B is one between walls.
     high = [h for h in high if not (-381 < h[0] < -369 and 56 < h[1] < 64)]
     # A pocket over the eastern court of Murray Fraser Hall. It lies under the paving of the plaza: nobody stands on the ground there.
     high = [h for h in high if not (107 < h[0] < 112 and 95 < h[1] < 100)]

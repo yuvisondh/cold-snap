@@ -12,7 +12,7 @@ test.each([0, 0.2])("every public door can be walked through both ways, with %f 
   let walked = 0;
   for (const d of openings) {
     const at = (out: number) => ({ x: d.x + d.ax * out, z: d.z + d.az * out });
-    if (d.kind !== "door" || SHUT.includes(d.id) || floors.floorAt(at(-1.8).x, at(-1.8).z, d.y) === null) continue;
+    if (d.kind !== "door" || SHUT.includes(d.id)) continue;
     walked++;
     for (const inwards of [true, false]) {
       const [from, to] = inwards ? [at(3), at(-1.8)] : [at(-1.8), at(3)];

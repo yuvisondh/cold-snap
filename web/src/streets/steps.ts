@@ -139,6 +139,9 @@ export class Steps {
     }
     const top = treads.at(-1)![2];
     for (const sign of [1, -1]) {
+      // Sides of the lip, for the few places where the ground beside it lies lower.
+      const lip = [[0, top - 0.3], [LIP, brim[sign < 0 ? 0 : 3]! - 0.3], [LIP, brim[sign < 0 ? 0 : 3]!], [0, top]].map(([d, y]) => point(line.length + d!, sign * half, y!));
+      shape.use("concrete", "#aaa497").at().face(sign < 0 ? lip : lip.reverse());
       // Low walls at both sides, following the line of the nosings.
       const profile: [number, number][] = [[0, bottom + 0.12]];
       for (const f of flights) profile.push([Math.max(f.from, 0.02), f.low + 0.16], [f.to + 0.12, f.high + 0.16]);

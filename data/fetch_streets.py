@@ -225,11 +225,21 @@ LEVELS = [
     (Polygon([(88.6, 128.4), (90.3, 126.9), (92.2, 128.2), (90.6, 129.7)]).buffer(0.9), -1.15),
     # Behind the west door of CCIT, whose sill lies at 5.67. The survey falls to 4.5 there, the terrace outside lies at 6.0.
     (box(-331, -273, -327, -267), 5.63),
+    # Foot of the wall below the terrace of Professional Faculties. The survey mixes the court (-2.4) with the terrace (1.4) there.
+    (box(99, 69, 109, 73), -2.35),
+    # End of the platform between the tracks: a photo shows gravel and cabinets at the height of the rails.
+    (Polygon([(459, -173), (469, -173), (475, -161), (471, -156), (459, -168)]), 3.6),
 ]
 APART = 0.3  # metres
 DECKED = 2.2  # metres around a walk over a deck
 # 25 steps along the wall of the engineering blocks: the survey shows them climb from 3.2 to 7.6, up to the terrace at their top.
 FLIGHT = box(-180.5, -227, -175, -217)
+
+
+def levels():
+    meta, grid = survey()
+    x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
+    return [[int(i), y] for place, y in LEVELS for i in np.flatnonzero(shapely.contains_xy(place, x, z))]
 
 
 def behind_walls(paths):
@@ -255,9 +265,7 @@ def behind_walls(paths):
     level[~hidden | shapely.contains_xy(shapely.union_all([doors, FLIGHT, decks, tracks]), x, z)] = np.nan
     level[:2] = level[-2:] = level[:, :2] = level[:, -2:] = np.nan  # `roll` wraps around, and the land beyond goes on from these points.
     lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
-    for place, y in LEVELS:
-        lift |= {int(i): y for i in np.flatnonzero(shapely.contains_xy(place, x, z))}
-    return [[i, y] for i, y in lift.items()]
+    return [[i, y] for i, y in lift.items()] + levels()
 
 
 def outdoor_walks(paths):
@@ -326,7 +334,7 @@ RAMPS = [
     # Service road below the lawn north of MacEwan Student Centre. OpenStreetMap way 95030940 (layer -1) goes on below
     # ground exactly at the deep end. Guess: the look of the roller door.
     ([(-263, -101.9), (-220.9, -101.9)], 7.0, "portal"),
-    # Loading ramp of MacEwan Hall. City's ground only.
+    # Lane between the Olympic Oval and Kinesiology B. City's ground only.
     ([(-358.5, 92.0), (-376.9, 58.7)], 5.4, "building"),
     # Sunken way between Craigie Hall and Murray Fraser Hall. City's ground only.
     ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),
@@ -340,6 +348,11 @@ RAMPS = [
     ([(-527.1, 129.4), (-517.4, 147.4)], 6.0, "building"),
     # Crowchild Trail below the road to the station. City's ground only.
     ([(454.2, -257.0), (482.7, -195.0)], 5.0, "open"),
+    # Lawn round the north corner of the terrace of Professional Faculties, from the foot of the stairs on. City's ground,
+    # and the retaining wall on OpenStreetMap, whose line this one follows 1.6 m further out.
+    ([(207.0, 12.1), (209.2, 13.9), (210.9, 16.0), (212.2, 18.3), (213.0, 20.3), (213.2, 23.0), (212.6, 25.7), (211.6, 28.9), (210.1, 31.2), (207.6, 34.0)], 2.6, "building"),
+    # Yard south of Science Theatres: the City's ground drops by 1 m along the building. Guess: a loading dock with an upright edge.
+    ([(57.0, -204.4), (88.4, -204.4)], 2.6, "building"),
 ]
 LOW = 0.35  # metres; lower sides stay slopes
 
@@ -1177,6 +1190,7 @@ def main():
     sunk, level = ramps(terrain())
     lift += level
     lift += under_plaza(lift)
+    lift += levels()
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
     for e in paths["edges"] if paths else []:
@@ -1246,7 +1260,7 @@ def main():
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
-        "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": lift,
+        "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": [list(p) for p in dict(map(tuple, lift)).items()],
         "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk,
         "lamps": [pack_lamp(l) for l in extra], "things": items, "heaps": turns, "trodden": trodden(walks, clear),
     })
