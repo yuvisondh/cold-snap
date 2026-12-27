@@ -287,11 +287,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       // Trodden slush turns white in the last centimetres before the sheet begins. A cleared road gives -0.03.
       material.snowNode = smoothstep(-0.012, 0.004, groundSnow).mul(step(0.004, shared.snowDepth));
     }
-    else {
-      material.maskNode = crumbled().greaterThan(0) as never;
-      material.polygonOffset = true;
-      material.polygonOffsetFactor = material.polygonOffsetUnits = -1;
-    }
+    // No depth offset here: at a flat angle it lifts the sheet by a whole pixel row, 24 mm along the view at 5 m, and contact shade draws that as a dark line.
+    else material.maskNode = crumbled().greaterThan(0) as never;
     return material;
   };
 
