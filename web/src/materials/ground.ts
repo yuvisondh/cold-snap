@@ -1,6 +1,6 @@
 import {
   Break, cameraPosition, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
-  sin, smoothstep, step, time, vec2, vec3, vec4,
+  sin, select, smoothstep, step, time, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Rect } from "../world/terrain";
@@ -66,8 +66,20 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const ragged = mid.g.sub(0.5).mul(0.045).add(fine.g.sub(0.5).mul(0.05)).toVar();
     const cut = (x: F, softness = 0.02, slope: F = x): F => { const e = max(slope.fwidth().mul(0.75), softness); return smoothstep(e.negate(), e, x); };
     // Slabs and pavers turn with their path.
-    const angle = maps.across.sample(spot).level(int(0)).r.mul(255 / 256 * Math.PI).toVar();
-    const turn = (v: V2): V2 => vec2(v.x.mul(angle.cos()).add(v.y.mul(angle.sin())), v.y.mul(angle.cos()).sub(v.x.mul(angle.sin())));
+    const way = (p: V2): F => maps.across.sample(p.sub(vec2(rect.minX, rect.minZ)).div(vec2(rect.maxX - rect.minX, rect.maxZ - rect.minZ))).level(int(0)).r.mul(255 / 256 * Math.PI) as unknown as F;
+    const turned = (v: V2, by: F): V2 => vec2(v.x.mul(by.cos()).add(v.y.mul(by.sin())), v.y.mul(by.cos()).sub(v.x.mul(by.sin())));
+    const angle = way(xz).toVar();
+    // Where two directions meet, slabs of the one with the larger number stay whole and the others are cut along their joints.
+    const ways = [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].map(([x, z]) => way(xz.add(vec2(x!, z!))).toVar());
+    If(ways.reduce((far, a) => far.max(a.sub(angle).abs()) as unknown as F, float(0) as F).greaterThan(0.001), () => {
+      const first = float(-1).toVar();
+      for (const a of [angle, ...ways]) {
+        const middle = turned(floor(turned(xz, a).div(1.5)).add(0.5).mul(1.5), a.negate() as unknown as F);
+        first.assign(first.max(select(way(middle).sub(a).abs().lessThan(0.001), a, -1)));
+      }
+      angle.assign(select(first.lessThan(0), angle, first));
+    });
+    const turn = (v: V2): V2 => turned(v, angle);
     const [laid, lx, ly] = [turn(xz).toVar(), turn(dx).toVar(), turn(dy).toVar()];
     const paved = cover.r.add(cover.g).add(cover.b).add(cover.a);
     // Feet cut corners: where two paths meet, bare earth reaches into the lawn. Along a straight edge `around.g` is about 0.8.
