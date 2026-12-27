@@ -13,8 +13,10 @@ import { readNear, type Near } from "./near";
 export type Tier = "laptop" | "phone";
 type Rings = readonly number[];
 
-/** The ground slips this far under the campus edge, so that coarse triangles on either side leave no gap. */
-const TUCK = { in: 8, down: 1.6 };
+/** Along the campus edge the land follows the ground of the campus this closely. */
+const CLOSE = 0.1;
+/** There it drops almost straight down, so that no gap shows. A slope would lie over hollows of the campus, such as the cutting of the railway. */
+export const DROP = { in: 0.5, down: 7 };
 
 export interface Data {
   /** Directions from the middle of campus, clockwise from north, and shares of the way out. */
@@ -74,12 +76,33 @@ function spokes(every: number): Float32Array {
 /** Metres from the middle to the side of the campus rectangle. */
 const edge = (angle: number) => Math.min(meta.half[0]! / Math.max(Math.abs(Math.sin(angle)), 1e-9), meta.half[1]! / Math.max(Math.abs(Math.cos(angle)), 1e-9));
 
+/** Shares of the way from 0 to 1 at which a straight line over the ground needs a point to stay close to it. */
+function bends(ground: (share: number) => number, metres: number, from = 0, to = 1): number[] {
+  const [y0, y1] = [ground(from), ground(to)];
+  // Four looks a metre: the ground has a height every 2 m, with kinks between.
+  const steps = Math.ceil((to - from) * metres * 4);
+  let [worst, where] = [CLOSE, 0];
+  for (let i = 1; i < steps; i++) {
+    const share = from + ((to - from) * i) / steps;
+    const off = Math.abs(ground(share) - y0 - ((y1 - y0) * i) / steps);
+    if (off > worst) [worst, where] = [off, share];
+  }
+  return where ? [...bends(ground, metres, from, where), where, ...bends(ground, metres, where, to)] : [];
+}
+
 /** Hills, valley and mountains. `wild` is the share of open prairie: 0 in town, 1 on Nose Hill and in the mountains. */
 export function landGeometry(data: Data, campusHeight: (x: number, z: number) => number): BufferGeometry {
   const [cx, cz] = meta.middle as [number, number];
   const [n, rows] = [data.spokes.length, data.rings.length];
   const [m, bands] = [data.bearings.length, data.ridges.length / data.bearings.length];
-  const position = new Float32Array((n * (rows + 1) + m * bands) * 3);
+  const rim = Array.from(data.spokes, (angle) => [cx + Math.sin(angle) * edge(angle), cz - Math.cos(angle) * edge(angle)] as const);
+  /** Points on the campus edge between each spoke and the next. */
+  const seams = rim.map(([x, z], i) => {
+    const [x1, z1] = rim[(i + 1) % n]!;
+    const spot = (share: number) => [x + (x1 - x) * share, z + (z1 - z) * share] as const;
+    return bends((share) => campusHeight(...spot(share)), Math.hypot(x1 - x, z1 - z)).map((share) => ({ share, spot: spot(share) }));
+  });
+  const position = new Float32Array((n * (rows + 1) + m * bands + seams.flat().length * 2) * 3);
   const wild = new Float32Array(position.length / 3);
   let v = 0;
   const put = (angle: number, r: number, y: number | null, open: number) => {
@@ -90,8 +113,7 @@ export function landGeometry(data: Data, campusHeight: (x: number, z: number) =>
   for (let i = 0; i < n; i++) {
     const angle = data.spokes[i]!;
     const r0 = edge(angle);
-    put(angle, r0 - TUCK.in, null, data.wild[i * rows]!);
-    position[v * 3 - 2]! -= TUCK.down;
+    put(angle, r0 - DROP.in, null, data.wild[i * rows]!);
     for (let k = 0; k < rows; k++) put(angle, r0 + (meta.reach - r0) * data.rings[k]!, k ? data.land[i * rows + k]! / 10 : null, data.wild[i * rows + k]!);
   }
   for (let i = 0; i < m; i++) {
@@ -100,23 +122,50 @@ export function landGeometry(data: Data, campusHeight: (x: number, z: number) =>
   }
   const index: number[] = [];
   const pieces: Piece[] = [];
-  const fan = (start: number, around: number, out: number, angles: (i: number) => number) => {
+  /** Feet of the drop; the point after each is on the edge. */
+  const feet = Array.from(data.spokes, (_, i) => i * (rows + 1));
+  /** Joins the points on the edge from spoke i to the next, with their drop, to the first ring. */
+  const sew = (i: number) => {
+    const [a, b] = [i * (rows + 1), ((i + 1) % n) * (rows + 1)];
+    const [open, next] = [data.wild[i * rows]!, data.wild[((i + 1) % n) * rows]!];
+    let [last, crossed] = [a, false];
+    for (const { share, spot: [x, z] } of [...seams[i]!, { share: 1, spot: rim[(i + 1) % n]! }]) {
+      let foot = b;
+      if (share < 1) {
+        foot = v;
+        feet.push(v);
+        const angle = Math.atan2(x - cx, cz - z);
+        for (const r of [edge(angle) - DROP.in, edge(angle)]) put(angle, r, null, open + (next - open) * share);
+      }
+      index.push(last, foot, last + 1, last + 1, foot, foot + 1);
+      if (!crossed && share > 0.5) {
+        index.push(a + 2, last + 1, b + 2);
+        crossed = true;
+      }
+      index.push(last + 1, foot + 1, (crossed ? b : a) + 2);
+      last = foot;
+    }
+  };
+  const fan = (start: number, around: number, out: number, angles: (i: number) => number, first: number) => {
     for (let i = 0; i < around; i++) {
       const from = index.length;
-      for (let k = 0; k < out - 1; k++) {
+      if (first) sew(i);
+      for (let k = first; k < out - 1; k++) {
         const [a, b] = [start + i * out + k, start + ((i + 1) % around) * out + k];
         index.push(a, b, a + 1, a + 1, b, b + 1);
       }
       pieces.push({ angle: angles(i), from, to: index.length });
     }
   };
-  fan(0, n, rows + 1, (i) => data.spokes[i]!);
-  fan(n * (rows + 1), m, bands, (i) => (data.bearings[i]! / 65535) * 2 * Math.PI);
+  fan(0, n, rows + 1, (i) => data.spokes[i]!, 2);
+  fan(n * (rows + 1), m, bands, (i) => (data.bearings[i]! / 65535) * 2 * Math.PI, 0);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(position, 3));
   geometry.setAttribute("wild", new BufferAttribute(wild, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
+  // Only now, so that the drop takes no light from the ground at the edge.
+  for (const foot of feet) position[foot * 3 + 1]! -= DROP.down;
   geometry.userData.pieces = pieces;
   return geometry;
 }
