@@ -68,7 +68,7 @@ test("the step down from the platform is about a metre, and people can walk away
 test("people who drop into the cutting south of the station can walk out again", async () => {
   const { walker } = await campus({ heightAt: drawn, solids });
   // From the land above the wall, 2 to 3 m up, on the side of the road and on the side of the houses.
-  for (const [s, from, way] of [[66, 5, 1], [84, 5, 1], [66, -9, -1], [96, -9, -1]] as const) {
+  for (const [s, from, way] of [[84, 5, 1], [96, 5, 1], [84, -9, -1], [96, -9, -1]] as const) {
     const p = north.at(s);
     const place = `at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}, ${from}`;
     walker.place(p.x - p.dz * from, p.z + p.dx * from, 0);
