@@ -38,12 +38,16 @@ export interface GroundFile {
   beds: Ring[][];
 }
 
-/** Where the grass is left long, and where bark covers the soil. */
+/** Grass keeps this far from the walking width of stairs: the side walls, and half a metre in which the lawn's map blends. */
+const BESIDE = 0.6;
+
+/** Where the grass is left long, where bark covers the soil, and where stairs do. */
 export class Planted {
   readonly prairie: Area[];
   private readonly beds: Area[];
 
-  constructor(ground: GroundFile, private readonly rounds: [number, number, number][]) {
+  /** `stairs`: width first, then the line along the middle as x, z, x, z. */
+  constructor(ground: GroundFile, private readonly rounds: [number, number, number][], private readonly stairs: number[][] = []) {
     this.prairie = ground.prairie.map((r) => new Area(r));
     this.beds = ground.beds.map((r) => new Area(r));
   }
@@ -51,6 +55,23 @@ export class Planted {
   /** Metres from the edge of the prairie grass, 0 outside it. */
   long(x: number, z: number): number {
     return Math.max(0, ...this.prairie.map((a) => a.depth(x, z)));
+  }
+
+  /** On stairs or a deck. The ground map does not know them and calls half of them grass. */
+  firm(x: number, z: number): boolean {
+    return this.stairs.some(([width, ...line]) => {
+      const half = width! / 2 + BESIDE;
+      const last = line.length - 4;
+      for (let i = 0; i <= last; i += 2) {
+        const [ax, az, bx, bz] = line.slice(i, i + 4) as [number, number, number, number];
+        const far = Math.hypot(bx - ax, bz - az);
+        const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / far;
+        const aside = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / far;
+        if (aside < half && along > (i ? 0 : -BESIDE) && along < far + (i < last ? 0 : BESIDE)) return true;
+        if (i && Math.hypot(x - ax, z - az) < half) return true;
+      }
+      return false;
+    });
   }
 
   bark(x: number, z: number): boolean {

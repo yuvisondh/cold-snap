@@ -37,6 +37,8 @@ export interface PlantingFile {
   rounds: [number, number, number][];
   /** Lines of clipped hedge, x and z of every bend. */
   hedges: [number, number][][];
+  /** Width of every flight of stairs and every deck, then x, z of the line along its middle. */
+  stairs: number[][];
   rows: [...TreeFile["rows"][number], number?][];
 }
 

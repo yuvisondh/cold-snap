@@ -120,9 +120,9 @@ def ways_out():
 
 
 def stairs():
-    """Every flight of stairs with the ground before its first and last step."""
-    steps = json.loads((HERE / "osm" / "streets.json").read_text())["steps"]
-    return unary_union([LineString(np.reshape(s["p"], (-1, 2))).buffer(s["w"] / 2, cap_style="square") for s in steps])
+    """Every flight of stairs and every deck: width, then the line along its middle. The site keeps grass off them too."""
+    streets = json.loads((HERE / "osm" / "streets.json").read_text())
+    return [[s["w"], *s["p"]] for s in streets["steps"] + streets["decks"]]
 
 
 def in_models(rows):
@@ -287,7 +287,9 @@ def main():
 
     free = ways_out()
     shapely.prepare(free)
-    flights = stairs()
+    firm = stairs()
+    # With the ground before the first and the last step.
+    flights = unary_union([LineString(np.reshape(line, (-1, 2))).buffer(width / 2, cap_style="square") for width, *line in firm])
     # Half of a shrub's crown has to stay out of the way of doors as well. Over the side of stairs it may hang.
     in_way = lambda r: free.distance(Point(r[:2])) <= (r[4] * 0.5 if r[5] == 0 else 0) or flights.covers(Point(r[:2]))
     gone.update(i for i, r in enumerate(city) if in_way(r))
@@ -298,7 +300,7 @@ def main():
     gone.update(i for n, i in enumerate(left) if n in built)
     rows = [r for n, r in enumerate(rows, len(left)) if n not in built]
 
-    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges}
+    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges, "stairs": firm}
     lines = ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows)
     OUT.write_text(json.dumps(head, separators=(",", ":"))[:-1] + ',"rows":[\n' + lines + "\n]}\n")
     print(f"{len(gone)} removed, {len(rows)} added, {len(rounds)} rounds of bark, {OUT.stat().st_size / 1e3:.0f} kB")
