@@ -87,6 +87,17 @@ describe("ramps", () => {
     expect(loose).toEqual([]);
   });
 
+  test("the ground mesh knows where to break: low before every wall, high behind it", () => {
+    const { fronts } = maker.plan(rough);
+    expect(fronts.length).toBeGreaterThan(mapped.ramps.length);
+    const wrong = fronts.filter(([ax, az, bx, bz]) => {
+      const long = Math.hypot(bx - ax, bz - az);
+      const at = (d: number) => heights.heightAt((ax + bx) / 2 + ((bz - az) / long) * d, (az + bz) / 2 - ((bx - ax) / long) * d);
+      return at(0.7) - at(-0.4) < 0.25;
+    });
+    expect(wrong).toEqual([]);
+  });
+
   test("stop people at the edge", () => {
     const { blocks } = maker.plan(rough);
     for (const row of mapped.ramps) {

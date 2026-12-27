@@ -3,7 +3,7 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, floor, Fn, hash, If, int, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, select, sin, smoothstep, sqrt, step, texture,
+  abs, attribute, clamp, float, floor, Fn, hash, If, int, ivec2, Loop, max, min, mix, normalLocal, positionPrevious, positionWorld, select, sin, smoothstep, sqrt, step, texture,
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -18,15 +18,18 @@ type V4 = Node<"vec4">;
 /** Direction of all bands of dark pavers, from +x towards +z. */
 const BANDS = (150.2 * Math.PI) / 180;
 
+/** As many walls beside sunken ways as the ground mesh follows at a time. */
+const WALLS = 24;
+
 /** Rings of ever larger cells around the camera. Each ring is `CELLS` cells wide. */
 const CELLS = 128;
 
 /**
  * The ground is one set of square rings centred on the camera, placed by the graphics card from
  * the same numbers the processor uses (see heights.ts). Vertices near a curb slide onto the curb
- * line, so the level changes exactly under the curb stones.
+ * line, so the level changes exactly under the curb stones. Those near the walls of sunken ways slide into the wall.
  */
-export function createGround(world: World, heights: Heights, frame: { x: number; z: number; cell: number }, tracks: [number, number, number, number][]) {
+export function createGround(world: World, heights: Heights, frame: { x: number; z: number; cell: number }, tracks: [number, number, number, number][], fronts: [number, number, number, number][]) {
   const phone = world.tier === "phone";
   const cells = phone ? CELLS / 2 : CELLS;
   const first = phone ? 0.25 : 0.125;
@@ -161,16 +164,54 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Grass is covered right up to the edge of a walk, where the bank is still too low to count. */
   const film = (m: V4): Float => shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03)) as unknown as Float;
 
+  const walls = uniformArray(Array.from({ length: WALLS }, () => new Vector4()), "vec4");
+  const wallCount = uniform(0, "int");
+  /** Where the map tells the floor in front of a wall from the ground behind it without mixing the two, in metres from the front of the wall. */
+  const diagonal = 1.42 * TILE / heights.size;
+  const [before, behind] = [0.1 - diagonal, 0.1 + diagonal];
+
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
     const cell = spot.z.mul(grow).toVar();
     // Points past the edge gather on it: the land beyond has its own mesh.
     const p = spot.xy.mul(grow).add(centre).clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
     const keep = within(p as unknown as V2).toVar();
+    // Metres to the nearest wall front, negative before it, the nearest point on it, one clear of its corners and the way out of the wall.
+    const beyond = float(99).toVar();
+    const onto = vec2(0).toVar();
+    const foot = vec2(0).toVar();
+    const out = vec2(0).toVar();
+    If(keep.greaterThan(0.5).and(cell.lessThan(3)), () => {
+      Loop(wallCount, ({ i }) => {
+        const wall = walls.element(i) as unknown as V4;
+        const way = wall.zw.sub(wall.xy).toVar();
+        const long = way.length().toVar();
+        way.divAssign(long);
+        const to = p.sub(wall.xy).toVar();
+        const left = vec2(way.y, way.x.negate()).toVar();
+        const on = way.mul(to.dot(way).clamp(0, long)).toVar();
+        const away = to.sub(on).length().mul(select(to.dot(left).lessThan(0.15), -1, 1)).toVar();
+        If(abs(away).lessThan(abs(beyond)), () => {
+          beyond.assign(away);
+          out.assign(left);
+          onto.assign(wall.xy.add(on));
+          // At a corner the map mixes two walls.
+          foot.assign(wall.xy.add(way.mul(to.dot(way).clamp(min(long.mul(0.5), 0.4), max(long.mul(0.5), long.sub(0.4))))));
+        });
+      });
+    });
     const m = around(p as unknown as V2).toVar();
+    const reach = max(cell.mul(1.42), behind).toVar();
+    // The nearest points on both sides move into the wall, so that the step from the floor to the high ground is hidden in it.
+    const atWall = beyond.greaterThan(reach.negate()).and(beyond.lessThan(reach.add(0.3))).toVar();
+    If(atWall, () => {
+      const front = beyond.lessThan(0.15);
+      m.assign(around(foot.add(out.mul(select(front, before, behind))) as unknown as V2));
+      p.assign(onto.add(out.mul(select(front, 0.06, 0.24))));
+    });
     const road = m.x.greaterThan(-0.075).toVar();
     // Slide vertices beside a curb onto its line: road side to the face, walk side to the back.
-    If(keep.greaterThan(0.5).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
+    If(atWall.not().and(keep.greaterThan(0.5)).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
       const low = m.x.toVar();
       const e = 0.25;
       const gx = around(p.add(vec2(e, 0)) as unknown as V2).x.sub(around(p.sub(vec2(e, 0)) as unknown as V2).x);
@@ -197,7 +238,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const pz = p.add(vec2(0, e)).toVar();
     const sx = here(px as unknown as V2, around(px as unknown as V2)).mul(keep).sub(height).div(e);
     const sz = here(pz as unknown as V2, around(pz as unknown as V2)).mul(keep).sub(height).div(e);
-    normalLocal.assign(vec3(b.y.add(sx).negate(), 1, b.z.add(sz).negate()).normalize());
+    // Across a wall the step is no slope.
+    const level = step(e.add(reach).add(0.3), abs(beyond));
+    normalLocal.assign(vec3(b.y.add(sx.mul(level)).negate(), 1, b.z.add(sz.mul(level)).negate()).normalize());
     if (snow) {
       const low = m.x;
       const clear = m.y;
@@ -376,6 +419,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Moves the grid, and returns the squares that have to be made, closest first. */
   function update(): [number, number][] {
     world.camera.getWorldPosition(at);
+    const close = fronts.map((w) => [Math.max(Math.min(w[0], w[2]) - at.x, at.x - Math.max(w[0], w[2]), Math.min(w[1], w[3]) - at.z, at.z - Math.max(w[1], w[3])), w] as const)
+      .filter(([far]) => far < 110).sort((a, b) => a[0] - b[0]).slice(0, WALLS);
+    close.forEach(([, w], i) => (walls.array![i] as Vector4).set(...w));
+    wallCount.value = close.length;
     const altitude = Math.max(at.y - heights.base(at.x, at.z), 0);
     const step = 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altitude, 1) / 7)));
     grow.value = Math.min(step, 16);

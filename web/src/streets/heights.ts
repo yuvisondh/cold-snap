@@ -284,8 +284,12 @@ export class Heights {
   ground(x: number, z: number, holes: boolean): number {
     const s = this.sample(x, z);
     if (!s) return this.base(x, z) + this.level(x, z);
-    return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - (holes ? s.sink : 0);
+    const sunk = holes ? s.sink : this.deep(x, z);
+    return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - sunk;
   }
+
+  /** Metres from the terrain down to the floor of a sunken way; set by whoever knows them. */
+  deep: (x: number, z: number) => number = () => 0;
 
   /** The rough map between its points. */
   private level(x: number, z: number): number {

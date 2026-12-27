@@ -67,6 +67,27 @@ export class Ramps {
     return out;
   }
 
+  /** Lower edge of every wall: x and z from, x and z to, with the high ground on the left. The ground mesh breaks exactly there. */
+  fronts(): [number, number, number, number][] {
+    const out: [number, number, number, number][] = [];
+    for (const ramp of this.ramps) {
+      const { line, half, row } = ramp;
+      const at = (s: number, side: number): [number, number] => { const q = line.spot(s); return [q.x + q.lx * side * half, q.z + q.lz * side * half]; };
+      const runs: [number, number, number][] = [];
+      for (const [side, from, to] of this.walls(ramp)) {
+        const last = runs.at(-1);
+        const [a, b, c] = [line.spot(last?.[1] ?? 0), line.spot(from), line.spot(to)];
+        const bend = Math.abs((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)) / Math.hypot(b.x - a.x, b.z - a.z) / Math.hypot(c.x - b.x, c.z - b.z);
+        if (last && last[0] === side && last[2] === from && bend < 0.01) last[2] = to;
+        else runs.push([side, from, to]);
+      }
+      for (const [side, from, to] of runs) out.push(side > 0 ? [...at(from, side), ...at(to, side)] : [...at(to, side), ...at(from, side)]);
+      const end = line.spot(line.length);
+      if (this.heights.base(end.x - end.lz * 0.7, end.z + end.lx * 0.7) - row.f.at(-1)! >= LEAST) out.push([...at(line.length, 1), ...at(line.length, -1)]);
+    }
+    return out;
+  }
+
   /** Wall top and floor beside a wall. */
   private edge(ramp: Ramp, side: number, s: number): { x: number; z: number; lx: number; lz: number; top: number; floor: number } {
     const q = ramp.line.spot(s);

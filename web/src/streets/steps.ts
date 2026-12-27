@@ -28,14 +28,15 @@ export class Steps {
   readonly holes: number[][][] = [];
   private readonly cells = new Map<string, Stair[]>();
 
-  constructor(rows: MappedStreets["steps"], private readonly heights: Pick<Heights, "base" | "ground">) {
+  constructor(rows: MappedStreets["steps"], private readonly heights: Pick<Heights, "base" | "ground" | "deep">) {
     for (const { p, w, n } of rows) {
       let line = new Line(p);
       const level = (l: Line, end: boolean) => {
         const { x, z, lx, lz } = l.spot(end ? l.length : 0);
         // Left is (dz, -dx), so forwards is (-lz, lx).
         const out = end ? 0.35 : -0.35;
-        return heights.base(x - lz * out, z + lx * out);
+        const [ex, ez] = [x - lz * out, z + lx * out];
+        return heights.base(ex, ez) - heights.deep(ex, ez);
       };
       let [bottom, top] = [level(line, false), level(line, true)];
       if (top < bottom) {
@@ -169,7 +170,7 @@ export class Steps {
       const foot = Math.min(...ground) - 0.3;
       const cut = 0.012;
       const lanes = (y: number): [number, number][] => {
-        const list: [number, number][] = [[inner, y - 0.75], [inner, y - cut], [inner + sign * cut, y], [outer - sign * cut, y], [outer, y - cut], [outer, Math.min(y - 1, foot)]];
+        const list: [number, number][] = [[inner, Math.min(y - 0.75, foot)], [inner, y - cut], [inner + sign * cut, y], [outer - sign * cut, y], [outer, y - cut], [outer, Math.min(y - 1, foot)]];
         return sign > 0 ? list : list.reverse();
       };
       const rings = profile.map(([s, y]) => lanes(y).map(([o, h]) => point(s, o, h)));

@@ -24,6 +24,7 @@ export interface Plan {
   steps: MappedStreets["steps"];
   pools: MappedStreets["pools"];
   decks: MappedStreets["decks"];
+  ramps: MappedStreets["ramps"];
   lift: MappedStreets["lift"];
   tracks: Tiles["tracks"];
   stalls: CityStreets["stalls"];
@@ -31,6 +32,8 @@ export interface Plan {
   lamps: World["lamps"];
   posts: World["posts"];
   blocks: Block[];
+  /** Feet of walls beside sunken ways: x and z from, x and z to, with the high ground on the left. */
+  fronts: [number, number, number, number][];
 }
 
 /** Everything that takes long: the map around curbs and walls, and all models. Runs in the worker, and in tests. */
@@ -51,9 +54,10 @@ export class Maker {
     for (const [i, y] of mapped.lift) grid[i] = y;
     const heights = new Heights(frame, grid, noiseTile(), perMetre, (col, row, n) => tiles.make(col, row, n));
     this.heights = heights;
+    this.ramps = tiles.ramps = new Ramps(mapped.ramps, heights, chunkOf);
+    heights.deep = this.ramps.depth;
     this.steps = new Steps(mapped.steps, heights);
     tiles.sink(this.steps.holes);
-    this.ramps = tiles.ramps = new Ramps(mapped.ramps, heights, chunkOf);
     this.pools = new Pools(mapped.pools, heights, chunkOf);
     this.decks = new Decks(mapped.decks, heights, chunkOf);
     const plaza = new Plaza(heights);
@@ -85,8 +89,9 @@ export class Maker {
     this.lower(rough);
     const { lamps, posts, blocks } = this.props.plan();
     return {
-      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
+      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, ramps: this.mapped.ramps, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
       blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.ramps.solids(), ...this.landmarks.solids()],
+      fronts: this.ramps.fronts(),
     };
   }
 
