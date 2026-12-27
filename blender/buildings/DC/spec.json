@@ -81,7 +81,8 @@
     "The folded canopy is on the north-west side: the City outline has six folds in front of that side, and the map has two doors there. The second, narrow fold on the north side is a covered way down.",
     "The folded edge runs round the five sides where the City outline has it.",
     "Window layout away from the door is read from an aerial.",
-    "The later wing on the south-east is plain: one row of windows and a loading dock (assumed)."
+    "The later wing on the south-east is plain: one row of windows and a loading dock (assumed).",
+    "The tunnel to International House passes under the covered way at a guessed depth: there its floor is at -2.81 m, 0.56 m lower than the basement on either side, under a 2.4 m ceiling."
   ],
   "unseen": [
     "west and south sides at ground level",
