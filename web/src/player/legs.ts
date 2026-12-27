@@ -47,12 +47,14 @@ const TOUCH = 0.1;
 const CLIMB = 3;
 /** A leg is never stretched further than this share of its length. */
 const STRETCH = 0.998;
+/** Sine of the steepest angle of a foot on its toes. */
+const STEEP = 0.92;
 /** Metres that a heel and the hips give way when a leg is too short. */
 const [TOES, SQUAT] = [0.09, 0.16];
 /** The same for a foot that lands ahead: down from a ledge the knee behind bends until it is there. */
 const DEEP = 0.34;
 /** How quickly a change of plan is worked off, 1/s, and the hips give way: later than this the foot would be off the ground. */
-const [QUICK, GIVE] = [16, 26];
+const [QUICK, GIVE] = [16, 22];
 
 /** Where a foot stands: height of the sole below the ankle, metres moved, and metres up for each metre to its tip. */
 interface Hold { y: number; dx: number; dz: number; tilt: number }
@@ -95,13 +97,13 @@ export class Legs {
   private readonly ankles: Point[] = [[0, 0, 0], [0, 0, 0]];
   /** The ankles as they would be without the lean. */
   private readonly upright: Point[] = [[0, 0, 0], [0, 0, 0]];
-  private readonly ball: Point = [0, 0, 0];
+  private readonly balls: Point[] = [[0, 0, 0], [0, 0, 0]];
   private readonly wanted = hold();
   private readonly planned = hold();
 
   /** Changes one pose in `out`. Call once a frame, `dt` seconds after the last time. */
   plant(out: Float32Array, at: number, jointAt: JointAt, ground: Ground, dt: number): void {
-    const { hips, knees, ankles, upright, ball, feet } = this;
+    const { hips, knees, ankles, upright, balls, feet } = this;
     const [ex, ez] = [Math.sin(ground.heading), -Math.cos(ground.heading)];
     const fresh = !(Math.hypot(ground.x - this.x, ground.z - this.z) < 1);
     [this.x, this.z] = [ground.x, ground.z];
@@ -112,17 +114,21 @@ export class Legs {
       // A body leans from its hips. A foot that leaned with it would be in the ground ahead and in the air behind.
       if (any) for (const bone of [2, 3]) straighten(out, at + (leg + bone) * 12, ground, ex, ez);
       const flat = jointAt(leg + 2, upright[i]!);
-      jointAt(leg + 3, ball);
+      const ball = jointAt(leg + 3, balls[i]!);
       const foot = feet[i]!, { now } = foot;
       this.step(foot, i, ground, ex, ez, flat, ball, fresh, dt);
       const length = (distance(hip, knee) + distance(knee, ankle)) * STRETCH;
-      const away = Math.hypot(hip[0] - flat[0] - now.dx, hip[2] - flat[2] - now.dz);
-      const short = Math.max(hip[1] - flat[1] - now.y + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)), 0);
+      /** Metres that the leg is too short when the heel is up by so much. */
+      const lacks = (heel: number) => {
+        const { on, up } = lifted(flat, ball, now.tilt, heel, ex, ez);
+        const away = Math.hypot(hip[0] - flat[0] - now.dx - ex * on, hip[2] - flat[2] - now.dz - ez * on);
+        return Math.max(hip[1] - flat[1] - now.y - up + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)), 0);
+      };
       // The foot behind goes up on its toes before the hips come down.
       const ahead = (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez;
       const behind = foot.down && ahead < 0;
-      foot.toes = Math.max(behind ? Math.min(short, TOES) : 0, fresh ? 0 : foot.toes * Math.exp(-QUICK * dt));
-      need = Math.max(need, Math.min(short - foot.toes, SQUAT + (DEEP - SQUAT) * clamp(1 + ahead / 0.25, 0, 1)));
+      foot.toes = Math.max(behind ? Math.min(lacks(0), TOES) : 0, fresh ? 0 : foot.toes * Math.exp(-QUICK * dt));
+      need = Math.max(need, Math.min(lacks(foot.toes), SQUAT + (DEEP - SQUAT) * clamp(1 + ahead / 0.25, 0, 1)));
     });
     this.drop += (need - this.drop) * (fresh ? 1 : 1 - Math.exp(-(need > this.drop ? GIVE : QUICK) * dt));
     const drop = this.drop > 0.001 ? this.drop : 0;
@@ -132,8 +138,9 @@ export class Legs {
     LEGS.forEach((leg, i) => {
       const { now, toes } = feet[i]!;
       const flat = upright[i]!;
-      const to: Point = [flat[0] + now.dx, flat[1] + now.y + toes - ground.base, flat[2] + now.dz];
-      bend(out, at + leg * 12, hips[i]!, knees[i]!, ankles[i]!, drop, flat, to, now.tilt - toes / FOOT, ex, ez);
+      const { on, up, angle } = lifted(flat, balls[i]!, now.tilt, toes, ex, ez);
+      const to: Point = [flat[0] + now.dx + ex * on, flat[1] + now.y + up - ground.base, flat[2] + now.dz + ez * on];
+      bend(out, at + leg * 12, hips[i]!, knees[i]!, ankles[i]!, drop, flat, balls[i]!, to, angle, Math.atan(now.tilt), ex, ez);
     });
   }
 
@@ -261,10 +268,23 @@ export class Legs {
 }
 
 /**
- * Brings one ankle to `to` while its hip goes down by `drop`: the knee keeps its side, and both bones their length.
- * `ankle` is the end of the shin before, and `foot` where the foot already is.
+ * Lifts the heel of a foot that stands on a slope of `tilt` by `heel` metres, and turns it about its ball, as far as a foot
+ * goes: how far on and up the ankle comes, and the radians that the foot of the pose is turned up.
  */
-function bend(out: Float32Array, at: number, hip: Point, knee: Point, ankle: Point, drop: number, foot: Point, to: Point, tilt: number, ex: number, ez: number): void {
+function lifted(ankle: Point, ball: Point, tilt: number, heel: number, ex: number, ez: number): { on: number; up: number; angle: number } {
+  const [x, y, z] = minus(ball, ankle);
+  const [long, pitch] = [Math.hypot(x, y, z), Math.atan2(y, x * ex + z * ez)];
+  const from = pitch + Math.atan(tilt);
+  const to = heel > 0 ? Math.min(Math.asin(Math.max(Math.sin(from) - heel / long, -STEEP)), from) : from;
+  return { on: long * (Math.cos(from) - Math.cos(to)), up: long * (Math.sin(from) - Math.sin(to)), angle: to - pitch };
+}
+
+/**
+ * Brings one ankle to `to` while its hip goes down by `drop`: the knee keeps its side, and both bones their length.
+ * `ankle` is the end of the shin before, and `foot` and `ball` where the foot already is. The foot turns up by `angle`
+ * and its toes by `toes`, both in radians.
+ */
+function bend(out: Float32Array, at: number, hip: Point, knee: Point, ankle: Point, drop: number, foot: Point, ball: Point, to: Point, angle: number, toes: number, ex: number, ez: number): void {
   const thigh = distance(hip, knee), shin = distance(knee, ankle);
   const newHip: Point = [hip[0], hip[1] - drop, hip[2]];
   let newAnkle = to;
@@ -283,7 +303,13 @@ function bend(out: Float32Array, at: number, hip: Point, knee: Point, ankle: Poi
   turn(out, at, newHip, newHip, unit(minus(knee, hip)), unit(minus(newKnee, newHip)));
   turn(out, at + 12, [knee[0], knee[1] - drop, knee[2]], newKnee, unit(minus(ankle, knee)), unit(minus(newAnkle, newKnee)));
   const old: Point = [foot[0], foot[1] - drop, foot[2]];
-  for (const bone of [24, 36]) turn(out, at + bone, old, newAnkle, [ex, 0, ez], unit([ex, tilt, ez]));
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  turn(out, at + 24, old, newAnkle, [ex, 0, ez], [ex * cos, sin, ez * cos]);
+  // The toes go where the ball of the foot is now, and stay flat on the ground when the heel is up.
+  const [x, y, z] = minus(ball, foot);
+  const ahead = x * ex + z * ez, more = ahead * cos - y * sin - ahead;
+  const newBall: Point = [newAnkle[0] + x + ex * more, newAnkle[1] + ahead * sin + y * cos, newAnkle[2] + z + ez * more];
+  turn(out, at + 36, [ball[0], ball[1] - drop, ball[2]], newBall, [ex, 0, ez], [ex * Math.cos(toes), Math.sin(toes), ez * Math.cos(toes)]);
 }
 
 /** Turns a bone about a point so that direction `a` becomes `b`, and brings that point to `to`. */
