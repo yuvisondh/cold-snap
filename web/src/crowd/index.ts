@@ -1,5 +1,5 @@
 import { loadNav, STATION } from "../nav";
-import { body, strideLength } from "../player";
+import { body, plantFeet, strideLength } from "../player";
 import { stops } from "../transit";
 import { Group } from "three/webgpu";
 import { seeded } from "../world/random";
@@ -79,6 +79,7 @@ export async function create(world: World): Promise<Module> {
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
   const self: Actor = { row: places, figure: wardrobe.figures[0]!, pose: makePose(motion.clip("m", "breathe"), () => 0.5), shown: true, seed: 0.5 };
+  self.finish = (out, at) => plantFeet(self.pose, out, at, (bone, into) => motion.jointAt(self.figure.sex, bone, out, at, into));
   const dressSelf = () => {
     self.figure = wardrobe.figures.at(-1)!;
     self.pose = makePose(motion.clip(self.figure.sex, "breathe"), () => 0.5);

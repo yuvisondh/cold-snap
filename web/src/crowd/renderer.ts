@@ -28,6 +28,8 @@ export interface Actor {
   shown: boolean;
   /** 0 to 1 number that never changes, for small differences. */
   seed: number;
+  /** Changes the finished pose in `out`, such as feet on uneven ground. */
+  finish?(out: Float32Array, at: number): void;
 }
 
 /** Somebody drawn this frame. */
@@ -149,6 +151,7 @@ export class CrowdRenderer {
       if (!visible && distance > 45) continue;
       const at = actor.row * TEXELS * 4;
       this.motion.write(actor.pose, data, at);
+      actor.finish?.(data, at);
       // Whoever was out of sight or jumped has an old pose there, which would smear them over the way between.
       if (this.written[actor.row] !== this.frame - 1) {
         for (let i = at; i < at + POSE; i++) before[i] = data[i]!;
