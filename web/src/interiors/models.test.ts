@@ -19,10 +19,11 @@ const STEP = 0.5;
 /** Heights over the floor at which nothing may be in the way, from the shins to the eyes. */
 const UP = [0.3, 0.7, 1.1, 1.5, 1.9];
 
-/** Crossings that no hole can mend: the line itself has to change. */
+/** Crossings that no hole can mend: the line itself, or the model, has to change. */
 const KNOWN: { id: string; x: number; z: number; metres: number; why: string }[] = [
   { id: "MFH", x: 39.4, z: 83.2, metres: 2, why: "a stair that comes up through the roof" },
   { id: "HNSC", x: 4.1, z: 27.9, metres: 2, why: "a stair that comes up through the underside of a floor" },
+  { id: "DC", x: -300.1, z: 204.1, metres: 1, why: "a lintel 1.9 m over the tunnel floor, with a walkway right above it" },
 ];
 
 interface Stretch {
