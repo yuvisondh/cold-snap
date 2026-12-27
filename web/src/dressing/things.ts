@@ -57,9 +57,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
     if (c === "coil") {
       s.tube([[-0.31, -0.02, 0], [-0.31, 0.62, 0], [-0.22, 0.78, 0], [0, 0.84, 0], [0.22, 0.78, 0], [0.31, 0.62, 0], [0.31, -0.02, 0]], 0.03, 9);
     } else {
-      const bends = s.near ? 10 : 6;
+      const bends = s.near ? 8 : 6;
       const bow = Array.from({ length: bends + 1 }, (_, k): P3 => [0, 0.5 + Math.sin((k / bends) * Math.PI) * 0.36, Math.cos((k / bends) * Math.PI) * -0.38]);
-      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 8);
+      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 7);
       if (s.near) for (const z of [-0.38, 0.38]) s.at(x, 0, z).lathe([[0.065, 0], [0.065, 0.008], [0.03, 0.012]], 10);
     }
     const [here, slide, flip, skew] = [s.chance(), s.chance(), s.chance(), s.chance()];

@@ -111,8 +111,6 @@ export class Stage {
   private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
   /** Metres across one square. */
   private readonly size: number;
-  private readonly snow: Mesh[] = [];
-  private readonly lines: Mesh[] = [];
   private readonly own = new Map<Look, Material>();
 
   /** Squares with anything in them, and with anything tall; empty until the worker has placed it all. */
@@ -182,10 +180,14 @@ export class Stage {
       for (const out of this.shown.get(name)?.remove ?? []) out();
       this.shown.set(name, { level, wish, remove: parts.map(([look, part]) => this.put(look, part, level > 1)) });
     }
-    const lying = shared.snowDepth.value > 0.008;
-    for (const mesh of this.snow) mesh.visible = lying;
-    // Snow this deep has covered painted lines by its look alone; drawn any longer, they show as dark bands.
-    for (const mesh of this.lines) mesh.visible = shared.snowDepth.value < 0.03;
+    // Empty pages are only drawn until the first square arrives, by when their shaders are ready.
+    const ready = this.shown.size > 0;
+    const snow = shared.snowDepth.value;
+    for (const [key, pages] of this.pages) {
+      // Snow this deep has covered painted lines by its look alone; drawn any longer, they show as dark bands.
+      const out = key.startsWith("snow") ? snow > 0.008 : !key.startsWith("paint") || snow < 0.03;
+      for (const page of pages) page.mesh.visible = out && !(ready && page.used === 0);
+    }
   }
 
   private put(look: Look, part: Packed, shadow: boolean): () => void {
@@ -204,8 +206,6 @@ export class Stage {
     const page = new Page(look, this.material(look), Math.max(Math.round(p * share), least), Math.max(Math.round(c * share), corners), shadow);
     const key = `${look}${shadow}`;
     this.pages.set(key, [...(this.pages.get(key) ?? []), page]);
-    if (look === "snow") this.snow.push(page.mesh);
-    if (look === "paint") this.lines.push(page.mesh);
     this.show(page.mesh);
     return page;
   }

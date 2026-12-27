@@ -95,7 +95,8 @@ function bird(s: Shape): void {
 
 /** A lump of rock with snow on top. `paint` lays patches of colour over it, coat over coat. */
 function rock(s: Shape, at: P3, size: P3, seed: number, base: string, paint: string[] = [], square = 1): void {
-  const ball = new IcosahedronGeometry(1, s.near ? (size[0] < 0.55 ? 5 : 7) : 2);
+  const small = size[0] < 0.55;
+  const ball = new IcosahedronGeometry(1, s.near ? (small ? 4 : 7) : small ? 1 : 2);
   const position = ball.getAttribute("position");
   s.use("tinted", base, { rough: paint.length ? 0.62 : 0.88, dirt: 0.12 }).at();
   const part = s.parts.get("tinted")!;
