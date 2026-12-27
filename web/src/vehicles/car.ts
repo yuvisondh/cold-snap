@@ -297,13 +297,23 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     else for (const side of [-1, 1]) {
       const s = roof[0]![0] + 0.42;
       const [y, high] = [along(deck, s) + 0.04, truck || kind === "van" ? 0.24 : 0.16];
-      const across = (from: number, to: number) => (side > 0 ? [from, to] : [-to, -from]) as [number, number];
-      // The arm begins inside the window, which is not see-through at this level.
-      const [a0, a1] = across(half * 0.8, half + 0.03);
-      b.box([a0, y + 0.01, zAt(s) - 0.02], [a1, y + 0.055, zAt(s) + 0.03], TRIM, "xX");
-      const [x0, x1] = across(half + 0.02, half + 0.22);
-      b.box([x0, y, zAt(s) - 0.05], [x1, y + high, zAt(s) + 0.06], kind === "sedan" || kind === "suv" ? PAINT : TRIM, "z");
-      b.quad([x1, y, zAt(s) - 0.05], [x0, y, zAt(s) - 0.05], [x0, y + high, zAt(s) - 0.05], [x1, y + high, zAt(s) - 0.05], MIRROR);
+      const face = (look: Look, ...corners: V3[]) => {
+        const p = corners.map(([x, up, ahead]): V3 => [side * x, y + up, zAt(s) + ahead]);
+        if (side < 0) p.reverse();
+        b.triangle(p[0]!, p[1]!, p[2]!, look);
+        if (p[3]) b.triangle(p[0]!, p[2]!, p[3], look);
+      };
+      // The arm begins inside the window, which is not see-through at this level. Nobody sees it or the mirror from below.
+      const [a0, a1] = [half * 0.8, half + 0.05];
+      face(TRIM, [a1, 0.02, -0.025], [a0, 0.02, -0.025], [a0, 0.07, 0], [a1, 0.07, 0]);
+      face(TRIM, [a0, 0.02, 0.025], [a1, 0.02, 0.025], [a1, 0.07, 0], [a0, 0.07, 0]);
+      // Seen from above, the housing is a triangle with its glass at the back.
+      const [inner, outer, nose] = [half + 0.02, half + 0.22, half + 0.06];
+      const look = kind === "sedan" || kind === "suv" ? PAINT : TRIM;
+      face(MIRROR, [outer, 0, -0.05], [inner, 0, -0.05], [inner, high, -0.05], [outer, high, -0.05]);
+      face(look, [nose, 0, 0.06], [outer, 0, -0.05], [outer, high, -0.05], [nose, high, 0.06]);
+      face(look, [inner, 0, -0.05], [nose, 0, 0.06], [nose, high, 0.06], [inner, high, -0.05]);
+      face(look, [nose, high, 0.06], [outer, high, -0.05], [inner, high, -0.05]);
     }
     // Rubber along the lower and upper edge of the side windows, a little proud of the panes.
     const panes = at.map((_, k) => k).filter((k) => near && at[k]! > sail - 1e-6 && at[k]! < (kind === "van" ? 2.2 : solidTo) + 1e-6);

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
@@ -267,6 +267,27 @@ describe("road vehicles close up", () => {
         for (let k = 0; k < 3; k++) expect(normal.getY(index[i + k]!), kind).toBeGreaterThan(own.y - 0.08);
       }
       expect(rear, kind).toBeGreaterThan(1);
+    }
+  });
+
+  test("mirrors hang on the body, not in the air beside it", () => {
+    for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
+      const geometry = car(kind, level).geometry();
+      const position = geometry.getAttribute("position");
+      const body = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
+      const half = carSize(kind).width / 2;
+      const outside = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i)).filter((p) => p.x > half + 0.03 && p.y > 0.9);
+      const [low, high] = [Math.min(...outside.map((p) => p.y)), Math.max(...outside.map((p) => p.y))];
+      const [back, front] = [Math.min(...outside.map((p) => p.z)), Math.max(...outside.map((p) => p.z))];
+      for (const side of [-1, 1]) {
+        const window = new Raycaster(new Vector3(0, low, back), new Vector3(side, 0, 0)).intersectObject(body)[0]!.distance;
+        // Looking down on it, there is something at every step from there to the mirror.
+        const depths = Array.from({ length: 13 }, (_, i) => back + ((front - back) * (i + 0.5)) / 13);
+        for (let x = window + 0.002; x < half + 0.15; x += 0.005) {
+          const down = (z: number) => new Raycaster(new Vector3(side * x, high + 0.01, z), new Vector3(0, -1, 0), 0, high - low + 0.015).intersectObject(body);
+          expect(depths.some((z) => down(z).length), `${kind}, ${level}, ${(side * x).toFixed(3)}`).toBe(true);
+        }
+      }
     }
   });
 
