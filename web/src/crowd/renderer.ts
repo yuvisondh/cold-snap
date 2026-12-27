@@ -66,7 +66,7 @@ export class CrowdRenderer {
   private readonly previous;
   private readonly corners;
   private readonly draws: Draw[] = [];
-  private flip = 0;
+  private frame = 1;
   /** 0 to 1 while snow falls. */
   readonly snowing = uniform(0);
   private readonly levels;
@@ -77,7 +77,8 @@ export class CrowdRenderer {
   readonly seen: Seen[] = [];
   /** One entry for each row, used again every frame. */
   private readonly entries: Seen[];
-  private readonly lately = new Uint8Array(512);
+  /** The frame each row was last written in. */
+  private readonly written = new Uint32Array(512);
 
   constructor(private readonly world: World, private readonly library: Library, private readonly motion: Motion, private wardrobe: Wardrobe, readonly rows: number) {
     const laptop = world.tier === "laptop";
@@ -121,7 +122,7 @@ export class CrowdRenderer {
 
   /** Call when a person appears or is moved far at once, so no motion streak is drawn. */
   jumped(actor: Actor): void {
-    this.lately[actor.row] = 1;
+    this.written[actor.row] = 0;
   }
 
   update(actors: readonly Actor[]): void {
@@ -129,8 +130,8 @@ export class CrowdRenderer {
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    this.flip ^= 1;
-    const [now, last] = [this.poses[this.flip]!, this.poses[this.flip ^ 1]!];
+    this.frame++;
+    const [now, last] = [this.poses[this.frame & 1]!, this.poses[(this.frame & 1) ^ 1]!];
     const data = now.image.data as unknown as Float32Array;
     const before = last.image.data as unknown as Float32Array;
     // A narrow lens brings people closer.
@@ -148,12 +149,12 @@ export class CrowdRenderer {
       if (!visible && distance > 45) continue;
       const at = actor.row * TEXELS * 4;
       this.motion.write(actor.pose, data, at);
-      if (this.lately[actor.row]) {
-        before.copyWithin(at, at, at);
-        before.set(data.subarray(at, at + POSE), at);
-        this.lately[actor.row] = 0;
+      // Whoever was out of sight or jumped has an old pose there, which would smear them over the way between.
+      if (this.written[actor.row] !== this.frame - 1) {
+        for (let i = at; i < at + POSE; i++) before[i] = data[i]!;
         last.needsUpdate = true;
       }
+      this.written[actor.row] = this.frame;
       const entry = this.entries[actor.row]!;
       entry.actor = actor;
       entry.distance = distance;
@@ -188,7 +189,7 @@ export class CrowdRenderer {
 
   /** Where a joint of somebody in `seen` is, written to `into`. */
   jointOf({ row, pose }: Actor, bone: number, into: [number, number, number]): [number, number, number] {
-    return this.motion.jointAt(pose.sex, bone, this.poses[this.flip]!.image.data as unknown as Float32Array, row * TEXELS * 4, into);
+    return this.motion.jointAt(pose.sex, bone, this.poses[this.frame & 1]!.image.data as unknown as Float32Array, row * TEXELS * 4, into);
   }
 
   /** What is drawn now, for checks. */
