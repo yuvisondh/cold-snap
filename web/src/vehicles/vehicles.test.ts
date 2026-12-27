@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { Vector3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
+import { Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
+import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { bus } from "./bus";
 import { car, carSize, type CarKind } from "./car";
+import { board, passenger } from "./figures";
 import { Builder, INDOORS } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
@@ -134,6 +136,7 @@ test("no snow lies on seats, floors and people inside buses and trains", () => {
   const cabins: [Builder, low: number, high: number, from: number, to: number][] = [
     [bus("city", true).body, 1, 2.2, -3, 8.2], [bus("front", false).body, 1, 2.2, -1.6, 8], [bus("rear", false).body, 1, 2.2, -2.5, 3.9],
     [trainHalf("s200", true).body, 1.3, 2.75, 0.5, 10], [trainHalf("sd160", false).body, 1.3, 2.75, 0.5, 10],
+    [bus("city", false).close(), 1, 2.2, -3, 8.2], [trainHalf("sd160", true).close(), 1.3, 2.75, 0.5, 10],
   ];
   for (const [body, low, high, from, to] of cabins) {
     const position = body.geometry().getAttribute("position");
@@ -146,6 +149,34 @@ test("no snow lies on seats, floors and people inside buses and trains", () => {
       expect(finish.getZ(i), `at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(INDOORS + 0.003);
     }
     expect(inside).toBeGreaterThan(500);
+  }
+});
+
+test("people keep their outline when the visitor comes to the window", () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const who = passenger(0, 0, 0, 0, seed % 3 === 0, seeded(seed), seed % 2 === 0);
+    const [far, near] = [board(new Builder(), [who]), board(new Builder(), [who], true)];
+    expect(near.triangles).toBeLessThan(900);
+    const [a, b] = [far, near].map((builder) => {
+      const geometry = builder.geometry();
+      geometry.computeBoundingBox();
+      return geometry.boundingBox!;
+    }) as [Box3, Box3];
+    // Shoes reach further forward, so only the other five sides count.
+    for (const [side, p, q] of [["left", a.min.x, b.min.x], ["right", a.max.x, b.max.x], ["back", a.min.z, b.min.z], ["feet", a.min.y, b.min.y], ["head", a.max.y, b.max.y]] as const) {
+      expect(Math.abs(p - q), `${side} of ${seed}`).toBeLessThan(0.05);
+    }
+    // Skin that faces inwards would be see-through. Only the crease of a bent elbow may fold.
+    const geometry = near.geometry();
+    const [normal, index] = [geometry.getAttribute("normal"), geometry.getIndex()!];
+    let [face, wrong, all] = [0, 0, 0];
+    faces(geometry, (_, out, area) => {
+      const mean = [0, 1, 2].reduce((sum, k) => sum.add(new Vector3().fromBufferAttribute(normal as BufferAttribute, index.getX(face * 3 + k))), new Vector3());
+      if (mean.dot(out) < 0) wrong += area;
+      all += area;
+      face++;
+    });
+    expect(wrong / all, `faces of ${seed}`).toBeLessThan(0.005);
   }
 });
 

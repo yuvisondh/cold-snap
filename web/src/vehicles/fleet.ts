@@ -40,9 +40,9 @@ export class Fleet {
   readonly meshes: InstancedMesh[] = [];
   readonly puffs: Puffs;
   private readonly batches: Batch[] = [];
-  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch; seat: Matrix4 }>;
+  private readonly train = {} as Record<TrainKind, { body: Batch; close: Batch | null; glass: Batch; far: Batch; seat: Matrix4 }>;
   private readonly joint: Batch;
-  private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; glass: Batch }>;
+  private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; close: Batch | null; glass: Batch }>;
   private readonly busFar: Batch;
   /** On phones the middle level is the nearest: opaque windows, so no panes and nobody behind them. */
   private readonly car = {} as Record<CarKind, { near: Batch; middle: Batch | null; far: Batch; glass: Batch | null; seat: Matrix4 }>;
@@ -81,12 +81,12 @@ export class Fleet {
     };
     for (const kind of TRAINS) {
       const half = trainHalf(kind, this.warm, this.full);
-      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
+      this.train[kind] = { body: add("trains", half.body, sliding, 24), close: phone ? null : add("trains", half.close(), sliding, 8), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
       const model = bus(part, this.warm);
-      this.bus[part] = { body: add("buses", model.body, sliding, 12), glass: add("buses", model.glass, glass, 12) };
+      this.bus[part] = { body: add("buses", model.body, sliding, 12), close: phone ? null : add("buses", model.close(), sliding, 8), glass: add("buses", model.glass, glass, 12) };
     }
     this.busFar = add("buses", farBus(), solid, 40);
     // On phones all distant cars share one shape, which saves four draws.
@@ -125,8 +125,12 @@ export class Fleet {
   /** The season has changed, so the people on board change their clothes. */
   private dress(): void {
     this.warm = isWarm();
-    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm, this.full).body.geometry());
-    for (const part of PARTS) this.bus[part].body.replace(bus(part, this.warm).body.geometry());
+    const change = (batches: { body: Batch; close: Batch | null }, { body, close }: { body: Builder; close: () => Builder }) => {
+      batches.body.replace(body.geometry());
+      batches.close?.replace(close().geometry());
+    };
+    for (const kind of TRAINS) change(this.train[kind], trainHalf(kind, this.warm, this.full));
+    for (const part of PARTS) change(this.bus[part], bus(part, this.warm));
   }
 
   end(): void {
@@ -137,6 +141,16 @@ export class Fleet {
   private away(x: number, z: number): number {
     const at = this.world.camera.position;
     return Math.sqrt((x - at.x) * (x - at.x) + (z - at.z) * (z - at.z));
+  }
+
+  /** Whether the visitor stands at the windows of a cabin that runs from `from` to `to` along the z axis of this matrix. */
+  private atWindow({ elements: e }: Matrix4, from: number, to: number): boolean {
+    const at = this.world.camera.position;
+    const x = at.x - e[12]!;
+    const y = at.y - e[13]! - 2;
+    const z = at.z - e[14]!;
+    const along = Math.min(Math.max(x * e[8]! + y * e[9]! + z * e[10]!, from), to);
+    return Math.hypot(x - e[8]! * along, y - e[9]! * along, z - e[10]! * along) < CLOSE;
   }
 
   private seen(x: number, y: number, z: number, radius: number): boolean {
@@ -178,7 +192,7 @@ export class Fleet {
         const model = this.train[train.kind];
         if (near) {
           set(trim.power, head, tail, 0.5 + 0.9 * night, 1);
-          model.body.put(key, this.matrix, trim);
+          ((this.atWindow(this.matrix, 0, 10) && model.close) || model.body).put(key, this.matrix, trim);
           set(trim.power, 0, 0, night, 0);
           model.glass.put(key, this.matrix, trim);
           if (first && this.driver) {
@@ -225,7 +239,7 @@ export class Fleet {
         const model = this.bus[part];
         set(trim.doors, vehicle.doors * BUS_DOOR, 0);
         set(trim.power, head, brake, 0.4 + night, 1);
-        model.body.put(key, this.matrix, trim);
+        ((this.atWindow(this.matrix, size.tail, size.nose) && model.close) || model.body).put(key, this.matrix, trim);
         set(trim.power, 0, 0, night, 0);
         model.glass.put(key, this.matrix, trim);
       } else {
@@ -324,6 +338,8 @@ export class Fleet {
   }
 }
 
+/** People on board have faces and hands up to this many metres. */
+const CLOSE = 7;
 /** Shadows reach this far from the camera, in metres. */
 const SHADOW = 110;
 const NONE: Trim = { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] };
