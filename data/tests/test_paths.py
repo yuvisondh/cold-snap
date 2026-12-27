@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import shapely
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
@@ -171,6 +172,51 @@ def test_entrances_stand_at_their_modelled_doors():
     spots = [d.get("door", d["wall"])[:2] for p in GRAPH["places"].values() for d in p["entrances"]]
     beside = [s for s in spots if 0.31 < min(np.hypot(*np.subtract(s, d)) for d in doors) < 3]
     assert not beside
+    # The City's wall can be far from a door in a recess. Then the spot where the path ends says which door it is.
+    other = [(place, d["node"]) for place, p in GRAPH["places"].items() for d in p["entrances"]
+             for near in [min(doors, key=lambda o: np.hypot(*np.subtract(o, xz(d["node"]))))]
+             if np.hypot(*np.subtract(near, xz(d["node"]))) < 2 and np.hypot(*np.subtract(near, d.get("door", d["wall"])[:2])) > 0.31]
+    assert not other
+
+
+def test_nobody_is_led_to_the_doors_behind_the_link_of_scurfield_hall():
+    assert not [d["wall"] for d in GRAPH["places"]["SH"]["entrances"] if Point(d["wall"]).distance(Point(325.8, 83.3)) < 6]
+
+
+# Indoor lines that step-free routes still take over a modelled flight: building and both ends. The map shows no steps
+# there, so the rooms are wrong. Whoever builds a ramp or a level floor there takes the line off this list. Where neither
+# fits, the line goes to `noWheels` in links_by_hand.json.
+FLIGHTS_TO_REPLACE = {
+    ("MFH", (25.35, 85.94), (34.75, 80.57)),
+    ("SB", (2.02, -146.46), (14.58, -146.32)),
+    ("SB", (10.44, -135.95), (14.58, -146.32)),
+    ("SS", (129.14, -142.0), (135.79, -141.3)),
+}
+
+
+def test_step_free_routes_never_cross_a_modelled_flight():
+    """Checks every line a step-free route may use (see `usable` in web/src/nav), against the flights in the rooms and outdoors."""
+    rooms = [p for p in door_lines.load("osm/indoor.json")["pieces"] if p["kind"] == "stairs"]
+    shapes = [Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2]))) for p in rooms]
+    outside = [(LineString(list(zip(s["p"][::2], s["p"][1::2]))), s["w"]) for s in door_lines.load("osm/streets.json")["steps"]]
+    ways = [axis.buffer(w / 2, cap_style="flat") for axis, w in outside]
+    indoors, outdoors = STRtree(shapes), STRtree(ways)
+    found = set()
+    for e in EDGES:
+        if e["kind"] == "stairs" or e.get("noWheels") or e.get("byHand") or e["on"] == "elevator":
+            continue
+        line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        floors = [NODES[e[k]]["y"] for k in "ab" if "y" in NODES[e[k]]] or [-99, 99]
+        # Only flights that begin or end on the floors of this line, not those one storey away.
+        near = lambda i: min(rooms[i]["slope"][2::3]) < max(floors) + 0.3 and max(rooms[i]["slope"][2::3]) > min(floors) - 0.3
+        inside = any(near(i) and shapes[i].intersection(line).length > 0.4 for i in indoors.query(line, predicate="intersects"))
+        # Beside the end of a flight a line may touch it. Further along it goes up or down. Bridges pass over flights.
+        climbs = lambda axis, way: np.ptp([axis.project(Point(p)) for p in shapely.get_coordinates(line.intersection(way))]) > 0.2 * axis.length
+        crossed = (not e.get("layer") or e["on"] == "plaza") and any(climbs(outside[i][0], ways[i]) for i in outdoors.query(line, predicate="intersects"))
+        if inside or crossed:
+            found.add((e.get("in", "outdoors"), xz(e["a"]), xz(e["b"])))
+    assert not found - FLIGHTS_TO_REPLACE, "replace the flight, or close the line to wheels (noWheels in links_by_hand.json)"
+    assert not FLIGHTS_TO_REPLACE - found, "no flight there any more: take these lines off FLIGHTS_TO_REPLACE"
 
 
 def test_nodes_indoors_have_the_height_of_their_floor():

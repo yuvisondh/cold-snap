@@ -437,6 +437,8 @@ def main():
     at |= {d["node"]: tuple(d["to"]) for d in known["doors"]}
     graph, shut, keyed = build_graph(at, tags, ways, relations, walls, {w["id"]: w for w in known["enclosedWays"]})
     add_by_hand(graph, known["links"])
+    for row in known["noWheels"]:
+        next(e for e in graph.edges if {e["a"], e["b"]} == set(row["nodes"]))["noWheels"] = True
 
     joined, *loose = graph.pieces()
     lost = [e for e in graph.edges if e["a"] not in joined]
@@ -449,7 +451,7 @@ def main():
         if "in" in e:
             middle = LineString(e["line"]).interpolate(0.5, normalized=True).coords[0] if e["m"] else e["line"][0]
             e["in"] = buildings.place_at(middle)
-    doors = find_doors(graph, tags, at, shut, keyed, walls, places, buildings)
+    doors = find_doors(graph, tags, at, shut | {d["node"] for d in known["noEntry"]}, keyed, walls, places, buildings)
     station = Polygon([at[n] for n in ways[STATION_BUILDING]["nodes"]])
     doors["STATION"] = {n: {"kind": "main"} for n in ways[STATION_BUILDING]["nodes"] if n in graph.at}
 
