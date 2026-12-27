@@ -19,6 +19,8 @@ const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
 /** Things a phone does without. */
 const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
+/** Things that hang flat on the wall, clear of rails and feet. */
+const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
 type Window = { from: number; to: number; sill: number; head: number };
@@ -47,7 +49,7 @@ export class Shell {
   private readonly grids = new Map<string | null, Grid>();
   /** Windows and things of each wall, by wall number. */
   private readonly windows = new Map<number, Window[]>();
-  private readonly things = new Map<number, { word: string; from: number }[]>();
+  private readonly things = new Map<number, { word: string; from: number; up?: number }[]>();
   private readonly rinks = new Map<Piece, Rink>();
   private readonly bridges = new Set<Piece>();
 
@@ -122,7 +124,7 @@ export class Shell {
     for (const n of walls) {
       const s = this.spot(this.plan.walls[n]!);
       const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
-      for (const { word, from } of this.things.get(n) ?? []) thing(build, word, s.moved(from), look, this.sheet!);
+      for (const { word, from, up } of this.things.get(n) ?? []) thing(build, word, s.moved(from, up), look, this.sheet!);
     }
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
       if (cellOf(spot.x, spot.z) === name) furnish(build, use, spot, this.options.simple);
@@ -203,10 +205,13 @@ export class Shell {
     }
     // Where a bridge meets a building without rooms of ours, it ends at closed doors.
     if (this.bridges.has(piece) && kind === Edge.Inner && m > 2.4 && m < 4) return void this.things.set(n, [{ word: "doors", from: m / 2 - THINGS.doors!.wide / 2 }]);
-    // Slopes stay free, and so do walls close to a public door.
-    if (piece.slope || m < 1.6 || this.plan.doors.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) return;
+    if (m < 1.6) return;
     const { walls, sills } = this.look(piece);
     let words = (this.windows.has(n) ? sills : walls).split(" ").filter(Boolean);
+    // On slopes and close to a public door only flat things hang on the wall.
+    const slope = (heightOf(piece, x2, z2) - heightOf(piece, x1, z1)) / m;
+    const near = this.plan.doors.filter((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < m / 2 + 3);
+    if (piece.slope || near.some((d) => Math.hypot(d.x - (x1 + x2) / 2, d.z - (z1 + z2) / 2) < 3)) words = words.filter((word) => FLAT.has(word) && (Math.abs(slope) < 0.1 || word === "poster"));
     if (piece.use === "food") words = ["stall"];
     if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
     if (piece.use === "ice") words = [];
@@ -214,7 +219,14 @@ export class Shell {
     const lifts = this.lifts.filter((l) => l.wall === n);
     const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1))
       // A clock fits on every short wall, but one in sight is enough.
-      .filter(({ word, from }) => word !== "clock" || chance(x1 + from, z1, 44) < 0.25);
+      .filter(({ word, from }) => word !== "clock" || chance(x1 + from, z1, 44) < 0.25)
+      // The leaves of a public door slide open along the wall.
+      .filter(({ word, from }) => near.every((d) => [from, from + THINGS[word]!.wide].every((u) => {
+        const [x, , z] = s.at(u, 0, 0);
+        return Math.hypot(d.x - x, d.z - z) > 2.5;
+      })))
+      // Beside a ramp things hang level, above the rail.
+      .map(({ word, from }) => (piece.slope ? { word, from, up: slope * (from + THINGS[word]!.wide / 2) + 0.12 } : { word, from }));
     if (free.length) this.things.set(n, free);
   }
 
@@ -256,10 +268,19 @@ export class Shell {
     const { ux, uz } = this.grids.get(piece.place)!;
     if (piece.slope) {
       const [ax, az, , bx, bz] = piece.slope;
+      if (piece.kind === "ramp") {
+        const count = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3.6));
+        for (let k = 0.5; k < count; k++) {
+          const [x, z] = [ax + ((bx - ax) * k) / count, az + ((bz - az) * k) / count];
+          const y = heightOf(piece, x, z);
+          if (this.plan.pieces[this.floors.under(x, z, y)] === piece) yield { spot: new Spot(x, y + piece.h, z, ux, uz), power: 1, kind: "round" };
+        }
+        return;
+      }
       const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
       const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
       const along = Math.abs(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / Math.hypot(bx - ax, bz - az));
-      const nth = piece.kind === "stairs" ? Math.floor(along / 1.3) : 1;
+      const nth = Math.floor(along / 1.3);
       const y = heightOf(piece, x, z);
       if (nth % 2 === 1 && this.plan.pieces[this.floors.under(x, z, y)] === piece) yield { spot: new Spot(x, y + piece.h, z, ux, uz), power: 1, kind: "round" };
       return;
@@ -454,7 +475,7 @@ export class Shell {
       if (!next) return;
       const over: UV = [heightOf(next, x1 + ox, z1 + oz), heightOf(next, x2 + ox, z2 + oz)];
       if (kind === Edge.Step) build.upright(["terrazzo", 0x8a8378], x1, z1, x2, z2, low, over);
-      else build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], high);
+      else build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], [high[0] + 0.02, high[1] + 0.02]);
       return;
     }
 
@@ -467,23 +488,31 @@ export class Shell {
       build.upright(surface, p[0], p[2], q[0], q[2], [p[1] + slope * a + from, p[1] + slope * b + from], [p[1] + slope * a + to, p[1] + slope * b + to], a, dirt);
     };
     const smudge = (p: V3) => 0.05 + 0.18 * chance(p[0], p[2], 21) * (p[1] < s.y + 1.3 ? 1 : 0.3);
+    // Walls reach a little below the skirting's edge, above the ceiling and past their corners, or light shows through the joints.
+    const roof = piece.h + 0.02;
     const cover = (a: number, b: number, from: number, to: number) => {
-      const split = look.lower && piece.use !== "food" && piece.use !== "library" ? look.split! : 0;
-      if (split > from) strip(look.lower!, a, b, from, Math.min(split, to), 0, smudge);
-      if (to > split) strip(look.wall, a, b, Math.max(split, from), to, 0, smudge);
+      const plain = piece.use === "food" || piece.use === "library";
+      const split = look.split ?? 1;
+      const layers: [Surface, number][] = plain ? [] : [[look.lower ?? look.wall, split]];
+      if (look.band !== undefined && !plain) layers.push([["paint", look.band], split + 0.09]);
+      let foot = from;
+      for (const [surface, top] of [...layers, [look.wall, roof] as [Surface, number]]) {
+        strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, smudge);
+        foot = Math.max(foot, Math.min(top, to));
+      }
     };
     const drop = piece.kind === "stairs" ? -RISER : 0;
-    strip(["rubber", look.base], 0, m, drop, 0.1, 0.008, 0.25);
+    strip(["rubber", look.base], -0.008, m + 0.008, drop, 0.1, 0.008, 0.25);
     const list = this.windows.get(n) ?? [];
     let at = 0;
     for (const w of list) {
-      cover(at, w.from, 0.1, piece.h);
-      cover(w.from, w.to, 0.1, w.sill);
-      cover(w.from, w.to, w.head, piece.h);
+      cover(at, w.from, 0.07, roof);
+      cover(w.from, w.to, 0.07, w.sill);
+      cover(w.from, w.to, w.head, roof);
       this.window(build, s, w);
       at = w.to;
     }
-    cover(at, m, 0.1, piece.h);
+    cover(at, m, 0.07, roof);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
@@ -513,9 +542,9 @@ export class Shell {
   private window(build: Builder, s: Spot, { from, to, sill, head }: Window): void {
     const white: Surface = ["paint", 0xe4e1d8];
     const depth = -0.18;
-    s.box(build, white, from, to, head - 0.001, head, depth, 0, "b");
-    s.box(build, white, from - 0.001, from, sill, head, depth, 0, "r");
-    s.box(build, white, to, to + 0.001, sill, head, depth, 0, "l");
+    s.box(build, white, from, to, head - 0.001, head, depth, 0.003, "b");
+    s.box(build, white, from - 0.001, from, sill, head, depth, 0.003, "r");
+    s.box(build, white, to, to + 0.001, sill, head, depth, 0.003, "l");
     s.box(build, ["wood", 0xa9835a], from - 0.02, to + 0.02, sill - 0.03, sill, depth, 0.06, "ftlr", 0.1);
     const t = 0.05;
     s.box(build, FRAME, from, from + t, sill, head, depth, depth + 0.06, "fr");
@@ -531,10 +560,10 @@ export class Shell {
 
   /** The mat, the sill and the green sign above the way out. Frames and moving glass are in doors.ts. */
   private entrance(build: Builder, i: number): void {
-    const { x, y, z, ax, az } = this.plan.doors[i]!;
+    const { x, y, z, ax, az, h = 2.5 } = this.plan.doors[i]!;
     const s = new Spot(x, y, z, -az, ax);
     const [w, d] = [1.25, 0.15];
-    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "fb");
+    s.box(build, ["paint", 0xd9d2c0], -w, w, h, 2.8, 0, d, "fb");
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     s.box(build, ["rubber", 0x26282a], -1.1, 1.1, 0, 0.012, d + 0.05, 2.1, "ft", this.options.slush());
     s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);

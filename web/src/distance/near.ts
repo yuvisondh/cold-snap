@@ -249,9 +249,7 @@ export function nearGeometry(data: Near): BufferGeometry {
     const luck = random();
     const tint = paint(CEDAR.map((c) => c * (0.8 + 0.4 * luck)), LOOK.fence);
     // Heights along the fence count from its own foot at either end.
-    const start = skin.index.length;
     skin.wall(p, q, p[1] - high - 0.2, q[1] - high - 0.2, tint, p[1] - high, [0, length], [[0, high, 9, luck], [0, high + q[1] - p[1], 9, luck]]);
-    if (skin.index.length === start) continue;
     pieces.push({ angle: Math.atan2(p[0] - cx, -(p[2] - cz)), from, to: skin.index.length });
   }
   const geometry = skin.geometry();

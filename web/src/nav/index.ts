@@ -61,7 +61,9 @@ export class Nav {
       }
     });
     this.doors = new Map(Object.entries(file.places).map(([id, { entrances }]) =>
-      [id, entrances.map((d) => ({ ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z }))]));
+      [id, entrances.map(({ door, ...d }) => ({
+        ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z, ...(door && { wall: [door[0], door[1]] as [number, number], facing: door[2] }),
+      }))]));
     this.indoors = new IndoorMap(this.nodes, this.edges);
   }
 
