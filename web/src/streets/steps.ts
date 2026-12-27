@@ -28,7 +28,7 @@ export class Steps {
   readonly holes: number[][][] = [];
   private readonly cells = new Map<string, Stair[]>();
 
-  constructor(rows: MappedStreets["steps"], heights: Pick<Heights, "base">) {
+  constructor(rows: MappedStreets["steps"], private readonly heights: Pick<Heights, "base" | "ground">) {
     for (const { p, w, n } of rows) {
       let line = new Line(p);
       const level = (l: Line, end: boolean) => {
@@ -105,6 +105,9 @@ export class Steps {
       const over = Math.max(s - line.length, 0);
       return [q.x + q.lx * side - q.lz * over, y, q.z + q.lz * side + q.lx * over];
     };
+    // The lawn at the top may lie a little above the last tread.
+    const end = point(line.length + LIP, 0, 0);
+    const brim = Math.max(treads.at(-1)![2], this.heights.ground(end[0], end[2], false));
     let below = bottom;
     for (const [from, to, y] of treads) {
       // Seen from above no riser shows. What tells the treads apart is the dark strip along each edge, which building codes
@@ -121,7 +124,7 @@ export class Steps {
       // Rows from the foot of the riser over the nosing to the next riser, right to left across.
       const rows = [
         [from, below - 0.01], [from, y - 0.014], ...cuts.map((s) => [s, y] as const),
-        ...(to >= line.length ? [[to + LIP, y], [to + LIP, y - 0.28]] : []),
+        ...(to >= line.length ? [[to + LIP, brim], [to + LIP, y - 0.28]] : []),
       ] as [number, number][];
       const across = [-half, -half * 0.33, half * 0.33, half];
       const back = to >= line.length ? rows.length : 1 + cuts.length;
