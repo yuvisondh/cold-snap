@@ -363,9 +363,14 @@ export class Image {
 
 /** How much of a pixel's light came straight from the sun, and how much from all around. Later passes shade each on its own. */
 function shares() {
-  const total = luminance(output.rgb).max(1e-5);
-  const direct = luminance(directPart).add(luminance(emissive as unknown as Vec3)).div(total);
-  return vec2(direct.oneMinus().saturate(), luminance(sunPart).div(total).saturate());
+  return Fn((builder: unknown) => {
+    const total = luminance(output.rgb).max(1e-5);
+    const direct = luminance(directPart).add(luminance(emissive as unknown as Vec3)).div(total);
+    const around = direct.oneMinus().saturate();
+    // A crown full of leaves already knows how deep inside each sprig sits, and leaves pass light on to each other.
+    if ((builder as { material: { sheet?: boolean } }).material.sheet) around.mulAssign(shared.leaves.mul(-0.5).add(1));
+    return vec2(around, luminance(sunPart).div(total).saturate());
+  })();
 }
 
 /** Average of a picture around each point, reaching `reach` of its pixels out. */
