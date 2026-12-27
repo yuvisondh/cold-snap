@@ -147,10 +147,12 @@ MAPPED_RUNS = [
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
     ("cable", [(-122.85, 66.31), (-126.05, 80.25)], 5, {}),
     ("cable", [(-127.35, 66.01), (-129.9, 77.34)], 3, {}),
+    # Side of the raised walk where it meets the terrace of Murray Fraser Hall; the building's model has the rest of this rail.
+    ("guard", [(94.25, 75.77), (92.71, 73.03)], 4, dict(y=[1.42, 1.42])),
 ]
 
 # Mapped fences that look different from what the map says: a point near their start, and the style.
-RESTYLED = [((75.8, 78.3), "guard"), ((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
+RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
 
 # Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none.
 STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, "")]
