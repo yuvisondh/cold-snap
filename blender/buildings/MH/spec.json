@@ -176,7 +176,8 @@
     "The white single doors at the foot of the glass are seen in photos of the north side and the stage end; which way they open is a guess.",
     "Blinds behind the windows of 1967 hang at chance heights.",
     "Card readers and the lights over the south doors are ordinary fittings placed by judgement.",
-    "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye."
+    "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye.",
+    "The landings under the railings of the two stage doors follow the concrete pads in the City's surface data; their height and the single step are judged from the ground."
   ],
   "unseen": ["south sides", "west block"]
 }

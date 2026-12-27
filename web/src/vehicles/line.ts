@@ -96,7 +96,7 @@ export class Line {
   /** Position at `s` metres. Beyond either end the line goes straight on. */
   at(s: number, out: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }): Pose {
     const f = s / this.step;
-    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2);
+    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2) | 0;
     if (this.heights) {
       this.look(i);
       this.look(i + 1);
@@ -108,7 +108,7 @@ export class Line {
   /** Like `at`, but leaves the height alone, which costs far less. For everything that only needs the map. */
   on(s: number, out: Pose): Pose {
     const f = s / this.step;
-    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2);
+    const i = Math.min(Math.max(Math.floor(f), 0), this.count - 2) | 0;
     const t = f - i;
     const dx = this.x[i + 1]! - this.x[i]!;
     const dz = this.z[i + 1]! - this.z[i]!;

@@ -11,7 +11,7 @@ BRICK, PALE, SHADE = "brick#c98d7a", "precast#d3c8b8", "precast#8f877b"
 ROOF, PAVER, BAND, STEEL = "roof#b9bab8", "paving#aaa49b", "paving#77736d", "metal#a9aeb0"
 DARK, LENS = "metal#3d4245", "metal#ded9cb"
 FLOOR = -0.6  # World height that everything counts from: the ground at the main front.
-DECK = 1.18
+DECK = 1.46
 # World heights of the window sills and heads, storey by storey.
 SECOND, THIRD, FOURTH = (4.62, 7.3), (8.7, 11.4), (13.0, 15.75)
 FRAME_TOP, BEAM, GROOVE = 8.55, 6.65, 7.3
@@ -281,7 +281,7 @@ def build(b):
             bricks(b, upper)
         else:
             wall.cell.fill()
-    b.place(81.95, 107.95, 90, y=DECK - FLOOR).box(-0.32, 0.32, 0, BEAM - DECK, -0.32, 0.32, BRICK, bevel=0.02)
+    b.place(81.95, 107.95, 90, y=DECK - FLOOR).box(-0.32, 0.32, -0.3, BEAM - DECK, -0.32, 0.32, BRICK, bevel=0.02)
 
     # The terraces towards the round plaza.
     for wall in third.walls:
@@ -436,7 +436,7 @@ def ledge(points, thick=0.3):
 
 def paving_at(x, z):
     """World height of the plaza: the surveyed ground, without the sunken courts beside it and the planted mounds."""
-    return min(1.4, max(city.ground_at(x + dx, z + dz) for dx in (-1.6, 0, 1.6) for dz in (-1.6, 0, 1.6)))
+    return min(DECK, 0.02 + max(city.ground_at(x + dx, z + dz) for dx in (-1.6, 0, 1.6) for dz in (-1.6, 0, 1.6)))
 
 
 def guard(b, points):

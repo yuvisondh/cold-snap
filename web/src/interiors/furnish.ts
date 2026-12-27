@@ -1,5 +1,5 @@
 import { chance, type Builder, type Spot, type Surface, type V3 } from "./build";
-import { books, cup, plant } from "./dress";
+import { books, cup, leaves } from "./dress";
 import type { Piece } from "./plan";
 
 const LEG: Surface = ["metal", 0x55595d];
@@ -70,7 +70,7 @@ export function furnish(build: Builder, use: NonNullable<Piece["use"]>, s: Spot,
       s.box(build, ["wood", 0xb4875a], -0.75, 0.75, 0.42, 0.5, 0.42, 0.75, "fklrtb");
       s.box(build, ["wood", 0xb4875a], -0.75, 0.75, 0.42, 0.5, -0.75, -0.42, "fklrtb");
       s.box(build, ["fabric", 0x3a2c20], -0.6, 0.6, 0.46, 0.47, -0.42, 0.42, "t");
-      for (const u of [-0.3, 0.3]) plant(build, s.moved(u, 0.05, 0), 1.35 + roll * 0.4);
+      for (const u of [-0.3, 0.3]) leaves(build, s.moved(u, 0.44, 0), 1.35 + roll * 0.4);
   }
 }
 
