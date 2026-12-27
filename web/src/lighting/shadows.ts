@@ -228,7 +228,11 @@ export class Shadows {
         const here = q.z.sub(box.w).sub(grain.mul(0.6).add(0.004)).toVar();
         const spin = noise.mul(Math.PI * 2).toVar();
         const [c, s] = [spin.cos().toVar(), spin.sin().toVar()];
-        const read = (offset: Vec2): Float => this.stored(ivec2(middle.add(offset.mul(texels))), layer).mul(range) as unknown as Float;
+        // The map knows the depth in the middle of a texel. Compared with any other point, ground under a low sun shades itself in stripes.
+        const behindAt = (offset: Vec2): Float => {
+          const texel = middle.add(offset.mul(texels)).floor().toVar();
+          return here.add(texel.add(0.5).sub(middle).div(texels).dot(slope)).sub(this.stored(ivec2(texel), layer).mul(range)) as unknown as Float;
+        };
         const around = ([x, y]: [number, number]): Vec2 => vec2(c.mul(x).sub(s.mul(y)), s.mul(x).add(c.mul(y)));
 
         if (!search) {
@@ -251,7 +255,7 @@ export class Shadows {
         const found = float(0).toVar();
         for (let i = 0; i < search; i++) {
           const offset = around(golden(i, search - 1, 1)).mul(reach).toVar();
-          const behind = here.add(offset.dot(slope)).sub(read(offset)).toVar();
+          const behind = behindAt(offset).toVar();
           If(behind.greaterThan(offset.length().mul(0.05)), () => {
             gap.addAssign(behind);
             found.addAssign(1);
@@ -263,7 +267,7 @@ export class Shadows {
           const soft = gap.div(found).mul(SUN_RADIUS).clamp(grain.mul(1.1), 1).toVar();
           for (let i = 0; i < taps; i++) {
             const offset = around(golden(i + 0.5, taps, 0.5)).mul(soft).toVar();
-            lit.addAssign(here.add(offset.dot(slope)).sub(soft.mul(0.06)).lessThan(read(offset)).select(1 / taps, 0));
+            lit.addAssign(behindAt(offset).lessThan(soft.mul(0.06)).select(1 / taps, 0));
           }
         });
       });
