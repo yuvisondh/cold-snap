@@ -3,7 +3,7 @@ import treesUrl from "../../../data/city/trees.json?url";
 import { halves, type CityStreets, type Frame, type MappedStreets, type Tracks } from "./heights";
 import { Maker, type Plan } from "./maker";
 import type { Look, Packed } from "./shape";
-import { Tiles } from "./tiles";
+import { Tiles, type Door } from "./tiles";
 
 export type Ask =
   | { start: { frame: Frame; grid: Float32Array<ArrayBuffer>; perMetre: number } }
@@ -20,11 +20,12 @@ const post = (answer: Answer, move: ArrayBufferLike[] = []) => (self as unknown 
 
 /** Starts with the page, long before the page needs it. */
 const ready = (async () => {
-  const optional = import.meta.glob("../../../data/osm/{streets,rail}.json", { query: "?url", import: "default", eager: true }) as Record<string, string>;
+  const optional = import.meta.glob("../../../data/osm/{streets,rail,openings}.json", { query: "?url", import: "default", eager: true }) as Record<string, string>;
   const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
-  const [city, mapped, tracks, trees] = await Promise.all([
+  const [city, mapped, tracks, trees, openings] = await Promise.all([
     load<CityStreets>(cityUrl), load<MappedStreets>(optional["../../../data/osm/streets.json"]!), load<Tracks>(optional["../../../data/osm/rail.json"]!),
     load<{ kinds: string[]; rows: [x: number, z: number, kind: number, height: number, crown: number, trunk: number][] }>(treesUrl),
+    load<(Door & { kind: string })[]>(optional["../../../data/osm/openings.json"]!),
   ]);
   const evergreen = trees.kinds.map((kind) => /spruce|pine/.test(kind));
   const stems = [
@@ -32,7 +33,7 @@ const ready = (async () => {
     ...trees.rows.map(([x, z, kind, , crown, trunk]): [number, number, number] => [x, z, evergreen[kind] ? crown * 0.5 : trunk + 0.6]),
     ...[...city.lamps, ...mapped.lamps, ...city.signs].map(([x, z]): [number, number, number] => [x, z, 0.6]),
   ];
-  const tiles = new Tiles(city, mapped, tracks, stems);
+  const tiles = new Tiles(city, mapped, tracks, stems, openings.filter((o) => o.kind === "door"));
   return { city, mapped, tiles, rough: tiles.rough() };
 })();
 

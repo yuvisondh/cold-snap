@@ -369,7 +369,9 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5);
-  return Math.max(lawn + walk, road) - 0.03;
+  // Wedge the wind leaves on paving along walls, here and there.
+  const wedge = 1.15 * snow * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
+  return Math.max(lawn + walk + wedge, road) - 0.03;
 }
 
 const smooth = (t: number) => {

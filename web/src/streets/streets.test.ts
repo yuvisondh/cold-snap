@@ -15,7 +15,7 @@ import { sectorsSeen, SECTORS } from "./sectors";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
 import { Runs } from "./stage";
-import { Tiles } from "./tiles";
+import { Tiles, type Door } from "./tiles";
 
 // The first test of a file builds many ground tiles, which takes a while on a busy machine.
 vi.setConfig({ testTimeout: 120000 });
@@ -211,6 +211,19 @@ describe("heights", () => {
     const rim = { ...lawn, clear: -0.4 };
     expect(lying(rim, 0.2, 0, 0, 0, 1, 1)).toBe(lying(rim, 0.2, 0, 0, 0));
     for (const depth of [0, 0.002]) expect(heights.snowAt(-30, -60, depth)).toBe(0);
+  });
+
+  test("wind leaves a wedge along walls, but not before a door", () => {
+    const foot = { low: -4, clear: 1.6, wall: 0.1, curb: 0 };
+    expect(lying(foot, 0.2, 0, 0.3, 0)).toBeGreaterThan(0.12);
+    expect(lying({ ...foot, wall: 1.6 }, 0.2, 0, 0.3, 0)).toBeLessThan(0);
+    expect(lying(foot, 0.2, 0, -0.2, 0)).toBeLessThan(0);
+    const door = read<(Door & { kind: string; place: string })[]>("osm/openings.json").find((d) => d.kind === "door" && d.place === "EEEL")!;
+    const [col, row] = [Math.floor((door.x + door.ax) / TILE), Math.floor((door.z + door.az) / TILE)];
+    const wallAt = (tile: Int16Array) => tile[(Math.floor((door.z + door.az * 0.8 - row * TILE) * 4) * 128 + Math.floor((door.x + door.ax * 0.8 - col * TILE) * 4)) * 4 + 2]! / UNITS;
+    expect(wallAt(tiles.make(col, row, 128))).toBeGreaterThan(-1.1);
+    const swept = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], [door]);
+    expect(wallAt(swept.make(col, row, 128))).toBeCloseTo(-1.6, 2);
   });
 
   test("snow sinks around a trunk", () => {

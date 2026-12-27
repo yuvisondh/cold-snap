@@ -96,6 +96,28 @@ const pointsOf = (col: number, row: number, n: number): Points => {
 
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
 
+/** A door as in data/osm/openings.json: its middle, the way out and the width of its frame. */
+export interface Door {
+  x: number;
+  z: number;
+  ax: number;
+  az: number;
+  width: number;
+}
+/** Metres kept free of blown snow in front of a door. */
+const SWEPT = 1.7;
+
+/** Files a thing under every tile it reaches. */
+function spread<T>(files: Map<number, T[]>, thing: T, x: number, z: number, reach: number): void {
+  for (let r = Math.floor((z - reach) / TILE); r <= Math.floor((z + reach) / TILE); r++) {
+    for (let c = Math.floor((x - reach) / TILE); c <= Math.floor((x + reach) / TILE); c++) {
+      const list = files.get(tileKey(c, r));
+      if (list) list.push(thing);
+      else files.set(tileKey(c, r), [thing]);
+    }
+  }
+}
+
 export class Tiles {
   private readonly low: Area;
   private readonly clear: Area;
@@ -106,11 +128,12 @@ export class Tiles {
   private readonly rails = new Pieces();
   private readonly holes = new Map<number, number[]>();
   private readonly stems = new Map<number, [x: number, z: number, reach: number][]>();
+  private readonly doors = new Map<number, Door[]>();
   /** Pieces of the main tracks: x and z of both ends. */
   readonly tracks: [number, number, number, number][];
 
-  /** `stems` are trunks and posts: x, z and how far the snow around them sinks. */
-  constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks, stems: [x: number, z: number, reach: number][] = []) {
+  /** `stems` are trunks and posts: x, z and how far the snow around them sinks. No snow is blown against `doors`. */
+  constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks, stems: [x: number, z: number, reach: number][] = [], doors: Door[] = []) {
     this.low = new Area(mapped.low);
     this.clear = new Area(mapped.clear);
     this.built = new Area(city.built);
@@ -129,17 +152,8 @@ export class Tiles {
       const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
       this.holes.set(key, [...(this.holes.get(key) ?? []), x, z, radius]);
     }
-    for (const stem of stems) {
-      const [x, z, reach] = stem;
-      for (let r = Math.floor((z - reach) / TILE); r <= Math.floor((z + reach) / TILE); r++) {
-        for (let c = Math.floor((x - reach) / TILE); c <= Math.floor((x + reach) / TILE); c++) {
-          const key = tileKey(c, r);
-          const list = this.stems.get(key);
-          if (list) list.push(stem);
-          else this.stems.set(key, [stem]);
-        }
-      }
-    }
+    for (const stem of stems) spread(this.stems, stem, ...stem);
+    for (const door of doors) spread(this.doors, door, door.x, door.z, door.width / 2 + SWEPT);
   }
 
   /** Presses the ground down inside more outlines. */
@@ -173,6 +187,13 @@ export class Tiles {
           const wall = -1.6 * Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / reach * UNITS;
           if (data[i]! <= 0) data[i] = Math.max(data[i]!, Math.min(wall, 0));
         }
+      }
+    }
+    for (const { x, z, ax, az, width } of this.doors.get(p.key) ?? []) {
+      for (let i = 0; i < n * n; i++) {
+        const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
+        const out = dx * ax + dz * az;
+        if (out > -0.5 && out < SWEPT && Math.abs(dz * ax - dx * az) < width / 2 + 0.7 && data[i * 4 + 2]! < 0) data[i * 4 + 2] = -1.6 * UNITS;
       }
     }
     const holes = this.holes.get(p.key) ?? [];
