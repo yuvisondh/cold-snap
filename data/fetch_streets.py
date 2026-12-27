@@ -888,9 +888,9 @@ def walk_details(foot, clear, area, built, steps):
     return wells, covers
 
 
-def snow_heaps(kinds, area, stalls, foot):
+def snow_heaps(kinds, area, stalls, lines):
     """Where ploughs leave their loads: convex corners and edges of parking lots, but never on a walking line. x, z, radius."""
-    walks = STRtree(foot)
+    walks = STRtree(lines)
     cars = STRtree([Point(x, z) for x, z, _ in stalls])
     out = []
     for lot in polygons(shapely.union_all(kinds["paved"]).buffer(0.1).simplify(0.5)):
@@ -909,10 +909,10 @@ def snow_heaps(kinds, area, stalls, foot):
     return out
 
 
-def corner_heaps(clear, foot, free):
+def corner_heaps(clear, lines, free):
     """Shovels turn at the corners of lawns and leave their load there: x, z, radius."""
     chance = random.Random(8)
-    lines = STRtree(foot)
+    walks = STRtree(lines)
     out = []
     for ring in [r for p in polygons(clear.simplify(0.3)) for r in (p.exterior, *p.interiors)]:
         coords = np.array(ring.coords)[:-1]
@@ -927,8 +927,25 @@ def corner_heaps(clear, foot, free):
             x, z = b + (u + v) / np.linalg.norm(u + v) * (radius * 0.8 + 0.1) / math.sin(narrow)
             spot = Point(x, z)
             if (chance.random() < 0.75 and clear.distance(spot) > radius * 0.7 and all(math.dist((x, z), h[:2]) > 9 for h in out)
-                    and not len(lines.query(spot, "dwithin", distance=radius * 1.25 + 0.3)) and free(x, z, radius * 0.8)):
+                    and not len(walks.query(spot, "dwithin", distance=radius * 1.25 + 0.3)) and free(x, z, radius * 0.8)):
                 out.append([round(float(x), 2), round(float(z), 2), round(radius, 2)])
+    return out
+
+
+def trodden(walks, clear):
+    """Where walking lines leave the paving, feet wear a track: half its width, then its points. The first one is the place
+    where visits start (`player` in web/src/world/world.ts), so that no bank of snow stands between the visitor and the camera."""
+    out = [[4, 116.0, 2.0, 124.0, -2.0]]
+    paving = clear.buffer(0.2)
+    shapely.prepare(paving)
+    for w, e in walks:
+        if e["kind"] == "outdoor" and e["on"] != "bridge" and w.length > 0.6:
+            at = np.linspace(0, w.length, int(w.length / 0.3) + 2)
+            off = ~shapely.contains_xy(paving, *shapely.get_coordinates(shapely.line_interpolate_point(w, at)).T)
+            turns = np.flatnonzero(np.diff(np.concatenate([[0], off, [0]])))
+            for a, b in zip(turns[::2], turns[1::2] - 1):
+                if at[b] - at[a] > 0.6:
+                    out.append([0.5, *flat(shapely.ops.substring(w, at[a], at[b]).simplify(0.1).coords, 1)])
     return out
 
 
@@ -1165,7 +1182,7 @@ def main():
     items.append({"k": "guide", "x": SEEN_GUIDE[0], "z": SEEN_GUIDE[1], "h": 60, "t": ""})
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
-    turns = corner_heaps(clear, foot, free)
+    turns = corner_heaps(clear, route_lines, free)
 
     walls = [LineString(t["points"]).simplify(0.1).difference(SUNK) for t in things  # ramps bring their own walls
              if t["kind"] in ("barrier=retaining_wall", "barrier=wall", "barrier=jersey_barrier") and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
@@ -1179,13 +1196,13 @@ def main():
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
         "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
         "signals": signal_posts(signals, paint["bar"], area, built), "drains": drains(curbs, area) + wells,
-        "manholes": [m for m in manholes + covers if clear.contains(Point(m[:2]).buffer(0.35))], "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls, foot),
+        "manholes": [m for m in manholes + covers if clear.contains(Point(m[:2]).buffer(0.35))], "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls, route_lines),
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
         "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": lift,
         "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk,
-        "lamps": [pack_lamp(l) for l in extra], "things": items, "heaps": turns,
+        "lamps": [pack_lamp(l) for l in extra], "things": items, "heaps": turns, "trodden": trodden(walks, clear),
     })
     kinds_count = {}
     for i in items:

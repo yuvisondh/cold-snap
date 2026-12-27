@@ -127,6 +127,7 @@ export class Tiles {
   private readonly sunk: Area;
   private readonly curbs = new Pieces();
   private readonly rails = new Pieces();
+  private readonly feet = new Pieces();
   private readonly holes = new Map<number, number[]>();
   private readonly stems = new Map<number, [x: number, z: number, reach: number][]>();
   private readonly doors = new Map<number, Door[]>();
@@ -150,6 +151,7 @@ export class Tiles {
     for (const { points } of tracks.tracks) {
       points.slice(1).forEach((b, i) => this.rails.add(points[i]![0], points[i]![1], b[0], b[1]));
     }
+    for (const [half, ...p] of mapped.trodden) for (let i = 0; i + 3 < p.length; i += 2) this.feet.add(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, half, half);
     this.tracks = tracks.tracks.filter((t) => !t.service).flatMap(({ points }) => points.slice(1).map((b, i): [number, number, number, number] => [...points[i]!, ...b]));
     for (const [x, z, radius] of city.potholes) {
       const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
@@ -173,6 +175,7 @@ export class Tiles {
     const inside = distances(this.inside, p, 0.5);
     const curb = this.curb(p, low);
     const pit = this.pit(p);
+    const trodden = this.trodden(p, low, clear);
     const data = new Int16Array(n * n * 4);
     // Rising through HIDE exactly on the outline: a jump from point to point would leave teeth along slanted walls.
     const near = Math.min(p.cell, 0.5);
@@ -181,7 +184,7 @@ export class Tiles {
       data[i * 4 + 1] = (inside[i]! > -near ? Math.min(HIDE + (inside[i]! / near) * (GONE - HIDE), GONE) : clear[i]!) * UNITS;
       // Holes under steps, platforms and tracks share a channel with the distance to walls.
       data[i * 4 + 2] = (pit[i]! > 0.004 ? pit[i]! : Math.min(built[i]!, 0)) * UNITS;
-      data[i * 4 + 3] = curb[i]! * UNITS;
+      data[i * 4 + 3] = (curb[i]! || -trodden[i]!) * UNITS; // Curbs stand along roads, tracks cross lawns.
     }
     const { cell, x0, z0 } = p;
     // Snow lies as thin around trunks and posts as it does along walls.
@@ -247,6 +250,13 @@ export class Tiles {
       share[i] = away[i]! < 4 ? clamp01(1 - (away[i]! - Math.abs(low[i]!) - 0.25) / 1.5) * (0.5 + 0.5 * share[i]!) : 0;
     }
     return share;
+  }
+
+  /** How much of the grass or snow feet have worn away, 0 to 1. */
+  private trodden(p: Points, low: Float32Array, clear: Float32Array): Float32Array {
+    const half = new Float32Array(p.n * p.n);
+    const away = nearest(this.feet.near(p.key), p, 4.5, half);
+    return away.map((d, i) => (low[i]! < -0.5 && clear[i]! < 0.3 && half[i]! ? clamp01((half[i]! + 0.4 - d) / 0.6) : 0));
   }
 
   /** Depth of the ground under steps, platforms and tracks. */

@@ -150,11 +150,28 @@ def test_ponds_lie_below_their_banks_and_stay_free():
 def test_snow_heaps_leave_every_walk_free():
     nodes = PATHS["nodes"]
     walks = STRtree([LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
-                     for e in PATHS["edges"] if e["kind"] != "indoor" and e["on"] not in ("road", "parking")])
+                     for e in PATHS["edges"] if e["kind"] != "indoor"])
     # In a deep winter a heap reaches 1.2 times its size.
     blocked = [h for h in CITY["heaps"] if len(walks.query(Point(h[:2]).buffer(h[2] * 1.2), "intersects"))]
     assert not blocked, blocked[:5]
-    assert len(CITY["heaps"]) > 80
+    assert len(CITY["heaps"]) > 60
+
+
+def test_walking_lines_beside_the_paving_have_a_trodden_track():
+    """Where a line leaves the paving, feet wear a track through grass and snow."""
+    nodes, steps = PATHS["nodes"], []
+    for e in PATHS["edges"]:
+        if e["kind"] == "outdoor" and e["on"] != "bridge":
+            line = LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
+            steps += [line.interpolate(at).coords[0] for at in np.arange(0.5, line.length, 2.0)]
+    steps = np.array(steps)
+    paving = area("clear").buffer(0.8)
+    prepare(paving)
+    off = steps[~contains_xy(paving, *steps.T)]
+    worn = STRtree([LineString(list(zip(t[1::2], t[2::2]))).buffer(t[0] + 0.1) for t in MAPPED["trodden"]])
+    lonely = [tuple(p.round(1)) for p in off if not len(worn.query(Point(p), "intersects"))]
+    assert len(off) > 500
+    assert not lonely, (len(lonely), lonely[:9])
 
 
 def test_courts_drain_and_walks_have_manholes(road, built):

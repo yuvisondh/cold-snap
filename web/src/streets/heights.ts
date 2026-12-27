@@ -54,6 +54,8 @@ export interface MappedStreets {
    * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
    */
   ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean }[];
+  /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
+  trodden: number[][];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
   /** Shovelled heaps at the corners of lawns: x, z, radius. */
@@ -92,6 +94,8 @@ export interface Sample {
   wall: number;
   sink: number;
   curb: number;
+  /** How far feet have worn a track, 0 to 1. */
+  trodden: number;
 }
 
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
@@ -216,7 +220,7 @@ export class Heights {
   sample(x: number, z: number): Sample | null {
     if (!this.read(x, z)) return null;
     const [r, g, b, a] = this.out;
-    return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: a / UNITS };
+    return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: Math.max(a, 0) / UNITS, trodden: Math.max(-a, 0) / UNITS };
   }
 
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
@@ -315,7 +319,10 @@ export class Heights {
     if (s.sink > 0) s.wall = 1.6; // The floor of a ramp is open ground.
     const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
     const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
-    const trail = hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4);
+    const trail = Math.max(
+      hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4),
+      s.trodden,
+    );
     const fresh = smooth((this.noiseAt(x * 0.23, z * 0.23, 3) + 0.2) / 0.4);
     return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail, fresh));
   }
@@ -351,7 +358,7 @@ function weights(t: number): [number, number, number, number] {
 
 /** Height added near a curb. `low` is metres into road level, `curb` the packed curb share. */
 export function kerb(low: number, curb: number): number {
-  const there = Math.min(curb * 2, 1);
+  const there = clamp01(curb * 2);
   const full = Math.max(curb * 2 - 1, 0);
   if (low >= 0) return -DIP * there * fade(low / DIP_REACH);
   const raised = RISE * fade(-low / RISE_REACH);
