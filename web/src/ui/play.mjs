@@ -314,7 +314,7 @@ try {
       // The same race again: the best run so far sets off alone while this one stays at the start.
       await press("Again");
       await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-      await page.waitForFunction(() => parseFloat(document.querySelector(".clock button > b")?.textContent.split(":")[1]) > 4.5, null, { timeout: 60000 });
+      await page.waitForFunction(() => parseFloat(document.querySelector(".clock button > b")?.textContent.split(":")[1]) > 2.8, null, { timeout: 60000 });
       await shoot("own-ghost");
     }
   }

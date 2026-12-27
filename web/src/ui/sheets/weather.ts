@@ -76,9 +76,12 @@ export function sky(): { body: HTMLElement; tick?: () => void } {
     say(wish ? `${wish.label}, ${degrees(wish.weather.temperature)}` : "Calgary's weather now");
   };
   const days = (ids: string[]) => ids.map((id): [string, string] => [id, DAYS[id]?.label ?? "Now"]);
-  const rare = choice("Rarer days", days(["cold", "blizzard", "chinook", "rain"]), chosen, pick);
+  const few = choice("Weather", days(["now", "snow", "summer"]), chosen, pick);
+  const rare = choice("More weather", days(["cold", "blizzard", "chinook", "rain"]), chosen, pick);
   rare.classList.add("many");
-  replace(body, view, choice("Weather", days(["now", "snow", "summer"]), chosen, pick),
+  // Both stand under a title that says the same.
+  for (const group of [few, rare]) group.querySelector("legend")!.className = "reader";
+  replace(body, view, few,
     h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "hour" }, "Hour"), when), hour),
     fold("More weather", "weather", rare, h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "month" }, "Season")), month)),
     source);

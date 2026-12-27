@@ -23,7 +23,7 @@ const keys = (...rows: [string, string][]) => h("dl", { class: "shortcuts" }, ..
 
 export function settingsSheet(): Face {
   const weather = sky();
-  const outside = part("Weather and time", weather.body);
+  const outside = part("Weather", weather.body);
   outside.open = true;
   const body = h("div", {}, outside,
     part("Picture and sound", choice("Quality", [["auto", "Automatic"], ["high", "Best"], ["low", "Fast"]], saved.quality, (quality) => save({ quality })),
