@@ -19,7 +19,7 @@
       "part": "Block D tower",
       "sides": ["SE", "NW"],
       "azimuth": 150,
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "precast#e4dfd2",
       "window": {
         "type": "punched",
@@ -44,7 +44,7 @@
     {
       "part": "Block D tower",
       "sides": ["SW", "NE"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "precast#e4dfd2",
       "window": {"type": "none"},
       "rhythm": "End walls: the west end is darker, plain and blank; the same white fins turn the corner.",
@@ -54,7 +54,7 @@
     {
       "part": "lift tower",
       "sides": ["N", "E", "S", "W"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "window": {"type": "none"},
       "rhythm": "Plain cream box above the roof near the middle of the long side.",
       "features": [],
@@ -63,7 +63,7 @@
     {
       "part": "Block E",
       "sides": ["SE", "NW", "NE"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "precast#e4dfd2",
       "window": {
         "type": "punched",
@@ -84,7 +84,7 @@
     {
       "part": "Block F",
       "sides": ["NE", "SE", "SW", "NW"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "precast#e4dfd2",
       "window": {
         "type": "punched",
@@ -105,7 +105,7 @@
     {
       "part": "Block C",
       "sides": ["NE", "SW", "SE", "NW"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "precast#e4dfd2",
       "window": {
         "type": "punched",
@@ -126,7 +126,7 @@
     {
       "part": "low links",
       "sides": ["NE", "SW", "NW", "SE"],
-      "wall": "precast#d5ccb8",
+      "wall": "precast#d8cdb4",
       "trim": "metal#4f5355",
       "window": {
         "type": "curtainwall",

@@ -8,6 +8,9 @@ from .city import ground_at
 FAMILIES = set("brick concrete precast metal glass curtainwall roof gravel stone wood stucco tile paint "
                "asphalt paving rubber plastic fabric fence mesh lamp".split())
 AO_REACH = 6.0
+LARGE = 2.5  # Faces longer than this both ways get the corner shade that fits their inside.
+SPOTS = {4: [((1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v) for u in (0.15, 0.5, 0.85) for v in (0.15, 0.5, 0.85)],
+         3: [(1 - u - v, u, v, 0) for u, v in ((1 / 3, 1 / 3), (0.1, 0.1), (0.8, 0.1), (0.1, 0.8), (0.45, 0.1), (0.1, 0.45), (0.45, 0.45))]}
 
 
 class Mesh:
@@ -100,6 +103,46 @@ def samples(a, level):
     return look, first, back.reshape(-1)
 
 
+def fit(a, openness, measure, cast):
+    """Gives large faces the corner values that come closest to the true shade inside them. Shade ends a few metres from
+    what casts it, but colour runs on from corner to corner, so a parapet would stain a whole roof."""
+    from mathutils import Vector
+    corners, weights, true, size = [], [], [], []
+    for f in np.nonzero(a["keep"])[0].tolist():
+        s, c, n = int(a["start"][f]), int(a["count"][f]), a["flat"][f]
+        q = a["pos"][s:s + c]
+        across = q[2:] - q[:2] if c == 4 else q - np.roll(q, 1, 0)
+        if np.sort(np.linalg.norm(across, axis=1))[-2] < LARGE:
+            continue
+        spots, out = [], Vector(n)
+        for w in SPOTS[c]:
+            p = (np.array(w[:c]) @ q + n * 0.03).tolist()
+            hit = cast(p, out, AO_REACH)[1]
+            if hit is None or hit.dot(out) < 0:  # Otherwise the spot is hidden inside something that stands on the face.
+                spots.append((w, measure(p, n.tolist())))
+        area = np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) * (c - 2) / 2
+        for w, value in spots:
+            corners.append([s, s + 1, s + 2, s + c - 1])
+            weights.append(w)
+            true.append(value)
+            size.append(area / len(spots))
+    if not corners:
+        return
+    corners, weights = np.array(corners), np.array(weights)
+    # Neighbours on one plane share their corners, so that no line shows where they meet.
+    used = np.unique(corners)
+    key = np.round(np.concatenate([a["pos"][used] * 50, a["nor"][used] * 20], 1)).astype(np.int64)
+    back = np.zeros(len(openness), int)
+    back[used] = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1)
+    at, pull = back[corners], weights * np.array(size)[:, None]
+    total = np.bincount(at.ravel(), pull.ravel())
+    value = np.bincount(back[used], openness[used]) / np.bincount(back[used])
+    for _ in range(80):  # Every corner moves by the mean error of the spots around it.
+        error = (true - (weights * value[at]).sum(1))[:, None] * pull
+        value = np.clip(value + np.bincount(at.ravel(), error.ravel()) / total, 0, 1)
+    openness[used] = value[back[used]]
+
+
 def bake(a, level):
     """Vertex colour, 0 to 1: openness, exposed edge, dirt, random number."""
     from mathutils import Vector
@@ -107,8 +150,9 @@ def bake(a, level):
     look, first, back = samples(a, level)
     cast = bvh(a, True)[0].ray_cast
     directions = hemisphere(20 if level == 0 else 14)
-    cache, openness = {}, np.empty(len(first))
-    for k, (p, n) in enumerate(zip(look[first].tolist(), nor[first].tolist())):
+    cache = {}
+
+    def measure(p, n):
         nk = (round(n[0], 2), round(n[1], 2), round(n[2], 2))
         rays = cache.get(nk)
         if rays is None:
@@ -120,9 +164,12 @@ def bake(a, level):
             distance = cast(p, ray, AO_REACH)[3]
             if distance is not None:
                 shade += 1 - distance / AO_REACH
-        openness[k] = 1 - shade / len(rays)
+        return 1 - shade / len(rays)
+
+    openness = np.array([measure(p, n) for p, n in zip(look[first].tolist(), nor[first].tolist())])[back]
+    fit(a, openness, measure, cast)
     colour = np.empty((len(pos), 4))
-    colour[:, 0] = openness[back]
+    colour[:, 0] = openness
     colour[:, 1] = a["wear"][:, 0]
     dirt = a["wear"][:, 1].copy()
     # Splashes from the ground on upright faces.
