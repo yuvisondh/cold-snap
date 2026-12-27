@@ -12,7 +12,7 @@ const KB = 1024;
 const bones = new Float32Array(POSE);
 const kinds = JSON.parse(readFileSync(new URL("../../public/people/animals.json", import.meta.url), "utf8")) as { name: Kind; bones: Bone[] }[];
 
-it.each([["a snowy class change", 0.1, -6], ["a warm one", 0, 19]])("makes little for the clean-up on %s", (_, snowDepth, feelsLike) => {
+it.each([["a snowy class change", 0.1, -6], ["a warm one", 0, 19]])("makes little for the clean-up on %s", (name, snowDepth, feelsLike) => {
   // How many people set off just then is chance, and each way they look for costs memory: hence the mean of several crowds.
   const runs = [1, 2, 3, 4, 5].map((seed) => {
     const crowd = stage(250, seed);
@@ -24,6 +24,7 @@ it.each([["a snowy class change", 0.1, -6], ["a warm one", 0, 19]])("makes littl
     expect(crowd.people.length).toBeGreaterThan(110);
     return { crowd, people };
   });
+  console.log(`${name}: ${runs.map(({ people }) => (people.total / KB).toFixed(1)).join(", ")} KB a frame, Node ${process.version}`);
   const each = runs.map(({ people }) => `${(people.total / KB).toFixed(1)} KB\n${people.most}`).join("\n");
   expect(runs.reduce((sum, { people }) => sum + people.total, 0) / runs.length, each).toBeLessThan(30 * KB);
   const poses = waste(100, () => runs[0]!.crowd.people.forEach((p) => motion.write(p.pose, bones, 0)));

@@ -3,7 +3,7 @@ import * as faces from "./faces";
 import { calgary } from "./format";
 import { CampusMap } from "./map/map";
 import type { Spot } from "./search";
-import { now, saved, state } from "./state";
+import { now, saved, state, touch } from "./state";
 
 /*
  * One surface at the top of the screen, like the screen in a car. It shows one thing at a time: what a person
@@ -34,7 +34,7 @@ map.canvas.setAttribute("role", "application");
 map.canvas.setAttribute("aria-label", "Campus map. Arrow keys move, plus and minus zoom. Use the search to pick a building.");
 
 const pill = faces.pill({
-  menu: () => open({ name: "menu", body: faces.menu({ map: () => { close(); view("map"); }, passport: () => void sheet("passport"), settings: () => void sheet("settings") }) }),
+  menu: () => open({ name: "menu", body: faces.menu({ keys: !!state.world && !touch(), map: () => { close(); view("map"); }, passport: () => void sheet("passport"), settings: () => void sheet("settings") }) }),
   campus: () => view("world"),
   race: () => keys.r?.(),
 });

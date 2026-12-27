@@ -1,5 +1,5 @@
 import type { Route } from "../../contracts";
-import { button, h, icon, replace, toggle } from "../dom";
+import { button, fold, h, icon, replace, toggle } from "../dom";
 import { factOf, servicesOf } from "../facts";
 import { cueAt, flyTo, jump, letGo, plan, setStep, startGuide } from "../guide";
 import { metres, percent, walk } from "../format";
@@ -24,7 +24,7 @@ function startMenu(): HTMLElement {
   return h("div", { class: "actions" }, h("label", { htmlFor: "from" }, "From"), menu);
 }
 
-const steps = (route: Route) => h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
+const stepList = (route: Route) => h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
   h("li", { "aria-current": state.following && i === state.step ? "step" : null },
     h("button", { type: "button", onclick: () => setStep(i) }, icon(cueAt(i).glyph),
       h("span", {}, step.text, step.unsure && h("small", { class: "quiet" }, " Not checked on site")), h("span", { class: "figure" }, metres(step.metres))))));
@@ -43,22 +43,29 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     state.world && !there && h("div", { class: "actions" }, button("See from above", { class: "side", onclick: () => flyTo(spot) })));
   if (state.to !== spot) return { name: "story", title: spot.name, body: story };
 
+  // The way in one look, with one thing to press. The rest waits behind a word.
   const answer = h("div", { class: "stack" });
+  const walked = h("div", { class: "stack" });
+  const steps = fold("Steps", "way", walked);
+  steps.open = state.following;
   const refresh = () => {
     const { route, problem } = state;
-    const at = [...answer.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    const lists = [answer, walked];
+    const [list, at] = lists.map((l) => [l, [...l.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement)] as const).find(([, i]) => i >= 0) ?? [answer, -1];
     replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, button(problem.fix, { class: "main", onclick: problem.run })),
       route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds)), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
       route && strip(route),
-      route && h("div", { class: "actions" }, !state.following && button("Go", { class: "main", onclick: startGuide }),
-        state.world && button("Fly there", { class: "side", onclick: () => flyTo(route) }), state.world && button("Jump there", { class: "side", onclick: jump })),
-      route && steps(route));
-    if (at >= 0) [...answer.querySelectorAll("button")][at]?.focus({ preventScroll: true });
+      route && !state.following && h("div", { class: "actions" }, button("Go", { class: "main", onclick: startGuide })));
+    steps.hidden = !route;
+    replace(walked, route && stepList(route),
+      route && state.world && h("div", { class: "actions" }, button("Fly there", { class: "side", onclick: () => flyTo(route) }), button("Jump there", { class: "side", onclick: jump })));
+    if (at >= 0) [...list.querySelectorAll("button")][at]?.focus({ preventScroll: true });
   };
   refresh();
   const option = (label: string, key: "preferIndoor" | "stepFree") =>
     toggle(label, saved.options[key], (on) => { save({ options: { ...saved.options, [key]: on } }); void plan(); });
-  return { name: "way", title: spot.name, refresh, closed: letGo, body: h("div", { class: "stack" }, startMenu(),
-    h("div", { class: "actions" }, option("Indoors", "preferIndoor"), option("No stairs", "stepFree")), answer, story,
-    h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), ".")) };
+  const about = fold("About", "way", ...story.childNodes, h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), "."));
+  return { name: "way", title: spot.name, refresh, closed: letGo, body: h("div", {},
+    h("div", { class: "stack" }, answer, h("div", { class: "actions" }, option("Indoors", "preferIndoor"), option("No stairs", "stepFree"))),
+    steps, fold("Start", "way", startMenu()), about) };
 }

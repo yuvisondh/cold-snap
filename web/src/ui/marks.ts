@@ -210,7 +210,7 @@ export class Marks {
   private readonly line = new Mesh(new BufferGeometry(), routeMaterial());
   private readonly finish = new Mesh(new BufferGeometry(), finishMaterial());
   private readonly sign = new GoalSign();
-  private readonly runners = ["#fbf9f4", "#b9d6e4", "#ecc9a8"].map((c) => new GhostRunner(c));
+  private readonly runners = ["#2f5d4c", "#3a6c84", "#b0592c"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
   private goal: string | null = null;
   private roof = 0;
