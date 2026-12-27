@@ -39,6 +39,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   autumnNode: V3 | null = null;
   wearNode: V4 | null = null;
   leafNode: V4 | null = null;
+  /** Leaves: how much snow can lie here. Ground, from streets: how close the sheet of snow is, 1 at its rim. Both 0 to 1. */
   snowNode: F | null = null;
   dryNode: F | null = null;
   /**
@@ -191,6 +192,11 @@ export const surfaceTint = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 => {
   if (tint.itemSize === 3) return attribute<"vec3">("tint", "vec3");
   const packed = attribute<"vec4">("tint", "vec4").rgb;
   return packed.mul(packed);
+});
+
+export const surfaceSnow = /*@__PURE__*/ Fn((builder: NodeBuilder): F => {
+  const given = surfaceOf(builder).snowNode;
+  return given ? float(given) : float(0);
 });
 
 export const surfaceLay = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {
