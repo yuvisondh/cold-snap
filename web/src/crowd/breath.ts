@@ -59,10 +59,10 @@ export class Breath {
 
     // Lit by the sky alone: it is too thin to show the sun.
     material.colorNode = mix(shared.groundLight, shared.skyLight, 0.75).div(Math.PI);
-    const strength = varying(blown.w.mul(smoothstep(0, 0.12, age)).mul(age.oneMinus().pow(1.3)).mul(eye.length().smoothstep(0.3, 0.9)));
+    const strength = varying(blown.w.mul(smoothstep(0, 0.1, age)).mul(smoothstep(0.3, 1, age).oneMinus()).mul(eye.length().smoothstep(0.3, 0.9)));
     const place = varying(vec3(corner.mul(2.6), blown.z.mul(40).add(age.mul(0.9))));
-    const torn = smoothstep(-0.55, 0.6, mx_noise_float(place).add(mx_noise_float(place.mul(2.3)).mul(0.5)));
-    const middle = varying(corner.mul(2)).length().pow(2).oneMinus().max(0).pow(2);
+    const torn = smoothstep(-0.9, 0.35, mx_noise_float(place).add(mx_noise_float(place.mul(2.3)).mul(0.5)));
+    const middle = varying(corner.mul(2)).length().pow(2).oneMinus().max(0).pow(1.5);
     material.opacityNode = strength.mul(middle).mul(torn);
     material.mrtNode = keepBelow();
     this.mesh = new Mesh(geometry, material);
