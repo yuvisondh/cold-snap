@@ -216,7 +216,7 @@ async function drive(points, over, seen) {
 
 try {
   await page.goto(`http://localhost:${server.httpServer.address().port}/?tier=${phone ? "phone" : "laptop"}${flags.extra ? `&${flags.extra}` : ""}${from === "STATION" ? `#${to}` : ""}`);
-  await page.waitForSelector('body[data-ready][data-drawn="true"]', { state: "attached", timeout: 90000 });
+  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
   await setScene(page, flags.scene);
   log("campus ready");
   if (from !== "STATION") {

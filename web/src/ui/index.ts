@@ -1,5 +1,4 @@
 import * as player from "../player";
-import { drawn, drawnBeat, watchShaders } from "../world/drawn";
 import type { Module, World } from "../world/world";
 import { tellStamp } from "./ambient";
 import { plan, walker } from "./guide";
@@ -10,9 +9,6 @@ import { passport } from "./saves";
 import { inWorld, loading, map, opened, refresh, sheet, view } from "./screen";
 import { spotById, STATION } from "./search";
 import { applySettings, save, saved, state } from "./state";
-
-/** After this many seconds the campus is shown even if something is still missing. */
-const PATIENCE = 15;
 
 /** Joins the page (boot.ts) to the 3D campus once that runs. */
 export async function create(world: World): Promise<Module> {
@@ -35,8 +31,7 @@ export async function create(world: World): Promise<Module> {
   if (state.to) await plan();
 
   const marks = new Marks(world);
-  watchShaders(world.renderer);
-  /** Changes from the map to the campus once that can be seen whole. */
+  /** Changes from the map to the campus, once the first pictures of it are drawn. */
   const arrive = () => {
     loading(false);
     // Someone who is reading the map or a panel is not pulled away. "Campus" is in the search field for them.
@@ -44,12 +39,11 @@ export async function create(world: World): Promise<Module> {
     resumeWaiting();
   };
 
-  let waited = 0, slow = 0, second = 0, camera = saved.camera, flying = false;
+  let arrived = false, slow = 0, second = 0, camera = saved.camera, flying = false;
   return {
     objects: marks.objects,
     update(dt) {
-      drawnBeat(dt);
-      if (waited < PATIENCE && (drawn() || (waited += dt) >= PATIENCE)) waited = PATIENCE, arrive();
+      if (!arrived && document.body.dataset.ready) arrived = true, arrive();
       slow += dt;
       second += dt;
       raceFrame(dt);

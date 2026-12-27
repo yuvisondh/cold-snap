@@ -197,7 +197,7 @@ try {
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}` : "3d=off"}`);
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-        if (flow in WORLD) { await page.waitForSelector('body[data-ready][data-drawn="true"]', { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
+        if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
         await page.waitForTimeout(900);
         await { ...FLOWS, ...WORLD }[flow](page, see);
       } catch (error) {
