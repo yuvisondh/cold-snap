@@ -16,6 +16,7 @@ const PRESETS: Record<string, Partial<Weather>> = {
   wet: { temperature: 9, feelsLike: 7, cloudCover: 0.5, precipitation: "none", snowDepth: 0, wetness: 0.8 },
   snow: { temperature: -12, feelsLike: -19, cloudCover: 1, precipitation: "snow", intensity: 0.6, snowDepth: 0.18 },
   snowy: { temperature: -9, feelsLike: -14, cloudCover: 0.3, precipitation: "none", snowDepth: 0.2 },
+  cold: { temperature: -28, feelsLike: -37, cloudCover: 0.05, precipitation: "none", snowDepth: 0.22 },
   melt: { temperature: 4, feelsLike: 1, windSpeed: 11, cloudCover: 0.35, precipitation: "none", snowDepth: 0.06, wetness: 0.7 },
 };
 
