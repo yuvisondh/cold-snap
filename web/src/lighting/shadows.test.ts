@@ -1,4 +1,4 @@
-import { Scene, Vector3, type WebGPURenderer } from "three/webgpu";
+import { Group, Scene, Vector3, type Object3D, type WebGPURenderer } from "three/webgpu";
 import { expect, test } from "vitest";
 import type { CampusMap } from "./campus";
 import { extent, Shadows } from "./shadows";
@@ -76,11 +76,11 @@ test("no frame draws more than one large map, and every map soon follows the sun
   const shadows = new Shadows(LAPTOP, {} as CampusMap, true);
   let into: unknown;
   let drawn: unknown[] = [];
-  // Only counts what is drawn into the sun shadow maps.
+  // Only counts what is drawn into the maps of all things, not the one of walkers.
   const renderer = new Proxy({}, {
     get: (_, name) =>
-      name === "setRenderTarget" ? (target: unknown) => (into = target)
-      : name === "render" ? (_scene: unknown, camera: unknown) => into === shadows["target"] && drawn.push(camera)
+      name === "setRenderTarget" ? (_target: unknown, layer: number) => (into = layer)
+      : name === "render" ? (_scene: unknown, camera: unknown) => (into as number) < LAPTOP.radii.length && drawn.push(camera)
       : () => null,
   }) as WebGPURenderer;
   const eye = new Vector3(40, 1.7, -25);
@@ -104,3 +104,34 @@ test("no frame draws more than one large map, and every map soon follows the sun
   }
   expect(steps).toBeGreaterThan(4);
 });
+
+for (const [name, quality] of [["laptop", LAPTOP], ["phone", PHONE]] as const) {
+  test(`${name}: walkers are drawn every frame in a map of their own, and the nearest map leaves them out`, () => {
+    const shadows = new Shadows(quality, {} as CampusMap, true);
+    const scene = new Scene();
+    const [house, crowd] = [new Group(), new Group()];
+    crowd.userData["module"] = "crowd";
+    scene.add(house, crowd);
+    let layer = -1;
+    let drawn = new Map<number, Object3D[]>();
+    const renderer = new Proxy({}, {
+      get: (_, name) =>
+        name === "setRenderTarget" ? (_target: unknown, to: number) => (layer = to)
+        : name === "render" ? (all: Scene) => drawn.set(layer, all.children.filter((o) => o.visible))
+        : () => null,
+    }) as WebGPURenderer;
+    const seen = new Set<number>();
+    for (let frame = 0; frame < 16; frame++) {
+      drawn = new Map();
+      shadows.update(renderer, scene, new Vector3(), new Vector3(0, 0, -1), new Vector3(0, 0.5, 0.8).normalize(), frame === 0);
+      expect(drawn.get(quality.radii.length)).toEqual([crowd]);
+      for (const [map, things] of drawn) {
+        seen.add(map);
+        if (map < quality.radii.length) expect(things).toEqual(map ? [house, crowd] : [house]);
+      }
+      expect(crowd.visible).toBe(true);
+      expect(scene.children).toEqual([house, crowd]);
+    }
+    expect(seen.size).toBe(quality.radii.length + 1);
+  });
+}
