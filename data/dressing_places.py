@@ -181,9 +181,17 @@ RED_CHAIRS = [
 
 THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *ENERGY, *EDUCATION, *HOMES, *SPORT]
 
-# Tennis courts west of the Oval: middle of each. Their lines and nets have the usual measures; the photograph shows both, too small to
-# measure.
-TENNIS = [(-580.1, 124.35), (-580.1, 138.55), (-580.1, 152.75), (-580.1, 166.65)]
+# Tennis courts: middle of each and direction. Lines and nets have the usual measures. Those west of the Oval show in a photograph, too
+# small to measure; of the eight beside the Volleydome only the map tells.
+TENNIS = [(-580.1, z, 0) for z in (124.35, 138.55, 152.75, 166.65)] + [(x, z, 62.8) for x, z in (
+    (339.52, 460.71), (351.48, 454.64), (363.44, 448.57), (375.4, 442.49), (387.38, 436.4), (399.28, 430.36), (411.21, 424.31), (423.17, 418.24))]
+
+
+def across(x, z, h):
+    """The two posts of a net over the middle of a court."""
+    ox, oz = -6.4 * math.sin(math.radians(h)), 6.4 * math.cos(math.radians(h))
+    return [(round(x - ox, 2), round(z - oz, 2)), (round(x + ox, 2), round(z + oz, 2))]
+
 
 
 def soccer(x, z, h, long, wide):
@@ -216,7 +224,7 @@ MAPPED = [
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
     # Two works before the energy building; the map has the vault as one point, about a metre from here. It is the largest.
     ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.0, -312.15, 193, 4, dict(n=2.4, w=2.8)),
-    *[("court", x, z, 0, 5, {}) for x, z in TENNIS],
+    *[("court", x, z, h, 5, {}) for x, z, h in TENNIS],
     ("goal", *GOALS[0], 247, 4, dict(s="warm")), ("goal", *GOALS[1], 67, 2, dict(s="warm")),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
@@ -253,7 +261,7 @@ RUNS = [
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
 MAPPED_RUNS = [
-    *[("tennis_net", [(x, z - 6.4), (x, z + 6.4)], 5, {}) for x, z in TENNIS], *FIELD,
+    *[("tennis_net", across(*court), 5, {}) for court in TENNIS], *FIELD,
     # Boards 3 to 7 cm above the ground, so that no grass comes through.
     ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.625])),
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
@@ -268,7 +276,8 @@ MAPPED_RUNS = [
 ]
 
 # Mapped fences that look different from what the map says: a point near their start, and the style.
-RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
+RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard"),
+            ((439.4, 430.1), "tall_link")]  # Round eight tennis courts, as high as the one that a photograph shows.
 
 # Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none,
 # then the colour of wire panels under the rail. The last one is the west entrance of CCIT: dark red, its mesh darker still.

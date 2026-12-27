@@ -418,7 +418,7 @@ def fences():
             for (x, z), style in studied.RESTYLED:
                 if math.dist(t["points"][0], (x, z)) < 0.5:
                     kind = style
-            out.append({"k": kind if kind in ("chain_link", "railing", "metal", "wire", "guard", "hand") else "chain_link", "p": flat(LineString(t["points"]).simplify(0.1).coords)})
+            out.append({"k": kind if kind in ("chain_link", "tall_link", "railing", "metal", "wire", "guard", "hand") else "chain_link", "p": flat(LineString(t["points"]).simplify(0.1).coords)})
     # What was measured by hand replaces the map's line beside it.
     by_hand = unary_union([LineString(p).buffer(2.5) for _, p, *_ in (*studied.RUNS, *studied.MAPPED_RUNS)])
     kept = []

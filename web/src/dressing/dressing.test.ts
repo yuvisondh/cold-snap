@@ -59,7 +59,7 @@ describe("things", () => {
   const bollards = new Set(["bollard", "bollard_lit"]);
 
   // To the City all asphalt is one kind, and here it is the tennis courts.
-  const onCourts = ({ x, z }: Thing) => x > -601 && x < -562 && z > 116.5 && z < 176;
+  const onCourts = ({ k, x, z }: Thing) => k === "court" || (x > -601 && x < -562 && z > 116.5 && z < 176);
 
   it("stand outside buildings and off the roads", () => {
     const bad = solid.filter((t) => !onCourts(t) && footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
