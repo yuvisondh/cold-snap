@@ -1,6 +1,12 @@
 """EEEL: a long steel box under a thin dark roof plate. Dished steel shingles, bands of glass behind stacked fins to the
 south, slanting blades across both ends, upright windows to the north, and bright green ribbed screens."""
+import math
+
 STEEL, FIN, FRAME, DARK, GREEN, WHITE = "metal#c3c8cb", "metal#d3d7d9", "metal#7d8488", "metal#3b3a37", "metal#55b531", "metal#e4e6e6"
+# The shingles mirror the sky; darker than their steel, so that they keep their tone beside it.
+SKIN = "metal#a7aeb5"
+# The green blades: in shadow towards the wall, bright along the front edge.
+DEEP, EDGE = "metal#37761f", "metal#9fd67f"
 GLASS, SOFFIT, BASE, SLATE, ROOF = "glass#46596f", "wood#8a6a48", "stone#a9a59d", "stone#4d4a47", "gravel#d2d0ca"
 
 # Where the walls stand, 1.5 m inside the roof plate, and the heights of everything on them.
@@ -8,45 +14,53 @@ WEST, EAST, NORTH, SOUTH = -74.1, 37.4, -363.1, -325.8
 TOP, ROW = 26.9, 0.775
 FLOORS = [6.95 + 5.2 * i for i in range(4)]  # Undersides of the glass bands above the ground floor.
 BAND = 2.85
+# The south wall: 70 columns of panels between two plain steel posts at the corners.
+POST = 0.53
+COLUMN = (EAST - WEST - 2 * POST) / 70
 
 
-def shingles(cell):
-    """Dished steel panels that lap over the row below, with a bright raised joint between the columns."""
+def shingles(cell, wide=1.5):
+    """Steel trays that stand out of the wall, lowest edge furthest: bright bevels upright, a dark lap below."""
     wall, b = cell.wall, cell.wall.b
     if b.level or cell.w < 0.3 or cell.h < 0.2:
-        return cell.fill(STEEL)
-    n, m = max(1, round(cell.w / 1.5)), max(1, round(cell.h / ROW))
+        return cell.fill(SKIN)
+    n, m = max(1, round(cell.w / wide)), max(1, round(cell.h / ROW))
     w, h = cell.w / n, cell.h / m
-    cell.fill(STEEL, step=50)
+    cell.fill(FRAME, step=50)
     for i in range(n):
         for j in range(m):
             u, v = cell.u0 + i * w, cell.v0 + j * h
-            wall.plate([(u, v, 0.075), (u + w, v, 0.075), (u + w, v + h, 0.012), (u, v + h, 0.012)], STEEL, dirt=0.1, rnd=b.chance(u, v))
-            wall.plate([(u, v, 0.0), (u + w, v, 0.0), (u + w, v, 0.075), (u, v, 0.075)], FRAME, dirt=0.5)
-    for i in range(n + 1):
-        u = min(max(cell.u0 + i * w, 0.05), wall.width - 0.05)
-        wall.post(cell.v0, cell.v1, [(u - 0.045, 0.0), (u - 0.02, 0.085), (u + 0.02, 0.085), (u + 0.045, 0.0)], FIN, edge=0.6)
+            low = [(u + 0.01, v + 0.01), (u + w - 0.01, v + 0.01), (u + w - 0.01, v + h - 0.01), (u + 0.01, v + h - 0.01)]
+            high = [(u + 0.09, v + 0.05, 0.085), (u + w - 0.09, v + 0.05, 0.085), (u + w - 0.09, v + h - 0.04, 0.045), (u + 0.09, v + h - 0.04, 0.045)]
+            wall.plate(high, SKIN, dirt=0.1, rnd=b.chance(u, v))
+            for k, colour in enumerate((FRAME, FIN, FIN, FIN)):
+                e = (k + 1) % 4
+                wall.plate([(*low[k], 0.01), (*low[e], 0.01), high[e], high[k]], colour, dirt=0.1, rnd=b.chance(u, v))
 
 
 def panes(cell, cols=1.5, rows=1):
     """A band of glass with thin dark uprights."""
-    for bay in cell.bays(cols * 2) if cell.wall.b.level < 2 else [cell]:
-        bay.window(GLASS, FRAME, cols=2, rows=rows, bar=0.06, inset=0)
+    n = max(1, round(cell.w / cols))
+    w = cell.w / n
+    for bay in cell.cols(*[2 * w] * (n // 2), *[w] * (n % 2)) if cell.wall.b.level < 2 else [cell]:
+        bay.window(GLASS, FRAME, cols=round(bay.w / w), rows=rows, bar=0.06, inset=0)
 
 
-def fins(wall, u0, u1, v, slats=4):
-    """One long flat sun fin: slats on brackets, 0.7 m out."""
-    level = wall.b.level
-    if level:
-        return wall.run(u0, u1, [(v, 0.1), (v, 0.72), (v + 0.07, 0.72), (v + 0.07, 0.1)], FIN)
-    for i in range(slats):
-        d = 0.16 + i * 0.15
-        thick = 0.075 if i == slats - 1 else 0.03
-        wall.run(u0, u1, [(v, d), (v, d + 0.1), (v + thick, d + 0.1), (v + thick, d)], FIN, edge=0.3, caps=i == slats - 1)
-    n = round((u1 - u0) / 3.0)
+def fins(wall, u0, u1, v):
+    """One long flat sun fin, 0.67 m out: a tall nose and five tilted slats, hung under a bar at every column."""
+    if wall.b.level:
+        wall.run(u0, u1, [(v, 0.05), (v, 0.67)], FRAME)
+        return wall.run(u0, u1, [(v, 0.67), (v + 0.13, 0.67), (v + 0.06, 0.05)], FIN)
+    wall.run(u0, u1, [(v, 0.57), (v, 0.67), (v + 0.13, 0.67), (v + 0.13, 0.57)], FIN, edge=0.3, caps=True)
+    for i in range(5):
+        d = 0.04 + i * 0.105
+        wall.run(u0, u1, [(v + 0.03, d), (v, d + 0.07), (v + 0.012, d + 0.075), (v + 0.045, d)], FRAME, edge=0.3)
+    n = round((u1 - u0) / COLUMN)
     for i in range(n + 1):
-        u = min(u0 + (u1 - u0) * i / n, u1 - 0.04)
-        wall.box(u, u + 0.04, v - 0.05, v, 0.0, 0.72, FRAME, under=True)
+        u, low, high = u0 + (u1 - u0 - 0.05) * i / n, v + 0.045, v + 0.1
+        wall.run(u, u + 0.05, [(low, 0.0), (low, 0.57)], FIN)
+        for side, x in ((-1, u), (1, u + 0.05)):
+            wall.end(x, [(low, 0.0), (low, 0.57), (high, 0.57), (high, 0.0)], FIN, side)
 
 
 def screen(wall, u0, u1, v0, tiers, tier):
@@ -68,41 +82,116 @@ def screen(wall, u0, u1, v0, tiers, tier):
             wall.box(u0, u1, v, v + 0.08, 0.12, out - 0.08, GREEN)
 
 
+def vanes(wall, u0, count, v0, v1):
+    """One row of the green blades on the south wall, 1.18 m apart: curved sheets square to the wall with a flat strip
+    along the front edge. The smooth back faces west, the hollow east side holds a tube and shelves."""
+    step, east = 1.18, 0.1
+    if wall.b.level == 2:
+        return wall.box(u0 - east, u0 + step * (count - 1) + east, v0, v1, 0.02, 1.0, GREEN)
+    curve = [(0.0, 0.02), (-0.1, 0.15), (-0.185, 0.42), (-0.205, 0.6), (-0.21, 0.8), (-0.2, 1.0)]
+    if wall.b.level:
+        curve = [curve[0], curve[2], curve[5]]
+    deep = curve.index((-0.185, 0.42))
+    for i in range(count):
+        u = u0 + i * step + east
+        line, rnd = [(u + a, d) for a, d in curve], wall.b.chance(u, v0)
+        for part, colour in ((line[:deep + 1], DEEP), (line[deep:], GREEN)):
+            wall.post(v0, v1, part, colour, rnd=rnd)
+            wall.post(v0, v1, part[::-1], colour, rnd=rnd)
+        wall.post(v0, v1, [line[-1], (u, 1.0)], EDGE, rnd=rnd)
+        if wall.b.level == 0:
+            for part in (0.0, 0.125, 0.3, 0.48, 0.655, 0.835):
+                v = v1 - part * (v1 - v0)
+                wall.plate([(a, v, d) for a, d in [*line, (u, 1.0)]], GREEN, both=True, rnd=rnd)
+            wall.tube([(u - 0.02, v0, 0.42), (u - 0.02, v1, 0.42)], 0.065, GREEN)
+            wall.plate([(u - 0.02 + 0.065 * math.cos(t), v0, 0.42 + 0.065 * math.sin(t)) for t in (math.pi * k / 3 for k in range(6))], GREEN)
+
+
+def tiles(cell):
+    """Shingles in the columns of the south wall."""
+    shingles(cell, COLUMN)
+
+
+def glass(cell):
+    """A band of glass with a pane to every column of shingles."""
+    panes(cell, COLUMN)
+
+
+def sheet(cell):
+    """Smooth steel with fine upright joints, behind and above the green screens."""
+    if cell.wall.b.level:
+        return cell.fill(SKIN)
+    for bay in cell.bays(COLUMN):
+        joint, plain = bay.cols(0.016, None)
+        joint.recess(0.03, DARK).fill(DARK)
+        plain.fill(SKIN)
+
+
+def topped(dress):
+    """Shingles whose highest row is something else."""
+    def fill(cell):
+        low, high = cell.rows("2x", "1x")
+        tiles(low)
+        dress(high)
+    return fill
+
+
 def south(b, wall):
     """Left is west. Opaque bands of shingles, glass bands under three fins each, the main door below a green screen."""
     u = lambda x: x - WEST
-    lower, body = wall.cell.rows(4.55 - wall.bottom, None)
-    door = u(-51.8), u(-30.1)
-    left, gap, right = lower.cols(door[0], door[1] - door[0], None)
-    for part in (left, right):
-        base, plinth, glass = part.rows(0.6 - wall.bottom, 0.75, None)
+    west, field, east = wall.cell.cols(POST, None, POST)
+    for post in (west, east):
+        base, steel = post.rows(0.6 - wall.bottom, None)
         base.fill(BASE)
-        shingles(plinth)
-        panes(glass)
+        steel.fill(SKIN)
+    lower, body = field.rows(4.55 - wall.bottom, None)
+    door = u(-51.8), u(-30.1)
+    left, gap, right = lower.cols(door[0] - POST, door[1] - door[0], None)
+    for part in (left, right):
+        base, plinth, band = part.rows(0.6 - wall.bottom, 0.75, None)
+        base.fill(BASE)
+        tiles(plinth)
+        glass(band)
     entrance(gap, 4)
-    for a, c in ((0.25, door[0]), (door[1], wall.width - 0.25)):
-        for v in (1.55, 2.5, 3.45, 4.4):
-            fins(wall, a, c, v)
+    ends = POST, wall.width - POST
+    for v in (1.95, 2.8, 3.65, 4.48):
+        fins(wall, ends[0], door[0], v)
+        fins(wall, door[1], ends[1], v)
+
+    # What fills each band from west to east, in columns. A clear pane two columns wide sits on every storey, and
+    # two more east of the tall screen.
+    clear, smooth = topped(glass), topped(sheet)
+    storeys = [
+        ([(12, tiles), (2, clear), (14, sheet), (42, tiles)], [(14, glass), (14, sheet), (42, glass)]),
+        ([(12, tiles), (2, clear), (29, tiles), (13, smooth), (2, clear), (12, tiles)], [(43, glass), (13, sheet), (14, glass)]),
+        ([(12, tiles), (2, clear), (29, tiles), (13, sheet), (2, clear), (12, tiles)], [(43, glass), (13, sheet), (14, glass)]),
+        ([(12, tiles), (2, clear), (56, tiles)], [(70, glass)])]
     sizes = []
     for i, v in enumerate(FLOORS):
         sizes += [v - (4.55 if i == 0 else FLOORS[i - 1] + BAND), BAND]
-    *parts, top = body.rows(*sizes, None)
-    shingles(top)
-    clear = u(-55.5), 3.0
-    for i, (panel, glass) in enumerate(zip(parts[::2], parts[1::2])):
-        a, pane, c = panel.cols(clear[0], clear[1], None)
-        shingles(a)
-        shingles(c)
-        low, high = pane.rows(ROW, None)
-        shingles(low)
-        panes(high, rows=2)
-        panes(glass)
-        hidden = (u(-2.5), u(16.5)) if i in (1, 2) else None
+    *rows, top = body.rows(*sizes, None)
+    tiles(top)
+    for row, parts in zip(rows, [p for storey in storeys for p in storey]):
+        for cell, (_, dress) in zip(row.cols(*[n * COLUMN for n, _ in parts]), parts):
+            dress(cell)
+
+    # The fins stop beside the screens.
+    gaps = [(-51.1, -29.05), (-3.4, 14.5), (-4.2, 14.5), None]
+    for i, v in enumerate(FLOORS):
         for k in range(3):
-            for a, c in ((0.25, hidden[0]), (hidden[1], wall.width - 0.25)) if hidden else ((0.25, wall.width - 0.25),):
-                fins(wall, a, c, FLOORS[i] + BAND - 0.12 - k * 0.92)
-    screen(wall, u(-50.3), u(-31.2), 4.75, 1, 5.0)
-    screen(wall, u(-2.5), u(16.5), 12.0, 2, 4.3)
+            stops = (u(-3.4), u(14.5)) if (i, k) == (2, 2) else tuple(map(u, gaps[i])) if gaps[i] else ()
+            edges = [ends[0], *stops, ends[1]]
+            for a, c in zip(edges[::2], edges[1::2]):
+                fins(wall, a, c, v + 2.6 - k * 0.85)
+    # The steel right behind the blades mirrors them: dark green instead of the sky.
+    for x0, x1, v0, v1 in ((-50.2, -30.0, 4.6, 8.5), (-2.75, 13.95, 12.05, 18.9)) if b.level < 2 else ():
+        wall.sheet(u(x0), u(x1), v0, v1, 0.03, DEEP, step=2.0, body=False)
+    vanes(wall, u(-50.13), 18, 4.9, 8.5)
+    vanes(wall, u(-2.65), 15, 12.05, 15.2)
+    vanes(wall, u(-2.65), 15, 15.8, 18.9)
+    # Rails under, between and above the two rows of the tall screen.
+    for v0, v1 in ((11.84, 12.03), (15.42, 15.67), (18.96, 19.21)):
+        wall.box(u(-4.0), u(14.25), v0, v1, 0.0, 0.38, FRAME)
 
 
 def entrance(cell, pairs):
