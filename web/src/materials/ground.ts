@@ -1,5 +1,5 @@
 import {
-  Break, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
+  Break, cameraPosition, cameraViewMatrix, dFdx, dFdy, float, floor, Fn, fract, hash, If, int, Loop, max, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld,
   sin, smoothstep, step, time, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -39,6 +39,9 @@ const COURSE = { x: Math.cos((150.2 * Math.PI) / 180), y: Math.sin((150.2 * Math
 // #c9c6bf and #5b5d60 in sunny photographs. The surfaces themselves are darker: weathered concrete returns about 40 % of the light.
 const PALE = vec3(0.4, 0.387, 0.355);
 const CHARCOAL = vec3(0.082, 0.085, 0.091);
+
+/** Across the bands the mowers leave. */
+const MOWN = { x: Math.cos(0.45), y: Math.sin(0.45) };
 
 export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop: boolean): SurfaceMaterial {
   const colourNode = Fn(() => {
@@ -134,6 +137,16 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     /** A joint `wide` metres across at distance `gap`; it fades instead of flickering when it is finer than a pixel. */
     const seam = (gap: F, wide: number) => smoothstep(pixel.add(wide / 2), wide / 6, gap).mul(float(wide).div(pixel.add(wide)));
 
+    /** Old gum: dark flat spots the size of a coin, seen from near by. */
+    const gummed = (): F => {
+      const tread = xz.div(0.42);
+      const luck = hash(floor(tread.x).add(floor(tread.y).mul(419)).add(80000)).toVar();
+      const off = fract(tread).sub(vec2(fract(luck.mul(57)), fract(luck.mul(91))).mul(0.8).add(0.1)).length();
+      return smoothstep(0.034, 0.024, off.add(fine.g.sub(0.5).mul(0.02))).mul(step(0.86, luck)).mul(smoothstep(0.05, 0.015, pixel));
+    };
+    /** Feet keep the middle of a walk pale; dust and leaf tea darken the last metre towards the lawn. */
+    const footworn = (): F => mix(float(1), mix(float(0.8), float(1.06), smoothstep(0.2, 1.8, strip.z.add(broad.g.sub(0.5).mul(1.4)).add(mid.g.sub(0.5).mul(0.6)))), strip.w);
+
     lay(hard.mul(float(1).sub(max(isConcrete, isPaver, isGravel))), () => {
       const grain = loose("asphalt", xz, mid.r, dx, dy).toVar();
       const cracks = tex.layer("masks", xz.add(vast.gr.mul(3)).div(1.7), dx.div(1.7), dy.div(1.7)).toVar();
@@ -182,15 +195,10 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       // A few slabs were poured again later: paler when new, greyer when old.
       const again = fract(lot.mul(97)).toVar();
       const age = step(0.95, again).mul(0.14).sub(step(again, 0.04).mul(0.2)).add(1);
-      // Old gum: dark flat spots the size of a coin, seen from near by.
-      const tread = xz.div(0.42);
-      const luck = hash(floor(tread.x).add(floor(tread.y).mul(419)).add(80000)).toVar();
-      const off = fract(tread).sub(vec2(fract(luck.mul(57)), fract(luck.mul(91))).mul(0.8).add(0.1)).length();
-      const gum = smoothstep(0.034, 0.024, off.add(fine.g.sub(0.5).mul(0.02))).mul(step(0.86, luck)).mul(smoothstep(0.008, 0.003, pixel));
       const base = vec3(0.325, 0.308, 0.278).mul(age).mul(lot.mul(0.16).add(0.92)).mul(broad.r.mul(0.3).add(0.85)).mul(grain.r.mul(2));
       const stain = smoothstep(0.6, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       return {
-        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.68).add(1)).mul(trowelled.mul(0.07).add(1)).mul(gum.mul(-0.4).add(1)).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)).mul(broom.mul(trowelled.oneMinus()).mul(0.16).add(1)),
+        colour: base.mul(stain.mul(-0.2).add(1)).mul(joint.mul(-0.68).add(1)).mul(trowelled.mul(0.07).add(1)).mul(gummed().mul(-0.4).add(1)).mul(footworn()).mul(crack.mul(-0.5).add(1)).mul(chip.mul(-0.25).add(1)).mul(broom.mul(trowelled.oneMinus()).mul(0.16).add(1)),
         slopes: grain.gb.add(vec2(0, broom.mul(trowelled.oneMinus()).mul(0.2))).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.012)),
         height: grain.a.mul(0.35).add(0.5).sub(joint.mul(0.5)).sub(chip.mul(0.25)),
         rough: float(0.86), porous: float(0.75),
@@ -208,13 +216,17 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
       const lot = hash(floor(place.x).add(row.mul(577)).add(70000)).toVar();
       const from = fract(place).sub(0.5).abs().mul(-1).add(0.5).mul(vec2(0.6, 0.3));
       const gap = from.x.min(from.y).add(fine.g.sub(0.5).mul(0.002)).toVar();
-      const joint = seam(gap, 0.003).toVar();
-      const tone = mix(PALE, CHARCOAL, strip.x).mul(lot.mul(0.16).add(0.86)).mul(broad.r.mul(0.24).add(0.84));
+      const joint = seam(gap, 0.004).toVar();
+      // The upper edges are bevelled, which draws every paver up to about 15 m away. Farther off their tones melt together.
+      const bevel = seam(gap, 0.02).toVar();
+      const each = smoothstep(0.4, 0.12, pixel).toVar();
+      const tone = mix(PALE, CHARCOAL, strip.x).mul(mix(vec3(1.03, 1, 0.95), vec3(0.98, 1, 1.03), fract(lot.mul(13)).mul(each).add(each.oneMinus().mul(0.5))))
+        .mul(mix(float(0.94), lot.mul(0.3).add(0.79), each)).mul(broad.r.mul(0.24).add(0.84)).mul(footworn()).mul(gummed().mul(mix(float(-0.42), float(0.5), strip.x)).add(1));
       const stain = smoothstep(0.58, 0.85, mid.r.mul(0.6).add(broad.g.mul(0.5)));
       // Sand and a little moss fill the joints where the ground stays damp.
       const fill = mix(vec3(0.13, 0.115, 0.09), vec3(0.07, 0.085, 0.03), smoothstep(0.55, 0.75, mid.g));
       return {
-        colour: mix(tone.mul(grain.r.mul(1.4).add(0.3)).mul(stain.mul(-0.22).add(1)), fill, joint.mul(0.8)),
+        colour: mix(tone.mul(grain.r.mul(2).max(0.3)).mul(fine.a.sub(0.5).mul(0.22).add(1)).mul(stain.mul(-0.34).add(1)), fill, joint.mul(0.8)).mul(bevel.mul(-0.3).add(1)),
         slopes: mix(grain.gb, vec2(0.5), 0.3).add(vec2(lot.sub(0.5), fract(lot.mul(17)).sub(0.5)).mul(0.014)),
         height: grain.a.mul(0.3).add(0.55).sub(joint.mul(0.5)),
         rough: float(0.78), porous: float(0.7),
@@ -234,17 +246,23 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     });
 
     lay(lawn, () => {
-      const blades = loose("turf", xz, mid.g, dx, dy).toVar();
+      // One step sharper than the graphics chip would choose: turf is all fine contrast, and the smoothing over time takes the rest.
+      const blades = loose("turf", xz, mid.g, dx.mul(0.5), dy.mul(0.5)).toVar();
+      // Tufts a few hands wide carry the picture where single blades are finer than a pixel.
+      const tufts = tex.layer("turf", xz.yx.mul(0.17), dx.yx.mul(0.13), dy.yx.mul(0.13)).r.sub(0.5).mul(smoothstep(1.5, 7, away)).mul(1.1);
+      // Mowers leave bands 1.7 m wide: blades lie away from you in one and towards you in the next.
+      const band = smoothstep(-0.25, 0.25, xz.dot(vec2(MOWN.x, MOWN.y)).add(broad.r.sub(0.5).mul(1.6)).mul(Math.PI / 1.7).sin()).sub(0.5);
+      const mown = band.mul(positionWorld.xz.sub(cameraPosition.xz).normalize().dot(vec2(MOWN.y, -MOWN.x))).mul(0.2).mul(smoothstep(0.35, 0.6, broad.g)).mul(isPrairie.oneMinus()).mul(shared.leaves);
       const earth = tex.layer("soil", xz, dx, dy).toVar();
       // Bare earth on shortcuts, at building walls and in odd patches near both; blades thin out towards it. Open lawns are watered.
       // Prairie stands in clumps a hand wide with shade and earth between them.
       const clump = tex.noise(xz.yx, 0.83).toVar();
       const odd = max(isPrairie, smoothstep(0.35, 0.75, max(around.g, around.b)));
-      const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.4).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(odd).mul(0.62)).toVar();
+      const thin = max(trodden.mul(isPrairie.oneMinus()), isPrairie.mul(smoothstep(0.62, 0.3, clump.r)).mul(0.6), smoothstep(0.55, 0.95, around.b.mul(1.15).add(mid.g.sub(0.5).mul(0.5))).mul(0.8), smoothstep(0.66, 0.92, broad.g.mul(0.6).add(mid.g.mul(0.45))).mul(odd).mul(0.62)).toVar();
       const bare = smoothstep(-0.3, 0.3, thin.sub(0.64).add(earth.a.sub(blades.a).mul(0.7))).mul(smoothstep(0.05, 0.3, thin)).toVar();
       // Mowers miss the last hand's width, so the grass is longer and darker along an edge.
       const rim = smoothstep(0.075, 0.01, shore.add(fine.g.sub(0.5).mul(0.05))).mul(thin.oneMinus()).toVar();
-      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.2)).mul(thin.mul(-0.2).add(1)).mul(rim.mul(-0.35).add(1)).toVar();
+      const grass = lawnColour(tex, xz).mul(blades.r.mul(2).pow(1.35)).mul(tufts.add(mown).add(1)).mul(thin.mul(-0.2).add(1)).mul(rim.mul(-0.35).add(1)).toVar();
       grass.mulAssign(mix(vec3(1), vec3(0.78, 0.74, 0.7).mul(smoothstep(0.25, 0.7, clump.r).mul(0.7).add(0.5)), isPrairie));
       grass.assign(mix(grass, STRAW.mul(clump.g.mul(0.7).add(0.7)).mul(blades.r.mul(1.2).add(0.4)), smoothstep(0, 0.4, shared.straw.mul(1.4).sub(clump.r)).mul(isPrairie)));
       const soil = vec3(0.175, 0.14, 0.1).mul(earth.r.mul(2)).mul(broad.r.mul(0.5).add(0.75));
