@@ -1,6 +1,6 @@
 import { seeded } from "../world/random";
 import { passenger } from "./figures";
-import { Builder, unswept, type Look, type V3, type Wiper } from "./mesh";
+import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
  * Half a light-rail car, from the joint in the middle (z = 0) to the cab (+z). y = 0 is the rail top, -x is the right side.
@@ -22,10 +22,11 @@ const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.14 });
 const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.22 });
 const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.14 });
 /** Inside surfaces carry a little of the ceiling light themselves, because no lamp in the game lights a moving cabin. */
-const FLOOR = M(0x46494d, 0.8, 0, { open: 0.5, lamp: [2, 0.12] });
-const LINING = M(0xd6d6d2, 0.6, 0, { open: 0.6, lamp: [2, 0.2] });
-const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
+const FLOOR = M(0x46494d, 0.8, 0, { open: INDOORS, lamp: [2, 0.12] });
+const LINING = M(0xd6d6d2, 0.6, 0, { open: INDOORS, lamp: [2, 0.2] });
+const SEAT = M(0x26395c, 0.95, 0, { open: INDOORS, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: INDOORS, lamp: [2, 0.2] });
+const DESK = M(0x17191c, 0.55, 0, { open: INDOORS });
 const STEEL = M(0x9b9fa2, 0.35, 0.8);
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.2, 0, { lamp: [0, 1] });
@@ -34,7 +35,7 @@ const CHROME = M(0xb9bdc1, 0.18, 1);
 const AMBER = M(0xc05a08, 0.25);
 const GLASS = M(0x28343a, 0.05, 0, { dirt: 1 });
 /** The driver's cab is dark, so that the windscreen does not mirror it. */
-const CAB = M(0x34373b, 0.8, 0, { open: 0.4, lamp: [2, 0.03] });
+const CAB = M(0x34373b, 0.8, 0, { open: INDOORS, lamp: [2, 0.03] });
 const WIPERS: Wiper[] = [-0.98, 0.04].map((x) => ({ x, up: 0.07, reach: 0.9, swing: 1.65 }));
 
 /** Slide directions for door leaves: metres are set per vehicle, the sign says which way this leaf goes. */
@@ -319,9 +320,9 @@ function inside(shape: Shape, b: Builder, warm: boolean): void {
   }
   b.box([-1.24, FLOOR_Y, cab - 0.06], [1.24, top, cab], LINING, "xXyYZ");
   b.quad([-1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, cab], [1.27, top, cab], [-1.27, top, cab], CAB);
-  b.box([-0.4, FLOOR_Y + 0.02, cab - 0.07], [0.4, FLOOR_Y + 1.85, cab - 0.06], TRIM, "xXyYZ");
+  b.box([-0.4, FLOOR_Y + 0.02, cab - 0.07], [0.4, FLOOR_Y + 1.85, cab - 0.06], DESK, "xXyYZ");
   // Driver's desk and seat.
-  b.box([-1, 0.98, cab + 0.95], [1, 1.52, cab + 1.4], TRIM, "y");
+  b.box([-1, 0.98, cab + 0.95], [1, 1.52, cab + 1.4], DESK, "y");
   b.box([-0.25, 1.35, cab + 0.25], [0.25, 1.45, cab + 0.7], SEAT);
   b.box([-0.25, 1.45, cab + 0.2], [0.25, 2.1, cab + 0.3], SEAT);
 
@@ -332,7 +333,7 @@ function inside(shape: Shape, b: Builder, warm: boolean): void {
       b.box([x0, FLOOR_Y + 0.4, z - 0.22], [x1, FLOOR_Y + 0.48, z + 0.22], SEAT);
       const zb = back ? z - 0.26 : z + 0.2;
       b.box([x0, FLOOR_Y + 0.46, zb], [x1, FLOOR_Y + 1.05, zb + 0.06], SEAT, "y");
-      b.box([x0 + 0.38, FLOOR_Y, z - 0.05], [x0 + 0.5, FLOOR_Y + 0.4, z + 0.05], TRIM, "yY");
+      b.box([x0 + 0.38, FLOOR_Y, z - 0.05], [x0 + 0.5, FLOOR_Y + 0.4, z + 0.05], DESK, "yY");
       for (const x of [0.52, 1]) if (random() < 0.42) passenger(b, side * x, FLOOR_Y, z, back ? 0 : Math.PI, false, random, warm);
     }
   });

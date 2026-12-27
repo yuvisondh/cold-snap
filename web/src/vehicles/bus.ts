@@ -1,6 +1,6 @@
 import { seeded } from "../world/random";
 import { passenger } from "./figures";
-import { Builder, unswept, type Look, type V3, type Wiper } from "./mesh";
+import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
  * City buses: a 12.2 m low-floor bus and an 18.3 m articulated one in two parts.
@@ -50,10 +50,11 @@ const ROOF = M(0xc9cbc9, 0.55, 0, { dirt: 0.08 });
 const UNDER = M(0x0e0e0f, 0.95, 0, { open: 0.1, dirt: 0.08 });
 const TYRE = M(0x17171a, 0.92, 0, { open: 0.5, dirt: 0.03 });
 const RIM = M(0x8f9294, 0.45, 0.7, { open: 0.6, dirt: 0.06 });
-const FLOOR = M(0x3e4043, 0.8, 0, { open: 0.4, lamp: [2, 0.12] });
-const LINING = M(0xcfcdc5, 0.6, 0, { open: 0.55, lamp: [2, 0.2] });
-const SEAT = M(0x2c4270, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
+const FLOOR = M(0x3e4043, 0.8, 0, { open: INDOORS, lamp: [2, 0.12] });
+const LINING = M(0xcfcdc5, 0.6, 0, { open: INDOORS, lamp: [2, 0.2] });
+const SEAT = M(0x2c4270, 0.95, 0, { open: INDOORS, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: INDOORS, lamp: [2, 0.2] });
+const DESK = M(0x17191c, 0.6, 0, { open: INDOORS });
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.15, 0, { lamp: [0, 1] });
 const TAIL = M(0xc3120c, 0.25, 0, { lamp: [1, 1] });
@@ -274,10 +275,10 @@ function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): void {
   for (const [mid] of shape.doors) for (const x of [-0.75, 0.3]) b.tube([x, FLOOR_Y, mid - 0.7], [x, 2.6, mid - 0.7], 0.018, 6, POLE);
   for (const x of [-0.42, 0.42]) b.tube([x, 2.15, z0 + 0.4], [x, 2.15, z1 - 1.6], 0.016, 5, POLE);
   if (shape.driver) {
-    b.box([0.1, FLOOR_Y, z1 - 0.35], [1.2, 1.1, z1 - 0.05], TRIM, "y");
+    b.box([0.1, FLOOR_Y, z1 - 0.35], [1.2, 1.1, z1 - 0.05], DESK, "y");
     const wheel = (i: number): V3 => [0.62 + Math.cos((i / 10) * Math.PI * 2) * 0.22, 1.15 + Math.sin((i / 10) * Math.PI * 2) * 0.1, z1 - 0.46 + Math.sin((i / 10) * Math.PI * 2) * 0.19];
-    for (let i = 0; i < 10; i++) b.tube(wheel(i), wheel(i + 1), 0.017, 3, TRIM);
-    b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, TRIM);
+    for (let i = 0; i < 10; i++) b.tube(wheel(i), wheel(i + 1), 0.017, 3, DESK);
+    b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, DESK);
     b.box([0.36, 0.85, z1 - 1.25], [0.88, 0.95, z1 - 0.8], SEAT);
     b.box([0.36, 0.95, z1 - 1.32], [0.88, 1.65, z1 - 1.24], SEAT);
     passenger(b, 0.62, 0.45, z1 - 1.02, 0, false, seeded(8), warm);

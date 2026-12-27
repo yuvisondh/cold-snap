@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { Terrain } from "../world/terrain";
 import { bus } from "./bus";
 import { car, carSize, type CarKind } from "./car";
-import { Builder } from "./mesh";
+import { Builder, INDOORS } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
@@ -128,6 +128,26 @@ test("the spiral ramp opens onto the footpath at its lower end", () => {
   });
   expect(fences).toBe(0);
 }, 60000);
+
+test("no snow lies on seats, floors and people inside buses and trains", () => {
+  // From just above the tyres to just below the ceiling.
+  const cabins: [Builder, low: number, high: number, from: number, to: number][] = [
+    [bus("city", true).body, 1, 2.2, -3, 8.2], [bus("front", false).body, 1, 2.2, -1.6, 8], [bus("rear", false).body, 1, 2.2, -2.5, 3.9],
+    [trainHalf("s200", true).body, 1.3, 2.75, 0.5, 10], [trainHalf("sd160", false).body, 1.3, 2.75, 0.5, 10],
+  ];
+  for (const [body, low, high, from, to] of cabins) {
+    const position = body.geometry().getAttribute("position");
+    const finish = body.geometry().getAttribute("finish");
+    let inside = 0;
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (Math.abs(x) > 1.1 || y < low || y > high || z < from || z > to) continue;
+      inside++;
+      expect(finish.getZ(i), `at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(INDOORS + 0.003);
+    }
+    expect(inside).toBeGreaterThan(500);
+  }
+});
 
 test("nothing inside a train sticks out through its front", () => {
   for (const kind of ["s200", "sd160"] as const) {

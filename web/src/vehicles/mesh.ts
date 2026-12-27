@@ -18,6 +18,9 @@ export interface Look {
   slide?: [right: number, left: number];
 }
 
+/** `open` of everything inside a vehicle: the most that still keeps snow and rain off. */
+export const INDOORS = 0.2;
+
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const byte = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 255);
 
