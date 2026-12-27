@@ -66,8 +66,13 @@ export function startAmbient(): void {
     map.state.vehicles = vehiclesAt(now());
     map.draw();
   }, 1000);
-  // A touch brings the screen back, as it wakes the one in a car.
-  document.getElementById("view")!.addEventListener("pointerup", (e) => { if (e.pointerType === "touch") touched = Date.now() + 4000; });
+  // A tap brings the screen back, as it wakes the one in a car. A thumb that steers or looks around does not.
+  const canvas = document.getElementById("view")!;
+  let tap = { x: 0, y: 0, at: 0 };
+  canvas.addEventListener("pointerdown", (e) => { tap = { x: e.clientX, y: e.clientY, at: e.timeStamp }; });
+  canvas.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "touch" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && e.timeStamp - tap.at < 400) touched = Date.now() + 4000;
+  });
   beat();
 }
 
@@ -105,6 +110,8 @@ function beat(): void {
   if (state.following && !state.route) return;
   const race = raceFace();
   // "Run" and "Jump" are there for as long as someone walks or races. Beside a question even the ring leaves, until a thumb is put down.
+  // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
+  document.body.dataset.stick = walked < 3 ? "resting" : "away";
   document.body.dataset.thumbs = race ? "walking" : held && !moving ? "away" : still < 3 ? "walking" : "resting";
   if (note && note.until < Date.now()) note = null;
   if (!note && waiting.length && !race && !held && !state.following) {
@@ -113,7 +120,7 @@ function beat(): void {
   }
   const moment = momentOf({
     racing: race !== null, ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
-    guided: state.following, gone: gone > 1, still: !inWorld() || (touched > Date.now() && !state.following) ? 99 : still, stepped: walked > 1, stop: stop !== null,
+    guided: state.following, gone: gone > 1, byHand: !world, still: !inWorld() || (touched > Date.now() && !state.following) ? 99 : still, stepped: walked > 1, stop: stop !== null,
   });
   if (moment === "race") return bring(race!.name, () => race!);
   show(moment, where);
