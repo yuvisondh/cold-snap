@@ -29,7 +29,8 @@ export function lineUp(world: World, library: Library, motion: Motion, options: 
     actors.push({ row: i, figure, pose, shown: true, seed: random() });
   }
   renderer.recolour();
-  void library.loadDetail().then(() => wardrobe.compose(0));
+  // Phones have no room for the fine shapes.
+  if (world.tier === "laptop") void library.loadDetail().then(() => wardrobe.compose(0));
   let clock = 0;
   return {
     renderer, marks,
