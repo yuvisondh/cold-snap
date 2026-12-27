@@ -14,6 +14,7 @@ vi.mock("./screen", () => ({
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
 }));
 vi.mock("./race", () => ({ openToday: () => {}, raceFace: () => null }));
+vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
 vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], vehiclesAt: () => [], watchLive: () => {} }));
 const nav = makeNav(JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8")));
 vi.mock("../nav", async (load) => ({ ...(await load<typeof import("../nav")>()), loadNav: async () => nav }));
@@ -40,7 +41,7 @@ async function ways(to: string, stepFree: boolean) {
   const { choose, plan } = await import("./guide");
   const { placeSheet } = await import("./sheets/place");
   const { saved, state } = await import("./state");
-  saved.options = { preferIndoor: false, stepFree };
+  saved.options = { indoors: null, stepFree };
   state.from = STATION;
   const spot = spotById(to)!;
   await choose(spot);
@@ -81,7 +82,7 @@ async function stray(stepFree: boolean) {
   const guide = await import("./guide");
   const { startAmbient } = await import("./ambient");
   const { saved, state } = await import("./state");
-  saved.options = { preferIndoor: false, stepFree };
+  saved.options = { indoors: null, stepFree };
   const player = { x: 340, y: 0, z: -240, speed: 0 };
   state.world = { player, heightAt: () => 0, teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
   state.from = "here";

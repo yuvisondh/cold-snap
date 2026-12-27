@@ -1,10 +1,11 @@
 import type { Departure } from "../contracts";
 import { challengeFor } from "../game";
 import { nextDepartures, stopsNear, vehiclesAt, watchLive, type Stop } from "../transit";
+import { liveWeather } from "../weather/live";
 import { h, setText } from "./dom";
 import * as faces from "./faces";
 import { due, metres, walk } from "./format";
-import { anew, choose, clearRoute, cueAt, follow, newHints, setStep, turnTo, walkForMe, walker, type Where } from "./guide";
+import { anew, choose, clearRoute, cueAt, follow, newHints, setStep, turnTo, turnWithWeather, walkForMe, walker, type Where } from "./guide";
 import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
 import { openToday, raceFace } from "./race";
@@ -59,6 +60,7 @@ let last: { x: number; z: number } | null = null;
 
 export function startAmbient(): void {
   watchLive();
+  void liveWeather().then(({ weather }) => { state.weather = weather; });
   setInterval(beat, BEAT * 1000);
   setInterval(() => {
     map.state.found = new Set(record.stamps.map((s) => s.placeId));
@@ -99,6 +101,7 @@ function beat(): void {
     second = 0;
     stop = me && inWorld() ? stopHere(me) : null;
   }
+  turnWithWeather();
   const where = follow(BEAT);
   if (where === "arrived") {
     const { to, room } = state;
