@@ -154,7 +154,7 @@ def doorsteps(height):
     """Grid points to lift below overhangs: level with the door, then sloping out to the ground in front."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
     lift = []
-    for ring, floor in lay_ground.OVERHANGS:
+    for ring, floor in lay_ground.OVERHANGS + lay_ground.LEVELS:
         a, b, c, d = np.array(ring)
         out = (c + d - a - b) / 2
         long = np.hypot(*out)
