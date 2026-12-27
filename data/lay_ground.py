@@ -32,12 +32,6 @@ OVERHANGS = [
     ([(82.7, 117.1), (87.5, 117.3), (87.3, 121.4), (82.5, 121.3)], -2.52),
     ([(107.2, 103.9), (109.6, 101.2), (113.4, 104.7), (111.0, 107.4)], -2.5),
 ]
-# The same for level ground along a wall, paved already: the round plaza below the deck of Murray Fraser Hall.
-LEVELS = [
-    ([(71.5, 76.8), (76.2, 78.7), (77.4, 75.6), (72.7, 73.7)], -2.47),
-    ([(76.2, 78.9), (85.2, 79.4), (85.4, 75.9), (76.4, 75.4)], -2.47),
-    ([(85.2, 79.4), (91.8, 77.0), (90.6, 73.7), (84.0, 76.1)], -2.47),
-]
 HARD = ("road", "paved", "sidewalk", "concrete", "path")
 STRIP = 0.9  # metres; the narrowest boulevard between a curb and a walk is wider
 
@@ -189,7 +183,8 @@ def strips(ground):
     hard = union_all([p for k in HARD if k != "road" for p in ground.get(k, [])])
     other = [*ground.get("road", []), *ground.get("water", []), *(shape(r) for r in read("osm/ground.json")["beds"])]
     gap = hard.buffer(STRIP / 2, join_style="mitre").buffer(-STRIP / 2, join_style="mitre").difference(hard).difference(union_all([buildings(), *other]))
-    return union_all([p for p in pieces(gap, 0.3) if p.buffer(-0.06).area > 0.1]).buffer(0.03, join_style="mitre")
+    thin = union_all([p for p in pieces(gap, 0.3) if p.buffer(-0.06).area > 0.1])
+    return thin.buffer(0.03, join_style="mitre").difference(union_all(other))  # over the edge of the walks, never over a curb
 
 
 def main():
@@ -245,7 +240,7 @@ def main():
     doors, lonely = door_paving(kinds(out))
     out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]
     thin = strips(kinds(out))
-    out += [{"kind": "concrete", "rings": r} for r in outlines(thin.simplify(0.08))]
+    out += [{"kind": "concrete", "rings": r} for r in outlines(thin)]
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
     print(f"thin strips {thin.area:.0f} m2 in {len(pieces(thin))} pieces")
     print(f"before doors {doors.area:.0f} m2 in {len(pieces(doors))} pieces; no way found from {[(d['place'], d['x'], d['z']) for d in lonely]}")

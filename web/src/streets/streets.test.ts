@@ -176,6 +176,50 @@ describe("ground slices", () => {
 });
 
 describe("heights", () => {
+  test("the ground ends on the outline of a building, not in teeth", () => {
+    let [edges, off] = [0, 0];
+    for (const rings of read<CityStreets>("city/streets.json").inside) {
+      const ring = rings[0]!;
+      for (let i = 0; i + 3 < ring.length; i += 2) {
+        const [ax, az, bx, bz] = [ring[i]!, ring[i + 1]!, ring[i + 2]!, ring[i + 3]!];
+        const long = Math.hypot(bx - ax, bz - az);
+        if (long < 6) continue;
+        for (const t of [0.35, 0.42, 0.5, 0.58, 0.65]) {
+          const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t];
+          const [ox, oz] = [((bz - az) / long) * 0.05, (-(bx - ax) / long) * 0.05];
+          const [one, other] = [heights.sample(x + ox, z + oz), heights.sample(x - ox, z - oz)];
+          if (!one || !other) continue;
+          edges++;
+          if (one.clear > HIDE === other.clear > HIDE) off++;
+        }
+      }
+    }
+    expect(edges).toBeGreaterThan(2000);
+    expect(off / edges).toBeLessThan(0.02);
+  });
+
+  test("trains and the lanes of Crowchild Trail keep the City's ground, whatever is levelled around them", () => {
+    const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [], ramps: [] }, new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json")), frame, gridOf(terrain, frame), 4).heights;
+    type Lines = { points: [number, number][] }[];
+    const tracks = (read<{ tracks: unknown }>("osm/rail.json").tracks as Lines).map((t) => ({ ...t, train: true }));
+    const moved: string[] = [];
+    let seen = 0;
+    for (const { points, train } of [...tracks, ...read<Lines>("osm/roads.json").map((r) => ({ ...r, train: false }))]) {
+      if (points.length < 2) continue;
+      const line = new Line(points.flat());
+      for (let s = 0; s < line.length; s += 2) {
+        const { x, z } = line.spot(s);
+        if (!heights.sample(x, z) || (!train && (x < 430 || x > 500 || z < -275 || z > -180))) continue;
+        seen++;
+        const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
+        // The walls beside Crowchild smooth its slope by a few centimetres.
+        if (Math.abs(by) > 0.06) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(500);
+    expect(moved).toEqual([]);
+  });
+
   test("a full curb is about 15 cm and a ramp nearly none", () => {
     expect(kerb(-0.15, 1) - kerb(0.02, 1)).toBeCloseTo(0.145, 1);
     expect(Math.abs(kerb(-0.15, 0.5) - kerb(0.02, 0.5))).toBeLessThan(0.035);
@@ -187,7 +231,8 @@ describe("heights", () => {
     for (let x = -500; x < 400; x += 17.3) {
       for (let z = -400; z < 400; z += 16.1) {
         const s = heights.sample(x, z)!;
-        if (s.sink > 0.004 || steps.heightAt(x, z) !== null || besideRamp(x, z)) continue;
+        // Behind walls the survey is levelled with the open ground in front (`behind_walls` in data/fetch_streets.py).
+        if (s.sink > 0.004 || s.clear > HIDE || steps.heightAt(x, z) !== null || besideRamp(x, z)) continue;
         off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
       }
     }

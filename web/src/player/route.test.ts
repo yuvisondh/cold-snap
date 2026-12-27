@@ -6,6 +6,7 @@ import { underOf } from "./footing";
 import { Flight, alongRoute, aroundPlace } from "./flight";
 import { Follow, routeProgress } from "./route";
 import { buildings, campus, nav, places, roofs, terrain } from "./walkers.testkit";
+import { seeded } from "../world/random";
 
 // These walk the whole campus, which takes a while on a busy machine.
 vi.setConfig({ testTimeout: 120000 });
@@ -144,6 +145,38 @@ test.each([0, -0.004])("a frame of %s seconds leaves the camera where it was", a
   frame(odd, 0.3);
   for (let i = 0; i < 30; i++) expect(frame(1 / 60).every(Number.isFinite)).toBe(true);
   expect(view.seesPerson).toBe(true);
+});
+
+test.each([1 / 30, 1 / 60])("the camera never jumps, however the ground behind it changes, at %s s a frame", async (dt) => {
+  const { walker, obstacles } = await campus({ bare: true, heightAt: () => 0 });
+  const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 100);
+  const random = seeded(7);
+  let top = 0;
+  const view = new PersonCamera(camera, () => obstacles, () => ({ top, room: false }));
+  walker.place(0, 0, 0);
+  const person = { x: walker.x, y: walker.y, z: walker.z, heading: 0, speed: 5.8, stride: 0, leanSide: 0 };
+  view.snap(person);
+  /** From the person to the camera, to the right, up and back as the view sees it. */
+  const place = () => {
+    const [x, z, cos, sin] = [camera.position.x - person.x, camera.position.z - person.z, Math.cos(view.yaw), Math.sin(view.yaw)];
+    return new Vector3(x * cos + z * sin, camera.position.y - person.y, z * cos - x * sin);
+  };
+  let last: Vector3 | null = null;
+  let most = 0;
+  for (let i = 0; i < 4000; i++) {
+    // Hills that come and go, some long enough for the camera to arrive, and turns of the mouse on top.
+    if (random() < 0.15) top = random() * 3 - 0.6;
+    person.z -= person.speed * dt;
+    view.update(dt, person, { turn: random() < 0.2 ? random() - 0.5 : 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    const now = place();
+    if (last) most = Math.max(most, now.distanceTo(last));
+    last = now;
+  }
+  expect(most).toBeLessThan(15.5 * dt);
+  // Once the view is free, the camera is back in its place soon.
+  top = 0;
+  for (let t = 0; t < 1.2; t += dt) view.update(dt, person, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+  expect(place().length()).toBeGreaterThan(3.4);
 });
 
 test("with a wall right behind the person the camera rises and looks down at them", async () => {

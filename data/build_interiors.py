@@ -236,8 +236,7 @@ SET_BACK = [
     (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
     (-31.87, -118.89, 0.68, 0), (10.44, -135.83, 0.87, 0), (-16.97, -260.86, 1.45, 0),
     # MacEwan Hall and Student Centre
-    (-32.91, -99.6, 0.32, 0), (-63.49, -59.81, -0.32, 0), (-75.27, -57.88, -0.34, 0), (-94.05, -50.8, -0.45, 0), (-111.3, -84.15, 0.92, 0),
-    (-112.7, -32.2, -0.71, 0), (-163.4, -67.35, 0.86, 0), (-188.57, 16.95, 0.82, 0),
+    (-32.91, -99.6, 0.32, 0), (-163.4, -67.35, 0.86, 0), (-188.57, 16.95, 0.82, 0),
     # The library, Hunter Student Commons, Kinesiology, Olympic Oval
     (-65.12, 54.78, 1.88, 0), (12.52, 15.52, 1.18, 0), (28.72, -35.15, 0.34, 0), (-12.35, -11.77, 0.35, 0), (-227.34, 64.72, 1.01, 0),
     (-401.35, 53.18, -0.37, 0), (-387.07, 77.4, -0.29, 0),
@@ -252,9 +251,6 @@ SET_BACK = [
 ]
 """Doors whose wall in the finished building model stands behind the City's wall line, or before it (below 0), as measured
 there: spot on the City wall, metres behind it, and metres to the right as seen from outside."""
-
-LOW = {(86.03, 118.4): 2.15}
-"""Doors under a wall that is too low for the usual 2.5 m, and how high they are."""
 
 FORECOURTS = {(-200.23, -60.54): 4.7, (-209.96, -54.98): 4.7, (86.03, 118.4): -2.42, (109.12, 103.54): -2.4}
 """Doors on forecourts that streets levels, and how high those lie: before the Student Centre in the north-west, and the
@@ -892,8 +888,7 @@ def list_doors(graph, nodes, floor, ground):
         # A bridge end is no door to the street below it.
         if abs(floor[d["node"]] - door_ground(nodes[d["node"]], d, ground)) > 0.5:
             continue
-        low = LOW.get((round(wall[0], 2), round(wall[1], 2)))
-        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1], **({"h": low} if low else {})})
+        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
     return doors
 
 
@@ -1058,7 +1053,7 @@ def build(graph, buildings, ground):
         "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
-    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": d.get("h", 2.5), "depth": 2.0} for d in doors]
+    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
     holes += [{"kind": "passage", **o, "height": HIGH + 0.1, "depth": 2.0} for o in passages]
     openings = [{"id": i, **o} for i, o in enumerate(holes)]
     return tidy(plan), tidy(openings), (nodes, edges, y, pieces, land)

@@ -1,4 +1,4 @@
-import { CORNER, GONE, kerb, SINK, TILE, tileKey, TRENCH, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { CORNER, GONE, HIDE, kerb, SINK, TILE, tileKey, TRENCH, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import type { Ramps } from "./ramps";
 
 /*
@@ -174,9 +174,11 @@ export class Tiles {
     const curb = this.curb(p, low);
     const pit = this.pit(p);
     const data = new Int16Array(n * n * 4);
+    // Rising through HIDE exactly on the outline: a jump from point to point would leave teeth along slanted walls.
+    const near = Math.min(p.cell, 0.5);
     for (let i = 0; i < n * n; i++) {
       data[i * 4] = low[i]! * UNITS;
-      data[i * 4 + 1] = (inside[i]! > 0 ? GONE : clear[i]!) * UNITS;
+      data[i * 4 + 1] = (inside[i]! > -near ? Math.min(HIDE + (inside[i]! / near) * (GONE - HIDE), GONE) : clear[i]!) * UNITS;
       // Holes under steps, platforms and tracks share a channel with the distance to walls.
       data[i * 4 + 2] = (pit[i]! > 0.004 ? pit[i]! : Math.min(built[i]!, 0)) * UNITS;
       data[i * 4 + 3] = curb[i]! * UNITS;

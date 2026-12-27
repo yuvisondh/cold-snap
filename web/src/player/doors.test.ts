@@ -1,22 +1,21 @@
 import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import openings from "../../../data/osm/openings.json";
+import paths from "../../../data/osm/paths.json";
 import { challengeFor } from "../game";
 import { STATION } from "../nav";
-import { floors, heightAt } from "./site.testkit";
+import { floors, heightAt, plan } from "./site.testkit";
 import { nav, places } from "./walkers.testkit";
 
-/** Indoor stairs that leave their room beside the passage. Whoever follows the way there walks through a wall. Take a line out when it is mended. */
-const KNOWN = [
-  [-285.6, 170.4], [125.3, -147.0], [124.0, -146.3],
-] as const;
+/** Some ways begin on another storey, such as a tunnel or a bridge. The route itself only knows the height of the ground. */
+const storeys = new Map(plan.nodes.map(([node, y]) => [`${paths.nodes[node]!.x},${paths.nodes[node]!.z}`, y]));
 
 /** Set SAVE to a file name to get every place where a way goes into or out of modelled rooms, the most used first. */
 test("the shown way enters buildings only through their doors", () => {
   const met = new Map<string, { times: number; x: number; z: number; off: number; outdoors: boolean; text: string }>();
   const follow = (from: string, to: string, preferIndoor: boolean) => {
     const points = nav.route(from, to, { preferIndoor, stepFree: false }, heightAt)?.steps.flatMap((s) => s.points.map((p) => ({ ...p, kind: s.kind }))) ?? [];
-    let y = points[0] ? heightAt(points[0].x, points[0].z) : 0;
+    let y = points[0] ? storeys.get(`${points[0].x},${points[0].z}`) ?? heightAt(points[0].x, points[0].z) : 0;
     let was: boolean | null = null;
     for (let i = 1; i < points.length; i++) {
       const [a, b] = [points[i - 1]!, points[i]!];
@@ -48,7 +47,7 @@ test("the shown way enters buildings only through their doors", () => {
   const all = [...met.values()].sort((a, b) => b.times - a.times);
   if (process.env.SAVE) writeFileSync(process.env.SAVE, all.map((m) => `${m.times} ${m.text}`).join("\n"));
   expect(all.length).toBeGreaterThan(50);
-  const missed = all.filter((m) => m.outdoors && m.off > 0.9 && !KNOWN.some(([x, z]) => Math.hypot(m.x - x, m.z - z) < 1.5));
+  const missed = all.filter((m) => m.outdoors && m.off > 0.9);
   expect(missed.map((m) => m.text)).toEqual([]);
 }, 60_000);
 

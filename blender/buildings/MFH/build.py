@@ -414,7 +414,7 @@ def build(b):
             left, glass, right = wall.cell.cols(at - 1.4, 2.8, None)
             for cell in (left, right):
                 cell.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
-            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.15 if part is court else 2.5, None)
+            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.5, None)
             foot.fill(PALE)
             lintel.fill(PALE)
             reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
@@ -510,7 +510,7 @@ def cut(points, a, c):
 def plaza(b):
     """The paved plaza over the lower storey, draped over the surveyed ground, with dark bands around the middle of the
     round court, and a curb where it meets the street."""
-    edge = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (115.1, 116.1), (114.4, 112.8), (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.4), (104.4, 93.1), (94.4, 76.1),
+    edge = [(82.0, 118.3), (87.5, 118.3), (88.0, 121.4), (88.8, 123.6), (90.6, 126.5), (115.1, 116.1), (114.4, 112.8), (113.4, 110.6), (111.6, 107.9), (109.3, 105.9), (107.4, 104.9), (111.6, 100.5), (104.4, 93.1), (94.4, 76.1),
             (92.5, 77.0), (88.7, 78.6), (86.6, 79.3), (82.7, 79.6), (76.0, 78.9), (75.7, 88.2), (75.7, 111.3), (82.0, 111.3)]
     x0, z0 = 82.0, 56.7
     turn = math.radians(6 if b.level == 0 else 12)
@@ -530,10 +530,11 @@ def plaza(b):
                 for tri in b.triangulate([(x, -z) for x, z in piece]):
                     points = [piece[i] for i in tri]
                     b.mesh.face(PAVER if n % 2 else BAND, [(x, paving_at(x, z), z) for x, z in points], points, 0, 0.15, 0.5, None, True)
-    for i in (4, 11, 12):  # The curb on the open sides.
+    for i, foot in ((4, -1.7), (11, -2.8), (12, 9)):  # The curb on the open sides, down into the sunken ground beside it.
         (ax, az), (cx, cz) = edge[i], edge[i + 1]
         n = max(1, round(math.dist(edge[i], edge[i + 1]) / 4))
         line = [(ax + (cx - ax) * k / n, az + (cz - az) * k / n) for k in range(n + 1)]
         for k, ((px, pz), (qx, qz)) in enumerate(zip(line, line[1:])):
             t0, t1 = paving_at(px, pz) - 0.03, paving_at(qx, qz) - 0.03
-            b.mesh.face(PALE, [(px, t0 - 0.8, pz), (qx, t1 - 0.8, qz), (qx, t1, qz), (px, t0, pz)], [(k * 4, 0), (k * 4 + 4, 0), (k * 4 + 4, 0.8), (k * 4, 0.8)], 0.3, 0.2, 0.5, None, False)
+            f0, f1 = min(t0 - 0.8, foot), min(t1 - 0.8, foot)
+            b.mesh.face(PALE, [(px, f0, pz), (qx, f1, qz), (qx, t1, qz), (px, t0, pz)], [(k * 4, f0), (k * 4 + 4, f1), (k * 4 + 4, t1), (k * 4, t0)], 0.3, 0.2, 0.5, None, False)

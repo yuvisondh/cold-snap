@@ -2,7 +2,7 @@ import { Vector3 } from "three/webgpu";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Bounce } from "./bounce";
-import { CampusLight } from "./campus-light";
+import { CampusLight, DARK } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
 import { Cover } from "./cover";
@@ -36,7 +36,7 @@ export async function create(world: World): Promise<Module> {
   const eye = new Vector3();
 
   const sky = new Sky();
-  const clouds = rich ? new Clouds(1024, 16, 40, 4) : new Clouds(512, 16, 20, 2);
+  const clouds = rich ? new Clouds(1280, 25, 40, 4) : new Clouds(512, 16, 20, 2);
   const view = new SkyView(clouds, rich ? 512 : 256);
   const map = new CampusMap(world);
   const lamps = new Lamps(map, rich);
@@ -44,8 +44,8 @@ export async function create(world: World): Promise<Module> {
   const bounce = off.has("bounce") ? null : new Bounce(map, cover, view, lamps);
   const shadows = new Shadows(
     rich
-      ? { radii: [14, 60, 260], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
-      : { radii: [25, 110], size: 1024, order: [0, -1, 0, 1, 0, -1], search: 0, taps: 0 },
+      ? { radii: [14, 60, 260], ahead: [0.55, 0.35, 0], size: 2048, order: [0, 1, 0, 2, 0, 1, 0, 1], search: 5, taps: 6 }
+      : { radii: [25, 110], ahead: [0.5, 0.2], size: 1024, order: [0, -1, 0, 1, 0, -1], search: 0, taps: 0 },
     map,
     renderer.reversedDepthBuffer,
   );
@@ -62,6 +62,7 @@ export async function create(world: World): Promise<Module> {
     occlusion: rich && !off.has("occlusion"),
     bloom: !off.has("bloom"),
     beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
+    crossed: off.has("shadows") ? null : (place) => shadows.crossed(place),
   });
   const pace = new Pace(query.has("at") || query.has("view"), temporal ? 2 : 0);
 
@@ -71,8 +72,11 @@ export async function create(world: World): Promise<Module> {
   let madeFor = { time: 0, cover: 0, snow: 0 };
   /** How many of those frames are left. */
   let rush = 0;
+  /** Whether the last frame had sun or moon enough for shadows. */
+  let shaded = false;
   /** Where the last picture was taken from. */
   const seen = new Vector3();
+  const looking = new Vector3();
   let frame = 0;
   /** When sun, moon and stars were last put in their places. */
   let placed = 0;
@@ -103,6 +107,7 @@ export async function create(world: World): Promise<Module> {
         rush = RUSH;
         work = null;
         mirror?.restart();
+        clouds.restart();
         const steps = begin();
         for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
       } else {
@@ -128,6 +133,7 @@ export async function create(world: World): Promise<Module> {
       for (const name of OWN) blend(light[name].value, next[name]);
       shared.night.value += (next.night - shared.night.value) * ease;
       light.opening.value += (next.opening - light.opening.value) * ease;
+      light.fill.value += (next.fill - light.fill.value) * ease;
       // Half a second moves the sun by less than anyone can see, and working out the moon leaves a lot to clean up.
       if (rush || Math.abs(time - placed) > 500) {
         placed = time;
@@ -165,12 +171,14 @@ export async function create(world: World): Promise<Module> {
       clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
-      if (!off.has("shadows")) shadows.update(renderer, scene, eye, shared.sunDirection.value, now);
+      const bright = shared.sunColour.value.g > DARK;
+      if (!off.has("shadows") && bright) shadows.update(renderer, scene, eye, camera.getWorldDirection(looking), shared.sunDirection.value, now || !shaded);
+      shaded = bright;
       image.setScale(pace.scale(world.settings.quality));
       // Only a real cut starts a new picture: other light, or the eye in another place. Nothing on campus moves 5 m in a frame.
       image.render(renderer, scene, camera, exposure, pace.dt, rush === RUSH - 1 || eye.distanceTo(seen) > 5, now);
       seen.copy(eye);
-      if (!now) mirror?.update(renderer, scene, image.outputs, eye);
+      if (!now) mirror?.update(renderer, scene, image.outputs, eye, pace.dt);
       scene.matrixWorldAutoUpdate = true;
     },
   };
