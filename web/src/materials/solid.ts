@@ -109,7 +109,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const tidy = d.w.mul(smoothstep(0.3, 0.2, wear.r)).toVar();
     // Pale walls are kept clean: stone grain close up, an even white from across a lawn.
     const pale = (kind === "plain" ? smoothstep(0.42, 0.6, luminance(tint)) : float(0)).toVar();
-    const calm = tidy.mul(0.67).max(pale.mul(smoothstep(3, 25, away).mul(0.55).add(0.3))).toVar();
+    const calm = tidy.mul(0.67).max(pale.mul(smoothstep(2, 12, away).mul(0.38).add(0.5))).toVar();
     const colour = tint.mul(mix(grain.r.mul(2), float(1), calm)).toVar();
     colour.mulAssign(lot.sub(0.5).mul(d.x).add(1));
     const nearby = smoothstep(60, 12, away).toVar();
@@ -163,7 +163,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const wall = up.abs().oneMinus().clamp(0, 1);
     const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
-    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.max(pale.mul(0.5)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.max(pale.mul(0.8)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
