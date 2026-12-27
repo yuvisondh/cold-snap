@@ -1,5 +1,5 @@
 import { seeded } from "../world/random";
-import { board, passenger, type Passenger } from "./figures";
+import { atWheel, board, passenger, type Passenger } from "./figures";
 import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
@@ -282,7 +282,7 @@ function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): Passeng
     b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, DESK);
     b.box([0.36, 0.85, z1 - 1.25], [0.88, 0.95, z1 - 0.8], SEAT);
     b.box([0.36, 0.95, z1 - 1.32], [0.88, 1.65, z1 - 1.24], SEAT);
-    people.push(passenger(0.62, 0.45, z1 - 1.02, 0, false, seeded(8), warm));
+    people.push(atWheel(0.62, 0.45, z1 - 1.02, seeded(8), warm));
   }
   return people;
 }

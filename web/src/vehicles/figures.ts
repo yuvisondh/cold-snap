@@ -26,6 +26,8 @@ interface Posture {
   lean: number;
   /** Whether the left and the right hand hold a phone up. */
   phone: [boolean, boolean];
+  /** Both hands on a steering wheel. */
+  driving?: boolean;
 }
 interface Dress { coat: Look; sleeve: Look; trousers: Look; leg: Look; skin: Look; hair: Look; warm: boolean }
 
@@ -47,13 +49,20 @@ export function passenger(x: number, y: number, z: number, turn: number, standin
   };
 }
 
+/** Somebody at a steering wheel, sitting like a passenger. */
+export function atWheel(x: number, y: number, z: number, random: () => number, warm: boolean): Passenger {
+  const who = passenger(x, y, z, 0, false, random, warm);
+  return { ...who, posture: { ...who.posture, phone: [false, false], driving: true } };
+}
+
 /** Adds people as they look from a few metres away, or `fine` for a visitor who stands at the window. Both have the same outline. */
 export function board(b: Builder, people: Passenger[], fine = false): Builder {
   for (const { place, posture, dress } of people) b.within(place, () => (fine ? round : plain)(b, posture, dress));
   return b;
 }
 
-function plain(b: Builder, { standing, hip, back, shoulder, lean, phone }: Posture, { coat, sleeve, trousers, leg, skin, hair, warm }: Dress): void {
+function plain(b: Builder, posture: Posture, { coat, sleeve, trousers, leg, skin, hair, warm }: Dress): void {
+  const { standing, hip, back, shoulder, lean } = posture;
   const sides = 5;
   b.tube([0, hip - 0.06, back], [lean * 0.5, hip + 0.28, back], 0.165, sides, coat, true, 0.185);
   b.tube([lean * 0.5, hip + 0.28, back], [lean, shoulder, back], 0.185, sides, coat, true, 0.11);
@@ -63,7 +72,7 @@ function plain(b: Builder, { standing, hip, back, shoulder, lean, phone }: Postu
   b.tube([lean, shoulder + 0.17, back + 0.015], [lean, shoulder + 0.235, back + 0.008], 0.098, sides, hair, false, 0.094);
   b.tube([lean, shoulder + 0.235, back + 0.008], [lean, shoulder + 0.29, back + 0.005], 0.094, sides, hair, true, 0.045);
   for (const side of [-1, 1]) {
-    const [arm, elbow, hand] = armOf(side, { hip, back, shoulder, lean, phone });
+    const [arm, elbow, hand] = armOf(side, posture);
     b.tube(arm, elbow, 0.055, 5, coat);
     b.tube(elbow, hand, warm ? 0.038 : 0.045, 5, sleeve, true);
     if (standing) b.tube([side * 0.09, hip, 0], [side * 0.11, 0.02, 0.02], 0.085, 5, trousers, true, 0.06);
@@ -74,7 +83,8 @@ function plain(b: Builder, { standing, hip, back, shoulder, lean, phone }: Postu
   }
 }
 
-function armOf(side: number, { hip, back, shoulder, lean, phone }: Omit<Posture, "standing">): [V3, V3, V3] {
+function armOf(side: number, { hip, back, shoulder, lean, phone, driving }: Posture): [V3, V3, V3] {
+  if (driving) return [[side * 0.2 + lean, shoulder - 0.07, back], [side * 0.27, hip + 0.2, back + 0.2], [side * 0.2, hip + 0.22, back + 0.5]];
   const up = phone[side < 0 ? 0 : 1];
   return [[side * 0.2 + lean, shoulder - 0.07, back], [side * 0.25, hip + 0.17, back + 0.04], [side * (up ? 0.06 : 0.14), hip + (up ? 0.3 : 0.12), back + 0.24]];
 }
