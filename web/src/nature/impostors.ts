@@ -5,7 +5,7 @@ import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { frame, photograph, view, type Pictures } from "./pictures";
 import type { Plant } from "./place";
-import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, laden, leafiness, leaning, settle, shapeOf, viewer, type F, type Library, type V3, type V4 } from "./plants";
+import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, laden, leafiness, leaning, settle, shapeOf, toned, viewer, type F, type Library, type V3, type V4 } from "./plants";
 
 /** Heights of the eye the pictures are taken from, in radians above level. */
 const PITCH = [0.06, 0.74];
@@ -171,7 +171,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     mixOut.assign(vec4(smoothstep(0.35, 0.65, fract(turn)), shown, leafiness(fall.w, detail.x), detail.x));
     barkOut.assign(library.kind(kind).rgb.mul(detail.x.mul(0.3).add(0.85)));
     const twig = library.kind(kind.add(1)).toVar();
-    twigOut.assign(mix(twig.rgb, leaf.rgb, juicy(twig.w)).mul(detail.x.mul(0.3).add(0.85)));
+    twigOut.assign(toned(mix(twig.rgb, leaf.rgb, juicy(twig.w)), detail.x, twig.w));
     leafOut.assign(leaf.rgb.mul(luck));
     fallOut.assign(fall.rgb.mul(luck));
     needles.assign(fall.w);

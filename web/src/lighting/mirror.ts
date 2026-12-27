@@ -12,8 +12,10 @@ const [NEAR, FAR] = [0.3, 20_000];
 const REACH = 1500;
 /** Window glass takes everything to be this far away, in metres. See `pane`. */
 const COMMON = 30;
-/** The spots around a pixel of a side, as shares of its width, where something nearer is looked for. */
-const AROUND = [[0, 0], ...[0.006, 0.012].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos((i * Math.PI) / 4), far * Math.sin((i * Math.PI) / 4)]))] as [number, number][];
+/** The spots around a pixel of a side, as shares of its width, where something nearer is looked for. The pixel itself comes last. */
+const AROUND = [...[0.006, 0.012].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos((i * Math.PI) / 4), far * Math.sin((i * Math.PI) / 4)])), [0, 0]] as [number, number][];
+/** The share of those spots that something near has to fill to take the rest with it. A tree does, a lamp post does not. */
+const CROWDED = 0.35;
 /** Six views, each a quarter turn wide: where to look, and which way is up. */
 const SIDES = [
   [1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1],
@@ -72,12 +74,17 @@ export class Mirror {
       Discard(max(x.abs(), y.abs()).greaterThan(deep.mul(1.004)));
       const place = vec2(x, y.negate()).div(deep.max(0.01)).mul(0.5).add(0.5).toVar();
       // 1 at the near end, 0 far away. The nearest thing within about a degree counts, so that a tree and the sky between
-      // its twigs move as one.
+      // its twigs move as one. Around a thin thing it would take a wide strip of what is behind it to the wrong place.
+      const here = float(0).toVar();
       const close = float(0).toVar();
+      const all = float(0).toVar();
       for (const [ax, ay] of AROUND) {
         const stored = texture(this.depth).sample(place.add(vec2(ax, ay))).level(BASE).r as unknown as Float;
-        close.assign(close.max(reversed ? stored : stored.oneMinus()));
+        here.assign(reversed ? stored : stored.oneMinus());
+        close.assign(close.max(here));
+        all.addAssign(here);
       }
+      close.assign(all.greaterThan(close.mul(CROWDED * AROUND.length)).select(close, here));
       const near = close.mul(FAR - NEAR).add(NEAR).div(NEAR * FAR).mul(deep);
       const colour = texture(this.side.texture).sample(place).level(BASE).rgb;
       const safe = colour.greaterThanEqual(0).all().and(colour.lessThan(60000).all());
