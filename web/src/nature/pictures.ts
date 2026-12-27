@@ -139,11 +139,12 @@ function draw(world: World, library: Library, shots: Shot[], target: RenderTarge
       // Sprigs at the back of a twig lie in the shade of those in front.
       if (sheet === "leaf") shade.mulAssign(smoothstep(size.x.mul(-0.14), size.x.mul(0.12), p.dot(eye.eye)).mul(0.6).add(0.5));
       else {
-        // All leaves of a shrub are close to its outside and equally light. Clumps, depth and height give it light and dark.
+        // All leaves of a shrub are close to its outside and equally light. Clumps, depth and height give it light and dark,
+        // without making it darker as a whole than the trees beside it.
         const clump = sin(p.x.mul(11).add(1)).mul(sin(p.y.mul(13).add(2))).mul(sin(p.z.mul(11).add(3))).mul(0.45).add(1);
         const front = smoothstep(size.y.mul(-0.6), size.y.mul(0.7), p.dot(eye.eye)).mul(0.45).add(0.62);
         const top = smoothstep(0, size.x.mul(0.8), p.y).mul(0.3).add(0.75);
-        shade.mulAssign(select(size.x.lessThan(SHRUB), clump.mul(front).mul(top).mul(whole ? 0.75 : 1), float(1)));
+        shade.mulAssign(select(size.x.lessThan(SHRUB), clump.mul(front).mul(top).mul(whole ? 1.1 : 1.4), float(1)));
       }
       return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
     })();

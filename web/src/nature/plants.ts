@@ -312,6 +312,9 @@ export const leafiness = (evergreen: F, luck: F): F => max(evergreen, shared.lea
 /** Noise that is different at every pixel, and every frame when the picture is smoothed over time. */
 export const grain = (moving: boolean): F => interleavedGradientNoise(moving ? screenCoordinate.xy.add(float(frameId).mod(32).mul(5.588238)) : screenCoordinate.xy);
 
+/** Extra snow on evergreens (`needles` 1) that creep along the ground: they lie half buried, with a white back. */
+export const laden = (needles: F, tall: F): F => needles.mul(smoothstep(1.3, 0.5, tall)).mul(0.2);
+
 /**
  * Sprigs of leaves or needles as cards that half turn to the eye, so none is ever seen edge on. With `sheet`, the
  * same for sprays: pictures of whole twigs, which stay on as bare wood when their leaves have fallen.
@@ -379,7 +382,7 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(half.mul(across).add(flutter.mul(a.w))));
     // Snow rests on the upper side of a bough and leaves its underside dark.
     const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
-    snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)));
+    snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)).add(laden(fall.w, shapeOf(library, form.z, 1).x.mul(form.y))));
     if (sheet) snowOut.mulAssign(select(bare, float(0.75), float(1)));
     const gone = index.greaterThanEqual(drawn);
     return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
