@@ -180,7 +180,7 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     glow.assign(mix(glow, glow.mul(0.6).add(vec3(0.02).mul(daylight)), mist));
     colour.addAssign(vec3(0.3).mul(mist).mul(0.35));
     const up = upward(plain).toVar();
-    // Every glass roof on campus covers a heated room or is a smooth solar panel, so snow melts or slides off. A thin rim stays above the lower frame.
+    // Every glass roof on campus covers a heated room, so snow melts. A thin rim stays above the lower frame.
     const rim = known ? select(known, smoothstep(pixel.add(0.08), 0.03, foot.add(smear.r.mul(0.05))).mul(float(0.06).div(pixel.add(0.06))), float(0)) : float(0);
     const lying = snowMask(up, up, wear.r, smear.g, float(0.5)).mul(rim).toVar();
     colour.assign(mix(colour, SNOW, frost.max(lying)));
