@@ -87,8 +87,8 @@ export const place = ({ spot, room, seconds, route, trains, now, go, race, more 
 export const problem = ({ text, fix, run }: { text: string; fix: string; run: Run }): HTMLElement =>
   h("div", { class: "stack" }, h("p", { role: "alert" }, text), row(main(fix, run)));
 
-export const menu = ({ map, passport, settings }: { map: Run; passport: Run; settings: Run }): HTMLElement =>
-  h("div", { class: "actions" }, side("Map", map), side("Passport", passport), side("Settings", settings));
+export const menu = ({ map, passport, settings, keys }: { map: Run; passport: Run; settings: Run; keys: boolean }): HTMLElement =>
+  h("div", { class: "stack" }, h("div", { class: "actions" }, side("Map", map), side("Passport", passport), side("Settings", settings)), arrive(keys));
 
 export const plain = (text: string): HTMLElement => h("p", { class: "line new" }, text);
 

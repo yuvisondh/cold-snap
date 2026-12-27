@@ -137,7 +137,7 @@ const look = () => page.evaluate(() => {
   const { letGo = false } = window;
   Object.assign(window, { lookedAt: performance.now(), driven: true, letGo: false });
   const { player: { x, y, z, speed, indoors, heading }, race, camera: { matrixWorld: { elements: e } }, teleport } = window.world;
-  return { letGo, x, y, z, speed, indoors, heading, race: race && { ...race }, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, clock: document.querySelector(".clock b")?.textContent, done: !!document.querySelector(".finish"), face: document.querySelector("#ui").dataset.face };
+  return { letGo, x, y, z, speed, indoors, heading, race: race && { ...race }, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, clock: document.querySelector(".clock button > b")?.textContent, done: !!document.querySelector(".finish"), face: document.querySelector("#ui").dataset.face };
 });
 
 /** Follows the points with the hands until `over` says so. Returns what happened. */
@@ -314,7 +314,7 @@ try {
       // The same race again: the best run so far sets off alone while this one stays at the start.
       await press("Again");
       await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-      await page.waitForFunction(() => parseFloat(document.querySelector(".clock b")?.textContent.split(":")[1]) > 4.5, null, { timeout: 60000 });
+      await page.waitForFunction(() => parseFloat(document.querySelector(".clock button > b")?.textContent.split(":")[1]) > 4.5, null, { timeout: 60000 });
       await shoot("own-ghost");
     }
   }

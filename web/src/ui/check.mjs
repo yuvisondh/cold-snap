@@ -22,7 +22,7 @@ const FLOWS = {
   search: async (p, see) => { await ask(p, "libary"); await see("found"); await p.fill("#where", "zzzz"); await see("nothing"); },
   way: async (p, see) => {
     await ask(p, "ict 121"); await p.keyboard.press("Enter"); await face(p, "place"); await p.waitForSelector(".strip"); await see("place");
-    await press(p, "More"); await face(p, "way"); await see("more");
+    await press(p, "More"); await face(p, "way"); await see("more"); await p.getByText("Steps", { exact: true }).click(); await see("steps");
     await press(p, "Go"); await face(p, "hand"); await see("first"); await press(p, "Next"); await see("next");
   },
   train: async (p, see) => {
@@ -33,6 +33,7 @@ const FLOWS = {
   race: async (p, see) => { await p.keyboard.press("r"); await face(p, "today"); await see("today"); await press(p, "Ranks"); await face(p, "board"); await p.waitForTimeout(600); await see("board"); },
   menu: async (p, see) => {
     await press(p, "Menu"); await see("menu"); await press(p, "Passport"); await face(p, "passport"); await see("passport");
+    await p.getByText("All places").click(); await see("places");
     await p.locator(".stamps button", { hasText: "TFDL" }).click(); await face(p, "place"); await p.keyboard.press("Escape");
     await press(p, "Menu"); await press(p, "Settings"); await face(p, "settings"); await see("settings");
     await p.getByText("Picture and sound").click(); await see("picture"); await p.getByText("Credits and data").click(); await see("credits");
@@ -71,7 +72,7 @@ FLOWS.keys = async (p, see) => {
   await tabTo(p, "More");
   await p.keyboard.press("Enter");
   await face(p, "way");
-  await tabTo(p, "From");
+  await tabTo(p, "Indoors");
   await tabTo(p, "No stairs");
   await p.keyboard.press("Space");
   await see("way");
@@ -82,6 +83,8 @@ FLOWS.keys = async (p, see) => {
   await tabTo(p, "Passport");
   await p.keyboard.press("Enter");
   await face(p, "passport");
+  await tabTo(p, "All places");
+  await p.keyboard.press("Enter");
   await tabTo(p, "Biological Sciences");
   await p.keyboard.press("t");
   await face(p, "trains");
@@ -133,6 +136,7 @@ const WORLD = {
     await p.keyboard.press("r"); await face(p, "today"); await p.waitForTimeout(800); await see("today");
     await p.keyboard.press("Escape"); await p.waitForTimeout(2300); await press(p, "Menu"); await see("menu");
     await press(p, "Settings"); await face(p, "settings"); await see("settings");
+    await p.getByText("More weather").click(); await see("weather");
     await p.keyboard.press("Escape"); await p.keyboard.press("m"); await p.waitForTimeout(900); await see("map");
   },
 };

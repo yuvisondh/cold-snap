@@ -1,7 +1,7 @@
 import type { Route, Vehicle } from "../../contracts";
 import { SPOTS, type Spot } from "../search";
 import dataUrl from "./campus.json?url";
-import { COLOURS, paintDots, paintLabels, paintRoute, type Painter } from "./paint";
+import { COLOURS, paintDots, paintLabels, paintRoute, widthOf, type Painter } from "./paint";
 
 interface MapData {
   /** Metres per unit in the path strings. */
@@ -47,6 +47,7 @@ export class CampusMap {
   /** Pixels per metre. */
   private scale = 0.8;
   private size = { w: 0, h: 0, dpr: 1 };
+  private readonly widths = new Map<string, number>();
   private shapes: { road: Path2D; parking: Path2D; walk: Path2D; city: Path2D; campus: Map<string, Path2D> } | null = null;
   private unit = 0.5;
   private readonly base = document.createElement("canvas");
@@ -76,6 +77,10 @@ export class CampusMap {
       road: new Path2D(data.road), parking: new Path2D(data.parking), walk: new Path2D(data.walk), city: new Path2D(data.city),
       campus: new Map(Object.entries(data.campus).map(([id, d]) => [id, new Path2D(d)])),
     };
+    for (const { id, shapes = [] } of SPOTS) {
+      const sides = shapes.flatMap((shape) => (data.campus[shape] ? widthOf(data.campus[shape]) : []));
+      if (sides.length) this.widths.set(id, (Math.max(...sides) - Math.min(...sides)) * data.unit);
+    }
     this.baseView.scale = 0;
     this.paint();
   }
@@ -293,7 +298,7 @@ export class CampusMap {
       this.base.width * ratio, this.base.height * ratio);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const painter: Painter = {
-      g, w, h, c: COLOURS[this.night ? "night" : "day"], scale: this.scale, mini: this.mini, state: this.state,
+      g, w, h, c: COLOURS[this.night ? "night" : "day"], scale: this.scale, mini: this.mini, state: this.state, width: (id) => this.widths.get(id) ?? 0,
       at: (x, z) => this.toScreen(x, z),
     };
     this.paintSelected(painter);

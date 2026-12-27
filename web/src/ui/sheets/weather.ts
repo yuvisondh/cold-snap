@@ -1,6 +1,6 @@
 import type { Weather } from "../../contracts";
 import { liveWeather, type Report } from "../../weather/live";
-import { button, choice, h, replace } from "../dom";
+import { choice, fold, h, replace } from "../dom";
 import { ago, calgary, calgaryAt, clock, compass, day, degrees, monthName, wind } from "../format";
 import { say } from "../screen";
 import { now, state } from "../state";
@@ -10,7 +10,7 @@ const CALM: Weather = { temperature: 0, feelsLike: 0, windSpeed: 2, windFrom: 29
 /** Days Calgary really has. `month` moves the season when the current one would look wrong. */
 const DAYS: Record<string, { label: string; month?: number; weather: Weather }> = {
   cold: { label: "Deep cold", month: 0, weather: { ...CALM, temperature: -28, feelsLike: -37, windSpeed: 4, cloudCover: 0.05, snowDepth: 0.22 } },
-  snow: { label: "Snowfall", month: 11, weather: { ...CALM, temperature: -9, feelsLike: -14, windSpeed: 3, cloudCover: 1, precipitation: "snow", intensity: 0.5, snowDepth: 0.16 } },
+  snow: { label: "Snow", month: 11, weather: { ...CALM, temperature: -9, feelsLike: -14, windSpeed: 3, cloudCover: 1, precipitation: "snow", intensity: 0.5, snowDepth: 0.16 } },
   blizzard: { label: "Blizzard", month: 1, weather: { ...CALM, temperature: -17, feelsLike: -31, windSpeed: 15, windFrom: 350, cloudCover: 1, precipitation: "snow", intensity: 1, snowDepth: 0.28 } },
   chinook: { label: "Chinook", month: 1, weather: { ...CALM, temperature: 9, feelsLike: 4, windSpeed: 14, windFrom: 250, cloudCover: 0.45, snowDepth: 0.05, wetness: 0.8 } },
   rain: { label: "Rain", month: 5, weather: { ...CALM, temperature: 11, feelsLike: 9, windSpeed: 4, cloudCover: 1, precipitation: "rain", intensity: 0.6, wetness: 1 } },
@@ -62,28 +62,26 @@ export function sky(): { body: HTMLElement; tick?: () => void } {
     hour.setAttribute("aria-valuetext", clock(now()));
     month.setAttribute("aria-valuetext", monthName(d.getUTCMonth()));
     when.textContent = `${day(now())}, ${clock(now())}`;
-    const moved = Math.abs(now() - Date.now()) > 120_000 || world.weatherWish !== null;
-    reset.disabled = !moved;
+    // "Now" is only marked while it is true, so it can always be pressed to come back.
+    const today = Math.abs(now() - Date.now()) < 120_000;
+    for (const input of body.querySelectorAll<HTMLInputElement>(".choice input")) input.checked = input.value === chosen && (chosen !== "now" || today);
   };
   const pick = (id: string) => {
     chosen = id;
-    const choiceOf = DAYS[id];
-    world.weatherWish = choiceOf?.weather ?? null;
-    if (choiceOf?.month !== undefined) world.time = calgaryAt(now(), calgary(now()).getUTCHours() + calgary(now()).getUTCMinutes() / 60, choiceOf.month);
+    const wish = DAYS[id];
+    world.weatherWish = wish?.weather ?? null;
+    if (!wish) world.time = Date.now();
+    else if (wish.month !== undefined) world.time = calgaryAt(now(), calgary(now()).getUTCHours() + calgary(now()).getUTCMinutes() / 60, wish.month);
     read();
-    say(choiceOf ? `${choiceOf.label}, ${degrees(choiceOf.weather.temperature)}` : "Calgary's weather now");
+    say(wish ? `${wish.label}, ${degrees(wish.weather.temperature)}` : "Calgary's weather now");
   };
-  const reset = button("Back to now", { class: "main", onclick: () => {
-    world.time = Date.now();
-    pick("now");
-    options.querySelector<HTMLInputElement>('input[value="now"]')!.checked = true;
-  } });
-  const options = choice("Try", [["now", "Now"], ...Object.entries(DAYS).map(([id, d]): [string, string] => [id, d.label])], chosen, pick);
-  options.classList.add("many");
-  body.append(options,
+  const days = (ids: string[]) => ids.map((id): [string, string] => [id, DAYS[id]?.label ?? "Now"]);
+  const rare = choice("Rarer days", days(["cold", "blizzard", "chinook", "rain"]), chosen, pick);
+  rare.classList.add("many");
+  replace(body, view, choice("Weather", days(["now", "snow", "summer"]), chosen, pick),
     h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "hour" }, "Hour"), when), hour),
-    h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "month" }, "Season")), month),
-    reset);
+    fold("More weather", "weather", rare, h("div", { class: "slide" }, h("span", {}, h("label", { htmlFor: "month" }, "Season")), month)),
+    source);
   read();
   show(world.weather);
   return { body, tick: () => { show(world.weather); if (!body.contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") read(); } };

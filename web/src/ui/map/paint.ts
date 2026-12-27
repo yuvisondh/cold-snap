@@ -23,6 +23,8 @@ export interface Painter {
   /** Pixels per metre. */
   scale: number;
   mini: boolean;
+  /** How wide a place is, in metres. */
+  width: (id: string) => number;
   state: MapState;
   at: (x: number, z: number) => [number, number];
 }
@@ -69,7 +71,22 @@ export function paintRoute({ g, c, mini, state: { route, step }, at }: Painter):
   g.fill();
 }
 
-export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): void {
+/** How wide an outline is, in its own units. Outlines hold only "M" (from the corner), "l" (from the last point) and "z". */
+export function widthOf(outline: string): [west: number, east: number] {
+  let x = 0, west = Infinity, east = -Infinity;
+  for (const [, command, numbers] of outline.matchAll(/([Ml])([-\d\s]+)/g)) {
+    for (const [i, n] of numbers!.match(/-?\d+/g)!.entries()) {
+      if (i % 2) continue;
+      x = command === "M" ? Number(n) : x + Number(n);
+      west = Math.min(west, x);
+      east = Math.max(east, x);
+    }
+  }
+  return [west, east];
+}
+
+/** Codes stand on their buildings, so far away only the large ones have room for theirs. The others come with zooming in. */
+export function paintLabels({ g, w, h, c, scale, mini, width, state, at }: Painter): void {
   const { selected } = state;
   const taken: [number, number, number, number][] = [];
   const claim = (left: number, top: number, right: number, bottom: number) => {
@@ -87,7 +104,7 @@ export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): vo
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.lineJoin = "round";
-  const rank = (id: string, use: string) => (id === selected?.id ? 0 : use === "transit" ? 1 : 1 + id.length);
+  const rank = (id: string, use: string) => (id === selected?.id ? -1e6 : use === "transit" ? -1e5 : -width(id));
   const shown = [...SPOTS].sort((a, b) => rank(a.id, a.use) - rank(b.id, b.use));
   const names: [string, number, number, boolean][] = [];
   for (const spot of shown) {
@@ -101,7 +118,8 @@ export function paintLabels({ g, w, h, c, scale, mini, state, at }: Painter): vo
       if (scale < 0.42 && !chosen) continue;
       g.font = font(size);
       const half = g.measureText(spot.id).width / 2 + 2;
-      if (!claim(x - half, y - size / 2, x + half, y + size / 2)) continue;
+      if (!chosen && width(spot.id) * scale < half * 1.6) continue;
+      if (!claim(x - half - 2, y - size / 2 - 2, x + half + 2, y + size / 2 + 2)) continue;
       g.lineWidth = 3;
       write(spot.id, x, y + 1, c.code, chosen ? c.outside : c.campus);
       if (state.found.has(spot.id) && !mini) g.fillRect(x - half + 2, y + size / 2 + 1, half * 2 - 4, 2);
