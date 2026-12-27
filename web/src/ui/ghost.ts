@@ -3,8 +3,8 @@ import { cameraPosition, dot, float, luminance, mix, normalWorld, positionWorld,
 import { ghostFigure, strideMetres } from "../crowd";
 import { shared } from "../world/shared";
 
-/** Even light for things drawn over the world: from the sky and sun, with a little of their own at night. */
-export const overlayLight = luminance(shared.skyLight.rgb).add(luminance(shared.sunColour.rgb).mul(0.45)).div(Math.PI).add(0.075);
+/** Even light for things drawn over the world: from the sky and sun, a little less on wet ground, with some of their own at night. */
+export const overlayLight = luminance(shared.skyLight.rgb).add(luminance(shared.sunColour.rgb).mul(0.45)).div(Math.PI).mul(shared.wetness.mul(-0.25).add(1)).add(mix(float(0.012), 0.075, shared.night));
 
 /** Another runner: the same body as everybody else, but see-through. The coloured middle shows on snow, the pale edge on grass and at night. */
 export class GhostRunner {
