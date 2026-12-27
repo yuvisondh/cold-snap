@@ -11,6 +11,9 @@ import { light } from "./light";
 import type { Shadows } from "./shadows";
 import type { SkyView } from "./sky";
 
+/** Sunlight or moonlight weaker than this makes no shadows. */
+export const DARK = 1e-5;
+
 export interface Parts {
   campus: CampusMap;
   sky: SkyView;
@@ -75,8 +78,13 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     const place = positionWorld as unknown as Vec3;
 
     const seen = Fn(() => {
-      const share = shadows ? shadows.at(place, normalWorldGeometry as unknown as Vec3) : float(1);
-      return clouds ? share.mul(clouds.shadowAt(place.xz)) : share;
+      const share = float(0).toVar();
+      // Under closed clouds there is no sun to be shaded from.
+      If(shared.sunColour.g.greaterThan(DARK), () => {
+        share.assign(shadows ? shadows.at(place, normalWorldGeometry as unknown as Vec3) : 1);
+        if (clouds) share.mulAssign(clouds.shadowAt(place.xz));
+      });
+      return share;
     })().toVar();
     lights.setupDirectLight(builder, this, {
       lightDirection: shared.sunDirection.transformDirection(cameraViewMatrix),
@@ -100,7 +108,7 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       const found = vec4(0).toVar();
       // Under a roof the outdoor probes know nothing. Rooms bring their own light and a share of the sky.
       If(inside.a.lessThan(0), () => {
-        found.assign(outside);
+        found.assign(vec4(outside.rgb.mul(light.fill), outside.a));
       }).Else(() => {
         found.assign(vec4(inside.rgb.add(shared.skyLight.mul(inside.a)), inside.a));
       });
@@ -112,11 +120,15 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       const share = around.a.clamp(0.05, 1);
       return sky.soft(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
     };
-    // Glass outdoors asks for more: once per pixel what a ray strikes, then the light from there for each pane.
-    const real = mirror && !hasRoomLight(builder) ? {
+    // Glass and puddles outdoors ask for more. A puddle lies near the viewer, and what stands beside it must join its
+    // image there, so it first looks for what the ray strikes, once per pixel. Glass must above all keep lines straight.
+    const real = !mirror || hasRoomLight(builder) ? {} : (builder.material as { poolNode?: unknown }).poolNode ? {
       hit: (direction: Vec3) => mirror.hit(direction),
       mirror: (direction: Vec3, roughness: Float, hit: Vec4) => mirror.look(direction, roughness, hit),
-    } : {};
+    } : {
+      hit: () => vec4(0) as unknown as Vec4,
+      mirror: (direction: Vec3, roughness: Float) => mirror.pane(direction, roughness),
+    };
     context.lightingModel.indirectRadiance(Object.assign(at, real), builder);
     return undefined;
   }
