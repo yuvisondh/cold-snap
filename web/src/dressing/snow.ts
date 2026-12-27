@@ -66,6 +66,30 @@ export function roundCap(s: Shape, x: number, y: number, z: number, radius: numb
   }
 }
 
+/** Snow over a round back that lies along z: `half` wide to each side, `top` high. It thins out towards the steep sides. */
+export function saddle(s: Shape, half: number, top: number, length: number, share = 1): void {
+  s.use("snow", "#ffffff");
+  const part = s.parts.get("snow")!;
+  const [round, long] = s.near ? [12, 4] : [6, 1];
+  const first = part.position.length / 3;
+  for (let r = 0; r <= long; r++) {
+    const z = (r / long - 0.5) * length;
+    for (let i = 0; i <= round; i++) {
+      const a = Math.PI * (0.1 + (0.8 * i) / round);
+      const [c, q] = [Math.cos(a), Math.sin(a)];
+      const l = Math.hypot(c / half, q / top);
+      const end = r === 0 || r === long ? 0.75 : 1;
+      push(part, c * half, q * top + 0.002, z, c / half / l, q / top / l, 0, Math.max(q - 0.31, 0) ** 0.6 * end * (0.9 + 0.2 * s.chance()) * share);
+    }
+  }
+  for (let r = 0; r < long; r++) {
+    for (let i = 0; i < round; i++) {
+      const k = first + r * (round + 1) + i;
+      part.index.push(k, k + 1, k + round + 2, k, k + round + 2, k + round + 1);
+    }
+  }
+}
+
 function push(part: Part, x: number, y: number, z: number, nx: number, ny: number, nz: number, high: number): void {
   part.position.push(x, y, z);
   part.normal.push(nx, ny, nz);

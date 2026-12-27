@@ -1,6 +1,6 @@
 import { KINDS as LAMPS } from "../streets/furniture";
 import type { Shape } from "../streets/shape";
-import { board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
+import { bend, board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
 import type { Season } from "./season";
 import { cap, roundCap } from "./snow";
 
@@ -263,10 +263,22 @@ export const THINGS: Record<string, Kind> = {
       roundCap(s, 0, 0.57, 0, 0.46, 0.9);
     },
   },
-  /** Square tubs by the science doors. */
+  /** Square tubs by the science doors; "steel" is a dark metal one on timber blocks, narrower at its foot. */
   tub: {
     far: 180, box: ({ n = 1.1 }) => [n, 0.7, n], turns: true,
-    make(s, { n = 1.1 }, season) {
+    make(s, { n = 1.1, c }, season) {
+      if (c === "steel") {
+        for (const x of [-0.27, 0.27]) board(s, "grey", x * n, 0, 0, 0.1, 0.1, n * 0.72);
+        s.use("tinted", "#2c3138", { rough: 0.5, metal: 0.3, dirt: 0.12 }).at();
+        bend(s, "tinted", () => s.box(n, 0.6, n, 0.008, 0.1), ([x, y, z]) => {
+          const k = 0.76 + 0.4 * (y - 0.1);
+          return [x * k, y, z * k];
+        });
+        s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.1, 0.006, n - 0.1, 0);
+        growing(s, 0.705, n * 0.4, season, "gold");
+        cap(s, 0, 0.71, 0, n - 0.05, n - 0.05);
+        return;
+      }
       cast(s, n, 0.75, n, -0.03, "#b7b0a3", -0.05);
       s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.16, 0.006, n - 0.16, 0);
       growing(s, 0.705, n * 0.4, season, "purple");

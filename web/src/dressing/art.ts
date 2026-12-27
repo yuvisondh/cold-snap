@@ -1,7 +1,7 @@
 import { Color, IcosahedronGeometry, Vector3 } from "three";
 import type { Shape } from "../streets/shape";
 import { brushed, cast, iron, rect, TAU, type Kind, type P3 } from "./parts";
-import { cap, roundCap } from "./snow";
+import { cap, roundCap, saddle } from "./snow";
 
 /*
  * Stand-ins for sculptures: same place, same size, same general shape, simplified on purpose.
@@ -271,7 +271,84 @@ function figure(s: Shape, x: number, z: number, side: number): void {
   s.at(...p(0.6, 1.42)).lathe([[0, -0.13], [0.085, -0.09], [0.105, 0.01], [0.08, 0.1], [0, 0.135]], 12);
 }
 
+/** Short piece of a vault, open to rings of cut stone and brick at both ends, lying in a bed like something dug up. */
+function vault(s: Shape, long: number, wide: number, high: number): void {
+  const at = (k: number, a: number, z: number): P3 => [Math.cos(a) * (wide / 2) * k, Math.sin(a) * high * k, z];
+  const shade = (hexes: string[]) => s.use("concrete", hexes[Math.floor(s.chance() * hexes.length)]!, { dirt: 0.1 + s.chance() * 0.25 });
+  const grey = ["#8b8a83", "#7f7e78", "#96948b", "#86857f"];
+  // The back: courses of long grey slabs.
+  s.at(0, -0.06, 0);
+  const courses = s.near ? 13 : 7;
+  for (let i = 0; i < courses; i++) {
+    const [a, b] = [(i / courses) * Math.PI, ((i + 1) / courses) * Math.PI];
+    const cuts = s.near ? [0, 0.22 + 0.2 * s.chance(), 0.6 + 0.2 * s.chance(), 1] : [0, 1];
+    for (let j = 0; j < cuts.length - 1; j++) {
+      const [z, y] = [(cuts[j]! - 0.5) * long, (cuts[j + 1]! - 0.5) * long];
+      const k = s.near ? 1 - 0.012 * s.chance() : 1;
+      shade(grey).face([at(k, a, z), at(k, b, z), at(k, b, y), at(k, a, y)]);
+    }
+  }
+  // The ends: each ring lies a little deeper than the one outside it.
+  const rows: [number, number, number, string[]][] = [
+    [1, 0.85, 13, grey], [0.85, 0.72, 15, ["#4c4f51", "#424547", "#56595a"]], [0.72, 0.55, 11, ["#b09468", "#a3875d", "#bba176"]],
+    [0.55, 0.38, 13, ["#a88b60", "#9a7d55"]], [0.38, 0.2, 9, ["#8a5a3a", "#7b4e33", "#96653f"]], [0.2, 0, 3, ["#6d4630"]],
+  ];
+  for (const turn of [0, Math.PI]) {
+    s.at(0, -0.06, 0, turn);
+    if (!s.near) {
+      for (const [out, inner, , hexes] of [rows[0]!, [0.85, 0, 0, rows[2]![3]] as const]) for (let i = 0; i < 6; i++) {
+        const [a, b] = [(i / 6) * Math.PI, ((i + 1) / 6) * Math.PI];
+        s.use("concrete", hexes[0]!, { dirt: 0.2 }).face([at(out, a, long / 2), at(out, b, long / 2), at(inner, b, long / 2), at(inner, a, long / 2)]);
+      }
+      continue;
+    }
+    rows.forEach(([out, inner, count, hexes], i) => {
+      const z = long / 2 - i * 0.05;
+      for (let j = 0; j < count; j++) {
+        const [a, b] = [(j / count) * Math.PI, ((j + 1) / count) * Math.PI];
+        const joint = Math.min(0.006 / out, (b - a) / 6);
+        shade(hexes).face([at(out, a + joint, z), at(out, b - joint, z), at(inner + 0.008, b - joint, z), at(inner + 0.008, a + joint, z)]);
+        if (i < rows.length - 1) s.face([at(inner, a, z - 0.05), at(inner, a, z), at(inner, b, z), at(inner, b, z - 0.05)]);
+      }
+      // Mortar behind the joints.
+      s.use("concrete", "#6b665d", { dirt: 0.3 });
+      for (let j = 0; j < 8; j++) s.face([at(out, (j / 8) * Math.PI, z - 0.004), at(out, ((j + 1) / 8) * Math.PI, z - 0.004), at(inner, ((j + 1) / 8) * Math.PI, z - 0.004), at(inner, (j / 8) * Math.PI, z - 0.004)]);
+    });
+  }
+  s.at();
+  saddle(s, wide / 2, high - 0.06, long - 0.04);
+}
+
+/** Folded steel cloak on two legs, with a few leaves for a head, on a drum of concrete. */
+function cloak(s: Shape): void {
+  s.use("concrete", "#aba598", { dirt: 0.2, wear: 0.05 }).at().lathe([[0.96, -0.15], [0.96, 0.585], [0.945, 0.6], [0, 0.6]], s.near ? 40 : 16);
+  s.use("tinted", "#47605c", { rough: 0.5, metal: 0.55, dirt: 0.2 });
+  for (const x of [-0.24, 0.26]) {
+    s.at(x, 0.6, 0).lathe([[0.1, 0], [0.085, 0.08], [0.13, 0.5], [0.105, 0.72], [0.17, 1.2], [0.19, 1.75]], s.near ? 14 : 7);
+    s.at(x, 0.6, 0.11).box(0.16, 0.09, 0.36, 0.03);
+  }
+  const top: P3 = [0.12, 5.62, 0];
+  const hem: P3[] = [[0.55, 2.25, 0.5], [0.78, 2.7, -0.55], [-0.5, 2.5, -0.95], [-1.3, 3.3, 0.2]];
+  s.use("tinted", "#3c403e", { rough: 0.55, metal: 0.55, dirt: 0.14 }).at();
+  hem.forEach((p, i) => {
+    const q = hem[(i + 1) % hem.length]!;
+    s.face([top, p, q]).face([top, q, p]);
+  });
+  // The loose corner hangs lower.
+  const low: [P3, P3, P3] = [[-1.05, 3.1, 0.22], [-0.2, 2.6, 0.38], [-1.32, 2.35, -0.1]];
+  s.face(low).face([low[0], low[2], low[1]]);
+  s.tube([[0.1, 5.5, 0], [0.02, 6.0, 0.03], [0.1, 6.35, 0]], 0.022, 6).tube([[0.14, 5.45, 0], [0.4, 5.72, 0.05], [0.5, 5.7, 0.02]], 0.02, 6);
+  s.use("tinted", "#3f7d49", { rough: 0.45, metal: 0.25, dirt: 0.08 });
+  for (const [x, y, l, lean] of [[-0.1, 5.62, 0.72, 0.12], [0.3, 5.12, 0.42, -0.9]] as const) {
+    s.at(x, y, 0.04, 0, 0, lean).sheet([[0, 0], [l * 0.2, l * 0.3], [l * 0.17, l * 0.68], [0, l], [-l * 0.17, l * 0.68], [-l * 0.2, l * 0.3]], 0.015);
+  }
+  roundCap(s, 0, 0.6, 0, 0.9, 0.9);
+}
+
 export const ART: Record<string, Kind> = {
+  /** n long, w wide. */
+  vault: { far: 260, box: ({ n = 2.6, w = 2 }) => [w * 0.94, w / 2 + 0.25, n], make: (s, { n = 2.6, w = 2 }) => vault(s, n, w, w / 2 + 0.41) },
+  cloak: { far: 600, post: () => 0.96, make: cloak },
   bird: { far: 900, box: () => [3.2, 3, 3.2], make: bird },
   /** The Rock: painted again and again; colours made up, no words. */
   painted_rock: {
@@ -282,12 +359,12 @@ export const ART: Record<string, Kind> = {
       roundCap(s, 0, 1.5, 0, 0.55, 0.9);
     },
   },
-  /** Natural stone; n is its width. */
+  /** Natural stone; n is its width, w its height. */
   stone: {
     far: 200, post: ({ n = 1 }) => n * 0.45,
-    make(s, { n = 1, x = 0, c = "#9a8d78" }) {
-      rock(s, [0, n * 0.2, 0], [n * 0.52, n * 0.42, n * 0.42], Math.abs(x) % 17, c);
-      roundCap(s, 0, n * 0.53, 0, n * 0.26, 0.9);
+    make(s, { n = 1, w = n * 0.62, x = 0, c = "#9a8d78" }) {
+      rock(s, [0, w * 0.323, 0], [n * 0.52, w * 0.677, n * 0.42], Math.abs(x) % 17, c);
+      roundCap(s, 0, w * 0.855, 0, n * 0.26, 0.9);
     },
   },
   /** Rough block of pale sandstone at the edge of a plaza. n is its length. */

@@ -15,6 +15,7 @@ from pathlib import Path
 import requests
 import shapely
 from shapely import STRtree, make_valid
+from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points, unary_union
 
@@ -80,7 +81,8 @@ def ground(parts):
     beds, ponds, reeds = shape("leisure", "garden"), shape("natural", "water"), shape("natural", "wetland")
     beds += [(0, Point(x, z).buffer(r, 8)) for x, z, r in studied.ISLANDS]
     beds += [(0, area(r)) for c in studied.COURTS for r in c["beds"]]
-    planted = unary_union([s for _, s in beds])
+    works = [rotate(box(x - w / 2, z - n / 2, x + w / 2, z + n / 2), h, (x, z)) for x, z, h, w, n in studied.IN_BEDS]
+    planted = unary_union([s for _, s in beds]).difference(unary_union(works))
     lawns, pavers, walks = [], [], []
     for e in parts:
         if e["type"] != "relation" or e["id"] not in PAVED:
@@ -224,7 +226,15 @@ def mapped_things(site, parts):
         heading = float(tags["direction"]) if tags.get("direction", "").isdigit() else None
         if len(t["points"]) > 2:
             x, z = Polygon(t["points"]).centroid.coords[0]
-        if kind == "amenity=bench":
+        known = next(((made, more) for at, made, more in studied.KNOWN_AS if math.dist(at, (x, z)) < 0.6), None)
+        if known and known[0] == "stone":
+            more = dict(known[1])
+            x, z = more.pop("at", (x, z))
+            site.busy.append((x, z, 0.45))
+            site.add("stone", x, z, dice(round(x), round(z)).randrange(360), **more)
+        elif known:
+            site.put(known[0], x, z, 0.95, heading, **known[1])
+        elif kind == "amenity=bench":
             made = "bench_concrete" if tags.get("material") == "concrete" else "bench_back" if tags.get("backrest") == "yes" else "bench"
             site.put(made, x, z, 0.95, heading, c=dice(round(x), round(z)).choice(("warm", "grey")))
         elif kind == "amenity=waste_basket":

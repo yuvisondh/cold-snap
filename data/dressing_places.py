@@ -117,6 +117,23 @@ SCIENCE = [
     ("bench_back", 2.0, -135.3, 181, 3, dict(c="grey")),
 ]
 
+# Forecourt of the energy building (EEEL), from four photographs: about 2011, a summer evening, a winter day and a November day
+# after 2018. Two cameras are solved with a free middle of the picture; both put the pale rock at the same place within 0.1 m.
+ENERGY = [
+    # Pieces of brick vaults in the two beds. Five show in the evening picture. Places within about 2 m, between the City's trees and
+    # off the walking lines; how each is turned is mostly a guess.
+    ("vault", -59.5, -311.3, 193, 3, dict(n=2.4)), ("vault", -31.2, -312.1, 280, 3, dict(n=2)), ("vault", -30.8, -309.95, 280, 3, dict(n=2)),
+    ("vault", -27.4, -311.3, 205, 2, dict(n=2.4)),
+    ("stone", -66.9, -319.5, 200, 4, dict(n=1.7, w=1.75, c="#b3a68f")),
+    ("stone", -71.2, -311.3, 60, 4, dict(n=1.15, w=0.7, c="#3b4047")), ("stone", -67.4, -310.6, 130, 3, dict(n=1.2, w=0.6, c="#3f444a")),
+    # Long benches on both sides of the walk, their backs to the beds. Two more, west of the last one, are left out: a walking line
+    # runs through their place.
+    ("quad_bench", -69.1, -314.4, 0, 3, {}), ("quad_bench", -66.6, -315.15, 0, 3, dict(c="back")), ("quad_bench", -64.3, -315.7, 0, 3, dict(c="back")),
+    ("quad_bench", -69.9, -319.55, 180, 3, dict(c="back")),
+    # What grows in it in summer is a guess.
+    ("tub", -41.2, -314.5, 75, 3, dict(n=0.96, c="steel")),
+]
+
 EDUCATION = [
     # Court between the education blocks, 9 July 2025: red chairs along the wall.
     ("red_chair", 201.4, 122.6, 66, 4, dict(s="warm")), ("red_chair", 202.2, 124.0, 60, 4, dict(s="warm")), ("red_chair", 204.0, 126.6, 330, 4, dict(s="warm")),
@@ -145,7 +162,7 @@ RED_CHAIRS = [
     (300, 62, 3), (196, -14, 2), (-326, 186, 4), (-376, 214, 3), (-214, 96, 2), (-52, 84, 3),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *EDUCATION, *HOMES]
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *ENERGY, *EDUCATION, *HOMES]
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.
@@ -157,6 +174,8 @@ MAPPED = [
     # plaza of the City's map, seen from the end in one and from the front in the other.
     ("colonnade", 95.5, -95.0, 148, 4, {}),
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
+    # Two works before the energy building; the map has the vault as one point, 1.2 m from here. It is the largest.
+    ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.3, -312.2, 193, 4, dict(n=2.4, w=2.8)),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
     # Study patio by the Dining Centre (built 2024, photographs of October 2024): stones at its north-east end, two sets
@@ -164,6 +183,16 @@ MAPPED = [
     ("stone_circle", -353.6, 222.6, 216, 4, {}), ("patio_set", -356.13, 226.08, 216, 4, {}), ("patio_set", -357.83, 228.42, 216, 4, {}),
     ("wave", -359.6, 230.85, 36, 4, {}), ("bins", -353.0, 231.2, 315, 4, dict(c="black")),
     ("path_light", -355.7, 219.9, 0, 4, {}), ("path_light", -358.5, 223.7, 0, 4, {}), ("path_light", -361.2, 227.5, 0, 4, {}), ("path_light", -358.6, 232.6, 0, 3, {}),
+]
+
+# Mapped things that are something else in photographs: where on the map, kind, extra. The kerb before the energy building has
+# three steel posts at the crossing; what the map calls bollards on both sides of it are stones. `at` moves one off a walking line.
+KNOWN_AS = [
+    ((-66.4, -307.8), "stone", dict(n=1.0, w=0.72, c="#8d857a")), ((-61.8, -307.8), "stone", dict(n=0.85, w=0.6, c="#7d7468")),
+    ((-57.0, -307.9), "stone", dict(n=0.95, w=0.68, c="#8a8175")), ((-52.4, -308.0), "stone", dict(at=(-53.3, -307.9), n=0.8, w=0.55, c="#6f675d")),
+    ((-47.3, -307.9), "stone", dict(n=0.8, w=0.6, c="#7d7468")), ((-36.7, -307.8), "stone", dict(at=(-37.65, -307.9), n=0.6, w=0.42, c="#66543f")),
+    ((-31.6, -307.7), "stone", dict(at=(-30.6, -307.6), n=0.75, w=0.5, c="#4b4a4a")),
+    ((-57.6, -319.6), "quad_bench", {}), ((-24.9, -319.6), "quad_bench", {}),
 ]
 
 # Rails and fences: kind, points, how sure, extra. `y` is the height of what they stand on at every point.
@@ -197,3 +226,8 @@ RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.
 
 # Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none.
 STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, "")]
+
+# Ground under works that stand in beds, so that nothing is planted through them: x, z, heading, width, length. A little less
+# than they cover, because without the bed there is grass.
+IN_BEDS = [(x, z, h, more.get("w", 2) - 0.1, more["n"] - 0.1) for k, x, z, h, _, more in (*ENERGY, *MAPPED) if k == "vault"] + [
+    (x, z, 0, 1.3, 1.3) for k, x, z, *_ in MAPPED if k == "cloak"]
