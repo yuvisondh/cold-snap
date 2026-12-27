@@ -26,7 +26,7 @@ export interface Dressing {
   things: Thing[];
   runs: Run[];
   /** Looks of handrails on steps: nearest steps to x, z get this colour, or none, and wire panels below them. */
-  stairs?: { x: number; z: number; c?: string; none?: boolean; mesh?: boolean }[];
+  stairs?: { x: number; z: number; c?: string; none?: boolean; mesh?: string }[];
 }
 
 /** How much of a square is drawn: 3 everything, 2 plain shapes with shadows, 1 without shadows, 0 only what stands tall. */
@@ -68,7 +68,7 @@ export class Maker {
   private readonly heights: Heights;
   private readonly models = new Map<string, Shape>();
   private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
-  private readonly rails = new Map<Steps["stairs"][number], { c?: string; mesh?: boolean }>();
+  private readonly rails = new Map<Steps["stairs"][number], { c?: string; mesh?: string }>();
 
   constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, private readonly frame: Frame, grid: Float32Array<ArrayBuffer>) {
     // Where the City measured a roof or missed a pond.

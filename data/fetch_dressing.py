@@ -472,7 +472,7 @@ def main():
         "source": "Contains information licensed under the Open Government Licence - City of Calgary",
         "things": rows(studied.THINGS),
         "runs": lines(studied.RUNS),
-        "stairs": [{"x": x, "z": z, **({"none": True} if c is None else {"c": c} if c else {}), **{key: True for key in more}} for x, z, c, *more in studied.STAIRS],
+        "stairs": [{"x": x, "z": z, **({"none": True} if c is None else {"c": c} if c else {}), **({"mesh": more[0]} if more else {})} for x, z, c, *more in studied.STAIRS],
     })
     count = {}
     for t in site.out:

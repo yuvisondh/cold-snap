@@ -271,8 +271,8 @@ MAPPED_RUNS = [
 RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
 
 # Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none,
-# "mesh" for wire panels under the rail. The last one is the west entrance of CCIT: dark red, with fine mesh of the same colour.
-STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""), (-336.9, -269.63, "#6e2722", "mesh")]
+# then the colour of wire panels under the rail. The last one is the west entrance of CCIT: dark red, its mesh darker still.
+STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""), (-336.9, -269.63, "#6e2722", "#45161a")]
 
 # Ground under works that stand in beds, so that nothing is planted through them: x, z, heading, width, length. A little less
 # than they cover, because without the bed there is grass.

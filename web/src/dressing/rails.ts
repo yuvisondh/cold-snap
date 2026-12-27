@@ -428,8 +428,8 @@ const heightOn = (profile: [number, number][], s: number): number => {
   return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0 || 1);
 };
 
-/** Handrails on both side walls of a flight of steps, and one or more down the middle of very wide ones. With `mesh`, wire panels fill the outer ones. */
-export function stairRails(stair: Stair, s: Shape, colour?: string, mesh = false): void {
+/** Handrails on both side walls of a flight of steps, and one or more down the middle of very wide ones. With `mesh`, wire panels of that colour fill the outer ones. */
+export function stairRails(stair: Stair, s: Shape, colour?: string, mesh?: string): void {
   const { line, half, treads } = stair;
   const wall = cheek(stair);
   const rail = handrail(stair);
@@ -471,14 +471,12 @@ export function stairRails(stair: Stair, s: Shape, colour?: string, mesh = false
       const upper = cuts.map((d) => point(d, side, heightOn(rail, d) - 0.12));
       const lower = cuts.map((d) => point(d, side, foot(d) + 0.12));
       steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, s.near ? 5 : 3);
-      s.use("fence", colour ?? GALVANISED).at();
+      s.use("fence", mesh).at();
       for (let k = 1; k < cuts.length; k++) {
         const quad = [lower[k - 1]!, lower[k]!, upper[k]!, upper[k - 1]!];
-        // Finer than a garden fence, and three layers of it: together they hide about two fifths of what is behind, as in the photograph.
-        for (const o of [0, 0.017, 0.033]) {
-          const uv = quad.map((q, n) => [(n === 0 || n === 3 ? cuts[k - 1]! : cuts[k]!) * 2.6 + o, q[1] * 2.6 + o * 0.4] as [number, number]);
-          s.face(quad, uv).face([...quad].reverse(), [...uv].reverse());
-        }
+        // Diamonds 5 cm wide.
+        const uv = quad.map((q, n) => [(n === 0 || n === 3 ? cuts[k - 1]! : cuts[k]!) * 1.4, q[1] * 1.4] as [number, number]);
+        s.face(quad, uv).face([...quad].reverse(), [...uv].reverse());
       }
     }
   }
