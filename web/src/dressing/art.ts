@@ -314,10 +314,13 @@ function vault(s: Shape, long: number, wide: number, high: number): void {
   for (const turn of [0, Math.PI]) {
     s.at(0, -0.06, 0, turn);
     if (!s.near) {
-      for (const [out, inner, , hexes] of [rows[0]!, [0.85, 0, 0, rows[2]![3]] as const]) for (let i = 0; i < 6; i++) {
-        const [a, b] = [(i / 6) * Math.PI, ((i + 1) / 6) * Math.PI];
-        s.use("concrete", hexes[0]!, { dirt: 0.2 }).face([at(out, a, long / 2), at(out, b, long / 2), at(inner, b, long / 2), at(inner, a, long / 2)]);
-      }
+      rows.slice(0, 5).forEach(([out, inner, , hexes], k) => {
+        const [z, low] = [long / 2, k < 4 ? inner : 0];
+        for (let i = 0; i < 6; i++) {
+          const [a, b] = [(i / 6) * Math.PI, ((i + 1) / 6) * Math.PI];
+          s.use("concrete", hexes[i % hexes.length]!, { dirt: 0.2 }).face([at(out, a, z), at(out, b, z), at(low, b, z), at(low, a, z)]);
+        }
+      });
       continue;
     }
     rows.forEach(([out, inner, count, hexes], i) => {
