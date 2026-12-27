@@ -3,13 +3,13 @@ import {
   type NodeMaterial, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
 } from "three/webgpu";
 import {
-  cross, dFdx, dFdy, dot, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
+  cameraPosition, cross, dFdx, dFdy, dot, faceDirection, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
   texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
 import { Wardrobe, type Figure } from "./figures";
-import { POINTS_WIDE, SLOTS, type Library } from "./library";
+import { POINTS_WIDE, SLOTS, type Library, type Slot } from "./library";
 import { BONES, POSE, type Motion, type Pose } from "./motion";
 
 type F = Node<"float">;
@@ -28,6 +28,8 @@ export interface Actor {
   shown: boolean;
   /** 0 to 1 number that never changes, for small differences. */
   seed: number;
+  /** Changes the finished pose in `out`, such as feet on uneven ground. */
+  finish?(out: Float32Array, at: number): void;
 }
 
 /** Somebody drawn this frame. */
@@ -43,6 +45,12 @@ const LEVELS = {
   laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
   phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
 };
+/**
+ * How much nearer to the eye scarves and packs are drawn, metres: close by, at the middle distance and far away. What a jacket
+ * covers is drawn as much further away, and trousers twice as much, as shirts hang over them. The simple shapes are not exact
+ * enough to lie over each other everywhere.
+ */
+export const LIFT = [0, 0.015, 0.045];
 /** Furthest a person is drawn at all: about four pixels tall. */
 const FURTHEST = 380;
 
@@ -60,7 +68,7 @@ export class CrowdRenderer {
   private readonly previous;
   private readonly corners;
   private readonly draws: Draw[] = [];
-  private flip = 0;
+  private frame = 1;
   /** 0 to 1 while snow falls. */
   readonly snowing = uniform(0);
   private readonly levels;
@@ -71,7 +79,8 @@ export class CrowdRenderer {
   readonly seen: Seen[] = [];
   /** One entry for each row, used again every frame. */
   private readonly entries: Seen[];
-  private readonly lately = new Uint8Array(512);
+  /** The frame each row was last written in. */
+  private readonly written = new Uint32Array(512);
 
   constructor(private readonly world: World, private readonly library: Library, private readonly motion: Motion, private wardrobe: Wardrobe, readonly rows: number) {
     const laptop = world.tier === "laptop";
@@ -115,7 +124,7 @@ export class CrowdRenderer {
 
   /** Call when a person appears or is moved far at once, so no motion streak is drawn. */
   jumped(actor: Actor): void {
-    this.lately[actor.row] = 1;
+    this.written[actor.row] = 0;
   }
 
   update(actors: readonly Actor[]): void {
@@ -123,8 +132,8 @@ export class CrowdRenderer {
     camera.updateMatrixWorld();
     this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.view, camera.coordinateSystem);
-    this.flip ^= 1;
-    const [now, last] = [this.poses[this.flip]!, this.poses[this.flip ^ 1]!];
+    this.frame++;
+    const [now, last] = [this.poses[this.frame & 1]!, this.poses[(this.frame & 1) ^ 1]!];
     const data = now.image.data as unknown as Float32Array;
     const before = last.image.data as unknown as Float32Array;
     // A narrow lens brings people closer.
@@ -142,12 +151,13 @@ export class CrowdRenderer {
       if (!visible && distance > 45) continue;
       const at = actor.row * TEXELS * 4;
       this.motion.write(actor.pose, data, at);
-      if (this.lately[actor.row]) {
-        before.copyWithin(at, at, at);
-        before.set(data.subarray(at, at + POSE), at);
-        this.lately[actor.row] = 0;
+      actor.finish?.(data, at);
+      // Whoever was out of sight or jumped has an old pose there, which would smear them over the way between.
+      if (this.written[actor.row] !== this.frame - 1) {
+        for (let i = at; i < at + POSE; i++) before[i] = data[i]!;
         last.needsUpdate = true;
       }
+      this.written[actor.row] = this.frame;
       const entry = this.entries[actor.row]!;
       entry.actor = actor;
       entry.distance = distance;
@@ -182,7 +192,7 @@ export class CrowdRenderer {
 
   /** Where a joint of somebody in `seen` is, written to `into`. */
   jointOf({ row, pose }: Actor, bone: number, into: [number, number, number]): [number, number, number] {
-    return this.motion.jointAt(pose.sex, bone, this.poses[this.flip]!.image.data as unknown as Float32Array, row * TEXELS * 4, into);
+    return this.motion.jointAt(pose.sex, bone, this.poses[this.frame & 1]!.image.data as unknown as Float32Array, row * TEXELS * 4, into);
   }
 
   /** What is drawn now, for checks. */
@@ -198,9 +208,12 @@ export class CrowdRenderer {
   /** The materials module makes the surface; this only says where the skin is, which way it faces and what colour it has. */
   private material(look: "skin" | "cloth" | "far" | "shadow", who: V4, bones: number, bumpy: boolean): NodeMaterial {
     const { library } = this;
+    const lift = look === "shadow" ? 0 : LIFT[look === "far" ? 2 : bones < 4 ? 1 : 0]!;
     const place = varyingProperty("vec2", "vPersonUv") as unknown as V2;
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
+    const gloss = varyingProperty("float", "vPersonGloss") as unknown as F;
+    const cloth = varyingProperty("float", "vPersonCloth") as unknown as F;
     const load = (from: typeof this.current, x: I, y: I) => (from as unknown as { load(at: Node): V4 }).load(ivec2(x, y));
 
     const bend = Fn((builder: NodeBuilder) => {
@@ -251,12 +264,24 @@ export class CrowdRenderer {
         }
 
         const slot = int(packed.w.bitAnd(uint(15))).toVar() as I;
+        if (lift) {
+          // Along the line of sight, so that nothing changes its shape or its place in the picture.
+          const is = (name: Slot) => slot.equal(SLOTS.indexOf(name));
+          const hips = spot.y.greaterThan(0.6).and(spot.y.lessThan(1));
+          const under = hips.select(is("bottom").select(-2 * lift, is("top").select(-lift, 0)), 0);
+          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, under)).toVar();
+          at.addAssign(nearer);
+          if (moves) was.addAssign(nearer);
+        }
         const picture = int(packed.w.shiftRight(uint(4)).bitAnd(uint(63))).toVar() as I;
         const colour = textureLoad(this.colours, ivec2(slot, row)).toVar();
         const tone = textureLoad(library.tones, ivec2(slot, picture)).x;
         place.assign(vec2(bits(packed.z, 0, 16), bits(packed.z, 16, 16)).div(65535));
         layer.assign(float(picture));
         dye.assign(vec4(colour.rgb.div(tone), colour.a));
+        // Strands and threads shade each other, so they mirror far less of the sky than their smooth shapes would.
+        gloss.assign(slot.equal(SLOTS.indexOf("hair")).select(0.15, 0.4));
+        cloth.assign(slot.greaterThan(SLOTS.indexOf("hair")).and(slot.notEqual(SLOTS.indexOf("arms"))).select(1, 0));
       });
       normalLocal.assign(facing);
       if (needsMotion(builder)) positionPrevious.assign(was);
@@ -274,11 +299,17 @@ export class CrowdRenderer {
       const light = seen.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
       return mix(seen.rgb, dye.rgb.mul(light), dye.a.mul(seen.a)).min(0.85);
     })() as unknown as V3;
-    // Snow only settles on people while it falls: `open` is how much sky the surface under them says it sees.
+    // Snow only settles on clothes, and only while it falls: 0.2 of open sky is what the surface under them takes for shelter.
+    // It never snows on skin or hair, but shelter would add the dirt of corners, which makes faces grey.
     const base = this.world.material(look === "skin" ? "skin#ffffff" : "fabric#ffffff") as SurfaceMaterial;
-    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint: paint, wear: vec4(mix(float(0.2), float(0.62), this.snowing), 0, 0, who.w) as V4 });
+    // Far people are cloth all over, so what shelter takes from skin and hair is given back, or faces would darken on the way.
+    const tint = look === "far" ? paint.mul(mix(float(1.28), float(1), cloth)) as V3 : paint;
+    const material = base.with({ uv: place.mul(1.1) as unknown as V2, tint, wear: vec4(look === "skin" ? float(1) : mix(float(0.2), float(0.62), this.snowing.mul(cloth)), 0, 0, who.w) as V4 });
     material.positionNode = bend;
     material.side = DoubleSide;
+    material.specularIntensityNode = gloss;
+    // Strips of hair are seen from both sides but belong to one round head, so their normals must not turn over.
+    if (look === "skin") material.normalNode = (material.normalNode as V3).mul(faceDirection) as unknown as V3;
     if (look !== "far") material.maskNode = picture(library.surface).z.greaterThan(0.42);
     if (bumpy) {
       const smooth = material.normalNode as V3;

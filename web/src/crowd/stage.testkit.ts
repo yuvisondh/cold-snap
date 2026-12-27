@@ -19,7 +19,7 @@ let ways: Ways | null = null;
 
 export function stage(most: number, seed = 5, land: Partial<Ground> = {}): Crowd {
   ways ??= new Ways(nav, kindAt, all.map((p) => p.id));
-  const figures = Array.from({ length: 64 }, (_, i) => ({ sex: i % 2 ? "f" : "m", person: `${i % 2 ? "f" : "m"}${i % 20}`, wears: [], jacket: null, bag: false, phone: i % 5 === 0, lists: [] }) as Figure);
+  const figures = Array.from({ length: 64 }, (_, i) => ({ sex: i % 2 ? "f" : "m", person: `${i % 2 ? "f" : "m"}${i % 20}`, wears: [], jacket: null, bag: false, phone: i % 5 === 0, umbrella: false, arms: null, lists: [] }) as Figure);
   return new Crowd(ways, all, { kindAt, heightAt: () => 0, snowAt: () => 0, posts: [], seats, ...land }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
 }
 

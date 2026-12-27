@@ -1,4 +1,7 @@
-"""Checks one finished model against the City shape and the budgets. Runs after every build."""
+"""Checks one finished model against the City shape and the budgets. Runs after every build. It only judges, so a change
+here makes no model old (blender/stamp.mjs)."""
+import functools
+import json
 import math
 
 import numpy as np
@@ -11,6 +14,7 @@ LANDMARKS = {"TFDL", "MT", "HNSC", "MSC", "MH", "ENG_CCIT_ICT", "EEEL", "TI", "R
 CELL = 0.5
 VIEWS = 20000  # How many looks from outside. With fewer, buildings near a limit pass or fail by luck.
 TWIN = 0.009
+FLOAT = 0.05  # How far a wall may end above the drawn ground before it shows.
 
 
 def budget(name):
@@ -38,6 +42,72 @@ def _raster(points, index, lo, shape):
         y = np.where(hit, a * y[0] + b * y[1] + (1 - a - b) * y[2], -np.inf)
         grid[i0:i1 + 1, j0:j1 + 1] = np.maximum(grid[i0:i1 + 1, j0:j1 + 1], y)
     return grid
+
+
+@functools.cache
+def _drawn():
+    """The grid the page draws the ground from (the survey with the corrections of the streets), and the outlines under
+    buildings where no ground is drawn, each with its box."""
+    meta, heights = city._terrain()
+    grid = np.array(heights, float) * meta["scale"] + meta["base"]
+    for i, height in json.loads((city.ROOT / "data/osm/streets.json").read_text())["lift"]:
+        grid[i] = height
+    rings = [[np.reshape(r, (-1, 2)).tolist() for r in o] for o in json.loads((city.ROOT / "data/city/streets.json").read_text())["inside"]]
+    return meta, grid.reshape(meta["rows"], meta["cols"]), rings, np.array([[*np.min(o[0], 0), *np.max(o[0], 0)] for o in rings])
+
+
+def drawn_ground(x, z):
+    """Height of the ground as the page draws it, the same way as `Heights.base` in web/src/streets/heights.ts."""
+    meta, grid, _, _ = _drawn()
+    c, u = divmod((x - meta["x"]) / meta["cell"], 1)
+    r, v = divmod((z - meta["z"]) / meta["cell"], 1)
+    near = grid[np.ix_(np.clip(np.arange(r - 1, r + 3).astype(int), 0, meta["rows"] - 1), np.clip(np.arange(c - 1, c + 3).astype(int), 0, meta["cols"] - 1))]
+    a, b = (np.array([(1 - t) ** 3, 3 * t**3 - 6 * t * t + 4, 3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4, t**3]) / 6 for t in (u, v))
+    return float(b @ near @ a)
+
+
+def _under_roof(x, z):
+    _, _, rings, box = _drawn()
+    for i in np.flatnonzero((box[:, 0] <= x) & (x <= box[:, 2]) & (box[:, 1] <= z) & (z <= box[:, 3])):
+        if city.inside(rings[i][0], x, z) and not any(city.inside(hole, x, z) for hole in rings[i][1:]):
+            return True
+    return False
+
+
+def floating(building, a):
+    """[(wall, open metres, largest gap, (x, z) of it)] of the walls in the ground whose foot hangs over the drawn ground
+    with nothing of the building behind the gap. Walls with a foot of their own are left alone."""
+    found, tree = [], None
+    for w in building.walls:
+        ends = list(zip(w.points, w.points[1:]))
+        lowest = min(city.ground_at(ax + (bx - ax) * t, az + (bz - az) * t) for (ax, az), (bx, bz) in ends for t in (0, 0.25, 0.5, 0.75, 1))
+        if abs(w.base + w.bottom - (lowest - 0.5)) > 1e-6:  # As Building.wall sets the foot when it is given none.
+            continue
+        length, worst, spot = 0.0, 0.0, None
+        for (ax, az), (bx, bz), (nx, nz) in ((*e, n) for e, n in zip(ends, w.normals)):
+            size = math.dist((ax, az), (bx, bz))
+            count = max(1, round(size / 0.25))
+            for t in ((k + 0.5) / count for k in range(count)):
+                x, z = ax + (bx - ax) * t, az + (bz - az) * t
+                ground = drawn_ground(x + nx * 0.08, z + nz * 0.08)
+                gap = w.base + w.bottom - ground
+                if gap <= FLOAT or _under_roof(x + nx * 0.3, z + nz * 0.3):
+                    continue
+                tree = tree or bvh(a)[0]
+                out, inwards = (x + nx * 0.45, z + nz * 0.45), (-nx, 0, -nz)
+                hit = lambda y, far: tree.ray_cast((out[0], y, out[1]), inwards, far)[0] is not None  # noqa: E731
+                if not hit(w.base + w.bottom + 0.06, 1.6):
+                    continue  # No wall is drawn here.
+                if all(hit(ground + gap * f, 2.2) for f in (0.15, 0.5, 0.85)):
+                    continue  # Another part closes the gap.
+                if tree.ray_cast((x + nx * 0.02, ground + gap * 0.5, z + nz * 0.02), (nx, 0, nz), 0.45)[0] is not None:
+                    continue  # Another part stands right in front of it.
+                length += size / count
+                if gap > worst:
+                    worst, spot = gap, (round(x, 1), round(z, 1))
+        if length >= 0.3:
+            found.append((w, length, worst, spot))
+    return found
 
 
 def check(building, a):
@@ -126,6 +196,8 @@ def check(building, a):
     high = max((w.bottom - min(w.ground(w.width * t) for t in (0, 0.5, 1)) for w in building.walls if w.block and w.block.foot is None), default=-1)
     if high > 0:
         problems.append("a wall ends above the ground")
+    for w, length, gap, (x, z) in floating(building, a):
+        problems.append(f"the {w.facing} wall hangs up to {gap:.2f} m over the drawn ground along {length:.1f} m, most at {x},{z}: give it a lower foot")
     families = {n.split("#")[0] for n in a["names"]}
     numbers["materials"] = len(families)
     if len(families) > 6:

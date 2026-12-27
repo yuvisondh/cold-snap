@@ -19,9 +19,12 @@ const SIDES = [
   [1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1],
 ] as const;
 
+/** A side is drawn in this many rows and columns, each piece in a frame of its own, so that no frame has to carry it all. */
+const CUTS = 2;
+
 /**
  * What stands around the viewer, for glass to reflect: buildings, trees, windows and lamps with their distances. One side
- * is drawn every few frames, and only after the viewer has walked on or the light has changed. Alpha holds one over the
+ * is drawn over a few frames, and only after the viewer has walked on or the light has changed. Alpha holds one over the
  * distance, nothing for sky. It puts things in the right place for a puddle that lies somewhere else than the viewer.
  */
 export class Mirror {
@@ -43,6 +46,7 @@ export class Mirror {
   private readonly known = perFrame(0);
   private readonly spot = new Vector3();
   private next = 0;
+  private piece = 0;
   private writing = 0;
   private wait = 0;
   private stale = true;
@@ -161,12 +165,13 @@ export class Mirror {
   /** The viewer or the season has jumped, so the old picture is wrong: reflect only sky until there is a new one. */
   restart(): void {
     this.next = 0;
+    this.piece = 0;
     this.wait = 0;
     this.known.value = 0;
     this.stale = true;
   }
 
-  /** Draws the next side when one is due. Call after the main picture, which must see things' last places first. */
+  /** Draws the next piece of a side when one is due. Call after the main picture, which must see things' last places first. */
   update(renderer: WebGPURenderer, scene: Scene, outputs: Parameters<WebGPURenderer["setMRT"]>[0], eye: Vector3, dt: number): void {
     if (this.spot.distanceTo(eye) > 100) this.restart();
     if (this.fade.value < 1) {
@@ -174,31 +179,53 @@ export class Mirror {
       this.fade.value = Math.min(this.fade.value + dt / 0.6, 1);
       return;
     }
-    if (this.next === 0) {
+    if (this.next === 0 && this.piece === 0) {
       if (!this.stale && this.spot.distanceTo(eye) < 5) return;
       this.spot.copy(eye);
       this.stale = false;
     }
     if (this.wait-- > 0) return;
-    this.wait = this.known.value ? 7 : 2;
+    // Until there is a first picture, all of a side at once, to have it soon. Later its last step only puts it in place.
+    const [cuts, steps] = this.known.value ? [CUTS, CUTS * CUTS + 1] : [1, 1];
+    this.wait = this.known.value ? 1 : 2;
 
-    const [ax, ay, az, ux, uy, uz] = SIDES[this.next]!;
-    this.ahead.value.set(ax, ay, az);
-    this.above.value.set(ux, uy, uz);
-    this.right.value.crossVectors(this.ahead.value, this.above.value);
-    this.camera.position.copy(this.spot);
-    this.camera.up.copy(this.above.value);
-    this.camera.lookAt(this.ahead.value.clone().add(this.spot));
-    this.camera.updateMatrixWorld();
+    const { camera, side } = this;
+    if (this.piece === 0) {
+      const [ax, ay, az, ux, uy, uz] = SIDES[this.next]!;
+      this.ahead.value.set(ax, ay, az);
+      this.above.value.set(ux, uy, uz);
+      this.right.value.crossVectors(this.ahead.value, this.above.value);
+      camera.position.copy(this.spot);
+      camera.up.copy(this.above.value);
+      camera.lookAt(this.ahead.value.clone().add(this.spot));
+      camera.updateMatrixWorld();
+    }
     aside(renderer, () => {
-      renderer.setMRT(outputs);
-      renderer.setRenderObjectFunction(solid(renderer));
-      renderer.setRenderTarget(this.side);
-      renderer.render(scene, this.camera);
-      renderer.setMRT(null);
-      renderer.setRenderObjectFunction(null);
-      this.fold.run(renderer, this.made[this.writing]!, this.next > 0);
+      if (this.piece < cuts * cuts) {
+        const width = side.width / cuts;
+        const [x, y] = [(this.piece % cuts) * width, Math.floor(this.piece / cuts) * width];
+        camera.setViewOffset(side.width, side.width, x, y, width, width);
+        side.viewport.set(x, y, width, width);
+        renderer.setMRT(outputs);
+        renderer.setRenderObjectFunction(solid(renderer));
+        renderer.setRenderTarget(side);
+        renderer.autoClear = this.piece === 0;
+        const out = scene.children.filter((o) => o.visible && LEFT_OUT.has(o.userData["module"]));
+        for (const each of out) each.visible = false;
+        renderer.render(scene, camera);
+        for (const each of out) each.visible = true;
+        renderer.autoClear = true;
+        renderer.setMRT(null);
+        renderer.setRenderObjectFunction(null);
+      }
+      if (this.piece < steps - 1) return;
+      const made = this.made[this.writing]!;
+      // The smaller copies are of use only once all sides are there.
+      made.texture.mipmapsAutoUpdate = this.next === SIDES.length - 1;
+      this.fold.run(renderer, made, this.next > 0);
     });
+    if (++this.piece < steps) return;
+    this.piece = 0;
     if (++this.next < SIDES.length) return;
     this.next = 0;
     this.older.value = this.shown.value;
@@ -221,10 +248,10 @@ let drawer: DrawObject | undefined;
 /** Things that would stand still in the glass while they move outside, or that nobody misses there. */
 const LEFT_OUT = new Set(["crowd", "vehicles", "player", "weather", "interiors", "ui"]);
 
-/** Leaves out what moves, films such as falling snow, and shadow shapes that were never meant to be seen. */
+/** Leaves out films such as falling snow, and shadow shapes that were never meant to be seen. */
 function solid(renderer: WebGPURenderer): DrawObject {
   return (drawer ??= ((object: Object3D, scene: Scene, camera: never, geometry: InstancedBufferGeometry, material: Material, ...rest: never[]) => {
-    if (LEFT_OUT.has(object.userData.module) || (material.transparent && !material.depthWrite)) return;
+    if (material.transparent && !material.depthWrite) return;
     if (object.layers.mask === 2 && !geometry.isInstancedBufferGeometry) return;
     (renderer.renderObject as (...all: unknown[]) => void)(object, scene, camera, geometry, material, ...rest);
   }) as unknown as DrawObject);
