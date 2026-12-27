@@ -124,7 +124,9 @@ export class PersonCamera {
     this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? 9 : 3), -RATE * dt, RATE * dt);
     const aside = Math.abs(this.swing) + this.rise > 0.01;
     const room = aside ? this.room(pivot, this.yaw + this.swing, this.shoulder, this.rise) : flat;
-    if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - PULL * dt);
+    // The mouse swings the camera at once, maybe into a wall beside the person. The room lost that way is given up at once too.
+    const lost = look.turn ? Math.max(Math.min(this.reach, this.room(pivot, before.yaw + this.swing, this.shoulder, this.rise)) - room, 0) : 0;
+    if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - lost - PULL * dt);
     else this.reach += (Math.max(Math.min(room, there), Math.min(room, NEED)) - this.reach) * ease(dt, there < this.reach ? 7 : 3);
 
     const [dx, dy, dz] = this.back(this.yaw + this.swing, this.shoulder, this.rise);
@@ -140,7 +142,8 @@ export class PersonCamera {
     const up = (dy * cos - (dx * rz - dz * rx) * sin) * this.reach - place.up;
     const back = -(dx * fx + dy * sin + dz * fz) * this.reach - place.back;
     const gap = Math.sqrt(right * right + up * up + back * back);
-    const share = this.fresh || calm || gap <= FASTEST * dt ? 1 : (FASTEST * dt) / gap;
+    const most = FASTEST * dt + lost;
+    const share = this.fresh || calm || gap <= most ? 1 : most / gap;
     this.fresh = false;
     place.right += right * share;
     place.up += up * share;

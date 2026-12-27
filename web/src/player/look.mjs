@@ -66,6 +66,9 @@ const STAIRS = { x: -178.2, low: -226, high: -218.4 };
 const STEPS = { x: -180.59, z: -184.69, up: 44.4 };
 const WIDE_STEPS = { x: 385, z: 777.09, up: 101 };
 
+/** Ways cut into the ground between upright walls: where they start and where they end. */
+const SUNKEN = { oval: [-358.5, 92, -376.9, 58.7], craigie: [40.2, 150, 17.8, 110], steps: [-180.9, -207.5, -180.9, -226.2] };
+
 /** Nearly three metres west of the foot of a large heap of ploughed snow, in the parking lot. */
 const HEAP = [155.4, -57.16];
 
@@ -365,6 +368,34 @@ const scenes = {
         expect(`${season}: ${name}`, seen.count === 8 && !seen.cut && right, `speeds ${seen.speeds.join(" ")}, ${seen.cut} without feet, on ${ground}`);
       }
       await saveStrips(page, `feet-${season}`);
+    }
+    await page.close();
+  },
+  // Down three sunken ways and back towards the camera, which has a wall behind it then. SEASON=autumn shows only that one.
+  async sunken() {
+    const page = await open("sunken");
+    for (const season of process.env.SEASON?.split(",") ?? ["winter", "summer"]) {
+      await turnTo(page, season);
+      await page.waitForTimeout(3500);
+      for (const [name, [x, z, tx, tz]] of Object.entries(SUNKEN)) {
+        const long = Math.hypot(tx - x, tz - z);
+        await set(page, { teleport: { x, z, heading: (Math.atan2(tx - x, z - tz) * 180) / Math.PI } });
+        await settled(page, 8000);
+        const gone = (m) => page.waitForFunction(([a, b, far]) => Math.hypot(window.world.player.x - a, window.world.player.z - b) > far, [x, z, m], { timeout: 20000 }).then(() => true, () => false);
+        await page.keyboard.down("KeyW");
+        const middle = await gone(long * 0.5);
+        await shoot(page, `sunken-${season}-${name}-1-down`);
+        const end = await gone(long - 1.5);
+        await page.keyboard.up("KeyW");
+        await shoot(page, `sunken-${season}-${name}-2-end`);
+        await page.keyboard.down("KeyS");
+        await page.waitForTimeout(900);
+        await shoot(page, `sunken-${season}-${name}-3-back`);
+        await page.keyboard.up("KeyS");
+        const { x: px, y, z: pz, camera } = await here(page);
+        const under = await page.evaluate(([a, b]) => window.world.heightAt(a, b) + window.world.snowAt(a, b), [camera[0], camera[2]]);
+        expect(`${season}: down the way at ${name}`, middle && end && camera[1] > under + 0.05, `person at ${[px, y, pz].map((v) => v.toFixed(1)).join(", ")}, camera ${(camera[1] - under).toFixed(2)} m over the ground`);
+      }
     }
     await page.close();
   },
