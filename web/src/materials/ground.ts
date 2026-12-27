@@ -291,12 +291,12 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     });
 
     lay(lawn.mul(isBed), () => {
-      // Bark mulch: red-brown chips, 3 to 8 cm long, lying every way, with dark gaps.
+      // Bark mulch: weathered grey-brown chips, 3 to 8 cm long, lying every way, with dark gaps.
       const [flat, across] = [vec2(0.55, 1.1), vec2(1.2, 0.5)];
       const one = tex.layer("gravel", xz.mul(flat), dx.mul(flat), dy.mul(flat)).toVar();
       const two = tex.layer("gravel", xz.yx.mul(across).add(0.37), dx.yx.mul(across), dy.yx.mul(across)).toVar();
       const chip = mix(one, two, smoothstep(-0.12, 0.12, two.a.sub(one.a))).toVar();
-      const bark = mix(vec3(0.2, 0.088, 0.045), vec3(0.33, 0.2, 0.125), smoothstep(0.3, 0.7, chip.r.mul(0.7).add(fine.r.mul(0.3)))).mul(broad.r.mul(0.4).add(0.72));
+      const bark = mix(vec3(0.075, 0.045, 0.03), vec3(0.17, 0.115, 0.08), smoothstep(0.3, 0.7, chip.r.mul(0.7).add(fine.r.mul(0.3)))).mul(broad.r.mul(0.4).add(0.72));
       return {
         colour: mix(vec3(0.022, 0.015, 0.011), bark, smoothstep(0.22, 0.6, chip.a)),
         slopes: chip.gb, height: chip.a.mul(0.6).add(0.3), rough: float(0.96), porous: float(0.95),
