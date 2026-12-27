@@ -41,7 +41,7 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
       const large = tex.layer("gravel", p.mul(0.14), px.mul(0.14), py.mul(0.14)).toVar();
       const small = tex.layer("gravel", p.yx.mul(0.33).add(0.37), px.yx.mul(0.33), py.yx.mul(0.33)).toVar();
       // The small ones lie in the cracks and in loose drifts of their own.
-      blocks.assign(mix(large, vec4(small.r, small.b, small.g, small.a.mul(0.7)), smoothstep(0.42, 0.58, mid.a.add(large.a.sub(0.5).mul(-0.5)))));
+      blocks.assign(mix(large, vec4(small.r, small.b, small.g, small.a.mul(0.7)), smoothstep(0.42, 0.58, mid.g.add(large.a.sub(0.5).mul(-0.5)))));
       // The edge of a fresh stretch follows the blocks.
       broken.assign(smoothstep(0.3, 0.6, broken.add(blocks.a.sub(0.5).mul(0.4))));
     });
@@ -64,7 +64,7 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
     // Wind ripples only here and there, as on the ground.
     const windy = smoothstep(0.5, 0.72, tex.noise(xz, 37).g).mul(0.75).add(0.25);
     const slope = near.gb.sub(0.5).mul(0.7).add(wide.gb.sub(0.5).mul(0.5)).mul(windy).add(mid.rg.sub(0.5).mul(0.05)).mul(broken.mul(-0.7).add(1)).add(lumps)
-      .add(blocks.gb.sub(0.5).mul(1.5).mul(broken).mul(close)).toVar();
+      .add(blocks.gb.sub(0.5).mul(1.2).mul(broken).mul(close)).toVar();
     // Single crystals flash when they happen to mirror the sun.
     const crystal = tex.noise(flat, 0.61).a.toVar();
     const flash = smoothstep(0.78, 0.86, crystal).mul(smoothstep(14, 3, away)).mul(dirt.oneMinus()).toVar();
