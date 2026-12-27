@@ -1,10 +1,11 @@
 import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, type Object3D, type Texture } from "three/webgpu";
 import { atan, attribute, cameraProjectionMatrix, float, floor, Fn, fract, int, length, max, mix, normalLocal, normalize, positionWorld, select, smoothstep, texture, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
+import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { frame, photograph, view, type Pictures } from "./pictures";
 import type { Plant } from "./place";
-import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, leafiness, leaning, settle, shapeOf, viewer, type F, type Library, type V3, type V4 } from "./plants";
+import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, juicy, laden, leafiness, leaning, settle, shapeOf, viewer, type F, type Library, type V3, type V4 } from "./plants";
 
 /** Heights of the eye the pictures are taken from, in radians above level. */
 const PITCH = [0.06, 0.74];
@@ -162,7 +163,7 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     fallOut.assign(fall.rgb.mul(luck));
     needles.assign(fall.w);
     // Snow lies on top of the boughs, so more of it shows from above.
-    topOut.assign(smoothstep(0, 0.8, eye.y).mul(0.14));
+    topOut.assign(smoothstep(0, 0.8, eye.y).mul(0.14).add(laden(fall.w, size.x.mul(form.y))));
     // Rounded like a crown: the edges face sideways, the top faces the sky.
     normalLocal.assign(normalize(right.mul(across.mul(0.85)).add(vec3(0, along.mul(0.95).add(0.05), 0)).add(eye.mul(0.75))));
     return settle(select(shown.lessThan(0.004), vec3(0, -1e4, 0), p));
@@ -183,14 +184,19 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   // A crown is full of dark gaps where leaves shade each other. The light falls on a flat picture here, so the gaps are
   // painted: the deeper a twig sits in the crown, the darker, and less light comes through from behind. Needles are
   // finer than any pixel here, so all their small shadows are in their colour.
-  const gaps = smoothstep(0.35, 0.95, shade).mul(needles.mul(-0.12).add(0.72)).add(0.22).toVar();
+  const gaps = smoothstep(needles.mul(-0.15).add(0.35), needles.mul(-0.15).add(0.95), shade).mul(needles.mul(-0.12).add(0.72)).add(0.22).toVar();
+  // In snow an evergreen has no black gaps: snow lies in them too and the white ground lights them from below. One
+  // pixel holds many needles, so between the white patches they are dusted, not bare.
+  const dusted = shared.snowCover.mul(needles).toVar();
+  gaps.assign(mix(gaps, float(0.85), dusted.mul(0.65)));
   const picked = select(isLeaf.greaterThan(fract(noise.mul(3.71)).mul(0.6).add(0.2)), float(1), float(0));
   return {
     position,
     // The leaf surface takes only its patches of snow and frost from here: they must change with height too.
     uv: vec2(positionWorld.y.mul(0.26), positionWorld.y.mul(0.2)),
-    tint: mix(mix(twigOut, barkOut, tone), leafOut, picked) as V3,
-    autumn: fallOut as V3,
+    tint: mix(mix(twigOut, barkOut, tone), mix(leafOut, vec3(0.5, 0.52, 0.55), dusted.mul(0.16)), picked) as V3,
+    // Leaves deep in a crown turn duller and browner than those outside.
+    autumn: fallOut.mul(mix(vec3(0.68, 0.6, 0.6), vec3(1.2, 1.16, 1.1), smoothstep(0.35, 0.95, shade))) as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
     leaf: vec4(mix(float(0.48), gaps.mul(needles.mul(-0.12).add(0.48)), picked), picked.mul(0.6), needles.mul(0.3).add(0.49), select(shown, float(1), float(0))) as V4,
     // Snow in patches on the open side of the crown, dark between them, less on bare wood.
