@@ -150,6 +150,8 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 @keyframes glow { from { box-shadow: 0 0 0.3rem var(--low); } }
 .finish .heading { align-items: center; }
 .finish h2 { font-size: 3rem; font-weight: 500; line-height: 1; padding-top: 0.5rem; }
+/* Time and buttons side by side, so that the runner stays in sight. */
+@media (max-height: 30rem) { .finish { flex-flow: row wrap; align-items: center; gap: 0.7rem 1rem; } .finish h2 { font-size: 2.1rem; } .finish .actions { flex: 1; } .finish .strip { order: 1; flex: 1 0 100%; } }
 .rank { min-height: 2.75rem; padding: 0.3rem 0.9rem 0.2rem; border-radius: 1.4rem; font-weight: 650; color: var(--gold); }
 .rank:hover { background: var(--field); }
 .frost, .chill { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
