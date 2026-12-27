@@ -14,7 +14,7 @@
     {
       "part": "ring",
       "sides": ["N", "E", "S", "W", "NE", "SE", "SW", "NW"],
-      "wall": "brick#c19a62",
+      "wall": "brick#bd9853",
       "trim": "metal#2f7f7c",
       "window": {
         "type": "punched",
@@ -59,7 +59,7 @@
     {
       "part": "ends",
       "sides": ["S", "SE", "SW", "N", "E", "W"],
-      "wall": "brick#c19a62",
+      "wall": "brick#bd9853",
       "trim": "metal#2f7f7c",
       "window": {
         "type": "punched",

@@ -1,5 +1,7 @@
 """Rows of small windows cut into a smooth metal skin, for halls with hundreds of rooms: Crowsnest and Aurora. They are
 drawn straight onto the wall, so use them only where nothing else stands in front."""
+import math
+
 from kit.wall import PANE
 
 DEEP = 0.12
@@ -21,9 +23,10 @@ def window(wall, a, e, low, high, glass, frame, shares):
         u += share * wide
 
 
-def skin(wall, u0, u1, v0, v1, rows, material, glass, frame, seam=0.45, line="metal#84888a", shares=(1.0, 0.35)):
+def skin(wall, u0, u1, v0, v1, rows, material, glass, frame, seam=0.45, line="metal#84888a", shares=(1.0, 0.35), length=0.0):
     """Fills a part of a wall. `rows` go from bottom to top: (sill, head, [(from, to, what)]). `what` is a material for
-    a coloured panel, or None for a window. A window may bring its own `shares` as a tuple."""
+    a coloured panel, or None for a window. A window may bring its own `shares` as a tuple. `seam` is the height of a
+    plank and `length` its length, 0 for planks without ends."""
     level, v = wall.b.level, v0
     wall.cell.used = True
     lines = []
@@ -51,6 +54,12 @@ def skin(wall, u0, u1, v0, v1, rows, material, glass, frame, seam=0.45, line="me
         while k * seam < high - 0.03:
             for a, e in gaps:
                 wall.sheet(a + 0.01, e - 0.01, k * seam - 0.007, k * seam + 0.007, 0.023, line, body=False)
+                if length:  # Ends of planks, in other places from row to row.
+                    u = (k * 0.382 % 1 + math.floor(a / length)) * length
+                    while u < e - 0.3:
+                        if u > a + 0.3:
+                            wall.sheet(u - 0.006, u + 0.006, k * seam + 0.007, min((k + 1) * seam - 0.007, high), 0.023, line, body=False)
+                        u += length
             k += 1
 
 
