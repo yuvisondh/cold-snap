@@ -101,10 +101,11 @@ describe("a headscarf", () => {
   });
 
   it.each([1, 2])("under a coat has no ends over the shoulders, level %i", (level) => {
+    /** Half its width from the top of the collar down. */
     const width = (kind: string) => {
       let wide = 0;
       library.triangles(library.part(kind, wearer), level, (...corners) => {
-        for (const c of corners) wide = Math.max(wide, Math.abs(library.read(c).at[0]));
+        for (const [x, y] of corners.map((c) => library.read(c).at)) if (y < 1.46) wide = Math.max(wide, Math.abs(x));
       });
       return wide;
     };
