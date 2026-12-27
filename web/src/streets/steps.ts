@@ -22,17 +22,27 @@ interface Stair {
   bottom: number;
   /** Tops of the low walls on the left and on the right: metres along the steps, height. */
   cheeks: [[number, number][], [number, number][]];
+  /** Only for a ramp: metres along it and height. Its `treads` is one piece, its `flights` are the sloping parts. */
+  slope?: [number, number][];
 }
 
-/** Outdoor steps: heights from the terrain, risers of about 15 cm, and side walls. */
+/** Height on a ramp, `s` metres along it. */
+function read(slope: [number, number][], s: number): number {
+  const i = Math.min(Math.max(slope.findIndex(([at]) => at >= s), 1), slope.length - 1);
+  const [[s0, y0], [s1, y1]] = [slope[i - 1]!, slope[i]!];
+  return y0 + (y1 - y0) * Math.min(Math.max((s - s0) / (s1 - s0), 0), 1);
+}
+
+/** Outdoor steps and the ramps beside them: heights from the terrain, risers of about 15 cm, and side walls. */
 export class Steps {
   readonly stairs: Stair[] = [];
+  readonly slopes: Stair[] = [];
   /** Outlines the ground is pressed down under. */
   readonly holes: number[][][] = [];
   private readonly cells = new Map<string, Stair[]>();
 
   constructor(rows: MappedStreets["steps"], private readonly heights: Pick<Heights, "base" | "ground" | "deep">) {
-    for (const { p, w, n } of rows) {
+    for (const { p, w, n, ramp } of rows) {
       let line = new Line(p);
       const level = (l: Line, end: boolean) => {
         const { x, z, lx, lz } = l.spot(end ? l.length : 0);
@@ -48,6 +58,10 @@ export class Steps {
       }
       top += 0.012;
       const rise = top - bottom;
+      if (ramp) {
+        if (rise > 0.2) this.slopes.push(this.add(sloping(line, w / 2, bottom, top)));
+        continue;
+      }
       const fits = Math.max(Math.floor(line.length / 0.27), 1);
       const wanted = n && rise / n > 0.11 && rise / n < 0.2 ? n : Math.round(rise / 0.152);
       const count = Math.min(wanted, fits);
@@ -72,28 +86,35 @@ export class Steps {
         }
         flights.push({ from, to: from + (here - 1) * tread, low: bottom + (rise * (done - here)) / count, high: bottom + (rise * done) / count });
       }
-      const stair: Stair = { line, half: w / 2, treads, flights, bottom, cheeks: [[], []] };
-      stair.cheeks = [this.cheek(stair, 1), this.cheek(stair, -1)];
-      this.stairs.push(stair);
-      // The ground is pressed down a little inside the outline, so its coarse edge stays hidden.
-      const last = line.corners.length - 1;
-      const stops = line.corners.map((c, i) => line.spot(i === 0 ? 0.25 : i === last ? line.length - 0.22 : c));
-      const wide = w / 2 + CHEEK - 0.17;
-      const side = (sign: number) => stops.map((q) => [q.x + q.lx * wide * sign, q.z + q.lz * wide * sign] as const);
-      const ring = [...side(1), ...side(-1).reverse()];
-      this.holes.push([ring.flat()]);
-      const xs = ring.map((q) => q[0]);
-      const zs = ring.map((q) => q[1]);
-      for (let c = Math.floor(Math.min(...xs) / 8); c <= Math.floor(Math.max(...xs) / 8); c++) {
-        for (let r = Math.floor(Math.min(...zs) / 8); r <= Math.floor(Math.max(...zs) / 8); r++) {
-          this.cells.set(`${c},${r}`, [...(this.cells.get(`${c},${r}`) ?? []), stair]);
-        }
-      }
+      this.stairs.push(this.add({ line, half: w / 2, treads, flights, bottom, cheeks: [[], []] }));
     }
   }
 
+  private add(stair: Stair): Stair {
+    const { line, half } = stair;
+    stair.cheeks = [this.cheek(stair, 1), this.cheek(stair, -1)];
+    // The ground is pressed down a little inside the outline, so its coarse edge stays hidden.
+    const last = line.corners.length - 1;
+    const stops = line.corners.map((c, i) => line.spot(i === 0 ? 0.25 : i === last ? line.length - 0.22 : c));
+    const wide = half + CHEEK - 0.17;
+    const side = (sign: number) => stops.map((q) => [q.x + q.lx * wide * sign, q.z + q.lz * wide * sign] as const);
+    const ring = [...side(1), ...side(-1).reverse()];
+    this.holes.push([ring.flat()]);
+    const xs = ring.map((q) => q[0]);
+    const zs = ring.map((q) => q[1]);
+    for (let c = Math.floor(Math.min(...xs) / 8); c <= Math.floor(Math.max(...xs) / 8); c++) {
+      for (let r = Math.floor(Math.min(...zs) / 8); r <= Math.floor(Math.max(...zs) / 8); r++) {
+        this.cells.set(`${c},${r}`, [...(this.cells.get(`${c},${r}`) ?? []), stair]);
+      }
+    }
+    return stair;
+  }
+
   /** Height of the steps at a point, or null beside them. */
-  heightAt = (x: number, z: number): number | null => this.treadAt(x, z)?.tread[2] ?? null;
+  heightAt = (x: number, z: number): number | null => {
+    const on = this.treadAt(x, z);
+    return on && level(on.stair, on.s, on.tread);
+  };
 
   /** Metres of snow on the steps at a point, as `drift` draws it. */
   snowAt = (x: number, z: number): number => {
@@ -124,7 +145,7 @@ export class Steps {
   depth = (x: number, z: number): number => {
     const on = this.treadAt(x, z);
     if (!on || Math.abs(on.left) > on.stair.half + 0.12 || on.s < 0.12 || on.s > on.stair.line.length - 0.12) return 0;
-    return Math.max(this.heights.base(x, z) - on.tread[2] + 0.35, 0);
+    return Math.max(this.heights.base(x, z) - level(on.stair, on.s, on.tread) + 0.35, 0);
   };
 
   /** Outlines around all steps: x and z from, x and z to. */
@@ -145,10 +166,10 @@ export class Steps {
 
   /** Top of a side wall: it follows the line of the nosings, and rises where it holds back higher ground. */
   private cheek(stair: Stair, sign: number): [number, number][] {
-    const { line, treads, flights, bottom } = stair;
+    const { line, half, treads, flights, bottom } = stair;
     const top = treads.at(-1)![2];
-    const profile: [number, number][] = [[0, bottom + 0.12]];
-    for (const f of flights) profile.push([Math.max(f.from, 0.02), f.low + 0.16], [f.to + 0.12, f.high + 0.16]);
+    const profile: [number, number][] = stair.slope ? stair.slope.map(([s, y]) => [s, y + 0.12]) : [[0, bottom + 0.12]];
+    if (!stair.slope) for (const f of flights) profile.push([Math.max(f.from, 0.02), f.low + 0.16], [f.to + 0.12, f.high + 0.16]);
     if (line.length - profile.at(-1)![0] > 0.05) profile.push([line.length, top + 0.14]);
     const nose = (s: number) => {
       const i = Math.max(profile.findIndex(([at]) => at >= s), 1);
@@ -157,16 +178,19 @@ export class Steps {
     };
     const wall = (s: number) => Math.max(nose(s), this.beside(stair, sign, s) + 0.08);
     const holds = line.stops(0.5).some((s) => wall(s) > nose(s) + 0.02);
-    const between = [...line.corners.slice(1, -1), ...(holds ? line.stops(0.5) : [])].filter((s) => profile.every(([at]) => Math.abs(at - s) > 0.05));
+    // On the inside of a bend, points this close to it would stand in the way of the next stretch.
+    const bends = line.corners.slice(1, -1).map((c) => [c, (half + CHEEK) * Math.sqrt(Math.max(line.spot(c).lx ** 2 + line.spot(c).lz ** 2 - 1, 0))] as const);
+    const clear = (s: number) => bends.every(([c, d]) => Math.abs(s - c) < 1e-6 || Math.abs(s - c) > d - 0.01);
+    const between = [...line.corners.slice(1, -1), ...(holds ? line.stops(0.5).filter(clear) : [])].filter((s) => profile.every(([at]) => Math.abs(at - s) > 0.05));
     return [...profile.map(([s]) => s), ...between].sort((a, b) => a - b).map((s) => [s, holds ? wall(s) : nose(s)]);
   }
 
   /** Stretches of side walls that hold back ground: x and z from, x and z to, with the high ground on the left. */
   fronts(): [number, number, number, number][] {
     const out: [number, number, number, number][] = [];
-    for (const stair of this.stairs) {
-      const { line, half, treads } = stair;
-      const tread = (s: number) => treads.find(([, to]) => s <= to)?.[2] ?? treads.at(-1)![2];
+    for (const stair of [...this.stairs, ...this.slopes]) {
+      const { line, half } = stair;
+      const tread = (s: number) => level(stair, s);
       for (const side of [1, -1]) {
         const stops = [...new Set([...line.stops(0.5), ...line.corners])].sort((a, b) => a - b);
         const at = (s: number): [number, number] => { const q = line.spot(s); return [q.x + q.lx * side * half, q.z + q.lz * side * half]; };
@@ -203,7 +227,8 @@ export class Steps {
       const [x, , z] = point(0, side, 0);
       return this.heights.ground(x, z, false) - 0.04;
     }));
-    for (const [from, to, y] of treads) {
+    if (stair.slope) this.roll(stair, shape, across, brim, below, point);
+    for (const [from, to, y] of stair.slope ? [] : treads) {
       // Seen from above no riser shows. What tells the treads apart is the dark strip along each edge, which building codes
       // ask for, and the dirt in the corner below the next riser.
       const strip = shape.near && to - from > 0.24;
@@ -246,7 +271,7 @@ export class Steps {
       const rings = profile.map(([s, y]) => lanes(y).map(([o, h]) => point(s, o, h)));
       shape.use("concrete", "#a39d91").sweep(rings, profile.map(([s]) => s), (_, lane) => [lane === 1 || lane === 3 ? 0.8 : 0.1, lane === 0 || lane === 4 ? 0.4 : 0.15, 1]);
       for (const [end, flip] of [[rings[0]!, false], [rings.at(-1)!, true]] as const) shape.at().face(flip ? [...end].reverse() : end);
-      const deep = profile.map(([s, y]) => y - (treads.find(([, to]) => s <= to)?.[2] ?? top) > FALL + 0.1);
+      const deep = profile.map(([s, y]) => y - level(stair, s) > FALL + 0.1);
       for (let i = 0, from = -1; i <= deep.length; i++) {
         if (deep[i] && from < 0) from = i;
         else if (!deep[i] && from >= 0) {
@@ -256,6 +281,23 @@ export class Steps {
         }
       }
     }
+  }
+
+  /** The surface of a ramp: slabs of three metres with dark joints, and its two short ends. */
+  private roll({ line, slope }: Stair, shape: Shape, across: number[], brim: number[], below: number, point: (s: number, side: number, y: number) => P3): void {
+    const { length } = line;
+    const rests = line.corners.slice(1, -1);
+    const joints = shape.near ? Array.from({ length: Math.floor(length / 3) }, (_, i) => (i + 1) * 3).filter((s) => s < length - 1 && rests.every((c) => Math.abs(c - s) > 1.2)) : [];
+    const rows: [number, number, number][] = [
+      [0, below - 0.01, 0.75],
+      ...[...slope!.map(([s]) => s), ...joints.flatMap((s) => [s - 0.007, s - 0.006, s + 0.006, s + 0.007])].sort((a, b) => a - b)
+        .map((s): [number, number, number] => [s, read(slope!, s), joints.some((j) => Math.abs(j - s) < 0.0065) ? 0.45 : 1]),
+      [length + LIP, slope!.at(-1)![1], 1], [length + LIP, slope!.at(-1)![1] - 0.15, 0.7],
+    ];
+    shape.use("concrete", "#aaa497").sweep(
+      rows.map(([s, y]) => across.map((o, k) => point(s, o, s > length ? y - slope!.at(-1)![1] + brim[k]! : y))), rows.map(([s, y]) => s + y),
+      (r, lane) => [lane === 1 ? 0.35 : 0.1, r === 0 ? 0.75 : 0.18, rows[r]![2]],
+    );
   }
 
   /** Snow in the corner below the next riser: deep at the sides, trodden thin where people walk. */
@@ -275,7 +317,7 @@ export class Steps {
   /** Simple blocks for walking into: one per side and straight piece. */
   solids(): Block[] {
     const out: Block[] = [];
-    for (const { line, half, treads, bottom } of this.stairs) {
+    for (const { line, half, treads, bottom } of [...this.stairs, ...this.slopes]) {
       line.corners.slice(1).forEach((to, i) => {
         const from = line.corners[i]!;
         const [a, b] = [line.spot(from), line.spot(to)];
@@ -288,6 +330,29 @@ export class Steps {
     }
     return out;
   }
+}
+
+/** Height of steps or of a ramp, `s` metres along. */
+function level({ slope, treads }: Stair, s: number, tread = treads.find(([, to]) => s <= to) ?? treads.at(-1)!): number {
+  return slope ? read(slope, s) : tread[2];
+}
+
+/** A ramp from `bottom` to `top`: level where it starts, ends and turns, one even slope elsewhere. */
+function sloping(line: Line, half: number, bottom: number, top: number): Stair {
+  const rest = half + CHEEK;
+  const last = line.corners.length - 1;
+  const parts = line.corners.slice(1).map((to, i) => [line.corners[i]! + (i ? rest : 0.02), to - (i + 1 < last ? rest : 0.02)] as const).filter(([from, to]) => to > from + 0.02);
+  const run = parts.reduce((sum, [from, to]) => sum + to - from, 0);
+  const flights: Stair["flights"] = [];
+  let y = bottom;
+  for (const [from, to] of parts) {
+    const high = y + ((top - bottom) * (to - from)) / run;
+    flights.push({ from, to, low: y, high });
+    y = high;
+  }
+  const turns = line.corners.slice(1, -1).map((s): [number, number] => [s, flights.findLast((f) => f.to <= s)?.high ?? bottom]);
+  const slope = [[0, bottom], ...flights.flatMap((f) => [[f.from, f.low], [f.to, f.high]]), ...turns, [line.length, top]] as [number, number][];
+  return { line, half, treads: [[0, line.length, top]], flights, bottom, cheeks: [[], []], slope: slope.sort((a, b) => a[0] - b[0]) };
 }
 
 /** The drift below the riser at `to`, `o` metres beside the middle: its height, how far it reaches back and 1 where nobody treads. */
