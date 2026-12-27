@@ -371,6 +371,16 @@ describe("walking", () => {
     expect(slow.finished().lying[0]!.length).toBeGreaterThan(1000);
   });
 
+  it.each(["laptop", "phone"])("fits the pictures of all far plants on one sheet that WebGPU allows on a %s", (tier) => {
+    const world = { tier, material: () => ({ with: (parts: object) => Object.assign(new NodeMaterial(), parts) }) } as unknown as World;
+    const library = new Library(kinds, growSprays());
+    const { target } = new Impostors(world, library, place(), new DataTexture(new Uint8Array(4), 1, 1)).pictures;
+    expect(Math.max(target.width, target.height)).toBeLessThanOrEqual(8192);
+    // Every plant keeps a whole number of pixels, and enough of them.
+    expect(target.height % library.shapes.length).toBe(0);
+    expect(target.height / library.shapes.length).toBeGreaterThan(tier === "phone" ? 90 : 160);
+  });
+
   it("gets a new list of far plants over several frames, but at once after a jump", () => {
     const world = { tier: "laptop", material: () => ({ with: (parts: object) => Object.assign(new NodeMaterial(), parts) }) } as unknown as World;
     const library = new Library(kinds, growSprays());

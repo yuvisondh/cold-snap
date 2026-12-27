@@ -10,6 +10,8 @@ import { across, airy, along, BUDGET, column, cornerGeometry, facing, grain, jui
 /** Heights of the eye the pictures are taken from, in radians above level. */
 const PITCH = [0.06, 0.74];
 const TALL = 1.6;
+/** WebGPU allows no texture taller than this without asking. */
+const SHEET = 8192;
 
 /**
  * Far plants are pictures of the near ones, taken once the leaves are painted: bare wood in one, leaves in the other, so
@@ -33,7 +35,7 @@ export class Impostors {
     const columns = turns * PITCH.length;
     const shots = library.shapes.flatMap((_, row) => Array.from({ length: columns }, (_, column) => (
       { shape: row, column, row, cell: library.cells[row]!, angle: ((column % turns) * Math.PI * 2) / turns, pitch: PITCH[Math.floor(column / turns)]! })));
-    this.pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.round(wide * TALL), "parts", twigs);
+    this.pictures = photograph(world, library, shots, columns, library.shapes.length, wide, Math.min(Math.round(wide * TALL), Math.floor(SHEET / library.shapes.length)), "parts", twigs);
 
     const corners = cornerGeometry(1);
     this.data = ["place", "form", "detail"].map((name) => {
