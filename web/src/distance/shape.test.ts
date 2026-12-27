@@ -6,7 +6,7 @@ import { Terrain } from "../world/terrain";
 import { CAMPUS } from "../world/world";
 import { Arc } from "./arc";
 import { nearGeometry } from "./near";
-import { landGeometry, meta, read, roofGeometry, treeGeometry, type Tier } from "./shape";
+import { DROP, landGeometry, meta, read, roofGeometry, treeGeometry, type Tier } from "./shape";
 
 const file = (path: string) => {
   const raw = readFileSync(new URL(`../../../data/${path}`, import.meta.url));
@@ -132,5 +132,27 @@ for (const [tier, most] of [["laptop", 150_000], ["phone", 50_000]] as const) {
       expect(Math.abs(y - heightAt(x, z))).toBeLessThan(0.01);
       expect(at.getY(i * row)).toBeLessThan(heightAt(at.getX(i * row), at.getZ(i * row)) - 1);
     }
+  });
+
+  test(`${tier}: the land beyond follows the campus ground all along the edge and never lies over it`, () => {
+    const { land } = build(tier);
+    const [at, order] = [land.getAttribute("position"), land.index!];
+    const inside = (v: number) => Math.min(at.getX(v) - CAMPUS.minX, CAMPUS.maxX - at.getX(v), at.getZ(v) - CAMPUS.minZ, CAMPUS.maxZ - at.getZ(v));
+    // Further in it would cover the railway in its cutting south of the station.
+    for (let v = 0; v < at.count; v++) expect(inside(v), `point ${v}`).toBeLessThan(DROP.in + 0.01);
+    let [metres, worst] = [0, 0];
+    for (let i = 0; i < order.count; i++) {
+      const [a, b] = [order.getX(i), order.getX(i % 3 === 2 ? i - 2 : i + 1)];
+      if (Math.abs(inside(a)) > 0.01 || Math.abs(inside(b)) > 0.01) continue;
+      const long = Math.hypot(at.getX(b) - at.getX(a), at.getZ(b) - at.getZ(a));
+      metres += long;
+      for (let m = 0; m <= long; m += 0.5) {
+        const [x, y, z] = (["getX", "getY", "getZ"] as const).map((of) => at[of](a) + ((at[of](b) - at[of](a)) * m) / long) as [number, number, number];
+        worst = Math.max(worst, Math.abs(y - heightAt(x, z)));
+      }
+    }
+    // Once for the land and once for the drop.
+    expect(metres / 2).toBeCloseTo(2 * (CAMPUS.maxX - CAMPUS.minX + CAMPUS.maxZ - CAMPUS.minZ), 0);
+    expect(worst).toBeLessThan(0.3);
   });
 }

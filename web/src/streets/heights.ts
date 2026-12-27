@@ -49,8 +49,20 @@ export interface MappedStreets {
   /** Lower end first where the map says so. */
   steps: { p: number[]; w: number; n: number; rail: boolean }[];
   walls: { p: number[]; k: string }[];
+  /**
+   * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
+   * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
+   */
+  /** `track`: the cutting of the railway, whose walls stand beside the rails in the vehicles module. Ends with the mouth of a tunnel. */
+  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; track?: boolean }[];
+  /** Gravel between the tracks as high as the stones under the rails: a shallow dish on that side in place of the trench. */
+  gravel: number[][][];
+  /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
+  trodden: number[][];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
+  /** Shovelled heaps at the corners of lawns: x, z, radius. */
+  heaps: CityStreets["heaps"];
 }
 
 export interface Tracks {
@@ -74,6 +86,10 @@ export const SINK = 0.9;
 /** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
 export const TRENCH = 3.4;
 
+/** Walls count within this many metres. Beyond it the same number tells how deep a hole is, so that no wall seems to stand along the rim of a hole. */
+export const WALL = 1.6;
+export const DEEP = 1.605;
+
 /** Written as the "cleared" distance where no ground is drawn. Real distances end at 1.6, so anything above HIDE means gone. */
 export const GONE = 3.9;
 export const HIDE = 2.6;
@@ -85,17 +101,23 @@ export interface Sample {
   wall: number;
   sink: number;
   curb: number;
+  /** How far feet have worn a track, 0 to 1. */
+  trodden: number;
 }
 
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
 export const TILE = 32;
 export const WINDOW = 256;
-/** The map keeps metres as whole numbers, this many per metre: distances of up to 4 m, a tenth of a millimetre apart. */
-export const UNITS = 8191;
+/** The map keeps metres as whole numbers, this many per metre: up to 8 m, a quarter of a millimetre apart. */
+export const UNITS = 4095;
 
 /** Noise tile: 256 x 256 points, one every quarter metre, repeating every 64 m. */
 export const NOISE = 256;
 export const NOISE_CELL = 0.25;
+/** The winter wind blows from the north-west and pulls the snow on open lawns into long low drifts. */
+export const WIND = [0.94, 0.34] as const;
+/** Old tracks across lawns follow a level line of the slow noise; this is half their width in noise. */
+export const TRAIL = 0.022;
 
 const fade = (t: number) => (t >= 1 ? 0 : (1 - t) * (1 - t));
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
@@ -165,6 +187,8 @@ export class Heights {
   readonly rows: number;
   /** Height of steps, which wins over the ground. */
   over: ((x: number, z: number) => number | null) | null = null;
+  /** Metres of snow on those steps. */
+  drift: (x: number, z: number) => number = () => 0;
   /** Level changes of the whole campus, one value a metre; see `Tiles.rough`. */
   rough: Int8Array<ArrayBuffer> | null = null;
   private readonly tiles = new Map<number, Int16Array>();
@@ -205,7 +229,7 @@ export class Heights {
   sample(x: number, z: number): Sample | null {
     if (!this.read(x, z)) return null;
     const [r, g, b, a] = this.out;
-    return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: a / UNITS };
+    return { low: r / UNITS, clear: g / UNITS, wall: Math.min(Math.max(-b, 0) / UNITS, WALL), sink: Math.max(-b / UNITS - DEEP, 0), curb: Math.max(a, 0) / UNITS, trodden: Math.max(-a, 0) / UNITS };
   }
 
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
@@ -269,8 +293,12 @@ export class Heights {
   ground(x: number, z: number, holes: boolean): number {
     const s = this.sample(x, z);
     if (!s) return this.base(x, z) + this.level(x, z);
-    return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - (holes ? s.sink : 0);
+    const sunk = holes ? s.sink : this.deep(x, z);
+    return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - sunk;
   }
+
+  /** Metres from the terrain down to the floor of a sunken way; set by whoever knows them. */
+  deep: (x: number, z: number) => number = () => 0;
 
   /** The rough map between its points. */
   private level(x: number, z: number): number {
@@ -301,7 +329,17 @@ export class Heights {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
     if (!s) return 0;
-    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)));
+    const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
+    const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
+    const trail = Math.max(
+      hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4),
+      s.trodden,
+    );
+    const fresh = smooth((this.noiseAt(x * 0.23, z * 0.23, 3) + 0.2) / 0.4);
+    const deep = settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail, fresh));
+    // The snow of the lawn lies hidden under steps, decks and ice, unless it is deep enough to look out.
+    const over = this.over?.(x, z) ?? null;
+    return over === null ? deep : Math.max(this.ground(x, z, true) + deep - over, Math.min(this.drift(x, z), snow));
   }
 
   /** One 32 m square of the map, if it is here. */
@@ -335,7 +373,7 @@ function weights(t: number): [number, number, number, number] {
 
 /** Height added near a curb. `low` is metres into road level, `curb` the packed curb share. */
 export function kerb(low: number, curb: number): number {
-  const there = Math.min(curb * 2, 1);
+  const there = clamp01(curb * 2);
   const full = Math.max(curb * 2 - 1, 0);
   if (low >= 0) return -DIP * there * fade(low / DIP_REACH);
   const raised = RISE * fade(-low / RISE_REACH);
@@ -352,16 +390,21 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number): number {
-  const edge = s.clear + lumps * 0.16 + slow * 0.12;
-  const lawn = snow * (0.95 + 0.22 * slow) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
-  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (1 + 0.32 * clods);
+export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+  const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
+  const open = smooth(-s.clear - 0.5);
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  // Old banks have sunk and gone smooth, fresh ones are high and broken into blocks. Tracks cut through both.
+  const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods + 0.12) / 0.4) - 0.4);
+  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
   // Shovelled edge beside walks.
-  const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.5) / 0.55) * smooth((-s.low - 0.4) / 0.8);
+  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
-  const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5);
-  return Math.max(lawn + walk, road) - 0.03;
+  const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);
+  // Wedge the wind leaves on paving along walls, here and there. Below a roof the distance is 0 and nothing lies.
+  const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
+  return Math.max(lawn + walk + wedge, road) - 0.03;
 }
 
 /** Snow sinks to nothing towards its rim. The same step as in ground.ts. */
