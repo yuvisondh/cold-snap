@@ -36,7 +36,7 @@ export async function create(world: World): Promise<Module> {
   const eye = new Vector3();
 
   const sky = new Sky();
-  const clouds = rich ? new Clouds(1024, 16, 40, 4) : new Clouds(512, 16, 20, 2);
+  const clouds = rich ? new Clouds(1280, 25, 40, 4) : new Clouds(512, 16, 20, 2);
   const view = new SkyView(clouds, rich ? 512 : 256);
   const map = new CampusMap(world);
   const lamps = new Lamps(map, rich);
@@ -107,6 +107,7 @@ export async function create(world: World): Promise<Module> {
         rush = RUSH;
         work = null;
         mirror?.restart();
+        clouds.restart();
         const steps = begin();
         for (let step = steps.next(); ; step = steps.next()) if (step.done) { apply(step.value, true); break; }
       } else {
