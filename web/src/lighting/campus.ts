@@ -1,6 +1,7 @@
 import { ClampToEdgeWrapping, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector2, type WebGPURenderer } from "three/webgpu";
 import { Fn, int, max, mix, smoothstep, texture, uv, vec2, vec4 } from "three/tsl";
 import { buildingGeometry } from "../world/buildings";
+import { chipOnly } from "../world/upload";
 import { CAMPUS, type World } from "../world/world";
 import { Pass, perFrame, swappable, target, type Float, type Vec2, type Vec3 } from "./gpu";
 
@@ -88,7 +89,7 @@ export class CampusMap {
       data[i * 4 + 2] = DataUtils.toHalfFloat(paved[i]!);
       data[i * 4 + 3] = DataUtils.toHalfFloat(1);
     }
-    const heights = (this.heights = new DataTexture(data, COLS, ROWS, RGBAFormat, HalfFloatType));
+    const heights = (this.heights = chipOnly(new DataTexture(data, COLS, ROWS, RGBAFormat, HalfFloatType)));
     heights.magFilter = heights.minFilter = LinearFilter;
     heights.wrapS = heights.wrapT = ClampToEdgeWrapping;
     heights.needsUpdate = true;

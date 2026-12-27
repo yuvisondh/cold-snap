@@ -27,8 +27,12 @@ export interface PathEdge {
   up?: boolean;
   slope?: number;
   layer?: number;
-  /** The map says wheelchairs cannot use it, or a flight of steps in the model lies on it. */
+  /** The map says wheelchairs cannot use it or has a raised curb there, or a flight of steps in the model lies on it. */
   noWheels?: boolean;
+  /** Parts that rise more than 1:12 over a full 2 m as drawn, curbs left out: where each begins and ends. From wheels.test.ts. */
+  steep?: [XZ, XZ][];
+  /** Goes over a curb, and the map does not say that it is lowered. From wheels.test.ts. */
+  curb?: boolean;
   /** Modelled flights on a line that the map does not call stairs: where each begins and ends, as x and z. */
   steps?: [XZ, XZ][];
   /** Joins a door to the nearest path; not in the map. */
@@ -87,6 +91,12 @@ export function project(line: XZ[], x: number, z: number): { distance: number; a
     walked += length;
   }
   return { distance: best, along };
+}
+
+/** From where to where along a line these stretches of its edge reach. Those beside a part of an edge do not. */
+export function reaches(line: XZ[], stretches: [XZ, XZ][] = []): [number, number][] {
+  return stretches.map((ends) => ends.map(([x, z]) => project(line, x, z).along).sort((a, b) => a - b) as [number, number])
+    .filter(([from, to]) => to - from > 0.1);
 }
 
 /** Finds out whether a position is in a corridor, without looking at every edge. */
