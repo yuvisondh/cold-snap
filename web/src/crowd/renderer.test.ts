@@ -14,16 +14,17 @@ const read = (name: string) => readFileSync(new URL(`../../public/people/${name}
 const json = (name: string) => JSON.parse(read(name).toString());
 
 /** One person in front of a camera at 0, 0. */
-function stage() {
-  const library = new (Library as unknown as new (...of: unknown[]) => Library)(json("people.json"), new Uint8Array(gunzipSync(read("low.bin.gz"))), new DataArrayTexture(), new DataArrayTexture());
+function stage(tier: World["tier"] = "laptop") {
+  const laptop = tier === "laptop";
+  const library = new (Library as unknown as new (...of: unknown[]) => Library)(json("people.json"), new Uint8Array(gunzipSync(read("low.bin.gz"))), new DataArrayTexture(), new DataArrayTexture(), laptop);
   const raw = read("motion.bin");
   const motion = new Motion(json("motion.json"), new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2));
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
-  const world = { tier: "laptop", camera, material: () => ({ with: () => Object.assign(new NodeMaterial(), { normalNode: normalViewGeometry, colorNode: normalViewGeometry }) }) } as unknown as World;
-  const wardrobe = new Wardrobe(library, chooseFigures(library, "cool", 2, 1), true);
+  const world = { tier, camera, material: () => ({ with: () => Object.assign(new NodeMaterial(), { normalNode: normalViewGeometry, colorNode: normalViewGeometry }) }) } as unknown as World;
+  const wardrobe = new Wardrobe(library, chooseFigures(library, "cool", 2, 1), laptop);
   const renderer = new CrowdRenderer(world, library, motion, wardrobe, 2);
   const actor: Actor = { row: 1, figure: wardrobe.figures[1]!, pose: makePose(motion.clip("f", "breathe"), () => 0.5), shown: true, seed: 0.5 };
-  return { renderer, actor };
+  return { library, renderer, actor };
 }
 
 /** The vertex program of a mesh, as the browser would get it. No graphics card is needed to write it. */
@@ -55,6 +56,18 @@ describe("the shape of people", () => {
       };
       expect(given("normalLocal")).toContain("dot(");
     }
+  });
+});
+
+describe("people on phones", () => {
+  it("take no room for the fine shapes, which phones never load", () => {
+    const { library, renderer, actor } = stage("phone");
+    const [low] = json("people.json").counts.low;
+    expect(library.points.image.data!.length / 4).toBeLessThan(low * 1.1);
+    expect(renderer["draws"].length).toBe(6);
+    Object.assign(actor.pose, { x: 0, y: 0, z: -2 });
+    renderer.update([actor]);
+    expect(renderer.counts.filter((d) => d.people === 1 && d.triangles > 0).length).toBe(4); // skin, cloth and the shadows of both
   });
 });
 

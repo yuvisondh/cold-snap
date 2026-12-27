@@ -89,9 +89,9 @@ export class Library {
   private readonly heights: Float32Array;
   private readonly slotOf: Uint8Array;
 
-  private constructor(private readonly manifest: Manifest, low: Uint8Array, readonly colour: Texture, readonly surface: Texture) {
+  private constructor(private readonly manifest: Manifest, low: Uint8Array, readonly colour: Texture, readonly surface: Texture, detail: boolean) {
     this.parts = manifest.parts;
-    const total = manifest.counts.low[0] + manifest.counts.near[0];
+    const total = manifest.counts.low[0] + (detail ? manifest.counts.near[0] : 0);
     const rows = Math.ceil(total / POINTS_WIDE);
     this.points = new DataTexture(new Uint32Array(POINTS_WIDE * rows * 4), POINTS_WIDE, rows, RGBAIntegerFormat, UnsignedIntType);
     this.weights = new DataTexture(new Uint32Array(POINTS_WIDE * rows), POINTS_WIDE, rows, RedIntegerFormat, UnsignedIntType);
@@ -104,14 +104,15 @@ export class Library {
     this.tones = this.measure(first.columns[16]!);
   }
 
-  static async load(size: 512 | 256): Promise<Library> {
+  /** Phones do without `detail`: no room for the fine shapes, and of the surface pictures only the gaps between strands. */
+  static async load(size: 512 | 256, detail: boolean): Promise<Library> {
     const manifest = (await (await fetch(file("people.json"))).json()) as Manifest;
     const [low, colour, surface] = await Promise.all([
       unzip("low.bin.gz"),
-      sheet(`colour-${size}.webp`, manifest.layers, size, true),
-      sheet(`surface-${size}.webp`, manifest.layers, size, false),
+      sheet(`colour-${size}.webp`, manifest.layers, size, "colour"),
+      sheet(`surface-${size}.webp`, manifest.layers, size, detail ? "surface" : "gaps"),
     ]);
-    return new Library(manifest, low, colour, surface);
+    return new Library(manifest, low, colour, surface, detail);
   }
 
   /** Adds the points and triangles only needed within a few metres. */
@@ -212,26 +213,29 @@ export class Library {
   }
 }
 
-/** Cuts a sheet of square pictures, eight across, into the layers of one texture. */
-async function sheet(name: string, layers: number, size: number, colour: boolean): Promise<Texture> {
+/** Cuts a sheet of square pictures, eight across, into the layers of one texture. Of `gaps` only the third channel is kept. */
+async function sheet(name: string, layers: number, size: number, what: "colour" | "surface" | "gaps"): Promise<Texture> {
   const answer = await fetch(file(name));
   if (!answer.ok) throw new Error(`Could not load ${name}: ${answer.status}`);
   // Alpha is a separate mask here, so it must not darken the colours.
   const image = await createImageBitmap(await answer.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const data = new Uint8Array(size * size * 4 * layers);
+  const wide = what === "gaps" ? 1 : 4;
+  const data = new Uint8Array(size * size * wide * layers);
   const pixels = readPixels(image);
   for (let layer = 0; layer < layers; layer++) {
     const [left, top] = [(layer % 8) * size, Math.floor(layer / 8) * size];
     for (let y = 0; y < size; y++) {
       const from = ((top + y) * image.width + left) * 4;
-      data.set(pixels.subarray(from, from + size * 4), (layer * size + y) * size * 4);
+      const to = (layer * size + y) * size * wide;
+      if (wide === 4) data.set(pixels.subarray(from, from + size * 4), to);
+      else for (let x = 0; x < size; x++) data[to + x] = pixels[from + x * 4 + 2]!;
     }
   }
   image.close();
   const texture = new DataArrayTexture(data, size, size, layers);
   Object.assign(texture, {
-    format: RGBAFormat, type: UnsignedByteType, colorSpace: colour ? SRGBColorSpace : NoColorSpace,
-    minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: colour ? 4 : 2, needsUpdate: true,
+    format: wide === 4 ? RGBAFormat : RedFormat, type: UnsignedByteType, colorSpace: what === "colour" ? SRGBColorSpace : NoColorSpace,
+    minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: what === "colour" ? 4 : 2, needsUpdate: true,
   });
   return texture;
 }
