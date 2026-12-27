@@ -1,12 +1,12 @@
 import type { BufferGeometry } from "three/webgpu";
-import { Builder, chance, join, Spot, type Surface, type UV, type V3, type XZ } from "./build";
-import type { Plan } from "./plan";
+import { Builder, chance, join, Spot, whole, type Surface, type UV, type V3, type XZ } from "./build";
+import type { Outside, Plan } from "./plan";
 import { triangles } from "./solids";
 
 /** Craigie Hall's own materials: the longest of these passages leads there. No photo shows any of them. */
-const WALL: Surface = ["concrete#b3a58d", 0xb3a58d];
+const CRAIGIE: Surface = ["concrete#b3a58d", 0xb3a58d];
 const GLASS: Surface = ["glass#4e585c", 0x4e585c];
-const ROOF: Surface = ["roof#b9b2a3", 0xb9b2a3];
+const FLAT: Surface = ["roof#b9b2a3", 0xb9b2a3];
 /** Metres of floor and roof beyond the room itself. */
 const UNDER = 0.35;
 const OVER = 0.35;
@@ -16,16 +16,30 @@ const SKIN = 0.22;
 /** A window of the room: its lower left corner on the inner wall, seen from inside. */
 export interface Pane { spot: Spot; wide: number; high: number }
 
+/** One mesh to be. Beyond `seen` metres nobody can make it out. */
+export interface Skin { material: string; geometry: BufferGeometry; seen: number }
+
+/** Connectors stand deep in a slot between two buildings. */
+const SEEN = 80;
+
 /**
  * The outside of passages that stand free between two buildings and belong to neither: walls, windows, underside,
- * roof and piers, one geometry per material. All sheets look outwards, so people inside never see them.
+ * roof and piers, one geometry per material; and a small one for each connector. All sheets look outwards, so people inside never see them.
  */
-export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: number, z: number) => number): Map<string, BufferGeometry> {
+export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
+  const bridges = outsides.filter((o) => o.wall === undefined);
+  return [...skins(bridges, panes, ground), ...outsides.filter((o) => o.wall !== undefined).flatMap((o) => skins([o], [], ground).map((skin) => ({ ...skin, seen: SEEN })))];
+}
+
+function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
   const build = new Builder(() => [0, 0, 0, 0]);
   const flat = (p: V3): UV => [p[0], p[2]];
-  for (const { y, h, ring, ends, frames } of outsides) {
+  for (const { y, h, ring, ends, frames, wall } of outsides) {
+    // A connector is small: its walls and roof share one material, each with its own colour.
+    const [WALL, ROOF] = wall === undefined ? [CRAIGIE, FLAT] : [["concrete#vertex", wall] as Surface, ["concrete#vertex", FLAT[1]] as Surface];
     const corners = Array.from({ length: ring.length / 2 }, (_, k): XZ => [ring[k * 2]!, ring[k * 2 + 1]!]);
-    const [low, top] = [y - UNDER, y + h + OVER];
+    const low = wall === undefined ? y - UNDER : Math.min(...corners.map(([x, z]) => ground(x, z))) - 0.3;
+    const top = y + h + OVER;
     corners.forEach((p, k) => {
       if (ends.includes(k)) return;
       const q = corners[(k + 1) % corners.length]!;
@@ -41,6 +55,7 @@ export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: 
       const at = ([x, z]: XZ, up: number): V3 => [x, up, z];
       build.open = 1;
       build.polygon(ROOF, [at(c, top), at(b, top), at(a, top)], flat, 0.2);
+      if (wall !== undefined) continue;
       build.open = 0.25;
       build.polygon(WALL, [at(a, low), at(b, low), at(c, low)], flat, 0.35);
     }
@@ -66,16 +81,16 @@ export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: 
       build.polygon(GLASS, [s.at(a, 0, 0), s.at(b, 0, 0), s.at(b, high, 0), s.at(a, high, 0)], (p, i) => [i === 1 || i === 2 ? b : a, 0.85 + p[1] - s.y], (p) => (p[1] - s.y > high / 2 ? 0.1 : 0.35), [0, 1, 1, 0], random);
     }
     // A frame in front, with a bar in the middle and a sill.
-    for (const u of [-0.06, wide / 2 - 0.03, wide]) s.box(build, WALL, u, u + 0.06, -0.06, high + 0.06, -0.03, 0.03, "flr", 0.1, 0.4);
-    s.box(build, WALL, 0, wide, high, high + 0.06, -0.03, 0.03, "fb", 0.1, 0.4);
-    s.box(build, WALL, -0.1, wide + 0.1, -0.08, 0, -0.03, 0.08, "flrtb", 0.2, 0.5);
+    for (const u of [-0.06, wide / 2 - 0.03, wide]) s.box(build, CRAIGIE, u, u + 0.06, -0.06, high + 0.06, -0.03, 0.03, "flr", 0.1, 0.4);
+    s.box(build, CRAIGIE, 0, wide, high, high + 0.06, -0.03, 0.03, "fb", 0.1, 0.4);
+    s.box(build, CRAIGIE, -0.1, wide + 0.1, -0.08, 0, -0.03, 0.08, "flrtb", 0.2, 0.5);
   }
-  return new Map([...build.done()].map(([name, part]) => {
-    const geometry = join([part]);
+  return [...build.done()].map(([material, part]) => {
+    const geometry = whole(join([part]));
     // Only rooms carry their own light.
     geometry.deleteAttribute("indoor");
-    return [name, geometry];
-  }));
+    return { material, geometry, seen: Infinity };
+  });
 }
 
 /** Whether a point lies within half a metre of an outline. */

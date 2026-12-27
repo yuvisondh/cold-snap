@@ -9,6 +9,7 @@ from shapely import STRtree, contains_xy, make_valid, prepare, union_all
 from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import fetch_streets  # noqa: E402
 import lay_ground  # noqa: E402
 
 DATA = Path(__file__).parent.parent
@@ -168,6 +169,11 @@ def test_courts_drain_and_walks_have_manholes(road, built):
         assert not wrong, (name, wrong[:5])
 
 
+def test_no_strip_of_lawn_is_too_narrow_to_mow():
+    """Two surveys leave gaps between walks that belong together: 252 of them, 890 m2, before they were paved."""
+    assert lay_ground.strips(lay_ground.kinds()).area < 40
+
+
 def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     """2.5 m deep and 0.6 m wider than the frame on each side, with a way to the walks of the campus, which are 1.2 m wide or more."""
     clear = area("clear")
@@ -227,20 +233,74 @@ def test_paving_does_not_climb_walls(built):
     high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
     # What is left are real slopes beside a wall. The loading ramp of MacEwan Hall is one between walls.
     high = [h for h in high if not (-381 < h[0] < -369 and 56 < h[1] < 64)]
+    # A pocket over the eastern court of Murray Fraser Hall. It lies under the paving of the plaza: nobody stands on the ground there.
+    high = [h for h in high if not (107 < h[0] < 112 and 95 < h[1] < 100)]
     assert len(high) < 45, high
     assert high[0][2] < 0.9, high[:5]
     assert not [h for h in high if 62 < h[0] < 126 and 62 < h[1] < 132], high
 
 
 def test_the_plaza_meets_the_west_door_of_professional_faculties():
-    """Half a metre to 7 m out and as wide as the door the ground stays within a step below the floor; the terrace behind the wall keeps its height."""
+    """Half a metre to 7 m out and as wide as the door the ground stays within a step below the floor."""
     door = next(d for d in lay_ground.public_doors() if d["place"] == "PF" and d["x"] < 100)
     out, side = (v.ravel() for v in np.meshgrid(np.arange(0.2, 7, 0.4), np.arange(-1.5, 1.6, 0.5)))
     ground = ground_at(door["x"] + door["ax"] * out - door["az"] * side, door["z"] + door["az"] * out + door["ax"] * side)
     assert ground.max() < door["y"] + 0.02 and ground.min() > door["y"] - 0.5
     assert ground[out < 1.5].min() > door["y"] - 0.2
-    walk = np.linspace([97.6, 74.2], [101.9, 92.7], 80)
-    assert np.ptp(ground_at(*walk.T)) < 0.15
+
+
+def test_the_ground_stays_under_the_plaza_that_the_models_draw():
+    """No lawn or paving looks through the plaza of Murray Fraser Hall and the terrace of Professional Faculties. On the walks
+    over them the ground is less than half a metre lower, which is how the page knows that people walk on the floor there."""
+    outline, floor = fetch_streets.plaza()
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(60, 130, 0.25), np.arange(60, 135, 0.25)))
+    on = contains_xy(outline.buffer(-0.02), x, z)
+    x, z = x[on], z[on]
+    assert len(x) > 20000
+    assert (ground_at(x, z) - floor(x, z)).max() < 0
+    assert outline.buffer(-0.4).difference(area("inside")).area < 1
+    for e in PATHS["edges"]:
+        if e["kind"] != "outdoor":
+            continue
+        ends = [PATHS["nodes"][e[k]] for k in "ab"]
+        line = LineString([(ends[0]["x"], ends[0]["z"]), *e.get("pts", []), (ends[1]["x"], ends[1]["z"])]).intersection(outline.buffer(-0.5))
+        for q in (line.interpolate(m) for m in np.arange(0, line.length, 0.5)):
+            below = floor(q.x, q.y) - ground_at(np.array(q.x), np.array(q.y))
+            assert below < 0.48 or below > 2.5, (e["a"], e["b"], q, below)  # or else a storey below
+
+
+def test_parked_cars_stand_on_even_ground():
+    x, z, heading = np.array(CITY["stalls"]).T
+    inner = (np.abs(x + 324) < 916) & (np.abs(z - 52) < 788)
+    x, z, dx, dz = x[inner], z[inner], np.sin(np.radians(heading[inner])), -np.cos(np.radians(heading[inner]))
+    wheels = [ground_at(x + dx * a - dz * b, z + dz * a + dx * b) for a in (-1.7, 1.7) for b in (-0.8, 0.8)]
+    assert np.abs(wheels[0] - wheels[1] - wheels[2] + wheels[3]).max() < 0.3
+
+
+def test_flights_end_on_ground_that_people_can_walk():
+    """The ground runs on from the top and the foot of outdoor steps, not up or down a bank. The first metre behind a flight
+    along the wall of the engineering blocks once climbed 76 %."""
+    steep = []
+    for s in MAPPED["steps"]:
+        points = np.array(s["p"]).reshape(-1, 2)
+        for end, before in ((points[0], points[1]), (points[-1], points[-2])):
+            way = (end - before) / np.hypot(*(end - before))
+            at = [end + way * k for k in (0.3, 1.3)]
+            slope = float(ground_at(*at[1]) - ground_at(*at[0]))
+            if abs(slope) > 0.4:
+                steep.append((*end.round(1).tolist(), round(slope, 2)))
+    assert not steep
+
+
+def test_the_ground_meets_the_sill_of_every_public_door():
+    """No step of more than a stair's riser at the sill, and nothing steep in the first metre."""
+    off = []
+    for d in lay_ground.public_doors():
+        for out in (0.1, 0.3, 1.0):
+            by = float(ground_at(np.array(d["x"] + d["ax"] * out), np.array(d["z"] + d["az"] * out))) - d["y"]
+            if abs(by) > 0.2:
+                off.append((d["place"], d["id"], out, round(by, 2)))
+    assert not off, off
 
 
 def test_the_ground_under_the_tracks_is_the_survey():
@@ -261,6 +321,31 @@ def test_the_rim_of_the_height_grid_is_the_survey():
 def test_no_ground_is_drawn_behind_public_doors():
     pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
     gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0) for r in CITY["inside"]])
+    pieces = json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]
+    floors = [(p["y"], Polygon(pairs(p["rings"][0]))) for p in pieces if "y" in p]
     for d in lay_ground.public_doors():
         for back in (0.4, 1.2, 1.8):  # Interiors' floors go at least this deep.
             assert contains_xy(gone, d["x"] - d["ax"] * back, d["z"] - d["az"] * back), (d["place"], d["x"], d["z"], back)
+        between = any(abs(y - d["y"]) < 1.5 and f.contains(Point(d["x"] + d["ax"] * 1.2, d["z"] + d["az"] * 1.2)) for y, f in floors)  # From one building into the next.
+        for out in (0.1, 0.3, 0.6):
+            assert between or not contains_xy(gone, d["x"] + d["ax"] * out, d["z"] + d["az"] * out), (d["place"], d["x"], d["z"], out)
+
+
+def test_no_ground_is_drawn_on_the_floors_of_rooms():
+    """The rim of ground along the walls ends where a floor begins; before, 230 m2 of floor lay under it."""
+    pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
+    gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0.1) for r in CITY["inside"]])
+    solid = lay_ground.buildings().difference(lay_ground.outdoors()).buffer(-0.05)
+    prepare(gone), prepare(solid)
+    under = 0
+    for p in json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]:
+        if "slope" in p:
+            continue
+        floor = Polygon(pairs(p["rings"][0]), [pairs(h) for h in p["rings"][1:]]).buffer(0)
+        x0, z0, x1, z1 = floor.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, 0.25), np.arange(z0, z1, 0.25)))
+        at = contains_xy(floor, x, z) & contains_xy(solid, x, z) & ~contains_xy(gone, x, z)
+        if at.any():
+            above = ground_at(x[at], z[at]) - p["y"]
+            under += ((above > 0.02) & (above < p["h"])).sum() / 16
+    assert under < 4, under

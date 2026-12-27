@@ -25,7 +25,7 @@ export class View {
   private readonly holders = new Map<string, Set<string>>();
   /** Squares seen from here, however far away, with the last look around that found them. */
   private readonly seen = new Map<string, number>();
-  private line = 0;
+  private line = LINES;
   private look = 0;
   private from: Eye = { x: Infinity, y: 0, z: 0 };
   private here = "";
@@ -59,11 +59,10 @@ export class View {
 
   /**
    * Squares along the lines of sight of an eye in a room. Every call follows some more lines, or all of them after a
-   * jump, and nobody who stands still looks around twice.
+   * `jump`, and nobody who stands still looks around twice.
    */
-  inside({ x, y, z }: Eye): string[] {
+  inside({ x, y, z }: Eye, jump: boolean): string[] {
     const moved = Math.hypot(x - this.from.x, y - this.from.y, z - this.from.z);
-    const jump = moved > 8;
     if (jump) this.seen.clear();
     if (jump || (moved > 0.3 && this.line >= LINES)) [this.line, this.from] = [0, { x, y, z }];
     if (this.line < LINES) {
@@ -82,7 +81,7 @@ export class View {
   /** The same through the doors nearby, for an eye outside. */
   through(doors: Door[], eye: { x: number; z: number }): string[] {
     this.seen.clear();
-    this.from.x = Infinity;
+    [this.from.x, this.line] = [Infinity, LINES];
     for (const { x, y, z, ax, az } of doors) {
       for (let across = -1.2; across <= 1.2; across += 0.2) {
         const [px, pz] = [x + az * across, z - ax * across];

@@ -76,4 +76,5 @@ def build(b):
                 slot(part)
     north = tower.side("N")[0]
     north.sign("EARTH SCIENCES", north.width / 2 - 1.9, 4.25, 0.3, "metal#e8e8e4", d=0.12)
+    b.slopes(b.spec["roof"]["material"])
     b.rest()
