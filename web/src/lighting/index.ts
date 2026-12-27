@@ -76,8 +76,8 @@ export async function create(world: World): Promise<Module> {
   let shaded = false;
   /** Where the last picture was taken from. */
   const seen = new Vector3();
-  let frame = 0;
   const looking = new Vector3();
+  let frame = 0;
   /** When sun, moon and stars were last put in their places. */
   let placed = 0;
   let exposure = 1;
@@ -133,6 +133,7 @@ export async function create(world: World): Promise<Module> {
       for (const name of OWN) blend(light[name].value, next[name]);
       shared.night.value += (next.night - shared.night.value) * ease;
       light.opening.value += (next.opening - light.opening.value) * ease;
+      light.fill.value += (next.fill - light.fill.value) * ease;
       // Half a second moves the sun by less than anyone can see, and working out the moon leaves a lot to clean up.
       if (rush || Math.abs(time - placed) > 500) {
         placed = time;

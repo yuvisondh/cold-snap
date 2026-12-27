@@ -108,7 +108,7 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       const found = vec4(0).toVar();
       // Under a roof the outdoor probes know nothing. Rooms bring their own light and a share of the sky.
       If(inside.a.lessThan(0), () => {
-        found.assign(outside);
+        found.assign(vec4(outside.rgb.mul(light.fill), outside.a));
       }).Else(() => {
         found.assign(vec4(inside.rgb.add(shared.skyLight.mul(inside.a)), inside.a));
       });
