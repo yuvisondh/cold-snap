@@ -121,7 +121,7 @@ function spread<T>(files: Map<number, T[]>, thing: T, x: number, z: number, reac
 }
 
 /** Metres that gravel lies lower beside the rails, so that the stones under them run out on it. */
-const DISH = 0.14;
+const DISH = 0.17;
 
 export class Tiles {
   private readonly low: Area;

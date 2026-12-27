@@ -256,7 +256,7 @@ def levels():
     for i in np.flatnonzero(shapely.contains_xy(lay_ground.between_tracks().buffer(2.5).intersection(lay_ground.PAST_PLATFORM), x, z)):
         rail = shapely.ops.nearest_points(tracks, Point(x.flat[i], z.flat[i]))[0]
         c, r = round((rail.x - meta["x"]) / meta["cell"]), round((rail.y - meta["z"]) / meta["cell"])
-        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.22, 2)])
+        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.19, 2)])
     return out
 
 
