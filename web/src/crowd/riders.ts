@@ -1,3 +1,4 @@
+import type { Figure } from "./figures";
 import type { World } from "../world/world";
 import { calgary, commute } from "./schedule";
 import type { Crowd, Ground, Person, Scene } from "./sim";
@@ -22,6 +23,9 @@ interface Boarding {
   door: string;
   at: number;
 }
+
+/** Nobody waits under a roof or rides with an open umbrella. */
+const underCover = (figure: Figure) => figure.umbrella;
 
 export class Riders {
   private readonly going = new Map<Person, Boarding>();
@@ -84,7 +88,7 @@ export class Riders {
       const side: Side = crowd.random() < 0.6 ? "west" : "east"; // more people go downtown
       const spot = this.spotOn(platform, side);
       if (!spot) continue;
-      const p = crowd.add(middle.x, middle.z, null);
+      const p = crowd.add(middle.x, middle.z, null, underCover);
       p.deck = true;
       p.stop = side;
       p.then = "wait";
@@ -137,7 +141,7 @@ export class Riders {
       const spot = spots[Math.floor(crowd.random() * spots.length)]!;
       if (crowd.people.some((p) => Math.hypot(p.pose.x - spot.x, p.pose.z - spot.z) < 0.9)) continue;
       if (crowd.clock > 3 && !scene.hidden(spot.x, spot.z)) continue;
-      const p = crowd.add(spot.x, spot.z, null);
+      const p = crowd.add(spot.x, spot.z, null, underCover);
       crowd.put(p, spot.x, spot.z, spot.heading + (crowd.random() - 0.5) * 60);
       p.stop = stop.id;
       p.then = "wait";
@@ -223,7 +227,7 @@ export class Riders {
     } else points.push({ x: door.x + ox * 2.2, y: this.ground.heightAt(door.x + ox * 2.2, door.z + oz * 2.2), z: door.z + oz * 2.2 });
     const track = trackAlong(points, 0.25);
     if (!track) return;
-    const p = crowd.add(inside.x, inside.z, null);
+    const p = crowd.add(inside.x, inside.z, null, underCover);
     crowd.put(p, inside.x, inside.z, door.heading, inside.y);
     p.deck = deck;
     p.pace = 1.25 + crowd.random() * 0.3;

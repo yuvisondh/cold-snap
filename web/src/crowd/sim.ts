@@ -164,10 +164,16 @@ export class Crowd {
     this.after = new Int16Array(rows);
   }
 
-  /** New clothes for everybody, for another season. */
-  recast(cast: Cast): void {
+  /** New clothes for everybody, for another season. With `same` they are the same people in the same order, who only put up a hood or an umbrella. */
+  recast(cast: Cast, same = false): void {
+    const old = this.cast.figures;
     this.cast = cast;
     for (const p of this.people) {
+      if (same) {
+        p.figure = cast.figures[old.indexOf(p.figure)]!;
+        p.reading &&= p.figure.phone;
+        continue;
+      }
       p.figure = this.choose(p.figure.sex, p.pose.x, p.pose.z, p.group);
       p.reading &&= p.figure.phone;
       cast.dress(p);
@@ -381,9 +387,9 @@ export class Crowd {
     const seat = this.people.some((p) => p.sweeping) ? null : this.seat(scene, scene.reach * 0.6, fresh);
     if (!seat || !this.free.length) return 0;
     const a = seat.heading * RAD;
-    const [x, z] = [seat.x + Math.sin(a) * 0.72, seat.z - Math.cos(a) * 0.72];
+    const [x, z] = [seat.x + Math.sin(a) * 0.66, seat.z - Math.cos(a) * 0.66];
     if (seat.table || this.ground.kindAt(x, z) === "building" || this.people.some((p) => Math.hypot(p.pose.x - x, p.pose.z - z) < 1.2)) return 0;
-    const p = this.add(x, z, null);
+    const p = this.add(x, z, null, (figure) => figure.phone || figure.umbrella); // both hands free
     this.put(p, x, z, seat.heading + 180);
     Object.assign(p, { sweeping: true, reading: false, until: this.clock + 25 + this.random() * 40, then: "join" });
     return 1;
@@ -409,11 +415,11 @@ export class Crowd {
     return seats.length;
   }
 
-  /** Puts a new person on the stage, standing. The caller says where they go. */
-  add(x: number, z: number, group: Group | null): Person {
+  /** Puts a new person on the stage, standing. The caller says where they go, and which figures do not fit there. */
+  add(x: number, z: number, group: Group | null, unfit?: (figure: Figure) => boolean): Person {
     const row = this.free.pop();
     if (row === undefined) throw new Error("No room for more people");
-    const figure = this.choose(null, x, z, group);
+    const figure = this.choose(null, x, z, group, unfit);
     const still = this.cast.clip(figure.sex, this.random() < 0.5 ? "idle" : "breathe");
     const person: Person = {
       row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
@@ -449,7 +455,7 @@ export class Crowd {
   }
 
   /** Someone unlike the people around: the same face or the same outfit should be far away. */
-  private choose(sex: Sex | null, x: number, z: number, group: Group | null): Figure {
+  private choose(sex: Sex | null, x: number, z: number, group: Group | null, unfit?: (figure: Figure) => boolean): Figure {
     const figures = sex ? this.cast.figures.filter((f) => f.sex === sex) : this.cast.figures;
     let best = figures[0]!;
     let most = -1;
@@ -461,7 +467,8 @@ export class Crowd {
         const far = Math.hypot(p.pose.x - x, p.pose.z - z);
         nearest = Math.min(nearest, p.figure === figure ? far : far * 1.6);
       }
-      if (group?.members.some((m) => m.figure.person === figure.person)) nearest = 0;
+      // Friends walk closer than two umbrellas are wide.
+      if (group?.members.some((m) => m.figure.person === figure.person || (m.figure.umbrella && figure.umbrella)) || unfit?.(figure)) nearest = 0;
       if (nearest > most) [most, best] = [nearest, figure];
     }
     return best;
@@ -757,7 +764,7 @@ export class Crowd {
     const { clip } = pose;
     const habit = (p.seed * 7.31) % 1;
     const rest = p.slip > 0 || p.sweeping ? null : habit < 0.12 + chill * 0.43 ? "pockets" : p.figure.bag && habit > 0.8 ? "strap" : null;
-    const upper = p.seated ? (p.reading ? "phone" : p.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
+    const upper = p.figure.umbrella && !p.sweeping && p.slip <= 0 ? "umbrella" : p.seated ? (p.reading ? "phone" : p.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
       : p.pace > 2 ? null : p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : rest;
     if (upper && pose.upper?.name !== upper && pose.upperShare > 0.05) pose.upperShare -= dt * 3; // let go of one thing first
     else if (upper) {

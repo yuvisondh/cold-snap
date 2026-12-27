@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { vec3 } from "three/tsl";
+import { NodeMaterial, PerspectiveCamera } from "three/webgpu";
+import { describe, expect, it } from "vitest";
+import type { World } from "../world/world";
+import { chooseFigures, Wardrobe } from "./figures";
+import { Library } from "./library";
+import { Motion, POSE } from "./motion";
+import { makePose } from "./people";
+import { CrowdRenderer, type Actor } from "./renderer";
+
+const read = (name: string) => readFileSync(new URL(`../../public/people/${name}`, import.meta.url));
+const json = (name: string) => JSON.parse(read(name).toString());
+
+describe("last frame's pose", () => {
+  it("is never an old one, so nobody smears who comes back into sight", () => {
+    const library = new (Library as unknown as new (...of: unknown[]) => Library)(json("people.json"), new Uint8Array(gunzipSync(read("low.bin.gz"))), {}, {});
+    const raw = read("motion.bin");
+    const motion = new Motion(json("motion.json"), new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2));
+    const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+    const world = { tier: "laptop", camera, material: () => ({ with: () => Object.assign(new NodeMaterial(), { normalNode: vec3(0, 1, 0) }) }) } as unknown as World;
+    const wardrobe = new Wardrobe(library, chooseFigures(library, "cool", 2, 1), true);
+    const renderer = new CrowdRenderer(world, library, motion, wardrobe, 2);
+    const actor: Actor = { row: 1, figure: wardrobe.figures[1]!, pose: makePose(motion.clip("f", "breathe"), () => 0.5), shown: true, seed: 0.5 };
+    const inside = renderer as unknown as { poses: { image: { data: Float32Array } }[]; frame: number };
+    /** Shows one frame with the person here, and says how far they moved since the frame before, as the picture is told. */
+    const moved = (x: number, z: number) => {
+      Object.assign(actor.pose, { x, y: 0, z });
+      renderer.update([actor]);
+      const [now, last] = [0, 1].map((k) => inside.poses[(inside.frame + k) & 1]!.image.data.subarray(POSE, 2 * POSE));
+      return Math.hypot(now![3]! - last![3]!, now![11]! - last![11]!);
+    };
+    expect(moved(0, -10)).toBe(0);
+    expect(moved(0.02, -10)).toBeCloseTo(0.02, 4);
+    for (const z of [60, 62, 64]) moved(0, z); // far behind the camera nobody is drawn
+    expect(moved(0, -20)).toBe(0);
+    expect(moved(0.02, -20)).toBeCloseTo(0.02, 4);
+  });
+});
