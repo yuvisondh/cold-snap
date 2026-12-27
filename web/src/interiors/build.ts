@@ -20,6 +20,9 @@ export type Baked = Map<string, Part>;
 /** Families that a phone draws as plain paint, to save draws. */
 const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile"]);
 
+/** The family of faces that nobody sees. They keep the sun out of the rooms. */
+export const SHADE = "shade";
+
 const tints = new Map<number, [number, number, number]>();
 /** The materials square these bytes to get linear colour. */
 function tintOf(colour: number): [number, number, number] {
@@ -54,6 +57,20 @@ export class Builder {
     return light;
   }
 
+  private bucket(name: string): Bucket {
+    let bucket = this.buckets.get(name);
+    if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
+    return bucket;
+  }
+
+  /** A flat, convex polygon that only throws a shadow. */
+  shade(points: readonly V3[]): void {
+    const { position, index } = this.bucket(SHADE);
+    const first = position.length / 3;
+    for (const p of points) position.push(...p);
+    for (let i = 2; i < points.length; i++) index.push(first, first + i - 1, first + i);
+  }
+
   /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` and `edge` may differ per corner. */
   polygon([family, colour]: Surface, points: readonly V3[], uv: (p: V3, i: number) => UV, dirt: number | ((p: V3) => number) = 0, edge: number | readonly number[] = 0, random = 0.5): void {
     const a = points[0]!;
@@ -69,8 +86,7 @@ export class Builder {
     if (size < 1e-8) return;
     [nx, ny, nz] = [nx / size, ny / size, nz / size];
     const name = this.simple && SIMPLE.has(family) ? "paint" : family;
-    let bucket = this.buckets.get(name);
-    if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
+    const bucket = this.bucket(name);
     const first = bucket.position.length / 3;
     // Floors and ceilings end right at a wall. Their light is taken a little inside, or it would come from behind the wall too.
     const flat = Math.abs(ny) > 0.7 ? 0.03 : 0;
