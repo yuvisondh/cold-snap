@@ -103,16 +103,18 @@ export class Ramps {
     });
     shape.at().face(rings[0]!).face([...rings[1]!].reverse());
     if (Math.max(...ends.map((e) => e.top - e.floor)) < FALL) return;
-    // Railing of round steel: a post every two metres, a handrail and a bar at half height.
-    const [a, b] = ends as [typeof ends[0], typeof ends[0]];
-    const post = (t: number, y: number): P3 => [a.x + (b.x - a.x) * t, a.top + (b.top - a.top) * t + y, a.z + (b.z - a.z) * t];
-    const sides = shape.near ? 6 : 4;
+    const [a, b] = ends.map(({ x, z, top }): P3 => [x, top, z]) as [P3, P3];
+    this.railing(a, b, shape);
+  }
+
+  /** Railing of round steel on a wall top: a post every two metres, a handrail and a bar at half height. */
+  private railing(a: P3, b: P3, shape: Shape): void {
+    const post = (t: number, y: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + y, a[2] + (b[2] - a[2]) * t];
     shape.use("tinted", "#6d7276", { wear: 0.3 });
-    for (const y of [0.98, 0.52]) shape.tube([post(0, y), post(1, y)], 0.021, sides);
-    if (shape.near) {
-      const n = Math.max(Math.round((to - from) / 2), 1);
-      for (let i = 0; i < n; i++) shape.tube([post((i + 0.5) / n, -0.02), post((i + 0.5) / n, 0.98)], 0.021, 6);
-    }
+    for (const y of [0.98, 0.52]) shape.tube([post(0, y), post(1, y)], 0.021, shape.near ? 6 : 4);
+    if (!shape.near) return;
+    const n = Math.max(Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2), 1);
+    for (let i = 0; i < n; i++) shape.tube([post((i + 0.5) / n, -0.02), post((i + 0.5) / n, 0.98)], 0.021, 6);
   }
 
   /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */
@@ -136,6 +138,7 @@ export class Ramps {
     shape.face([at(-wide, floor - 0.1, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(-wide, floor - 0.1, -0.35)]);
     shape.face([at(wide, high, 0), at(wide, floor - 0.1, 0), at(wide, floor - 0.1, -0.35), at(wide, high, -0.35)]);
     shape.face([at(-wide, high, 0), at(wide, high, 0), at(wide, high, -0.35), at(-wide, high, -0.35)]);
+    this.railing(at(-half - THICK, top, -THICK / 2), at(half + THICK, top, -THICK / 2), shape);
     // Slats of the door.
     const slats = shape.near ? 24 : 1;
     const step = (high - floor + 0.1) / slats;

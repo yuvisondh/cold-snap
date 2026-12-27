@@ -67,7 +67,7 @@ describe("ramps", () => {
   };
 
   test("run on their floor between upright walls, with level ground behind them", () => {
-    expect(mapped.ramps.length).toBeGreaterThan(4);
+    expect(mapped.ramps.length).toBe(8);
     const loose = [];
     for (const row of mapped.ramps) {
       for (let i = 1; i < row.f.length - 1; i++) {

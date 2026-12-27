@@ -187,3 +187,26 @@ def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     assert count > 110
     assert not short, short
     assert not lonely, lonely
+
+
+def ramp_walls():
+    """Upright sides of all ramps. Left of a way going along (dx, dz) is (dz, -dx)."""
+    out = []
+    for r in MAPPED["ramps"]:
+        at = list(zip(r["p"][::2], r["p"][1::2]))
+        for i, (a, b) in enumerate(zip(at, at[1:])):
+            long = Point(a).distance(Point(b))
+            dx, dz = (b[0] - a[0]) / long, (b[1] - a[1]) / long
+            for rim, o in ((r["l"], r["w"] / 2 + 0.15), (r["r"], -r["w"] / 2 - 0.15)):
+                if max(rim[i] - r["f"][i], rim[i + 1] - r["f"][i + 1]) > 0.35:
+                    out.append(LineString([(a[0] + dz * o, a[1] - dx * o), (b[0] + dz * o, b[1] - dx * o)]))
+    return union_all(out)
+
+
+def test_no_public_door_opens_onto_the_wall_of_a_ramp():
+    walls = ramp_walls()
+    assert walls.length > 150
+    doors = [d for d in json.loads((DATA / "osm" / "openings.json").read_text()) if d["kind"] == "door"]
+    met = [(d["place"], round(d["x"]), round(d["z"])) for d in doors
+           if LineString([(d["x"] + d["ax"] * o, d["z"] + d["az"] * o) for o in (0.3, 4)]).intersects(walls)]
+    assert not met, met

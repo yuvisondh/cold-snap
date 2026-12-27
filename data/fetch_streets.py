@@ -174,12 +174,23 @@ def doorsteps(height):
 # Roads and courts cut into the ground between upright walls. The City's 2 m heights turn those walls into slopes.
 # Middle line (deep end last), width between the walls, and what is at the deep end.
 RAMPS = [
-    ([(-263, -101.9), (-220.9, -101.9)], 7.0, "portal"),  # service road below the lawn north of MacEwan Student Centre
-    ([(-358.5, 92.0), (-376.9, 58.7)], 5.4, "building"),  # loading ramp of MacEwan Hall
-    ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),  # sunken way between Craigie Hall and Murray Fraser Hall
-    ([(-151.5, 303.0), (-129.6, 290.8)], 6.0, "building"),  # road below the parking of the kinesiology complex
-    ([(134.7, 33.8), (143.1, 48.1)], 5.0, "building"),  # lawn below the walk to Social Sciences
-    ([(-214.4, -228.3), (-221.0, -228.3)], 4.0, "building"),  # court of the engineering blocks
+    # Service road below the lawn north of MacEwan Student Centre. OpenStreetMap way 95030940 (layer -1) goes on below
+    # ground exactly at the deep end. Guess: the look of the roller door.
+    ([(-263, -101.9), (-220.9, -101.9)], 7.0, "portal"),
+    # Loading ramp of MacEwan Hall. City's ground only.
+    ([(-358.5, 92.0), (-376.9, 58.7)], 5.4, "building"),
+    # Sunken way between Craigie Hall and Murray Fraser Hall. City's ground only.
+    ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),
+    # Road below the parking of the kinesiology complex. City's ground only.
+    ([(-151.5, 303.0), (-129.6, 290.8)], 6.0, "building"),
+    # Lawn below the walk to Social Sciences. City's ground only.
+    ([(134.7, 33.8), (143.1, 48.1)], 5.0, "building"),
+    # Court of the engineering blocks. City's ground, and a railing on OpenStreetMap along its edge.
+    ([(-214.4, -228.3), (-221.0, -228.3)], 4.0, "building"),
+    # Yard west of the Olympic Oval. City's ground, and the retaining wall on OpenStreetMap.
+    ([(-527.1, 129.4), (-517.4, 147.4)], 6.0, "building"),
+    # Crowchild Trail below the road to the station. City's ground only.
+    ([(454.2, -257.0), (482.7, -195.0)], 5.0, "open"),
 ]
 LOW = 0.35  # metres; lower sides stay slopes
 
@@ -1013,8 +1024,9 @@ def main():
     items.append({"k": "guide", "x": SEEN_GUIDE[0], "z": SEEN_GUIDE[1], "h": 60, "t": ""})
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
-    walls = [{"p": flat(LineString(t["points"]).simplify(0.1).coords), "k": "wall"} for t in things
+    walls = [LineString(t["points"]).simplify(0.1).difference(SUNK) for t in things  # ramps bring their own walls
              if t["kind"] in ("barrier=retaining_wall", "barrier=wall", "barrier=jersey_barrier") and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
+    walls = [{"p": flat(l.coords), "k": "wall"} for w in walls for l in getattr(w, "geoms", [w]) if l.length > 1]
 
     credit = "Contains information licensed under the Open Government Licence - City of Calgary"
     write(OUT, {
