@@ -147,6 +147,8 @@ export class Builder {
       for (const n of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
         if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > crease) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
       }
+      // On the centre line the mirrored half joins in: the sideways parts cancel out.
+      if (mirror && point(k, j)[0] === 0 && 1 - 2 * own[0] * own[0] > crease) sum[0] = 0;
       const length = Math.hypot(...sum) || 1;
       return [sum[0] / length, sum[1] / length, sum[2] / length];
     };
