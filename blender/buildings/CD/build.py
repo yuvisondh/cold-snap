@@ -2,7 +2,7 @@
 of windows, the ones between them only windows, and the inner corners are glass. World heights."""
 from kit import city
 
-BRICK, TEAL, PALE, SILVER = "brick#c19a62", "metal#2f7f7c", "metal#a9c9c8", "metal#d3d8d8"
+BRICK, TEAL, PALE, SILVER = "brick#bd9853", "metal#2f7f7c", "metal#a9c9c8", "metal#d3d8d8"
 WHITE, GLASS, GREEN, YELLOW, ROOF = "metal#e6e8e7", "glass#6f8688", "metal#9fb0a3", "metal#d9ab35", "gravel#b8b9b7"
 FLOOR, FIRST = 3.0, 0.3  # The floors of all blocks are level.
 CORNERS = [(-618.6, 209.0), (-618.7, 222.8), (-556.2, 222.8), (-542.2, 217.4)]
