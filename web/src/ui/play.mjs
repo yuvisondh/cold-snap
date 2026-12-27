@@ -1,6 +1,6 @@
 /*
  * Plays a race or a walk on the built page like a person: real buttons, real keys (or thumbs), along the route the page plans.
- *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone] [scene=july] [extra=only=...]
+ *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone[=wide]] [scene=july] [extra=only=...]
  * Without `from` it starts at the C-Train station. `day=` moves the clock to that day, or to the next day whose race starts at the station.
  * `ranked` runs the race of the day and sends it to the local leaderboard; `walk` follows directions instead of racing.
  * Saves pictures as <name>-1-start.jpg and so on, prints a line every few seconds, and exits with 1 when something fails.
@@ -49,9 +49,10 @@ const floors = new Floors(plan.pieces), doors = liftDoors(plan);
 
 /** The laptop drives in a small window, because a slow machine drops frames in a large one, and only grows for pictures. */
 const LARGE = { width: 1280, height: 720 }, SMALL = { width: 800, height: 450 };
+const PHONE = phone === "wide" ? { width: 812, height: 375 } : { width: 375, height: 812 };
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 const context = await browser.newContext({
-  ...(phone ? { viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true } : { viewport: LARGE }),
+  ...(phone ? { viewport: PHONE, hasTouch: true, isMobile: true } : { viewport: LARGE }),
   timezoneId: "America/Edmonton", permissions: ["clipboard-read", "clipboard-write"],
 });
 if (ahead) await context.addInitScript(shiftClock, ahead);
@@ -116,7 +117,7 @@ function keysAndMouse() {
 async function thumbs() {
   const client = await context.newCDPSession(page);
   const touch = (type, points) => client.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
-  const [x, y] = [92, 690];
+  const [x, y] = [78, PHONE.height - 154];
   let held = false;
   return {
     async go(turn, run) {
@@ -313,7 +314,7 @@ try {
       // The same race again: the best run so far sets off alone while this one stays at the start.
       await press("Again");
       await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-      await page.waitForTimeout(1200);
+      await page.waitForFunction(() => parseFloat(document.querySelector(".clock b")?.textContent.split(":")[1]) > 4.5, null, { timeout: 60000 });
       await shoot("own-ghost");
     }
   }

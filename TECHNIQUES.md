@@ -13,7 +13,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 | Real elevation | Terraces, berms, sunken courts, ramps, steps, retaining walls, banks along paths | streets | deeper |
 | Curbs, dividers and medians | Curb returns and ramps, planted and concrete medians, parking islands, wheel stops, edging strips | streets | deeper |
 | Pathways | Paving pattern, joints, borders, tactile plates, drains, edges sunk into the lawn | streets, materials | deeper |
-| Fences, walls and rails | Handrails, guard rails, chain-link, bollards, gates, bike shelters | dressing | new |
+| Fences, walls and rails | Handrails, guard rails, chain-link, bollards, gates, bike shelters | dressing | base |
 
 ## Shapes
 
@@ -38,9 +38,9 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 | Technique | Used for | Owner | State |
 |---|---|---|---|
 | Lamps | Path lamps, wall lights, bollard lights, lit steps and signs | streets, dressing | deeper |
-| Things people use | Chairs, benches, tables, umbrellas, bins, bike racks and parked bikes, planters, notice boards, posters | dressing | new |
-| Flags and banners | Flagpoles and lamp-post banners moving in the wind, plain colours without university marks | dressing | new |
-| Traces of use | Coffee cups, leaves in corners, salt buckets, shovels, cones, chalk, stickers, door mats | dressing | new |
+| Things people use | Chairs, benches, tables, bins, bike racks and parked bikes, planters, notice boards, posters | dressing | base |
+| Flags and banners | Flagpoles and lamp-post banners moving in the wind, plain colours without university marks | dressing | base |
+| Traces of use | Coffee cups, leaves in corners, salt buckets, shovels, cones, chalk, ash cans | dressing | base |
 | People and animals | Walking, sitting, waiting, talking in groups | crowd | base |
 
 ## Water and air
@@ -49,7 +49,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 |---|---|---|---|
 | Flow maps | Meltwater along gutters, water down drains and steps, drifting puddle ripples | materials, streets | deeper |
 | Planar reflection | Puddles, ponds, ice | materials | base |
-| Mist and steam | Ground mist on cold mornings, vent and manhole steam, blown snow; breath | weather; crowd | new |
+| Mist and steam | Blown snow and breath work; ground mist on cold mornings, vent and heating plant steam to build | weather; crowd (breath) | new |
 | Particle systems | Snow, rain, splashes, leaves | weather | base |
 | Turbulence | Clouds, haze, stains, wind in grass and flags | all | base |
 

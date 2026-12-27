@@ -8,6 +8,7 @@ import { create as lighting } from "../lighting";
 import { create as materials } from "../materials";
 import { create as nature } from "../nature";
 import { create as player } from "../player";
+import { create as sound } from "../sound";
 import { create as streets } from "../streets";
 import { create as ui } from "../ui";
 import { create as vehicles } from "../vehicles";
@@ -20,6 +21,7 @@ type Create = (world: World) => Promise<Module>;
 /** Load order matters: looks and light first, then the place, then who and what is in it. */
 const MODULES: Record<string, Create> = {
   materials, lighting, weather, buildings, interiors, streets, dressing, nature, vehicles, crowd, player, ui, distance,
+  sound,
 };
 
 export async function start(canvas: HTMLCanvasElement): Promise<void> {
