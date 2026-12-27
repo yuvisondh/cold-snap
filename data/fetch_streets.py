@@ -35,8 +35,9 @@ WORLD = box(-1246, -742, 598, 846)
 DECK = shapely.union_all([LineString([(218.2, -530.8), (277.2, -595.0)]), LineString([(267.4, -603.4), (210.0, -541.5)])]).buffer(9, cap_style="flat")
 # Strips other modules build on: the free-standing letters in front of HNSC.
 RESERVED = [LineString([(45, -5), (35, 1)])]
-# Path lamps on the mall and a guidepost that no survey lists, placed from two photographs that agree to about 1 m.
-SEEN_LAMPS = [(74.8, 35.8), (63.2, 17.4), (67.8, -6.8), (88.0, 32.0)]
+# Path lamps on the mall and in the court by the letters, and a guidepost, that no survey lists: placed from two photographs
+# each, which agree to about 1 m. The last lamp is seen in one only and may be 2 m off.
+SEEN_LAMPS = [(74.8, 35.8), (63.2, 17.4), (67.8, -6.8), (88.0, 32.0), (48.7, -0.2), (51.5, 7.1), (34.4, 7.6)]
 SEEN_GUIDE = (81.4, 37.3)
 # Compass direction of the rows of pavers in all courts; drains line up with them.
 BANDS = 60
