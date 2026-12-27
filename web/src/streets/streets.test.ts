@@ -240,9 +240,9 @@ describe("ploughed heaps", () => {
     const down = new Raycaster();
     for (const depth of [0.05, 0.2, 0.5]) {
       let [sum, count] = [0, 0];
-      heaps.forEach((heap, i) => {
+      heaps.forEach((heap) => {
         const [x, z, radius] = heap;
-        mesh.matrixWorld.copy(heapPlace(heap, i, depth, base)!);
+        mesh.matrixWorld.copy(heapPlace(heap, depth, base)!);
         for (let k = 0; k < 12; k++) {
           const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * radius];
           const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
@@ -258,6 +258,13 @@ describe("ploughed heaps", () => {
       });
       expect(count).toBeGreaterThan(500);
       expect(sum / count, `depth ${depth}`).toBeLessThan(0.03);
+    }
+  });
+
+  test("keep their shape when others go", () => {
+    const fewer = heapHeights(heaps.slice(1), base);
+    for (const [x, z, radius] of heaps.slice(60)) for (const [dx, dz] of [[0.5, 0], [0, 0.5], [-0.4, 0.3]] as const) {
+      expect(fewer(x + dx * radius, z + dz * radius, 0.2)).toBeCloseTo(heapAt(x + dx * radius, z + dz * radius, 0.2), 6);
     }
   });
 

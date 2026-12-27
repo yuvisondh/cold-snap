@@ -25,7 +25,7 @@ export interface CityStreets {
   drains: [number, number, number][];
   manholes: [number, number, number][];
   potholes: [number, number, number][];
-  heaps: [number, number, number][];
+  heaps: [number, number, number, number][];
 }
 
 /** x, z, arm direction, height, kind, 1 when painted green. */
@@ -61,7 +61,7 @@ export interface MappedStreets {
   trodden: number[][];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
-  /** Shovelled heaps at the corners of lawns: x, z, radius. */
+  /** Shovelled heaps at the corners of lawns: x, z, radius, turn. */
   heaps: CityStreets["heaps"];
 }
 

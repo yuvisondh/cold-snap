@@ -738,11 +738,12 @@ def for_cars(lot):
     return all(lot.centroid.distance(Point(x, z)) > r for x, z, r in SPORTS)
 
 
-def parking(kinds, blocked):
-    """Stalls as x, z, compass degrees. All stalls of a lot are parallel, in rows on both sides of straight aisles."""
+def parking(kinds, blocked, sports=False):
+    """Stalls as x, z, compass degrees, or those that sports courts would get. All stalls of a lot are parallel, in rows on both
+    sides of straight aisles."""
     stalls = []
     for paved in polygons(shapely.union_all(kinds["paved"]).buffer(0.05)):
-        if paved.area < 420 or not for_cars(paved):
+        if paved.area < 420 or for_cars(paved) == sports:
             continue
         # Lots that only touch through a driveway each have their own direction.
         cores = polygons(paved.buffer(-4.5))
@@ -988,11 +989,18 @@ def walk_details(foot, clear, area, built, steps):
     return wells, covers
 
 
-def snow_heaps(kinds, area, stalls, lines):
-    """Where ploughs leave their loads: convex corners and edges of parking lots, but never on a walking line. x, z, radius."""
+def turned(number):
+    """Every heap is turned another way, in radians."""
+    return round(number * 2.4 % math.tau, 3)
+
+
+def snow_heaps(kinds, area, stalls, unreal, lines):
+    """Where ploughs leave their loads: convex corners and edges of parking lots, but never on a walking line. x, z, radius, turn.
+    Also how many there would be if sports courts were parking lots too, with their `unreal` stalls: these heaps are counted but left
+    out, so that no other heap is turned because of them."""
     walks = STRtree(lines)
-    cars = STRtree([Point(x, z) for x, z, _ in stalls])
-    out = []
+    cars = STRtree([Point(x, z) for x, z, _ in stalls + unreal])
+    out, count = [], 0
     for lot in polygons(shapely.union_all(kinds["paved"]).buffer(0.1).simplify(0.5)):
         if lot.area < 700 or lot.centroid.distance(Point(455, 590)) < 90:
             continue
@@ -1005,13 +1013,15 @@ def snow_heaps(kinds, area, stalls, lines):
             v = ((a[1] - b[1]) / math.dist(a, b) + (c[1] - b[1]) / math.dist(b, c)) / 2
             radius = random.uniform(1.6, 3.4)
             p = Point(b[0] + u * radius * 1.3, b[1] + v * radius * 1.3)
-            if ploughed and lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))) and not len(walks.query(p.buffer(radius * 1.25 + 0.5), "intersects")):
-                out.append([*flat([p.coords[0]]), round(radius, 1)])
-    return out
+            if lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))) and not len(walks.query(p.buffer(radius * 1.25 + 0.5), "intersects")):
+                if ploughed:
+                    out.append([*flat([p.coords[0]]), round(radius, 1), turned(count)])
+                count += 1
+    return out, count
 
 
-def corner_heaps(clear, lines, free):
-    """Shovels turn at the corners of lawns and leave their load there: x, z, radius."""
+def corner_heaps(clear, lines, free, first):
+    """Shovels turn at the corners of lawns and leave their load there: x, z, radius, turn."""
     chance = random.Random(8)
     walks = STRtree(lines)
     out = []
@@ -1029,7 +1039,7 @@ def corner_heaps(clear, lines, free):
             spot = Point(x, z)
             if (chance.random() < 0.75 and clear.distance(spot) > radius * 0.7 and all(math.dist((x, z), h[:2]) > 9 for h in out)
                     and not len(walks.query(spot, "dwithin", distance=radius * 1.25 + 0.3)) and free(x, z, radius * 0.8)):
-                out.append([round(float(x), 2), round(float(z), 2), round(radius, 2)])
+                out.append([round(float(x), 2), round(float(z), 2), round(radius, 2), turned(first + len(out))])
     return out
 
 
@@ -1268,7 +1278,8 @@ def main():
 
     crossings = shapely.union_all([LineString([c[:2], c[2:4]]) for c in cross] or [Point(9e5, 0)])
     posts = shapely.union_all([Point(p["x"], p["z"]) for p in (*known, *signs)]).buffer(0.5)
-    stalls = on_even_ground(parking(kinds, shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts])), terrain(lift))
+    taboo = shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts])
+    stalls, unreal = (on_even_ground(parking(kinds, taboo, sports), terrain(lift)) for sports in (False, True))
     manholes, potholes = street_details(roads, area, kinds, stalls)
     steps = stairs(things, rail, clear, built)
     wells, covers = walk_details(foot, clear, area, built, steps)
@@ -1291,7 +1302,8 @@ def main():
     items.append({"k": "guide", "x": SEEN_GUIDE[0], "z": SEEN_GUIDE[1], "h": 60, "t": ""})
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
-    turns = corner_heaps(clear, route_lines, free)
+    ploughed, count = snow_heaps(kinds, area, stalls, unreal, route_lines)
+    turns = corner_heaps(clear, route_lines, free, count)
 
     walls = [LineString(t["points"]).simplify(0.1).difference(SUNK) for t in things  # ramps bring their own walls
              if t["kind"] in ("barrier=retaining_wall", "barrier=wall", "barrier=jersey_barrier") and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
@@ -1305,7 +1317,7 @@ def main():
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
         "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
         "signals": signal_posts(signals, paint["bar"], area, built), "drains": drains(curbs, area) + wells,
-        "manholes": [m for m in manholes + covers if clear.contains(Point(m[:2]).buffer(0.35))], "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls, route_lines),
+        "manholes": [m for m in manholes + covers if clear.contains(Point(m[:2]).buffer(0.35))], "potholes": potholes, "heaps": ploughed,
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
