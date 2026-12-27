@@ -80,8 +80,8 @@ export function createLibrary(textures: Textures, laptop: boolean, ground: (tex:
       case "grass": return grassMaterial(tex);
       case "lamp": return lampMaterial(shared.night.mul(10));
       case "light": return lampMaterial(float(5));
-      case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true });
-      case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true });
+      case "tinted": return connect(new SurfaceMaterial(), vehicleGraph(tex, false, { tint, finish, glow, paint, power }), { glow: true, street: true });
+      case "vehicle": return connect(new SurfaceMaterial(), vehicleGraph(tex, true, { tint, finish, glow, paint, power }), { glow: true, street: true });
       case "vehicleglass": return vehicleGlass(tex, power, paint, finish);
       default: throw new Error(`Unknown material family "${family}". Known: ${FAMILIES.join(", ")}`);
     }

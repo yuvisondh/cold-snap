@@ -1,14 +1,17 @@
 /*
  * Checks and pictures for the weather, in the installed Google Chrome.
  *   node web/src/weather/check.mjs                          every particle stays above ground and roofs, on WebGPU and WebGL 2
+ *   node web/src/weather/check.mjs steam                    only steam: every puff starts at its own vent
  *   node web/src/weather/check.mjs <folder> <name> ...      pictures of the named scenes below; add "gl" or "phone" for those versions
  */
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import { settled } from "../../../qa/settled.mjs";
 
 const noon = "time=2026-12-21T12:00-07:00";
 const base = { temperature: -12, feelsLike: -20, windSpeed: 3, windFrom: 300, cloudCover: 1, precipitation: "snow", intensity: 0.5, snowDepth: 0.15, wetness: 0 };
 const rain = { ...base, temperature: 9, feelsLike: 7, precipitation: "rain", intensity: 0.7, snowDepth: 0, wetness: 1 };
+const cold = { ...base, temperature: -25, feelsLike: -31, windSpeed: 2.5, windFrom: 290, cloudCover: 0, precipitation: "none", intensity: 0 };
 /** Each scene: camera and time as in world/view.ts, the weather, and where to stand the person. */
 const SCENES = {
   flurries: ["at=60,-20&look=0,8,-80&" + noon, { ...base, intensity: 0.12, windSpeed: 1.5 }],
@@ -25,10 +28,23 @@ const SCENES = {
   thaw: ["at=-143,22&look=-158,5,4&time=2026-02-21T12:00-07:00", { ...base, temperature: 7, windSpeed: 9, windFrom: 250, precipitation: "none", intensity: 0, wetness: 0.8, cloudCover: 0.3 }],
   leaves: ["at=60,-20&look=20,2,-60&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
   leavesclose: ["at=60,-20,0.7&look=57,0,-23&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
+  // Steam: the heating plant and roof stacks against a low sun, the same stacks with the sun beside them, a round tunnel vent by day and night. Then the same plant when it is mild.
+  plant: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", cold],
+  roof: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T15:50-07:00", { ...cold, temperature: -20, windFrom: 340 }],
+  roofside: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T10:30-07:00", { ...cold, temperature: -20, windFrom: 340 }],
+  vents: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T11:45-07:00", cold],
+  ventsnight: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T19:30-07:00", cold],
+  mild: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", { ...cold, temperature: -10 }],
+  july: ["at=-657,258&look=-671,25,300&time=2026-07-15T15:00-06:00", { ...cold, temperature: 24, snowDepth: 0 }],
+  // Mist on a still morning, and none in the same place when the wind blows.
+  mist: ["at=262,-8&look=320,1.5,18&time=2026-10-10T08:25-06:00", { ...cold, temperature: 3, windSpeed: 0.7, snowDepth: 0, wetness: 0.5, cloudCover: 0.1 }],
+  windy: ["at=262,-8&look=320,1.5,18&time=2026-10-10T08:25-06:00", { ...cold, temperature: 3, windSpeed: 5, snowDepth: 0, wetness: 0.5, cloudCover: 0.1 }],
   breath: ["at=61.3,-21.3,1.7&look=60,1.55,-20&" + noon, { ...base, precipitation: "none", intensity: 0, temperature: -22, windSpeed: 1 }, { x: 60, z: -20, heading: 60, speed: 4 }],
 };
 
-const [folder, ...words] = process.argv.slice(2);
+const [first, ...words] = process.argv.slice(2);
+const steam = first === "steam";
+const folder = steam ? undefined : first;
 const server = await createServer({ configFile: "vite.config.ts", optimizeDeps: { noDiscovery: true }, server: { port: 0, hmr: false, watch: null }, logLevel: "error" });
 await server.listen();
 const address = server.resolvedUrls.local[0];
@@ -53,20 +69,33 @@ try {
   if (folder) {
     const phone = words.includes("phone");
     const options = `${phone ? "&tier=phone" : ""}${words.includes("gl") ? "&backend=webgl" : ""}`;
+    // One page for all scenes: two loaded pages need too much memory.
+    let shown = null;
     for (const name of words.filter((w) => SCENES[w])) {
       const [view, weather, player] = SCENES[name];
-      const { page, problems } = await open(`?${view}${options}`, phone, [weather, player]);
+      if (!shown) shown = await open(`?${view}${options}`, phone, [weather, player]);
+      else {
+        shown.problems.clear();
+        await shown.page.evaluate(async ([view, weather, player]) => {
+          window.show(view);
+          // Later than show's own two frames, which bring back the season's own weather first.
+          for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+          Object.assign(window.world, { weatherWish: weather });
+          Object.assign(window.world.player, player ?? {});
+        }, [view, weather, player]);
+      }
+      const { page, problems } = shown;
       const ready = await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 }).then(() => true, () => false);
+      if (ready) await settled(page, 20000);
       await page.waitForTimeout(player ? 6000 : 1500);
       await page.screenshot({ path: `${folder}/${name}${phone ? "-phone" : ""}${words.includes("gl") ? "-gl" : ""}.jpg`, type: "jpeg", quality: 92 });
       const cost = await page.evaluate(() => `${window.world.renderer.info.render.drawCalls} draws, ${(window.world.renderer.info.render.triangles / 1e6).toFixed(2)}M triangles`);
       console.log(name, ready ? cost : "never became ready", ...problems);
       failed ||= !ready || problems.size > 0;
-      await page.close();
     }
   } else {
     for (const backend of ["webgpu", "webgl"]) {
-      const { page, problems } = await open(`src/weather/check.html?backend=${backend}`);
+      const { page, problems } = await open(`src/weather/check.html?backend=${backend}${steam ? "&steam" : ""}`);
       const lines = await page.waitForFunction("window.lines", null, { timeout: 60000 }).then((h) => h.jsonValue(), () => ["FAIL no answer"]);
       console.log([backend, ...lines, ...problems].join("\n  "));
       failed ||= problems.size > 0 || lines.some((l) => l.startsWith("FAIL"));

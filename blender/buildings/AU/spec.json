@@ -9,8 +9,8 @@
     {
       "part": "tower",
       "sides": ["N", "SE", "W"],
-      "wall": "metal#6f8494",
-      "trim": "metal#c8213a",
+      "wall": "plastic#4c6a80",
+      "trim": "plastic#a81238",
       "window": {
         "type": "punched",
         "bay_m": 2.7,
@@ -33,8 +33,8 @@
     {
       "part": "tower",
       "sides": ["NE", "S", "SW", "E", "NW"],
-      "wall": "metal#c8213a",
-      "trim": "metal#6f8494",
+      "wall": "plastic#a81238",
+      "trim": "plastic#4c6a80",
       "window": {
         "type": "punched",
         "bay_m": 2.6,
@@ -55,7 +55,7 @@
       "part": "tower",
       "sides": ["E", "W", "S"],
       "wall": "glass#6d828c",
-      "trim": "metal#c8213a",
+      "trim": "plastic#a81238",
       "window": {
         "type": "curtainwall",
         "bay_m": 1.5,

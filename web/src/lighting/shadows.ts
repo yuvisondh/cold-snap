@@ -19,6 +19,12 @@ const golden = (i: number, count: number, spread: number): [number, number] => {
   return [Math.cos(i * 2.39996) * r, Math.sin(i * 2.39996) * r];
 };
 
+/**
+ * What one cascade holds, as the sun sees it: metres to each side of its centre, and metres of depth behind its near plane.
+ * A low sun looks along the ground, which then leaves at the far plane long before it leaves at the sides.
+ */
+export const extent = (radius: number) => ({ side: radius, deep: REACH + radius * 1.5 });
+
 export interface ShadowQuality {
   /** Metres each cascade reaches from its centre, near to far. */
   radii: number[];
@@ -70,7 +76,7 @@ export class Shadows {
     this.walkers.matrixWorldAutoUpdate = false;
     this.boxes = radii.map((radius) => perFrame(new Vector4(0, 0, radius, 0)));
     this.cameras = radii.map((radius) => {
-      const camera = new OrthographicCamera(-radius, radius, radius, -radius, 0, REACH + radius * 1.5);
+      const camera = new OrthographicCamera(-radius, radius, radius, -radius, 0, extent(radius).deep);
       // Layer 1 holds things that only cast shadows.
       camera.layers.enable(1);
       return camera;
@@ -85,16 +91,10 @@ export class Shadows {
   /** Redraws the cascades that are due. `view` is where the camera looks, `sun` points at the light. World matrices must be up to date. */
   update(renderer: WebGPURenderer, scene: Scene, eye: Vector3, view: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
-    const turned = this.aim.angleTo(sun) > 0.0004;
-    if (turned) {
-      this.aim.copy(sun);
-      this.turn.lookAt(sun, new Vector3(), Math.abs(sun.y) > 0.99 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0));
-      this.turn.extractBasis(this.across.value, this.upward.value, this.away.value);
-      this.away.value.negate();
-    }
+    const lost = this.follow(sun);
     const { order } = this.quality;
     const turn = order[this.count++ % order.length];
-    const due = this.cameras.map((_, i) => all || turned || i === turn);
+    const due = this.cameras.map((_, i) => all || lost || i === turn);
     this.walkers.children = this.quality.search ? scene.children.filter((o) => o.visible && WALKERS.has(o.userData["module"])) : [];
     if (!due.some(Boolean) && !this.walkers.children.length) return;
 
@@ -118,6 +118,24 @@ export class Shadows {
     scene.overrideMaterial = overrideMaterial;
   }
 
+  /** Turns the grid of all cascades towards the sun. True when it went so far that the maps already drawn no longer fit. */
+  private follow(sun: Vector3): boolean {
+    const angle = this.aim.angleTo(sun);
+    if (angle < 0.0004) return false;
+    const centres = this.cameras.map(({ position }) => position.clone().addScaledVector(this.away.value, REACH));
+    this.aim.copy(sun);
+    this.turn.lookAt(sun, new Vector3(), Math.abs(sun.y) > 0.99 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0));
+    this.turn.extractBasis(this.across.value, this.upward.value, this.away.value);
+    this.away.value.negate();
+    // Drawing every map again at once would make one slow frame every few seconds. Turned about the ground in its middle,
+    // a map still fits to about a texel until its own turn comes.
+    centres.forEach((centre, i) => {
+      const box = this.boxes[i]!.value;
+      box.set(centre.dot(this.across.value), centre.dot(this.upward.value), box.z, centre.dot(this.away.value) - REACH);
+    });
+    return angle > 0.003;
+  }
+
   private aimCamera(camera: OrthographicCamera, i: number, centre: Vector3): void {
     const radius = this.quality.radii[i]!;
     const texel = (radius * 2) / this.quality.size;
@@ -131,10 +149,23 @@ export class Shadows {
     camera.updateMatrixWorld();
   }
 
-  /** How far from the sun's side the nearest thing at a texel is, 0 to 1. */
+  /** How far from the sun's side the nearest thing at a texel is, 0 to 1, or very far where the map is empty. */
   private stored(texel: unknown, layer: unknown): Float {
-    const depth = texture(this.depth).load(texel as never).depth(layer as never) as unknown as Float;
-    return (this.reversed ? depth.oneMinus() : depth) as Float;
+    return this.nearest(texture(this.depth).load(texel as never).depth(layer as never) as unknown as Float);
+  }
+
+  private nearest(depth: Float): Float {
+    const far = (this.reversed ? depth.oneMinus() : depth).toVar();
+    // Where nothing was drawn nothing stands in the way, however far behind the map the place in question lies.
+    return far.lessThan(1).select(far, 1e6) as unknown as Float;
+  }
+
+  /** Whether a cascade holds a place, given across, up and away from the sun. `edge` draws its borders in a little. */
+  private holds(i: number, q: Vec3, edge: Float) {
+    const box = this.boxes[i]!;
+    const { side, deep } = extent(this.quality.radii[i]!);
+    const depth = q.z.sub(box.w);
+    return max(q.x.sub(box.x).abs(), q.y.sub(box.y).abs()).lessThan(edge.mul(side)).and(depth.greaterThan(0)).and(depth.sub(REACH).lessThan(edge.mul(deep - REACH)));
   }
 
   /** Share of the sun seen from a surface point, 0 to 1. Cheap for surfaces that face away. */
@@ -147,13 +178,14 @@ export class Shadows {
       const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
       const layer = int(radii.length).toVar();
       const box = vec4(0).toVar();
+      const range = float(1).toVar();
       // Neighbouring cascades are mixed grain by grain, which averages to a smooth change.
       const edge = noise.mul(-0.1).add(0.97);
       for (let i = radii.length - 1; i >= 0; i--) {
-        const off = q.xy.sub(this.boxes[i]!.xy).abs();
-        If(max(off.x, off.y).lessThan(this.boxes[i]!.z.mul(edge)), () => {
+        If(this.holds(i, q as unknown as Vec3, edge as unknown as Float), () => {
           layer.assign(i);
           box.assign(this.boxes[i]!);
+          range.assign(extent(radii[i]!).deep);
         });
       }
       If(layer.equal(radii.length), () => {
@@ -161,7 +193,6 @@ export class Shadows {
       }).Else(() => {
         const texels = float(size).div(box.z.mul(2)).toVar();
         const middle = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).mul(texels).add(size / 2).toVar();
-        const range = box.z.mul(1.5).add(REACH).toVar();
         const grain = texels.reciprocal().toVar();
         // On a flat surface the depth at a neighbouring point is known exactly, so it cannot shade itself.
         const slope = vec2(normal.dot(this.across), normal.dot(this.upward).negate()).div(facing.max(0.12)).toVar();
@@ -218,14 +249,14 @@ export class Shadows {
     return Fn(() => {
       const hit = float(0).toVar();
       const above = place.y.sub(this.campus.map.sample(mapUv(place.xz)).level(int(0)).a);
-      const off = vec2(place.dot(this.across).sub(box.x), place.dot(this.upward).sub(box.y)).toVar();
-      If(above.abs().lessThan(0.3).and(max(off.x.abs(), off.y.abs()).lessThan(box.z.mul(0.96))), () => {
-        const spot = vec2(off.x, off.y.negate()).div(box.z.mul(2)).add(0.5).mul(512).toVar();
-        const here = place.dot(this.away).sub(box.w).sub(0.1).div(box.z.mul(1.5).add(REACH)).toVar();
+      const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
+      If(above.abs().lessThan(0.3).and(this.holds(0, q as unknown as Vec3, float(0.96) as unknown as Float)), () => {
+        const spot = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).div(box.z.mul(2)).add(0.5).mul(512).toVar();
+        const here = q.z.sub(box.w).sub(0.1).div(extent(this.quality.radii[0]!).deep).toVar();
         // A walker leaves a shadow's width behind in a few frames, so look about 15 cm around.
         for (const [x, y] of [[0, 0], [-3, 0], [3, 0], [0, -3], [0, 3]] as const) {
           const depth = map.load(ivec2(spot.add(vec2(x, y)))).r as unknown as Float;
-          hit.assign(hit.max((this.reversed ? depth.oneMinus() : depth).lessThan(here).select(1, 0)));
+          hit.assign(hit.max(this.nearest(depth).lessThan(here).select(1, 0)));
         }
       });
       return hit;
@@ -239,12 +270,11 @@ export class Shadows {
     const box = this.boxes[i]!;
     return Fn(() => {
       const q = vec3(place.dot(this.across), place.dot(this.upward), place.dot(this.away)).toVar();
-      const off = q.xy.sub(box.xy).toVar();
       const lit = float(0).toVar();
-      If(max(off.x.abs(), off.y.abs()).lessThan(box.z), () => {
-        const spot = vec2(off.x, off.y.negate()).div(box.z.mul(2)).add(0.5).mul(size);
+      If(this.holds(i, q as unknown as Vec3, float(1) as unknown as Float), () => {
+        const spot = vec2(q.x.sub(box.x), q.y.sub(box.y).negate()).div(box.z.mul(2)).add(0.5).mul(size);
         const depth = this.stored(ivec2(spot), int(i));
-        lit.assign(q.z.sub(box.w).div(radii[i]! * 1.5 + REACH).lessThan(depth).select(1, 0));
+        lit.assign(q.z.sub(box.w).div(extent(radii[i]!).deep).lessThan(depth).select(1, 0));
       }).Else(() => {
         lit.assign(this.campus.sunAt(place));
       });

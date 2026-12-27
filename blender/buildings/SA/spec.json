@@ -113,11 +113,15 @@
   ],
   "roof": {
     "type": "flat with a deep flat overhang",
-    "material": "roof#4a4a45",
+    "material": "roof#ab9b8b",
     "parapet_m": 0.1,
     "edge": "The roof slab sails out about 1.2 m past the walls: thin dark bronze-brown fascia 0.35 m high, olive-grey underside",
     "equipment": [
-      "Two long low plant rooms down the middle, 4 m high, grey metal",
+      "Two heated glasshouses with pale bars down the middle, 35 x 10 m and 38 x 8 m, eaves 2.2 to 2.7 m and ridges 4.6 to 5.2 m over the roof; the north-east half of the first has dark sunshades and ends in a cream gable wall with a vent",
+      "A small glass lean-to, 12 x 3 m, in front of the plant rooms",
+      "Flat-roofed plant rooms across the north-east end, 3.6 m high, with a silver air duct over them to the first glasshouse",
+      "A long low roof light near the south-west end, dark glass to the south-west, cream back, silver top",
+      "A row of small coolers in front of the first glasshouse",
       "Row of silver fume-hood stacks 1.5 to 3 m tall with conical tops, towards the north-east end"
     ]
   },
@@ -141,7 +145,17 @@
   "notes": [
     "The university lists an exterior restoration of this building running until fall 2026. No published picture of the finished walls was found, so this describes the building before that work."
   ],
-  "sources": ["https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science"],
-  "assumptions": ["Bay width comes from the photo against the 80 m City wall length.", "Restored walls keep the same look."],
+  "sources": [
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science",
+    "https://www.ucalgary.ca/facilities/buildings-grounds/buildings/science-theatres",
+    "https://commons.wikimedia.org/wiki/File:UofC-Aerial.JPG"
+  ],
+  "assumptions": [
+    "Bay width comes from the photo against the 80 m City wall length.",
+    "Restored walls keep the same look.",
+    "Glasshouses: outline and heights are the City's. Glass, sunshades, gable wall, duct and coolers are read from the official photo of Science Theatres, which looks over this roof; the spacing of the bars (0.75 m), the number of coolers and the size of the duct are by eye.",
+    "A winter aerial photo shows no snow on the glasshouses while the roof around them is white.",
+    "Louvres and glass on the north-east side of the plant rooms: seen from far away, sizes are guesses."
+  ],
   "unseen": ["NW", "NE", "SW end detail"]
 }

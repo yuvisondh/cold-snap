@@ -85,6 +85,7 @@
       "Two dark pointed glass roof lights like folded paper, 6 to 9 m across: one near Science B, one next to the Social Sciences tower",
       "A long low green-black roof light on the north theatre, 8 m long and 3 m high: upright dark glass to the east, a sloping back to the west",
       "Pale joints across the theatre roofs",
+      "A many-sided room beside Social Sciences under one tilted plane of pale gravel, from 10.2 m down to 5.8 m, with a dark rim",
       "A shed at the north corner with a cream ribbed roof sloping down to the east"
     ]
   },
@@ -119,7 +120,8 @@
     "Dark glazed fronts of the entrance hall on the east side: width and place are guesses; the door at its south end comes from OpenStreetMap.",
     "Loading door and service door on the west side, facing the yard, are guesses.",
     "Windows and legs of the bridge to Biological Sciences are guesses.",
-    "The second folded roof light is not in the City shape; its place is worked out from one aerial photo, about 2 m uncertain."
+    "The second folded roof light is not in the City shape; its place is worked out from one aerial photo, about 2 m uncertain.",
+    "The room under the tilted roof: shape and heights are the City's and agree with the official photo; its walls towards the south are taken to be blank."
   ],
   "unseen": [
     "ground level on all sides except beside Social Sciences",

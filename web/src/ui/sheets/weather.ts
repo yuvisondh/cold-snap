@@ -39,7 +39,7 @@ export function sky(): { body: HTMLElement; tick?: () => void } {
     if (!state.world) show(report.weather);
   });
   const show = (w: Weather) => replace(view, h("span", { class: "figure" }, degrees(w.temperature)),
-    h("span", {}, `${words(w)}, feels like ${degrees(w.feelsLike)}`, h("br"), h("span", { class: "quiet" }, w.windSpeed < 0.6 ? "No wind" : `Wind ${wind(w.windSpeed)} from the ${compass(w.windFrom)}`)));
+    h("span", {}, degrees(w.feelsLike) === degrees(w.temperature) ? words(w) : `${words(w)}, feels like ${degrees(w.feelsLike)}`, h("br"), h("span", { class: "quiet" }, w.windSpeed < 0.6 ? "No wind" : `Wind ${wind(w.windSpeed)} from the ${compass(w.windFrom)}`)));
 
   const { world } = state;
   const body = h("div", { class: "stack" }, view, source);

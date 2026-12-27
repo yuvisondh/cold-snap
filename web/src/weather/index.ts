@@ -1,4 +1,4 @@
-import { Vector2 } from "three/webgpu";
+import { Group, Vector2 } from "three/webgpu";
 import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { Air } from "./air";
@@ -9,7 +9,10 @@ import { Fall } from "./fall";
 import { Drift, Splashes } from "./ground";
 import { Leaves } from "./leaves";
 import { liveWeather, type Report } from "./live";
+import { Mist, mistCells } from "./mist";
 import { approach, evolve, gust, snowCover } from "./state";
+import { Steam } from "./steam";
+import { mistiness, steaminess } from "./vapour";
 
 const HOUR = 3600_000;
 /** Further than this from the real date, the real weather no longer fits and a typical one is shown. */
@@ -34,6 +37,10 @@ export async function create(world: World): Promise<Module> {
   const splashes = new Splashes(air, world, eaves(world.buildings, cover), laptop ? 3600 : 900);
   const fallen = new Leaves(air, laptop ? 2600 : 500);
   const breath = new Breath(air, world);
+  // Empty until the first cold day: steam loads, and mist is worked out, only when there is some.
+  const vapour = new Group();
+  const steam = new Steam(air, !laptop, (x, z) => world.terrain.heightAt(x, z), (mesh) => vapour.add(mesh));
+  const mist = laptop ? new Mist(() => mistCells(cover, (x, z) => world.ground.kindAt(x, z), CAMPUS)) : null;
 
   /** The real or typical weather, moving on between two reports. */
   let real = typicalWeather(start);
@@ -63,7 +70,7 @@ export async function create(world: World): Promise<Module> {
 
   const wind = new Vector2();
   return {
-    objects: [fall.mesh, drift.mesh, splashes.mesh, fallen.mesh, breath.mesh],
+    objects: [fall.mesh, drift.mesh, splashes.mesh, fallen.mesh, breath.mesh, vapour],
     update(frame) {
       // Pictures move by equal steps, so the same address gives the same picture.
       const dt = picture ? 1 / 60 : frame;
@@ -102,6 +109,10 @@ export async function create(world: World): Promise<Module> {
 
       air.lying.value = shared.snowCover.value * now.snowDepth;
       air.calm.value = world.settings.reducedMotion ? 1 : 0;
+      steam.update(dt, wind, steaminess(now.temperature));
+      // Only the real, present weather comes with a measured humidity.
+      const humidity = wish || away ? undefined : world.weatherReport?.humidity;
+      mist?.update(mistiness(now, world.time, humidity), picture ? 1 : 1 - Math.exp(-dt * 0.7));
       // Between buildings, at head height, the wind is about two thirds of the forecast's 10 m wind.
       air.update(dt, wind.multiplyScalar(0.65));
       const cold = shared.snowCover.value;

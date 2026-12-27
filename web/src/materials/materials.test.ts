@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { createLibrary, FAMILIES, LOOKS } from ".";
 import { Terrain } from "../world/terrain";
 import { groundMaterial } from "./ground";
-import { box, half, heightReader, laneMap, sink } from "./maps";
+import { box, courts, half, heightReader, laneMap, sink } from "./maps";
 import { coverageMips, LAYERS } from "./textures";
 
 const picture = () => texture(new DataTexture(new Uint8Array(4), 1, 1));
@@ -153,4 +153,30 @@ test("halving a picture keeps its mean", () => {
   expect([small.width, small.height, small.data.length]).toEqual([2, 2, 16]);
   expect([...small.data.filter((_, i) => i % 4 === 0)]).toEqual([10, 18, 42, 50]);
   expect(small.data[1]).toBe(40);
+});
+
+test.each([0, 10, 20, 30, 45])("a court turned by %i degrees has one direction, along its walls, and a narrow walk keeps its own", (degrees) => {
+  const size = 48;
+  const turn = (degrees / 180) * Math.PI;
+  const paved = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [dx, dy] = [x - 24, y - 24];
+      const [along, over] = [dx * Math.cos(turn) + dy * Math.sin(turn), dy * Math.cos(turn) - dx * Math.sin(turn)];
+      // Soft edges about a cell wide, as in the real map.
+      paved[y * size + x] = 255 * Math.min(Math.max(12.5 - Math.abs(along), 0), Math.max(7.5 - Math.abs(over), 0), 1);
+      if (y === 1) paved[y * size + x] = 255;
+    }
+  }
+  const angle = courts(new Uint8Array(size * size).fill(77), paved, size, size);
+  const inside = [[24, 24], [15, 19], [33, 29], [24, 30]].map(([x, y]) => angle[y! * size + x!]!);
+  expect(new Set(inside).size).toBe(1);
+  // 256 steps for a half turn; a quarter turn makes no difference.
+  const off = (((inside[0]! / 256) * 180 - degrees + 45 + 180) % 90) - 45;
+  expect(Math.abs(off)).toBeLessThan(2);
+  // A cell whose middle lies just under the wall still holds the last strip of paving.
+  const [x, y] = [24 - 8.5 * Math.sin(turn), 24 + 8.5 * Math.cos(turn)].map(Math.round) as [number, number];
+  expect(paved[y * size + x]).toBeLessThan(20);
+  expect(angle[y * size + x]).toBe(inside[0]);
+  expect(angle[size + 24]).toBe(77);
 });

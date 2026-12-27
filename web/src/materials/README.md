@@ -20,16 +20,19 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
 | Rooms behind glass | `&row=facade`, by day and with `&night=1`: lights, desks, blinds |
-| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, a hand of frost at the foot of each pane with `&cold=1` |
+| Layered glass | Any glass wall from the side, `view=tower`: two panes that mirror twice, each slightly tilted and bowed as a whole, coating in the building's colour, dust and dried runs, below about -10 °C (`&cold=1`) a hand of soft frost at the foot of each pane |
 | Curtain wall frames | Right half of `&row=facade` |
-| Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, charcoal bands and flush edges from streets (`layNode`) |
+| Large pavers | Areas marked `pavers`: 0.6 x 0.3 m, each its own tone, bevelled edges, old gum, a paler worn middle; charcoal bands and flush edges from streets (`layNode`) |
+| Mown lawn | `view=mall` in July: bands a mower wide that turn light or dark with your direction, clover and dry spots; blades one step sharper than the chip would choose |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
 | Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
-| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by |
+| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by; paved areas wider than about 5 m have one slab direction, along their walls (`courts()` in `maps.ts`); where two directions meet, one side keeps whole slabs and the other is cut along them |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
-| Vehicles | Dust in summer, grey road salt while snow lies; drops and runs on the glass in rain, except where wipers sweep |
+| Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Glass roofs | From above in January: free of snow, because every one covers a heated room; only a thin rim stays above the lower frame |
+| Rink ice | `at=-430,150,1.7&look=-452,1,140`: white in any weather, faint clouds, skate marks as thin arcs close up; lamps are not mirrored in it |
 | Alpha mask | `leaf` keeps its fullness far away |
 | See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |
 

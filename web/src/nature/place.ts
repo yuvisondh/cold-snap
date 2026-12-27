@@ -92,7 +92,7 @@ export function withMapped(city: TreeFile, osm: OsmFile, open: (x: number, z: nu
 export function plant(
   rows: PlantingFile["rows"],
   ground: (x: number, z: number) => number,
-  choose: (kind: number, height: number, luck: number) => { kind: number; shape: number; height: number; spread: number; evergreen: boolean } | null,
+  choose: (kind: number, height: number, luck: number) => { kind: number; shape: number; height: number; spread: number; evergreen: boolean; juicy?: boolean | undefined } | null,
 ): Plant[] {
   const random = seeded(2026);
   const plants: Plant[] = [];
@@ -110,7 +110,9 @@ export function plant(
     plants.push({
       // Sunk a little, so no trunk hovers where the drawn ground dips below the City's heights.
       x, y: ground(x, z) - 0.06 - below, z, kind: chosen.kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
-      shape: chosen.shape, evergreen: chosen.evergreen, importance: Math.min(1.15, Math.max(0.2, (height / 13) ** 0.62)),
+      shape: chosen.shape, evergreen: chosen.evergreen,
+      // Shrubs keep their stems and gaps to about 20 m. Reeds stand too close together for that, and look alike anyway.
+      importance: Math.min(1.15, Math.max(chosen.juicy ? 0.2 : 0.36, (height / 13) ** 0.62)),
     });
   }
   return plants;
@@ -125,14 +127,15 @@ export interface GardenFile {
 export function plantCampus(library: Library, all: TreeFile, osm: OsmFile, planting: PlantingFile, beyond: GardenFile, open: (x: number, z: number) => boolean, ground: (x: number, z: number) => number): { city: TreeFile; plants: Plant[]; gardens: Plant[] } {
   const city = without(all, planting.gone);
   // Kinds as the rows number them. Rows that were taken out have the number -1, and boulders have no shape here.
-  const names = [...city.kinds, "clipped"];
+  const names = [...city.kinds, "clipped", "willow"];
   const rows = [...withMapped(city, osm, open), ...planting.rows, ...hedges(planting.hedges, names.indexOf("clipped"))];
   const choose = (kind: number, height: number, luck: number) => {
     const known = library.names.indexOf(names[kind]!);
     if (known < 0) return null;
     const shape = library.shapeFor(known, height, luck);
     const { height: tall, spread } = library.shapes[shape]!;
-    return { kind: known, shape, height: tall, spread, evergreen: library.kinds[library.names[known]!]!.evergreen };
+    const { evergreen, juicy } = library.kinds[library.names[known]!]!;
+    return { kind: known, shape, height: tall, spread, evergreen, juicy };
   };
   // The campus terrain ends at the edge, so the outer rows bring their own ground.
   const gardens = plant(beyond.rows.map(([x, z, kind, height, spread, trunk, y]) => [x, z, kind, height, spread, trunk, -y]), () => 0, choose);

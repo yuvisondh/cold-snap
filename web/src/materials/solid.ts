@@ -145,7 +145,8 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const deep = smoothstep(0.5, 0.3, grain.a).mul(step(c.z, 0.0001)).max(joint);
     colour.assign(mix(colour, f.rgb.mul(mid.g.mul(0.3).add(0.85)), deep.mul(f.w)));
 
-    const rough = b.x.add(mid.r.sub(0.5).mul(0.22)).add(grain.a.oneMinus().mul(0.06)).toVar();
+    // Finish drifts in proportion: the same step that is lost on concrete makes clouds on a coated panel.
+    const rough = b.x.mul(mid.r.sub(0.5).mul(0.25).add(1)).add(grain.a.oneMinus().mul(0.06)).toVar();
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
 
     // Shoes dull the polish along the middle of a floor and leave faint scuffs.
@@ -173,9 +174,11 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     if (kind !== "skin") {
       const ledge = upward(n);
-      // Openness of 0.2 and less never sees weather, which is how rooms stay dry. Tops are soaked. Walls are wet in broad patches with a few runs below ledges, and stay drier under cover.
+      // Openness of 0.2 and less never sees weather, which is how rooms stay dry. Tops are soaked. Walls that drink are wet in broad patches with a few runs below ledges, coated ones carry an even film; all stay drier under cover.
       const sky = wear.r.mul(1.25).sub(0.25).clamp(0, 1);
-      const wet = shared.wetness.mul(sky).mul(mix(smoothstep(0.3, 0.7, broad.g.mul(0.55).add(vast.r.mul(0.45)).add(streaks.mul(0.18))).mul(0.6), float(1), smoothstep(0.2, 0.7, up))).clamp(0, 1).toVar();
+      const patches = smoothstep(0.3, 0.7, broad.g.mul(0.55).add(vast.r.mul(0.45)).add(streaks.mul(0.18))).mul(0.6);
+      const running = mix(streaks.mul(0.12).add(0.3), patches, smoothstep(0.06, 0.25, b.z));
+      const wet = shared.wetness.mul(sky).mul(mix(running, float(1), smoothstep(0.2, 0.7, up))).clamp(0, 1).toVar();
       soak(colour, rough, wet, b.z);
       const film = wet.mul(smoothstep(0.85, 0.98, up)).mul(smoothstep(0.62, 0.4, grain.a.mul(0.5).add(broad.g.mul(0.5)))).toVar();
       rough.assign(mix(rough, float(0.07), film));
@@ -262,6 +265,10 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     colour.assign(mix(colour, SNOW.mul(flakes.r.mul(2)), lying));
     rough.assign(mix(rough, float(0.75), lying));
     metal.mulAssign(lying.oneMinus());
+
+    // Smooth sides mirror the street beside them, not the bright haze at the horizon: dark when it is wet, white in snow.
+    const street = smoothstep(0.12, -0.2, upward(positionViewDirection.negate().reflect(plain)));
+    out.gloss.assign(mix(float(1), mix(mix(float(0.75), float(0.3), shared.wetness), float(1), shared.snowCover), street));
 
     const lamps = moving ? glow.dot(power) : glow.dot(vec4(shared.night));
     out.glow.assign(tint.rgb.mul(lamps));

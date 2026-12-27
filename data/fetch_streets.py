@@ -111,7 +111,21 @@ def footprints():
         if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
-    return walls, walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    return walls, shapely.union_all([well_inside, *halls()])
+
+
+def halls():
+    """Floor behind the glass of every public door. Some models stand outside the City's outline, and paving would show in them."""
+    floors = []
+    for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
+        shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
+        floors.append((p["y"] if "y" in p else min(p["slope"][2], p["slope"][5]), Polygon(shell, holes).buffer(0.02)))
+    out = []
+    for d in lay_ground.public_doors():
+        behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
+        out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))
+    return out
 
 
 def survey():
@@ -167,9 +181,9 @@ DECKED = 2.2  # metres around a walk over a deck
 
 def behind_walls(paths):
     """The survey runs through buildings, so points behind a wall bend the ground in front of it. No ground is drawn there:
-    where they are APART from the open ground in front, they take its height. Three places stay as they were measured: ground
-    at public doors, roofs and decks that people walk over, because walkers ask for the height there, and the tracks, which
-    run through the outline of the station."""
+    where they are APART from the open ground in front, they take its height. Four places stay as they were measured: the rim
+    of the grid, ground at public doors, roofs and decks that people walk over, because walkers ask for the height there, and
+    the tracks, which run through the outline of the station."""
     meta, grid = survey()
     built = lay_ground.buildings().difference(lay_ground.outdoors())
     decks = shapely.union_all([w.intersection(built) for w in outdoor_walks(paths) if w.intersects(built)]).buffer(DECKED)
@@ -186,6 +200,7 @@ def behind_walls(paths):
                 total += w * np.roll(grid, (i, j), (0, 1))
     level = np.where(share > 0, total / np.maximum(share, 1e-9), grid)
     level[~hidden | shapely.contains_xy(shapely.union_all([doors, decks, tracks]), x, z)] = np.nan
+    level[:2] = level[-2:] = level[:, :2] = level[:, -2:] = np.nan  # `roll` wraps around, and the land beyond goes on from these points.
     lift = {int(i): round(float(level.flat[i]), 3) for i in np.flatnonzero(np.abs(level - grid) > APART)}
     lift |= {int(i): LEVEL for i in np.flatnonzero(shapely.contains_xy(LANDING, x, z))}
     return [[i, y] for i, y in lift.items()]

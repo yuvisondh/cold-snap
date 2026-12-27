@@ -171,3 +171,9 @@ def test_entrances_stand_at_their_modelled_doors():
     spots = [d.get("door", d["wall"])[:2] for p in GRAPH["places"].values() for d in p["entrances"]]
     beside = [s for s in spots if 0.31 < min(np.hypot(*np.subtract(s, d)) for d in doors) < 3]
     assert not beside
+
+
+def test_nodes_indoors_have_the_height_of_their_floor():
+    """After every change of indoor.json, door_lines.py writes these heights again."""
+    old = [n for n, y in door_lines.load("osm/indoor.json")["nodes"] if GRAPH["nodes"][n].get("y") != y]
+    assert not old, f"{len(old)} heights are out of date: run data/door_lines.py"

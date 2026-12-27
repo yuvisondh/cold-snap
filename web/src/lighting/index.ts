@@ -13,6 +13,7 @@ import { Image } from "./image";
 import { Lamps } from "./lamps";
 import { light } from "./light";
 import { Mirror } from "./mirror";
+import { GroundMist } from "./mist";
 import { Pace } from "./pace";
 import { Shadows } from "./shadows";
 import { SkyView } from "./sky";
@@ -26,7 +27,7 @@ const RUSH = 12;
 
 /**
  * Sun, sky, clouds, shadows, bounce light, lamps, haze and the finished picture.
- * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze,mirror` switches parts off, to see and time what each one does.
+ * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze,mist,mirror` switches parts off, to see and time what each one does.
  */
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
@@ -62,6 +63,7 @@ export async function create(world: World): Promise<Module> {
     occlusion: rich && !off.has("occlusion"),
     bloom: !off.has("bloom"),
     beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
+    mist: rich && !off.has("mist") ? (depth, at) => new GroundMist(depth, at, map, clouds, shadows) : null,
     crossed: off.has("shadows") ? null : (place) => shadows.crossed(place),
   });
   const pace = new Pace(query.has("at") || query.has("view"), temporal ? 2 : 0);

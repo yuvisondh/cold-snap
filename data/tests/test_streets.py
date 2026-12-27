@@ -107,7 +107,9 @@ def test_curbs_drop_at_crossings():
 
 def test_cut_outs_lie_inside_buildings(built):
     inside = area("inside")
-    assert built.buffer(0.2).contains(inside)
+    # Except for the halls of a few models that stand outside the City's outline.
+    halls = union_all([lay_ground.before(d, -3.1, -0.2, d["width"] / 2 + 0.6) for d in lay_ground.public_doors()])
+    assert built.buffer(0.2).contains(inside.difference(halls))
     assert 0.5 < inside.area / built.area < 0.98
 
 
@@ -247,3 +249,18 @@ def test_the_ground_under_the_tracks_is_the_survey():
     at = np.array([i for i, _ in MAPPED["lift"]])
     x, z = meta["x"] + meta["cell"] * (at % meta["cols"]), meta["z"] + meta["cell"] * (at // meta["cols"])
     assert not contains_xy(tracks, x, z).any()
+
+
+def test_the_rim_of_the_height_grid_is_the_survey():
+    """The land beyond the grid goes on from its outermost points."""
+    meta = json.loads((DATA / "city" / "terrain.json").read_text())
+    rim = [i for i, _ in MAPPED["lift"] if not (1 < i % meta["cols"] < meta["cols"] - 2 and 1 < i // meta["cols"] < meta["rows"] - 2)]
+    assert not rim, len(rim)
+
+
+def test_no_ground_is_drawn_behind_public_doors():
+    pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
+    gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0) for r in CITY["inside"]])
+    for d in lay_ground.public_doors():
+        for back in (0.4, 1.2, 1.8):  # Interiors' floors go at least this deep.
+            assert contains_xy(gone, d["x"] - d["ax"] * back, d["z"] - d["az"] * back), (d["place"], d["x"], d["z"], back)

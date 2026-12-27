@@ -129,6 +129,27 @@ describe("ground slices", () => {
 });
 
 describe("heights", () => {
+  test("trains and the lanes of Crowchild Trail keep the City's ground, whatever is levelled around them", () => {
+    const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [] }, tiles, frame, gridOf(terrain, frame), 4).heights;
+    type Lines = { points: [number, number][] }[];
+    const tracks = (read<{ tracks: unknown }>("osm/rail.json").tracks as Lines).map((t) => ({ ...t, train: true }));
+    const moved: string[] = [];
+    let seen = 0;
+    for (const { points, train } of [...tracks, ...read<Lines>("osm/roads.json").map((r) => ({ ...r, train: false }))]) {
+      if (points.length < 2) continue;
+      const line = new Line(points.flat());
+      for (let s = 0; s < line.length; s += 2) {
+        const { x, z } = line.spot(s);
+        if (!heights.sample(x, z) || (!train && (x < 430 || x > 500 || z < -275 || z > -180))) continue;
+        seen++;
+        const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
+        if (Math.abs(by) > 0.02) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(500);
+    expect(moved).toEqual([]);
+  });
+
   test("a full curb is about 15 cm and a ramp nearly none", () => {
     expect(kerb(-0.15, 1) - kerb(0.02, 1)).toBeCloseTo(0.145, 1);
     expect(Math.abs(kerb(-0.15, 0.5) - kerb(0.02, 0.5))).toBeLessThan(0.035);

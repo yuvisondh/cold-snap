@@ -193,6 +193,10 @@ def build(b):
             glazed(between(capped(wall), 3.0, 3.0), floor_of(wall) + 0.4)
         else:
             capped(wall).fill()
+    # The court at the east corner lies lower than the survey says, so both walls go on down there.
+    east = next(i for i, w in enumerate(podium.walls) if w.facing == "NE" and w.width > 12)
+    for wall, u0, u1 in ((podium.walls[east - 1], podium.walls[east - 1].width - 1, podium.walls[east - 1].width), (podium.walls[east], 0, 4.4)):
+        b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], -6.1, wall.bottom, BRICK).cell.fill()
     for wall in spine.walls:
         lower = capped(wall)
         if wall.facing == "E" and wall.width > 2.5:  # Glass in the gaps between the lecture rooms.

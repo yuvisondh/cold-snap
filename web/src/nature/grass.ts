@@ -8,10 +8,10 @@ import {
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import { shared } from "../world/shared";
-import type { World } from "../world/world";
+import { CAMPUS, type World } from "../world/world";
 import type { Planted } from "./areas";
 import type { Plant } from "./place";
-import { airy, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
+import { airy, before, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
 
 /** Metres of one patch of blades, and of one cell of the map that says what grows where. */
 const PATCH = 2;
@@ -52,6 +52,8 @@ export function growth(
   world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark">,
 ): { density: number; long: number; wild: number } {
   const kind = world.ground.kindAt(x, z);
+  // Beyond the campus the ground map knows no roads and calls everything grass.
+  if (x < CAMPUS.minX || x > CAMPUS.maxX || z < CAMPUS.minZ || z > CAMPUS.maxZ) return { density: 0, long: 0, wild: 0 };
   if (kind === "building" || kind === "road" || kind === "water") return { density: 0, long: 0, wild: 0 };
   let edge = 4;
   let wall = 4;
@@ -63,9 +65,10 @@ export function growth(
     }
   }
   if (kind !== "grass") {
-    // Weeds find the crack where paving meets a wall, and now and then one in the open.
+    // Weeds find the crack where paving meets a wall, a few short clumps along each, and now and then one in the open.
     const lucky = patchy(x, z, 1.7, 3);
-    if (wall <= 0.5 && lucky > 0.58) return { density: 0.1, long: 0.13, wild: 0.6 };
+    const crack = AROUND.some(([cx, cz]) => world.ground.kindAt(x + cx * 0.2, z + cz * 0.2) === "building");
+    if (crack && patchy(x, z, 0.7, 12) > 0.84) return { density: 0.1, long: 0.13, wild: 0.6 };
     return lucky > 0.9 && patchy(x, z, 9, 4) > 0.55 ? { density: 0.02, long: 0.07, wild: 0.4 } : { density: 0, long: 0, wild: 0 };
   }
   if (planted?.bark(x, z)) return { density: patchy(x, z, 1.3, 7) > 0.88 ? 0.03 : 0, long: 0.08, wild: 0.4 };
@@ -120,7 +123,8 @@ export class Grass {
     const add = (count: number, room: number, corners: 3 | 5) => {
       const geometry = new InstancedBufferGeometry();
       const index = new Uint32Array(count * (corners === 5 ? 9 : 3));
-      const order = corners === 5 ? [0, 1, 2, 2, 1, 3, 2, 3, 4] : [0, 1, 2];
+      // Corner 0 is on the right as the viewer sees it. The other way round the blades show their backs and are lit from below.
+      const order = corners === 5 ? [1, 0, 2, 1, 2, 3, 3, 2, 4] : [1, 0, 2];
       for (let b = 0; b < count; b++) index.set(order.map((c) => c + b * corners), b * order.length);
       geometry.setIndex(new BufferAttribute(index, 1));
       const blank = new BufferAttribute(new Float32Array(count * corners * 3), 3);
@@ -308,15 +312,17 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
       .mul(select(stalk, select(t.greaterThan(0.5), float(1.5), float(0.35)), select(t.greaterThan(0.5), float(0.8), float(1))));
 
     const speed = min(length(shared.wind), 15);
-    const gust = sin(time.mul(1.9).sub(root.x.mul(shared.wind.x).add(root.y.mul(shared.wind.y)).mul(0.11)).add(luck.mul(1.3))).mul(0.5).add(0.6);
-    const blow = shared.wind.div(max(length(shared.wind), 0.01)).mul(speed).mul(gust).mul(0.035);
+    const gust = (when: F) => sin(when.mul(1.9).sub(root.x.mul(shared.wind.x).add(root.y.mul(shared.wind.y)).mul(0.11)).add(luck.mul(1.3))).mul(0.5).add(0.6);
+    const push = shared.wind.div(max(length(shared.wind), 0.01)).mul(speed).mul(0.035).mul(tall.mul(t).mul(t)).toVar();
+    const blow = push.mul(gust(time)).toVar();
+    const moved = blow.sub(push.mul(gust(before)));
     const p = from.add(vec3(0, tall.mul(t).mul(t.mul(limp).mul(-0.35).add(1)).sub(0.012), 0)).add(lean.mul(tall.mul(limp).mul(t).mul(t)))
-      .add(vec3(blow.x, 0, blow.y).mul(tall.mul(t).mul(t))).add(side.mul(edge.mul(wide)));
+      .add(vec3(blow.x, 0, blow.y)).add(side.mul(edge.mul(wide)));
     normalLocal.assign(normalize(vec3(0, 0.75, 0).add(normalize(eye).mul(0.45)).add(side.mul(edge.mul(0.5)))));
     uvOut.assign(vec2(edge, t));
     wearOut.assign(vec4(1, 0, 0, luck.mul(0.7).add(here.w.mul(0.3))));
     dryOut.assign(prairie.mul(shared.straw));
-    return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)));
+    return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)), vec3(moved.x, 0, moved.y));
   })();
   return { position, uv: uvOut, wear: wearOut, dry: dryOut };
 }
