@@ -63,6 +63,17 @@ describe("things", () => {
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
+  it("keep the whole length of a rack out of buildings and roads", () => {
+    const bad = maker.things.filter((t) => t.k === "rack").filter((t) => {
+      const [turn, half] = [turnOf(t.h), ((t.n ?? 5) - 1) * (t.c === "coil" ? 0.31 : 0.4)];
+      return [-1, -0.5, 0, 0.5, 1].some((u) => {
+        const [x, z] = [t.x + u * half * Math.cos(turn), t.z - u * half * Math.sin(turn)];
+        return within(x, z, city.built) || within(x, z, mapped.low);
+      });
+    });
+    expect(bad.map((t) => `rack ${t.x},${t.z}`)).toEqual([]);
+  });
+
   it("leave every route line clear", () => {
     const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => new Line([paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z])));
     const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined && footprint(t).some(([x, z]) => lines.some((l) => l.near(x, z).away < 0.45)));

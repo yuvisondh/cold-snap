@@ -110,7 +110,7 @@ EDUCATION = [
 HOMES = [
     # Cascade Hall: a pair of boxes on each side of the porch. Olympus Hall: one bin and a small rack by the porch.
     ("bins", -583.5, 229.3, 180, 3, dict(c="pair")), ("bins", -591.2, 229.3, 180, 3, dict(c="pair")),
-    ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -447.72, 308.55, 82, 3, dict(n=3, c="black")),
+    ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -447.9, 311.0, 82, 3, dict(n=3, c="black")),
 ]
 
 # Red garden chairs, more than 200 of them since April 2026, "in high-traffic areas" (University news, 29 April 2026).
