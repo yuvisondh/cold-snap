@@ -32,7 +32,8 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
   const tier = query.get("tier") === "phone" || (!query.has("tier") && matchMedia("(pointer: coarse)").matches) ? "phone" : "laptop";
 
   // Reversed depth keeps roofs apart from the ground 8 km away, while hands and door frames may still be 10 cm away.
-  const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
+  // Only finished pictures reach the canvas, so it needs no depth of its own.
+  const renderer = new WebGPURenderer({ canvas, depth: false, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
   repairLoss(renderer, stopped);
   await renderer.init();
   renderer.info.autoReset = false;
