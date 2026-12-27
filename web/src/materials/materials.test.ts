@@ -155,9 +155,9 @@ test("halving a picture keeps its mean", () => {
   expect(small.data[1]).toBe(40);
 });
 
-test("a court has one direction, along its walls, and a narrow walk keeps its own", () => {
+test.each([0, 10, 20, 30, 45])("a court turned by %i degrees has one direction, along its walls, and a narrow walk keeps its own", (degrees) => {
   const size = 48;
-  const turn = Math.PI / 6;
+  const turn = (degrees / 180) * Math.PI;
   const paved = new Uint8Array(size * size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -172,7 +172,7 @@ test("a court has one direction, along its walls, and a narrow walk keeps its ow
   const inside = [[24, 24], [15, 19], [33, 29], [24, 30]].map(([x, y]) => angle[y! * size + x!]!);
   expect(new Set(inside).size).toBe(1);
   // 256 steps for a half turn; a quarter turn makes no difference.
-  const off = (((inside[0]! / 256) * 180 - 30 + 45 + 180) % 90) - 45;
+  const off = (((inside[0]! / 256) * 180 - degrees + 45 + 180) % 90) - 45;
   expect(Math.abs(off)).toBeLessThan(2);
   expect(angle[size + 24]).toBe(77);
 });
