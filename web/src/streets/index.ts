@@ -1,4 +1,4 @@
-import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
+import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from "three/webgpu";
 import frame from "../../../data/city/terrain.json";
 import { shared } from "../world/shared";
 import { viewFromUrl } from "../world/view";
@@ -8,6 +8,7 @@ import { Decks } from "./decks";
 import { createGround } from "./ground";
 import { createHeaps, heapHeights } from "./heaps";
 import { gridOf, Heights, TILE } from "./heights";
+import { Plaza, plazaGeometry } from "./plaza";
 import { Pools } from "./pools";
 import { chunkOf } from "./shape";
 import { Stage } from "./stage";
@@ -42,8 +43,8 @@ export async function create(world: World): Promise<Module> {
   for (const [i, y] of plan.lift) grid[i] = y;
   const heights = new Heights(frame, grid, plan.noise, perMetre);
   heights.rough = plan.rough;
-  const [steps, decks, pools] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf), new Pools(plan.pools, heights, chunkOf)];
-  heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z);
+  const [steps, decks, pools, plaza] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf), new Pools(plan.pools, heights, chunkOf), new Plaza(heights)];
+  heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z) ?? plaza.heightAt(x, z);
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
   const heapAt = heapHeights(plan.heaps, world.heightAt, (x, z) => heights.base(x, z));
@@ -51,7 +52,7 @@ export async function create(world: World): Promise<Module> {
   world.stalls.push(...plan.stalls.map(([x, z, heading]) => ({ x, z, heading })));
   world.lamps.push(...plan.lamps);
   world.posts.push(...plan.posts);
-  world.solids.push(blocksMesh(plan.blocks));
+  world.solids.push(blocksMesh(plan.blocks), new Mesh(plazaGeometry(), new MeshBasicMaterial({ visible: false })));
 
   const ground = createGround(world, heights, frame, plan.tracks);
   const heaps = createHeaps(world, plan.heaps, heights);

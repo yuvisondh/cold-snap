@@ -81,6 +81,9 @@
 .line .icon { color: var(--accent); }
 .none { padding: 0.5rem 0.6rem; }
 .when { white-space: nowrap; color: var(--mute); margin-left: auto; }
+/* Room for the minutes, so that nothing moves when they come. */
+.when[data-to] { min-width: 3.3em; text-align: right; }
+.heading .figure:empty { min-width: 3em; }
 .code { min-width: 2.7rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; color: var(--mute); }
 .code.red { background: #b32b36; color: #fff; border-radius: 0.45rem; padding: 0.25rem 0.4rem 0.15rem; text-align: center; min-width: 2.3rem; margin-right: 0.4rem; white-space: nowrap; }
 .course { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 650; white-space: nowrap; }
@@ -147,14 +150,14 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 @keyframes glow { from { box-shadow: 0 0 0.3rem var(--low); } }
 .finish .heading { align-items: center; }
 .finish h2 { font-size: 3rem; font-weight: 500; line-height: 1; padding-top: 0.5rem; }
+/* Time and buttons side by side, so that the runner stays in sight. */
+@media (max-height: 30rem) { .finish { flex-flow: row wrap; align-items: center; gap: 0.7rem 1rem; } .finish h2 { font-size: 2.1rem; } .finish .actions { flex: 1; } .finish .strip { order: 1; flex: 1 0 100%; } }
 .rank { min-height: 2.75rem; padding: 0.3rem 0.9rem 0.2rem; border-radius: 1.4rem; font-weight: 650; color: var(--gold); }
 .rank:hover { background: var(--field); }
 .frost, .chill { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 .chill { opacity: 0; transition: opacity 0.6s; background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #41728c55 74%, #12303fcc 100%); }
 .chill[data-hot="true"] { background: radial-gradient(120% 95% at 50% 46%, transparent 38%, #d99a5a4d 74%, #8f4519a6 100%); }
 .breath { position: absolute; z-index: 1; left: 50%; bottom: 16%; width: 46vmin; height: 30vmin; translate: -50% 0; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #ffffff8c, #ffffff40 45%, transparent); }
-.breath.out { animation: breathe 1.6s ease-out; }
-@keyframes breathe { 0% { opacity: 0; scale: 0.35; } 25% { opacity: 0.75; } 100% { opacity: 0; scale: 1.35; translate: -50% -9vmin; } }
 
 /* ---- Longer panels, which people open ---- */
 #surface[data-sheet="true"] { max-height: min(40rem, 78dvh); }

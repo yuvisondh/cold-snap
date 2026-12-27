@@ -7,7 +7,14 @@ export interface Pose {
   /** Direction of travel, unit length. */
   dx: number;
   dz: number;
+  /** Slope across the way, from right to left, where the exact ground is known. */
+  tilt?: number;
 }
+
+/** Half the distance between left and right wheels, about the same for cars and buses. */
+const ASIDE = 0.8;
+/** Nothing on wheels leans more than this: a curb or a wall beside the lane is not part of the road. */
+const STEEPEST = 0.07;
 
 /** Where heights come from: `rough` answers for any place at once, `exact` only now and then and near the camera. */
 export interface Heights {
@@ -25,6 +32,7 @@ export class Line {
   /** Set by `drapeLater`, with a mark for every sample whose exact height is known. */
   private heights: Heights | null = null;
   private exact: Uint8Array | null = null;
+  private tilt: Float32Array | null = null;
 
   /** `points` are joined by a smooth curve that passes through every one of them. */
   constructor(points: readonly XZ[], readonly step = 2, curved = true) {
@@ -68,6 +76,7 @@ export class Line {
     this.y.fill(NaN);
     this.heights = heights;
     this.exact = new Uint8Array(this.count);
+    this.tilt = new Float32Array(this.count);
     return this;
   }
 
@@ -76,8 +85,10 @@ export class Line {
     if (this.exact![i]) return;
     const { rough, exact } = this.heights!;
     const y = exact ? this.around(i, exact) : null;
-    if (y !== null) {
+    const tilt = y === null ? null : this.across(i, exact!);
+    if (y !== null && tilt !== null) {
       this.y[i] = y;
+      this.tilt![i] = tilt;
       this.exact![i] = 1;
     } else if (Number.isNaN(this.y[i]!)) this.y[i] = this.around(i, rough)!;
   }
@@ -93,6 +104,18 @@ export class Line {
     return after === null ? null : (here * 2 + before + after) / 4;
   }
 
+  /** Slope of the ground from the right wheels to the left ones at a sample, or null when not known. */
+  private across(i: number, heightAt: (x: number, z: number) => number | null): number | null {
+    const [a, b] = [Math.max(i - 1, 0), Math.min(i + 1, this.count - 1)];
+    const dx = this.x[b]! - this.x[a]!;
+    const dz = this.z[b]! - this.z[a]!;
+    const k = ASIDE / (Math.sqrt(dx * dx + dz * dz) || 1);
+    const left = heightAt(this.x[i]! + dz * k, this.z[i]! - dx * k);
+    if (left === null) return null;
+    const right = heightAt(this.x[i]! - dz * k, this.z[i]! + dx * k);
+    return right === null ? null : Math.min(Math.max((left - right) / (2 * ASIDE), -STEEPEST), STEEPEST);
+  }
+
   /** Position at `s` metres. Beyond either end the line goes straight on. */
   at(s: number, out: Pose = { x: 0, y: 0, z: 0, dx: 0, dz: 1 }): Pose {
     const f = s / this.step;
@@ -101,7 +124,9 @@ export class Line {
       this.look(i);
       this.look(i + 1);
     }
-    out.y = this.y[i]! + (this.y[i + 1]! - this.y[i]!) * Math.min(Math.max(f - i, 0), 1);
+    const t = Math.min(Math.max(f - i, 0), 1);
+    out.y = this.y[i]! + (this.y[i + 1]! - this.y[i]!) * t;
+    out.tilt = this.tilt ? this.tilt[i]! + (this.tilt[i + 1]! - this.tilt[i]!) * t : 0;
     return this.on(s, out);
   }
 

@@ -107,6 +107,8 @@ export class Grass {
   private readonly data: Float32Array;
   private readonly size: number;
   private at = { i: NaN, j: NaN };
+  /** Cells of the map still to be filled in, the nearest last. */
+  private waiting: [i: number, j: number][] = [];
   private readonly plants = new Map<string, Standing[]>();
   private readonly layers: { blades: number; count: number; geometry: InstancedBufferGeometry; patches: InstancedBufferAttribute; mesh: Mesh }[] = [];
   private readonly frustum = new Frustum();
@@ -154,17 +156,23 @@ export class Grass {
     else this.plants.set(key, [p]);
   }
 
-  update(): void {
+  /** Whether part of the map still has to be filled in. */
+  get settling(): boolean {
+    return this.waiting.length > 0;
+  }
+
+  /** Stops filling in the far edge of the map when the clock says `until`, and goes on in the next frame. */
+  update(until: number): void {
     // Lamps and signs are placed after the grass was made. Mowers go round them as well.
     if (Number.isNaN(this.at.i)) {
       const lamps = this.world.posts.filter(([x, z]) => !this.around(x, z).some((p) => p.x === x && p.z === z));
       for (const [x, z, trunk] of lamps) this.stand({ x, z, trunk, spread: 0, evergreen: false });
-      this.nearKey = "";
+      this.near.clear();
     }
     const { camera, tier } = this.world;
     const { blades, full, bent, reach } = LIMITS[tier];
     const eye = viewer.value;
-    this.follow(eye.x, eye.z);
+    this.follow(eye.x, eye.z, until);
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const layer of this.layers) layer.count = 0;
     const height = this.look(eye.x, eye.z)[0]!;
@@ -221,37 +229,51 @@ export class Grass {
   }
 
   /** Fills in the cells that came into the map since the last look. The map wraps round, so the rest stays put. */
-  private follow(x: number, z: number): void {
+  private follow(x: number, z: number, until: number): void {
     const step = 4;
-    const [i, j] = [Math.floor(x / CELL / step) * step, Math.floor(z / CELL / step) * step];
-    if (i === this.at.i && j === this.at.j) return;
-    const half = this.size / 2;
-    const old = this.at;
-    this.at = { i, j };
-    for (let b = j - half; b < j + half; b++) {
-      for (let a = i - half; a < i + half; a++) {
-        if (a >= old.i - half && a < old.i + half && b >= old.j - half && b < old.j + half) continue;
-        const [px, pz] = [(a + 0.5) * CELL, (b + 0.5) * CELL];
-        const { density, long, wild } = growth(this.world, this.around(px, pz), px, pz, this.planted);
-        const mask = this.size - 1;
-        this.data.set([this.world.heightAt(px, pz), density, long, wild], ((b & mask) * this.size + (a & mask)) * 4);
-      }
+    // The nearest step: so new cells are as far away as they can be, whichever way the viewer goes.
+    const [i, j] = [Math.round(x / CELL / step) * step, Math.round(z / CELL / step) * step];
+    const away = ([a, b]: [number, number]) => Math.hypot((a + 0.5) * CELL - x, (b + 0.5) * CELL - z);
+    if (i !== this.at.i || j !== this.at.j) {
+      const half = this.size / 2;
+      const inside = (map: { i: number; j: number }, a: number, b: number) => a >= map.i - half && a < map.i + half && b >= map.j - half && b < map.j + half;
+      const old = this.at;
+      this.at = { i, j };
+      this.waiting = this.waiting.filter(([a, b]) => inside(this.at, a, b));
+      for (let b = j - half; b < j + half; b++) for (let a = i - half; a < i + half; a++) if (!inside(old, a, b)) this.waiting.push([a, b]);
+      const far = new Map(this.waiting.map((cell) => [cell, away(cell)]));
+      this.waiting.sort((p, q) => far.get(q)! - far.get(p)!);
+      this.near.clear();
     }
-    this.map.needsUpdate = true;
+    const { reach } = LIMITS[this.world.tier];
+    let close = false;
+    while (this.waiting.length) {
+      const cell = this.waiting.at(-1)!;
+      // Blades have no length yet where the map ends, so those cells have time. After a jump the closer ones have none.
+      if (away(cell) < reach - 1) close = true;
+      else if (performance.now() >= until) break;
+      this.waiting.pop();
+      const [px, pz] = [(cell[0] + 0.5) * CELL, (cell[1] + 0.5) * CELL];
+      const { density, long, wild } = growth(this.world, this.around(px, pz), px, pz, this.planted);
+      const mask = this.size - 1;
+      this.data.set([this.world.heightAt(px, pz), density, long, wild], ((cell[1] & mask) * this.size + (cell[0] & mask)) * 4);
+      if (!this.waiting.length) close = true;
+    }
+    if (close) this.map.needsUpdate = true;
   }
 
-  private nearKey = "";
-  private nearList: Standing[] = [];
+  private readonly near = new Map<string, Standing[]>();
   /** Plants that may stand within a few metres. */
   private around(x: number, z: number): Standing[] {
     const [i, j] = [Math.floor(x / 8), Math.floor(z / 8)];
     const key = `${i},${j}`;
-    if (key !== this.nearKey) {
-      this.nearKey = key;
-      this.nearList = [];
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) this.nearList.push(...(this.plants.get(`${i + a},${j + b}`) ?? []));
+    let list = this.near.get(key);
+    if (!list) {
+      list = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) list.push(...(this.plants.get(`${i + a},${j + b}`) ?? []));
+      this.near.set(key, list);
     }
-    return this.nearList;
+    return list;
   }
 }
 

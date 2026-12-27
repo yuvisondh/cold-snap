@@ -17,6 +17,9 @@ import { Rocks } from "./rocks";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
 
+/** Milliseconds a frame may spend on lawn and leaves that come into reach. */
+const SLICE = 2;
+
 const load = <T>(url: string) => fetch(url).then((r) => r.json() as Promise<T>);
 
 /** Trees, shrubs, grass, rocks and leaves. */
@@ -64,8 +67,9 @@ export async function create(world: World): Promise<Module> {
       // The field first: it tells the others where the viewer is.
       if (moved || field.settling) field.update(others.reduce((sum, o) => sum + cost(o), 0));
       far.update(world.camera.position);
-      if (moved) grass.update();
-      litter.update();
+      const until = performance.now() + SLICE;
+      if (moved || grass.settling) grass.update(until);
+      litter.update(until);
       rocks.update();
     },
   };
