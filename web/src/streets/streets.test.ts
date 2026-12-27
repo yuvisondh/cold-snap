@@ -277,6 +277,28 @@ describe("stairs", () => {
     }
   });
 
+  test("have a dark strip along every edge, so a flight seen from above is no slide", () => {
+    for (const stair of steps.stairs) {
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position, tint } = shape.parts.get("concrete")!;
+      const seen = stair.treads.map(() => ({ strip: 255, plain: 0 }));
+      for (let i = 0; i < position.length / 3; i++) {
+        const [x, y, z] = [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
+        const { s, left } = stair.line.near(x, z);
+        const k = stair.treads.findIndex(([, , h]) => Math.abs(h - y) < 0.001);
+        if (k < 0 || Math.abs(left) > stair.half * 0.5) continue;
+        const [from, to] = stair.treads[k]!;
+        const light = tint[i * 4]!;
+        if (s > from + 0.02 && s < from + 0.09) seen[k]!.strip = Math.min(seen[k]!.strip, light);
+        if (s > from + 0.02 && s < to - 0.02) seen[k]!.plain = Math.max(seen[k]!.plain, light);
+      }
+      seen.forEach(({ strip, plain }, k) => {
+        if (stair.treads[k]![1] - stair.treads[k]![0] > 0.24) expect(strip).toBeLessThan(plain * 0.65);
+      });
+    }
+  });
+
   test("reach over the edge of the walk at the top, down into the ground, so no slit is left", () => {
     for (const stair of steps.stairs) {
       const shape = new Shape(true, seeded(4));

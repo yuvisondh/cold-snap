@@ -107,8 +107,16 @@ export class Steps {
     };
     let below = bottom;
     for (const [from, to, y] of treads) {
-      const cuts = [from + 0.012, from + 0.05, ...line.corners.filter((c) => c > from + 0.06 && c < to - 0.02), to + (to >= line.length ? 0 : 0.014)];
-      const light = 0.94 + shape.chance() * 0.1;
+      // Seen from above no riser shows. What tells the treads apart is the dark strip along each edge, which building codes
+      // ask for, and the dirt in the corner below the next riser.
+      const strip = shape.near && to - from > 0.24;
+      const corner = to < line.length && to - from > 0.24 ? [to - 0.07] : [];
+      const cuts = [
+        from + 0.012, ...(strip ? [from + 0.03, from + 0.031, from + 0.079] : []), from + 0.08,
+        ...[...line.corners.filter((c) => c > from + 0.09 && c < to - 0.02), ...corner].sort((p, q) => p - q),
+        to + (to >= line.length ? 0 : 0.014),
+      ];
+      const light = 0.9 + shape.chance() * 0.14;
       shape.use("concrete", "#aaa497");
       // Rows from the foot of the riser over the nosing to the next riser, right to left across.
       const rows = [
@@ -116,8 +124,10 @@ export class Steps {
         ...(to >= line.length ? [[to + LIP, y], [to + LIP, y - 0.2]] : []),
       ] as [number, number][];
       const across = [-half, -half * 0.33, half * 0.33, half];
+      const back = to >= line.length ? rows.length : 1 + cuts.length;
       shape.sweep(rows.map(([s, h]) => across.map((o) => point(s, o, h))), rows.map(([s, h]) => s + h), (r, lane) => [
-        r === 1 || r === 2 ? 0.9 : lane === 1 ? 0.35 : 0.1, r === 0 ? 0.75 : r >= rows.length - 1 ? 0.6 : 0.18, light,
+        r === 1 || r === 2 ? 0.9 : lane === 1 ? 0.35 : 0.1, r === 0 ? 0.75 : r >= rows.length - 1 ? 0.6 : 0.18,
+        light * (r === 0 ? 0.72 : strip && (r === 4 || r === 5) ? 0.55 : r >= back ? 0.7 : 1),
       ]);
       if (to < line.length) this.drift(stair, shape, from, to, y, point);
       below = y;
