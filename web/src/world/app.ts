@@ -13,6 +13,7 @@ import { create as streets } from "../streets";
 import { create as ui } from "../ui";
 import { create as vehicles } from "../vehicles";
 import { create as weather } from "../weather";
+import { repairLoss } from "./lost";
 import { applyView, viewFromUrl } from "./view";
 import { createWorld, type Module, type World } from "./world";
 
@@ -24,13 +25,15 @@ const MODULES: Record<string, Create> = {
   sound,
 };
 
-export async function start(canvas: HTMLCanvasElement): Promise<void> {
+/** `stopped` is called when 3D ends for good, because the graphics chip went away twice. */
+export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Promise<void> {
   const query = new URLSearchParams(location.search);
   const only = query.get("only")?.split(",");
   const tier = query.get("tier") === "phone" || (!query.has("tier") && matchMedia("(pointer: coarse)").matches) ? "phone" : "laptop";
 
   // Reversed depth keeps roofs apart from the ground 8 km away, while hands and door frames may still be 10 cm away.
   const renderer = new WebGPURenderer({ canvas, forceWebGL: query.get("backend") === "webgl", powerPreference: "high-performance", reversedDepthBuffer: true });
+  repairLoss(renderer, stopped);
   await renderer.init();
   renderer.info.autoReset = false;
   const world = await createWorld(renderer, tier);
