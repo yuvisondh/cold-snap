@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import frame from "../../../data/city/terrain.json";
-import { gridOf, type MappedStreets } from "../streets/heights";
+import { gridOf, Heights, noiseTile, type MappedStreets } from "../streets/heights";
 import { Line } from "../streets/lines";
 import { pack, Shape } from "../streets/shape";
 import { seeded } from "../world/random";
@@ -58,8 +58,11 @@ describe("things", () => {
   const solid = maker.things.filter((t) => KINDS[t.k]!.box || KINDS[t.k]!.post);
   const bollards = new Set(["bollard", "bollard_lit"]);
 
+  // To the City all asphalt is one kind, and here it is the tennis courts.
+  const onCourts = ({ x, z }: Thing) => x > -601 && x < -562 && z > 116.5 && z < 176;
+
   it("stand outside buildings and off the roads", () => {
-    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
+    const bad = solid.filter((t) => !onCourts(t) && footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -136,6 +139,18 @@ describe("models", () => {
 });
 
 describe("rails", () => {
+  it("lay the lines of a playing field on the bumps of its lawn", () => {
+    const heights = new Heights(frame, gridOf(terrain, frame), noiseTile(), 4);
+    const { position } = new Map(maker.chunk("-27,2", 3, "summer")).get("tinted")!;
+    expect(position.length).toBeGreaterThan(100);
+    const above = Array.from({ length: position.length / 3 }, (_, i) => {
+      const [x, y, z] = [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
+      return y - heights.base(x, z) - 0.022 * heights.noiseAt(x, z, 0) - 0.03 * heights.noiseAt(x, z, 1) - 0.004;
+    });
+    expect(Math.min(...above)).toBeGreaterThan(0.045);
+    expect(Math.max(...above)).toBeLessThan(0.07);
+  });
+
   it("follow their steps within 5 cm", () => {
     for (const stair of maker.steps.stairs) {
       const line = handrail(stair);
@@ -186,7 +201,7 @@ describe("the seasons", () => {
   });
 
   const winter = new Set(["grit", "shovel", "rope"]);
-  const warm = new Set(["cafe", "red_chair", "chalk", "bag", "wire_flag"]);
+  const warm = new Set(["cafe", "red_chair", "chalk", "bag", "wire_flag", "goal", "field_line"]);
 
   // Photographs of August 2020 and of an October show this sand box, at the end of the raised walk.
   const kept = files[0]!.things.find((t) => t.k === "grit" && Math.hypot(t.x - 78.85, t.z - 46.6) < 0.1);

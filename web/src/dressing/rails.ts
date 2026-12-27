@@ -32,6 +32,8 @@ interface Style {
   wide?: number;
   /** Follows steps and ramps smoothly instead of the ground at each post. */
   smooth?: boolean;
+  /** Lies on grass and follows its bumps. */
+  lawn?: true;
   far: number;
   /** `spots` are the posts of one piece, on the ground. `first` and `last` tell where the run ends. */
   build(s: Shape, spots: P3[], ends: { first: boolean; last: boolean }, run: Run): void;
@@ -72,6 +74,53 @@ export const STYLES: Record<string, Style> = {
       if (s.near) for (const p of spots) s.at(p[0], p[1] + 1.82, p[2]).lathe([[0.032, -0.02], [0.032, 0.005], [0, 0.03]], 8);
       s.use("fence", GALVANISED).at();
       net(s, spots, 0.03, 1.8);
+    },
+  },
+  /** Round the tennis courts: 12 feet high, with a rail along the top and one at half height. */
+  tall_link: {
+    bay: 3.05, tall: 3.66, far: 340,
+    build(s, spots, { first, last }) {
+      s.use("tinted", GALVANISED, { rough: 0.45, metal: 0.65, dirt: 0.14 }).at();
+      bars(s, spots, 3.68, 0.03, [[3.66, 0.021], [1.83, 0.017]]);
+      // Stouter posts at corners and at the gate.
+      for (const p of [...(first ? [spots[0]!] : []), ...(last ? [spots.at(-1)!] : [])]) s.tube([up(p, -0.12), up(p, 3.72)], 0.045, s.near ? 10 : 4);
+      s.use("fence", GALVANISED).at();
+      net(s, spots, 0.04, 3.66);
+    },
+  },
+  /** One net of 12.8 metres between two posts, a little lower in the middle. */
+  tennis_net: {
+    bay: 1.6, tall: 1.07, far: 150,
+    build(s, spots, { first, last }, { p: line }) {
+      const [x, z, long] = [(line[0]! + line.at(-2)!) / 2, (line[1]! + line.at(-1)!) / 2, Math.hypot(line.at(-2)! - line[0]!, line.at(-1)! - line[1]!)];
+      const top = (q: P3) => 0.914 + 0.156 * ((2 * Math.hypot(q[0] - x, q[2] - z)) / long) ** 2;
+      const sides = s.near ? 10 : 5;
+      s.use("tinted", "#2f4a3b", { rough: 0.5, metal: 0.3, dirt: 0.2 }).at();
+      for (const q of [...(first ? [spots[0]!] : []), ...(last ? [spots.at(-1)!] : [])]) s.tube([up(q, -0.1), up(q, 1.1)], 0.038, sides);
+      spots.slice(1).forEach((b, i) => {
+        const a = spots[i]!;
+        const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        const both = (points: P3[], uv: [number, number][]) => s.face(points, uv).face([...points].reverse(), [...uv].reverse());
+        s.use("fence", "#23272a").at();
+        both([up(a, 0.03), up(b, 0.03), up(b, top(b) - 0.05), up(a, top(a) - 0.05)], [[i * l, 0], [(i + 1) * l, 0], [(i + 1) * l, 0.9], [i * l, 0.9]]);
+        s.use("tinted", "#d5d4cd", { rough: 0.85, dirt: 0.2 }).at();
+        both([up(a, top(a) - 0.055), up(b, top(b) - 0.055), up(b, top(b)), up(a, top(a))], [[0, 0], [l, 0], [l, 0.05], [0, 0.05]]);
+      });
+    },
+  },
+  /** White line on a playing field, 12 cm wide, as high as the tips of mown grass. */
+  field_line: {
+    bay: 1, tall: 0, far: 210, lawn: true,
+    build(s, spots) {
+      s.use("tinted", "#c6c8ba", { rough: 0.95, dirt: 0.3 }).at();
+      // Square to the line at both ends, and to its turn in between.
+      const edge = spots.map((q, i) => {
+        const [a, b] = [spots[Math.max(i - 1, 0)]!, spots[Math.min(i + 1, spots.length - 1)]!];
+        const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        const [ox, oz] = [((b[2] - a[2]) / l) * 0.06, (-(b[0] - a[0]) / l) * 0.06];
+        return [[q[0] - ox, q[1] + 0.058, q[2] - oz], [q[0] + ox, q[1] + 0.058, q[2] + oz]] as [P3, P3];
+      });
+      edge.slice(1).forEach(([left, right], i) => s.face([edge[i]![0], left, right, edge[i]![1]]));
     },
   },
   /** Upright bars 11 cm apart between two rails: capped posts, none quite straight, rusty where they meet the ground. */

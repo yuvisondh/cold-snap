@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from "three";
 import type { Block } from "../streets/blocks";
-import { Heights, type Frame, type MappedStreets } from "../streets/heights";
+import { Heights, noiseTile, type Frame, type MappedStreets } from "../streets/heights";
 import { joinParts, pack, Shape, type Look, type Packed } from "../streets/shape";
 import { Steps } from "../streets/steps";
 import { seeded } from "../world/random";
@@ -12,13 +12,14 @@ import { PATIO } from "./patio";
 import { pieces, railBlocks, stairRails, type Floor, type Piece, type Run } from "./rails";
 import { isOut, type Season, type When } from "./season";
 import { SEATS } from "./seats";
+import { SPORT } from "./sport";
 import { THINGS } from "./things";
 
 /** Metres across one square of the map; squares are built and shown as a whole. */
 export const CHUNK = 24;
 export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 
-export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...ART };
+export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...ART, ...SPORT };
 
 /** What data/fetch_dressing.py writes. */
 export interface Dressing {
@@ -69,7 +70,7 @@ export class Maker {
   private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
   private readonly rails = new Map<Steps["stairs"][number], string | undefined>();
 
-  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, frame: Frame, grid: Float32Array<ArrayBuffer>) {
+  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, private readonly frame: Frame, grid: Float32Array<ArrayBuffer>) {
     // Where the City measured a roof or missed a pond.
     for (const [i, y] of mapped.lift) grid[i] = y;
     this.heights = new Heights(frame, grid, new Uint8Array(0), 4);
@@ -100,6 +101,15 @@ export class Maker {
     return here;
   }
 
+  private bumps: Heights | undefined;
+
+  /** How far a lawn lies above or below the plain ground: the same sum as `uneven` in streets/heights.ts. */
+  private lawn(x: number, z: number): number {
+    // Takes a moment to make, and few squares need it.
+    this.bumps ??= new Heights(this.frame, this.heights.grid, noiseTile(), 4);
+    return 0.022 * this.bumps.noiseAt(x, z, 0) + 0.03 * this.bumps.noiseAt(x, z, 1) + 0.004;
+  }
+
   /** Height a thing stands on. */
   foot(thing: Thing): number {
     return thing.y ?? this.floor(thing.x, thing.z);
@@ -121,7 +131,10 @@ export class Maker {
     };
     const near = level === 3;
     const shape = new Shape(near, seeded(name.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
-    for (const { style, spots, first, last, run } of here.pieces) if (style.far > LEAVES_OUT[level] && isOut(run.s, season)) style.build(shape, spots, { first, last }, run);
+    for (const { style, spots, first, last, run } of here.pieces) {
+      if (style.far <= LEAVES_OUT[level] || !isOut(run.s, season)) continue;
+      style.build(shape, style.lawn ? spots.map(([x, y, z]) => [x, y + this.lawn(x, z), z]) : spots, { first, last }, run);
+    }
     if (level) for (const stair of here.stairs) stairRails(stair, shape, this.rails.get(stair));
     add(pack(shape));
     const place = new Matrix4();

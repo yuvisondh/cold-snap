@@ -171,6 +171,11 @@ export const THINGS: Record<string, Kind> = {
         roundCap(s, 0, 0.735, 0, 0.25, 0.6);
         return;
       }
+      if (c === "drum") {
+        // A blue plastic barrel without a lid, by the sports courts.
+        s.use("tinted", "#1d3f7a", { rough: 0.5, dirt: 0.25 }).at().lathe([[0.27, -0.03], [0.285, 0.03], [0.29, 0.28], [0.298, 0.3], [0.29, 0.32], [0.29, 0.57], [0.298, 0.59], [0.29, 0.61], [0.285, 0.87], [0.268, 0.88], [0.262, 0.86], [0.262, 0.4], [0, 0.39]], 24);
+        return;
+      }
       // A black drum of upright bars round a liner, with a domed lid.
       iron(s, "#17191b").at().lathe([[0.2, 0.02], [0.24, 0.03], [0.24, 0.8], [0.2, 0.82]], 20);
       iron(s, "#232628", { rough: 0.5 });
@@ -298,6 +303,18 @@ export const THINGS: Record<string, Kind> = {
           poster(s, -0.58 + (i % 5) * 0.23 + s.chance() * 0.04, 0.85 + Math.floor(i / 5) * 0.32 + s.chance() * 0.05, 0.032 + i * 0.0004, turn, w, h);
         }
       }
+    },
+  },
+  /** Pale board on one foot before a residence: its name on top, house notes below too small to read in the photograph. */
+  panel: {
+    far: 200, box: () => [1.1, 1.36, 0.12],
+    make(s, { t = "" }) {
+      s.use("tinted", "#cfc9b4", { rough: 0.55, dirt: 0.12 }).at().box(0.3, 0.32, 0.1, 0.006, -0.05).at(0, 0.25, 0).box(1.1, 1.1, 0.12, 0.008);
+      s.use("tinted", "#a9a294", { rough: 0.6, dirt: 0.1 }).at(0, 0.31, 0.0605).sheet(rect(-0.47, 0, 0.94, 0.5), 0.002);
+      cap(s, 0, 1.35, 0, 1.08, 0.12, 0, 0.6);
+      if (!s.near) return;
+      s.use("tinted", "#4c5a50").at(0, 1.1, 0.0625).text(t, 0.085, "centre", 0.16);
+      for (let i = 0; i < 3; i++) s.at(-0.42, 0.99 - i * 0.055, 0.061).sheet(rect(0, 0, 0.5 + s.chance() * 0.3, 0.014), 0);
     },
   },
   /** Folding board on the ground in front of a door. */

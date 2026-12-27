@@ -8,6 +8,8 @@ below is not what it stands on, c colour or version, t words, s when it is out: 
 Only positions were read off the pictures. No picture, or part of one, is in this repository.
 """
 
+import math
+
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
     (76, 34, 17), (40, -1, 15), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
@@ -140,8 +142,9 @@ EDUCATION = [
 ]
 
 HOMES = [
-    # Cascade Hall: a pair of boxes on each side of the porch. Olympus Hall: one bin and a small rack by the porch.
-    ("bins", -583.5, 229.3, 180, 3, dict(c="pair")), ("bins", -591.2, 229.3, 180, 3, dict(c="pair")),
+    # Cascade Hall: a pair of boxes on each side of the porch, and a name board by the eastern one. The scale is that of the porch,
+    # 6 m wide on the plan of the model: within half a metre. Olympus Hall: one bin and a small rack by the porch.
+    ("bins", -581.6, 229.5, 180, 4, dict(c="pair")), ("bins", -593.9, 229.7, 180, 4, dict(c="pair")), ("panel", -583.3, 229.0, 180, 4, dict(t="CASCADE HALL")),
     ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -449.0, 310.5, 15, 3, dict(n=3, c="black")),
     # Drums of gravel concrete at the older halls: by the canopy posts of the Dining Centre, and on both sides of the way to Rundle Hall.
     ("bin", -318.1, 199.0, 327, 3, dict(c="cast")), ("bin", -324.89, 204.01, 327, 3, dict(c="cast")),
@@ -149,6 +152,20 @@ HOMES = [
     # Yamnuska Hall, court between the western wings: benches on pale concrete feet, three with a back (camera solved, 1 to 2 m).
     ("quad_bench", -598.1, 314.9, 180, 3, dict(c="back")), ("quad_bench", -582.4, 316.3, 180, 3, dict(c="back")), ("quad_bench", -573.4, 315.8, 270, 3, {}),
     ("quad_bench", -574.2, 331.7, 270, 3, dict(c="back")), ("quad_bench", -581.9, 332.1, 0, 3, {}),
+]
+
+# Tennis courts and playing fields west of the Oval, from one photograph taken from the air in summer. Its camera is solved with the
+# corners of the courts and the lines of the soccer field: within 3 m. Heights are measured against the hoops, whose rings hang at
+# 3.05 m. The courts, nets and soccer field are mapped, see SPORT_RUNS.
+HOOPS = [(-600.5, 133.8, 90), (-600.5, 157.0, 90), (-562.4, 133.8, 270), (-562.4, 157.0, 270)]
+SPORT = [
+    *[("hoop", x, z, h, 4, {}) for x, z, h in HOOPS], *[("lane", x, z, h, 3, {}) for x, z, h in HOOPS],
+    # One more behind the northern court and two behind the southern one, without painted lanes. A tree hides the north-west corner.
+    ("hoop", -570.0, 117.1, 180, 3, {}), ("hoop", -569.5, 175.5, 0, 3, {}), ("hoop", -589.0, 175.5, 0, 3, {}),
+    # Floodlights: three round the courts, one beside the soccer field, three in a row south of it. The photograph cuts off the last one.
+    ("mast", -601.7, 176.8, 34, 4, dict(n=10, c="steel")), ("mast", -561.2, 115.9, 214, 4, dict(n=10, c="steel")), ("mast", -594.9, 180.1, 22, 2, dict(n=10, c="steel")),
+    ("mast", -622.0, 92.0, 337, 3, dict(n=19)), ("mast", -613.5, 129.0, 180, 4, dict(n=15)), ("mast", -645.6, 129.0, 180, 4, dict(n=15)), ("mast", -675.3, 128.5, 180, 2, dict(n=15)),
+    ("bin", -600.35, 136.9, 90, 3, dict(c="drum")), ("bin", -561.5, 168.1, 270, 3, dict(c="drum")),
 ]
 
 # Red garden chairs, more than 200 of them since April 2026, "in high-traffic areas" (University news, 29 April 2026).
@@ -162,7 +179,30 @@ RED_CHAIRS = [
     (300, 62, 3), (196, -14, 2), (-326, 186, 4), (-376, 214, 3), (-214, 96, 2), (-52, 84, 3),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *ENERGY, *EDUCATION, *HOMES]
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *ENERGY, *EDUCATION, *HOMES, *SPORT]
+
+# Tennis courts west of the Oval: middle of each. Their lines and nets have the usual measures; the photograph shows both, too small to
+# measure.
+TENNIS = [(-580.1, 124.35), (-580.1, 138.55), (-580.1, 152.75), (-580.1, 166.65)]
+
+
+def soccer(x, z, h, long, wide):
+    """Lines and goals of a soccer field with the usual measures of its areas. h is the direction of its long axis."""
+    ex, ez = math.sin(math.radians(h)), -math.cos(math.radians(h))
+    on = lambda a, b: (round(x + ex * a - ez * b, 2), round(z + ez * a + ex * b, 2))
+    l, w = long / 2, wide / 2
+    lines = [[on(-l, w), on(l, w)], [on(-l, -w), on(l, -w)], [on(0, -w), on(0, w)], [on(9.15 * math.cos(math.tau * i / 32), 9.15 * math.sin(math.tau * i / 32)) for i in range(33)]]
+    for end in (-1, 1):
+        lines.append([on(end * l, -w), on(end * l, w)])
+        for deep, half in ((16.5, 20.16), (5.5, 9.16)):
+            inner = end * (l - deep)
+            lines += [[on(end * l, -half), on(inner, -half)], [on(end * l, half), on(inner, half)], [on(inner, -half), on(inner, half)]]
+    return [("field_line", p, 4, dict(s="warm")) for p in lines], [on(l, 0), on(-l, 0)]
+
+
+# Field 2. The areas and the circle fit the photograph within 2 m. Its touchlines are nearer to the middle than on the map: 58 m apart, not
+# 62. No arcs show at the penalty areas. The western goal is outside the picture.
+FIELD, GOALS = soccer(-631.4, 57.35, 67, 93.3, 58)
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.
@@ -176,6 +216,8 @@ MAPPED = [
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
     # Two works before the energy building; the map has the vault as one point, about a metre from here. It is the largest.
     ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.0, -312.15, 193, 4, dict(n=2.4, w=2.8)),
+    *[("court", x, z, 0, 5, {}) for x, z in TENNIS],
+    ("goal", *GOALS[0], 247, 4, dict(s="warm")), ("goal", *GOALS[1], 67, 2, dict(s="warm")),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
     # Study patio by the Dining Centre (built 2024, photographs of October 2024): stones at its north-east end, two sets
@@ -202,12 +244,16 @@ RUNS = [
     ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[0.1, 1.23])),
     # Low wall round the north-west side of the plaza with the white columns, along its edge on the City's map.
     ("seat_wall", [(86.25, -92.3), (86.4, -93.0), (87.55, -94.8), (92.4, -99.35), (93.45, -100.0), (96.8, -101.3), (98.95, -102.1)], 3, {}),
+    # Wire fence round the tennis courts along the edge of the City's asphalt, open where the path arrives. 3.7 m high in the photograph,
+    # so 12 feet. A gate does not show.
+    ("tall_link", [(-562.05, 166.95), (-562.05, 175.95), (-600.85, 175.85), (-600.9, 116.65), (-562.05, 116.75), (-562.05, 165.45)], 4, {}),
     # Yellow rope behind the bicycles by the engineering doors.
     ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, dict(s="winter")),
 ]
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
 MAPPED_RUNS = [
+    *[("tennis_net", [(x, z - 6.4), (x, z + 6.4)], 5, {}) for x, z in TENNIS], *FIELD,
     # Boards 3 to 7 cm above the ground, so that no grass comes through.
     ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.625])),
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
