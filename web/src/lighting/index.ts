@@ -6,6 +6,7 @@ import { Bounce } from "./bounce";
 import { CampusLight, DARK } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
+import { leanCorners } from "./corners";
 import { Cover } from "./cover";
 import { Sky, type Daylight } from "./daylight";
 import { aside } from "./gpu";
@@ -38,6 +39,7 @@ const CLOSE = 120;
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
   lendModules(renderer);
+  leanCorners();
   const query = new URLSearchParams(location.search);
   const off = new Set(query.get("fx")?.split(","));
   const rich = world.tier === "laptop";
