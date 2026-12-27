@@ -32,7 +32,7 @@ const STATES: Record<Report["state"], (at: number) => string> = {
 
 /** The weather on campus and where it comes from, and other days, seasons and hours to try. */
 export function sky(): { body: HTMLElement; tick?: () => void } {
-  const view = h("div", { class: "heading" });
+  const view = h("div", { class: "heading sky" });
   const source = h("p", { class: "quiet" }, "Asking for Calgary's weather");
   void liveWeather().then((report) => {
     replace(source, ...(report.state === "typical" ? ["Calgary"] : credit(report.source)), `: ${STATES[report.state](report.at)}.`);

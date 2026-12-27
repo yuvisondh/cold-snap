@@ -100,7 +100,7 @@ test("buttons have one or two words", () => {
   }
 });
 
-const calm: Now = { racing: false, ride: false, lost: false, turning: false, note: false, guided: false, gone: false, still: 0, stepped: true, stop: false };
+const calm: Now = { racing: false, ride: false, lost: false, turning: false, note: false, guided: false, gone: false, byHand: false, still: 0, stepped: true, stop: false };
 
 test("the moment brings what is needed, and nothing else", () => {
   expect(momentOf({ ...calm, stepped: false })).toBe("arrive");
@@ -115,7 +115,8 @@ test("the moment brings what is needed, and nothing else", () => {
 test("being guided stays quiet until something changes", () => {
   const guided = { ...calm, guided: true, gone: true };
   // Someone who has yet to set off sees where to go, not what else to press.
-  expect(momentOf({ ...guided, gone: false, still: 9 })).toBe("cue");
+  expect(momentOf({ ...guided, gone: false, still: 9 })).toBe("way");
+  expect(momentOf({ ...guided, gone: false, still: 9, byHand: true })).toBe("cue");
   expect(momentOf(guided)).toBe("way");
   expect(momentOf({ ...guided, turning: true })).toBe("cue");
   expect(momentOf({ ...guided, turning: true, ride: true })).toBe("ride");
@@ -129,12 +130,12 @@ test("the hint before a race fits the weather, all year", () => {
   const felt = (feelsLike: number, precipitation: Weather["precipitation"] = "none"): Weather => ({ ...mild, feelsLike, precipitation, intensity: precipitation === "none" ? 0 : 0.5 });
   expect(refuge(felt(-20))).toBe("Warm up inside");
   expect(refuge(felt(24))).toBe("Cool off inside");
-  expect(refuge(felt(10))).toBe("Catch your breath inside");
+  expect(refuge(felt(10))).toBe("Rest inside");
   expect(refuge(felt(10, "rain"))).toBe("Dry off inside");
   // The words change where the game's own rule does: standing still outside costs nothing on a mild, dry day.
-  for (let felts = -30; felts <= 35; felts++) expect(warmthChange(felt(felts), 0, false) < 0, `${felts}`).toBe(refuge(felt(felts)) !== "Catch your breath inside");
+  for (let felts = -30; felts <= 35; felts++) expect(warmthChange(felt(felts), 0, false) < 0, `${felts}`).toBe(refuge(felt(felts)) !== "Rest inside");
 });
 
 test("in a race only the clock is on screen", () => {
-  expect(momentOf({ racing: true, ride: true, lost: true, turning: true, note: true, guided: false, gone: false, still: 9, stepped: true, stop: true })).toBe("race");
+  expect(momentOf({ racing: true, ride: true, lost: true, turning: true, note: true, guided: false, gone: false, byHand: false, still: 9, stepped: true, stop: true })).toBe("race");
 });

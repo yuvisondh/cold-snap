@@ -82,7 +82,8 @@ FLOWS.keys = async (p, see) => {
   if (!(await focused(p)).name.includes("Olympic Oval")) throw new Error("the arrow did not reach the first place");
   await p.keyboard.press("Enter");
   await face(p, "place");
-  if ((await focused(p)).name !== "Go") throw new Error("focus did not move to Go");
+  await p.waitForFunction(() => document.activeElement.textContent === "Go", null, { timeout: 2000 })
+    .catch(async () => { throw new Error(`focus did not move to Go but to "${(await focused(p)).name}"`); });
   await tabTo(p, "More");
   await p.keyboard.press("Enter");
   await face(p, "way");
@@ -125,11 +126,23 @@ const stand = async (p, x, z, heading, y) => {
   await p.waitForFunction(() => !window.world.teleport);
   await p.waitForTimeout(2600);
 };
+/** Walks ahead for a moment, with a thumb on a phone and the W key elsewhere. */
+async function stroll(p, ms, during) {
+  if (!(await p.evaluate(() => matchMedia("(pointer: coarse)").matches))) {
+    await p.keyboard.down("w"); await p.waitForTimeout(ms); await during(); return p.keyboard.up("w");
+  }
+  const thumb = await p.context().newCDPSession(p);
+  const put = (type, ...at) => thumb.send("Input.dispatchTouchEvent", { type, touchPoints: at });
+  const { height } = p.viewportSize();
+  await put("touchStart", { x: 96, y: height - 170 });
+  await put("touchMove", { x: 104, y: height - 208 });
+  await p.waitForTimeout(ms); await during(); await put("touchEnd");
+}
 const WORLD = {
   /** Every state on foot, on one page. */
   tour: async (p, see) => {
     await face(p, "arrive"); await see("arrive");
-    await p.keyboard.down("w"); await p.waitForTimeout(1500); await see("walking"); await p.keyboard.up("w");
+    await stroll(p, 1500, () => see("walking"));
     await face(p, "rest"); await see("rest");
     await ask(p, "lib"); await see("search");
     await pick(p); await see("place");
