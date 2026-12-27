@@ -59,7 +59,7 @@ export function trainsSheet(): Face {
   draw(now());
 
   const body = h("div", { class: "stack" }, trains, h("div", { class: "actions" }, button("Walk there", { class: "main", onclick: () => void choose(STATION) })), notices,
-    h("div", {}, fold("Buses", "trains", pick, buses), fold("Getting to campus", "trains", ...toCampus())), status);
+    h("div", {}, fold("Buses", "trains", h("div", { class: "actions" }, pick), buses), fold("Getting to campus", "trains", ...toCampus())), status);
   let tick = 0;
   // Redrawn every ten seconds: often enough for minutes, rarely enough for a screen reader.
   return { name: "trains", title: "Trains", body, tick: (at) => { if (tick++ % 10 === 0) draw(at); } };
