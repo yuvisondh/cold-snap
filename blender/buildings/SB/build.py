@@ -104,6 +104,8 @@ def glazed(cell, floor, doors=None, depth=0.35, frame=FRAME):
         pair, above = pair.rows(2.4, None)
         above.curtain(FRONT, frame, cols=1.2, out=0.1, plate=True)
     pair.doors(frame, FRONT)
+    if near and not glass.hidden:  # A flat slab in front, where the ground dips at the wall.
+        wall.box(glass.u0 + doors - 0.3, glass.u0 + doors + 2.7, floor - 0.3, floor - 0.005, 0, 0.7, CAP)
     for part in (left, right):
         part.curtain(FRONT, frame, cols=1.5, rows=(2.4,), out=0.1, plate=True)
 

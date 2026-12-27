@@ -298,6 +298,9 @@ def build(b):
             below.fill()
             head.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
             glass.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,), plate=True)
+            if b.level == 0:  # A flat slab in front of the two doors, where the ground dips at the wall.
+                u = math.dist(wall.points[0], (-132.1, -44.3))
+                wall.box(u - 2.4, u + 2.4, 1.75 - FLOOR, 2.045 - FLOOR, 0, 0.8, CONCRETE)
         else:
             ribbons(wall, 8.4)
     for wall in walk.walls:
