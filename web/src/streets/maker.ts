@@ -6,7 +6,7 @@ import { plates } from "./crossings";
 import { Curbs } from "./curbs";
 import { Decks } from "./decks";
 import type { Thing } from "./furniture";
-import { CORNER, Heights, noiseTile, TILE, type CityStreets, type Frame, type LampRow, type MappedStreets } from "./heights";
+import { Heights, noiseTile, type CityStreets, type Frame, type LampRow, type MappedStreets } from "./heights";
 import { Landmarks } from "./landmarks";
 import { Marks } from "./marks";
 import { Plaza } from "./plaza";
@@ -88,27 +88,12 @@ export class Maker {
   }
 
   plan(rough: Int8Array<ArrayBuffer>): Plan {
-    this.lower(rough);
     const { lamps, posts, blocks } = this.props.plan();
     return {
       noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, ramps: this.mapped.ramps, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
       blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.ramps.solids(), ...this.landmarks.solids()],
       fronts: [...this.ramps.fronts(), ...this.steps.fronts()],
     };
-  }
-
-  /** The rough map is made before the terrain is here, so it learns about ramps last. */
-  private lower(rough: Int8Array<ArrayBuffer>): void {
-    const { col, row, cols, rows, step } = CORNER;
-    if (!rough.length) return;
-    for (const [x0, z0, x1, z1] of this.ramps.boxes) {
-      for (let r = Math.max(Math.floor(z0) - row * TILE, 0); r <= Math.min(Math.ceil(z1) - row * TILE, rows * TILE - 1); r++) {
-        for (let c = Math.max(Math.floor(x0) - col * TILE, 0); c <= Math.min(Math.ceil(x1) - col * TILE, cols * TILE - 1); c++) {
-          const deep = this.ramps.depth(col * TILE + c + 0.5, row * TILE + r + 0.5);
-          if (deep > 0) rough[r * cols * TILE + c] = Math.max(Math.round(-deep / step), -127);
-        }
-      }
-    }
   }
 
   /** All parts of one chunk ("col,row"), one per look. */

@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4, type Object3D } from "three";
 import { describe, expect, test, vi } from "vitest";
 import plaza from "../../../data/city/plaza.json";
 import frame from "../../../data/city/terrain.json";
@@ -23,6 +26,7 @@ import { Tiles, type Door } from "./tiles";
 vi.setConfig({ testTimeout: 120000 });
 
 const data = new URL("../../../data/", import.meta.url);
+const MODELS = new URL("../../public/models/", import.meta.url);
 const read = <T>(path: string) => JSON.parse(readFileSync(new URL(path, data), "utf8")) as T;
 const bytes = readFileSync(new URL("city/terrain.bin", data));
 const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
@@ -100,7 +104,7 @@ describe("ramps", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("the roller door and the mouth of the tunnel face whoever comes down to them", () => {
+  test("the roller doors and the mouth of the tunnel face whoever comes down to them", () => {
     const shape = new Shape(true, seeded(4));
     new Ramps(mapped.ramps, heights, () => "here").build("here", shape);
     const meshes = [...shape.parts.values()].map(({ position, index }) => {
@@ -109,17 +113,101 @@ describe("ramps", () => {
       return mesh;
     });
     const deep = mapped.ramps.filter((row) => row.end || row.track);
-    expect(deep.length).toBe(2);
+    expect(deep.length).toBe(3);
     for (const row of deep) {
       const line = new Line(row.p);
       const { x, z, lx, lz } = line.spot(line.length);
       // Along the way down, at eye height: into the opening and into the wall beside it.
-      for (const [side, up, behind] of [[0, 1.6, 0.2], [row.w / 2 - 0.2, 1.6, 0], [0, row.l.at(-1)! - row.f.at(-1)! - 0.2, 0]] as const) {
+      // The ground breaks off at the end of the way, with teeth up to 0.4 m before it, so a roller door stands further out.
+      const [inner, face] = row.track ? [0.3, 0] : [-0.55, -0.8];
+      for (const [side, up, behind] of [[0, 1.6, inner], [row.w / 2 - 0.2, 1.6, face], [0, row.l.at(-1)! - row.f.at(-1)! - 0.2, face]] as const) {
         const eye = new Vector3(x + lx * side + lz * 6, row.f.at(-1)! + up, z + lz * side - lx * 6);
         const hit = new Raycaster(eye, new Vector3(-lz, 0, lx), 0, 7).intersectObjects(meshes)[0];
-        expect(hit?.distance, `${x} ${z} ${side}`).toBeCloseTo(6 + behind, 0);
+        expect(hit?.distance, `${x} ${z} ${side}`).toBeCloseTo(6 + behind, 1);
       }
     }
+  });
+
+  test.runIf(existsSync(MODELS))("a door or a building closes every deep end from the floor to the rim", { timeout: 120000 }, async () => {
+    const shape = new Shape(true, seeded(4));
+    new Ramps(mapped.ramps, heights, () => "here").build("here", shape);
+    const solid = (position: ArrayLike<number>, index: number[]) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ side: DoubleSide }));
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    };
+    const things: Object3D[] = [...shape.parts.values()].map(({ position, index }) => solid(position, index));
+    const ends = mapped.ramps.filter((row) => !row.track).map((row) => ({ row, ...new Line(row.p).spot(new Line(row.p).length) }))
+      .filter(({ row, x, z, lx, lz }) => heights.base(x - lz * 0.7, z + lx * 0.7) - row.f.at(-1)! >= 0.4); // The others run out into the ground.
+    const near = (low: number[], high: number[]) => ends.some(({ x, z }) => x > low[0]! - 4 && x < high[0]! + 4 && z > low[2]! - 4 && z < high[2]! + 4);
+    const models = read<{ id: string; shapes: string[]; low: number[]; high: number[] }[]>("../web/public/models/index.json");
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    for (const { id } of models.filter((m) => near(m.low, m.high))) {
+      const { scene } = await loader.parseAsync(Uint8Array.from(gunzipSync(readFileSync(new URL(`${id}-0.glb.gz`, MODELS)))).buffer, "");
+      scene.traverse((object) => { if (object instanceof Mesh) object.material = new MeshBasicMaterial({ side: DoubleSide }); });
+      scene.updateMatrixWorld(true);
+      things.push(scene);
+    }
+    // Buildings without a model are drawn from the City's shapes.
+    const modelled = new Set(models.flatMap((m) => m.shapes));
+    for (const { id, faces } of read<{ id: string; faces: number[][][] }[]>("city/buildings.json")) {
+      const [low, high] = [Math.min, Math.max].map((most) => [0, 1, 2].map((k) => most(...faces.flat().map((p) => p[k]!)))) as [number[], number[]];
+      if (!modelled.has(id) && near(low, high)) things.push(...faces.map((face) => solid(face.flat(), face.slice(2).flatMap((_, i) => [0, i + 1, i + 2]))));
+    }
+    const open: string[] = [];
+    for (const { row, x, z, lx, lz } of ends) {
+      const floor = row.f.at(-1)!;
+      for (const share of [-0.9, -0.5, 0, 0.5, 0.9]) {
+        const [ex, ez] = [x + lx * share * (row.w / 2), z + lz * share * (row.w / 2)];
+        const high = heights.base(ex - lz * 0.4, ez + lx * 0.4) - floor;
+        if (high < 0.5) continue; // No high ground on this side.
+        for (const up of [0.15, high / 3, high / 2, high - 0.1]) {
+          const hit = new Raycaster(new Vector3(ex + lz * 3, floor + up, ez - lx * 3), new Vector3(-lz, 0, lx), 0, 3.6).intersectObjects(things)[0];
+          if (!hit) open.push(`${ex.toFixed(1)}, ${ez.toFixed(1)}, ${up.toFixed(1)} m up`);
+        }
+      }
+    }
+    expect(ends.length).toBeGreaterThan(6);
+    expect(open).toEqual([]);
+  });
+
+  test("no light comes in around the mouth of the tunnel, and its wall shows from both sides", () => {
+    const shape = new Shape(true, seeded(4));
+    const row = mapped.ramps.find((r) => r.track)!;
+    new Ramps([row], heights, () => "here").build("here", shape);
+    const meshes = [...shape.parts.values()].map(({ position, index }) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    });
+    const line = new Line(row.p);
+    const { x, z, lx, lz } = line.spot(line.length);
+    const floor = row.f.at(-1)!, top = Math.max(row.l.at(-1)!, row.r.at(-1)!) + 1;
+    const at = (left: number, y: number, on: number) => new Vector3(x + lx * left - lz * on, y, z + lz * left + lx * on);
+    const gaps: string[] = [];
+    const see = (from: Vector3, to: Vector3) => {
+      const way = to.clone().sub(from);
+      if (!new Raycaster(from, way.clone().normalize(), 0, way.length() + 1.5).intersectObjects(meshes)[0]) gaps.push(`${to.x.toFixed(2)}, ${to.y.toFixed(2)}, ${to.z.toFixed(2)}`);
+    };
+    for (let left = -row.w / 2; left <= row.w / 2; left += 0.05) for (const eye of [-3, 0, 3]) for (const up of [0.1, 1, 2, 3, top - 1.35 - floor, top - 1.31 - floor, top - 1.25 - floor]) see(at(eye, floor + 1.2, -5), at(left, floor + up, 0));
+    for (let left = -row.w / 2; left <= row.w / 2; left += 0.5) see(at(left, top - 0.3, 4), at(left, top - 0.4, 0.4));
+    expect(gaps).toEqual([]);
+  });
+
+  test("their floor is known before the tile is here, however deep it lies", () => {
+    const page = new Heights(frame, grid, noiseTile(), 4);
+    page.rough = rough;
+    page.deep = new Ramps(mapped.ramps, page, () => "0,0").depth;
+    const off: string[] = [];
+    for (const row of mapped.ramps) {
+      if (row.track) continue; // The trench under the rails has edges of its own.
+      for (let i = 1; i < row.f.length - 1; i++) {
+        const [x, z] = middle(row, i, 0);
+        const wrong = page.heightAt(x, z) - heights.heightAt(x, z);
+        if (Math.abs(wrong) > 0.12) off.push(`${x.toFixed(1)}, ${z.toFixed(1)} by ${wrong.toFixed(2)}`);
+      }
+    }
+    expect(off).toEqual([]);
   });
 
   test("stop people at the edge", () => {

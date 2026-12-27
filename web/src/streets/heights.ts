@@ -51,10 +51,10 @@ export interface MappedStreets {
   walls: { p: number[]; k: string }[];
   /**
    * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
-   * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
+   * every point the floor and the ground to the left and right. `end`: a roller door closes the deep end, `house`: with a building over it.
    */
   /** `track`: the cutting of the railway, whose walls stand beside the rails in the vehicles module. Ends with the mouth of a tunnel. */
-  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; track?: boolean }[];
+  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; house?: boolean; track?: boolean }[];
   /** Gravel between the tracks as high as the stones under the rails: a shallow dish on that side in place of the trench. */
   gravel: number[][][];
   /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
@@ -295,7 +295,7 @@ export class Heights {
   /** Ground without steps. */
   ground(x: number, z: number, holes: boolean): number {
     const s = this.sample(x, z);
-    if (!s) return this.base(x, z) + this.level(x, z);
+    if (!s) return this.base(x, z) + Math.min(this.level(x, z), -this.deep(x, z));
     const sunk = holes ? s.sink : this.deep(x, z);
     return this.base(x, z) + kerb(s.low, s.curb) + this.uneven(x, z, s.low, s.clear, s.wall) - sunk;
   }

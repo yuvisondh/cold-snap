@@ -352,8 +352,9 @@ RAMPS = [
     # Service road below the lawn north of MacEwan Student Centre. OpenStreetMap way 95030940 (layer -1) goes on below
     # ground exactly at the deep end. Guess: the look of the roller door.
     ([(-263, -101.9), (-220.9, -101.9)], 7.0, "portal"),
-    # Lane between the Olympic Oval and Kinesiology B. City's ground only.
-    ([(-358.5, 92.0), (-376.9, 58.7)], 5.4, "building"),
+    # Lane between the Olympic Oval and Kinesiology B: the City's ground falls 3.9 m down to the foot of the link between the two.
+    # Guess: a roller door there, 0.9 m before that point, because the wall of the link stands in between.
+    ([(-358.5, 92.0), (-376.46, 59.49)], 5.4, "door"),
     # Sunken way between Craigie Hall and Murray Fraser Hall. City's ground only.
     ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),
     # Road below the parking of the kinesiology complex. City's ground only.
@@ -410,7 +411,7 @@ def ramps(height):
                 sides[1] = floor
             rows.append((x, z, floor, *(max(v, floor) for v in sides)))
         rows = [[round(float(v), 2) for v in r] for r in rows]
-        out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end == "portal", **({"track": True} if end == "track" else {})})
+        out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end in ("portal", "door"), **({"house": True} if end == "door" else {}), **({"track": True} if end == "track" else {})})
         near = line.buffer(w / 2 + 2.3, cap_style="flat" if end in ("open", "steps", "track") else "square")
         x0, z0, x1, z1 = near.bounds
         for c in range(math.ceil((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 1):
