@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { credits } from "./credits";
 import places from "../../../data/campus/places.json";
-import { COLOURS } from "./map/paint";
+import { COLOURS, paintLabels, widthOf, type Painter } from "./map/paint";
 import { readSaved } from "./state";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -29,6 +29,28 @@ test("the map can outline every building that has a place", () => {
   const map = JSON.parse(read("./map/campus.json")) as { campus: Record<string, string> };
   const missing = places.flatMap((p) => p.shapes).filter((id) => !map.campus[id]);
   expect(missing).toEqual([]);
+});
+
+test("from far away the map shows codes only where they fit, and more of them closer up", () => {
+  const { unit, campus } = JSON.parse(read("./map/campus.json")) as { unit: number; campus: Record<string, string> };
+  expect(widthOf("M10 0l-4 3 9 0-1 2z M2 0l1 1z")).toEqual([2, 15]);
+  const widths = new Map(places.map((p) => {
+    const sides = p.shapes.flatMap((id) => widthOf(campus[id]!));
+    return [p.id, (Math.max(...sides) - Math.min(...sides)) * unit];
+  }));
+  vi.stubGlobal("document", {});
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "sans-serif" }));
+  const codes = (scale: number) => {
+    const seen: string[] = [];
+    const g = new Proxy({ measureText: (text: string) => ({ width: text.length * 9 }), fillText: (text: string) => void seen.push(text) } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? (() => {}) });
+    paintLabels({ g, w: 1e5, h: 1e5, c: COLOURS.day, scale, mini: false, width: (id: string) => widths.get(id) ?? 0, state: { selected: null, found: new Set() }, at: (x: number, z: number) => [5e4 + x * scale, 5e4 + z * scale] } as unknown as Painter);
+    return seen.filter((text) => widths.has(text));
+  };
+  expect(codes(0.6)).toEqual(expect.arrayContaining(["OO", "TFDL", "ICT"]));
+  // The seven small residences at the western edge used to write over each other.
+  expect(codes(0.6).filter((id) => /^VC/.test(id)).length).toBeLessThan(2);
+  expect(codes(6).length).toBe(places.length);
+  vi.unstubAllGlobals();
 });
 
 type Rgb = [number, number, number];
