@@ -23,6 +23,8 @@ const SNOW = colour("#fbf9f4");
 const SPRUCE = colour("#22372f");
 
 const PALE = colour("#dcebee");
+/** The blue of the way on the panels at night. */
+const DUSK = colour("#8fbdd6");
 
 /** Half the ribbon's width: a line as wide as a hand, and a soft edge that sets it off from the ground. */
 const HALF = 0.3;
@@ -106,16 +108,16 @@ function routeMaterial(): MeshBasicNodeMaterial {
   // From the air the whole width is needed.
   const core = max(smoothstep(0.42, 0.3, side), step(REACH + 1, reach)).mul(gaps);
   const edge = smoothstep(1, 0.3, side);
-  // Dark on snow and concrete, pale on grass, asphalt and at night, each with a soft edge of the other.
+  // Dark on snow and concrete, pale on grass, asphalt and at night, each with a soft edge of the other. Wet concrete is darker, so there the edge would glow.
   const pale = max(max(smoothstep(0.02, 0.08, shared.snowDepth), data.w).oneMinus(), shared.night);
-  const paint = mix(mix(ICE, PALE, pale), EMBER, inside);
+  const paint = mix(mix(mix(ICE, PALE, pale), DUSK, shared.night), EMBER, inside);
   const rim = mix(mix(SNOW, SPRUCE, pale), SNOW, inside);
-  material.colorNode = mix(rim, paint, core).mul(overlayLight).mul(mix(float(1.1), 1.6, shared.night));
+  material.colorNode = mix(rim, paint, core).mul(overlayLight).mul(mix(float(1.1), 1.15, shared.night));
   // A slow swell runs the way to go.
   const swell = sin(along.sub(flow).mul(Math.PI / 3)).mul(0.16).add(0.8);
   const ahead = along.sub(passed);
   const near = smoothstep(-0.2, 0.6, ahead).mul(smoothstep(0.45, 1.3, positionWorld.xz.distance(feet)));
-  material.opacityNode = max(core.mul(swell), edge.mul(mix(float(0.2), 0.4, pale))).mul(near).mul(smoothstep(reach, reach.mul(0.5), ahead));
+  material.opacityNode = max(core.mul(swell), edge.mul(mix(shared.wetness.mul(-0.12).add(0.2), 0.4, pale))).mul(near).mul(smoothstep(reach, reach.mul(0.5), ahead));
   return material;
 }
 
