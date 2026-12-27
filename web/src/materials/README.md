@@ -26,11 +26,12 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Mown lawn | `view=mall` in July: bands a mower wide that turn light or dark with your direction, clover and dry spots; blades one step sharper than the chip would choose |
 | Flow map | Gutters with `weather=melt` or rain: a strip of water that runs downhill along the curb |
 | Planted ground | Prairie clumps (straw in autumn, `shared.straw`) and bark mulch from `data/osm/ground.json`; bark under single trees from `planting.json`, only rounds of 1 m or more, because a map cell is 1.8 m |
-| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by; paved areas wider than about 5 m have one slab direction, along their walls (`courts()` in `maps.ts`) |
+| Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by; paved areas wider than about 5 m have one slab direction, along their walls (`courts()` in `maps.ts`); where two directions meet, one side keeps whole slabs and the other is cut along them |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Rink ice | `at=-430,150,1.7&look=-452,1,140`: white in any weather, faint clouds, skate marks as thin arcs close up; lamps are not mirrored in it |
 | Alpha mask | `leaf` keeps its fullness far away |
 | See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |
 
