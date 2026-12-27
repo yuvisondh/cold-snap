@@ -1,7 +1,8 @@
 /*
  * Opens the built site, walks through the main flows and saves a picture of every state it passes.
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
- * SCENE=snow|cold|july|october|night|july-night sets weather and hour for flows with the campus. Fails on page errors, sideways scrolling,
+ * SCENE=snow|cold|july|october|night|july-night sets weather and hour for flows with the campus, QUERY=backend=webgl adds to the address,
+ * and CALM=1 asks for less motion, as a visitor's system can. Fails on page errors, sideways scrolling,
  * controls under 44 px, covered controls or missing names, and when a short state shows more than Hick's law allows.
  */
 import { preview } from "vite";
@@ -199,7 +200,7 @@ try {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
       const phone = size === "phone" || size === "wide";
-      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, timezoneId: "America/Edmonton" });
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, timezoneId: "America/Edmonton", ...(process.env.CALM && { reducedMotion: "reduce" }) });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
       const problems = [];
@@ -213,7 +214,7 @@ try {
       };
       try {
         await dayOf(page, process.env.SCENE);
-        await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}` : "3d=off"}`);
+        await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}` : "3d=off"}`);
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
