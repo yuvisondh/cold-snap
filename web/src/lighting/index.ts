@@ -62,6 +62,7 @@ export async function create(world: World): Promise<Module> {
     occlusion: rich && !off.has("occlusion"),
     bloom: !off.has("bloom"),
     beams: rich && !off.has("beams") ? (depth, at) => new Beams(depth, at, clouds, shadows) : null,
+    crossed: off.has("shadows") ? null : (place) => shadows.crossed(place),
   });
   const pace = new Pace(query.has("at") || query.has("view"), temporal ? 2 : 0);
 
