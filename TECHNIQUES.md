@@ -40,7 +40,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 | Lamps | Path lamps, wall lights, bollard lights, lit steps and signs | streets, dressing | deeper |
 | Things people use | Chairs, benches, tables, bins, bike racks and parked bikes, planters, notice boards, posters | dressing | base |
 | Flags and banners | Flagpoles and lamp-post banners moving in the wind, plain colours without university marks | dressing | base |
-| Traces of use | Coffee cups, leaves in corners, salt buckets, shovels, cones, ash cans | dressing | base |
+| Traces of use | Coffee cups, leaves in corners, salt buckets, shovels, cones, chalk, ash cans | dressing | base |
 | People and animals | Walking, sitting, waiting, talking in groups | crowd | base |
 
 ## Water and air
