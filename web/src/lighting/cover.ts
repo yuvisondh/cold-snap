@@ -1,4 +1,4 @@
-import { DepthTexture, DoubleSide, FloatType, InstancedMesh, MeshBasicNodeMaterial, NearestFilter, OrthographicCamera, RGFormat, type InstancedBufferGeometry, type Material, type Mesh, type Object3D, type Scene, type WebGPURenderer } from "three/webgpu";
+import { DepthTexture, DoubleSide, FloatType, InstancedMesh, MeshBasicNodeMaterial, NearestFilter, NoBlending, OrthographicCamera, RGFormat, type InstancedBufferGeometry, type Material, type Mesh, type Object3D, type Scene, type WebGPURenderer } from "three/webgpu";
 import { Discard, float, Fn, positionWorld, texture, vec2, vec4 } from "three/tsl";
 import { CAMPUS } from "../world/world";
 import { COLS, mapUv, ROWS, type CampusMap } from "./campus";
@@ -16,7 +16,7 @@ export class Cover {
   private readonly depth = new DepthTexture(COLS, ROWS, FloatType);
   /** Red: the height of the lowest underside. Green: 1 where there is one. */
   private readonly made = target("cover", COLS, ROWS, { format: RGFormat, depthBuffer: true, depthTexture: this.depth, minFilter: NearestFilter, magFilter: NearestFilter });
-  private readonly material = new MeshBasicNodeMaterial({ side: DoubleSide });
+  private readonly material = new MeshBasicNodeMaterial({ side: DoubleSide, blending: NoBlending });
   private readonly camera: OrthographicCamera;
 
   constructor(campus: CampusMap) {
