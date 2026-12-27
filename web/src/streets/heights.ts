@@ -53,7 +53,8 @@ export interface MappedStreets {
    * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
    * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
    */
-  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean }[];
+  /** `track`: the cutting of the railway, whose walls stand beside the rails in the vehicles module. Ends with the mouth of a tunnel. */
+  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; track?: boolean }[];
   /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
   trodden: number[][];
   lamps: LampRow[];

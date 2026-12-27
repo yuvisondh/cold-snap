@@ -117,8 +117,12 @@ export class Ramps {
     for (const ramp of this.ramps) {
       const { x, z } = ramp.line.spot(ramp.line.length / 2);
       if (this.chunkOf(x, z) !== chunk) continue;
-      for (const [side, from, to] of this.walls(ramp)) this.wall(ramp, side, from, to, shape);
+      for (const [side, from, to] of this.walls(ramp)) {
+        if (ramp.row.track) this.guard(ramp, side, from, to, shape);
+        else this.wall(ramp, side, from, to, shape);
+      }
       if (ramp.row.end) this.portal(ramp, shape);
+      if (ramp.row.track) this.mouth(ramp, shape);
     }
   }
 
@@ -138,9 +142,32 @@ export class Ramps {
       return [k === 3 ? 0.8 : 0.1, k === 0 ? 0.45 : k === 1 ? 0.7 : 0.2, light];
     });
     shape.at().face(rings[0]!).face([...rings[1]!].reverse());
+    this.guard(ramp, side, from, to, shape);
+  }
+
+  /** The railing on a wall. */
+  private guard(ramp: Ramp, side: number, from: number, to: number, shape: Shape): void {
+    const ends = [from, to].map((s) => this.edge(ramp, side, s));
     if (Math.max(...ends.map((e) => e.top - e.floor)) < FALL) return;
     const [a, b] = ends.map(({ x, z, top }): P3 => [x, top, z]) as [P3, P3];
     railing(a, b, shape);
+  }
+
+  /** Where the railway goes on below ground: a concrete wall across the cutting with a dark opening for both tracks. */
+  private mouth({ line, half, row }: Ramp, shape: Shape): void {
+    const q = line.spot(line.length);
+    const [low, top] = [row.f.at(-1)! - 0.4, Math.max(row.l.at(-1)!, row.r.at(-1)!) + 1];
+    const at = (left: number, y: number, on: number): P3 => [q.x + q.lx * left - q.lz * on, y, q.z + q.lz * left + q.lx * on];
+    const plate = (l0: number, l1: number, y0: number, y1: number, on: number) => shape.face([at(l0, y0, on), at(l1, y0, on), at(l1, y1, on), at(l0, y1, on)]);
+    const [wide, high] = [half - 0.6, top - 1.3];
+    shape.at().use("concrete", "#a59f93", { dirt: 0.35 });
+    plate(-half - 4, -wide, low, top, 0);
+    plate(wide, half + 4, low, top, 0);
+    plate(-wide, wide, high, top, 0);
+    shape.use("concrete", "#aaa497", { wear: 0.5 });
+    shape.face([at(-half - 4, top, 0), at(half + 4, top, 0), at(half + 4, top, 0.4), at(-half - 4, top, 0.4)]);
+    shape.use("tinted", "#050505");
+    plate(-wide, wide, low, high, 0.3);
   }
 
   /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */

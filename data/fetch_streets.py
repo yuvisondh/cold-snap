@@ -372,6 +372,9 @@ RAMPS = [
     ([(142.2, -231.0), (142.2, -213.4)], 2.6, "building"),
     # West edge of the terrace at the top of the 25 steps, up to 4 m above the lawn. City's ground only.
     ([(-180.9, -207.5), (-180.9, -218.2)], 2.6, "open"),
+    # The railway south of the station runs up to 4.5 m below the land, between upright sides in the City's ground. The walls
+    # themselves are in web/src/vehicles. Guess: railings on them, and the mouth of a tunnel at the edge of the map.
+    ([(558.1, 21.1), (580.4, 66.4), (595.6, 97.2)], 10.0, "track"),
 ]
 
 
@@ -391,21 +394,23 @@ def ramps(height):
             (x, z), (dx, dz) = along(line, s)
             left = np.array([dz, -dx])
             at = lambda off, k=0.0: height(x + left[0] * off + dx * k, z + left[1] * off + dz * k)  # noqa: E731, B023
-            back = 0 if s < line.length - 1.5 or end == "open" else -2.5  # The last points may already hold the wall behind.
+            back = 0 if s < line.length - 1.5 or end in ("open", "track") else -2.5  # The last points may already hold the wall behind.
             floor = float(np.median([at(o, k + back) for o in (-0.7, 0, 0.7) for k in (-0.8, 0.8)]))
             if end != "open" and s == stops[-1] and floor - rows[-1][2] > (s - stops[-2]) / 4:
                 floor = rows[-1][2]  # The survey climbs the wall there.
             sides = [float(np.median([at(e * (w / 2 + o), k + back) for o in (2.4, 3.2) for k in (-1, 0, 1)])) for e in (1, -1)]
+            if end == "track":
+                floor -= 0.6  # Hidden under the stones.
             rows.append((x, z, floor, *(max(v, floor) for v in sides)))
         rows = [[round(float(v), 2) for v in r] for r in rows]
-        out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end == "portal"})
-        near = line.buffer(w / 2 + 2.3, cap_style="flat" if end == "open" else "square")
+        out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end == "portal", **({"track": True} if end == "track" else {})})
+        near = line.buffer(w / 2 + 2.3, cap_style="flat" if end in ("open", "track") else "square")
         x0, z0, x1, z1 = near.bounds
         for c in range(math.ceil((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 1):
             for r in range(math.ceil((z0 - meta["z"]) / meta["cell"]), int((z1 - meta["z"]) / meta["cell"]) + 1):
                 p = Point(meta["x"] + c * meta["cell"], meta["z"] + r * meta["cell"])
                 s = line.project(p)
-                if not near.contains(p) or s < 0.01:
+                if not near.contains(p) or s < 0.01 or c > meta["cols"] - 3:  # The rim of the grid stays for the land beyond.
                     continue
                 (x, z), (dx, dz) = along(line, s)
                 t = min(max(0.5 - ((p.x - x) * dz - (p.y - z) * dx) / w, 0), 1)

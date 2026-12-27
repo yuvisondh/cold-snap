@@ -68,9 +68,10 @@ describe("ramps", () => {
   };
 
   test("run on their floor between upright walls, with level ground behind them", () => {
-    expect(mapped.ramps.length).toBe(12);
+    expect(mapped.ramps.length).toBe(13);
     const loose = [];
     for (const row of mapped.ramps) {
+      if (row.track) continue; // Its floor is the trench under the stones.
       for (let i = 1; i < row.f.length - 1; i++) {
         const floor = heights.heightAt(...middle(row, i, 0));
         // Without a wall the floor slopes up to that side.
@@ -227,6 +228,8 @@ describe("heights", () => {
         const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
         // The rails take their height from the City's grid itself. At the end of the platform the ground beside them is lowered to gravel.
         if (train && x > 452 && x < 500 && z > -176 && z < -103 && by < 0 && by > -0.5) continue;
+        // In the cutting south of the station the land is level up to the walls and the ground under the stones a deep hole.
+        if (train && x > 548 && z > 14) { expect(heights.heightAt(x, z), `${x} ${z}`).toBeLessThan(terrain.heightAt(x, z) - 0.3); continue; }
         // The walls beside Crowchild smooth its slope by a few centimetres.
         if (Math.abs(by) > 0.06) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
       }
