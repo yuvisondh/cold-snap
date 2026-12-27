@@ -86,9 +86,10 @@ export interface Person {
   /** Waiting for a bus or train: the stop or platform side. */
   stop: string | null;
   seated: boolean;
-  table: boolean;
   /** Sweeping the snow off a bench. */
   sweeping: boolean;
+  /** The one they sit on or sweep. */
+  seat: Seat | null;
   reading: boolean;
   /** What is left of a slip, 1 to 0, and the side it goes to. */
   slip: number;
@@ -217,7 +218,9 @@ export class Crowd {
       const off = length(x - scene.x, z - scene.z);
       const home = p.track && p.then === "vanish" && p.s >= p.track.length - 0.05;
       const extra = !rides(p) && (jumped ? surplus > 0 : surplus > 4 && scene.hidden(x, z));
-      const gone = off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || p.stuck > 12) && scene.hidden(x, z)) || extra;
+      // Chairs are put away when the season changes, before or after this module's turn.
+      const seatless = (p.seated || p.sweeping) && !this.ground.seats.includes(p.seat!);
+      const gone = seatless || off > scene.reach * 1.3 || ((off > scene.reach * 1.08 || p.stuck > 12) && scene.hidden(x, z)) || extra;
       if (!home && !gone) continue;
       if (!rides(p)) surplus--;
       this.remove(i);
@@ -391,7 +394,7 @@ export class Crowd {
     if (seat.table || this.ground.kindAt(x, z) === "building" || this.people.some((p) => Math.hypot(p.pose.x - x, p.pose.z - z) < 1.2)) return 0;
     const p = this.add(x, z, null, (figure) => figure.phone || figure.umbrella); // both hands free
     this.put(p, x, z, seat.heading + 180);
-    Object.assign(p, { sweeping: true, reading: false, until: this.clock + 25 + this.random() * 40, then: "join" });
+    Object.assign(p, { sweeping: true, seat, reading: false, until: this.clock + 25 + this.random() * 40, then: "join" });
     return 1;
   }
 
@@ -410,7 +413,7 @@ export class Crowd {
       const p = this.add(seat.x, seat.z, group);
       sitDown(p.pose, seat, this.ground.heightAt);
       p.pose.clip = this.cast.clip(p.figure.sex, "sit");
-      Object.assign(p, { seated: true, table: seat.table, until, then: "join" });
+      Object.assign(p, { seated: true, seat, until, then: "join" });
     }
     return seats.length;
   }
@@ -423,7 +426,7 @@ export class Crowd {
     const still = this.cast.clip(figure.sex, this.random() < 0.5 ? "idle" : "breathe");
     const person: Person = {
       row, figure, pose: makePose(still, this.random), shown: true, seed: this.random(), track: null, s: 0, lane: 0, then: "vanish", home: 0.5, pace: 1.3,
-      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false, table: false, sweeping: false,
+      v: 0, vx: 0, vz: 0, group, rank: group?.members.length ?? 0, still, gait: this.cast.clip(figure.sex, "walk"), until: Infinity, face: null, deck: false, stop: null, seated: false, sweeping: false, seat: null,
       reading: figure.phone && (!group || this.random() < 0.15), slip: 0, slipSide: 1, stuck: 0, gaze: 0, gazeUntil: 0, under: { x, z, until: 0, floor: 0.5, snow: 0.5 },
     };
     group?.members.push(person);
@@ -764,7 +767,7 @@ export class Crowd {
     const { clip } = pose;
     const habit = (p.seed * 7.31) % 1;
     const rest = p.slip > 0 || p.sweeping ? null : habit < 0.12 + chill * 0.43 ? "pockets" : p.figure.bag && habit > 0.8 ? "strap" : null;
-    const upper = p.figure.umbrella && !p.sweeping && p.slip <= 0 ? "umbrella" : p.seated ? (p.reading ? "phone" : p.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
+    const upper = p.figure.umbrella && !p.sweeping && p.slip <= 0 ? "umbrella" : p.seated ? (p.reading ? "phone" : p.seat!.table && !speaking ? "desk" : null) : !clip.stride ? (p.reading || clip.name === "talk" ? null : rest)
       : p.pace > 2 ? null : p.reading ? "phone" : speaking && cold < 0.5 ? "talk" : rest;
     if (upper && pose.upper?.name !== upper && pose.upperShare > 0.05) pose.upperShare -= dt * 3; // let go of one thing first
     else if (upper) {
