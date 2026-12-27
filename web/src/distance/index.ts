@@ -6,7 +6,7 @@ import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
 import type { Module, World } from "../world/world";
 import { Arc } from "./arc";
-import { landLook, nearLook, roofLook, treeLook } from "./looks";
+import { clearness, landLook, nearLook, roofLook, treeLook } from "./looks";
 import { nearGeometry } from "./near";
 import { landGeometry, meta, read, roofGeometry, treeGeometry } from "./shape";
 
@@ -15,7 +15,13 @@ export async function create(world: World): Promise<Module> {
   const group = new Group();
   group.name = "Distance";
   void build(world).then((meshes) => group.add(...meshes));
-  return { objects: [group] };
+  return {
+    objects: [group],
+    update() {
+      const { cloudCover, intensity } = world.weather;
+      clearness.value = 0.42 * (1 - cloudCover) * Math.max(1 - intensity * 20, 0);
+    },
+  };
 }
 
 async function build(world: World): Promise<Mesh[]> {
