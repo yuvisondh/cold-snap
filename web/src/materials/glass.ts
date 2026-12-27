@@ -115,14 +115,12 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
     const dust = tex.noise(coord, 2.3).toVar();
     const smear = tex.noise(coord.mul(vec2(1, 0.5)), 5.1).toVar();
     const near2 = tex.noise(coord, 0.61).toVar();
-    // Metres from the frame at the sides, the foot and the nearest edge.
+    // Metres from the frame at the sides and at the foot.
     const [aside, foot] = [spot.x.min(spot.x.oneMinus()).mul(width).toVar(), spot.y.mul(height).toVar()];
-    const frameGap = aside.min(foot).min(spot.y.oneMinus().mul(height)).toVar();
 
-    // --- Dirt: a thin film, more along the frame where no rain rinses, and runs that dry on the way down. ---
-    const runs = smoothstep(0.56, 0.9, dust.b.mul(0.7).add(tex.noise(coord.mul(vec2(1, 0.22)), 1.3).b.mul(0.35))).mul(spot.y.mul(0.6).add(0.4));
-    const settled = smoothstep(0.16, 0, frameGap.add(near2.g.sub(0.5).mul(0.12))).mul(smear.g.mul(0.8).add(0.3)).add(smoothstep(0.3, 0, foot).mul(0.35));
-    const film = runs.mul(outside).mul(0.05).add(settled.mul(0.09)).add(smoothstep(0.45, 0.9, smear.g).mul(0.025)).add(0.008).toVar();
+    // --- Dirt: washed panes with a little even dust along the foot and in the lower corners. Sun on dark glass shows the least trace higher up. ---
+    const settled = smoothstep(0.1, 0, foot).mul(0.5).add(smoothstep(0.28, 0, foot.add(aside)).mul(0.6)).mul(smear.g.mul(0.8).add(0.4));
+    const film = settled.mul(0.07).add(smear.g.mul(0.008)).add(0.003).toVar();
 
     // --- Coating: the colour in the name is what the building's glass mirrors; dark glass also swallows more. ---
     const most = tint.r.max(tint.g).max(tint.b).max(0.02).toVar();
