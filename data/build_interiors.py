@@ -39,6 +39,7 @@ PORCH = 0.6
 PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
 """Kinds of door that lead visitors into a building."""
 HIGH, SLAB = 2.8, 0.15
+TUNNEL = 2.35  # Least height of a tunnel. It keeps its roof under the lawn, by going deeper if it must.
 """Usual height of a corridor, and the least thickness of a floor."""
 SAME = 0.25
 """Floors closer than this in height are one room."""
@@ -269,6 +270,12 @@ def city_walls():
     return [(LineString(ends_of(f)), max(p[1] for p in f)) for b in buildings for f in b["faces"] if is_wall(f)]
 
 
+@functools.cache
+def overhangs():
+    """Open ground under storeys that stick out, as the finished building models show it (data/find_porches.py)."""
+    return unary_union([Polygon(ring).buffer(0) for ring in json.loads((HERE / "city" / "porches.json").read_text())])
+
+
 def off_corner(door):
     """Moves a guessed door from the corner of its building onto the longer wall there, because half of it would hang in the air."""
     spot, a = tuple(door["wall"]), math.radians(door["facing"])
@@ -374,6 +381,7 @@ def heights(graph, buildings, ground):
         edges = [e for e in edges if not {e["a"], e["b"]} & stop]
     roofs = [(Polygon([(x, z) for x, _, z in face]).buffer(0), sum(p[1] for p in face) / len(face))
              for b in buildings for face in b["faces"] if not is_wall(face)]
+    prints = unary_union([footprint(b) for b in buildings])
     ids = {n for e in edges for n in (e["a"], e["b"])}
     outside = {n for e in graph["edges"] if "in" not in e for n in (e["a"], e["b"])}
     start = {n: ground(*nodes[n][:2]) + 0.05 for n in ids}
@@ -399,6 +407,9 @@ def heights(graph, buildings, ground):
             elif n in fixed and nodes[n][2]:
                 del fixed[n]
     gaps = []
+    for e in edges:
+        lawn = lowest(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]]).buffer(WIDE), prints, ground) if e["kind"] == "tunnel" and e["m"] > 0.1 else None
+        gaps += [({e[k]: -1}, TUNNEL + SLAB - lawn) for k in "ab" if lawn is not None]
     for _ in range(8):
         y = solve_heights(nodes, edges, start, fixed, gaps)
         found = crossings(nodes, edges, y)
@@ -406,6 +417,14 @@ def heights(graph, buildings, ground):
             break
         gaps += [(row, HIGH + SLAB + 0.1 if gap > 1.5 else 0) for row, gap, *_ in found]
     return nodes, edges, level_out(edges, y)
+
+
+def lowest(area, prints, ground):
+    """The lowest open ground on an area, or None where buildings cover it."""
+    open_part = area.difference(prints.buffer(0.3))
+    x0, z0, x1, z1 = open_part.bounds if open_part.area > 2 else (0, 0, -1, -1)
+    spots = [(x / 2, z / 2) for x in range(math.floor(x0 * 2), math.ceil(x1 * 2) + 1) for z in range(math.floor(z0 * 2), math.ceil(z1 * 2) + 1)]
+    return min((ground(*p) for p in spots if open_part.intersects(Point(p))), default=None)
 
 
 def level_out(edges, y):
@@ -568,6 +587,15 @@ def lay_floors(graph, nodes, edges, y, inner, through):
     return apart(pieces)
 
 
+def end_at_walls(pieces, open_ground, ground):
+    """Takes open ground out of the rooms that stand on it."""
+    for p in pieces:
+        beyond = p.shape.intersection(open_ground)
+        if beyond.area > 2 and abs(max(p.y0, p.y1 or p.y0) - ground(beyond.centroid.x, beyond.centroid.y)) < 2.2:
+            p.shape = max(parts(p.shape.difference(open_ground)), key=lambda g: g.area)
+    return pieces
+
+
 def apart(pieces):
     """Takes shared areas away from the later piece, but never the middle of anybody's walking line."""
     tree = STRtree([p.shape for p in pieces])
@@ -677,7 +705,8 @@ def open_halls(pieces, inner):
 
 
 def signs(graph, nodes, edges, y, pieces):
-    """Direction signs: at every place where corridors meet, what lies that way. [arrow, place] per line."""
+    """Direction signs: at every place where corridors meet, what lies that way. [arrow, place] per line.
+    The back is for people who walk away from there."""
     near = {}
     for k, e in enumerate(edges):
         cost = e["m"] + (40 if e["kind"] == "lift" else 0)
@@ -729,7 +758,8 @@ def signs(graph, nodes, edges, y, pieces):
                 lines += [[arrow, p] for p in ahead[j]]
             if lines:
                 s = min(2.6, m / 2)
-                out.append({"x": spot[0] + ox * s, "y": y[n], "z": spot[1] + oz * s, "ax": ox, "az": oz, "lines": sorted(lines, key=lambda l: ("left", "up", "right").index(l[0]))[:4]})
+                back = ahead[i] or [p for p in home[o] if p]
+                out.append({"x": spot[0] + ox * s, "y": y[n], "z": spot[1] + oz * s, "ax": ox, "az": oz, "lines": sorted(lines, key=lambda l: ("left", "up", "right").index(l[0]))[:4], "back": [["up", p] for p in sorted(back)[:2]]})
     return out
 
 
@@ -799,7 +829,8 @@ def raise_walls(pieces, land, doors):
                 if faces_in(p, a, b):
                     a, b = b, a
                 nx, nz = (b[1] - a[1]) / m, -(b[0] - a[0]) / m
-                outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2))
+                # In front of a wall that stands on open ground is that ground.
+                outside = not land.contains(Point(x + nx * 1.2, z + nz * 1.2)) or overhangs().contains(Point(x + nx * 0.5, z + nz * 0.5)) and p.shape.distance(overhangs()) < 0.35
                 walls.append([i, *a, *b, int(outside)])
     return close_corners(walls, pieces, doors)
 
@@ -934,7 +965,26 @@ def list_passages(buildings, pieces):
                 m = math.hypot(bx - ax, bz - az)
                 spare = {"x": spot.x, "y": height, "z": spot.y, "ax": (bz - az) / m, "az": -(bx - ax) / m, "width": part.length + 0.1}
                 if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
-                    out.append({"place": p.place, **spare})
+                    room = min(q.h for q in pieces if q.shape.distance(spot) < 1 and abs(q.y(spot.x, spot.y) - height) < 0.5)
+                    out.append({"place": p.place, **spare, "height": room + 0.1 if room < HIGH else HIGH + 0.1})
+    return out
+
+
+def list_hidden(pieces):
+    """Walls inside the building models that stand across a corridor (`walls` in links_by_hand.json, found by
+    web/src/interiors/models.test.ts). The hole is as wide and as high as the corridor,
+    unless the row says otherwise."""
+    out = []
+    for w in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["walls"]:
+        spot = Point(w["x"], w["z"])
+        level = [p for p in pieces if p.shape.distance(spot) < 1 and abs(p.y(spot.x, spot.y) - w["y"]) < 0.5]
+        across = LineString([(spot.x + w["az"] * s, spot.y - w["ax"] * s) for s in (-20, 20)])
+        chord = min(lines_of(across.intersection(unary_union([p.shape.buffer(0.02) for p in level]))), key=lambda g: g.distance(spot))
+        middle = spot if "width" in w else chord.interpolate(0.5, normalized=True)
+        hole = {"place": level[0].place, "x": middle.x, "y": min(p.y(spot.x, spot.y) for p in level) - 0.04, "z": middle.y, "ax": w["ax"], "az": w["az"],
+                "width": w.get("width", chord.length), "height": w.get("height", max(p.h for p in level) + 0.1), "depth": w["depth"]}
+        if not any(same_way(o, hole) for o in out):
+            out.append(hole)
     return out
 
 
@@ -1015,6 +1065,23 @@ def uncovered(graph, pieces, land, inner, ground):
     return out
 
 
+def list_connectors(pieces):
+    """Outsides for corridors that cross an open slot between two buildings (`connectors` in links_by_hand.json)."""
+    out = []
+    for c in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["connectors"]:
+        one, other = c["between"]
+        slot = Polygon([*one, *reversed(other)])
+        spot = slot.centroid
+        level = [p for p in pieces if p.shape.intersects(slot) and abs(p.y(spot.x, spot.y) - c["y"]) < 0.6]
+        body = max(parts(unary_union([p.shape for p in level]).buffer(SKIN, join_style="mitre").intersection(slot)), key=lambda g: g.area)
+        ring = orient(body.simplify(0.02)).exterior.coords[:-1]
+        middles = [Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(ring, ring[1:] + ring[:1])]
+        ends = [k for k, m in enumerate(middles) if min(LineString(w).distance(m) for w in (one, other)) < 0.02]
+        out.append({"y": max(p.y(spot.x, spot.y) for p in level), "h": min(HIGH, *(p.h for p in level)), "ring": [v for q in ring for v in q], "ends": ends, "frames": [],
+                    "wall": int(c["wall"][1:], 16)})
+    return out
+
+
 def build(graph, buildings, ground):
     nodes, edges, y = heights(graph, buildings, ground)
     land = unary_union([footprint(b) for b in buildings]).buffer(0.3, join_style="mitre").buffer(-0.3, join_style="mitre")
@@ -1028,7 +1095,15 @@ def build(graph, buildings, ground):
         for p in pieces:
             if max(p.y0, p.y1 or p.y0) < deck - 2 and p.shape.intersects(area):
                 p.shape = max(parts(p.shape.difference(area)), key=lambda g: g.area)
-    pieces = apart(pieces)
+    # Rooms on the ground end at the real wall, which may stand behind the City's outline.
+    porches = overhangs()
+    fronts = [strip([wall, (wall[0] + 2 * out[0], wall[1] + 2 * out[1])], DOOR + 1) for (_, wall, _), out in (door_line(nodes[d["node"]], d) for _, d in open_doors(graph, nodes))]
+    open_ground = unary_union([porches.buffer(0.3, join_style="mitre"), *(f for f in fronts if f.intersects(porches))]).difference(steps)
+    pieces = apart(end_at_walls(pieces, open_ground, ground))
+    for p in pieces:
+        lawn = lowest(p.shape, land, ground) if p.kind == "floor" and any(e["kind"] == "tunnel" and p.shape.intersects(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]])) for e in edges) else None
+        if lawn is not None and lawn > p.y0 + 1:
+            p.h = round(min(p.h, lawn - p.y0 - SLAB), 2)
     doors = list_doors(graph, nodes, {**y, **extra}, ground)
     doors += [{"place": place, "kind": "yes", "x": x, "y": height, "z": z, "ax": ax, "az": az} for place, _, (x, z), (ax, az), height in through]
     # A small entrance hall that something higher up cut away has no use, and neither has its door.
@@ -1036,7 +1111,10 @@ def build(graph, buildings, ground):
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
-    pieces = open_halls(pieces, inner)
+    pieces = end_at_walls(open_halls(pieces, inner), open_ground, ground)
+    for p in pieces:
+        if p.use:  # Leaves out slivers of a few centimetres, whose walls would face the wrong way.
+            p.shape = max(parts(p.shape.buffer(-0.02, join_style="mitre").buffer(0.02, join_style="mitre")), key=lambda g: g.area)
     lines = [(nodes[e["a"]][:2], nodes[e["b"]][:2], min(y[e["a"]], y[e["b"]]), max(y[e["a"]], y[e["b"]])) for e in edges if e["kind"] != "lift"]
     lamps = hang_lamps(pieces, lines)
     plan = {
@@ -1048,13 +1126,14 @@ def build(graph, buildings, ground):
             for i, p in enumerate(pieces)],
         "walls": raise_walls(pieces, land, doors),
         "doors": doors,
-        "outsides": uncovered(graph, pieces, land, inner, ground),
+        "outsides": uncovered(graph, pieces, land, inner, ground) + list_connectors(pieces),
         "lifts": list_lifts(nodes, edges, y),
         "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
     holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
-    holes += [{"kind": "passage", **o, "height": HIGH + 0.1, "depth": 2.0} for o in passages]
+    holes += [{"kind": "passage", **o, "depth": 2.0} for o in passages]
+    holes += [{"kind": "passage", **o} for o in list_hidden(pieces)]
     openings = [{"id": i, **o} for i, o in enumerate(holes)]
     return tidy(plan), tidy(openings), (nodes, edges, y, pieces, land)
 

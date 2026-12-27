@@ -70,6 +70,11 @@ export function thing(build: Builder, word: string, s: Spot, look: Look, sheet: 
       if (roll(4) < 0.6) s.sheet(build, ["plastic", 0x1b2125], b - 0.27, b - 0.14, 1.1, 1.85, 0.016);
       s.box(build, STEEL, b - 0.12, b - 0.03, 1.0, 1.03, 0.012, 0.07, "fltb");
       s.sheet(build, PRINT, b + 0.12, b + 0.32, 1.5, 1.6, 0.012, pick(sheet.rooms, 5));
+      // The lock, the light switch of the room, three hinges and an arm that closes the door.
+      s.sheet(build, STEEL, b - 0.1, b - 0.05, 0.86, 0.93, 0.016);
+      s.box(build, ["plastic", 0xe9e6dc], b + 0.18, b + 0.26, 1.08, 1.2, 0, 0.008, "flrt");
+      for (const up of [0.25, 1.05, 1.85]) s.sheet(build, STEEL, a - 0.012, a + 0.012, up, up + 0.1, deep + 0.002);
+      if (roll(6) < 0.7) s.box(build, STEEL, a + 0.03, a + 0.3, 2.0, 2.06, 0.012, 0.07, "flrb");
       return;
     }
     case "doors": {

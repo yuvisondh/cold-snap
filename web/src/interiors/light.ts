@@ -1,5 +1,5 @@
 import type { Light, V3 } from "./build";
-import { contains, Edge, heightOf, type Piece, type Plan } from "./plan";
+import { boxOf, contains, Edge, heightOf, type Piece, type Plan } from "./plan";
 
 export interface Lamp { x: number; y: number; z: number; colour: V3; /** Strength against one ceiling panel. */ power: number }
 /** An opening that lets daylight in: a window, a glass door or a glass roof. (nx, ny, nz) points into the room. */
@@ -46,10 +46,10 @@ export class RoomLight {
   private readonly openings = new Grid<Opening>();
   private readonly walls = new Grid<Barrier>();
   /** Sports halls: rows of floodlights light everything evenly. */
-  private readonly even: Piece[];
+  private readonly even: { piece: Piece; box: ReturnType<typeof boxOf> }[];
 
   constructor({ pieces, walls }: Plan) {
-    this.even = pieces.filter((p) => p.use === "ice");
+    this.even = pieces.filter((p) => p.use === "ice").map((piece) => ({ piece, box: boxOf(piece.rings[0]!) }));
     for (const [i, x1, z1, x2, z2, kind] of walls) {
       if (kind === Edge.Step || kind === Edge.Header) continue;
       const piece = pieces[i]!;
@@ -73,7 +73,7 @@ export class RoomLight {
     let [r, g, b, sky] = [0.05, 0.05, 0.05, 0];
     // Start a little off the surface, so a wall does not shade itself.
     const [px, pz] = [x + nx * 0.06, z + nz * 0.06];
-    if (this.even.some((p) => y > p.y! - 0.3 && contains(p.rings, px, pz))) {
+    if (this.even.some(({ piece, box }) => px > box[0] && px < box[1] && pz > box[2] && pz < box[3] && y > piece.y! - 0.3 && contains(piece.rings, px, pz))) {
       const share = ny > 0.5 ? 1 : ny < -0.5 ? 0.62 : 0.8;
       return [2.5 * share, 2.6 * share, 2.75 * share, 0.02];
     }
