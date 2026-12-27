@@ -91,11 +91,10 @@ export class Shadows {
   /** Redraws the cascades that are due. `view` is where the camera looks, `sun` points at the light. World matrices must be up to date. */
   update(renderer: WebGPURenderer, scene: Scene, eye: Vector3, view: Vector3, sun: Vector3, all: boolean): void {
     // Turning the grid moves every shadow edge a little, so it follows the sun in small steps instead of every frame.
-    const turned = this.aim.angleTo(sun) > 0.0004;
-    if (turned) this.follow(sun);
+    const lost = this.follow(sun);
     const { order } = this.quality;
     const turn = order[this.count++ % order.length];
-    const due = this.cameras.map((_, i) => all || turned || i === turn);
+    const due = this.cameras.map((_, i) => all || lost || i === turn);
     this.walkers.children = this.quality.search ? scene.children.filter((o) => o.visible && WALKERS.has(o.userData["module"])) : [];
     if (!due.some(Boolean) && !this.walkers.children.length) return;
 
@@ -119,12 +118,22 @@ export class Shadows {
     scene.overrideMaterial = overrideMaterial;
   }
 
-  /** Turns the grid of all cascades towards the sun. */
-  private follow(sun: Vector3): void {
+  /** Turns the grid of all cascades towards the sun. True when it went so far that the maps already drawn no longer fit. */
+  private follow(sun: Vector3): boolean {
+    const angle = this.aim.angleTo(sun);
+    if (angle < 0.0004) return false;
+    const centres = this.cameras.map(({ position }) => position.clone().addScaledVector(this.away.value, REACH));
     this.aim.copy(sun);
     this.turn.lookAt(sun, new Vector3(), Math.abs(sun.y) > 0.99 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0));
     this.turn.extractBasis(this.across.value, this.upward.value, this.away.value);
     this.away.value.negate();
+    // Drawing every map again at once would make one slow frame every few seconds. Turned about the ground in its middle,
+    // a map still fits to about a texel until its own turn comes.
+    centres.forEach((centre, i) => {
+      const box = this.boxes[i]!.value;
+      box.set(centre.dot(this.across.value), centre.dot(this.upward.value), box.z, centre.dot(this.away.value) - REACH);
+    });
+    return angle > 0.003;
   }
 
   private aimCamera(camera: OrthographicCamera, i: number, centre: Vector3): void {
