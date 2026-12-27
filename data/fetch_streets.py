@@ -157,7 +157,7 @@ def rooms(height):
     for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
         shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
         low, top = (p["y"], p["y"]) if "y" in p else sorted((p["slope"][2], p["slope"][5]))
-        floor = Polygon(shell, holes).buffer(0.02)
+        floor = Polygon(shell, holes).buffer(0.15)  # Into the wall, so that no ground shows along the skirting.
         floors.append((low, floor))
         if any(low - 0.15 < height(x, z) < top + p["h"] for x, z in shell):
             out.append(floor.intersection(solid))
