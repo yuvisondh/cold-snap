@@ -13,6 +13,7 @@ FILE = json.loads((DATA / "osm/planting.json").read_text())
 GROUND = json.loads((DATA / "osm/ground.json").read_text())
 ROWS = FILE["rows"]
 GONE = set(FILE["gone"])
+WILLOW = len(CITY["kinds"]) + 1
 LEFT = [r for i, r in enumerate(CITY["rows"]) if i not in GONE]
 
 
@@ -31,7 +32,8 @@ def areas(name):
 
 def test_rows_fit_the_city_file():
     assert FILE["columns"][:6] == CITY["columns"]
-    assert all(0 <= r[2] < CITY["kinds"].index("boulder") for r in ROWS)
+    # The willow follows the City's kinds and the clipped hedge, see `plantCampus` in web/src/nature/place.ts.
+    assert all(0 <= r[2] < CITY["kinds"].index("boulder") or r[2] == WILLOW for r in ROWS)
     assert FILE["gone"] == sorted(GONE) and FILE["gone"][-1] < len(CITY["rows"])
 
 
@@ -88,3 +90,15 @@ def test_hedges_are_clear():
     faces = [make_valid(Polygon([(x, z) for x, _, z in f])) for b in buildings for f in b["faces"]]
     assert len(STRtree(faces).query([h.buffer(0.5) for h in lines], predicate="intersects")[0]) == 0
     assert inside([h.buffer(1.4) for h in lines], [r for r in LEFT if r[5] == 0]) == 0
+
+
+def test_student_centre_plaza_as_in_the_photo():
+    """A thin willow over juniper in a round island, a willow hedge by the lawn, and nothing in front of the round tower."""
+    near = lambda x, z, metres, rows: [r for r in rows if (r[0] - x) ** 2 + (r[1] - z) ** 2 < metres**2]
+    island = near(-156.5, 20.4, 1.75, ROWS)
+    assert [r[2] for r in island if r[5] > 0] == [WILLOW]
+    assert {r[2] for r in island if r[5] == 0} == {CITY["kinds"].index("juniper")}
+    for x, z in [(-170, 35), (-170, 30), (-170.5, 27), (-171.5, 21.5)]:
+        assert near(x, z, 0.8, [r for r in ROWS if r[2] == WILLOW and 2 <= r[3] <= 2.5])
+    assert not [r for r in LEFT if r[2] == CITY["kinds"].index("bluespruce") and -175 < r[0] < -168 and 17 < r[1] < 27]
+    assert not near(-151, 12.5, 1.5, [*LEFT, *ROWS])

@@ -11,7 +11,7 @@ import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
 import type { Planted } from "./areas";
 import type { Plant } from "./place";
-import { airy, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
+import { airy, before, settle, viewer, type F, type I, type V2, type V3, type V4 } from "./plants";
 
 /** Metres of one patch of blades, and of one cell of the map that says what grows where. */
 const PATCH = 2;
@@ -312,15 +312,17 @@ function bladeParts(map: DataTexture, size: number, blades: number, corners: 3 |
       .mul(select(stalk, select(t.greaterThan(0.5), float(1.5), float(0.35)), select(t.greaterThan(0.5), float(0.8), float(1))));
 
     const speed = min(length(shared.wind), 15);
-    const gust = sin(time.mul(1.9).sub(root.x.mul(shared.wind.x).add(root.y.mul(shared.wind.y)).mul(0.11)).add(luck.mul(1.3))).mul(0.5).add(0.6);
-    const blow = shared.wind.div(max(length(shared.wind), 0.01)).mul(speed).mul(gust).mul(0.035);
+    const gust = (when: F) => sin(when.mul(1.9).sub(root.x.mul(shared.wind.x).add(root.y.mul(shared.wind.y)).mul(0.11)).add(luck.mul(1.3))).mul(0.5).add(0.6);
+    const push = shared.wind.div(max(length(shared.wind), 0.01)).mul(speed).mul(0.035).mul(tall.mul(t).mul(t)).toVar();
+    const blow = push.mul(gust(time)).toVar();
+    const moved = blow.sub(push.mul(gust(before)));
     const p = from.add(vec3(0, tall.mul(t).mul(t.mul(limp).mul(-0.35).add(1)).sub(0.012), 0)).add(lean.mul(tall.mul(limp).mul(t).mul(t)))
-      .add(vec3(blow.x, 0, blow.y).mul(tall.mul(t).mul(t))).add(side.mul(edge.mul(wide)));
+      .add(vec3(blow.x, 0, blow.y)).add(side.mul(edge.mul(wide)));
     normalLocal.assign(normalize(vec3(0, 0.75, 0).add(normalize(eye).mul(0.45)).add(side.mul(edge.mul(0.5)))));
     uvOut.assign(vec2(edge, t));
     wearOut.assign(vec4(1, 0, 0, luck.mul(0.7).add(here.w.mul(0.3))));
     dryOut.assign(prairie.mul(shared.straw));
-    return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)));
+    return settle(select(grows.and(tall.greaterThan(max(shared.snowDepth.mul(0.8), 0.004))), p, vec3(0, -1e4, 0)), vec3(moved.x, 0, moved.y));
   })();
   return { position, uv: uvOut, wear: wearOut, dry: dryOut };
 }
