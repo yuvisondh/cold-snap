@@ -121,7 +121,7 @@ export class Steps {
       // Rows from the foot of the riser over the nosing to the next riser, right to left across.
       const rows = [
         [from, below - 0.01], [from, y - 0.014], ...cuts.map((s) => [s, y] as const),
-        ...(to >= line.length ? [[to + LIP, y], [to + LIP, y - 0.2]] : []),
+        ...(to >= line.length ? [[to + LIP, y], [to + LIP, y - 0.28]] : []),
       ] as [number, number][];
       const across = [-half, -half * 0.33, half * 0.33, half];
       const back = to >= line.length ? rows.length : 1 + cuts.length;
