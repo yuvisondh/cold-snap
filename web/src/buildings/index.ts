@@ -47,10 +47,10 @@ export async function create(world: World): Promise<Module> {
   // One mesh that throws the shadows of everything in the pool. It has to follow the drawn walls exactly,
   // or they would shade themselves, so models use their own far level and not the City shape.
   const together = (parts: Part[]): Part[] => join(parts.map((p) => ({ ...p, family: "caster" })));
-  const shapes = new Map(models.map((m) => [m.id, together(owners.get(m.id)!)]));
-  shapes.set("city", together(plain.flatMap((b) => owners.get(b.id)!)));
+  const shapes = new Map([...owners].map(([id, parts]) => [id, together(parts)]));
   const caster = new MeshBasicNodeMaterial();
   const shadows = new Pool(shapes, () => caster);
+  shadows.watch(shapes);
   for (const mesh of shadows.meshes) shadowOnly(mesh);
 
   const close = new Map<string, Close>();
@@ -112,7 +112,6 @@ export async function create(world: World): Promise<Module> {
         else if (loading.size < 2) void load(model.id, want);
       }
       far.update();
-      shadows.update();
     },
   };
 }

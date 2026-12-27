@@ -1,4 +1,6 @@
+import { ramps, steps } from "../../../data/osm/streets.json";
 import type { Nav } from "../nav";
+import { Line } from "../streets/lines";
 import type { GroundKind } from "../world/ground";
 
 /** Where people can walk: ways between real doors, and how much room there is beside them. Plain numbers. */
@@ -16,6 +18,48 @@ const SHOULDER = 0.32;
 const REACH = 2.5;
 const SLICE = 0.25;
 const SLICES = (2 * REACH) / SLICE + 1;
+/** Metres that people draw together sideways for each metre they walk. */
+const GATHER = 0.15;
+
+/**
+ * Low walls beside steps and walls of sunken ways, by squares of 8 m. The map of the ground does not show them.
+ * `from` and `to` say whether one can walk around that end.
+ */
+interface Wall { x: number; z: number; dx: number; dz: number; long: number; from: boolean; to: boolean }
+const SQUARE = 8;
+/** From the middle of a wall to the middle of a body beside it. */
+const CLEAR = 0.38;
+/** The same for the middle of a walk, which people leave a little to both sides. */
+const WIDE = 0.55;
+/** Closer than this a body is in the wall. Nobody walks where two walls leave less than twice as much. */
+const TIGHT = 0.31;
+/** Finer than SLICE, because two friends just fit between the walls of the narrowest steps. */
+const FINE = 0.125;
+/** How often a walk is led around walls before it stays as it is. */
+const TRIES = 12;
+const squareOf = (x: number, z: number) => (Math.floor(x / SQUARE) + 4096) * 8192 + Math.floor(z / SQUARE) + 4096;
+const walls = new Map<number, Wall[]>();
+/** `off`: metres to the left of the line. `stands`: whether the wall is there between a corner and the next. */
+function wall(p: number[], off: number, stands: (corner: number) => boolean): void {
+  const line = new Line(p);
+  const ends = line.corners.map((c) => {
+    const { x, z, lx, lz } = line.spot(c);
+    return [x + lx * off, z + lz * off] as const;
+  });
+  const last = ends.length - 2;
+  for (let i = 0; i <= last; i++) {
+    if (!stands(i)) continue;
+    const [[x, z], [bx, bz]] = [ends[i]!, ends[i + 1]!];
+    const piece = { x, z, dx: bx - x, dz: bz - z, long: Math.hypot(bx - x, bz - z), from: i === 0 || !stands(i - 1), to: i === last || !stands(i + 1) };
+    const far = REACH + 1.5;
+    for (let c = Math.floor((Math.min(x, bx) - far) / SQUARE); c * SQUARE <= Math.max(x, bx) + far; c++) for (let r = Math.floor((Math.min(z, bz) - far) / SQUARE); r * SQUARE <= Math.max(z, bz) + far; r++) {
+      const square = squareOf(c * SQUARE, r * SQUARE);
+      if (!walls.get(square)?.push(piece)) walls.set(square, [piece]);
+    }
+  }
+}
+for (const { p, w } of steps) for (const side of [1, -1]) wall(p, side * (w / 2 + 0.11), () => true);
+for (const { p, w, f, l, r } of ramps) for (const [side, top] of [[1, l], [-1, r]] as const) wall(p, side * (w / 2 + 0.15), (i) => Math.max(top[i]! - f[i]!, top[i + 1]! - f[i + 1]!) >= 0.4);
 
 export interface Door {
   place: string;
@@ -103,8 +147,14 @@ export class Ways {
   private low = new Float32Array(512);
   private high = new Float32Array(512);
   private crossing = new Uint8Array(512);
+  /** Direction to the right at each point: x and z. */
+  private rights = new Float32Array(1024);
+  /** Points that were moved around a wall. */
+  private bent = new Uint8Array(512);
   private readonly under = new Uint8Array(SLICES);
   private readonly found = new Float64Array(2);
+  /** Where a stretch of a walk comes closest to a wall: the distance, that point of the walk, and how far along the wall it is. */
+  private readonly gap = new Float64Array(4);
   private readonly spot = { x: 0, z: 0, dx: 0, dz: 0 };
   /** Cost of each path per metre: people keep off lawns unless the way round is much longer. */
   private readonly effort: Float32Array;
@@ -247,12 +297,20 @@ export class Ways {
     this.beside(1, from, 1.2);
     this.beside(inner + 2, to, 1.2);
     this.beside(inner + 3, to, -0.9);
+    let long = 0;
+    for (let i = 3; i < (inner + 4) * 3; i += 3) {
+      const wide = line[i]! - line[i - 3]!, deep = line[i + 1]! - line[i - 2]!;
+      long += Math.sqrt(wide * wide + deep * deep);
+    }
+    // A whole number of steps, so the last point lies as far behind its door as the first.
+    const count = Math.round(long / STEP);
+    const step = long / count;
     let n = 0;
     let carry = 0;
     for (let i = 3; i < (inner + 4) * 3; i += 3) {
       const ax = line[i - 3]!, az = line[i - 2]!, wide = line[i]! - ax, deep = line[i + 1]! - az;
       const length = Math.sqrt(wide * wide + deep * deep);
-      for (; carry <= length; carry += STEP) {
+      for (; carry <= length && n < count; carry += step) {
         const t = length ? carry / length : 0;
         xs[n] = ax + wide * t;
         zs[n] = az + deep * t;
@@ -260,7 +318,10 @@ export class Ways {
       }
       carry -= length;
     }
-    if (n < 12) return null;
+    if (count < 11) return null;
+    xs[n] = line[(inner + 3) * 3]!;
+    zs[n] = line[(inner + 3) * 3 + 1]!;
+    marks[n++] = 0;
     const track: Track = {
       id: this.made++, x: new Float32Array(n), z: new Float32Array(n), low: new Float32Array(n), high: new Float32Array(n),
       flags: new Uint8Array(n), length: (n - 1) * STEP,
@@ -273,22 +334,175 @@ export class Ways {
       track.z[i] = z / (2 * reach + 1);
       track.flags[i] = marks[i]!;
     }
+    if (this.bent.length < n) this.bent = new Uint8Array(2 * n);
+    this.bent.fill(0, 0, n);
+    // Even spacing cuts the new corners a little, so look again after it.
+    for (let k = 0; k < 4 && this.round(track); k++) if (k < 3) this.even(track);
     return this.measure(track) ? track : null;
+  }
+
+  /**
+   * Leads a walk around the ends of walls: a path that crosses the foot of steps, or turns onto them, would cut through their sides.
+   * Where two walls leave less than twice WIDE each push spoils the other, so the second half of the tries shares them out: the walk settles in the middle.
+   * True when it moved something.
+   */
+  private round(track: Track): boolean {
+    const { x, z } = track;
+    const last = x.length - 3;
+    const { gap } = this;
+    let any = false;
+    for (let tries = 0, moved = true; moved && tries < TRIES; tries++) {
+      moved = false;
+      for (let i = 1; i <= last; i++) {
+        const near = walls.get(squareOf(x[i]!, z[i]!));
+        if (!near) continue;
+        let mx = 0, mz = 0, pushes = 0;
+        for (let k = 0; k < near.length; k++) {
+          const w = near[k]!;
+          this.approach(x[i]!, z[i]!, x[i + 1]!, z[i + 1]!, w);
+          if (gap[0]! >= WIDE) continue;
+          // The points in a doorway stay where they are, so there is nothing to gain when one of those is the nearest.
+          if ((i === 1 && Math.abs(gap[1]! - x[1]!) + Math.abs(gap[2]! - z[1]!) < 0.05) || (i === last && Math.abs(gap[1]! - x[i + 1]!) + Math.abs(gap[2]! - z[i + 1]!) < 0.05)) continue;
+          const ux = w.dx / w.long, uz = w.dz / w.long;
+          const on = gap[3]!;
+          const back = w.to && (!w.from || on > w.long / 2);
+          const end = back ? w.long - on : on;
+          const wide = x[i + 1]! - x[i]!, deep = z[i + 1]! - z[i]!;
+          let px = 0, pz = 0;
+          const across = Math.abs(wide * uz - deep * ux) > 0.4 * Math.sqrt(wide * wide + deep * deep);
+          if ((back ? w.to : w.from) && across && end < 1.5) {
+            // Past the end. Here `past` is how far beyond it the walk goes already.
+            const side = back ? 1 : -1;
+            const past = ((gap[1]! - w.x) * ux + (gap[2]! - w.z) * uz - (back ? w.long : 0)) * side;
+            px = ux * side * (WIDE - past);
+            pz = uz * side * (WIDE - past);
+          } else if (gap[0]! > 0.01) {
+            const by = (WIDE - gap[0]!) / gap[0]!;
+            px = (gap[1]! - w.x - ux * on) * by;
+            pz = (gap[2]! - w.z - uz * on) * by;
+          } else continue;
+          moved = any = true;
+          if (tries < TRIES / 2) this.shift(track, i, px, pz);
+          else mx += px, mz += pz, pushes++;
+        }
+        if (pushes) this.shift(track, i, mx / pushes, mz / pushes);
+      }
+    }
+    return any;
+  }
+
+  /** Spreads the points of each bent stretch evenly again, so nobody hurries or dawdles there. The rest stays where its marks belong. */
+  private even(track: Track): void {
+    const { bent } = this;
+    const last = track.x.length - 2;
+    for (let i = 2; i < last; i++) {
+      if (!bent[i]) continue;
+      let end = i;
+      for (let k = i + 1; k < last && k <= end + 10; k++) if (bent[k]) end = k;
+      const to = Math.min(end + 5, last);
+      this.spread(track, Math.max(i - 5, 1), to);
+      i = to;
+    }
+  }
+
+  private spread({ x, z }: Track, first: number, last: number): void {
+    const { xs, zs } = this;
+    let long = 0;
+    for (let i = first; i <= last; i++) {
+      xs[i] = x[i]!;
+      zs[i] = z[i]!;
+      if (i > first) long += this.apart(i);
+    }
+    for (let k = first + 1, i = first + 1, from = 0, l = this.apart(i); k < last; k++) {
+      const d = (long * (k - first)) / (last - first);
+      for (; d > from + l && i < last; l = this.apart(i)) from += l, i++;
+      const t = l ? (d - from) / l : 0;
+      x[k] = xs[i - 1]! + (xs[i]! - xs[i - 1]!) * t;
+      z[k] = zs[i - 1]! + (zs[i]! - zs[i - 1]!) * t;
+    }
+  }
+
+  /** From a kept point to the one before it. */
+  private apart(i: number): number {
+    const wide = this.xs[i]! - this.xs[i - 1]!, deep = this.zs[i]! - this.zs[i - 1]!;
+    return Math.sqrt(wide * wide + deep * deep);
+  }
+
+  /** Moves the stretch after point i, and its neighbours a little less. The first and last points lead straight through a door. */
+  private shift({ x, z }: Track, i: number, mx: number, mz: number): void {
+    for (let j = Math.max(i - 2, 2); j <= Math.min(i + 3, x.length - 3); j++) {
+      const share = 1 - (Math.abs(j - i - 0.5) - 0.5) / 3;
+      x[j]! += mx * share;
+      z[j]! += mz * share;
+      this.bent[j] = 1;
+    }
+  }
+
+  /** Fills `gap` for the stretch from a to b and a wall. */
+  private approach(ax: number, az: number, bx: number, bz: number, w: Wall): void {
+    const { gap } = this;
+    const wide = bx - ax, deep = bz - az;
+    const across = wide * w.dz - deep * w.dx;
+    if (Math.abs(across) > 1e-6) {
+      const t = ((w.x - ax) * w.dz - (w.z - az) * w.dx) / across, on = ((w.x - ax) * deep - (w.z - az) * wide) / across;
+      if (t >= 0 && t <= 1 && on >= 0 && on <= 1) {
+        gap[0] = 0;
+        gap[1] = ax + wide * t;
+        gap[2] = az + deep * t;
+        gap[3] = on * w.long;
+        return;
+      }
+    }
+    // They do not cross, so one of the four ends is closest.
+    gap[0] = Infinity;
+    const length = wide * wide + deep * deep || 1;
+    for (let k = 0; k < 4; k++) {
+      let on = k - 2, t = k;
+      if (k < 2) on = Math.min(Math.max(((ax + wide * k - w.x) * w.dx + (az + deep * k - w.z) * w.dz) / (w.long * w.long), 0), 1);
+      else t = Math.min(Math.max(((w.x + w.dx * on - ax) * wide + (w.z + w.dz * on - az) * deep) / length, 0), 1);
+      const px = ax + wide * t, pz = az + deep * t;
+      const ox = px - w.x - w.dx * on, oz = pz - w.z - w.dz * on;
+      const off = Math.sqrt(ox * ox + oz * oz);
+      if (off >= gap[0]!) continue;
+      gap[0] = off;
+      gap[1] = px;
+      gap[2] = pz;
+      gap[3] = on * w.long;
+    }
+  }
+
+  /** How close somebody `lane` metres right of the middle comes to a wall between the points beside this one. */
+  private clear(track: Track, i: number, lane: number, near: Wall[]): number {
+    const { x, z } = track;
+    const { rights } = this;
+    let least = Infinity;
+    for (let a = Math.max(i - 1, 0); a <= i && a + 1 < x.length; a++) {
+      const b = a + 1;
+      for (let k = 0; k < near.length; k++) {
+        this.approach(x[a]! + rights[a * 2]! * lane, z[a]! + rights[a * 2 + 1]! * lane, x[b]! + rights[b * 2]! * lane, z[b]! + rights[b * 2 + 1]! * lane, near[k]!);
+        if (this.gap[0]! < least) least = this.gap[0]!;
+      }
+    }
+    return least;
   }
 
   private measure(track: Track): boolean {
     const n = track.x.length;
     const { flags } = track;
-    if (this.low.length < n) [this.low, this.high, this.crossing] = [new Float32Array(2 * n), new Float32Array(2 * n), new Uint8Array(2 * n)];
-    const { low, high, crossing, under, found } = this;
+    if (this.low.length < n) [this.low, this.high, this.crossing, this.rights] = [new Float32Array(2 * n), new Float32Array(2 * n), new Uint8Array(2 * n), new Float32Array(4 * n)];
+    const { low, high, crossing, rights, under, found } = this;
     crossing.fill(0, 0, n);
     for (let i = 0; i < n; i++) for (let k = Math.max(i - 2, 0); k < Math.min(i + 3, n); k++) crossing[i]! |= flags[k]! & CROSSING;
-    let blocked = 0;
     for (let i = 0; i < n; i++) {
       const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1);
       const wide = track.x[b]! - track.x[a]!, deep = track.z[b]! - track.z[a]!;
       const l = Math.sqrt(wide * wide + deep * deep) || 1;
-      const rx = -deep / l, rz = wide / l;
+      rights[i * 2] = -deep / l;
+      rights[i * 2 + 1] = wide / l;
+    }
+    let blocked = 0;
+    for (let i = 0; i < n; i++) {
+      const rx = rights[i * 2]!, rz = rights[i * 2 + 1]!;
       for (let k = 0; k < SLICES; k++) {
         const o = k * SLICE - REACH;
         const kind = UNDERFOOT[this.kindAt(track.x[i]! + rx * o, track.z[i]! + rz * o)];
@@ -305,6 +519,11 @@ export class Ways {
         if (i >= 4 && i <= n - 5) blocked++;
       }
       if (blocked) return false;
+      const near = walls.get(squareOf(track.x[i]!, track.z[i]!));
+      if (near && !this.squeeze(track, i, near) && i > 1 && i < n - 2) return false;
+      // Straight through the door, not through the wall beside it, however little ground the map shows there.
+      if (i < 2 || i > n - 3) low[i] = high[i] = 0;
+      else if (i < 4 || i > n - 5) low[i] = Math.min(low[i]!, 0), high[i] = Math.max(high[i]!, 0);
     }
     // Agree with the neighbours, so nobody is pinched where the room changes.
     for (let i = 0; i < n; i++) {
@@ -318,6 +537,37 @@ export class Ways {
       for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.high[i]!); tries++) track.high[i] = Math.max(track.high[i]! - 0.25, track.low[i]!);
       for (let tries = 0; tries < 8 && track.high[i]! > track.low[i]! && this.touches(track, i, track.low[i]!); tries++) track.low[i] = Math.min(track.low[i]! + 0.25, track.high[i]!);
     }
+    // Friends draw together on the way to a narrow place, not at its first step.
+    for (let i = n - 2; i >= 0; i--) {
+      const left = Math.max(track.low[i]!, track.low[i + 1]! - GATHER * STEP), right = Math.min(track.high[i]!, track.high[i + 1]! + GATHER * STEP);
+      if (left <= right) track.low[i] = left, track.high[i] = right;
+      // No room in common: everybody on the side of what comes.
+      else if (track.low[i]! > right) track.high[i] = track.low[i]!;
+      else track.low[i] = track.high[i]!;
+    }
+    return true;
+  }
+
+  /** Pulls `low` and `high` in to where walls let people through, as near to the middle as possible. False when nobody fits. */
+  private squeeze(track: Track, i: number, near: Wall[]): boolean {
+    const { low, high } = this;
+    let free = 0, best = -1;
+    for (let lane = 0; Math.abs(lane) < 1.6; lane = lane > 0 ? -lane : FINE - lane) {
+      const c = this.clear(track, i, lane, near);
+      if (c > best) best = c, free = lane;
+      if (c >= CLEAR) break;
+    }
+    if (best < CLEAR) {
+      // Too narrow for anybody to keep clear: one after the other, where it is widest.
+      low[i] = high[i] = free;
+      return best >= TIGHT;
+    }
+    let left = free, right = free;
+    while (left > low[i]! && this.clear(track, i, left - FINE, near) >= CLEAR) left -= FINE;
+    while (right < high[i]! && this.clear(track, i, right + FINE, near) >= CLEAR) right += FINE;
+    const a = Math.max(low[i]!, left), b = Math.min(high[i]!, right);
+    low[i] = a <= b ? a : left > high[i]! ? left : right;
+    high[i] = a <= b ? b : low[i]!;
     return true;
   }
 

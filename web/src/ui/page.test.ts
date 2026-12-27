@@ -12,7 +12,11 @@ test("damaged or old settings fall back to the defaults, one by one", () => {
   expect(readSaved("{not json")).toEqual(first);
   expect(readSaved("null")).toEqual(first);
   expect(readSaved('{"sound": 7, "camera": "drone", "quality": "low", "options": {"stepFree": true}}'))
-    .toEqual({ ...first, quality: "low", options: { preferIndoor: false, stepFree: true } });
+    .toEqual({ ...first, quality: "low", options: { indoors: null, stepFree: true } });
+  expect(readSaved('{"options": {"indoors": false}}').options.indoors).toBe(false);
+  // Settings from before the weather had a say: "on" was chosen, "off" was only never touched.
+  expect(readSaved('{"options": {"preferIndoor": true}}').options.indoors).toBe(true);
+  expect(readSaved('{"options": {"preferIndoor": false}}').options.indoors).toBe(null);
 });
 
 test("every asset in ASSETS.md reaches the credits, without markdown", () => {

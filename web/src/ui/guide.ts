@@ -3,11 +3,11 @@ import { placeById, raceBetween, startOf, type Challenge } from "../game";
 import { cueOf } from "./cues";
 import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
-import { walk } from "./format";
+import { onFoot, walk } from "./format";
 import { rideHere, type Ride } from "./heights";
 import { close, inWorld, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
 import { nearestSpot, STATION, type Spot } from "./search";
-import { here, now, save, saved, startPoint, state } from "./state";
+import { here, now, save, saved, startPoint, state, wishes } from "./state";
 
 /** Set by index.ts once 3D runs: things only the player module can do. */
 export const walker = {
@@ -37,8 +37,8 @@ let timer = 0;
  */
 export function showTimes(list: HTMLElement, pause = 200): void {
   clearTimeout(timer);
-  // Someone who has moved or changed the settings has other ways to go.
-  const key = JSON.stringify([origin(""), saved.options]);
+  // Someone who has moved or changed the settings has other ways to go, and so has everybody once it turns cold.
+  const key = JSON.stringify([origin(""), wishes()]);
   if (key !== timesFrom) times.clear();
   timesFrom = key;
   const put = (box: HTMLElement) => { const seconds = times.get(box.dataset.to!); if (typeof seconds === "number") setText(box, walk(seconds)); };
@@ -52,7 +52,7 @@ export function showTimes(list: HTMLElement, pause = 200): void {
       const box = open.shift();
       if (!nav || !box?.isConnected || timesFrom !== key) return;
       const to = box.dataset.to!;
-      times.set(to, nav.route(origin(to), to, { ...saved.options }, ground())?.seconds ?? null);
+      times.set(to, nav.route(origin(to), to, wishes(), ground())?.seconds ?? null);
       put(box);
       requestAnimationFrame(next);
     };
@@ -60,9 +60,9 @@ export function showTimes(list: HTMLElement, pause = 200): void {
   }, pause);
 }
 
-/** The way a visitor's own settings give, with the elevators on it, for a race. Null without 3D or a way. */
+/** The way a visitor's own settings give, with the elevators on it, for a race. The cold has no say in it. Null without 3D or a way. */
 export async function wayWithRides(from: string, to: string): Promise<{ points: Point[]; rides: Ride[] } | null> {
-  const route = (await loadNav()).route(from, to, { ...saved.options }, ground());
+  const route = (await loadNav()).route(from, to, { preferIndoor: saved.options.indoors === true, stepFree: saved.options.stepFree }, ground());
   if (!route?.steps.length || !state.world) return null;
   const place = placeById(from);
   const lifts = walker.followFloor(route, (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
@@ -101,7 +101,7 @@ function placeFace(spot: Spot): Face {
     const race = spot === STATION ? null : courseTo(spot);
     const seconds = route?.seconds ?? null;
     reshape(() => replace(body, problem ? faces.problem(problem) : faces.place({
-      spot, room, route: route?.steps.length ? route : null, seconds, trains, now: now(), go: seconds !== null && seconds < 20 ? null : startGuide,
+      spot, room, route: route?.steps.length ? route : null, longer: state.longer, seconds, trains, now: now(), go: seconds !== null && seconds < 20 ? null : startGuide,
       race: race && (() => void import("./race").then((m) => m.startRace(race, "practice"))), more: () => void sheet("place", spot),
     })));
     if (at >= 0) (body.querySelectorAll("button")[at] ?? body.querySelector("button"))?.focus({ preventScroll: true });
@@ -111,17 +111,25 @@ function placeFace(spot: Spot): Face {
   return { name: "place", body, refresh: draw, closed: letGo };
 }
 
+/** Whether the way that shows was looked for indoors first. */
+let indoors = false;
 export async function plan(): Promise<void> {
   const { to } = state;
   if (!to) return;
   const id = ++asked;
+  const wish = wishes();
+  indoors = wish.preferIndoor;
   Object.assign(state, { route: null, problem: null, step: 0 });
   refresh();
   try {
     const nav = await loadNav();
     const { world } = state;
-    const route = nav.route(origin(to.id), to.id, { ...saved.options }, ground());
+    const from = origin(to.id);
+    const route = nav.route(from, to.id, wish, ground());
+    // Whoever turned the switch knows why the way is longer. Whom the weather sends inside does not.
+    const fastest = route && indoors && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }) : null;
     if (id !== asked) return;
+    state.longer = route && fastest ? onFoot(route.seconds) - onFoot(fastest.seconds) : 0;
     if (route && world) {
       const place = state.from === "here" ? undefined : placeById(state.from.id);
       rides = walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
@@ -140,7 +148,7 @@ export async function plan(): Promise<void> {
   publish();
   refresh();
   showRoute();
-  if (state.route) say(faces.told(to.name, state.route));
+  if (state.route) say(faces.told(to.name, state.route, state.longer));
   else say(state.problem?.text ?? "");
 }
 
@@ -232,7 +240,7 @@ export function startGuide(): void {
 function endGuide(): void {
   if (walker.walking()) walker.stopWalking();
   state.following = false;
-  strayed = 0;
+  strayed = anew.metres = 0;
 }
 
 export function walkForMe(): void {
@@ -257,6 +265,32 @@ export interface Where {
 }
 
 let strayed = 0;
+/** Ways planned while somebody is on one, because they strayed or the weather turned: how many, and for how many more metres the hints of the last one show. */
+export const anew = { ways: 0, metres: 0 };
+/** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
+export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.caveat(state.route, state.longer);
+/** Another way to the same place, from where the person is. */
+function replan(): void {
+  say("Finding a new way from here");
+  const walking = walker.walking();
+  if (walking) walker.stopWalking();
+  void plan().then(() => {
+    const { problem } = state;
+    if (!problem) {
+      if (state.following) Object.assign(anew, { ways: anew.ways + 1, metres: 30 });
+      if (state.following && state.route && walking) walkForMe();
+      return;
+    }
+    state.following = false;
+    trouble(problem.text, problem.fix, problem.run);
+  });
+}
+/** Looks again when the weather has turned since the way was found, by itself or by somebody's hand. */
+export function turnWithWeather(): void {
+  if (!state.route || wishes().preferIndoor === indoors) return;
+  if (state.following) replan();
+  else void plan();
+}
 /** Looks where the person is on the way. Called a few times a second while 3D runs. */
 export function follow(seconds: number): Where | "arrived" | null {
   const { route, following, world } = state;
@@ -264,16 +298,11 @@ export function follow(seconds: number): Where | "arrived" | null {
   const { x, z, speed } = world.player;
   const at = walker.progress(x, z);
   if (at.arrived) return "arrived";
+  anew.metres = Math.max(anew.metres - speed * seconds, 0);
   strayed = at.offRoute ? strayed + seconds : 0;
   if (strayed > 6) {
     strayed = 0;
-    say("Finding a new way from here");
-    void plan().then(() => {
-      const { problem } = state;
-      if (!problem) return;
-      state.following = false;
-      trouble(problem.text, problem.fix, problem.run);
-    });
+    replan();
     return null;
   }
   // The way on often doubles back at an elevator, so being near it looks like being past it. Only the floor tells.

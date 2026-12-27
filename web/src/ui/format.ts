@@ -33,6 +33,8 @@ export function minutes(seconds: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** Whole minutes on foot, never none. */
+export const onFoot = (seconds: number): number => Math.round(Math.max(60, seconds) / 60);
 /** Walking time in as few letters as possible. */
 export const walk = (seconds: number): string => (seconds < 20 ? "Here" : minutes(Math.max(60, seconds)));
 /** 1st, 2nd, 3rd, 11th. */

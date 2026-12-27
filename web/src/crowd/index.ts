@@ -34,7 +34,7 @@ const FAR = 110;
 
 export async function create(world: World): Promise<Module> {
   const laptop = world.tier === "laptop";
-  const [library, motion, nav] = await Promise.all([Library.load(laptop ? 512 : 256), Motion.load(import.meta.env.BASE_URL), loadNav()]);
+  const [library, motion, nav] = await Promise.all([Library.load(laptop ? 512 : 256, laptop), Motion.load(import.meta.env.BASE_URL), loadNav()]);
   const options = new URLSearchParams(location.search).get("people")?.split(",") ?? [];
   if (options[0] === "line") {
     const board = lineUp(world, library, motion, options);
