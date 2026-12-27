@@ -36,6 +36,8 @@ SKIN = 0.22
 """From the inside of a wall to its outside, where no building stands around a passage."""
 PORCH = 0.6
 """How far the indoor floor reaches out of a public door."""
+DOORWAY = 2.4
+"""Level floor behind a public door, from its place on the map."""
 PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
 """Kinds of door that lead visitors into a building."""
 HIGH, SLAB = 2.8, 0.15
@@ -43,6 +45,17 @@ TUNNEL = 2.35  # Least height of a tunnel. It keeps its roof under the lawn, by 
 """Usual height of a corridor, and the least thickness of a floor."""
 SUNK = [((-301.06, 207.38), (-296.63, 192.13), -2.81)]
 """Where a tunnel has too little ground above it, here under the walkway beside Dining Centre: its line and a guessed floor height."""
+RAMPS = [
+    # Science B: the crossing by the south-east door. That door is lower, so it keeps a few steps.
+    (2.02, -146.46, 2.58), (11.06, -146.53, 2.15), (14.58, -146.32, 2.15), (18.4, -145.1, 2.15), (19.8, -142.51, 2.15), (25.2, -132.6, 1.54),
+    # Social Sciences, from the Science Theatres side up to the lifts
+    (124.8, -151.8, 1.71), (126.1, -149.3, 1.71), (127.0, -147.6, 1.71), (125.9, -147.3, 1.71), (130.7, -150.9, 1.71), (130.1, -147.2, 1.71),
+    (129.14, -142.0, 1.92), (135.79, -141.3, 2.19), (138.3, -142.8, 2.19),
+    # Murray Fraser Hall, the half floor behind the west door
+    (34.75, 80.57, 1.16), (37.3, 79.1, 1.16), (36.3, 83.7, 1.16), (42.8, 72.7, 1.16), (38.0, 80.5, 1.16),
+]
+"""Floor heights (x, z, height) that spread a climb over several corridors. The map shows no steps there, so each part
+has to be a ramp of 1:12 at most. Corners stay level: ramps of different heights would leave a ledge where they meet."""
 SAME = 0.25
 """Floors closer than this in height are one room."""
 
@@ -422,6 +435,8 @@ def heights(graph, buildings, ground):
     # Lowered last, so that the corridors that lead there ramp down and every other floor stays where it is.
     for a, b, depth in SUNK:
         y |= {n: depth for n in y if abs(y[n] - depth) < 1 and LineString([a, b]).distance(Point(nodes[n][:2])) < 2 * WIDE}
+    for x, z, height in RAMPS:
+        y |= {n: height for n in y if abs(y[n] - height) < 1 and math.dist(nodes[n][:2], (x, z)) < 0.1}
     return nodes, edges, y
 
 
@@ -519,12 +534,18 @@ def lay_floors(graph, nodes, edges, y, inner, through):
             flat(e["place"], y[e["a"]], [a, b], w)
             reach[k] = (e["m"], e["m"])
             continue
-        stub = 0.05 if e["kind"] == "stairs" else min(WIDE + 0.1, e["m"] * 0.3)
+        stub = 0.05 if e["kind"] == "stairs" else min(WIDE + 0.1, e["m"] * 0.25)
         room = e["m"] - 2 * stub
         run = min(abs(rise) / 0.05, room) if abs(rise) / room <= RAMP else min(abs(rise) / CLIMB, room)
         if abs(rise) / run > STEEP:
             run = min(abs(rise) / STEEP, e["m"] - 0.1)
-        s0, s1 = (e["m"] - run) / 2, (e["m"] + run) / 2
+        s0 = (e["m"] - run) / 2
+        # A door needs level floor to swing over, so steps keep away from it.
+        if e["a"] in leads_out:
+            s0 = max(s0, min(DOORWAY, e["m"] - run - stub))
+        if e["b"] in leads_out:
+            s0 = min(s0, max(e["m"] - run - DOORWAY, stub))
+        s1 = s0 + run
         p0, p1 = along(a, b, s0), along(a, b, s1)
         steps = abs(rise) / run > RAMP * 1.05
         count = max(1, math.ceil(abs(rise) / 0.8))

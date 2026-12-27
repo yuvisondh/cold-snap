@@ -183,17 +183,6 @@ def test_nobody_is_led_to_the_doors_behind_the_link_of_scurfield_hall():
     assert not [d["wall"] for d in GRAPH["places"]["SH"]["entrances"] if Point(d["wall"]).distance(Point(325.8, 83.3)) < 6]
 
 
-# Indoor lines that step-free routes still take over a modelled flight: building and both ends. The map shows no steps
-# there, so the rooms are wrong. Whoever builds a ramp or a level floor there takes the line off this list. Where neither
-# fits, the line goes to `noWheels` in links_by_hand.json.
-FLIGHTS_TO_REPLACE = {
-    ("MFH", (25.35, 85.94), (34.75, 80.57)),
-    ("SB", (2.02, -146.46), (14.58, -146.32)),
-    ("SB", (10.44, -135.95), (14.58, -146.32)),
-    ("SS", (129.14, -142.0), (135.79, -141.3)),
-}
-
-
 def test_step_free_routes_never_cross_a_modelled_flight():
     """Checks every line that is not mapped as stairs against the flights in the rooms and outdoors. `usable` in
     web/src/nav says which of them a step-free route may take."""
@@ -220,8 +209,7 @@ def test_step_free_routes_never_cross_a_modelled_flight():
         if (inside or crossed) and not e.get("noWheels") and not e.get("byHand"):
             found.add(name)
     assert not unnamed, "directions name stairs by `steps`: run data/door_lines.py"
-    assert not found - FLIGHTS_TO_REPLACE, "replace the flight, or close the line to wheels (noWheels in links_by_hand.json)"
-    assert not FLIGHTS_TO_REPLACE - found, "no flight there any more: take these lines off FLIGHTS_TO_REPLACE"
+    assert not found, "build a ramp or a level floor there, or close the line to wheels (noWheels in links_by_hand.json)"
 
 
 def test_nodes_indoors_have_the_height_of_their_floor():
