@@ -172,10 +172,18 @@ describe("the seasons", () => {
   });
 
   const winter = new Set(["grit", "shovel", "rope"]);
-  const warm = new Set(["cafe", "red_chair", "chalk", "bag"]);
+  const warm = new Set(["cafe", "red_chair", "chalk", "bag", "wire_flag"]);
+
+  // Photographs of August 2020 and of an October show this sand box, at the end of the raised walk.
+  const kept = files[0]!.things.find((t) => t.k === "grit" && Math.hypot(t.x - 78.85, t.z - 46.6) < 0.1);
+
+  it("leave the sand box of the raised walk outside all year", () => {
+    expect(kept).toBeDefined();
+    expect(kept!.s).toBeUndefined();
+  });
 
   it("are written on everything that belongs to one of them", () => {
-    const all = files.flatMap((f) => [...f.things, ...f.runs]);
+    const all = files.flatMap((f) => [...f.things, ...f.runs]).filter((t) => t !== kept);
     for (const kind of [...winter, ...warm]) expect(all.some((t) => t.k === kind), kind).toBe(true);
     const bad = all.filter((t) => t.s !== (winter.has(t.k) ? "winter" : warm.has(t.k) ? "warm" : undefined));
     expect(bad.map((t) => `${t.k} ${t.s}`)).toEqual([]);

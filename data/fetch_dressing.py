@@ -415,7 +415,8 @@ def main():
     before = len(site.out)
     along_walks(site)
     # A bench that the map has in a garden is real. The ones added here stay out of the flowers.
-    trampling = [t for t in site.out[before:] if site.beds.contains(Point(t["x"], t["z"]))]
+    trampling = [t for t in site.out[before:] if site.beds.contains(Point(t["x"], t["z"]))
+                 or any(math.dist((t["x"], t["z"]), (x, z)) < r for x, z, r in studied.SEEN_EMPTY)]
     digging(site)
     warm_half(site, parts)
     site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK and t not in trampling]

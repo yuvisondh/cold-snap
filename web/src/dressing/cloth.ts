@@ -18,6 +18,8 @@ export interface Hanging {
   turn: number;
   /** Height of the pole. */
   n: number;
+  /** Height of the flag, where a photograph shows it. */
+  w: number | undefined;
   c: string;
 }
 
@@ -34,9 +36,9 @@ const mirrored = (half: Point[]): Point[] => [...half, ...half.slice(1, -1).reve
 
 /** Colours of the two banners on a post: field, slanted band, foot. */
 const BANNERS: Record<string, [string, string, string][]> = {
-  red: [["#c62a2c", "#dd4a35", "#c62a2c"], ["#e8b32f", "#f0c650", "#e8b32f"]],
+  red: [["#c4142a", "#d22b42", "#c8468c"], ["#c4142a", "#e9e4e0", "#b5174a"]],
   orange: [["#e6e2d8", "#d5562e", "#5fae95"], ["#d9532c", "#e87a3a", "#d9532c"]],
-  gold: [["#e8b32f", "#c62a2c", "#e8b32f"], ["#c62a2c", "#e8b32f", "#c62a2c"]],
+  gold: [["#e2a51c", "#ece6da", "#d9ae2c"], ["#e2a51c", "#f0c650", "#c9b23c"]],
 };
 
 class Cloth {
@@ -110,8 +112,8 @@ function banner(cloth: Cloth, at: Hanging): void {
 }
 
 function flag(cloth: Cloth, at: Hanging): void {
-  // Two to one, as large as fits the pole: about a sixth of its height.
-  const h = Math.min(Math.max(at.n / 6.2, 0.9), 1.8);
+  // Two to one. Where no photograph shows its size: as large as fits the pole, about a sixth of its height.
+  const h = at.w ?? Math.min(Math.max(at.n / 6.2, 0.9), 1.8);
   const w = h * 2;
   const mast: Hanging = { ...at, y: at.y + at.n - 0.22 - h };
   const strip = (from: number, to: number, hex: string) => cloth.field(mast, w * from, 0, w * to, h, Math.max(Math.round((to - from) * 16), 2), 4, w, h, hex);

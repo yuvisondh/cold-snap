@@ -20,30 +20,42 @@ STUDIED = [
 # The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
 ON_A_BANK = {(144.2, 43.94)}
 
+# Stretches of walk that a photograph shows without furniture: middle and radius. What the rules put there is left out at the end.
+SEEN_EMPTY = [(88, -20.5, 8), (75, -5, 8)]
+
 SWANN_MALL = [
     # Gathering place: flag on a low timber platform, long block benches in the notch west of the walk.
     ("platform", 77.2, 33.2, 62, 4, dict(n=4, w=2.2)),
-    ("flagpole", 77.2, 33.2, 62, 5, dict(n=11, c="canada")),
+    ("flagpole", 77.2, 33.2, 62, 5, dict(n=11, w=0.9, c="canada")),
     ("block_bench", 71.45, 35.6, 62, 4, dict(n=4, w=0.6)),
     ("block_bench", 69.35, 31.7, 62, 4, dict(n=4, w=0.6)),
     ("block_bench", 81.4, 30.35, 199, 4, dict(n=4.6, w=0.55)),
-    # Banners hang on the path lamps, which belong to streets.
-    ("banner", 74.8, 35.8, 62, 4, dict(c="red")),
-    ("banner", 63.2, 17.4, 62, 4, dict(c="red")),
+    # Banners hang on the path lamps, which belong to streets, and face along the walk.
+    ("banner", 74.8, 35.8, 150, 5, dict(c="red")),
+    ("banner", 63.2, 17.4, 150, 3, dict(c="red")),
     ("banner", 67.8, -6.8, 80, 2, dict(c="gold")),
     ("banner", 88, 32, 20, 2, dict(c="gold")),
     ("slab", 70, 50, 62, 3, dict(t="MACKIMMIE|HUNTER COMMONS|SWANN MALL")),
     ("block_bench", 100, -10, 262, 3, dict(n=3)),
-    ("bins", 48.4, -10.3, 150, 3, dict(c="black")),
-    # Court by the student commons: low timber platforms beside the letters.
-    ("platform", 43.7, 2.0, 150, 3, dict(n=5, w=1.8)),
-    ("platform", 37.4, 5.6, 150, 3, dict(n=5, w=1.8)),
-    ("bollard", 47.3, 0.4, 0, 3, dict(c="dark")),
-    ("bins", 27.2, 12.1, 335, 2, dict(c="black")),
+    # Court by the student commons, worked out from two photographs together (within about 0.6 m): low timber platforms
+    # beside the letters, boxes round the corner from the wedge door and at the link. A third seat, whose west end is near
+    # (56, -2), is left out: two walking lines cross its place.
+    ("platform", 45.5, -0.3, 150, 4, dict(n=5.2, w=1.2)),
+    ("platform", 38.0, 3.95, 150, 4, dict(n=4.9, w=1.2)),
+    ("bollard", 50.55, -1.1, 0, 4, dict(c="dark")),
+    ("bins", 58.8, -20.0, 135, 3, dict(c="black")),
+    ("bins", 18.5, 10.0, 120, 3, dict(c="pair")),
+    # Lamps on four pillars of the raised walk, the two western ones with banners.
+    ("pier_lamp", 78.4, 47.55, 150, 5, dict(y=1.32)), ("banner", 78.4, 47.55, 150, 5, dict(y=0.62, c="red")),
+    ("pier_lamp", 81.73, 53.35, 150, 5, dict(y=1.6)), ("banner", 81.73, 53.35, 150, 5, dict(y=0.9, c="gold")),
+    ("pier_lamp", 88.35, 49.66, 150, 4, dict(y=1.6)), ("pier_lamp", 91.7, 55.43, 150, 4, dict(y=1.88)),
     # Beside the bridge: benches on the zigzag path, blocks to sit on in the lower court.
     ("block_bench", 63.6, 61.9, 65, 4, dict(n=3)),
     ("block_bench", 68.6, 66.2, 65, 4, dict(n=3)),
-    ("grit", 93.3, 72.4, 60, 3, dict(y=1.42, s="winter")),
+    # The one sand box that stays all year: it stands at the last pillar of the raised walk in photographs of August and October.
+    ("grit", 78.85, 46.6, 61, 4, dict(n=0.75)),
+    # Wire flags beside the walk, where something lies under the grass.
+    ("wire_flag", 89.2, -32.4, 20, 4, dict(c="#e8316a", s="warm")), ("wire_flag", 86.4, -31.4, 75, 4, dict(c="#c9d63a", s="warm")),
     ("cube", 78.6, 74.6, 150, 2, {}), ("cube", 79.7, 75.1, 158, 2, {}), ("cube", 82.4, 75.4, 172, 2, {}), ("cube", 83.6, 75.3, 180, 2, {}),
 ]
 
@@ -75,7 +87,7 @@ STUDENT_CENTRE = [
     ("bins", -164.0, 10.0, 118, 4, dict(c="pair")), ("bins", -173.4, 13.6, 150, 4, dict(c="pair")),
     ("vent", -151.0, 12.5, 0, 3, dict(n=2.4)), ("island", -156.3, 20.7, 0, 4, dict(n=3.3)),
     # The words are made up; the chalk is in the photograph.
-    ("chalk", -155.1, 15.3, 118, 4, dict(t="YOU GOT|THIS", c="#d98fa6 #e2b9a0", s="warm")),
+    ("chalk", -155.1, 15.3, 118, 4, dict(t="YOU GOT|THIS", c="#cf4a63", s="warm")),
 ]
 
 # The air shaft with two red plates on its side, from the same photograph.
@@ -106,7 +118,7 @@ HOMES = [
 # are guesses (2): x, z, how many. The script moves each group to free ground close by and turns it to the walk.
 RED_CHAIRS = [
     (-104, 44, 4), (-88, 58, 3), (-122, 40, 3), (-138, 58, 2), (-146, 44, 4), (-100, 28, 2),
-    (30, 22, 3), (22, 8, 2), (60, 6, 4), (92, 12, 3), (98, -24, 2), (128, -44, 3),
+    (30, 22, 3), (22, 8, 2), (92, 12, 3), (98, -24, 2), (128, -44, 3),
     (150, -92, 3), (36, -78, 4), (-22, -88, 3), (-160, 40, 3), (-206, 32, 2),
     (-104, -128, 3), (-150, -196, 4), (-92, -210, 3), (-40, -218, 2), (12, -300, 3),
     (300, 62, 3), (196, -14, 2), (-326, 186, 4), (-376, 214, 3), (-214, 96, 2), (-52, 84, 3),

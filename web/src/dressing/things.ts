@@ -1,3 +1,4 @@
+import { KINDS as LAMPS } from "../streets/furniture";
 import type { Shape } from "../streets/shape";
 import { board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
 import type { Season } from "./season";
@@ -10,7 +11,7 @@ const pick = <T>(s: Shape, list: readonly T[]): T => list[Math.floor(s.chance() 
 /** Lies along its own x, wheels on the ground. `lean` tips it against the stand. */
 function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): void {
   s.at(x, 0, z, turn, lean);
-  const paint = pick(s, ["#8b1e22", "#1d3f66", "#2b2d30", "#c7c9c4", "#2f5b3a", "#c06a1f", "#16181a", "#5b7c8c"]);
+  const paint = pick(s, ["#b8262c", "#2a62a6", "#2b2d30", "#dcddd8", "#3d8450", "#dd7a22", "#8d9498", "#7faabf"]);
   const tyre = 0.016 + s.chance() * 0.008;
   const mud = s.chance() < 0.6;
   for (const o of [-0.52, 0.52]) {
@@ -30,7 +31,7 @@ function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): vo
     const from = o < 0 ? 0.6 : 0.35;
     s.tube(Array.from({ length: 8 }, (_, i): P3 => [o + Math.cos(from + (i / 7) * 2.2) * 0.372, 0.345 + Math.sin(from + (i / 7) * 2.2) * 0.372, 0]), 0.018, 5);
   }
-  s.use("tinted", paint, { rough: 0.32, metal: 0.25, dirt: 0.12 });
+  s.use("tinted", paint, { rough: 0.32, dirt: 0.08 });
   const [crank, seat, head, hub] = [[-0.06, 0.29, 0], [-0.2, 0.78, 0], [0.36, 0.82, 0], [-0.52, 0.345, 0]] as const;
   for (const [p, q, r] of [[crank, seat, 0.017], [crank, [0.39, 0.72, 0], 0.02], [seat, head, 0.016], [crank, hub, 0.011], [seat, hub, 0.009]] as const) s.tube([p, q], r, 7);
   s.use("tinted", "#26272a", { rough: 0.4, metal: 0.4 });
@@ -56,7 +57,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
     if (c === "coil") {
       s.tube([[-0.31, -0.02, 0], [-0.31, 0.62, 0], [-0.22, 0.78, 0], [0, 0.84, 0], [0.22, 0.78, 0], [0.31, 0.62, 0], [0.31, -0.02, 0]], 0.03, 9);
     } else {
-      s.tube([[0, -0.02, -0.38], [0, 0.55, -0.38], [0, 0.7, -0.345], [0, 0.8, -0.25], [0, 0.85, -0.12], [0, 0.86, 0], [0, 0.85, 0.12], [0, 0.8, 0.25], [0, 0.7, 0.345], [0, 0.55, 0.38], [0, -0.02, 0.38]], 0.024, 9);
+      const bends = s.near ? 14 : 6;
+      const bow = Array.from({ length: bends + 1 }, (_, k): P3 => [0, 0.5 + Math.sin((k / bends) * Math.PI) * 0.36, Math.cos((k / bends) * Math.PI) * -0.38]);
+      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 9);
       if (s.near) for (const z of [-0.38, 0.38]) s.at(x, 0, z).lathe([[0.065, 0], [0.065, 0.008], [0.03, 0.012]], 10);
     }
     const [here, slide, flip, skew] = [s.chance(), s.chance(), s.chance(), s.chance()];
@@ -342,14 +345,22 @@ export const THINGS: Record<string, Kind> = {
       if (!s.near) return;
       const hexes = c.split(" ");
       t.split("|").forEach((line, i) => {
-        // Three thin passes that do not quite cover each other, like a stick of chalk.
+        // Three passes that do not quite cover each other, like a stick of chalk held flat.
         for (let k = 0; k < 3; k++) {
-          s.use("tinted", hexes[i % hexes.length]!, { rough: 1, dirt: 0.55 }).at((s.chance() - 0.5) * 0.02, 0.012, i * 0.34 + k * 0.007, 0, -Math.PI / 2, (s.chance() - 0.5) * 0.03).text(line, 0.24, "centre", 0.035);
+          s.use("tinted", hexes[i % hexes.length]!, { rough: 1, dirt: 0.12 }).at((s.chance() - 0.5) * 0.03, 0.012 + k * 0.001, i * 0.5 + k * 0.012, 0, -Math.PI / 2, (s.chance() - 0.5) * 0.03).text(line, 0.36, "centre", 0.07);
         }
       });
     },
   },
   /** Backpack someone put down beside their seat. */
+  wire_flag: {
+    far: 40,
+    make(s, { c = "#e8316a" }) {
+      if (!s.near) return;
+      s.use("tinted", "#8d9092", { rough: 0.4, metal: 0.8 }).at().tube([[0, -0.03, 0], [0.012, 0.5, 0.004]], 0.0018, 4);
+      s.use("tinted", c, { rough: 0.55 }).at(0.012, 0.4, 0.004).sheet([[0, 0], [0.13, 0.012], [0.125, 0.095], [0, 0.1]], 0.001);
+    },
+  },
   bag: {
     far: 40,
     make(s) {
@@ -385,6 +396,11 @@ export const THINGS: Record<string, Kind> = {
       s.use("tinted", "#d9d8d2", { rough: 0.8 }).at().tube([[0.1, 1.3, 0], [0.09, n * 0.5, 0], [0.055, n - 0.14, 0]], 0.004, 4);
       brushed(s).at(0.09, 1.3, 0).box(0.03, 0.12, 0.02, 0.005);
     },
+  },
+  /** The path lamp of streets, shorter, on a pillar of the raised walk. */
+  pier_lamp: {
+    far: 420, post: () => 0.1, light: { colour: LAMPS.lamp_path!.light!.colour, y: 3.38, z: 0 },
+    make: (s) => LAMPS.lamp_path!.make(s, { k: "lamp_path", x: 0, z: 0, h: 0, n: 3.4 }),
   },
   /** Two banner arms on a lamp post that stands at the same spot; the cloth between them is in cloth.ts. */
   banner: {
