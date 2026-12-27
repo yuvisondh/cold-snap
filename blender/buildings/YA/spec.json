@@ -13,8 +13,8 @@
       "part": "halls",
       "sides": ["E", "W", "S", "N"],
       "azimuth": 180,
-      "wall": "metal#c3c8ca",
-      "trim": "metal#c22a30",
+      "wall": "plastic#c3c8ca",
+      "trim": "plastic#c22a30",
       "window": {
         "type": "punched",
         "bay_m": 2.6,
@@ -24,7 +24,7 @@
         "sill_m": 0.3,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157",
+        "frame": "plastic#4a5157",
         "note": "tall narrow units: glass above, a dark grey panel and a small bright red square at the bottom; often two units side by side; positions shift on every storey"
       },
       "rhythm": "Silver-white flat metal panels in long rows about 1 m high with fine joints. Tall narrow window units are scattered in pairs and singles so no storey lines up with the next.",
@@ -34,7 +34,7 @@
     {
       "part": "halls",
       "sides": ["S", "N"],
-      "wall": "metal#4a5157",
+      "wall": "plastic#4a5157",
       "trim": "concrete#b9b5ab",
       "window": {
         "type": "curtainwall",
@@ -45,7 +45,7 @@
         "sill_m": 0.8,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157",
+        "frame": "plastic#4a5157",
         "note": "rows of clear windows between dark grey glass and metal panels"
       },
       "rhythm": "Cross wings facing the courts: dark grey-blue wall of regular window rows, seven storeys, standing on round concrete columns over a glazed ground floor.",
@@ -56,7 +56,7 @@
       "part": "connector",
       "sides": ["E", "W", "S", "N"],
       "wall": "glass#7b939a",
-      "trim": "metal#4a5157",
+      "trim": "plastic#4a5157",
       "window": {
         "type": "curtainwall",
         "bay_m": 1.5,
@@ -66,7 +66,7 @@
         "sill_m": 0.1,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157"
+        "frame": "plastic#4a5157"
       },
       "rhythm": "Two-storey glazed entrance link on the north side.",
       "features": [],

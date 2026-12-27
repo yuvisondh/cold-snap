@@ -175,7 +175,7 @@ function litterParts(library: Library, reach: number): { position: V3; uv: V2; t
     normalLocal.assign(normalize(vec3(0, 1, 0).add(over.mul(side.mul(select(isCone, float(1), curl.negate()))))));
     uv.assign(vec2(side, along));
     const fresh = library.kind(int(sort.z).mul(4).add(3)).rgb;
-    const brown = mix(vec3(0.13, 0.075, 0.035), vec3(0.24, 0.16, 0.08), fract(luck.mul(53)));
+    const brown = mix(vec3(0.21, 0.125, 0.06), vec3(0.36, 0.25, 0.13), fract(luck.mul(53)));
     const old = shared.leaves.oneMinus().mul(0.75).add(fract(luck.mul(71)).mul(0.5)).clamp(0, 1);
     const chip = mix(vec3(0.075, 0.04, 0.026), vec3(0.2, 0.1, 0.055), fract(luck.mul(61)));
     const colour = select(isLeaf, mix(fresh, brown, old), select(isCone, vec3(0.16, 0.095, 0.05), select(isBark, chip, vec3(0.09, 0.07, 0.055))));

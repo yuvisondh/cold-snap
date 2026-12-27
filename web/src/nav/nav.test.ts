@@ -73,7 +73,9 @@ test("steps join up, add up and read like plain instructions", { timeout: 60_000
     steps.forEach((step, i) => {
       expect(step.text, where).toMatch(/^[A-Z].{5,150}$/);
       expect(step.text, where).not.toMatch(/undefined|null|NaN|\d{4,}|STATION| 0 m/);
-      if (i > 0) expect(step.points[0], where).toEqual(steps[i - 1]!.points.at(-1));
+      // One steps into a lift on the old floor and out of it on the new one.
+      const before = steps[i - 1]?.points.at(-1);
+      if (before) expect(step.points[0], where).toEqual(/^Take the elevator/.test(steps[i - 1]!.text) ? { ...before, y: expect.any(Number) } : before);
       if (i > 0 && !/ m /.test(step.text)) expect(step.text, where).not.toBe(steps[i - 1]!.text);
     });
   });
@@ -132,7 +134,26 @@ test("routes start and end at any position", () => {
 test("heights follow the ground, and bridge decks stay above the road", () => {
   const route = nav.route(STATION, "ICT", plain, (x, z) => terrain.heightAt(x, z))!;
   const points = route.steps.flatMap((s) => s.points);
-  for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.01);
+  // Floors indoors lie up to a hand's breadth beside the ground's height.
+  for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.05);
+});
+
+test("walks begin and end on the floor that is modelled there", () => {
+  const floors = (JSON.parse(readFileSync(new URL("osm/indoor.json", data), "utf8")) as { nodes: [number, number][] }).nodes;
+  const wrong: string[] = [];
+  let count = 0;
+  for (const options of [plain, indoor]) for (const place of ids) for (const [from, to] of [[place, "TFDL"], [place, "KNA"], ["TFDL", place]] as const) {
+    if (from === to) continue;
+    const points = nav.route(from, to, options, (x, z) => terrain.heightAt(x, z))!.steps.flatMap((s) => s.points);
+    for (const p of [points[0]!, points.at(-1)!]) {
+      const here = floors.filter(([n]) => Math.hypot(nav.nodes[n]!.x - p.x, nav.nodes[n]!.z - p.z) < 0.01);
+      if (!here.length) continue;
+      count++;
+      if (!here.some(([, y]) => Math.abs(y - p.y) < 0.02)) wrong.push(`${from} to ${to}: ${p.y.toFixed(2)} instead of ${here[0]![1]}`);
+    }
+  }
+  expect(count).toBeGreaterThan(150);
+  expect(wrong).toEqual([]);
 });
 
 test("steps over guessed doors and hand-added links say so", () => {

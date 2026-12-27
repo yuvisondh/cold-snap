@@ -6,7 +6,7 @@ import { attribute, cos, cross, float, floor, Fn, fract, int, length, max, mix, 
 import type { World } from "../world/world";
 import { SPRIG_HALF } from "./grow";
 import { CELL } from "./species";
-import { across, along, cornerGeometry, quad, shapeOf, type F, type Library, type V2, type V3, type V4 } from "./plants";
+import { across, along, cornerGeometry, quad, shapeOf, unfold, type F, type Library, type V2, type V3, type V4 } from "./plants";
 
 /** Plants lower than this many metres are photographed as shrubs. */
 const SHRUB = 3;
@@ -120,39 +120,47 @@ function draw(world: World, library: Library, shots: Shot[], target: RenderTarge
     const range = shapeOf(library, tile.x, whole ? 2 : 0).toVar();
     const at = varyingProperty("vec2", "vAt");
     const shade = varyingProperty("float", "vShade");
+    const spot = varyingProperty("vec2", "vSpot");
     leaves.vertexNode = Fn(() => {
       const start = int(whole ? range.x : range.z).add(quad.mul(3));
       const a = library[list](start).toVar();
       const b = library[list](start.add(1)).toVar();
       const c = library[list](start.add(2)).toVar();
-      const best = normalize(cross(b.xyz, eye.eye)).toVar();
+      const d = unfold(b.xyz, eye.eye).toVar();
+      const best = normalize(cross(d, eye.eye)).toVar();
       const spin = c.x.mul(43.7);
       const loose = vec3(sin(spin), cos(spin.mul(1.7)), cos(spin));
       // Fans of needles lie flat, as in `leafParts`.
       const flat = whole ? select(tile.w.equal(CELL.spruce).or(tile.w.equal(CELL.pine)), loose.mul(0.35).add(vec3(0, 1, 0)), loose) : loose;
-      const own = normalize(cross(b.xyz, flat)).toVar();
+      const own = normalize(cross(d, flat)).toVar();
       own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
-      const p = a.xyz.add(b.xyz.mul(a.w.mul(along))).add(normalize(mix(own, best, 0.55)).mul(b.w.mul(across))).toVar();
+      const p = a.xyz.add(d.mul(a.w.mul(along))).add(normalize(mix(own, best, 0.55)).mul(b.w.mul(across))).toVar();
       if (whole) at.assign(twigAt(tile.w, across, along));
       else at.assign(vec2(tile.w.mod(4), step(tile.w, 3.5)).add(vec2(across.mul(SPRIG_HALF).add(0.5), along.mul(0.985).add(0.005))).mul(vec2(0.25, 0.5)));
-      shade.assign(c.y.mul(fract(c.x.mul(31.7)).mul(0.25).add(0.85)));
+      shade.assign(c.y.mul(fract(c.x.mul(31.7)).mul(sheet === "leaf" ? 0.5 : 0.25).add(sheet === "leaf" ? 0.75 : 0.85)));
       // Sprigs at the back of a twig lie in the shade of those in front.
       if (sheet === "leaf") shade.mulAssign(smoothstep(size.x.mul(-0.14), size.x.mul(0.12), p.dot(eye.eye)).mul(0.6).add(0.5));
       else {
-        // All leaves of a shrub are close to its outside and equally light. Clumps, depth and height give it light and dark.
+        // All leaves of a shrub are close to its outside and equally light. Clumps, depth and height give it light and dark,
+        // without making it darker as a whole than the trees beside it.
         const clump = sin(p.x.mul(11).add(1)).mul(sin(p.y.mul(13).add(2))).mul(sin(p.z.mul(11).add(3))).mul(0.45).add(1);
         const front = smoothstep(size.y.mul(-0.6), size.y.mul(0.7), p.dot(eye.eye)).mul(0.45).add(0.62);
         const top = smoothstep(0, size.x.mul(0.8), p.y).mul(0.3).add(0.75);
-        shade.mulAssign(select(size.x.lessThan(SHRUB), clump.mul(front).mul(top).mul(whole ? 0.75 : 1), float(1)));
+        shade.mulAssign(select(size.x.lessThan(SHRUB), clump.mul(front).mul(top).mul(whole ? 1.1 : 1.4), float(1)));
       }
-      return clip(project(p), p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
+      spot.assign(project(p));
+      return clip(spot, p.dot(eye.eye).div(size.x.add(size.y).mul(2)).negate().add(0.5), float(quad).lessThan(whole ? range.y : range.w));
     })();
     const picture = whole ? twigs! : sprigs;
     leaves.fragmentNode = Fn(() => {
       const sprig = texture(picture, at).toVar();
+      // Nothing may hang over into the picture beside it.
+      spot.sub(0.5).abs().greaterThan(0.5).any().discard();
       sprig.a.lessThan(whole ? 0.35 : 0.5).discard();
       if (whole) return vec4(0, 0, 1, shade.mul(sprig.r.div(sprig.a).mul(2).clamp(0.45, 1)));
-      return sheet === "leaf" ? vec4(sprig.r.mul(shade), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade.mul(sprig.r.mul(1.4).add(0.45).clamp(0.5, 1.1)));
+      // Every leaf catches the light in its own way, or a twig becomes one flat patch.
+      const glint = mix(float(1), fract(sprig.g.mul(9.7)).mul(0.7).add(0.65), smoothstep(0.2, 0.35, sprig.g));
+      return sheet === "leaf" ? vec4(sprig.r.mul(shade).mul(glint), sprig.g, sprig.b, 1) : vec4(0, 0, 1, shade.mul(sprig.r.mul(1.4).add(0.45).clamp(0.5, 1.1)));
     })();
     return Object.assign(leaves, { side: DoubleSide, transparent: true, forceSinglePass: true, blending: NoBlending });
   };

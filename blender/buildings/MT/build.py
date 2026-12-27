@@ -262,7 +262,7 @@ def solar(b, deck):
         w = 2.1 * count / 2
         for u in (-w + 0.2, w - 0.2):
             spot.box(u - 0.03, u + 0.03, 0, 1.0, -0.6, -0.54, BAR, back=True)
-        spot.plate([(-w, 0.38, 0.6), (w, 0.38, 0.6), (w, 1.08, -0.6), (-w, 1.08, -0.6)], "glass#18222e")
+        spot.plate([(-w, 0.38, 0.6), (w, 0.38, 0.6), (w, 1.08, -0.6), (-w, 1.08, -0.6)], "plastic#18222e")
         spot.plate([(w, 0.33, 0.6), (-w, 0.33, 0.6), (-w, 1.03, -0.6), (w, 1.03, -0.6)], GREY)
 
 
@@ -275,6 +275,10 @@ def build(b):
     b.blocks[:] = plant
     foot = b.block(rounded(HALF - 1.5, ROUND - 1.5, 48), START, parapet=0.0, material=CLEAR)
     foot.bend, foot.roofed = 100, True
+    # Two long plant rooms around the core and a pair of boxes east of it. All stay below the rim, out of sight from the ground.
+    rooms = [b.block(points, top - b.ground, deck, 0.0, GREY) for points, top in (
+        ([(8.18, 50.13), (16.0, 63.95), (17.5, 63.07), (10.33, 50.78), (9.5, 49.36)], 65.1), ([(22.23, 41.93), (9.5, 49.36), (10.33, 50.78), (15.93, 47.59), (19.14, 45.81), (23.12, 43.49)], 65.2),
+        ([(23.61, 53.58), (25.88, 57.55), (29.92, 55.2), (27.74, 51.53), (27.56, 51.21)], 64.8), ([(29.92, 55.2), (34.04, 52.74), (32.0, 49.06), (27.74, 51.53)], 65.1))]
 
     lines = floor_lines(rim - 0.65)
     skin(b, plan, lines)
@@ -294,7 +298,7 @@ def build(b):
     b.flat(inner, deck, GRAVEL, body=True)
 
     base(b, foot)
-    for block in plant:
+    for block in plant + rooms:
         for wall in block.walls:
             wall.cell.panels(GREY, 3.6, 2.4)
         block.roof(GRAVEL, coping=GREY)

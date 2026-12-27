@@ -4,12 +4,15 @@ import { CAMPUS, createWorld } from "../world/world";
 import { Air, cards, type F } from "./air";
 import { Cover } from "./cover";
 import { fallPlace } from "./fall";
+import { Past } from "./past";
+import { puff, vents } from "./steam";
 
 /*
  * Runs the real particle shader and reads every particle's place back from the graphics chip.
  * Started by check.mjs. Nothing on the site loads this.
  */
-const SIDE = 200;
+/** The graphics chip hands rows back in blocks of 256 bytes: 208 points of 16 bytes fill 13 of them. */
+const SIDE = 208;
 const COUNT = SIDE * SIDE;
 
 async function check(): Promise<string[]> {
@@ -24,16 +27,18 @@ async function check(): Promise<string[]> {
 
   const target = new RenderTarget(SIDE, SIDE, { type: FloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false });
   // Particle number i is written to pixel i.
-  const reader = (value: Node<"vec4">) => {
+  const reader = (value: Node<"vec4">, count = COUNT) => {
     const material = new NodeMaterial();
     material.blending = NoBlending;
     material.depthTest = material.depthWrite = false;
-    const pixel = vec2(instanceIndex.mod(SIDE).toFloat(), instanceIndex.div(SIDE).toFloat()).add(positionGeometry.xy).add(0.5);
+    // WebGL hands back the bottom row first, WebGPU the top row.
+    const row = instanceIndex.div(SIDE).toFloat();
+    const pixel = vec2(instanceIndex.mod(SIDE).toFloat(), forceWebGL ? row : row.oneMinus().add(SIDE - 2)).add(positionGeometry.xy).add(0.5);
     material.vertexNode = vec4(pixel.div(SIDE).mul(2).sub(1), 0.5, 1);
     material.colorNode = float(0);
     material.outputNode = varying(value);
     const scene = new Scene();
-    scene.add(cards(material, COUNT));
+    scene.add(cards(material, count));
     return scene;
   };
   const [places, pasts] = [reader(vec4(at, visible) as Node<"vec4">), reader(vec4(before, visible) as Node<"vec4">)];
@@ -50,7 +55,8 @@ async function check(): Promise<string[]> {
   const spots: [string, number, number, number][] = [
     ["mall", 36, 24, 1.7], ["inside ICT", roof.x, roof.z, 1.7], ["tower foot", 100, 32, 1.7], ["student centre", -135, 33, 1.7], ["aerial", 250, 250, 140],
   ];
-  for (const [name, x, z, height] of spots) for (const rain of [0, 1]) for (const speed of [1, 16]) {
+  const onlySteam = new URLSearchParams(location.search).has("steam");
+  for (const [name, x, z, height] of onlySteam ? [] : spots) for (const rain of [0, 1]) for (const speed of [1, 16]) {
     camera.position.set(x, world.terrain.heightAt(x, z) + height, z);
     camera.lookAt(x - 30, world.terrain.heightAt(x, z) + 6, z + 20);
     camera.updateMatrixWorld();
@@ -82,6 +88,44 @@ async function check(): Promise<string[]> {
     }
     const good = broken === 0 && low === 0 && astray < COUNT * 0.003 && shown > 2000;
     lines.push(`${good ? "ok  " : "FAIL"} ${name}, ${rain ? "rain" : "snow"}, wind ${speed}: ${shown / 4} shown, ${low} below a roof or the ground (deepest ${worst.toFixed(2)} m), ${broken} broken, ${astray} with wrong motion`);
+  }
+
+  // Steam: every puff starts at its own vent, rises, goes with the wind, and moves without jumps.
+  const list = await vents((x, z) => world.terrain.heightAt(x, z));
+  const past = new Past();
+  const mark = uniform(0);
+  const { at: spot, before: old, age, count, from } = puff(air, list, past.since, mark as unknown as F, false);
+  const [steam, steamPast] = [reader(vec4(spot, age) as Node<"vec4">, count), reader(vec4(old, age) as Node<"vec4">, count)];
+  for (const speed of [0.5, 8]) {
+    const wind = new Vector2(speed, 0);
+    air.carried.value.copy(wind);
+    // As if this wind had always blown: no real wind jumps from 0.5 to 8 m/s in one frame.
+    past.age = 0;
+    let last: Float32Array | null = null;
+    let [young, away, broken, astray, highest] = [0, 0, 0, 0, 0];
+    for (let frame = 0; frame < 40; frame++) {
+      air.update(1 / 60, wind);
+      past.update(1 / 60, wind);
+      mark.value = past.age;
+      const [now, then] = [await read(steam), await read(steamPast)];
+      for (let n = 0; n < count; n++) {
+        const i = n * 4;
+        const [px, py, pz, old] = [now[i]!, now[i + 1]!, now[i + 2]!, now[i + 3]!];
+        const [kind, x, y, z, radius] = list[from[n]!]!;
+        if (!Number.isFinite(px + py + pz + old)) { broken++; continue; }
+        if (kind === "plant") highest = Math.max(highest, py - y);
+        // A plant stack blows at 12 m/s, so only the first moment tells where a puff comes from.
+        if (old < 0.02) {
+          young++;
+          if (Math.hypot(px - x, pz - z) > Math.max(radius, 1) || Math.abs(py - y) > 1) away++;
+        }
+        if (py < y - 1.2 || px < x - 14) away++;
+        if (last && old > 0.05 && Math.hypot(then[i]! - last[i]!, then[i + 1]! - last[i + 1]!, then[i + 2]! - last[i + 2]!) > 0.06) astray++;
+      }
+      last = now;
+    }
+    const good = broken === 0 && away === 0 && young > 20 && astray < count * 40 * 0.003 && highest > 10;
+    lines.push(`${good ? "ok  " : "FAIL"} steam, wind ${speed}: ${count} puffs at ${list.length} vents, ${young} just born, ${away} away from their vent, ${broken} broken, ${astray} with wrong motion, plant plume ${highest.toFixed(0)} m high`);
   }
   return lines;
 }

@@ -350,6 +350,8 @@ def build(b):
     meet = lambda p, q: _cross(first, span, p, [(q[k] - p[k]) / math.dist(p, q) for k in (0, 1)])
     ground = b.block([*low[:7], meet(low[6], low[7]), meet(low[7], low[0])], FOOT, parapet=0.0)
     plant, lift = b.block(PLANT, 23.83, parapet=0.3), b.block(LIFT, 25.5, parapet=0.2)
+    # The end of the link, beside the tower, has a small roof of its own that stands a little higher.
+    raised = b.block([(-5.45, 32.3), (-0.35, 41.31), (4.43, 38.58), (2.6, 35.4), (1.8, 35.9), (0.1, 33.0), (-1.1, 33.7), (-2.8, 30.8)], 22.15, foot=DECK, parapet=0.45)
     upper.roofed = ground.roofed = True
 
     for wall in upper.walls:
@@ -394,6 +396,9 @@ def build(b):
     strip(b, skin, lip, TOP, WHITE, down=True)
     band(b, inner, DECK, RIM, WHITE, inward=True)
     b.flat(inner, DECK, GRAVEL, body=True)
+    for wall in raised.walls:
+        wall.cell.fill()
+    raised.roof(GRAVEL, coping=WHITE)
     frame(b, mall_wall, end_wall)
     for wall in plant.walls:
         curb, blades = wall.cell.rows(DECK + 0.4 - wall.bottom, None)

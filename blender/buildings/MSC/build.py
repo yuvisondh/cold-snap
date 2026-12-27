@@ -9,7 +9,6 @@ STRIPES = ("paint#cf7f4a", "paint#7d9fc4", "paint#8fb55a")
 # Everything lies square to these two directions: e runs along the plaza front, s points at the plaza.
 E, S = (0.8682, -0.4962), (0.4962, 0.8682)
 FLOOR = 3.55  # World height that everything counts from: a little under the plaza, which lies at 3.9 m.
-FRONT = (2.8, 5.7, 8.0)  # Bars across the glass fronts.
 RIBBONS = ((1.9, 1.7), (5.7, 1.7), (9.8, 2.1))  # World height of each strip of windows, and its size.
 
 
@@ -32,6 +31,7 @@ class Entrance:
 
     def __init__(self, b, way, front, tip, drum, core, inner):
         self.b, self.way, self.front = b, way, front
+        self.bars = (2.8, 5.7, 8.0) if way > 0 else (3.6, 5.8, 8.0)  # Across the glass; the north-west forecourt lies higher.
         west, east, half = -160.05, -139.3, 2.25
         self.glass = block(b, [(west, core), (west, front), (east, front), (east, core)], 13.86, 0.1)  # Just under the drum's roof.
         turn = 90 * way
@@ -58,7 +58,7 @@ class Entrance:
             for cell in (left, right):
                 hidden, cell = cell.cols(2.25, None) if cell is left else cell.cols(None, 2.25)[::-1]
                 hidden.fill(FRAME)
-                below, low, *rows, top = cell.rows(floor - cell.v0, FRONT[0] - floor, FRONT[1] - FRONT[0], FRONT[2] - FRONT[1], None, 0.1)
+                below, low, *rows, top = cell.rows(floor - cell.v0, self.bars[0] - floor, self.bars[1] - self.bars[0], self.bars[2] - self.bars[1], None, 0.1)
                 below.fill(FRAME)
                 top.fill(FRAME)
                 for row in rows:
@@ -67,6 +67,8 @@ class Entrance:
                 for part in (side, rest):
                     part.curtain(GLASS, FRAME, cols=1.2, out=0.1, plate=True)
                 doors.doors(FRAME, DARK)
+                if b.level == 0:  # A flat slab in front, where the paving dips at the wall.
+                    wall.box(doors.u0 - 0.3, doors.u1 + 0.3, floor - 0.3, floor - 0.035, 0, 0.7, CONCRETE)
                 self.rail(wall, cell.u0, cell.u1)
         for wall in self.drum.walls:
             wall.smooth = False  # Flat panes, not a curve.
@@ -74,7 +76,7 @@ class Entrance:
             below.fill(FRAME)
             sill.fill(FRAME)
             top.fill(FRAME)
-            glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in FRONT], out=0.1, room=4, plate=True)
+            glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in self.bars], out=0.1, room=4, plate=True)
             if b.level == 0:  # The bronze skirting that the panes stand on.
                 wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, edge=(0.0, 0.8), dirt=0.5)
         for k, (fin, slot, inner) in enumerate(self.fins):
@@ -94,7 +96,7 @@ class Entrance:
                 foot, pane, head = dark.rows(floor - dark.v0, 10.95 - floor, None)
                 foot.fill()
                 head.panels(CONCRETE, 40.0, 1.45, gap=0.012, depth=0.025)
-                pane.recess(0.2, FRAME).curtain(DARK, FRAME, cols=slot / 2, rows=[v - floor for v in (*FRONT, *((1.5, 4.25, 6.85, 9.4) if b.level == 0 else ()))], out=0.05, plate=True)
+                pane.recess(0.2, FRAME).curtain(DARK, FRAME, cols=slot / 2, rows=[v - floor for v in (*self.bars, *((1.5, 4.25, 6.85, 9.4) if b.level == 0 else ()))], out=0.05, plate=True)
             fin.roof(GRAVEL, coping=FRAME)
         self.drum.roof(GRAVEL)
         if b.level < 2:  # The low rail along the top of the glass.
@@ -131,6 +133,8 @@ def ribbons(wall, top, glazed=()):
         side, pair, rest = inner.cols((inner.w - 2.4) / 2 + 0.18, 2.4, None)
         low, light = pair.rows(2.4, None)
         low.doors(FRAME, DARK)
+        if not wall.b.level:
+            wall.box(pair.u0 - 0.3, pair.u1 + 0.3, sill - 0.3, sill - 0.005, 0, 0.7, CONCRETE)
         for part in (side, light, rest):
             part.curtain(GLASS, FRAME, cols=1.4, rows=(2.4,) if part is not light else ())
         if wall.b.level:
@@ -265,7 +269,7 @@ def build(b):
             else:
                 ribbons(wall, 9.45)
     plaza.dress(0.4)
-    north.dress(3.22 - FLOOR)
+    north.dress(4.7 - FLOOR)
     # A plain cloth banner hangs down the nose of one fin.
     fin = plaza.fins[0][0]
     nose = max(fin.walls, key=lambda w: w.width)
@@ -294,6 +298,9 @@ def build(b):
             below.fill()
             head.panels(CONCRETE, 5.0, 1.45, gap=0.012, depth=0.025)
             glass.curtain(GLASS, FRAME, cols=1.3, rows=(2.4,), plate=True)
+            if b.level == 0:  # A flat slab in front of the two doors, where the ground dips at the wall.
+                u = math.dist(wall.points[0], (-132.1, -44.3))
+                wall.box(u - 2.4, u + 2.4, 1.75 - FLOOR, 2.045 - FLOOR, 0, 0.8, CONCRETE)
         else:
             ribbons(wall, 8.4)
     for wall in walk.walls:
