@@ -1,6 +1,6 @@
 import { DoubleSide } from "three/webgpu";
 import {
-  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, time, uv, vec2, vec3, vec4,
+  cameraViewMatrix, dFdx, dFdy, float, Fn, fract, hash, If, instanceIndex, mix, normalWorldGeometry, positionView, positionViewDirection, positionWorld, smoothstep, step, time, uv, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { lawnColour, STRAW } from "./ground";
@@ -64,29 +64,38 @@ export function snowMaterial(tex: Sampler): SurfaceMaterial {
   })(), { scatter: true });
 }
 
+/** A skating rink: white paint under a finger of ice, resurfaced a while ago. It knows no weather; ponds and puddles freeze by themselves. */
 export function iceMaterial(tex: Sampler): SurfaceMaterial {
-  const material = connect(new SurfaceMaterial({ color: 0xb9d3de }), Fn(() => {
+  const material = connect(new SurfaceMaterial({ color: 0xe9f1f5 }), Fn(() => {
     const coord = surfaceUv().toVar();
     const plain = plainNormal().toVar();
     const { t, b } = tangents(coord, plain);
-    // Cracks and bubbles sit below the surface, so they shift as you walk past.
-    const view = positionViewDirection;
-    const sink = vec2(view.dot(t), view.dot(b)).div(view.dot(plain).max(0.3)).mul(-0.03);
-    const marks = tex.layer("masks", coord.mul(1.6)).toVar();
-    const below = tex.layer("masks", coord.add(sink).yx.mul(2.3)).b;
-    const cloud = tex.noise(coord, 1.9).toVar();
-    const milky = smoothstep(0.3, 0.8, cloud.r.mul(0.6).add(cloud.g.mul(0.45))).toVar();
+    const cloud = tex.noise(coord, 5.3).toVar();
+    const wide = tex.noise(coord.yx, 19).toVar();
     const wear = surfaceWear();
-    const colour = surfaceTint().mul(mix(float(0.3), float(0.9), milky)).toVar();
-    colour.assign(mix(colour, SNOW, marks.b.mul(0.55).add(below.mul(0.3)).clamp(0, 1)));
-    colour.assign(mix(colour, vec3(0.25, 0.22, 0.18), wear.b.mul(0.5)));
-    const dust = shared.snowCover.mul(smoothstep(0.5, 0.75, cloud.g)).mul(smoothstep(0.5, 0.9, upward(plain)));
-    colour.assign(mix(colour, SNOW, dust.mul(0.8)));
-    out.normal.assign(plain.add(t.mul(cloud.r.sub(0.5).mul(0.1))).add(b.mul(cloud.g.sub(0.5).mul(0.1))).normalize());
-    out.rough.assign(mix(float(0.07), float(0.32), milky).add(marks.b.mul(0.3)).add(dust.mul(0.4)).clamp(0.04, 1));
+    const milky = cloud.r.mul(0.6).add(wide.g.mul(0.4)).toVar();
+    // Skates leave long, slightly bent scratches: in each of three directions one arc per strip of 2.6 x 0.3 m, where chance allows.
+    const pixel = coord.fwidth().length().toVar();
+    const marks = float(0).toVar();
+    for (const [turn, seed] of [[0.25, 3], [1.35, 5003], [2.5, 9001]] as const) {
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const strip = vec2(coord.x.mul(c).add(coord.y.mul(s)).div(2.6), coord.y.mul(c).sub(coord.x.mul(s)).div(0.3)).toVar();
+      const luck = (k: number): F => hash(strip.x.floor().mul(131).add(strip.y.floor()).add(seed * 7 + k + 40000)) as unknown as F;
+      const u = strip.x.fract().sub(0.5).toVar();
+      const arc = luck(0).mul(0.4).add(0.3).add(u.mul(luck(1).sub(0.5)).mul(0.35)).add(u.mul(u).mul(luck(2).sub(0.5)).mul(0.5));
+      const off = strip.y.fract().sub(arc).abs().mul(0.3);
+      const ends = smoothstep(luck(3).mul(0.3).add(0.2), 0.1, u.abs());
+      marks.addAssign(smoothstep(pixel.mul(0.6).add(0.003), 0, off).mul(ends).mul(float(0.003).div(pixel.mul(0.6).add(0.003))).mul(step(0.45, luck(4))));
+    }
+    marks.assign(marks.mul(cloud.b.mul(0.7).add(0.5)).clamp(0, 1));
+    const colour = surfaceTint().mul(milky.mul(0.1).add(0.86)).toVar();
+    colour.assign(mix(colour, vec3(0.94, 0.95, 0.96), marks.mul(0.6)));
+    colour.assign(mix(colour, vec3(0.25, 0.22, 0.18), wear.b.mul(0.2)));
+    out.normal.assign(plain.add(t.mul(cloud.g.sub(0.5).mul(0.012))).add(b.mul(cloud.a.sub(0.5).mul(0.012))).normalize());
+    out.rough.assign(milky.mul(0.12).add(0.1).add(marks.mul(0.25)).clamp(0.04, 1));
     out.metal.assign(0);
     out.open.assign(wear.r);
-    out.scatter.assign(vec4(0.45, 0.75, 1, 0.8));
+    out.scatter.assign(vec4(0.6, 0.8, 1, 0.3));
     return colour;
   })(), { scatter: true });
   material.ior = 1.31;
