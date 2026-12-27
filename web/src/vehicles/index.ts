@@ -15,6 +15,7 @@ import { compass, type Pose, type XZ } from "./line";
 import { look, surface, thinWires } from "./looks";
 import { buildOverpass, onDeck } from "./overpass";
 import { Signs, type Sign } from "./signs";
+import { parkedCar, settle, taken } from "./stalls";
 import { PLATFORM, STATION } from "./place";
 import { buildStation, CLOSED } from "./station";
 import { platformHeight, redLine, trackPieces } from "./track";
@@ -359,9 +360,6 @@ function busyness(time: number): number {
   return share * (day.startsWith("S") ? 0.7 : 1);
 }
 
-/** Every stall always gets the same car, or none. */
-const taken = (i: number) => seeded(i * 7919 + 3)() < 0.46;
-
 /** What people bump into: one box for every parked car on campus, never drawn. */
 function parkedBoxes(world: World): InstancedMesh {
   const cars = world.stalls.flatMap((stall, i) => (taken(i) ? [parkedCar(world, stall, i)] : []));
@@ -389,33 +387,4 @@ function nearestParked(world: World, known: Map<number, Parked>, most: number, r
     known.set(i, car);
     return car;
   });
-}
-
-function parkedCar(world: World, stall: World["stalls"][number], i: number): Parked {
-  const random = seeded(i * 7919 + 3);
-  random();
-  const { kind, paint } = dress(random, 0.004);
-  const { length, back, wheelbase } = carSize(kind);
-  // One in four backs in, and nobody parks perfectly straight.
-  const heading = ((stall.heading + (random() < 0.25 ? 180 : 0) + (random() - 0.5) * 5) * Math.PI) / 180;
-  const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
-  const shift = back - length / 2 + (random() - 0.5) * 0.4;
-  const aside = (random() - 0.5) * 0.24;
-  const [bx, bz] = [stall.x + dx * shift - dz * aside, stall.z + dz * shift + dx * aside];
-  const y = world.terrain.heightAt(bx, bz);
-  return { key: `p${i}`, kind, paint, stood: null, settled: false, back: { x: bx, y, z: bz, dx, dz }, rise: (world.terrain.heightAt(bx + dx * wheelbase, bz + dz * wheelbase) - y) / wheelbase };
-}
-
-/** Puts a parked car on the exact ground as soon as that is known. */
-function settle(car: Parked, ground: Ground): void {
-  if (car.settled) return;
-  const { back } = car;
-  const { wheelbase } = carSize(car.kind);
-  const y = ground.exact(back.x, back.z);
-  const front = ground.exact(back.x + back.dx * wheelbase, back.z + back.dz * wheelbase);
-  if (y === null || front === null) return;
-  back.y = y;
-  car.rise = (front - y) / wheelbase;
-  car.settled = true;
-  car.stood = null;
 }

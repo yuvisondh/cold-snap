@@ -26,7 +26,9 @@ export interface Parked {
   kind: CarKind;
   paint: Trim["paint"];
   back: Pose;
+  /** Slope of the ground from its rear wheels to its front ones, and from its right to its left. */
   rise: number;
+  tilt: number;
   /** On the exact ground, not only near it. */
   settled: boolean;
   /** Where it and its shadow are drawn, worked out when it is first seen. Null again after it has moved. */
@@ -203,7 +205,7 @@ export class Fleet {
     for (const { part, back, front } of busPoses(vehicle)) {
       if (!onMap(front)) continue;
       const size = BUS[part];
-      this.stand(back, front, 0);
+      this.stand(back, front, lean(back, front));
       const length = size.nose - size.tail;
       const middle = (size.nose + size.tail) / 2;
       const x = back.x + this.matrix.elements[8]! * middle;
@@ -241,7 +243,7 @@ export class Fleet {
     const away = this.away(back.x, back.z);
     const lit = night > 0.05 && away < 150;
     if (away > SHADOW && !lit && !this.seen(back.x, back.y + 0.8, back.z, 5)) return;
-    this.stand(back, traffic.at(vehicle, tail - size.wheelbase, front), 0);
+    this.stand(back, traffic.at(vehicle, tail - size.wheelbase, front), lean(back, front));
     // The amber light of service trucks blinks.
     set(this.trim.power, 1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0);
     if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
@@ -262,7 +264,7 @@ export class Fleet {
       const { wheelbase, length, width, height, back: tail } = carSize(kind);
       const { front } = this;
       Object.assign(front, { x: back.x + back.dx * wheelbase, y: back.y + parked.rise * wheelbase, z: back.z + back.dz * wheelbase });
-      this.stand(back, front, 0);
+      this.stand(back, front, Math.atan(parked.tilt));
       parked.stood = { matrix: this.matrix.clone(), shadow: stretch(new Matrix4(), this.matrix, length / 2 - tail, width, height, length) };
     }
     if (away < SHADOW) this.carShadow.put(parked.key, parked.stood.shadow, NONE);
@@ -323,6 +325,8 @@ export class Fleet {
 const SHADOW = 110;
 const NONE: Trim = { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] };
 const pose = (): Pose => ({ x: 0, y: 0, z: 0, dx: 0, dz: 1 });
+/** How far a vehicle leans to the right on a road that falls to that side, in radians. */
+const lean = (back: Pose, front: Pose) => Math.atan(((back.tilt ?? 0) + (front.tilt ?? 0)) / 2);
 const onMap = ({ x, z }: Pose) => x > CAMPUS.minX && x < CAMPUS.maxX && z > CAMPUS.minZ && z < CAMPUS.maxZ;
 
 function set(to: number[], a: number, b: number, c = 0, d = 0): void {
