@@ -1,6 +1,7 @@
-import { Vector3 } from "three/webgpu";
+import { Sphere, Vector3, type InstancedMesh, type Mesh } from "three/webgpu";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
+import { Ahead } from "./ahead";
 import { Bounce } from "./bounce";
 import { CampusLight, DARK } from "./campus-light";
 import { CampusMap } from "./campus";
@@ -23,10 +24,14 @@ const PUBLIC = ["sunColour", "skyLight", "groundLight", "haze"] as const;
 const OWN = ["clearSun", "lowCloudSun", "highCloudSun", "cloudShade"] as const;
 /** Frames in which everything is brought up to date at once, at the start and after a jump in time. */
 const RUSH = 12;
+/** Frames drawn before anything is made ready ahead of time. The page counts as ready after 60. */
+const SETTLED = 90;
+/** How near a thing must be for a phone to make it ready, in metres. */
+const CLOSE = 120;
 
 /**
  * Sun, sky, clouds, shadows, bounce light, lamps, haze and the finished picture.
- * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze,mirror` switches parts off, to see and time what each one does.
+ * `?fx=shadows,bounce,occlusion,beams,bloom,temporal,haze,mirror,ahead` switches parts off, to see and time what each one does.
  */
 export async function create(world: World): Promise<Module> {
   const { renderer, scene, camera } = world;
@@ -65,6 +70,21 @@ export async function create(world: World): Promise<Module> {
     crossed: off.has("shadows") ? null : (place) => shadows.crossed(place),
   });
   const pace = new Pace(query.has("at") || query.has("view"), temporal ? 2 : 0);
+
+  // A phone keeps to what is close, so that textures of things nobody walks up to never fill its memory.
+  const ball = new Sphere();
+  const near = (thing: Mesh) => {
+    if (rich || !thing.frustumCulled) return true;
+    // Many things drawn as one keep their common extent themselves.
+    const extent = "boundingSphere" in thing ? (thing as InstancedMesh) : thing.geometry;
+    if (!extent.boundingSphere) extent.computeBoundingSphere();
+    return ball.copy(extent.boundingSphere!).applyMatrix4(thing.matrixWorld).distanceToPoint(eye) < CLOSE;
+  };
+  const ahead = off.has("ahead") ? null : new Ahead({
+    colour: (things) => image.prepare(renderer, scene, camera, things),
+    shadow: (things) => (off.has("shadows") ? [] : shadows.prepare(renderer, scene, things)),
+  }, near);
+  if (ahead) world.prepare = (thing) => ahead.prepare(thing);
 
   let day: Daylight | null = null;
   let work: Generator<void, Daylight> | null = null;
@@ -168,6 +188,8 @@ export async function create(world: World): Promise<Module> {
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
       if (frame === 1 && bounce) cover.draw(renderer, scene);
+      // The first pictures come first, and nothing may disturb the seconds before a race.
+      if (frame > SETTLED && !now && world.race?.phase !== "countdown") ahead?.update(scene);
       clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);

@@ -33,6 +33,12 @@ export interface World {
   material: (name: string) => Material;
   /** Height of the drawn ground, curbs, ramps and steps included, without snow. Plain terrain until streets loads. Owner: streets. */
   heightAt: (x: number, z: number) => number;
+  /**
+   * Gets a thing ready for the graphics chip, so that showing it does not hold up a frame. Resolves when it can be shown;
+   * it need not be in the scene yet. Things in the scene that are hidden or out of view are done without asking.
+   * Owner: lighting.
+   */
+  prepare(thing: Object3D): Promise<void>;
   /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
   snowAt: (x: number, z: number) => number;
   /** Metres of ploughed snow standing on the ground at a point right now, 0 where there is no heap. Owner: streets. */
@@ -139,6 +145,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     places: places as Place[],
     material: () => { throw new Error("The materials module has not loaded yet"); },
     heightAt: (x, z) => terrain.heightAt(x, z),
+    prepare: () => Promise.resolve(),
     snowAt: () => 0,
     heapAt: () => 0,
     stalls: [],
