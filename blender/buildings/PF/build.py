@@ -8,6 +8,8 @@ ROOF, CAP, JOINT = "gravel#b9bab8", "metal#d2cdc2", "precast#cdb7a4"
 HEADS, TALL = (15.9, 11.5, 7.1, 2.7), 2.65  # Tops of the four window rows, and how high a window is.
 BAY = 5.9
 TOP = 8.6  # Top of the precast frame.
+# Outline and height of the low terrace. data/lay_plaza.py makes the floor for people from it.
+TERRACE = [(107.2, 96.0), (111.4, 92.0), (100.2, 72.7), (101.5, 71.8), (100.95, 70.65), (93.6, 74.75), (104.5, 93.2)], 1.42
 
 
 def cut(cell, *heights):
@@ -142,7 +144,7 @@ def build(b):
     north_low = b.block([(161.2, 37.7), (175.4, 29.6), (183.4, 21.8), (178.4, 13.2), (154.9, 26.9)], 7.55, parapet=0.3)
     porch = b.block([(210.9, 49.1), (209.0, 45.8), (205.1, 47.2), (207.1, 50.8), (208.1, 49.9), (209.3, 50.1)], 4.3, parapet=0.2)
     # The bridge walk that climbs to the terrace from Swann Mall belongs to the streets.
-    terrace = b.block([(107.2, 96.0), (111.4, 92.0), (100.2, 72.7), (101.5, 71.8), (100.95, 70.65), (93.6, 74.75), (104.5, 93.2)], 1.42, parapet=0, material=PALE)
+    terrace = b.block(*TERRACE, parapet=0, material=PALE)
     link = b.block([(167.6, 83.0), (177.2, 99.8), (180.6, 97.9), (171.0, 81.1)], 8.83, foot=4.3, parapet=0.2)
 
     bar(b, south, north)
@@ -182,7 +184,6 @@ def build(b):
             way.fill()
             # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage.
             b.wall([(93.84, 74.62), (93.6, 74.75), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
-            wall.railing([(0.2, 1.05, -0.15), (wall.width - 0.2, 1.05, -0.15)], "metal#b9bfc0", posts=2.5)
         elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
             a, way, c = wall.cell.cols(2.7, 5.45, None)
             foot, corridor, top = way.rows(-2.12 - wall.bottom, 2.8, None)
@@ -204,6 +205,7 @@ def build(b):
                                          (west_low.side("NE")[0], 7.2, 8.6, 2.4, BRICK), (west_low.side("NW")[0], 40.5, 50.2, -2.8, BRICK)):
         b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], foot, wall.bottom, material).cell.fill()
 
+    corner.railing([(0.05, terrace.top, -0.12), (corner.width - 0.05, terrace.top, -0.12)], "metal#b9bfc0")
     b.flat(terrace.outline, terrace.top, PALE)
     terrace.roofed = True
     for block in b.blocks:
