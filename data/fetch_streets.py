@@ -111,7 +111,21 @@ def footprints():
         if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
-    return walls, walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
+    return walls, shapely.union_all([well_inside, *halls()])
+
+
+def halls():
+    """Floor behind the glass of every public door. Some models stand outside the City's outline, and paving would show in them."""
+    floors = []
+    for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
+        shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
+        floors.append((p["y"] if "y" in p else min(p["slope"][2], p["slope"][5]), Polygon(shell, holes).buffer(0.02)))
+    out = []
+    for d in lay_ground.public_doors():
+        behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
+        out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))
+    return out
 
 
 def survey():
