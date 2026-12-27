@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { vec3 } from "three/tsl";
-import { NodeMaterial, PerspectiveCamera } from "three/webgpu";
+import { normalViewGeometry } from "three/tsl";
+import { DataArrayTexture, type Mesh, NodeMaterial, PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
 import { describe, expect, it } from "vitest";
 import type { World } from "../world/world";
 import { chooseFigures, Wardrobe } from "./figures";
@@ -15,16 +15,48 @@ const json = (name: string) => JSON.parse(read(name).toString());
 
 /** One person in front of a camera at 0, 0. */
 function stage() {
-  const library = new (Library as unknown as new (...of: unknown[]) => Library)(json("people.json"), new Uint8Array(gunzipSync(read("low.bin.gz"))), {}, {});
+  const library = new (Library as unknown as new (...of: unknown[]) => Library)(json("people.json"), new Uint8Array(gunzipSync(read("low.bin.gz"))), new DataArrayTexture(), new DataArrayTexture());
   const raw = read("motion.bin");
   const motion = new Motion(json("motion.json"), new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2));
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
-  const world = { tier: "laptop", camera, material: () => ({ with: () => Object.assign(new NodeMaterial(), { normalNode: vec3(0, 1, 0) }) }) } as unknown as World;
+  const world = { tier: "laptop", camera, material: () => ({ with: () => Object.assign(new NodeMaterial(), { normalNode: normalViewGeometry, colorNode: normalViewGeometry }) }) } as unknown as World;
   const wardrobe = new Wardrobe(library, chooseFigures(library, "cool", 2, 1), true);
   const renderer = new CrowdRenderer(world, library, motion, wardrobe, 2);
   const actor: Actor = { row: 1, figure: wardrobe.figures[1]!, pose: makePose(motion.clip("f", "breathe"), () => 0.5), shown: true, seed: 0.5 };
   return { renderer, actor };
 }
+
+/** The vertex program of a mesh, as the browser would get it. No graphics card is needed to write it. */
+function vertexProgram(mesh: Mesh, camera: PerspectiveCamera): string {
+  const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {} } as unknown as HTMLCanvasElement });
+  const { backend } = renderer as unknown as { backend: { renderer: unknown; capabilities: { getUniformBufferLimit(): number }; createNodeBuilder(mesh: Mesh, renderer: unknown): Record<string, unknown> & { context: object; build(): void; vertexShader: string } } };
+  Object.assign(renderer, { hasFeature: () => true, _bindings: { getSharedBindGroup: (group: unknown) => group } });
+  backend.renderer = renderer;
+  backend.capabilities.getUniformBufferLimit = () => 65536;
+  const builder = backend.createNodeBuilder(mesh, renderer);
+  Object.assign(builder, { scene: new Scene(), material: mesh.material, camera });
+  Object.assign(builder.context, { material: mesh.material });
+  builder.build();
+  return builder.vertexShader;
+}
+
+describe("the shape of people", () => {
+  it("turns its normals along with the body, or light would take everybody for a floor", () => {
+    const { renderer } = stage();
+    const seen = renderer["draws"].filter((d) => !d.mesh.castShadow);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const { mesh } of seen) {
+      const program = vertexProgram(mesh, renderer["world"].camera as PerspectiveCamera);
+      // The last value given to the normal, looked up through the variables it is passed on by.
+      const given = (name: string): string => {
+        const value = [...program.matchAll(new RegExp(`\\b${name} = ([^;]+);`, "g"))].at(-1)?.[1] ?? "";
+        const passed = /^(?:varyings\.)?(\w+)(?:\.xyz)?$/.exec(value)?.[1];
+        return passed ? given(passed) : value;
+      };
+      expect(given("normalLocal")).toContain("dot(");
+    }
+  });
+});
 
 describe("the pose of people", () => {
   it("of the last frame is never an old one, so nobody smears who comes back into sight", () => {

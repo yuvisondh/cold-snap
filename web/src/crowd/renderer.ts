@@ -227,7 +227,10 @@ export class CrowdRenderer {
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
     const gloss = varyingProperty("float", "vPersonGloss") as unknown as F;
-    const cloth = varyingProperty("float", "vPersonCloth") as unknown as F;
+    // Which way the skin faces, and whether it is cloth. A plain variable would not do for the first: nothing seems to read it,
+    // so three would drop what the If() below gives to it, and light would take everybody for a floor.
+    const facing = varyingProperty("vec4", "vPersonFacing") as unknown as V4;
+    const cloth = facing.w as unknown as F;
     const load = (from: typeof this.current, x: I, y: I) => (from as unknown as { load(at: Node): V4 }).load(ivec2(x, y));
 
     const bend = Fn((builder: NodeBuilder) => {
@@ -235,7 +238,6 @@ export class CrowdRenderer {
       const corner = int(vertexIndex).toVar() as I;
       const at = vec3(0, -1000, 0).toVar();
       const was = vec3(0, -1000, 0).toVar();
-      const facing = vec3(0, 1, 0).toVar();
       If(corner.lessThan(int(who.z)), () => {
         const c = int(who.y).add(corner).toVar() as I;
         const point = int((load(this.corners as unknown as typeof this.current, c.mod(Wardrobe.wide) as I, c.div(Wardrobe.wide) as I) as unknown as Node<"uvec4">).x).toVar() as I;
@@ -269,7 +271,6 @@ export class CrowdRenderer {
         const by = total.reciprocal();
         const through = (m: V4[], v: V4) => vec3(dot(m[0]!, v), dot(m[1]!, v), dot(m[2]!, v)) as V3;
         at.assign(through(rows as V4[], spot).mul(by));
-        facing.assign(through(rows as V4[], vec4(normal, 0)).normalize());
         if (moves) {
           // Measured with the same single bone now and then, so standing still gives no motion at all.
           const first = int(packed.w.shiftRight(uint(10)).bitAnd(uint(31))).mul(3).toVar() as I;
@@ -297,9 +298,10 @@ export class CrowdRenderer {
         dye.assign(vec4(colour.rgb.div(tone), colour.a));
         // Strands and threads shade each other, so they mirror far less of the sky than their smooth shapes would.
         gloss.assign(slot.equal(SLOTS.indexOf("hair")).select(0.15, 0.4));
-        cloth.assign(slot.greaterThan(SLOTS.indexOf("hair")).and(slot.notEqual(SLOTS.indexOf("arms"))).select(1, 0));
+        const worn = slot.greaterThan(SLOTS.indexOf("hair")).and(slot.notEqual(SLOTS.indexOf("arms"))).select(1, 0);
+        facing.assign(vec4(through(rows as V4[], vec4(normal, 0)).normalize(), worn));
       });
-      normalLocal.assign(facing);
+      normalLocal.assign(facing.xyz);
       if (needsMotion(builder)) positionPrevious.assign(was);
       return at;
     })() as unknown as V3;
