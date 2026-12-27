@@ -16,5 +16,5 @@ export const isHot = ({ feelsLike }: Pick<Weather, "feelsLike">): boolean => fee
 export function refuge(weather: Weather): string {
   if (isHot(weather)) return "Cool off inside";
   if (weather.feelsLike < 8) return "Warm up inside";
-  return weather.precipitation === "none" ? "Catch your breath inside" : "Dry off inside";
+  return weather.precipitation === "none" ? "Rest inside" : "Dry off inside";
 }

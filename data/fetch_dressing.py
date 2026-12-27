@@ -376,7 +376,7 @@ def fences():
                     kind = style
             out.append({"k": kind if kind in ("chain_link", "railing", "metal", "wire", "guard", "hand") else "chain_link", "p": flat(LineString(t["points"]).simplify(0.1).coords)})
     # What was measured by hand replaces the map's line beside it.
-    by_hand = unary_union([LineString(p).buffer(2.5) for _, p, *_ in studied.RUNS])
+    by_hand = unary_union([LineString(p).buffer(2.5) for _, p, *_ in (*studied.RUNS, *studied.MAPPED_RUNS)])
     kept = []
     for run in out:
         line = LineString(list(zip(run["p"][::2], run["p"][1::2])))

@@ -140,9 +140,9 @@ export const today = ({ race, ranked, weather, start, practise, board }: {
   race: Challenge; ranked: boolean; weather: Weather | null; start: Run; practise: Run; board: Run;
 }): HTMLElement =>
   h("div", { class: "stack" },
-    h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, metres(race.metres))),
+    h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, weather && ranked ? `${degrees(weather.feelsLike)}, ${metres(race.metres)}` : metres(race.metres))),
     h("p", { class: "quiet", "data-name": "" }, `${race.from.name} to ${race.to.name}`),
-    weather && ranked && h("p", {}, `${degrees(weather.feelsLike)}. ${refuge(weather)}. One ranked run daily.`),
+    weather && ranked && h("p", {}, `${refuge(weather)}. One ranked run daily.`),
     row(ranked && main("Race", start), ranked ? side("Practise", practise) : main("Practise", practise), side("Ranks", board)));
 
 export function count(race: Pick<Challenge, "from" | "to">) {
