@@ -9,9 +9,9 @@ const read = (name: string) => readFileSync(new URL(`../../public/people/${name}
 const library = new (Library as unknown as new (...of: unknown[]) => Library)(JSON.parse(read("people.json").toString()), new Uint8Array(gunzipSync(read("low.bin.gz"))), {}, {});
 
 type Spot = [number, number];
-/** Cuts through both legs at this height. In a closed leg the cuts of all its triangles join up to a ring. */
-function legsAt(corners: ArrayLike<number>, height: number): { loose: number; thin: number } {
-  let loose = 0, thin = Infinity;
+/** Cuts through both legs at this height: the widest gap between two triangles that should meet, and the thinnest leg. In a closed leg the cuts join up to a ring. */
+function legsAt(corners: ArrayLike<number>, height: number): { gap: number; thin: number } {
+  let gap = 0, thin = Infinity;
   for (const side of [-1, 1]) {
     const ends: Spot[] = [];
     for (let i = 0; i < corners.length; i += 3) {
@@ -24,10 +24,11 @@ function legsAt(corners: ArrayLike<number>, height: number): { loose: number; th
         if (t >= 0 && t < 1) ends.push([from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t]);
       }
     }
-    loose += ends.filter((a, i) => !ends.some((b, k) => k !== i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4)).length;
+    // Two ends belong to each triangle, one after the other: its own other end does not count.
+    ends.forEach((a, i) => (gap = Math.max(gap, Math.min(...ends.map((b, k) => (k >> 1 === i >> 1 ? Infinity : Math.hypot(a[0] - b[0], a[1] - b[1])))))));
     for (const k of [0, 1] as const) thin = Math.min(thin, Math.max(...ends.map((e) => e[k])) - Math.min(...ends.map((e) => e[k])));
   }
-  return { loose, thin };
+  return { gap, thin };
 }
 
 describe("legs between boots and coat", () => {
@@ -41,10 +42,10 @@ describe("legs between boots and coat", () => {
       const data = wardrobe.corners.image.data as unknown as Uint32Array;
       const corners = [2 * level, 2 * level + 1].flatMap((list) => { const [start, length] = figure.lists[list] ?? [0, 0]; return [...data.subarray(start, start + length)]; });
       for (let y = 0.3; y < Math.min(jacket.hem! - 0.02, 0.72); y += 0.04) {
-        const { loose, thin } = legsAt(corners, y);
-        if (loose || !(thin > 0.05)) holes.push(`${style} ${boots} ${name} at ${y.toFixed(2)}: ${loose} loose ends, ${(thin * 100).toFixed(0)} cm`);
+        const { gap, thin } = legsAt(corners, y);
+        if (gap > 0.0001 || !(thin > 0.05)) holes.push(`${style} ${boots} ${name} at ${y.toFixed(2)}: a gap of ${(gap * 1000).toFixed(1)} mm, ${(thin * 100).toFixed(1)} cm thick`);
       }
     }
-    expect(holes).toEqual([]);
+    expect(holes.join("\n")).toBe("");
   }, 60_000);
 });
