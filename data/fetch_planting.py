@@ -1,9 +1,9 @@
 """What really grows in the places we have photos of -> data/osm/planting.json, in world metres.
 
 Beds, lawns, reeds and ponds are the OpenStreetMap outlines in data/osm/ground.json, so this file is under the ODbL
-too. What grows in them is read from photos by eye: birches in groups of three by the student commons, aspens on the
-bank below the MacKimmie bridge, no spruces on the prairie of Swann Mall. It corrects data/city/trees.json, which
-fills the City's canopy outlines by rule:
+too. What grows in them is read from photos by eye: thickets of young aspens by the student commons and in the tall
+grass of Swann Mall, aspens on the bank below the MacKimmie bridge, old elms and no spruces on the prairie. It corrects
+data/city/trees.json, which fills the City's canopy outlines by rule:
 
 gone     rows of data/city/trees.json that are not there: on paving, in front of doors, in decks and under canopies of the
          building models, or where photos show something else
@@ -49,6 +49,21 @@ WILLOW_HEDGE = [LineString([(-170.3, 35), (-170.3, 30.2)]), LineString([(-170.5,
 # Open sky and the bare round tower in the photo, where the City's canopy gave three blue spruces and one spruce.
 PLAZA_VIEW = box(-175, 17, -168, 26.5)
 WALK_SIDE = Point(-151.18, 9.98)
+# Thickets of young aspens, each in a round of bark: x, z, stems, height. The first two stand on the lawn before the red
+# letters. The others are read from one photo of the mall. Its camera was worked out from the flagpole, the signpost, the
+# lamps and the corner of the student commons, to about two metres. Distances come from the line where each meets the ground.
+THICKETS = [
+    (46, 6.5, 10, 7), (52.3, 9.6, 14, 7),
+    (68.4, 38, 10, 4.2), (67.4, 34.9, 12, 4.2), (64.6, 31.6, 10, 4), (60.6, 22.6, 9, 4.2),
+    (78.4, 26, 13, 5.3), (75.7, 22.7, 8, 4.8), (67.2, 8.1, 9, 3.8), (85.4, 40.4, 5, 3.4),
+]
+# Single trees in the same photo, most of them where the City mapped a crown: kind, x, z, height, spread.
+MALL_TREES = [("elm", 43.47, 14.71, 13, 6), ("elm", 69.48, -7.12, 13, 4), ("poplar", 64.8, -2.6, 9.7, 2.4), ("crabapple", 72.3, -8.6, 5.3, 1.9)]
+# Low silvery shrubs with juniper before them, along the glass at the library's west corner.
+LIBRARY_GLASS = LineString([(-104.6, 22.5), (-95.8, 43.6), (-72, 48.4)])
+# Murray Fraser Hall: a clipped hedge under the windows of the round court, and young aspens by the path up to the tower.
+COURT_HEDGE = LineString([(68.6, 73.5), (70.5, 74.7), (74, 76.2)])
+TOWER_PATH = LineString([(47.5, 64.6), (57, 59.6)])
 # Metres from the bank down to the water of the library pool.
 POOL_DEPTH = 0.8
 
@@ -83,11 +98,31 @@ def low_shrub(kind, x, z, random):
     return plant(kind, x, z, random.uniform(low, high), spread)
 
 
+def ragged(bed, reeds):
+    """A bed of tall grass as it grows: higher and lower in drifts of a few metres, with gaps, and thinner towards its edge."""
+    random = np.random.default_rng(1969)
+    kept = []
+    for row in reeds:
+        x, z = row[:2]
+        drift = 0.5 + (math.sin(x * 1.1 + z * 0.6) + math.sin(z * 1.4 - x * 0.7 + 2)) / 4
+        inner = min(bed.exterior.distance(Point(x, z)) / 1.2, 1)
+        gap = math.sin(x * 2.1 - z * 1.3) * math.sin(z * 1.7 + x * 0.9) > 0.5
+        if not gap and random.random() < 0.45 + 0.35 * inner + 0.35 * drift:
+            kept.append([*row[:3], round(row[3] * (0.68 + 0.2 * inner + 0.27 * drift), 2), *row[4:]])
+    return kept
+
+
 def ways_out():
     """The ground in front of every door to the outside, which people need: 3 m deep and half a metre wider than the door on each side."""
     doors = [o for o in json.loads((HERE / "osm" / "openings.json").read_text()) if o["kind"] == "door"]
     lines = [(LineString([(d["x"], d["z"]), (d["x"] + 3 * d["ax"], d["z"] + 3 * d["az"])]), d["width"]) for d in doors]
     return unary_union([line.buffer(max(1.5, width / 2 + 0.5), cap_style="flat") for line, width in lines])
+
+
+def stairs():
+    """Every flight of stairs and every deck: width, then the line along its middle. The site keeps grass off them too."""
+    streets = json.loads((HERE / "osm" / "streets.json").read_text())
+    return [[s["w"], *s["p"]] for s in streets["steps"] + streets["decks"]]
 
 
 def in_models(rows):
@@ -121,22 +156,19 @@ def main():
         gone.update(int(i) for i in tree.query(shape, predicate="contains") if which(city[i]))
 
     clear(unary_union(paved + [p.buffer(1) for p in NOT_THERE]).buffer(0.3))
-    for rings in ground["prairie"]:
-        clear(area(rings), lambda r: r[2] >= SHRUB or r[2] in NEEDLES)
+    prairie = [area(rings) for rings in ground["prairie"]]
+    for a in prairie:
+        clear(a, lambda r: r[2] >= SHRUB or r[2] in NEEDLES)
     # The walk across the mall is open: old trees keep their distance.
     clear(MAIN_WALK.buffer(8))
 
     clear(TOWER_STEPS.buffer(1.6), lambda r: r[5] == 0)
 
-    # Birches in groups of three, each group in a round of dark bark.
     lawn = next(a for a in map(area, ground["lawns"] + ground["prairie"]) if a.contains(COMMONS_LAWN))
     clear(lawn)
-    for x, z in scatter(lawn.buffer(-1.9), 7.5, random)[:5]:
-        rounds.append([round(float(x), 2), round(float(z), 2), 1.5])
-        turn = random.uniform(0, 2 * math.pi)
-        for a in (turn, turn + 2.1, turn + 4.2):
-            height = random.uniform(6, 8)
-            rows.append(plant("birch", x + 0.95 * math.cos(a), z + 0.95 * math.sin(a), height, height * 0.2, height * 0.0105))
+    # Throws away the numbers that were drawn for this lawn before, so that nothing else on campus moves.
+    scatter(lawn.buffer(-1.9), 7.5, random)
+    random.uniform(size=20)
 
     for number, bed in enumerate(map(area, ground["beds"])):
         clear(bed.buffer(0.3), lambda r: r[5] == 0 or bed.distance(BANK) < 120)
@@ -173,7 +205,7 @@ def main():
 
     for reeds in map(area, ground["reeds"]):
         clear(reeds.buffer(0.3))
-        rows += [plant("reed", x, z, random.uniform(1.2, 1.6), 0.42) for x, z in scatter(reeds.buffer(-0.2), 0.62, random)]
+        rows += ragged(reeds, [plant("reed", x, z, random.uniform(1.2, 1.6), 0.42) for x, z in scatter(reeds.buffer(-0.2), 0.62, random)])
     # In the larger pond of the library pool they fill the middle third.
     ponds = sorted(map(area, ground["ponds"]), key=lambda p: p.area)
     clear(unary_union(ponds).buffer(1.5))
@@ -217,19 +249,58 @@ def main():
     rows.append(plant("elm", -151.9, 9.3, 9, 3.6, 0.16))
     rows += [plant("lilac", x, z, random.uniform(2, 2.6), 1.2) for x, z in ((-154.0, 9.4), (-153.0, 10.4), (-149.4, 10.0))]
 
+    # So does the mall. Where the City's canopy proves a tree on the prairie, it is an old elm and not a spruce.
+    random = np.random.default_rng(1968)
+    trees = [Point(t[1:3]) for t in MALL_TREES]
+    clear(unary_union([t.buffer(4) for t in trees]))
+    rows += [plant(kind, x, z, height, spread, height * 0.02) for kind, x, z, height, spread in MALL_TREES]
+    walks = unary_union(paved)
+    for i in sorted(gone):
+        x, z, kind, height, spread, _ = city[i]
+        here = Point(x, z)
+        if kind in NEEDLES and height > 9 and prairie[0].contains(here) and walks.distance(here) > 0.8 and min(map(here.distance, trees)) > 4:
+            height = min(height, 13)
+            rows.append(plant("elm", x, z, height, max(spread, height * 0.3), height * 0.02))
+    for x, z, stems, top in THICKETS:
+        round_bed = 0.42 * math.sqrt(stems)
+        clear(Point(x, z).buffer(round_bed + 1.5))
+        rounds.append([x, z, round(round_bed + 0.35, 2)])
+        for px, pz in scatter(Point(x, z).buffer(round_bed), 0.62, random)[:stems]:
+            height = top * random.uniform(0.76, 1)
+            rows.append(plant("aspen", px, pz, height, height * 0.18, height * 0.0085))
+    clear(LIBRARY_GLASS.buffer(3), lambda r: r[5] == 0)
+    # Pale shrubs in two close rows, looser clumps of juniper before them, all in bark.
+    for kind, out, apart, low, high, wide in (("willow", 0.55, 0.8, 0.7, 0.95, 0.62), ("willow", 1.15, 0.8, 0.55, 0.8, 0.6), ("juniper", 2, 1.15, 0.34, 0.5, 0.66)):
+        line = LIBRARY_GLASS.offset_curve(out, join_style="mitre")
+        for step in np.arange(0.4 + out % 0.7, line.length, apart):
+            if kind == "juniper" and random.random() < 0.15:
+                continue
+            p = line.interpolate(step + random.uniform(-0.2, 0.2))
+            rows.append(plant(kind, p.x + random.uniform(-0.15, 0.15), p.y + random.uniform(-0.15, 0.15), random.uniform(low, high), wide * random.uniform(0.85, 1.15)))
+    line = LIBRARY_GLASS.offset_curve(1.2, join_style="mitre")
+    rounds.extend([round(p.x, 2), round(p.y, 2), 1.4] for p in (line.interpolate(step) for step in np.arange(0.6, line.length, 1.3)))
+    hedges.append(list(COURT_HEDGE.coords))
+    for step in np.arange(0, TOWER_PATH.length, 1.6):
+        p = TOWER_PATH.interpolate(step)
+        height = random.uniform(4, 5)
+        rows.append(plant("aspen", p.x, p.y + random.uniform(-0.2, 0.2), height, height * 0.19, height * 0.0095))
+
     free = ways_out()
     shapely.prepare(free)
-    # Half of a shrub's crown has to stay out of the way as well.
-    in_way = lambda r: free.distance(Point(r[:2])) <= (r[4] * 0.5 if r[5] == 0 else 0)
+    firm = stairs()
+    # With the ground before the first and the last step.
+    flights = unary_union([LineString(np.reshape(line, (-1, 2))).buffer(width / 2, cap_style="square") for width, *line in firm])
+    # Half of a shrub's crown has to stay out of the way of doors as well. Over the side of stairs it may hang.
+    in_way = lambda r: free.distance(Point(r[:2])) <= (r[4] * 0.5 if r[5] == 0 else 0) or flights.covers(Point(r[:2]))
     gone.update(i for i, r in enumerate(city) if in_way(r))
     rows = [r for r in rows if not in_way(r)]
-    hedges = [[[round(x, 2), round(z, 2)] for x, z in part.coords] for h in hedges for part in shapely.get_parts(LineString(h).difference(free))]
+    hedges = [[[round(x, 2), round(z, 2)] for x, z in part.coords] for h in hedges for part in shapely.get_parts(LineString(h).difference(free.union(flights)))]
     left = [i for i in range(len(city)) if i not in gone and city[i][2] != KINDS.index("boulder")]
     built = in_models([city[i] for i in left] + rows)
     gone.update(i for n, i in enumerate(left) if n in built)
     rows = [r for n, r in enumerate(rows, len(left)) if n not in built]
 
-    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges}
+    head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges, "stairs": firm}
     lines = ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows)
     OUT.write_text(json.dumps(head, separators=(",", ":"))[:-1] + ',"rows":[\n' + lines + "\n]}\n")
     print(f"{len(gone)} removed, {len(rows)} added, {len(rounds)} rounds of bark, {OUT.stat().st_size / 1e3:.0f} kB")
