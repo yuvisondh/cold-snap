@@ -86,10 +86,10 @@ def test_stalls_lie_on_asphalt(road, built):
 
 
 def test_nobody_parks_or_ploughs_on_sports_courts():
-    courts = shapely.union_all([Polygon(t["points"]) for t in json.loads((DATA / "osm" / "street.json").read_text()) if t["kind"] == "leisure=pitch" and len(t["points"]) > 3])
-    shapely.prepare(courts)
+    courts = union_all([Polygon(t["points"]) for t in json.loads((DATA / "osm" / "street.json").read_text()) if t["kind"] == "leisure=pitch" and len(t["points"]) > 3])
+    prepare(courts)
     for kind in ("stalls", "potholes", "heaps"):
-        assert not [p for p in CITY[kind] if shapely.contains_xy(courts, *p[:2])], kind
+        assert not [p for p in CITY[kind] if contains_xy(courts, *p[:2])], kind
 
 
 def test_stalls_are_parallel_and_evenly_spaced():
