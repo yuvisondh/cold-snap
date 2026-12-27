@@ -38,13 +38,17 @@ const [BALL, ANKLE, FOOT] = [0.005, 0.1, 0.14];
 /** From the ankle back to the heel and forward to the tip. */
 const [HEEL, TIP] = [-0.06, FOOT + 0.08];
 /** Metres that a foot is put further or shorter to stand well, nearest first. */
-const SHIFTS = [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.16, -0.16];
+const SHIFTS = [0, 0.02, -0.02, 0.04, -0.04, 0.06, -0.06, 0.08, -0.08, 0.1, -0.1, 0.12, -0.12, 0.14, -0.14, 0.16, -0.16];
+/** A foot keeps the place it was meant for while that is within these metres of where the pose has it. */
+const REACH = 0.22;
 /** Share of a stride from the moment that counts as landing, with the leg stretched out ahead, until the foot is down. */
 const TOUCH = 0.1;
 /** Metres a second that a foot is lifted at most when it would touch the edge of a step. */
 const CLIMB = 3;
 /** A leg is never stretched further than this share of its length. */
 const STRETCH = 0.998;
+/** Metres that a heel and the hips give way when a leg is too short. */
+const [TOES, SQUAT] = [0.09, 0.16];
 /** How quickly a change of plan is worked off, 1/s. */
 const QUICK = 16;
 
@@ -63,6 +67,8 @@ interface Foot {
   set: boolean;
   /** Metres that the ankle comes to stand beside the person, and further ahead than expected, at the moment of landing. */
   beside: number; more: number;
+  /** Metres that the ankle is up because the leg is too short, with the ball of the foot still down. */
+  toes: number;
   /** Share of the stride that was left when the foot was lifted. */
   left: number;
   /** Where `to` was looked for, and how far ahead that was then. */
@@ -70,7 +76,7 @@ interface Foot {
 }
 
 const foot = (beside: number): Foot => ({
-  now: hold(), from: hold(), to: hold(), rest: hold(), down: true, air: false, set: false, beside, more: 0, left: 0.4, x: NaN, z: NaN, ahead: 0,
+  now: hold(), from: hold(), to: hold(), rest: hold(), down: true, air: false, set: false, beside, more: 0, toes: 0, left: 0.4, x: NaN, z: NaN, ahead: 0,
 });
 
 /** Metres from the person at a whole stride to where the ankle comes to stand, for the metres of two steps. */
@@ -80,6 +86,8 @@ export class Legs {
   private readonly feet = [foot(-0.07), foot(0.07)];
   private x = NaN;
   private z = NaN;
+  /** Metres the hips are down. */
+  private drop = 0;
   private readonly hips: Point[] = [[0, 0, 0], [0, 0, 0]];
   private readonly knees: Point[] = [[0, 0, 0], [0, 0, 0]];
   private readonly ankles: Point[] = [[0, 0, 0], [0, 0, 0]];
@@ -95,7 +103,7 @@ export class Legs {
     const [ex, ez] = [Math.sin(ground.heading), -Math.cos(ground.heading)];
     const fresh = !(Math.hypot(ground.x - this.x, ground.z - this.z) < 1);
     [this.x, this.z] = [ground.x, ground.z];
-    let drop = 0;
+    let need = 0;
     let any = Math.abs(ground.leanForward) + Math.abs(ground.leanSide) + ground.drop > 0.002;
     LEGS.forEach((leg, i) => {
       const hip = jointAt(leg, hips[i]!), knee = jointAt(leg + 1, knees[i]!), ankle = jointAt(leg + 2, ankles[i]!);
@@ -103,21 +111,25 @@ export class Legs {
       if (any) for (const bone of [2, 3]) straighten(out, at + (leg + bone) * 12, ground, ex, ez);
       const flat = jointAt(leg + 2, upright[i]!);
       jointAt(leg + 3, ball);
-      const { now } = feet[i]!;
-      this.step(feet[i]!, i, ground, ex, ez, flat, ball, fresh, dt);
+      const foot = feet[i]!, { now } = foot;
+      this.step(foot, i, ground, ex, ez, flat, ball, fresh, dt);
       const length = (distance(hip, knee) + distance(knee, ankle)) * STRETCH;
       const away = Math.hypot(hip[0] - flat[0] - now.dx, hip[2] - flat[2] - now.dz);
-      drop = Math.max(drop, hip[1] - flat[1] - now.y + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)));
+      const short = Math.max(hip[1] - flat[1] - now.y + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)), 0);
+      // The foot behind goes up on its toes before the hips come down.
+      foot.toes = foot.down && (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez < 0 ? Math.min(short, TOES) : 0;
+      need = Math.max(need, short - foot.toes);
     });
+    this.drop += (Math.min(need, SQUAT) - this.drop) * (fresh ? 1 : 1 - Math.exp(-QUICK * dt));
+    const drop = this.drop > 0.001 ? this.drop : 0;
     any ||= feet.some(({ now }) => Math.abs(now.y - ground.base) + Math.abs(now.dx) + Math.abs(now.dz) + Math.abs(now.tilt) > 0.002);
-    if (!any) return;
-    drop = Math.min(drop, 0.4);
+    if (!any && !drop) return;
     if (drop > 0) for (let b = 0; b < BONES; b++) out[at + b * 12 + 7]! -= drop;
     LEGS.forEach((leg, i) => {
-      const { now } = feet[i]!;
+      const { now, toes } = feet[i]!;
       const flat = upright[i]!;
-      const to: Point = [flat[0] + now.dx, flat[1] + now.y - ground.base, flat[2] + now.dz];
-      bend(out, at + leg * 12, hips[i]!, knees[i]!, ankles[i]!, drop, flat, to, now.tilt, ex, ez);
+      const to: Point = [flat[0] + now.dx, flat[1] + now.y + toes - ground.base, flat[2] + now.dz];
+      bend(out, at + leg * 12, hips[i]!, knees[i]!, ankles[i]!, drop, flat, to, now.tilt - toes / FOOT, ex, ez);
     });
   }
 
@@ -169,7 +181,7 @@ export class Legs {
         };
         plan(planned);
         const ahead = (left - TOUCH) * ground.pace + landing(ground.pace) + foot.more;
-        this.look(foot, ground.x + ex * ahead - ez * foot.beside, ground.z + ez * ahead + ex * foot.beside, ground, ex, ez, ahead);
+        this.look(foot, ground.x + ex * ahead - ez * foot.beside, ground.z + ez * ahead + ex * foot.beside, ground, ex, ez, ahead, t > 0.45);
         plan(wanted);
         for (const key of KEYS) rest[key] += planned[key] - wanted[key];
         // Over the edge of a step and not through it: the tip begins to rise shortly before.
@@ -183,12 +195,10 @@ export class Legs {
         // It stands. This is where this person puts a foot at this speed.
         foot.more = here + (since + TOUCH) * ground.pace - landing(ground.pace);
         foot.beside = (ankle[0] - ground.x) * -ez + (ankle[2] - ground.z) * ex;
-        // The foot stays where it came down, even if the pose now has it a little further on.
-        to.dx += foot.x - ankle[0];
-        to.dz += foot.z - ankle[2];
         if (!foot.set) turned = foot.set = true;
-        if (Math.hypot(to.dx, to.dz) < 0.22) [foot.x, foot.z, foot.ahead] = [ankle[0], ankle[2], here];
-        else turned = this.look(foot, ankle[0], ankle[2], ground, ex, ez, here) || turned;
+        // It stays there, unless that turns out to be the air beyond a ledge.
+        if (Math.abs(ground.under(foot.x + to.dx, foot.z + to.dz, here) - to.y) > 0.1) foot.x = NaN;
+        if (!this.stay(foot, ankle[0], ankle[2], here)) turned = this.look(foot, ankle[0], ankle[2], ground, ex, ez, here) || turned;
       }
       foot.down = down;
     }
@@ -203,9 +213,22 @@ export class Legs {
     now.y = Math.max(now.y, least);
   }
 
-  /** Looks for the best hold for a foot whose ankle would come to a point, unless that is known. Tells whether it looked. */
-  private look(foot: Foot, x: number, z: number, ground: Ground, ex: number, ez: number, ahead: number): boolean {
+  /** Leaves the hold where it is in the world although the pose has the ankle elsewhere, if that is not too far. */
+  private stay(foot: Foot, x: number, z: number, ahead: number): boolean {
+    const [dx, dz] = [foot.to.dx + foot.x - x, foot.to.dz + foot.z - z];
+    if (!(Math.hypot(dx, dz) < REACH)) return false;
+    Object.assign(foot.to, { dx, dz });
+    [foot.x, foot.z, foot.ahead] = [x, z, ahead];
+    return true;
+  }
+
+  /**
+   * Looks for the best hold for a foot whose ankle would come to a point, unless that is known. Tells whether it looked.
+   * `late` in a step the foot does not turn to another tread any more.
+   */
+  private look(foot: Foot, x: number, z: number, ground: Ground, ex: number, ez: number, ahead: number, late = false): boolean {
     if (Math.hypot(x - foot.x, z - foot.z) < 0.03 && Math.abs(ahead - foot.ahead) < 0.4) return false;
+    if (late && this.stay(foot, x, z, ahead)) return true;
     [foot.x, foot.z, foot.ahead] = [x, z, ahead];
     let best = Infinity;
     for (const shift of SHIFTS) {

@@ -62,6 +62,8 @@ const turnTo = (page, season) => page.evaluate(([time, weather]) => {
 
 /** The 25 steps south of the Administration building's level: their lower and upper end. They climb 3.2 m to the south. */
 const STAIRS = { x: -178.2, low: -226, high: -218.4 };
+/** Fifteen deep steps north of there, without plants: their lower end, the compass direction up, and their length. */
+const STEPS = { x: -180.59, z: -184.69, up: 44.4, length: 11 };
 
 /** Prepares the page to draw a person eight times next to each other. */
 const makeStrips = (page) => page.evaluate(() => {
@@ -332,18 +334,19 @@ const scenes = {
   async feet() {
     const page = await open("feet");
     const { keyboard } = page;
-    const [low, high] = [STAIRS.low + 0.4, STAIRS.high + 1.2];
+    const { x: fromX, z: fromZ, up, length } = STEPS;
+    const along = (d) => [fromX + Math.sin((up * Math.PI) / 180) * d, fromZ - Math.cos((up * Math.PI) / 180) * d];
     for (const season of ["winter", "summer"]) {
       if (process.env.SEASON && process.env.SEASON !== season) continue;
       await turnTo(page, season);
       await makeStrips(page);
       await page.waitForTimeout(3500);
-      // Name, where from, view, key, middle and half height of the picture. Looking east, right is south and up the steps.
-      for (const [name, x, z, heading, key, middle, half] of [
-        ["up the steps, side", STAIRS.x, low, 90, "KeyD", 0.6, 0.85],
-        ["up the steps, behind", STAIRS.x, low, 180, "KeyW", 0.6, 0.85],
-        ["down the steps, side", STAIRS.x, high, 90, "KeyA", 0.6, 0.85],
-        ["over the lawn, side", -60, -10, 90, "KeyD", 0.6, 0.85],
+      // Name, where from, view, key, middle and half height of the picture. Seen from the side, right is up the steps.
+      for (const [name, [x, z], heading, key, middle, half] of [
+        ["up the steps, side", along(0.5), up - 90, "KeyD", 0.6, 0.85],
+        ["up the steps, behind", along(0.5), up, "KeyW", 0.6, 0.85],
+        ["down the steps, side", along(length - 0.5), up - 90, "KeyA", 0.6, 0.85],
+        ["over the lawn, side", [58, -46], 90, "KeyD", 0.6, 0.85],
       ]) {
         await set(page, { teleport: { x, z, heading } });
         await settled(page, 8000);
