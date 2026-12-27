@@ -454,8 +454,8 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
     b.tube([side * shape.half * 0.9, y + r, zAt(s)], [x0, y + r, zAt(s)], 0.022, 5, TRIM);
     b.within(new Matrix4().makeTranslation(0, y + r, zAt(s)).scale(new Vector3(1, 1, 0.62)), () => {
       const look = truckLike ? TRIM : PAINT;
-      const rounds = [[0, 0.8], [0.12, 0.94], [0.5, 1], [0.8, 0.93], [0.94, 0.78], [1, 0.55]].map(([k, size]) => [x0 + (x1 - x0) * k!, r * size!] as const);
-      for (const [i, [x, size]] of rounds.slice(0, -1).entries()) b.tube([x, 0, 0], [rounds[i + 1]![0], 0, 0], size, 14, look, i === 0 || i === rounds.length - 2, rounds[i + 1]![1]);
+      const rounds = [[0, 0.84], [0.14, 0.97], [0.62, 1], [0.9, 0.84], [1, 0.58]].map(([k, size]) => [x0 + (x1 - x0) * k!, r * size!] as const);
+      for (const [i, [x, size]] of rounds.slice(0, -1).entries()) b.tube([x, 0, 0], [rounds[i + 1]![0], 0, 0], size, 12, look, i === rounds.length - 2, rounds[i + 1]![1]);
       const [a, c] = side > 0 ? [x1 - 0.015, x0 + 0.015] : [x0 - 0.015, x1 + 0.015];
       b.quad([a, -r * 0.6, -r * 0.97], [c, -r * 0.6, -r * 0.97], [c, r * 0.6, -r * 0.97], [a, r * 0.6, -r * 0.97], MIRROR);
     });
