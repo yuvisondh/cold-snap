@@ -12,6 +12,8 @@ export interface Leg {
   forward: boolean;
   /** Paths branch off where this leg begins, so a bend there needs an instruction. */
   choice: boolean;
+  /** Runs along its edge from node to node. The first and last leg of a walk between free positions do not. */
+  whole?: boolean;
 }
 
 export interface Context {
@@ -24,6 +26,8 @@ export interface Context {
   heightAt: (x: number, z: number) => number;
   /** False for nodes that only touch a bridge deck. */
   grounded: (node: number) => boolean;
+  /** Height of the floor at a node indoors, if that is known. */
+  floorOf: (node: number) => number | undefined;
 }
 
 type How = "walk" | "bridge" | "room" | "tunnel" | "skyway" | "elevator" | "stairs";
@@ -66,7 +70,7 @@ export function describe(legs: Leg[], context: Context): Route {
 }
 
 /** Straight bits with heights. Bridge decks run level or straight between their ends instead of dipping to the road. */
-function toBits(legs: Leg[], { heightAt, grounded }: Context): Bit[] {
+function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
   const lines = legs.map((leg) => leg.line.map(([x, z]): Point => ({ x, y: heightAt(x, z), z })));
   for (let i = 0; i < legs.length; i++) {
     if (!legs[i]!.edge.layer) continue;
@@ -91,6 +95,17 @@ function toBits(legs: Leg[], { heightAt, grounded }: Context): Bit[] {
   return legs.flatMap((leg, i) => {
     const line = lines[i]!;
     const length = line.reduce((d, p, k) => d + (k ? flat(line[k - 1]!, p) : 0), 0);
+    if (leg.whole) {
+      // Indoors the floors count, not the ground outside.
+      const [from, to] = (leg.forward ? [leg.edge.a, leg.edge.b] : [leg.edge.b, leg.edge.a]).map(floorOf);
+      let walked = 0;
+      if (leg.edge.in !== undefined && from !== undefined && to !== undefined) line.forEach((p, k) => {
+        walked += k ? flat(line[k - 1]!, p) : 0;
+        p.y = from + (to - from) * (length ? walked / length : k / (line.length - 1));
+      });
+      line[0]!.y = from ?? line[0]!.y;
+      line.at(-1)!.y = to ?? line.at(-1)!.y;
+    }
     return line.slice(1).map((b, k): Bit => {
       const share = length ? flat(line[k]!, b) / length : 1 / (line.length - 1);
       return { choice: k === 0 && leg.choice, a: line[k]!, b, edge: leg.edge, forward: leg.forward, metres: leg.metres * share, seconds: leg.seconds * share };

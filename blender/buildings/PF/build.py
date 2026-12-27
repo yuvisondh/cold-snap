@@ -180,6 +180,8 @@ def build(b):
             windows, way = wall.cell.cols(None, 7.6)  # An indoor route passes through the plain part.
             windows.openings(6.0, 4.6, 1.9, -0.83 - wall.bottom, GLASS, FRAME, recess=0.5, cols=3)
             way.fill()
+            # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage.
+            b.wall([(93.84, 74.62), (93.6, 74.75), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
             wall.railing([(0.2, 1.05, -0.15), (wall.width - 0.2, 1.05, -0.15)], "metal#b9bfc0", posts=2.5)
         elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
             a, way, c = wall.cell.cols(2.7, 5.45, None)
@@ -195,6 +197,12 @@ def build(b):
         glass.openings(3.3, 2.1, 2.2, 0, GLASS, FRAME, recess=0.18, rows=[2, 1])
         high.fill()
     link.soffit(PALE)
+
+    # Where a court or lane lies lower than the survey says, the wall goes on down, so that nobody sees below it.
+    corner = min(terrace.side("NE"), key=lambda w: w.width)
+    for wall, u0, u1, foot, material in ((south.side("SW")[0], 6.0, 14.1, -3.2, BRICK), (north.side("NE")[0], 0, 2.4, 0.5, PALE), (corner, 0, corner.width, -1.4, PALE),
+                                         (west_low.side("NE")[0], 7.2, 8.6, 2.4, BRICK), (west_low.side("NW")[0], 40.5, 50.2, -2.8, BRICK)):
+        b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], foot, wall.bottom, material).cell.fill()
 
     b.flat(terrace.outline, terrace.top, PALE)
     terrace.roofed = True

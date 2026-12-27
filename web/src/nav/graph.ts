@@ -7,6 +7,8 @@ export interface PathNode {
   level?: number;
   /** 1 or 2 on a bridge deck, -1 in a tunnel. */
   layer?: number;
+  /** Height of the modelled floor, in world metres. Only indoors. */
+  y?: number;
 }
 
 export interface PathEdge {

@@ -29,7 +29,7 @@
       "part": "tower",
       "sides": ["SW", "NE"],
       "azimuth": 240,
-      "wall": "precast#d9d4ca",
+      "wall": "precast#dedad1",
       "trim": "metal#5a4a3e",
       "window": {
         "type": "punched",
@@ -55,7 +55,7 @@
       "part": "tower",
       "sides": ["NW", "SE"],
       "azimuth": 330,
-      "wall": "precast#d9d4ca",
+      "wall": "precast#dedad1",
       "trim": "metal#5a4a3e",
       "window": {
         "type": "punched",
@@ -75,7 +75,7 @@
     {
       "part": "plant",
       "sides": ["NE", "SE", "SW", "NW"],
-      "wall": "precast#d9d4ca",
+      "wall": "precast#dedad1",
       "window": {"type": "none"},
       "rhythm": "Pale blank box.",
       "features": [],
@@ -85,7 +85,7 @@
       "part": "bridge",
       "sides": ["NW", "SE", "NE", "SW"],
       "wall": "wood#6b4a32",
-      "trim": "metal#5a4a3e",
+      "trim": "plastic#5a4334",
       "window": {
         "type": "strip",
         "bay_m": 1.8,
@@ -95,7 +95,7 @@
         "sill_m": 0.7,
         "recess_m": 0.1,
         "glass": "glass#3f484d",
-        "frame": "metal#5a4a3e"
+        "frame": "plastic#5a4334"
       },
       "rhythm": "Dark brown timber-framed bridge with tall windows between posts every 1.8 m, bent once along its length.",
       "features": [

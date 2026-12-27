@@ -9,8 +9,9 @@ import { Lifts } from "./lifts";
 import { outside } from "./outside";
 import { Floors, sight, type Plan } from "./plan";
 import { Sheet } from "./sheet";
-import { CELL, cellOf, Shell } from "./shell";
+import { CELL, Shell } from "./shell";
 import { solidsOf } from "./solids";
+import { REACH, View } from "./view";
 
 /** What other modules may ask about rooms. */
 export interface Indoor {
@@ -20,8 +21,6 @@ export interface Indoor {
   lightAt(x: number, y: number, z: number): Light;
 }
 
-/** Metres that rooms and the things in them are drawn, by tier. Doors are drawn as far away as building models have holes. */
-const REACH = { laptop: { shell: 72, details: 44, doors: 75 }, phone: { shell: 40, details: 18, doors: 22 } };
 /** From outside, rooms show only this close to a door. */
 const DOORSTEP = 16;
 /** Metres from a door at which the pictures for posters and signs are painted, so that nobody waits for them at the door. */
@@ -88,7 +87,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   group.add(rooms, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();
-  const made = { shell: new Map<string, Baked>(), details: new Map<string, Baked>() };
+  const made = { shell: new Map<string, Baked>(), far: new Map<string, Baked>(), details: new Map<string, Baked>() };
   let shown = "";
 
   /** Everything near the person is one mesh per material, put together again in every new cell. */
@@ -117,20 +116,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     }
   };
 
-  /** Cells within reach, nearest first. */
-  const around = (x: number, z: number, reach: number): string[] => {
-    const [column, row] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-    const cells = Math.ceil(reach / CELL);
-    const found: [number, string][] = [];
-    for (let c = -cells; c <= cells; c++) {
-      for (let r = -cells; r <= cells; r++) {
-        const distance = Math.hypot(c, r) * CELL;
-        const name = cellOf((column + c + 0.5) * CELL, (row + r + 0.5) * CELL);
-        if (distance <= reach && shell.has(name)) found.push([distance, name]);
-      }
-    }
-    return found.sort((a, b) => a[0] - b[0]).map(([, name]) => name);
-  };
+  const view = new View(plan, floors, (name) => shell.has(name));
 
   return (dt) => {
     const { x, z } = world.camera.position;
@@ -150,12 +136,16 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     if (now !== slush) {
       slush = now;
       made.shell.clear();
+      made.far.clear();
       shown = "";
     }
 
+    const near = view.around(x, z, inside ? reach.shell : DOORSTEP + CELL);
+    const seen = inside ? view.inside(world.camera.position) : view.through(plan.doors.filter((d) => Math.hypot(d.x - x, d.z - z) < DOORSTEP), { x, z });
     const wanted = [
-      ...around(x, z, inside ? reach.shell : DOORSTEP + CELL).map((name) => ["shell", name] as const),
-      ...around(x, z, inside ? reach.details : DOORSTEP).map((name) => ["details", name] as const),
+      ...near.map((name) => ["shell", name] as const),
+      ...seen.filter((name) => !near.includes(name)).map((name) => ["far", name] as const),
+      ...view.around(x, z, inside ? reach.details : DOORSTEP).map((name) => ["details", name] as const),
     ];
     // One new cell a frame keeps walking smooth. After a jump everything has to be there at once.
     let budget = shown ? 1 : Infinity;
@@ -166,7 +156,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
         ready = false;
         break;
       }
-      made[kind].set(name, shell[kind](name));
+      made[kind].set(name, kind === "far" ? shell.shell(name, true) : shell[kind](name));
     }
     const key = wanted.map(([kind, name]) => kind + name).join();
     if (!ready || key === shown) return;
