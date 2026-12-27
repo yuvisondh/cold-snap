@@ -249,11 +249,12 @@ def levels():
     x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
     out = [[int(i), y] for place, y in LEVELS for i in np.flatnonzero(shapely.contains_xy(place, x, z))]
     # Between the tracks, from the end of the platform on, a photo shows gravel as high as the stones under the rails.
+    # It lies 8 cm lower than their top, so that the stones run out on it in an even line. Rails do not follow these points.
     tracks = lay_ground.tracks()
-    for i in np.flatnonzero(shapely.contains_xy(lay_ground.between_tracks().difference(tracks.buffer(2)), x, z)):
+    for i in np.flatnonzero(shapely.contains_xy(lay_ground.between_tracks().buffer(2.5).intersection(lay_ground.PAST_PLATFORM), x, z)):
         rail = shapely.ops.nearest_points(tracks, Point(x.flat[i], z.flat[i]))[0]
         c, r = round((rail.x - meta["x"]) / meta["cell"]), round((rail.y - meta["z"]) / meta["cell"])
-        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.24, 2)])
+        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.3, 2)])
     return out
 
 
@@ -370,8 +371,9 @@ RAMPS = [
     ([(57.0, -204.4), (89.1, -204.4)], 2.6, "building"),
     # Yard east of Science Theatres, 4 m below the walk. City's ground only.
     ([(142.2, -231.0), (142.2, -213.4)], 2.6, "building"),
-    # West edge of the terrace at the top of the 25 steps, up to 4 m above the lawn. City's ground only.
-    ([(-180.9, -207.5), (-180.9, -218.2)], 2.6, "open"),
+    # West edge of the terrace at the top of the 25 steps, up to 4 m above the lawn. City's ground only. From the third point on
+    # it runs beside the steps, whose own side wall holds them.
+    ([(-180.9, -207.5), (-180.9, -218.5), (-180.9, -218.6), (-180.9, -226.2)], 2.6, "steps"),
     # The railway south of the station runs up to 4.5 m below the land, between upright sides in the City's ground. The walls
     # themselves are in web/src/vehicles. Guess: railings on them, and the mouth of a tunnel at the edge of the map.
     ([(558.1, 21.1), (580.4, 66.4), (595.6, 97.2)], 10.0, "track"),
@@ -390,21 +392,24 @@ def ramps(height):
         n = max(round(line.length / 4), 1)
         stops = sorted({round(s, 3) for s in [line.length * i / n for i in range(n + 1)] + [line.project(Point(p)) for p in line.coords]})
         rows = []
+        steps_from = line.project(Point(line.coords[2])) - 0.01 if end == "steps" else math.inf
         for s in stops:
             (x, z), (dx, dz) = along(line, s)
             left = np.array([dz, -dx])
             at = lambda off, k=0.0: height(x + left[0] * off + dx * k, z + left[1] * off + dz * k)  # noqa: E731, B023
-            back = 0 if s < line.length - 1.5 or end in ("open", "track") else -2.5  # The last points may already hold the wall behind.
+            back = 0 if s < line.length - 1.5 or end in ("open", "steps", "track") else -2.5  # The last points may already hold the wall behind.
             floor = float(np.median([at(o, k + back) for o in (-0.7, 0, 0.7) for k in (-0.8, 0.8)]))
-            if end != "open" and s == stops[-1] and floor - rows[-1][2] > (s - stops[-2]) / 4:
+            if end not in ("open", "steps") and s == stops[-1] and floor - rows[-1][2] > (s - stops[-2]) / 4:
                 floor = rows[-1][2]  # The survey climbs the wall there.
             sides = [float(np.median([at(e * (w / 2 + o), k + back) for o in (2.4, 3.2) for k in (-1, 0, 1)])) for e in (1, -1)]
             if end == "track":
                 floor -= 0.6  # Hidden under the stones.
+            if s > steps_from:
+                sides[1] = floor
             rows.append((x, z, floor, *(max(v, floor) for v in sides)))
         rows = [[round(float(v), 2) for v in r] for r in rows]
         out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end == "portal", **({"track": True} if end == "track" else {})})
-        near = line.buffer(w / 2 + 2.3, cap_style="flat" if end in ("open", "track") else "square")
+        near = line.buffer(w / 2 + 2.3, cap_style="flat" if end in ("open", "steps", "track") else "square")
         x0, z0, x1, z1 = near.bounds
         for c in range(math.ceil((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 1):
             for r in range(math.ceil((z0 - meta["z"]) / meta["cell"]), int((z1 - meta["z"]) / meta["cell"]) + 1):
@@ -414,6 +419,8 @@ def ramps(height):
                     continue
                 (x, z), (dx, dz) = along(line, s)
                 t = min(max(0.5 - ((p.x - x) * dz - (p.y - z) * dx) / w, 0), 1)
+                if s > steps_from and t == 1:
+                    continue
                 a, b = (float(np.interp(s, stops, [v[i] for v in rows])) for i in (3, 4))
                 open_end = min(s, line.length - s if end == "open" else s)
                 k = min(open_end / 3, 1)  # Open ends run out into the ground as it is.
@@ -1286,7 +1293,7 @@ def main():
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
         "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": [list(p) for p in dict(map(tuple, lift)).items()],
-        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk,
+        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk, "gravel": rings(lay_ground.between_tracks()),
         "lamps": [pack_lamp(l) for l in extra], "things": items, "heaps": turns, "trodden": trodden(walks, clear),
     })
     kinds_count = {}

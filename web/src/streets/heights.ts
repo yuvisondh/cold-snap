@@ -55,6 +55,8 @@ export interface MappedStreets {
    */
   /** `track`: the cutting of the railway, whose walls stand beside the rails in the vehicles module. Ends with the mouth of a tunnel. */
   ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean; track?: boolean }[];
+  /** Gravel between the tracks as high as the stones under the rails: no trench on that side. */
+  gravel: number[][][];
   /** Tracks that feet wear across lawns: half the width, then x and z of every point. */
   trodden: number[][];
   lamps: LampRow[];

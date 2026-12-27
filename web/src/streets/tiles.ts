@@ -126,6 +126,7 @@ export class Tiles {
   private readonly built: Area;
   private readonly inside: Area;
   private readonly sunk: Area;
+  private readonly gravel: Area;
   private readonly curbs = new Pieces();
   private readonly rails = new Pieces();
   private readonly feet = new Pieces();
@@ -145,6 +146,7 @@ export class Tiles {
     this.built = new Area(city.built);
     this.inside = new Area([...city.inside, ...mapped.pools.map((pool) => [pool.p])]);
     this.sunk = new Area(tracks.platforms.map((p) => [p.ring.flat()]));
+    this.gravel = new Area(mapped.gravel);
     for (const curb of mapped.curbs) {
       for (let i = 0; i + 5 < curb.length; i += 3) {
         this.curbs.add(curb[i]!, curb[i + 1]!, curb[i + 3]!, curb[i + 4]!, curb[i + 2]!, curb[i + 5]!);
@@ -265,11 +267,12 @@ export class Tiles {
   private pit(p: Points): Float32Array {
     const sunk = distances(this.sunk, p, 0.5);
     const rail = nearest(this.rails.near(p.key), p, 3.2);
+    const gravel = distances(this.gravel, p, 0.5);
     const { ramps } = this;
     const [x1, z1] = [p.x0 + TILE, p.z0 + TILE];
     const flights = this.steps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? this.steps : null;
     const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
-    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * TRENCH, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
+    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * clamp01(-gravel[i]! / 0.4) * TRENCH, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
   }
 }
 

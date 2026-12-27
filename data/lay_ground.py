@@ -191,9 +191,12 @@ def tracks():
     return union_all([LineString(t["points"]) for t in read("osm/rail.json")["tracks"] if "service" not in t])
 
 
+PAST_PLATFORM = box(440, -173, 500, -105)
+
+
 def between_tracks():
     """Gravel from the end of the platform to where the two tracks meet the crossovers: a photo shows it beside the platform. Further on it is a guess."""
-    return tracks().buffer(9).buffer(-9).intersection(box(440, -173, 500, -105))
+    return tracks().buffer(9).buffer(-9).intersection(PAST_PLATFORM)
 
 
 def main():
