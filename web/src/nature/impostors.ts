@@ -195,7 +195,8 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
     // The leaf surface takes only its patches of snow and frost from here: they must change with height too.
     uv: vec2(positionWorld.y.mul(0.26), positionWorld.y.mul(0.2)),
     tint: mix(mix(twigOut, barkOut, tone), mix(leafOut, vec3(0.5, 0.52, 0.55), dusted.mul(0.16)), picked) as V3,
-    autumn: fallOut as V3,
+    // Leaves deep in a crown turn duller and browner than those outside.
+    autumn: fallOut.mul(mix(vec3(0.68, 0.6, 0.6), vec3(1.2, 1.16, 1.1), smoothstep(0.35, 0.95, shade))) as V3,
     wear: vec4(mix(float(1), shade, picked), 0, 0, mixOut.w) as V4,
     leaf: vec4(mix(float(0.48), gaps.mul(needles.mul(-0.12).add(0.48)), picked), picked.mul(0.6), needles.mul(0.3).add(0.49), select(shown, float(1), float(0))) as V4,
     // Snow in patches on the open side of the crown, dark between them, less on bare wood.

@@ -3,7 +3,7 @@ import {
   Vector3, type InstancedMesh, type Node, type NodeMaterial, type Object3D, type Texture,
 } from "three/webgpu";
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, exp, float, floor, Fn, fract, frameId, int, interleavedGradientNoise, ivec2, length, max, min, mix, mrt, normalLocal,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, deltaTime, exp, float, floor, Fn, fract, frameId, fwidth, int, interleavedGradientNoise, ivec2, length, max, min, mix, mrt, normalLocal,
   normalize, positionPrevious, screenCoordinate, select, sin, smoothstep, texture, textureLoad, time, uniform, varyingProperty, vec2, vec3, vec4, velocity, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
@@ -177,14 +177,14 @@ export const facing = (p: V3): V3 => {
 };
 
 /** How far wind has pushed a point, `p` measured from the root in metres. The same for wood and leaves, so they stay together. */
-const swayed = (p: V3, tall: F): V3 => {
+const swayed = (p: V3, tall: F, when: F = time): V3 => {
   const speed = min(length(shared.wind), 18);
   const blow = shared.wind.div(max(length(shared.wind), 0.01));
   const high = p.y.div(max(tall, 1)).clamp(0, 1.2);
-  const gust = sin(time.mul(0.8).sub(place.x.add(place.z).mul(0.07))).mul(0.35).add(sin(time.mul(2.1).add(detail.z.mul(6.3))).mul(0.22)).add(0.6);
+  const gust = sin(when.mul(0.8).sub(place.x.add(place.z).mul(0.07))).mul(0.35).add(sin(when.mul(2.1).add(detail.z.mul(6.3))).mul(0.22)).add(0.6);
   const bend = high.mul(high).mul(speed).mul(gust).mul(tall.mul(0.0012).add(0.004));
   const out = length(p.xz).mul(speed).mul(0.0022);
-  const shake = vec3(sin(time.mul(2.3).add(p.y.mul(1.1)).add(p.x)), sin(time.mul(1.7).add(p.x.add(p.z).mul(0.9))), sin(time.mul(2.6).add(p.z).add(p.y)));
+  const shake = vec3(sin(when.mul(2.3).add(p.y.mul(1.1)).add(p.x)), sin(when.mul(1.7).add(p.x.add(p.z).mul(0.9))), sin(when.mul(2.6).add(p.z).add(p.y)));
   return vec3(blow.x.mul(bend), 0, blow.y.mul(bend)).add(shake.mul(out));
 };
 
@@ -194,8 +194,11 @@ const unpack = (e: V2): V3 => {
   return normalize(vec3(e.x.add(select(e.x.greaterThanEqual(0), t.negate(), t)), y, e.y.add(select(e.y.greaterThanEqual(0), t.negate(), t))));
 };
 
-export const settle = (p: V3): V3 => {
-  (positionPrevious as unknown as V3).assign(p);
+/** When the last frame was drawn. */
+export const before: F = time.sub(deltaTime);
+/** Sets where a point was in the last frame, `moved` metres ago. Without it, smoothing over time smears whatever the wind moves. */
+export const settle = (p: V3, moved: V3 = vec3(0)): V3 => {
+  (positionPrevious as unknown as V3).assign(p.sub(moved));
   return p;
 };
 
@@ -239,8 +242,13 @@ export function woodParts(library: Library): Parts {
       // Never much thinner than a pixel, or fine twigs break up into dots.
       .max(length(viewer.sub(place.xyz.add(p))).mul(0.00025).mul(smoothstep(0, 0.4, fade))).toVar();
     const root = place.xyz;
-    p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
+    const tall = shapeOf(library, form.z, 1).x.mul(form.y).toVar();
+    const sway = swayed(p, tall).toVar();
+    const moved = sway.sub(swayed(p, tall, before)).toVar();
+    p.addAssign(sway);
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.25), float(0)));
+    // Each strip turns to the eye about its own axis, so two of them gape where the wood bends. They overlap to close the wedge.
+    p.addAssign(axis.mul(r.mul(along.sub(0.5).mul(0.5))));
     const eye = facing(p.add(root)).toVar();
     const side = normalize(cross(axis, eye)).toVar();
     const front = normalize(cross(side, axis));
@@ -255,7 +263,7 @@ export function woodParts(library: Library): Parts {
     const stem = mix(twig.rgb, library.kind(kind.add(2)).rgb, juicy(twig.w).mul(smoothstep(0.007, 0.005, here.w)));
     tintOut.assign(mix(stem, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
     wearOut.assign(vec4(dark, 0, 0, detail.z));
-    return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))));
+    return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))), moved);
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
 }
@@ -290,7 +298,9 @@ export function limbParts(library: Library): Parts {
     const lump = sin(world.mul(2).add(here.y.mul(1.7))).mul(0.035).add(sin(world.mul(4).sub(here.y.mul(3.1))).mul(0.02));
     const r = here.w.mul(root.mul(ridge).add(lump).add(1));
     const p = scaled(here.xyz).toVar();
-    p.addAssign(swayed(p, row.x.mul(form.y)));
+    const sway = swayed(p, row.x.mul(form.y)).toVar();
+    const moved = sway.sub(swayed(p, row.x.mul(form.y), before)).toVar();
+    p.addAssign(sway);
     p.addAssign(turned(out).mul(r).mul(form.x));
     p.y.subAssign(select(here.y.lessThan(0.001), float(0.3), float(0)));
     normalLocal.assign(normalize(turned(out).add(vec3(0, root.mul(0.35), 0))));
@@ -301,7 +311,7 @@ export function limbParts(library: Library): Parts {
     tintOut.assign(library.kind(kind).rgb.mul(detail.z.mul(0.3).add(0.85)).mul(dark));
     // Dirt and shade gather at the foot.
     wearOut.assign(vec4(float(1).sub(root.mul(0.45)).mul(dark), ridge.mul(root).mul(0.5), root.mul(0.6), detail.z));
-    return settle(select(segment.greaterThanEqual(int(row.w)), HIDDEN, p.add(place.xyz)));
+    return settle(select(segment.greaterThanEqual(int(row.w)), HIDDEN, p.add(place.xyz)), moved);
   })();
   return { position, uv: uvOut, tint: tintOut, autumn: tintOut, wear: wearOut };
 }
@@ -311,6 +321,12 @@ export const leafiness = (evergreen: F, luck: F): F => max(evergreen, shared.lea
 
 /** Noise that is different at every pixel, and every frame when the picture is smoothed over time. */
 export const grain = (moving: boolean): F => interleavedGradientNoise(moving ? screenCoordinate.xy.add(float(frameId).mod(32).mul(5.588238)) : screenCoordinate.xy);
+
+/**
+ * A twig that points at the eye, turned most of the way out of the line of sight. Its flat picture would shrink to a blob
+ * hanging in the air, where a real one shows its side shoots all around.
+ */
+export const unfold = (d: V3, eye: V3): V3 => normalize(d.sub(eye.mul(d.dot(eye).mul(0.65))));
 
 /** Extra snow on evergreens (`needles` 1) that creep along the ground: they lie half buried, with a white back. */
 export const laden = (needles: F, tall: F): F => needles.mul(smoothstep(1.3, 0.5, tall)).mul(0.2);
@@ -347,10 +363,13 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const size = select(detail.x.lessThan(0.999), fade, float(1)).mul(detail.y).mul(form.x.add(form.y).mul(0.5)).toVar();
     if (!sheet) size.mulAssign(alive);
     const p = scaled(a.xyz).toVar();
-    p.addAssign(swayed(p, shapeOf(library, form.z, 1).x.mul(form.y)));
+    const tall = shapeOf(library, form.z, 1).x.mul(form.y).toVar();
+    const sway = swayed(p, tall).toVar();
+    const moved = sway.sub(swayed(p, tall, before)).toVar();
+    p.addAssign(sway);
     p.addAssign(place.xyz);
-    const d = normalize(turned(b.xyz)).toVar();
     const eye = facing(p);
+    const d = unfold(normalize(turned(b.xyz)), eye).toVar();
     const best = normalize(cross(d, eye)).toVar();
     const spin = c.x.mul(43.7);
     // Fans of needles lie flat, everything else is turned at random.
@@ -358,15 +377,22 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     const own = normalize(cross(d, sheet ? mix(loose, loose.mul(0.35).add(vec3(0, 1, 0)), fall.w) : loose)).toVar();
     own.mulAssign(select(own.dot(best).lessThan(0), float(-1), float(1)));
     const side = normalize(mix(own, best, 0.55));
-    const flutter = sin(time.mul(5).add(c.x.mul(90)).add(p.x.mul(2))).mul(min(length(shared.wind), 15)).mul(sheet ? 0.006 : 0.012).mul(along).mul(fall.w.mul(-0.7).add(1));
+    const beat = c.x.mul(90).add(place.x.mul(2)).toVar();
+    const strength = min(length(shared.wind), 15).mul(sheet ? 0.006 : 0.012).mul(along).mul(fall.w.mul(-0.7).add(1)).mul(a.w).toVar();
+    const flutter = sin(time.mul(5).add(beat)).mul(strength).toVar();
+    moved.addAssign(side.mul(flutter.sub(sin(before.mul(5).add(beat)).mul(strength))));
     // Lit as part of the round crown, a little bent at the edges so a card is no sheet of paper.
     normalLocal.assign(normalize(turned(unpack(c.zw)).add(side.mul(across.mul(0.28))).add(d.mul(along.sub(0.5).mul(0.3)))));
     const bare = alive.lessThan(0.5);
     // The bare twigs of a birch hang in narrow strands.
-    const half = b.w.mul(size).mul(sheet ? select(bare.and(leaf.w.equal(SPRIG.birch)), float(0.5), float(1)) : 1);
+    const half = b.w.mul(size).mul(sheet ? select(bare.and(leaf.w.equal(SPRIG.birch)), float(0.5), float(1)) : 1)
+      // The few that still look short are narrowed as well, or their leaves would be squashed into flat streaks.
+      .mul(mix(float(0.3), float(1), smoothstep(0, 0.45, length(cross(d, eye)))));
     const flip = select(fract(c.x.mul(57)).greaterThan(0.5), across, across.negate());
     const vary = fract(c.x.mul(31.7)).mul(0.35).add(0.8).mul(detail.z.mul(0.24).add(0.88));
     tintOut.assign(leaf.rgb.mul(vary));
+    // Shrubs carry young, paler leaves on the outside and old, dull ones within.
+    tintOut.mulAssign(mix(float(1), mix(vec3(0.82, 0.86, 0.9), vec3(1.42, 1.34, 1.2), smoothstep(0.35, 0.95, c.y)), smoothstep(3.4, 2.8, tall).mul(fall.w.oneMinus())));
     if (sheet) {
       const cell = select(bare, float(BARE), leaf.w);
       uvOut.assign(twigAt(cell, flip, along));
@@ -379,22 +405,29 @@ export function leafParts(library: Library, sheet: Texture | null, soft: "moving
     luckOut.assign(fract(c.x.mul(91.3).add(detail.z)));
     // Leaves shade each other, so none is quite open: that also keeps the sky from shining in whole cards.
     wearOut.assign(vec4(c.y.mul(0.8), 0, 0, fract(detail.z.mul(7.3).add(c.x.mul(0.35)))));
-    const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(half.mul(across).add(flutter.mul(a.w))));
+    const point = p.add(d.mul(a.w.mul(size).mul(along))).add(side.mul(half.mul(across).add(flutter)));
     // Snow rests on the upper side of a bough and leaves its underside dark.
     const above = side.y.mul(across).add(d.y.mul(along.sub(0.5)).mul(1.2)).add(eye.y.max(0).mul(0.5));
-    snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)).add(laden(fall.w, shapeOf(library, form.z, 1).x.mul(form.y))));
+    snowOut.assign(above.mul(1.1).add(fall.w.mul(0.25)).add(0.5).clamp(0, 1).mul(c.y.mul(0.6).add(0.4)).add(laden(fall.w, tall)));
     if (sheet) snowOut.mulAssign(select(bare, float(0.75), float(1)));
     const gone = index.greaterThanEqual(drawn);
-    return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point));
+    return settle(select(sheet ? gone : gone.or(alive.lessThan(0.02)), HIDDEN, point), moved);
   })();
   const parts = { position, uv: uvOut, tint: tintOut, autumn: autumnOut, wear: wearOut, snow: snowOut };
   if (!sheet) return parts;
   // The sheet is multiplied by coverage. Edges and fine twigs are shown at some pixels and not at others.
   const seen = texture(sheet, uvOut).bias(float(-1)).toVar();
-  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze. Leaves have firmer edges.
+  // Each card has its own pattern of pixels, so many faint twigs behind each other add up to a haze. Leaves are solid while
+  // each is larger than a pixel: see-through ones, layer upon layer, melt into one another like wet paint.
   const dots = fract(grain(soft === "moving").add(luckOut));
-  const enough = soft === "sharp" ? float(0.3) : mix(dots.mul(0.75).add(0.01), dots.mul(0.4).add(0.2), smoothstep(0.15, 0.3, seen.g.div(max(seen.a, 0.001))));
-  return { ...parts, leaf: vec4(seen.rgb.div(max(seen.a, 0.001)), select(seen.a.greaterThan(enough), float(1), float(0))) as V4 };
+  const texels = length(fwidth(uvOut).mul(vec2(4, 2)).mul((sheet.image as { height: number }).height / 2));
+  const firm = mix(float(0.42), dots.mul(0.4).add(0.2), smoothstep(12, 36, texels));
+  const which = seen.g.div(max(seen.a, 0.001)).toVar();
+  const isLeaf = smoothstep(0.15, 0.3, which).toVar();
+  const enough = soft === "sharp" ? float(0.3) : mix(dots.mul(0.75).add(0.01), firm, isLeaf);
+  // Leaves of one twig face different parts of the sky. Lit alike, the whole card shines like a pane.
+  const open = mix(float(1), fract(which.mul(13.3)).mul(0.6).add(0.45), isLeaf);
+  return { ...parts, wear: vec4(wearOut.x.mul(open), wearOut.yzw) as V4, leaf: vec4(seen.rgb.div(max(seen.a, 0.001)), select(seen.a.greaterThan(enough), float(1), float(0))) as V4 };
 }
 
 /** The sheet of twig pictures, four across and two down, in atlas cell order. */
@@ -573,7 +606,9 @@ export class PlantField {
           const taking = bare && !plant.evergreen ? smooth(1.3, 2.6, near / reach) : smooth(0.8, 1.6, near / reach);
           const sprays = stems ? 0 : Math.max(taking, plant.evergreen ? 0.5 : 0) * thinned * leaving;
           const spread = Math.min(1.3, thinned ** -0.5);
-          const wood = (stems ? 1 : Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3))) * leaving;
+          // The stems of a shrub in leaf show below its crown at any distance.
+          const least = plant.trunk === 0 && hasSprays ? 0.5 : 0;
+          const wood = (stems ? 1 : Math.max(least, Math.min(1, (reach / Math.max(near, 0.1)) ** (hasSprays ? 1.7 : 1.3)))) * leaving;
           const leafy = plant.evergreen || !bare;
           this.ball.center.set(plant.x, plant.y + plant.height * 0.5, plant.z);
           this.ball.radius = Math.hypot(plant.height * 0.5, plant.spread) * 1.05;
@@ -584,8 +619,10 @@ export class PlantField {
             if (leafy) this.add(this.batches.leaves, plant, shape.leaves.length / 12, sprigs, 1, false);
             this.add(this.batches.sprays, plant, shape.sprays.length / 12, sprays, spread, false);
           }
-          if (near < budget.shadow) {
-            const kept = 1 - smooth(0.85, 1, near / budget.shadow);
+          // Low plants float without the shade at their foot, so theirs reaches as far as that of trees.
+          const cast = plant.trunk === 0 ? distance : near;
+          if (cast < budget.shadow) {
+            const kept = 1 - smooth(0.85, 1, cast / budget.shadow);
             this.add(this.batches.shadowWood, plant, shape.wood.length / 8, Math.min(0.12, wood * 0.3) * kept, 0, false);
             this.add(this.batches.shadowSprays, plant, shape.sprays.length / 12, Math.min(0.6, thinned) * kept, 1.2, false);
           }
