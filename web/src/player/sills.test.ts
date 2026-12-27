@@ -16,7 +16,8 @@ test.each([0, 0.2])("every public door can be walked through both ways, with %f 
     walked++;
     for (const inwards of [true, false]) {
       const [from, to] = inwards ? [at(3), at(-1.8)] : [at(-1.8), at(3)];
-      walker.place(from.x, from.z, 0, inwards ? heightAt(from.x, from.z) : d.y);
+      // The way out starts where the way in ended: behind some doors the floor climbs.
+      walker.place(from.x, from.z, 0, inwards ? heightAt(from.x, from.z) : walker.y);
       const follow = new Follow([from, at(0.5), to], 1);
       let [steps, jumps, before] = [0, 0, walker.y];
       for (let input = follow.next(walker.x, walker.z); input && steps < 900; input = follow.next(walker.x, walker.z), steps++) {

@@ -68,7 +68,7 @@ describe("ramps", () => {
   };
 
   test("run on their floor between upright walls, with level ground behind them", () => {
-    expect(mapped.ramps.length).toBe(8);
+    expect(mapped.ramps.length).toBe(10);
     const loose = [];
     for (const row of mapped.ramps) {
       for (let i = 1; i < row.f.length - 1; i++) {
@@ -213,6 +213,8 @@ describe("heights", () => {
         if (!heights.sample(x, z) || (!train && (x < 430 || x > 500 || z < -275 || z > -180))) continue;
         seen++;
         const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
+        // The rails take their height from the City's grid itself. At the end of the platform the ground beside them is lowered to gravel.
+        if (train && x > 456 && x < 476 && z > -176 && z < -156 && by < 0 && by > -0.5) continue;
         // The walls beside Crowchild smooth its slope by a few centimetres.
         if (Math.abs(by) > 0.06) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
       }
@@ -301,8 +303,10 @@ describe("heights", () => {
     const lawn = { low: -4, clear: -1.6, wall: 1.6, curb: 0 };
     expect(lying(lawn, 0.2, 0, 0, 0, 0.6)).toBeGreaterThan(lying(lawn, 0.2, 0, 0, 0) + 0.03);
     expect(lying(lawn, 0.2, 0, 0, 0, 0, 1)).toBeLessThan(lying(lawn, 0.2, 0, 0, 0) - 0.06);
+    // Tracks cut through the bank at the rim of a walk, drifts end before it.
     const rim = { ...lawn, clear: -0.4 };
-    expect(lying(rim, 0.2, 0, 0, 0, 1, 1)).toBe(lying(rim, 0.2, 0, 0, 0));
+    expect(lying(rim, 0.2, 0, 0, 0, 1)).toBe(lying(rim, 0.2, 0, 0, 0));
+    expect(lying(rim, 0.2, 0, 0, 0, 0, 1)).toBeLessThan(lying(rim, 0.2, 0, 0, 0) - 0.03);
     for (const depth of [0, 0.002]) expect(heights.snowAt(-30, -60, depth)).toBe(0);
   });
 

@@ -228,6 +228,8 @@ LEVELS = [
     (box(-331, -273, -327, -267), 5.63),
     # Foot of the wall below the terrace of Professional Faculties. The survey mixes the court (-2.4) with the terrace (1.4) there.
     (box(99, 69, 109, 73), -2.35),
+    # Lawn where the wall round its north corner meets the building. The survey mixes it with the terrace (3.1).
+    (box(201, 33, 209, 37), -0.55),
     # End of the platform between the tracks: a photo shows gravel and cabinets at the height of the rails.
     (Polygon([(459, -173), (469, -173), (475, -161), (471, -156), (459, -168)]), 3.6),
 ]
@@ -376,6 +378,8 @@ def ramps(height):
             at = lambda off, k=0.0: height(x + left[0] * off + dx * k, z + left[1] * off + dz * k)  # noqa: E731, B023
             back = 0 if s < line.length - 1.5 or end == "open" else -2.5  # The last points may already hold the wall behind.
             floor = float(np.median([at(o, k + back) for o in (-0.7, 0, 0.7) for k in (-0.8, 0.8)]))
+            if end != "open" and s == stops[-1] and floor - rows[-1][2] > (s - stops[-2]) / 4:
+                floor = rows[-1][2]  # The survey climbs the wall there.
             sides = [float(np.median([at(e * (w / 2 + o), k + back) for o in (2.4, 3.2) for k in (-1, 0, 1)])) for e in (1, -1)]
             rows.append((x, z, floor, *(max(v, floor) for v in sides)))
         rows = [[round(float(v), 2) for v in r] for r in rows]
