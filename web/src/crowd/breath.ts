@@ -1,8 +1,7 @@
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, PlaneGeometry, type Node } from "three/webgpu";
-import { cameraProjectionMatrix, cameraViewMatrix, instancedBufferAttribute, mix, mx_noise_float, positionGeometry, smoothstep, varying, vec2, vec3, vec4 } from "three/tsl";
+import { cameraProjectionMatrix, cameraViewMatrix, instancedBufferAttribute, mix, mrt, mx_noise_float, positionGeometry, smoothstep, varying, vec2, vec3, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import { keepBelow } from "./marks";
 import type { Actor } from "./renderer";
 
 /** Clouds at once. The visitor comes first. */
@@ -72,7 +71,9 @@ export class Breath {
     const from = varying(corner.mul(2)).toVar();
     const middle = from.add(vec2(slow, fast).mul(varying(age)).mul(0.9)).length().pow(2).oneMinus().max(0).pow(1.5);
     material.opacityNode = strength.mul(middle).mul(torn).mul(smoothstep(0.7, 1, from.length()).oneMinus());
-    material.mrtNode = keepBelow();
+    // Beside its colour every point writes how it moves, which is with the person, and how much of its light comes from all around.
+    material.mrtNode = mrt({ velocity: vec4(0, 0, 0.5, 0) });
+    material.alphaTest = 0.015;
     this.mesh = new Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;

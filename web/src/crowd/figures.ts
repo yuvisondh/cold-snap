@@ -47,7 +47,7 @@ export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01"], m: ["male-
 /** Skin of somebody's hands, linear, for the arms of a body they borrow. */
 export const skinOf = (library: Library, person: string): number[] => library.part("body", person).skin!;
 
-/** Trousers that come with open shoes: in snow their wearers put on boots. */
+/** Whose own shoes are open. Except in summer they wear boots, dry or in the rain, so that a shower does not change them. */
 export const OPEN_SHOES = ["female-adult-03", "female-adult-05", "business-female-01"];
 
 /** Chances per season. */
@@ -94,7 +94,7 @@ export function chooseFigures(library: Library, season: Season, count: number, s
     const head = list[Math.floor(i / 2) % list.length]!;
     const { sex, name: person } = head;
     const wears: string[] = [];
-    const bare = random() < rules.bare && !(season === "cool" && LIGHT[sex].includes(person));
+    const bare = random() < rules.bare && !(season === "cool" && (LIGHT[sex].includes(person) || OPEN_SHOES.includes(person)));
     const jacket = bare ? null : weighted(random, rules.jackets);
     const bag = random() < 0.48;
     if (bare && ROBES.includes(person) && out.some((f) => f.person === person && !f.jacket)) {
@@ -125,7 +125,7 @@ export function chooseFigures(library: Library, season: Season, count: number, s
       wears.push(`legs ${trousers}`);
       wears.push(random() < rules.gloves ? `gloves gloves-${sex}` : `hands ${person}`);
       if (random() < rules.snowBoots) wears.push(`boots snow-${sex}`);
-      else if (rules.snowBoots && (random() < 0.35 || OPEN_SHOES.includes(trousers))) wears.push(`boots leather-${sex}`);
+      else if ((rules.snowBoots && random() < 0.35) || (season !== "warm" && OPEN_SHOES.includes(trousers))) wears.push(`boots leather-${sex}`);
     }
     if (bag) wears.push(`pack pack-${sex}`);
     const phone = !wears.some((w) => w.startsWith("gloves")) && random() < 0.35;

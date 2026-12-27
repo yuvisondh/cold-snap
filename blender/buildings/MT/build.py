@@ -5,8 +5,8 @@ import math
 
 from kit import city
 
-GLASS, VENT, DARK, BAR = "glass#6d8299", "glass#4a5a66", "metal#1f2428", "metal#3d454c"
-SILVER, WHITE, GREY = "metal#c5c9cb", "metal#dfe2e3", "metal#b4b8ba"
+GLASS, VENT, DARK, BAR = "glass#6d8299", "glass#5f7182", "metal#1f2428", "metal#3d454c"
+SILVER, WHITE, GREY = "metal#d6d9da", "metal#dfe2e3", "metal#b4b8ba"
 PIER, CLEAR, GRAVEL = "concrete#bdbab2", "glass#5f7884", "gravel#9a9c9d"
 CENTRE, TURN, HALF, ROUND = (20.4, 53.2), math.radians(60.2), 19.5, 8.5
 PANES, START, STOREY, SMALL = 92, 4.3, 3.73, 0.62
@@ -92,8 +92,6 @@ def skin(b, plan, lines):
         q = [lift(points[0], lower), lift(points[1], lower), lift(points[2], 0.11), lift(points[3], 0.11)]
         if open_by:
             face(DARK, points, [(0, 0)] * 4, 0, 0.3, rnd, None, True)
-        if level == 1 and not open_by:
-            return pane(VENT, q, floor, left, rnd)
         if level == 1:
             face(SILVER, q, [(0, 0)] * 4, 0.2, 0.1, rnd, None, True)
             centre = [sum(p[k] for p in q) / 4 for k in range(3)]
@@ -105,10 +103,10 @@ def skin(b, plan, lines):
         inner = []
         for i in range(4):
             before, after = q[i - 1], q[(i + 1) % 4]
-            inner.append(mix(mix(q[i], after, 0.07 / math.dist(q[i], after)), before, 0.07 / math.dist(q[i], before)) if math.dist(before, after) > 0.3 else q[i])
+            inner.append(mix(mix(q[i], after, 0.09 / math.dist(q[i], after)), before, 0.09 / math.dist(q[i], before)) if math.dist(before, after) > 0.3 else q[i])
         for i in range(4):
             j = (i + 1) % 4
-            face(SILVER, (q[i], q[j], inner[j], inner[i]), ((0, 0), (1, 0), (1, 0.07), (0, 0.07)), 0.4, 0.1, rnd, None, True)
+            face(SILVER, (q[i], q[j], inner[j], inner[i]), ((0, 0), (1, 0), (1, 0.09), (0, 0.09)), 0.4, 0.1, rnd, None, True)
         pane(VENT, inner, floor, left, rnd)
 
     for k, (v0, v1) in enumerate(zip(lines, lines[1:])):
@@ -163,7 +161,7 @@ def skin(b, plan, lines):
                             continue
                         u0, u1 = (0.0, low) if lower else (high, 1.0)
                         left0, left1, right0, right1 = at(c + j, v0, 0.08), at(c + j - 1, v1, 0.08), at(c + j + 1, v0, 0.08), at(c + j, v1, 0.08)
-                        face("metal#8f9ba3", (mix(left0, left1, u0), mix(right0, right1, u0), mix(right0, right1, u1), mix(left0, left1, u1)), [(0, 0)] * 4, 0, 0.1, rnd)
+                        face("metal#b7bec3", (mix(left0, left1, u0), mix(right0, right1, u0), mix(right0, right1, u1), mix(left0, left1, u1)), [(0, 0)] * 4, 0, 0.1, rnd)
                 else:
                     vent((cut0[0], cut1[0], cut1[1], cut0[1]), flat, open_by, v0, left, rnd, down)
                     pane(GLASS, (cut0[1], cut1[1], f, g) if down else (a, e, cut1[0], cut0[0]), v0, left, rnd)

@@ -109,6 +109,23 @@ test("step-free routes have no stairs, and say so when there is none", { timeout
   for (const pair of none) expect(pair).toMatch(/TRB|CCIT/);
 });
 
+test("directions name stairs on lines that the map calls a corridor or a plaza", { timeout: 60_000 }, () => {
+  const flights = nav.edges.flatMap((e) => (e.steps ?? []).map((ends) => ({ e, ends, rise: (nav.nodes[e.b]!.y ?? 0) - (nav.nodes[e.a]!.y ?? 0) })));
+  const [wrong, seen] = [new Set<string>(), new Set<unknown>()];
+  for (const options of [plain, indoor]) eachPair(options, 1, (route, from, to) => {
+    for (const step of route!.steps) for (let i = 1; i < step.points.length; i++) {
+      const [a, b] = [step.points[i - 1]!, step.points[i]!];
+      const on = flights.find(({ ends }) => [ends, ends.toReversed()].some(([s, t]) => Math.hypot(a.x - s![0], a.z - s![1]) < 0.05 && Math.hypot(b.x - t![0], b.z - t![1]) < 0.05));
+      if (!on) continue;
+      seen.add(on.e);
+      const up = (Math.hypot(a.x - on.ends[0][0], a.z - on.ends[0][1]) < 0.05 ? 1 : -1) * on.rise;
+      if (step.kind !== "stairs" || (up && !step.text.includes(up > 0 ? "stairs up" : "stairs down"))) wrong.add(`${from} to ${to}: ${step.text}, ${on.e.in}`);
+    }
+  });
+  expect(seen.size).toBeGreaterThan(5);
+  expect([...wrong].slice(0, 5)).toEqual([]);
+});
+
 test("one route takes under 20 ms", () => {
   const times = Array.from({ length: 21 }, () => {
     const start = performance.now();
