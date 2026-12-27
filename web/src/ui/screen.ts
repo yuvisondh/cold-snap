@@ -66,10 +66,11 @@ export function open(face: Face): void {
   if (face.name !== "search") pill.input.value = "";
   draw();
   if (face.name === "search") return;
-  const target = face.focus ?? slot.querySelector<HTMLElement>("h2[tabindex], button, input");
-  const focus = () => { if (held === face) target?.focus({ preventScroll: true }); };
+  // Looked for when it is time, because a face may be drawn again until then.
+  const first = () => face.focus ?? slot.querySelector<HTMLElement>("h2[tabindex], button, input");
+  const focus = () => { if (held === face) first()?.focus({ preventScroll: true }); };
   // A phone only brings up its keyboard at once. Anything else waits until this frame is done, because focus needs the page laid out.
-  if (target?.matches("input")) focus();
+  if (first()?.matches("input")) focus();
   else setTimeout(focus);
 }
 
@@ -133,8 +134,8 @@ function draw(): void {
   root.dataset.away = "false";
   if (isNew) fill(face);
   else {
+    fades = !still;
     reshape(() => fill(face));
-    if (!still) slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
   }
   face.tick?.(now());
 }
@@ -150,6 +151,8 @@ let size: Size = { width: 0, height: 0 };
 /** While the surface grows: the size it comes from, and its movement. */
 let from: Size | null = null;
 let growing: Animation | null = null;
+/** Whether what is new inside has yet to fade in. */
+let fades = false;
 
 /** Called by the browser once the page is laid out and before it is drawn, so this costs no extra layout. */
 function measured([entry]: ResizeObserverEntry[], sizes: ResizeObserver): void {
@@ -157,6 +160,8 @@ function measured([entry]: ResizeObserverEntry[], sizes: ResizeObserver): void {
   size = { width, height };
   top ??= surface.offsetTop;
   inset();
+  if (fades) slot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
+  fades = false;
   if (!from || (from.width === width && from.height === height)) return void (from = null);
   // Not looked at while it grows, because the size it will have is known already.
   sizes.unobserve(surface);
