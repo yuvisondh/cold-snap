@@ -9,7 +9,7 @@ import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { font } from "./fonts";
 import { GhostRunner, overlayLight } from "./ghost";
-import { ghosts, goalId } from "./race";
+import { ghosts, goalDoor, goalId } from "./race";
 import { saved, state } from "./state";
 
 /*
@@ -213,7 +213,8 @@ export class Marks {
   private readonly runners = ["#2f5d4c", "#3a6c84", "#b0592c"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
   private goal: string | null = null;
-  private roof = 0;
+  /** Height of the goal's highest roof. */
+  private top = 0;
   /** The snow the marks were laid on. */
   private depth = 0;
 
@@ -252,15 +253,18 @@ export class Marks {
       const at = goal ? placeById(goal) : null;
       const shapes = at?.shapes ?? [];
       const top = Math.max(0, ...world.buildings.filter((b) => shapes.includes(b.id)).flatMap((b) => b.faces.flat().map((p) => p[1])));
-      this.roof = at ? Math.max(4, top - world.heightAt(at.x, at.z)) : 0;
+      this.top = at ? Math.max(world.heightAt(at.x, at.z) + 4, top) : 0;
     }
     const spot = goal ? placeById(goal) : null;
     const { mesh } = this.sign;
     mesh.visible = !!spot;
     if (spot) {
       this.sign.draw(spot.id === "STATION" ? "C-Train" : spot.id);
-      mesh.position.set(spot.x, world.heightAt(spot.x, spot.z) + this.roof + 2, spot.z);
-      const far = mesh.position.distanceTo(world.camera.position);
+      // It stands over the door the way leads to, above the roof from afar and lower from close by, so that it stays in the picture on a narrow phone.
+      const { x, z } = (racing ? goalDoor() : state.route?.steps.at(-1)?.points.at(-1)) ?? spot;
+      const { position: eye } = world.camera;
+      mesh.position.set(x, Math.max(world.heightAt(x, z) + 3, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.2)), z);
+      const far = mesh.position.distanceTo(eye);
       // The same size on screen from anywhere, but never huge up close.
       mesh.scale.setScalar(Math.max(1.5, Math.min(26, far * 0.055)));
       mesh.quaternion.copy(world.camera.quaternion);
