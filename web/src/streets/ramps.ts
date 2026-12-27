@@ -10,6 +10,9 @@ export const LEAST = 0.4;
 /** People may fall from walls higher than this, so a railing stands on them. */
 export const FALL = 0.6;
 const THICK = 0.3;
+/** How far the frame of a roller door stands before the end of its way, and the door behind the face of the frame. The ground breaks off at that end, with small teeth before it, and the door has to hide them. */
+const FRAME = 0.8;
+const REVEAL = 0.25;
 /** Length of the slope at an open end. */
 const OUT = 0.8;
 
@@ -166,9 +169,15 @@ export class Ramps {
     plate(wide, half + 4, low, top, 0);
     plate(-wide, wide, high, top, 0);
     shape.use("concrete", "#aaa497", { wear: 0.5 });
-    shape.face([at(-half - 4, top, 0), at(half + 4, top, 0), at(half + 4, top, 0.4), at(-half - 4, top, 0.4)]);
+    const [out, foot] = [half + 4, top - 1.6];
+    shape.face([at(-out, top, 0), at(out, top, 0), at(out, top, 0.4), at(-out, top, 0.4)]);
+    // Its back and both ends show from the road behind it.
+    shape.face([at(out, foot, 0.4), at(-out, foot, 0.4), at(-out, top, 0.4), at(out, top, 0.4)]);
+    shape.face([at(out, foot, 0), at(out, foot, 0.4), at(out, top, 0.4), at(out, top, 0)]);
+    shape.face([at(-out, foot, 0.4), at(-out, foot, 0), at(-out, top, 0), at(-out, top, 0.4)]);
+    // Larger than the opening, so that no light comes in around it.
     shape.use("tinted", "#050505");
-    plate(-wide, wide, low, high, 0.3);
+    plate(-wide - 0.5, wide + 0.5, low, top - 0.05, 0.3);
   }
 
   /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */
@@ -176,9 +185,10 @@ export class Ramps {
     const { line, half } = ramp;
     const q = line.spot(line.length);
     const [ox, oz] = [q.lz, -q.lx]; // out of the ground, against the way down
-    const top = Math.max(...[1, -1].map((side) => this.edge(ramp, side, line.length).top));
+    // Just above the side walls, whose tops it crosses.
+    const top = Math.max(...[1, -1].map((side) => this.edge(ramp, side, line.length).top)) + 0.02;
     const floor = this.floor(ramp, line.length, 0);
-    const at = (right: number, y: number, out: number): P3 => [q.x - q.lx * right + ox * out, y, q.z - q.lz * right + oz * out];
+    const at = (right: number, y: number, out: number): P3 => [q.x - q.lx * right + ox * (out + FRAME), y, q.z - q.lz * right + oz * (out + FRAME)];
     const wide = Math.min(half - 0.9, 2.6);
     const high = Math.min(floor + 2.9, top - 0.5);
     const plate = (l0: number, l1: number, y0: number, y1: number, out: number) => shape.face([at(l0, y0, out), at(l1, y0, out), at(l1, y1, out), at(l0, y1, out)]);
@@ -187,19 +197,20 @@ export class Ramps {
     plate(wide, half + THICK, floor - 0.4, top, 0);
     plate(-wide, wide, high, top, 0);
     shape.use("concrete", "#aaa497", { wear: 0.5 });
-    shape.face([at(-half - THICK, top, 0), at(half + THICK, top, 0), at(half + THICK, top, -THICK), at(-half - THICK, top, -THICK)]);
+    const back = -FRAME - THICK;
+    shape.face([at(-half - THICK, top, 0), at(half + THICK, top, 0), at(half + THICK, top, back), at(-half - THICK, top, back)]);
     shape.use("concrete", "#8f8a80", { dirt: 0.5 });
-    shape.face([at(-wide, high, 0), at(-wide, floor - 0.1, 0), at(-wide, floor - 0.1, -0.35), at(-wide, high, -0.35)]);
-    shape.face([at(wide, floor - 0.1, 0), at(wide, high, 0), at(wide, high, -0.35), at(wide, floor - 0.1, -0.35)]);
-    shape.face([at(wide, high, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(wide, high, -0.35)]);
-    railing(at(-half - THICK, top, -THICK / 2), at(half + THICK, top, -THICK / 2), shape);
+    shape.face([at(-wide, high, 0), at(-wide, floor - 0.1, 0), at(-wide, floor - 0.1, -REVEAL), at(-wide, high, -REVEAL)]);
+    shape.face([at(wide, floor - 0.1, 0), at(wide, high, 0), at(wide, high, -REVEAL), at(wide, floor - 0.1, -REVEAL)]);
+    shape.face([at(wide, high, 0), at(-wide, high, 0), at(-wide, high, -REVEAL), at(wide, high, -REVEAL)]);
+    if (!ramp.row.house) railing(at(-half - THICK, top, back + THICK / 2), at(half + THICK, top, back + THICK / 2), shape);
     // Slats of the door.
     const slats = shape.near ? 24 : 1;
     const step = (high - floor + 0.1) / slats;
     for (let i = 0; i < slats; i++) {
       const y = floor - 0.1 + i * step;
       shape.use("tinted", "#8b9094", { dirt: 0.25 + 0.4 * (1 - i / slats) });
-      shape.face([at(-wide, y, -0.33), at(wide, y, -0.33), at(wide, y + step, -0.35), at(-wide, y + step, -0.35)]);
+      shape.face([at(-wide, y, 0.02 - REVEAL), at(wide, y, 0.02 - REVEAL), at(wide, y + step, -REVEAL), at(-wide, y + step, -REVEAL)]);
     }
   }
 
@@ -211,7 +222,7 @@ export class Ramps {
     }));
     for (const { line, half, row } of this.ramps) {
       if (!row.end) continue;
-      const q = line.spot(line.length);
+      const q = line.spot(line.length - FRAME + THICK / 2);
       const top = Math.max(row.l.at(-1)!, row.r.at(-1)!) + 0.14;
       out.push(block(q.x + q.lx * half, q.z + q.lz * half, q.x - q.lx * half, q.z - q.lz * half, THICK, row.f.at(-1)! - 0.3, top + 1));
     }
