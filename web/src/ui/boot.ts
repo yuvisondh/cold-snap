@@ -66,9 +66,8 @@ async function load3d(): Promise<void> {
   } catch (error) {
     console.error(error);
     if (picture) return;
+    loading(false);
     view("map");
     if (!opened()) trouble("3D did not start. The map still works.", "Try again", () => location.reload());
-  } finally {
-    if (!picture) loading(false);
   }
 }
