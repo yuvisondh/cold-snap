@@ -1,4 +1,4 @@
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type BufferGeometry, type Material } from "three/webgpu";
+import { BoxGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type BufferGeometry, type Material } from "three/webgpu";
 import crossingsAndMore from "../../../data/osm/street.json";
 import roads from "../../../data/osm/roads.json";
 import { seeded } from "../world/random";
@@ -53,7 +53,11 @@ export async function create(world: World): Promise<Module> {
   add(station.concrete.surfaceGeometry(), surface(world, "concrete#b0aa9e"));
   add(station.roof.surfaceGeometry(), surface(world, "metal#46759e"));
   const trim = add(station.trim.geometry(), tinted);
-  add(station.glass.geometry(), look(world, "vehicleglass"));
+  // The glass look reads paint (colour, dirt) and lamps per vehicle; the station's panes share one set: some dust, no lamps.
+  const panes = station.glass.geometry();
+  panes.setAttribute("paint", new InstancedBufferAttribute(new Float32Array([0, 0, 0, 0.25]), 4));
+  panes.setAttribute("power", new InstancedBufferAttribute(new Float32Array(4), 4));
+  add(panes, look(world, "vehicleglass"));
   world.lamps.push(...station.lamps);
   world.platform = {
     ...PLATFORM, closed: CLOSED, things: station.things,
