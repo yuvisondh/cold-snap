@@ -9,7 +9,7 @@ from pathlib import Path
 
 import shapely
 from shapely import STRtree, make_valid, union_all
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 import lay_ground
 from fetch_streets import terrain
@@ -17,13 +17,11 @@ from fetch_streets import terrain
 HERE = Path(__file__).parent
 OUT = HERE / "city" / "porches.json"
 # Nobody walks through gaps narrower than this between two walls, and models leave none wider in a closed wall except doors.
-GAP = 2.2
+GAP = 2.0
 # Lower than this the City's "roof" is a deck or a terrace, solid down to the ground.
 HEADROOM = 2.2
 # No porch is this large: a room was entered through a gap in its walls.
 ROOM = 900
-# The bridge between the library and the student commons: marked as raised in city/buildings.json itself.
-RAISED = "2675945"
 
 
 def parts(area):
@@ -35,22 +33,23 @@ def thick(lines, wide):
 
 
 def decks(height):
-    low = []
+    low, high = [], []
     for b in lay_ground.read("city/buildings.json"):
         for f in b["faces"]:
             top = Polygon([(x, z) for x, _, z in f])
-            if top.area > 0.5 and max(y for _, y, _ in f) < height(top.centroid.x, top.centroid.y) + HEADROOM:
-                low.append(make_valid(top))
-    return union_all(low).buffer(0.1).buffer(-0.1)
+            if top.area > 0.5:
+                (low if max(y for _, y, _ in f) < height(top.centroid.x, top.centroid.y) + HEADROOM else high).append(make_valid(top))
+    # Some shapes also have a floor.
+    return union_all(low).buffer(0.1).buffer(-0.1).difference(union_all(high))
 
 
 def main():
     cut = json.loads((HERE / "raw" / "walls.json").read_text())
     lines = shapely.linestrings([[(a, b), (c, d)] for v in cut.values() for a, b, c, d in v])
     tree = STRtree(lines)
-    bridge = union_all([make_valid(Polygon([(x, z) for x, _, z in f])) for b in lay_ground.read("city/buildings.json") if b["id"] == RAISED for f in b["faces"] if len(f) > 2])
-    roofs = lay_ground.buildings().difference(decks(terrain())).difference(bridge.buffer(0.1))
+    roofs = lay_ground.buildings().difference(decks(terrain()))
     plugs = []
+    fronts, backs = (union_all([Point(d["x"] + d["ax"] * o, d["z"] + d["az"] * o) for d in lay_ground.public_doors()]) for o in (0.8, -1))
     for d in json.loads((HERE / "osm" / "openings.json").read_text()):
         half = d["width"] / 2 + 0.7
         plugs += [LineString([(d["x"] - d["az"] * s - d["ax"] * o, d["z"] + d["ax"] * s - d["az"] * o) for s in (-half, half)]).buffer(0.1) for o in (0, 0.25, 0.5)]
@@ -77,7 +76,8 @@ def main():
             # A room of a neighbour without a model of its own has edges that are neither wall nor roof edge.
             loose = p.exterior.difference(union_all([thick(lines[near], 0.5), roof.boundary.buffer(0.6)]))
             print(f"{name:12} {p.area:6.0f} m2 at {p.centroid.x:.0f}, {p.centroid.y:.0f}, loose edge {loose.length / p.length:.2f}", flush=True)
-            if loose.length < 0.3 * p.length and p.area < ROOM:
+            at_door = p.intersects(fronts)
+            if (at_door or loose.length < 0.3 * p.length and not p.intersects(backs)) and p.area < ROOM:
                 open_ground.append(p)
     whole = union_all(open_ground).buffer(0.15, join_style="mitre").buffer(-0.05, join_style="mitre").simplify(0.08)
     OUT.write_text(json.dumps([[[round(x, 2), round(z, 2)] for x, z in p.exterior.coords[:-1]] for p in parts(whole) if p.area > 1.5], separators=(",", ":")) + "\n")
