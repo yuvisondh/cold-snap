@@ -89,16 +89,20 @@ export function heightOf({ y, slope }: Piece, x: number, z: number): number {
 
 /** Finds the indoor floor under a pair of feet. */
 export class Floors {
-  private readonly cells = new Map<number, number[]>();
+  /** Pieces in each square of the campus, and whether they fill it. Only at edges is there anything to work out. */
+  private readonly cells = new Map<number, { i: number; full: boolean }[]>();
 
   constructor(private readonly pieces: Piece[]) {
     pieces.forEach(({ rings }, i) => {
       const [minX, maxX, minZ, maxZ] = boxOf(rings[0]!);
       for (let c = Math.floor((minX - CRACK) / CELL); c <= Math.floor((maxX + CRACK) / CELL); c++) {
         for (let r = Math.floor((minZ - CRACK) / CELL); r <= Math.floor((maxZ + CRACK) / CELL); r++) {
+          const [x, z] = [(c + 0.5) * CELL, (r + 0.5) * CELL];
+          const full = toEdge(rings, x, z) > CELL * Math.SQRT1_2 + 2 * CRACK;
+          if (full && !contains(rings, x, z)) continue;
           const list = this.cells.get(key(c, r));
-          if (list) list.push(i);
-          else this.cells.set(key(c, r), [i]);
+          if (list) list.push({ i, full });
+          else this.cells.set(key(c, r), [{ i, full }]);
         }
       }
     });
@@ -122,13 +126,13 @@ export class Floors {
     return i < 0 ? null : heightOf(this.pieces[i]!, x, z);
   };
 
-  private look(list: number[], x: number, z: number, y: number): number {
+  private look(list: { i: number; full: boolean }[], x: number, z: number, y: number): number {
     let best = -Infinity;
     let found = -1;
-    for (const i of list) {
+    for (const { i, full } of list) {
       const piece = this.pieces[i]!;
       const floor = heightOf(piece, x, z);
-      if (floor > best && floor <= y + UP && floor >= y - DOWN && contains(piece.rings, x, z)) [best, found] = [floor, i];
+      if (floor > best && floor <= y + UP && floor >= y - DOWN && (full || contains(piece.rings, x, z))) [best, found] = [floor, i];
     }
     return found;
   }
@@ -143,6 +147,19 @@ export function boxOf(ring: number[]): [minX: number, maxX: number, minZ: number
     maxZ = Math.max(maxZ, ring[i + 1]!);
   }
   return [minX, maxX, minZ, maxZ];
+}
+
+/** Metres from a point to the nearest edge of an area. */
+function toEdge(rings: number[][], x: number, z: number): number {
+  let least = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [ax, az, dx, dz] = [ring[j]!, ring[j + 1]!, ring[i]! - ring[j]!, ring[i + 1]! - ring[j + 1]!];
+      const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+      least = Math.min(least, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    }
+  }
+  return least;
 }
 
 /** Whether a point lies in an area with holes. Rings are x, z, x, z, ... */

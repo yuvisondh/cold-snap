@@ -1,5 +1,5 @@
 import type { BufferGeometry } from "three/webgpu";
-import { Builder, chance, join, Spot, type Surface, type UV, type V3, type XZ } from "./build";
+import { Builder, chance, join, Spot, whole, type Surface, type UV, type V3, type XZ } from "./build";
 import type { Plan } from "./plan";
 import { triangles } from "./solids";
 
@@ -71,7 +71,7 @@ export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: 
     s.box(build, WALL, -0.1, wide + 0.1, -0.08, 0, -0.03, 0.08, "flrtb", 0.2, 0.5);
   }
   return new Map([...build.done()].map(([name, part]) => {
-    const geometry = join([part]);
+    const geometry = whole(join([part]));
     // Only rooms carry their own light.
     geometry.deleteAttribute("indoor");
     return [name, geometry];
