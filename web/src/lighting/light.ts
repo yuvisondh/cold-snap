@@ -14,6 +14,8 @@ export const light = {
   moonLit: perFrame(0),
   /** How strongly the eye has opened for the dark. */
   opening: perFrame(1),
+  /** How much more sky light surfaces get than is physically there, so that shade in strong sun stays open as in a photograph. */
+  fill: perFrame(1),
   /** Radians the stars have turned around the pole. */
   starTurn: perFrame(0),
   /** Sunlight before cloud. */

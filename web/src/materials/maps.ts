@@ -33,7 +33,7 @@ export interface Maps {
   cover: Picture;
   /** Low spots, closeness to paths, closeness to buildings, and planting: 128 lawn, up to prairie, down to beds. */
   around: Picture;
-  /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges. One channel. */
+  /** Direction across the nearest path, in 16 steps of a half turn, so slabs lie square to their edges; one direction for a whole court. One channel, 256 for a half turn. */
   across: Picture;
   /** See `laneMap`. */
   lanes: Picture;
@@ -122,7 +122,7 @@ export function paintMaps(
   return {
     cover: phone ? half(cover, WIDTH, height) : { data: cover, width: WIDTH, height },
     around: { data: around, width: w, height: h },
-    across: { data: directions(cover, w, h), width: w, height: h },
+    across: { data: courts(directions(cover, w, h), paving(cover, loose, w, h), w, h), width: w, height: h },
     lanes: { data: laneMap(roads, heightAt, rect, w, h), width: w, height: h },
   };
 }
@@ -137,7 +137,7 @@ export function sink(plane: Float32Array, w: number, h: number, points: [number,
 }
 
 /** Finds which way path edges run around each cell, from the slopes of the concrete and paver cover. */
-function directions(cover: Uint8Array, w: number, h: number): Uint8Array {
+export function directions(cover: Uint8Array, w: number, h: number): Uint8Array {
   const [even, odd] = [new Float32Array(w * h), new Float32Array(w * h)];
   const at = (x: number, y: number) => { const j = (y * 2 * w * 2 + x * 2) * 4; return cover[j + 1]! + cover[j + 2]!; };
   for (let y = 1; y < h - 1; y++) {
@@ -164,6 +164,64 @@ export interface RoadLine {
 
 export const LANE = 3.5;
 const REACH = 8;
+
+/** Concrete and pavers outside buildings, 0 to 255, at half the size of the cover map. */
+function paving(cover: Uint8Array, loose: Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const paved = new Uint8Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      const j = (y * 2 * w * 2 + x * 2) * 4;
+      paved[i] = Math.min(cover[j + 1]! + cover[j + 2]!, 255 - loose[j + 2]!);
+    }
+  }
+  return paved;
+}
+
+/**
+ * Gives paving more than about 5 m wide one direction, that of most of its edges. The nearest edge changes from place to
+ * place there, and joints would bend in the middle of a court. A quarter turn makes no difference to square slabs.
+ */
+export function courts(angle: Uint8Array, paved: Uint8Array, w: number, h: number): Uint8Array {
+  const owner = new Int32Array(w * h);
+  const wide = (i: number) => [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1].every((d) => paved[i + d]! > 128);
+  const inner = (i: number) => i > w && i < w * (h - 1) - 1 && i % w > 0 && i % w < w - 1;
+  let count = 0;
+  let edge: number[] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (owner[start] || !inner(start) || !wide(start)) continue;
+    owner[start] = ++count;
+    const court = [start];
+    for (let n = 0; n < court.length; n++) {
+      for (const d of [1, -1, w, -w]) {
+        const i = court[n]! + d;
+        if (!owner[i] && inner(i) && wide(i)) { owner[i] = count; court.push(i); }
+      }
+    }
+    edge.push(...court);
+  }
+  // Out to the edge of the paving, two cells away.
+  for (let ring = 0; ring < 2; ring++) {
+    const next: number[] = [];
+    for (const i of edge) for (const d of [1, -1, w, -w]) if (inner(i + d) && !owner[i + d] && paved[i + d]! > 20) { owner[i + d] = owner[i]!; next.push(i + d); }
+    edge = next;
+  }
+  // An edge is hardly wider than a cell, and plain differences there lean towards 0, 45 and 90 degrees, by up to 8. Blurred, by 1.5.
+  const soft = Float32Array.from(paved);
+  box(soft, w, h, 1);
+  const [even, odd] = [new Float64Array(count + 1), new Float64Array(count + 1)];
+  for (let i = w; i < w * (h - 1); i++) {
+    if (!owner[i]) continue;
+    const [x, y] = [soft[i + 1]! - soft[i - 1]!, soft[i + w]! - soft[i - w]!];
+    const steep = x * x + y * y;
+    if (!steep) continue;
+    // Four times the angle, so that edges square to each other count together.
+    const [c, s] = [x * x - y * y, 2 * x * y];
+    even[owner[i]!]! += (c * c - s * s) / steep;
+    odd[owner[i]!]! += (2 * c * s) / steep;
+  }
+  for (let i = 0; i < w * h; i++) if (owner[i]) angle[i] = (Math.round((Math.atan2(odd[owner[i]!]!, even[owner[i]!]!) / 4 / Math.PI) * 256) + 256) % 256;
+  return angle;
+}
 
 /**
  * Where wheels run, from the mapped road lines. Red: metres across the road, counted so that lanes start at multiples
