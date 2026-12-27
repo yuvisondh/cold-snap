@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import floor from "../../../data/city/plaza.json";
+import mapped from "../../../data/osm/streets.json";
+import { Line } from "../streets/lines";
 import { site } from "./site.testkit";
 import type { Walker } from "./walker";
 
@@ -70,10 +72,20 @@ test.each([0, 0.3])("people walk around the plaza of Murray Fraser Hall and the 
   expect(sunk).toEqual([]);
 }, 120_000);
 
-test.each([false, true])("nobody gets off the plaza or the terrace into the sunken courts, running and jumping: %s", async (leap) => {
-  const { walker } = await site(0);
+/** Places every half metre along both sides of the raised walks. */
+const walks = (heightAt: (x: number, z: number) => number): Spot[] => mapped.decks.flatMap(({ p, w }) => {
+  const line = new Line(p);
+  return Array.from({ length: Math.floor(line.length * 2) }, (_, k) => line.spot(k / 2 + 0.25)).flatMap(({ x, z, lx, lz }) => [1, -1].map((side) => {
+    const [ox, oz] = [lx * side, lz * side];
+    const [px, pz] = [x + ox * (w / 2 - 1.3), z + oz * (w / 2 - 1.3)];
+    return { x: px, y: heightAt(px, pz), z: pz, ox, oz };
+  }));
+});
+
+test.each([false, true])("nobody gets off the plaza, the terrace or the raised walk to them into the courts below, running and jumping: %s", async (leap) => {
+  const { walker, heightAt } = await site(0);
   const fell: string[] = [];
-  for (const p of loops.flat()) {
+  for (const p of [...loops.flat(), ...walks(heightAt)]) {
     walker.place(p.x, p.z, 0, p.y);
     for (let t = 0; t < 150; t++) go(walker, p.ox, p.oz, leap);
     if (walker.y < p.y - 0.8) fell.push(`${at(p)}: to ${at(walker)}, ${(walker.y - p.y).toFixed(2)} m`);
