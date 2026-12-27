@@ -26,8 +26,8 @@ export interface Ground {
   drop: number;
   /** "still" with both feet down, "air" in a jump. */
   gait: "still" | "moving" | "air";
-  /** Height of a sole that stands at a point `ahead` metres before the person. */
-  under(x: number, z: number, ahead: number): number;
+  /** Height of a sole that stands at a point `ahead` metres before the person. With `any` also where nobody would step, such as below a ledge. */
+  under(x: number, z: number, ahead: number, any?: boolean): number;
 }
 
 const BONES = 22;
@@ -188,7 +188,7 @@ export class Legs {
         // Over the edge of a step and not through it: the tip begins to rise shortly before.
         const top = Math.max(from.y, to.y + Math.max(to.tilt, 0) * TIP) + 0.02;
         for (const d of [0.06, 0.13]) {
-          const tip = ground.under(ball[0] + now.dx + ex * d, ball[2] + now.dz + ez * d, here + FOOT + d);
+          const tip = ground.under(ball[0] + now.dx + ex * d, ball[2] + now.dz + ez * d, here + FOOT + d, true);
           if (tip < top) least = Math.max(least, tip - Math.max(low, 0));
         }
         least = Math.min(least, now.y + CLIMB * dt);

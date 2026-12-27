@@ -73,14 +73,15 @@ export class Stand {
     this.last = y;
   }
 
-  /** Height of a sole that stands at a point `ahead` metres before the person, or behind them. */
-  under(x: number, z: number, ahead: number): number {
+  /** Height of a sole that stands at a point `ahead` metres before the person, or behind them. With `any` also where nobody would step. */
+  under(x: number, z: number, ahead: number, any = false): number {
     const { person, slope } = this;
     const near = person.y + slope * ahead;
     const level = this.level(x, z, near);
     const snow = this.loose(x, z);
-    // Further up or down than any stairs lead: a wall or a ledge, where nobody puts a foot.
-    return (Math.abs(level - person.y) < 0.32 + 0.65 * Math.abs(ahead) ? level : near) + snow - sinkIn(snow);
+    // Further up or down than any stairs lead: a wall or a ledge, where nobody puts a foot. Measured from the steady
+    // height, or a curb under the person would change what the feet can reach.
+    return (any || Math.abs(level - this.y) < 0.32 + 0.65 * Math.abs(ahead) ? level : near) + snow - sinkIn(snow);
   }
 
   private level(x: number, z: number, near = this.person.y): number {

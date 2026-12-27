@@ -1,5 +1,5 @@
-import { BlendMode, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, NormalBlending, PlaneGeometry, type Node } from "three/webgpu";
-import { cos, exp, float, instancedBufferAttribute, length, mrt, positionGeometry, sin, smoothstep, uniform, varying, vec2, vec3, vec4 } from "three/tsl";
+import { DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NodeMaterial, PlaneGeometry, type Node } from "three/webgpu";
+import { cos, exp, float, instancedBufferAttribute, length, positionGeometry, sin, smoothstep, uniform, varying, vec2, vec3 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { BONE, type Motion } from "./motion";
@@ -16,7 +16,7 @@ export class Marks {
   private readonly patches: Flat | null;
   private readonly prints: Flat | null;
   /** Phase of everybody's walk a moment ago, by row. */
-  private readonly phases = new Float32Array(512).fill(NaN);
+  private readonly phases = new Float64Array(512).fill(NaN);
   private lefts = false;
   private rights = false;
   private next = 0;
@@ -26,6 +26,8 @@ export class Marks {
   private readonly heel: [number, number, number] = [0.5, 0.5, 0.5];
   private readonly ball: [number, number, number] = [0.5, 0.5, 0.5];
   private readonly clock = uniform(0);
+  /** Metres of snow that the prints were made in. */
+  private depth = 0;
 
   constructor(private readonly world: World, private readonly motion: Motion) {
     const laptop = world.tier === "laptop";
@@ -38,8 +40,13 @@ export class Marks {
   update(dt: number, people: CrowdRenderer): void {
     const { world, patches, prints } = this;
     // Falling snow fills old prints.
-    const { precipitation, intensity } = world.weather;
+    const { precipitation, intensity, snowDepth } = world.weather;
     this.clock.value += dt * (precipitation === "snow" ? 1 + intensity * 4 : 1);
+    // Somebody chose other weather: old prints would hang in the air or lie under the snow.
+    if (Math.abs(snowDepth - this.depth) > 0.03) {
+      this.depth = snowDepth;
+      this.clock.value += LASTS;
+    }
     if (patches) patches.count = 0;
     for (const { actor, distance, visible } of people.seen) {
       if (distance > 45) break;
@@ -148,16 +155,9 @@ class Flat {
   }
 }
 
-/**
- * For see-through things: keeps the motion and the shares of light that what lies below has written beside its colour, by
- * blending with a weight (the last number) of 0. Without this the whole square loses its contact shading and shows as a bright plate.
- */
-export const keepBelow = () => mrt({ velocity: vec4(0) }).setBlendMode("velocity", new BlendMode(NormalBlending));
-
 /** Lays a square on sloping ground. */
 function lay(material: NodeMaterial, spot: V4, slope: V2, offset: V2): void {
   material.positionNode = spot.xyz.add(vec3(offset.x, offset.dot(slope), offset.y)) as unknown as V3;
-  material.mrtNode = keepBelow();
 }
 
 /** Light kept from the ground by the body above it, and darker right at each sole that touches it. */
@@ -200,5 +200,7 @@ function print(spot: V4, more: V4, clock: F): NodeMaterial {
   const lit = edge.mul(lean.negate().max(0)).mul(0.22);
   material.colorNode = shared.skyLight.rgb.add(shared.sunColour.rgb.mul(0.8)).div(Math.PI).mul(lit.div(dark.add(lit).max(0.001)));
   material.opacityNode = dark.add(lit).mul(depth).mul(smoothstep(1, 0.6, age)).mul(age.lessThan(1).select(1, 0));
+  // Beside its colour every point writes what lighting needs for contact shading. The empty rest of the square must not, or it shows as a pale plate.
+  material.alphaTest = 0.015;
   return material;
 }
