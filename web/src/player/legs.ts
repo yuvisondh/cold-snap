@@ -49,8 +49,10 @@ const CLIMB = 3;
 const STRETCH = 0.998;
 /** Metres that a heel and the hips give way when a leg is too short. */
 const [TOES, SQUAT] = [0.09, 0.16];
-/** How quickly a change of plan is worked off, 1/s. */
-const QUICK = 16;
+/** The same for a foot that lands ahead: down from a ledge the knee behind bends until it is there. */
+const DEEP = 0.34;
+/** How quickly a change of plan is worked off, 1/s, and the hips give way: later than this the foot would be off the ground. */
+const [QUICK, GIVE] = [16, 26];
 
 /** Where a foot stands: height of the sole below the ankle, metres moved, and metres up for each metre to its tip. */
 interface Hold { y: number; dx: number; dz: number; tilt: number }
@@ -117,11 +119,12 @@ export class Legs {
       const away = Math.hypot(hip[0] - flat[0] - now.dx, hip[2] - flat[2] - now.dz);
       const short = Math.max(hip[1] - flat[1] - now.y + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)), 0);
       // The foot behind goes up on its toes before the hips come down.
-      const behind = foot.down && (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez < 0;
+      const ahead = (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez;
+      const behind = foot.down && ahead < 0;
       foot.toes = Math.max(behind ? Math.min(short, TOES) : 0, fresh ? 0 : foot.toes * Math.exp(-QUICK * dt));
-      need = Math.max(need, short - foot.toes);
+      need = Math.max(need, Math.min(short - foot.toes, SQUAT + (DEEP - SQUAT) * clamp(1 + ahead / 0.25, 0, 1)));
     });
-    this.drop += (Math.min(need, SQUAT) - this.drop) * (fresh ? 1 : 1 - Math.exp(-QUICK * dt));
+    this.drop += (need - this.drop) * (fresh ? 1 : 1 - Math.exp(-(need > this.drop ? GIVE : QUICK) * dt));
     const drop = this.drop > 0.001 ? this.drop : 0;
     any ||= feet.some(({ now }) => Math.abs(now.y - ground.base) + Math.abs(now.dx) + Math.abs(now.dz) + Math.abs(now.tilt) > 0.002);
     if (!any && !drop) return;
@@ -177,7 +180,7 @@ export class Legs {
         const along = ground.base + ground.slope * here;
         plan = (into) => {
           const lift = to.y > from.y ? smooth(t * 2) : smooth(t * 1.7 - 0.7);
-          into.y = along + held(from.y + (to.y - from.y) * lift - along);
+          into.y = along + held(from.y + (to.y - from.y) * lift - along, to.y < from.y);
           for (const key of ["dx", "dz", "tilt"] as const) into[key] = from[key] + (to[key] - from[key]) * share;
         };
         plan(planned);
@@ -322,9 +325,9 @@ const across = (a: Point, b: Point): Point => {
   const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   return [a[0] - b[0] * d, a[1] - b[1] * d, a[2] - b[2] * d];
 };
-/** Metres of a foot above or below the body's way: as they are up to a point, and never past a limit. */
-const held = (y: number): number => {
-  const [free, most] = y > 0 ? [0.2, 0.34] : [0.3, 0.5];
+/** Metres of a foot above or below the body's way: as they are up to a point, and never past a limit. A foot left behind on a ledge comes down with the body. */
+const held = (y: number, falls: boolean): number => {
+  const [free, most] = y < 0 ? [0.3, 0.5] : falls ? [0.12, 0.2] : [0.2, 0.34];
   return Math.abs(y) < free ? y : Math.sign(y) * (free + (most - free) * Math.tanh((Math.abs(y) - free) / (most - free)));
 };
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high);
