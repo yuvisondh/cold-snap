@@ -2,7 +2,7 @@
 windows that turn the corner, and a glass bay with red fins stands where two wings meet. World heights."""
 from buildings.room_rows import skin
 
-BLUE, RED, WHITE, PANEL = "metal#6f8494", "metal#c8213a", "metal#dfe4e6", "metal#d3dcdc"
+BLUE, RED, WHITE, PANEL = "plastic#4c6a80", "plastic#a81238", "metal#dfe4e6", "plastic#d3dcdc"
 GLASS, FRAME, ROOF = "glass#6d828c", "metal#cfd4d6", "gravel#a7a8a6"
 FIRST, FLOOR, TOP = 0.1, 2.95, 26.81
 CROWN = FIRST + 8 * FLOOR + 0.35  # The blue top storey stands over the cut corners.
@@ -30,15 +30,20 @@ def face(wall, start, red, skip=()):
         n = int((wall.width - red - 1.0) / 2.62)
         return [(*turn(red + 1.0 + i * 2.62 + u, red + 1.95 + i * 2.62 + u), (1.0,)) for i in range(n) for u in [(0.0, 0.8, 0.35, 1.0)[k % 4] + rng.choice((0, 0, 0.3))]]
 
-    skin(wall, *turn(0.0, red), wall.bottom, CROWN, rows(end), RED, GLASS, FRAME, line="metal#a01a2f")
-    skin(wall, *turn(red, wall.width), wall.bottom, CROWN, rows(rest) if long else [], BLUE, GLASS, FRAME, line="metal#596b79")
+    skin(wall, *turn(0.0, red), wall.bottom, CROWN, rows(end), RED, GLASS, FRAME, line="metal#8a1229")
+    if b.level == 0:  # Pale trim where the colours meet.
+        a, e = turn(red - 0.05, red + 0.05)
+        wall.sheet(a, e, wall.bottom, CROWN, 0.03, FRAME, body=False)
+    skin(wall, *turn(red, wall.width), wall.bottom, CROWN, rows(rest) if long else [], BLUE, GLASS, FRAME, line="metal#3c5060")
 
 
 def crown(wall):
     """The top storey: blue all round."""
     n, low = int((wall.width - 1.0) / 2.62), FIRST + 8 * FLOOR + 0.75
     spots = [(1.6 + i * 2.62 + 0.4 * (i % 3 == 1), 2.55 + i * 2.62 + 0.4 * (i % 3 == 1), (1.0,)) for i in range(n)]
-    skin(wall, 0, wall.width, CROWN, wall.top, [(low, low + 1.65, [s for s in spots if s[1] < wall.width - 0.6])], BLUE, GLASS, FRAME, line="metal#596b79")
+    skin(wall, 0, wall.width, CROWN, wall.top, [(low, low + 1.65, [s for s in spots if s[1] < wall.width - 0.6])], BLUE, GLASS, FRAME, line="metal#3c5060")
+    if wall.b.level == 0:
+        wall.sheet(0, wall.width, CROWN, CROWN + 0.07, 0.03, FRAME, body=False)
 
 
 def bay(wall):
@@ -88,7 +93,7 @@ def build(b):
             foot.fill(RED)
             for floor in (*floors, top):
                 plate, band = floor.rows(1.65, None)
-                plate.fill("metal#a9b8c1")
+                plate.fill("plastic#a9b8c1")
                 band.fill(RED)
         elif first or last:
             face(wall, 1 if first else -1, 7.0 if wall.width > 30 else 10.6, skip=(0,) if wall.facing == "NE" else ())  # The mapped door is there.

@@ -2,6 +2,8 @@
 entrance cube, the dark blue mirror box of CCIT, and ICT with its silver blades."""
 import math
 
+from kit import city
+
 BROWN, PALE, STONE, CONCRETE = "precast#a48b7b", "precast#cdb9a6", "precast#8d877f", "precast#bfbcb4"
 SILVER, WHITE, DARK, GOLD, PURPLE, RED = "metal#bfc3c8", "metal#e2e5e4", "metal#262c33", "metal#dda62e", "metal#5b5566", "metal#a93a33"
 TEAL, SKIRT, BLUE, BLOCK = "glass#5b8a83", "glass#476a66", "glass#1f3d63", "brick#a3917a"
@@ -187,6 +189,15 @@ def old_blocks(b, at):
         plant = at(x, z, top)
         for wall in plant.walls:
             wall.cell.panels(PALE, 1.6, 7.0, gap=0.05)
+    # The stair head beside that room, with its steep west side.
+    head = lambda f: all(-264.7 < p[0] < -259.5 and 20.5 < p[1] < 23.7 and -167.7 < p[2] < -162.9 for p in f)
+    b.city_faces(lambda kind, n, f: head(f) and kind == "wall", PALE, PALE)
+    # Its slope in strips, so that the shade at the foot stays there.
+    foot, end, ridge, back = next(f for f in b.faces if head(f) and 0.3 < city.newell(f)[0][1] < 0.95)
+    strips = [[tuple(p[k] + (q[k] - p[k]) * t for k in range(3)) for p, q in ((foot, back), (end, ridge))] for t in (0, 0.12, 0.3, 0.7, 1)]
+    for (a, c), (d, e) in zip(strips, strips[1:]):
+        b.mesh.face(PALE, (a, c, e, d), [(p[2], p[1] * 1.4) for p in (a, c, e, d)], 0, 0.2, 0.5, None, True)
+    b.city_faces(lambda kind, n, f: head(f) and n[1] > 0.95, TAN, PALE)
     # Lecture theatres and cafe between D and E: a sawtooth of blank panels and tall glass.
     for wall in at(-240, -245, 13.4).walls:
         if wall.facing == "NW":
@@ -786,7 +797,6 @@ def build(b):
 
     def at(x, z, top):
         """The block over a spot whose roof is nearest to `top`."""
-        from kit import city
         return min((k for k in blocks if city.inside(k.outline, x, z)), key=lambda k: abs(k.top - top))
 
     # The north lecture theatre stands on a smaller base.
