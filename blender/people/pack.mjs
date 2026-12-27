@@ -117,6 +117,16 @@ function rings(mesh, tri, cuts, sides) {
   return [Uint32Array.from(out), marks];
 }
 
+/** Leaves out the turned-in hem and the inside of the collar, which would come through a simpler jacket as dark notches. */
+function outer(mesh, tri) {
+  const torso = 0.56; // the lower edge of a jacket's body in its picture (`rect` in wardrobe.py). Sleeves lie below it.
+  const middle = tri.reduce((sum, i) => sum + mesh.pos[i * 3 + 2], 0) / tri.length;
+  return tri.filter((_, i) => {
+    const three = tri.subarray(i - (i % 3), i - (i % 3) + 3);
+    return three.some((p) => mesh.uv[p * 2 + 1] > torso) || three.reduce((sum, p) => sum + mesh.normal[p * 3] * mesh.pos[p * 3] + mesh.normal[p * 3 + 2] * (mesh.pos[p * 3 + 2] - middle), 0) > 0;
+  });
+}
+
 /** The number of the piece of cloth each triangle belongs to: a shirt's hem, trousers and shoes may touch without being joined. */
 function cloths(mesh, tri) {
   const parent = new Map(), place = (p, i) => `${mesh.tag[tri[i - (i % 3)] * 2]},${[0, 1, 2].map((k) => Math.round(mesh.pos[p * 3 + k] * 2e4))}`;
@@ -276,7 +286,7 @@ const index = parts.map((part) => {
   const mesh = weld(part);
   const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part);
   const face = ["head", "toque", "pompom"].includes(part.kind);
-  const outside = face || part.kind === "body" ? open(mesh, near) : near;
+  const outside = face || part.kind === "body" ? open(mesh, near) : part.kind === "jacket" ? outer(mesh, near) : near;
   const smaller = face ? shrinkHead : shrink;
   const clothed = (tri) => (part.kind === "legs" || part.kind === "body" ? plain(mesh, tri, near) : tri);
   const small = smaller(mesh, outside, WANT[part.kind][1], part);

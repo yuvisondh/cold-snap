@@ -44,8 +44,9 @@ const LEVELS = {
   phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
 };
 /**
- * How much nearer to the eye scarves and packs are drawn, and how much further away what a jacket covers, metres: close by,
- * at the middle distance and far away. The simple shapes of jackets are not exact enough to lie under or over them everywhere.
+ * How much nearer to the eye scarves and packs are drawn, metres: close by, at the middle distance and far away. What a jacket
+ * covers is drawn as much further away, and trousers twice as much, as shirts hang over them. The simple shapes are not exact
+ * enough to lie over each other everywhere.
  */
 export const LIFT = [0, 0.015, 0.045];
 /** Furthest a person is drawn at all: about four pixels tall. */
@@ -262,8 +263,9 @@ export class CrowdRenderer {
         if (lift) {
           // Along the line of sight, so that nothing changes its shape or its place in the picture.
           const is = (name: Slot) => slot.equal(SLOTS.indexOf(name));
-          const hips = is("top").or(is("bottom")).and(spot.y.greaterThan(0.6)).and(spot.y.lessThan(1));
-          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, hips.select(-lift, 0))).toVar();
+          const hips = spot.y.greaterThan(0.6).and(spot.y.lessThan(1));
+          const under = hips.select(is("bottom").select(-2 * lift, is("top").select(-lift, 0)), 0);
+          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, under)).toVar();
           at.addAssign(nearer);
           if (moves) was.addAssign(nearer);
         }
