@@ -384,7 +384,7 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     // Water and wet paving mirror what stands around them, as far as that can be seen.
     out.pool.assign(open.max(damp.mul(hard).mul(snow.oneMinus())).mul(smoothstep(90, 45, away)));
     // Blades shade each other, so a lawn hardly mirrors the sky; without this it turns grey a few metres away.
-    out.gloss.assign(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus()).mul(damp.mul(-0.5).add(1))));
+    out.gloss.assign(mix(float(1), float(0.12), lawn.mul(snow.oneMinus()).mul(open.oneMinus())));
     out.scatter.assign(vec4(vec3(0.5, 0.7, 1).mul(snow).mul(0.55), 0));
     return colour.clamp(0.012, 0.85);
   })();

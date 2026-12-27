@@ -182,7 +182,9 @@ export function grassMaterial(tex: Sampler): SurfaceMaterial {
     // Blades share the lawn's upward light instead of flickering with their own flat faces.
     const lift = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
     out.normal.assign(bump(mix(plain, lift, 0.55).normalize(), vec3(0), vec3(0), vec2(0.5), 0));
-    out.rough.assign(mix(float(0.8), float(0.35), shared.wetness));
+    // Drops sit on blades that stand every way: a wet lawn is darker and greener, never a mirror for the sky.
+    colour.mulAssign(shared.wetness.mul(-0.22).add(1));
+    out.rough.assign(mix(float(0.8), float(0.6), shared.wetness));
     out.metal.assign(0);
     out.open.assign(height.mul(0.6).add(0.4));
     out.scatter.assign(vec4(mix(vec3(1, 0.9, 0.6), vec3(0.9, 1.15, 0.35), shared.leaves), height.mul(0.7)));
