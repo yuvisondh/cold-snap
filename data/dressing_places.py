@@ -10,11 +10,11 @@ Only positions were read off the pictures. No picture, or part of one, is in thi
 
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
-    (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (115, -77, 10),
+    (76, 34, 17), (40, -1, 13), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
     (-118, 71, 13), (-192, 64, 9), (-168, 21, 9), (-150, 27, 11), (-160, 12, 8), (-171, -213, 14),
     (-356.5, 226.5, 9), (-587.4, 229, 6), (-448, 304.8, 4),
-    # In front of the wooden doors of Craigie Hall G.
-    (-77.5, 70.5, 3.5),
+    # In front of the wooden doors of Craigie Hall G, and of the main doors of Science B.
+    (-77.5, 70.5, 3.5), (-10.4, -133.7, 2),
 ]
 
 # The rules know nothing of slopes. What they put on a bank is left out again at the end, so that nothing else moves.
@@ -61,8 +61,10 @@ SWANN_MALL = [
 
 LANDMARKS = [
     ("bin", 48.6, -50.6, 200, 3, {}),
-    ("stone", 110.9, -73.4, 40, 3, dict(n=1.2, c="#c2a883")), ("stone", 112.5, -71.6, 130, 3, dict(n=0.9, c="#b89f7c")),
-    ("stone", 121.6, -72.4, 80, 3, dict(n=1.4, c="#c2a883")), ("stone", 123.4, -75.2, 200, 3, dict(n=1.0, c="#ad9574")), ("stone", 109.6, -76.3, 300, 3, dict(n=0.8, c="#b89f7c")),
+    # Blocks of sandstone on the plaza with the white columns: before their near end, on the east side, and three small ones north of it.
+    ("sandstone", 88.6, -90.0, 40, 3, dict(n=1.1, c="#c2a883")), ("sandstone", 90.4, -90.5, 130, 3, dict(n=1.2, c="#b89f7c")),
+    ("sandstone", 92.2, -91.0, 80, 3, dict(n=1.0, c="#c2a883")), ("sandstone", 104.7, -89.7, 200, 3, dict(n=1.3, c="#cbb896")), ("sandstone", 103.4, -87.6, 235, 3, dict(n=1.5, c="#c2a883")),
+    ("sandstone", 107.2, -97.0, 20, 3, dict(n=0.9, c="#c2a883")), ("sandstone", 107.0, -98.4, 100, 3, dict(n=1.0, c="#b89f7c")), ("sandstone", 108.3, -97.9, 250, 3, dict(n=0.8, c="#c2a883")),
 ]
 
 QUAD = [
@@ -98,8 +100,11 @@ ISLANDS = [(x, z, more["n"] / 2) for k, x, z, _, _, more in STUDENT_CENTRE if k 
 
 SCIENCE = [
     # Walk along Science A: two bicycle racks by the wall, low lights along the juniper bed on the other side.
-    ("rack", 60.0, -96.85, 152, 3, dict(n=4, c="black")), ("rack", 74.0, -104.2, 152, 3, dict(n=4, c="black")),
+    ("rack", 60.23, -96.41, 152, 3, dict(n=4, c="black")), ("rack", 74.0, -104.2, 152, 3, dict(n=4, c="black")),
     ("bollard_lit", 63.2, -92.2, 332, 3, {}), ("bollard_lit", 75.5, -99.2, 332, 3, {}), ("bollard_lit", 88.5, -107.0, 332, 3, {}), ("bollard_lit", 101.5, -114.4, 332, 3, {}),
+    # Front of Science B in a photograph of about 2015: a wide square tub before the glass, benches and a rack along the brick wall.
+    ("tub", -16.6, -129.8, 161, 3, dict(n=2)), ("bench_back", -6.2, -135.2, 181, 3, dict(c="grey")), ("rack", -2.2, -135.2, 1, 3, dict(n=6, c="black")),
+    ("bench_back", 2.0, -135.3, 181, 3, dict(c="grey")),
 ]
 
 EDUCATION = [
@@ -132,7 +137,9 @@ MAPPED = [
     ("bird", 72.28, -42.28, 180, 5, {}),
     ("painted_rock", 50.6, -48.75, 200, 4, {}),
     ("garden_ring", 112.8, 9.65, 0, 5, {}),
-    ("colonnade", 115.42, -77.54, 200, 4, {}),
+    # The map has the white columns on a lawn 25 m further east. Two photographs (about 2014 and 2016) show them on the round
+    # plaza of the City's map, seen from the end in one and from the front in the other.
+    ("colonnade", 95.5, -95.0, 148, 4, {}),
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
@@ -148,6 +155,8 @@ RUNS = [
     # Sides of the raised walk to Professional Faculties, along the City's parapets, standing on its paving (`decks` in data/osm/streets.json).
     ("bridge", [(78.4, 47.55), (91.7, 70.74)], 5, dict(y=[0.1, 1.23])),
     ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[0.1, 1.23])),
+    # Low wall round the north-west side of the plaza with the white columns, along its edge on the City's map.
+    ("seat_wall", [(86.25, -92.3), (86.4, -93.0), (87.55, -94.8), (92.4, -99.35), (93.45, -100.0), (96.8, -101.3), (98.95, -102.1)], 3, {}),
     # Yellow rope behind the bicycles by the engineering doors.
     ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, dict(s="winter")),
 ]
@@ -159,6 +168,8 @@ MAPPED_RUNS = [
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
     ("cable", [(-122.85, 66.31), (-126.05, 80.25)], 5, {}),
     ("cable", [(-127.35, 66.01), (-129.9, 77.34)], 3, {}),
+    # The pool west of the foot bridge, between its lawn and the water: open like the other one, whose edge photographs show.
+    ("rim", [(-127.45, 66.01), (-136.46, 66.53), (-130.01, 77.34)], 3, {}),
     # Sides of the raised walk from the end of its parapets to the terraces of Murray Fraser Hall and Professional Faculties, whose
     # models have the rest of these rails. The map has both, on the east 1 m too far in; how they look there is a guess.
     ("guard", [(94.25, 75.77), (92.71, 73.03), (91.7, 70.74)], 4, dict(y=[1.42, 1.34, 1.23])),
