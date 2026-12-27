@@ -53,6 +53,12 @@ test("a step-free way says at once what it cannot promise, in all three places",
   expect(sheet.indexOf("Steep part.")).toBeLessThan(sheet.indexOf("Go"));
 });
 
+test("a step that is steep and not checked on site says both", async () => {
+  const { route, sheet } = await ways("GR", true);
+  expect(route.steps.some((s) => s.steep && s.unsure)).toBe(true);
+  expect(sheet).toContain("Steep part. Not checked on site");
+});
+
 test("the same way without that wish says nothing of it", async () => {
   const { panel, sheet, said } = await ways("ICT", false);
   for (const words of [panel, sheet, said]) expect(words).not.toMatch(HINTS);
