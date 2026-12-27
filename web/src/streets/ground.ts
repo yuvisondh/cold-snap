@@ -141,6 +141,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Dirt and wear handed to the materials: openness, wear, dirt, extra low spot. */
   const groundWear = varying(vec4(1, 0, 0, 0), "vGroundWear");
   const snowWear = varying(vec4(1, 0, 0, 0), "vSnowWear");
+  /** The same sum as `crumbled` below, without its finest crumbs. Per vertex, because the ground has no room for another texture per pixel. */
+  const groundSnow = varying(float(-1), "vGroundSnow");
+  /** Grass is covered right up to the edge of a walk, where the bank is still too low to count. */
+  const film = (m: V4): Float => shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03)) as unknown as Float;
 
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
@@ -193,6 +197,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
       const n = bumps(p as unknown as V2);
       const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
+      groundSnow.assign(mix(float(-1), snowOn(p as unknown as V2, m as unknown as V4).max(film(m as unknown as V4)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.0225)), keep));
       groundWear.assign(vec4(1, track.mul(1.1), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
@@ -207,16 +212,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const m = around(p).toVar();
-    // Grass is covered right up to the edge of a walk, where the bank is still too low to count.
-    const film = shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03));
-    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4).max(film).add(crumbs.mul(0.045)).sub(0.002), -1);
-  });
-  /** How white the ground under and beside the sheet is: trodden slush turns to snow before the sheet begins. */
-  const whitened = Fn(() => {
-    const near = within(positionWorld.xz as unknown as V2).toVar();
-    const white = float(0).toVar();
-    If(shared.snowDepth.greaterThan(0.004).and(near.greaterThan(0)), () => { white.assign(smoothstep(-0.03, 0, crumbled()).mul(near)); });
-    return white;
+    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4).max(film(m as unknown as V4)).add(crumbs.mul(0.045)).sub(0.002), -1);
   });
 
   /**
@@ -287,7 +283,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     if (!snow) {
       material.maskNode = there() as never;
       material.layNode = lay();
-      material.snowNode = whitened();
+      // Trodden slush turns white before the sheet begins.
+      material.snowNode = smoothstep(-0.034, 0, groundSnow).mul(step(0.004, shared.snowDepth));
     }
     else {
       material.maskNode = crumbled().greaterThan(0) as never;
