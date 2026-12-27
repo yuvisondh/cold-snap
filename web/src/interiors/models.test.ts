@@ -77,7 +77,7 @@ test.runIf(existsSync(MODELS))("no wall of a building model stands across a corr
   const wrong = new Map<string, string>();
   const ray = new Ray();
   const hit = new Vector3();
-  for (const id of (await current())) {
+  for (const id of await current()) {
     const bytes = gunzipSync(readFileSync(new URL(`${id}-0.glb.gz`, MODELS)));
     const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, "");
     scene.updateMatrixWorld(true);

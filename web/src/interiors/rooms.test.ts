@@ -20,13 +20,13 @@ function* square(name: string, families = ["paint"]): Generator<void, Baked> {
 }
 
 /** Rooms, and the numbers of the squares that each material shows. */
-function start(make = (_: string, name: string) => square(name)) {
+function start(make = (_: string, name: string) => square(name), ready: (family: string) => boolean = () => true) {
   vi.spyOn(performance, "now").mockImplementation(() => clock);
   const shown = new Map<string, number[]>();
   const rooms = new Rooms(make, (family, geometry, visible) => {
     const { array } = geometry.getAttribute("position");
     shown.set(family, visible ? Array.from({ length: array.length / 9 }, (_, i) => array[i * 9]!) : []);
-  });
+  }, ready);
   return { rooms, shown };
 }
 
@@ -90,4 +90,22 @@ test("a new material is handed over hidden before it is in sight, and hidden aga
   expect(shown.get("brick")).toEqual([2]);
   rooms.update(wish(1), [], true);
   expect(shown.get("brick")).toEqual([]);
+});
+
+test("rooms wait for the surface of a new material, but not for ever and not after a jump", () => {
+  const surfaces = new Set(["paint"]);
+  const { rooms, shown } = start((_, name) => square(name, name === "1" ? ["paint"] : ["paint", "brick"]), (family) => surfaces.has(family));
+  rooms.update(wish(1), [], true);
+  for (let i = 0; i < 40; i++) rooms.update(wish(1, 2), [], false);
+  expect([shown.get("paint"), shown.get("brick")]).toEqual([[1], []]);
+  surfaces.add("brick");
+  for (let i = 0; i < 3; i++) rooms.update(wish(1, 2), [], false);
+  expect([shown.get("paint"), shown.get("brick")]).toEqual([[1, 2], [2]]);
+
+  surfaces.delete("brick");
+  rooms.update(wish(1), [], true);
+  for (let i = 0; i < 200; i++) rooms.update(wish(1, 3), [], false);
+  expect(shown.get("brick")).toEqual([3]);
+  rooms.update(wish(4), [], true);
+  expect(shown.get("brick")).toEqual([4]);
 });

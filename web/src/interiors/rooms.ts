@@ -8,6 +8,8 @@ export type Wish = readonly [kind: Kind, name: string];
 /** Milliseconds a frame spends on rooms that are in sight, and on rooms that will be. */
 const NOW = 2;
 const AHEAD = 1;
+/** Frames that finished rooms wait for the surfaces of new materials, so that one that never gets ready cannot hold them back. */
+const PATIENCE = 90;
 
 /** The first triangle of a part. */
 const sample = (p: Part): Part => ({
@@ -26,8 +28,14 @@ export class Rooms {
   /** What each material's geometry was joined from. */
   private readonly shown = new Map<string, Part[]>();
   private key = "";
+  private waited = 0;
 
-  constructor(private readonly make: (kind: Kind, name: string) => Generator<void, Baked>, private readonly show: (family: string, geometry: BufferGeometry, visible: boolean) => void) {}
+  /** `ready` says whether a material that was shown or handed over can be drawn without holding up a frame. */
+  constructor(
+    private readonly make: (kind: Kind, name: string) => Generator<void, Baked>,
+    private readonly show: (family: string, geometry: BufferGeometry, visible: boolean) => void,
+    private readonly ready: (family: string) => boolean,
+  ) {}
 
   /** Makes everything again, bit by bit, because the floors got wet or dry. */
   renew(): void {
@@ -56,8 +64,11 @@ export class Rooms {
       } else {
         const wish = missing(late ? wanted : next);
         if (wish) this.making = { wish, work: this.make(...wish) };
-        else if (late) [this.joining, this.key] = [this.swap(wanted.map(([kind, name]) => this.made[kind].get(name)!)), key];
-        else return;
+        else if (late) {
+          const parts = wanted.map(([kind, name]) => this.made[kind].get(name)!);
+          if (!jump && !parts.every((baked) => [...baked.keys()].every(this.ready)) && this.waited++ < PATIENCE) return;
+          [this.joining, this.key, this.waited] = [this.swap(parts), key, 0];
+        } else return;
       }
       if (performance.now() - start > (late ? (jump ? Infinity : NOW) : AHEAD)) return;
     }
