@@ -1,3 +1,5 @@
+import rail from "../../../data/osm/rail.json";
+import { across, PLATFORM } from "../vehicles/place";
 import type { GroundKind } from "../world/ground";
 import type { World } from "../world/world";
 import type { Under } from "./camera";
@@ -13,6 +15,7 @@ export function footingOf(world: World, roofs: Roofs): Footing {
     // Ploughed heaps carry a person and stop the camera like the ground does.
     heightAt: (x, z) => world.heightAt(x, z) + world.heapAt(x, z),
     heapAt: (x, z) => world.heapAt(x, z),
+    surveyAt: (x, z) => world.terrain.heightAt(x, z),
     snowAt: (x, z) => world.snowAt(x, z),
     slipAt(x, z) {
       const { temperature, wetness, snowDepth } = world.weather;
@@ -55,11 +58,28 @@ const SOUNDS: Record<GroundKind, string> = {
   grass: "grass", road: "asphalt", paved: "asphalt", sidewalk: "concrete", concrete: "concrete", path: "asphalt", gravel: "gravel", water: "water", building: "tile",
 };
 
+/** Half the width of the bed of stones under a track. */
+const BED = 3.1;
+
+/** Whether something solid at this height is the stones of the tracks, not the platform beside them or a bridge above. */
+function onStones(world: World, x: number, y: number, z: number): boolean {
+  const along = across(x, z)[0] - PLATFORM.start;
+  const beside = along > 0 && along < PLATFORM.end - PLATFORM.start;
+  if (y > (beside ? PLATFORM.y + along * PLATFORM.slope - PLATFORM.step / 2 : world.terrain.heightAt(x, z) + 1)) return false;
+  return (rail.tracks as { points: number[][] }[]).some(({ points }) => points.some(([bx, bz], i) => {
+    if (!i) return false;
+    const [ax, az] = points[i - 1]!;
+    const [dx, dz] = [bx! - ax!, bz! - az!];
+    const t = clamp(((x - ax!) * dx + (z - az!) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    return Math.hypot(x - ax! - dx * t, z - az! - dz * t) < BED;
+  }));
+}
+
 /** What a footstep sounds like here: one of SOUNDS, or snow, ice, deck. */
 export function soundUnder(world: World, footing: Footing, { x, y, z, indoors }: Walker): string {
   if (indoors) return "tile";
   if (world.heapAt(x, z) > 0.05) return "snow";
-  if (y > world.heightAt(x, z) + 0.3) return "deck";
+  if (y > world.heightAt(x, z) + 0.3) return onStones(world, x, y, z) ? "gravel" : "deck";
   if (footing.snowAt(x, z) > 0.015) return "snow";
   if (footing.slipAt(x, z) > 0.5) return "ice";
   return SOUNDS[world.ground.kindAt(x, z)];
