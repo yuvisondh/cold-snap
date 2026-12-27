@@ -174,7 +174,7 @@ export async function create(world: World): Promise<Module> {
       // Only a real cut starts a new picture: other light, or the eye in another place. Nothing on campus moves 5 m in a frame.
       image.render(renderer, scene, camera, exposure, pace.dt, rush === RUSH - 1 || eye.distanceTo(seen) > 5, now);
       seen.copy(eye);
-      if (!now) mirror?.update(renderer, scene, image.outputs, eye);
+      if (!now) mirror?.update(renderer, scene, image.outputs, eye, pace.dt);
       scene.matrixWorldAutoUpdate = true;
     },
   };

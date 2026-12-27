@@ -120,11 +120,15 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
       const share = around.a.clamp(0.05, 1);
       return sky.soft(direction, roughness).mul(share).add(around.rgb.div(Math.PI).mul(share.oneMinus())) as unknown as Vec3;
     };
-    // Glass outdoors asks for more: once per pixel what a ray strikes, then the light from there for each pane.
-    const real = mirror && !hasRoomLight(builder) ? {
+    // Glass and puddles outdoors ask for more. A puddle lies near the viewer, and what stands beside it must join its
+    // image there, so it first looks for what the ray strikes, once per pixel. Glass must above all keep lines straight.
+    const real = !mirror || hasRoomLight(builder) ? {} : (builder.material as { poolNode?: unknown }).poolNode ? {
       hit: (direction: Vec3) => mirror.hit(direction),
       mirror: (direction: Vec3, roughness: Float, hit: Vec4) => mirror.look(direction, roughness, hit),
-    } : {};
+    } : {
+      hit: () => vec4(0) as unknown as Vec4,
+      mirror: (direction: Vec3, roughness: Float) => mirror.pane(direction, roughness),
+    };
     context.lightingModel.indirectRadiance(Object.assign(at, real), builder);
     return undefined;
   }
