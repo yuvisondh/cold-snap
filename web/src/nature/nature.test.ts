@@ -10,7 +10,7 @@ import { growth, tallest } from "./grass";
 import { lying } from "./litter";
 import { sprigSheet } from "./pictures";
 import { hedges, plant, plantCampus, withMapped, without, type GardenFile, type OsmFile, type Plant, type PlantingFile, type TreeFile } from "./place";
-import { Library } from "./plants";
+import { BUDGET, Library } from "./plants";
 import { melt, surface } from "./sdf";
 import { straw } from "./season";
 import { growAll, growSprays } from "./species";
@@ -22,7 +22,7 @@ const place = () => plant(city.rows.slice(0, 400), () => 3, (kind) => ({ kind, s
 
 describe("shapes", () => {
   it("exist for every kind in the data, in the same order", () => {
-    expect([...Object.keys(kinds).filter((name) => name !== "clipped"), "boulder"]).toEqual(city.kinds);
+    expect([...Object.keys(kinds).filter((name) => !["clipped", "willow"].includes(name)), "boulder"]).toEqual(city.kinds);
   });
 
   it("come in at least three sizes per tree", () => {
@@ -51,6 +51,26 @@ describe("shapes", () => {
     }
   });
 
+  it("have a full crown on every side, as spruces in the open do", () => {
+    // Small ones have only a handful of boughs to a side.
+    for (const { leaves, height } of kinds.spruce!.shapes.filter((s) => s.height > 10)) {
+      const bands = Array.from({ length: 7 }, (_, band) => Array.from({ length: 6 }, (_, side) => {
+        let reach = 0;
+        for (let i = 0; i < leaves.length; i += 12) {
+          const [x, y, z] = [leaves[i]!, leaves[i + 1]!, leaves[i + 2]!];
+          const turn = (Math.atan2(z, x) / (2 * Math.PI) + 1) % 1;
+          if (Math.floor((y / height) * 10) === band + 1 && Math.floor(turn * 6) === side) reach = Math.max(reach, Math.hypot(x, z));
+        }
+        return reach;
+      }));
+      const mean = bands.map((sides) => sides.reduce((sum, r) => sum + r, 0) / 6);
+      bands.forEach((sides, band) => {
+        expect(Math.min(...sides) / mean[band]!, `${height} m, band ${band}`).toBeGreaterThan(0.65);
+        if (band) expect(mean[band]! / mean[band - 1]!, `${height} m, band ${band}`).toBeLessThan(1.1);
+      });
+    }
+  });
+
   it("grow the same on every visit", () => {
     const again = growAll();
     for (const name of ["elm", "spruce", "dogwood"]) expect(again[name]!.shapes[1]!.wood).toEqual(kinds[name]!.shapes[1]!.wood);
@@ -58,8 +78,28 @@ describe("shapes", () => {
   });
 });
 
+describe("pictures of twigs", () => {
+  it("stay in their frames, or leaves of one kind hang on the bare twigs of another", () => {
+    for (const { leaves, height } of growSprays()) {
+      let lowest = 0;
+      for (let i = 0; i < leaves.length; i += 12) {
+        const [, y, , length, , up, , half] = leaves.slice(i, i + 12) as unknown as number[];
+        lowest = Math.min(lowest, y! + Math.min(0, up! * length!) - half! * Math.sqrt(1 - up! ** 2));
+      }
+      // The few needles that still do are cut off there.
+      expect(lowest / height).toBeGreaterThan(-0.025);
+    }
+  });
+});
+
 describe("placement", () => {
   it("is the same on every visit", () => expect(place()).toEqual(place()));
+
+  it("keeps a low shrub as grown until 20 m away, but not each of a thousand reeds", () => {
+    const low = (juicy: boolean) => plant([[0, 0, 0, 0.8, 0.7, 0]], () => 0, (kind) => ({ kind, shape: 0, height: 1, spread: 0.8, evergreen: false, juicy }))[0]!;
+    expect(low(false).importance * BUDGET.laptop.impostor).toBeGreaterThan(20);
+    expect(low(true).importance * BUDGET.laptop.impostor).toBeLessThan(12);
+  });
 
   it("moves a guessed tree onto a mapped one instead of adding a second", () => {
     const file: TreeFile = { kinds: city.kinds, rows: [[10, 10, 0, 9, 3, 0.2]] };

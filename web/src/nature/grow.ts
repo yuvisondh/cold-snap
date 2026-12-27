@@ -396,8 +396,8 @@ export function conifer(seed: number, form: Conifer): Shape {
   spine.slice(1).forEach((p, i) => plant.piece(spine[i]!, thickness(spine[i]![1]), p, thickness(p[1]), 1, way[i], way[i + 1]));
 
   let turn = random() * 6;
-  // Sides where a neighbour, wind or snow has taken boughs: a direction, a height and how much is left there.
-  const scars = Array.from({ length: Math.round(form.ragged * 7) }, () => ({ spin: random() * 6.283, y: height * (0.1 + 0.4 * random()), tall: height * (0.05 + 0.09 * random()), left: 0.3 + 0.4 * random() }));
+  // Places where wind or snow has broken a few boughs: a direction, a height and how much is left there.
+  const scars = Array.from({ length: Math.round(form.ragged * 7) }, () => ({ spin: random() * 6.283, y: height * (0.1 + 0.4 * random()), tall: height * (0.015 + 0.02 * random()), left: 0.5 + 0.3 * random() }));
   const scarred = (spin: number, y: number) => scars.reduce((left, s) => (Math.abs(y - s.y) < s.tall && Math.cos(spin - s.spin) > 0.35 ? Math.min(left, s.left) : left), 1);
   for (let y = height * form.clear; y < height * 0.985; y += form.ring * (0.75 + random() * (0.5 + form.ragged * 0.7)) * (1 - 0.45 * (y / height))) {
     const t = y / height;
@@ -408,7 +408,7 @@ export function conifer(seed: number, form: Conifer): Shape {
     for (let b = 0; b < count; b++) {
       const spin = turn + ((b + (random() - 0.5) * 0.6) / count) * Math.PI * 2;
       const long = spread * form.crown(t) * (0.68 - form.ragged * 0.12 + random() * 0.42) * year * scarred(spin, y);
-      if (long < 0.08 || (form.tufts && random() < 0.3)) continue;
+      if (long < 0.08 || (form.tufts && random() < 0.15)) continue;
       const slope = form.low + (form.high - form.low) * t ** 0.8 + (random() - 0.5) * 0.22;
       const from = spineAt(y + (random() - 0.5) * form.ring * 0.5);
       bough(plant, form, from, spin, slope, long, Math.min(thickness(y) * 0.45, 0.005 + long * 0.005));
@@ -435,8 +435,8 @@ export function conifer(seed: number, form: Conifer): Shape {
   const top = spineAt(height);
   for (let i = 0; i < 5; i++) plant.sprig(add(top, [0, 1, 0], -0.12 * i), i ? lean([0, 1, 0], 0.5, i * 2.4) : [0, 1, 0], form.sprig * 0.9, form.tufts ? 1 : FINGER);
   for (let i = 0; i < 3; i++) plant.spray(add(top, [0, 1, 0], -form.spray * (0.55 + 0.1 * i)), i ? lean([0, 1, 0], 0.25, i * 3.1) : [0, 1, 0], form.spray * 0.6);
-  const middle = form.tufts ? 0.72 : 0.42;
-  return plant.finish([0, height * middle, 0], [spread, height * (form.tufts ? 0.35 : 0.6), spread], form.leaves);
+  const middle = form.tufts ? 0.62 : 0.42;
+  return plant.finish([0, height * middle, 0], [spread, height * (form.tufts ? 0.45 : 0.6), spread], form.leaves);
 }
 
 /** One bough: it droops with its own weight and turns up at the tip, with side twigs lying in a flat fan. */
@@ -462,14 +462,14 @@ function bough(plant: Plant, form: Conifer, from: V, spin: number, slope: number
   };
 
   if (form.tufts) {
-    const twigs = Math.max(2, Math.round(long * 4));
+    const twigs = Math.max(3, Math.round(long * 7));
     for (let i = 0; i < twigs; i++) {
       const s = 0.35 + 0.65 * ((i + random()) / twigs);
       const side = i % 2 ? 1 : -1;
       const along = unit(add(add(alongAt(s), across, side * (0.5 + random() * 0.5)), [0, 0.35 + random() * 0.4, 0]));
       const end = plant.shoot(pointAt(s), along, 0.2 + random() * 0.3, 0.005, 1, 0.1, key).points[1]!;
       if (i % 2) plant.spray(pointAt(s), along, form.spray * (0.8 + random() * 0.4));
-      for (let k = 0; k < 3; k++) plant.sprig(end, lean(along, k ? 0.6 : 0.1, k * 3 + random() * 2), form.sprig * (0.8 + random() * 0.4));
+      for (let k = 0; k < 4; k++) plant.sprig(end, lean(along, k ? 0.75 : 0.1, k * 2.1 + random()), form.sprig * (0.8 + random() * 0.4));
     }
     return;
   }
@@ -657,6 +657,11 @@ export function spray(seed: number, form: Spray): Shape {
   }
   if (form.sprigs) {
     for (const t of [0.35, 0.6, 0.8, 1]) plant.sprig(at(t), [(random() - 0.5) * 0.7 * (1.2 - t), 1, 0.3], form.sprig * (0.8 + random() * 0.3));
+  }
+  // Low leaves rise until they are clear of the foot of the twig: the picture ends there.
+  for (const s of plant.sprigs) {
+    const low = () => s.at[1] + Math.min(0, s.along[1] * s.length) - s.length * SPRIG_HALF * s.slim * Math.sqrt(1 - s.along[1] ** 2);
+    while (low() < 0 && s.along[1] < 0.98) s.along = unit(add(s.along, [0, 0.15, 0]));
   }
   return fit(plant.finish([0, L * 0.4, -L * 0.3], [L * 0.45, L * 0.6, L * 0.4]));
 }
