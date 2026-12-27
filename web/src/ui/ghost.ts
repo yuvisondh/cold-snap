@@ -20,10 +20,10 @@ export class GhostRunner {
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const away = cameraPosition.sub(positionWorld);
     const edge = float(1).sub(dot(normalWorld, away.normalize()).abs());
-    const rim = smoothstep(0.5, 0.95, edge);
+    const rim = smoothstep(0.7, 1, edge);
     material.colorNode = mix(uniform(new Color(colour)), uniform(new Color("#fbf9f4")), rim).mul(overlayLight).mul(rim.mul(0.4).add(1));
     // Thin when it runs right in front of the camera, so it never blocks the way.
-    material.opacityNode = rim.mul(0.25).add(0.6).mul(smoothstep(0.8, 4, away.length())).mul(this.apart);
+    material.opacityNode = mix(float(0.6), 0.88, smoothstep(5, 14, away.length())).add(rim.mul(0.1)).mul(smoothstep(0.8, 4, away.length())).mul(this.apart);
     this.mesh = new Mesh(this.figure.geometry, material);
     this.mesh.visible = false;
     this.mesh.renderOrder = 3;

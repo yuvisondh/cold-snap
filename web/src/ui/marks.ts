@@ -210,7 +210,7 @@ export class Marks {
   private readonly line = new Mesh(new BufferGeometry(), routeMaterial());
   private readonly finish = new Mesh(new BufferGeometry(), finishMaterial());
   private readonly sign = new GoalSign();
-  private readonly runners = ["#2f5d4c", "#3a6c84", "#b0592c"].map((c) => new GhostRunner(c));
+  private readonly runners = ["#1d5a45", "#2b6684", "#b0531f"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
   private goal: string | null = null;
   /** Height of the goal's highest roof. */
@@ -263,7 +263,7 @@ export class Marks {
       // It stands over the door the way leads to, above the roof from afar and lower from close by, so that it stays in the picture on a narrow phone.
       const { x, z } = (racing ? goalDoor() : state.route?.steps.at(-1)?.points.at(-1)) ?? spot;
       const { position: eye } = world.camera;
-      mesh.position.set(x, Math.max(world.heightAt(x, z) + 3, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.2)), z);
+      mesh.position.set(x, Math.max(world.heightAt(x, z) + 3, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.16)), z);
       const far = mesh.position.distanceTo(eye);
       // The same size on screen from anywhere, but never huge up close.
       mesh.scale.setScalar(Math.max(1.5, Math.min(26, far * 0.055)));
