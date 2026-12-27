@@ -263,6 +263,10 @@ export function vehicleGraph(tex: Sampler, moving: boolean, from: { tint: V4; fi
     rough.assign(mix(rough, float(0.75), lying));
     metal.mulAssign(lying.oneMinus());
 
+    // Smooth sides mirror the street beside them, not the bright haze at the horizon: dark when it is wet, white in snow.
+    const street = smoothstep(0.12, -0.2, upward(positionViewDirection.negate().reflect(plain)));
+    out.gloss.assign(mix(float(1), mix(mix(float(0.75), float(0.3), shared.wetness), float(1), shared.snowCover), street));
+
     const lamps = moving ? glow.dot(power) : glow.dot(vec4(shared.night));
     out.glow.assign(tint.rgb.mul(lamps));
     out.rough.assign(rough.clamp(0.05, 1));
