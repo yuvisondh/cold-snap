@@ -1,8 +1,11 @@
-"""Something to stand on over the lower storey of Murray Fraser Hall -> data/city/plaza.json, in world metres.
+"""Something to stand on over the lower storeys of Murray Fraser Hall and Professional Faculties, and something that holds
+people back at its rim -> data/city/plaza.json, in world metres.
 
-The survey lies under the round plaza only near the mapped walks; along its rim the ground drops into the sunken courts.
-The model draws the paving there, and this is the same paving for the feet: the faces of plaza() in the building's
-script, 1 cm lower. {"v": [x, y, z, ...], "i": [a, b, c, ...]}, all facing up. Run it again after a change to plaza().
+The survey lies under the round plaza and the terrace beside it only near the mapped walks; along their rims the ground
+drops into the sunken courts. The models draw the paving there, and this is the same paving for the feet, 1 cm lower,
+facing up. The upright faces are the walls, parapets and railings that the model draws on the rim, as one invisible
+barrier: the City's shapes have none of them. {"v": [x, y, z, ...], "i": [a, b, c, ...]}. Run it again after a change to
+the paving, EDGE, OPEN or TERRACE in the scripts of the two buildings.
 """
 import importlib.util
 import json
@@ -15,6 +18,8 @@ import shapely
 HERE = Path(__file__).parent
 OUT = HERE / "city" / "plaza.json"
 BLENDER = HERE.parent / "blender"
+# From below the paving to the top of the railings. Nobody can jump that high: 0.46 m, and 0.35 m more for a step.
+BARRIER = (-0.3, 1.3)
 
 
 class Paving:
@@ -36,24 +41,45 @@ class Paving:
         return [[min(range(len(points)), key=lambda i: math.dist(points[i], p)) for p in t.exterior.coords[:3]] for t in parts]
 
 
-def model():
+def model(name):
     sys.path.insert(0, str(BLENDER))
-    spec = importlib.util.spec_from_file_location("murray_fraser_hall", BLENDER / "buildings" / "MFH" / "build.py")
+    spec = importlib.util.spec_from_file_location(f"building_{name}", BLENDER / "buildings" / name / "build.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+def closed(hall, terrace):
+    """Lines along the rim where the model stops people, outside on the right: every side that is not OPEN."""
+    n = len(hall.EDGE)
+    lines = [[terrace[5], hall.EDGE[19]], [terrace[3], terrace[4]]]  # The two short sides of the terrace beside the bridge.
+    for side in hall.OPEN:
+        line = [hall.EDGE[(side + 1) % n]]
+        while (side + 1) % n not in hall.OPEN:
+            side += 1
+            line.append(hall.EDGE[(side + 1) % n])
+        if len(line) > 1:
+            lines.append(line)
+    return lines
+
+
 def floor():
-    hall = model()
+    hall, (terrace, height) = model("MFH"), model("PF").TERRACE
     paving = Paving((hall.PAVER, hall.BAND))
     hall.plaza(paving)
+    faces = [[(x, y - 0.01, z) for x, y, z in face] for face in paving.faces]
+    faces += [[(terrace[i][0], height - 0.01, terrace[i][1]) for i in t] for t in paving.triangulate([(x, -z) for x, z in terrace])]
+    for line in closed(hall, terrace):
+        ring = hall.ledge(hall.dotted(line))
+        for (ax, az), (cx, cz) in zip(ring, ring[1:] + ring[:1]):
+            (a0, a1), (c0, c1) = ([hall.paving_at(x, z) + h for h in BARRIER] for x, z in ((ax, az), (cx, cz)))
+            faces += [[(ax, a0, az), (cx, c0, cz), (cx, c1, cz)], [(ax, a0, az), (cx, c1, cz), (ax, a1, az)]]
     corners, index = {}, []
-    for face in paving.faces:
-        a, b, c = (corners.setdefault((round(x, 2), round(y - 0.01, 2), round(z, 2)), len(corners)) for x, y, z in face)
+    for face in faces:
+        a, b, c = (corners.setdefault(tuple(round(v, 2) for v in p), len(corners)) for p in face)
         if len({a, b, c}) == 3:
             index += [a, b, c]
-    return {"v": [round(v, 2) for p in corners for v in p], "i": index}
+    return {"v": [v for p in corners for v in p], "i": index}
 
 
 def main():
