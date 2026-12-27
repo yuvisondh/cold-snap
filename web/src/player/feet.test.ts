@@ -20,8 +20,10 @@ const WAYS = {
   "heap up": [hx - wide - 3.4, hz, hx + 1.2, hz], "heap down": [hx + 1.2, hz, hx - wide - 3.4, hz],
 } as const;
 const STARTS = 12;
-/** Frames in a row, 60 a second, that a foot may be higher above the ground it should stand on than the limit. */
-const HANGS = 4;
+/** Frames in a row, 60 a second, that a foot may be higher than the limit above the ground it should stand on, and how high at most. */
+const [HANGS, HIGH] = [2, 0.17];
+/** Known cases with one frame more. The foot comes down late over the edge of a step, a curb or a heap: 12.7 cm, 13.0, 9.7 and 10.2. */
+const LATE = ["campus stairs down, pace 1", "heap up, pace 1", "heap down, pace 0", "heap down, pace 2"];
 /** Bones of the left and the right leg. */
 const LEGS = [14, 18];
 
@@ -40,6 +42,12 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
   };
   const out = new Float32Array(POSE), level = new Float32Array(POSE);
   const joint = (b: number, from = out) => motion.jointAt("m", b, from, 0);
+  /** Metres that the tips of the toes come to lie below the ball of the foot, when they lie level in the pose without the ground. */
+  const dips = (b: number, heading: number): number => {
+    const ahead = [Math.sin(heading), 0, -Math.cos(heading)];
+    const turned = (row: number) => [0, 1, 2].reduce((sum, col) => sum + out[b * 12 + row * 4 + col]! * [0, 1, 2].reduce((own, r) => own + level[b * 12 + r * 4 + col]! * ahead[r]!, 0), 0);
+    return -turned(1) * 0.08;
+  };
   const rows: string[] = [];
   const wrong: string[] = [];
   for (const [name, [x, z, tx, tz]] of Object.entries(WAYS)) for (const pace of [0, 1, 2] as const) {
@@ -48,7 +56,7 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
     const stands = pace ? 0.35 : 0.5;
     // Upwards the foot behind loses the step before it swings.
     const loose = name.endsWith("up") ? 0.09 : 0.06;
-    const seen = { ball: [] as number[], heel: [] as number[], swing: [] as number[], kick: [] as number[], jolt: [] as number[], stretch: [] as number[], slide: [] as number[], hips: [] as number[], bob: [] as number[], brink: 0, hang: 0, gap: 0 };
+    const seen = { ball: [] as number[], heel: [] as number[], swing: [] as number[], kick: [] as number[], jolt: [] as number[], stretch: [] as number[], slide: [] as number[], hips: [] as number[], bob: [] as number[], tips: [] as number[], brink: 0, hang: 0, gap: 0 };
     // Every start at another moment of a stride, whatever the walker did before.
     for (let start = 0; start < STARTS; start++) {
       walker.place(x, z, heading);
@@ -103,6 +111,8 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
               foot.hangs = since < stands && off > loose ? foot.hangs + 1 : 0;
               seen.hang = Math.max(seen.hang, foot.hangs);
               if (since < stands) seen.gap = Math.max(seen.gap, off);
+              const [ex, ez] = [Math.sin((faces * Math.PI) / 180) * 0.08, -Math.cos((faces * Math.PI) / 180) * 0.08];
+              if (Math.abs(sole(bx + ex, bz + ez) - sole(bx, bz)) < 0.005 && change < 0.005) seen.tips.push(dips(leg + 3, (faces * Math.PI) / 180));
               seen.slide.push(Math.hypot(bx - foot.x, bz - foot.z) || 0);
             }
             // On the way up a heel may hang over the edge of a step.
@@ -117,10 +127,11 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
     for (const list of Object.values(seen)) if (Array.isArray(list)) list.sort((a, b) => a - b);
     const at = (list: number[], share: number) => list[Math.min(Math.floor(list.length * share), list.length - 1)] ?? NaN;
     const cm = (list: number[], share: number) => (at(list, share) * 100).toFixed(1);
-    const row = `snow ${snow} ${name}, pace ${pace}: ball ${cm(seen.ball, 0.05)} to ${cm(seen.ball, 0.95)}, heel ${cm(seen.heel, 0.05)} to ${cm(seen.heel, 0.95)}, swinging ${cm(seen.swing, 0.03)}, kicks ${cm(seen.kick, 0.98)} / ${cm(seen.kick, 1)}, slides ${cm(seen.slide, 0.9)}, jolt ${cm(seen.jolt, 1)}, hips ${cm(seen.hips, 0.98)} bob ${cm(seen.bob, 0.98)}, bones ${cm(seen.stretch, 1)} cm, hangs ${seen.hang} frames, ${(seen.gap * 100).toFixed(1)} cm at most, ${seen.ball.length} looks, ${seen.brink} on a brink`;
+    const row = `snow ${snow} ${name}, pace ${pace}: ball ${cm(seen.ball, 0.05)} to ${cm(seen.ball, 0.95)}, heel ${cm(seen.heel, 0.05)} to ${cm(seen.heel, 0.95)}, swinging ${cm(seen.swing, 0.03)}, kicks ${cm(seen.kick, 0.98)} / ${cm(seen.kick, 1)}, slides ${cm(seen.slide, 0.9)}, jolt ${cm(seen.jolt, 1)}, hips ${cm(seen.hips, 0.98)} bob ${cm(seen.bob, 0.98)}, toes ${cm(seen.tips, 0.98)}, bones ${cm(seen.stretch, 1)} cm, hangs ${seen.hang} frames, ${(seen.gap * 100).toFixed(1)} cm at most, ${seen.ball.length} looks, ${seen.brink} on a brink`;
     rows.push(row);
     if (seen.ball.length < 60 || at(seen.ball, 0.05) < -0.045 || at(seen.ball, 0.95) > loose || at(seen.heel, 0.05) < -0.03 || at(seen.heel, 0.95) > loose || at(seen.swing, 0.03) < -0.02
-      || at(seen.kick, 0.98) > [0.05, 0.06, 0.08][pace] || at(seen.bob, 0.98) > 0.03 || at(seen.jolt, 1) > 0.025 || at(seen.stretch, 1) > 0.002 || seen.hang > HANGS) wrong.push(row);
+      || at(seen.kick, 0.98) > [0.05, 0.06, 0.08][pace] || at(seen.bob, 0.98) > 0.03 || at(seen.jolt, 1) > 0.025 || at(seen.stretch, 1) > 0.002 || at(seen.tips, 0.98) > 0.02
+      || seen.gap > HIGH || seen.hang > HANGS + Number(LATE.includes(`${name}, pace ${pace}`))) wrong.push(row);
   }
   if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-feet-${snow}.txt`, rows.join("\n"));
   expect(wrong).toEqual([]);
