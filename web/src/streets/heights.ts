@@ -49,6 +49,11 @@ export interface MappedStreets {
   /** Lower end first where the map says so. */
   steps: { p: number[]; w: number; n: number; rail: boolean }[];
   walls: { p: number[]; k: string }[];
+  /**
+   * Ways cut into the ground between upright walls: middle line with the deep end last, width between the walls, and for
+   * every point the floor and the ground to the left and right. `end`: a portal closes the deep end.
+   */
+  ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean }[];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
 }
@@ -90,8 +95,8 @@ export interface Sample {
 /** The map covers a square window around the person; its values repeat every WINDOW metres. */
 export const TILE = 32;
 export const WINDOW = 256;
-/** The map keeps metres as whole numbers, this many per metre: distances of up to 4 m, a tenth of a millimetre apart. */
-export const UNITS = 8191;
+/** The map keeps metres as whole numbers, this many per metre: up to 8 m, a quarter of a millimetre apart. */
+export const UNITS = 4095;
 
 /** Noise tile: 256 x 256 points, one every quarter metre, repeating every 64 m. */
 export const NOISE = 256;
@@ -305,6 +310,7 @@ export class Heights {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
     if (!s) return 0;
+    if (s.sink > 0) s.wall = 1.6; // The floor of a ramp is open ground.
     const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
     const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
     const trail = hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4);
@@ -369,8 +375,8 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5);
-  // Wedge the wind leaves on paving along walls, here and there.
-  const wedge = 1.15 * snow * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
+  // Wedge the wind leaves on paving along walls, here and there. Below a roof the distance is 0 and nothing lies.
+  const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
   return Math.max(lawn + walk + wedge, road) - 0.03;
 }
 

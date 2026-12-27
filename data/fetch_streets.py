@@ -171,6 +171,58 @@ def doorsteps(height):
     return lift
 
 
+# Roads and courts cut into the ground between upright walls. The City's 2 m heights turn those walls into slopes.
+# Middle line (deep end last), width between the walls, and what is at the deep end.
+RAMPS = [
+    ([(-263, -101.9), (-220.9, -101.9)], 7.0, "portal"),  # service road below the lawn north of MacEwan Student Centre
+    ([(-358.5, 92.0), (-376.9, 58.7)], 5.4, "building"),  # loading ramp of MacEwan Hall
+    ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),  # sunken way between Craigie Hall and Murray Fraser Hall
+    ([(-151.5, 303.0), (-129.6, 290.8)], 6.0, "building"),  # road below the parking of the kinesiology complex
+    ([(134.7, 33.8), (143.1, 48.1)], 5.0, "building"),  # lawn below the walk to Social Sciences
+    ([(-214.4, -228.3), (-221.0, -228.3)], 4.0, "building"),  # court of the engineering blocks
+]
+LOW = 0.35  # metres; lower sides stay slopes
+
+
+SUNK = shapely.union_all([LineString(p).buffer(w / 2 + 0.8, cap_style="flat") for p, w, _ in RAMPS])  # no curbs: walls stand there
+
+
+def ramps(height):
+    """Floor of every ramp and the ground beside it, one row of numbers every few metres, and the grid points to level."""
+    meta = json.loads((HERE / "city" / "terrain.json").read_text())
+    out, lift = [], []
+    for line, w, end in RAMPS:
+        line = LineString(line)
+        n = max(round(line.length / 4), 1)
+        stops = sorted({line.length * i / n for i in range(n + 1)} | {line.project(Point(p)) for p in line.coords})
+        rows = []
+        for s in stops:
+            (x, z), (dx, dz) = along(line, s)
+            left = np.array([dz, -dx])
+            at = lambda off, k=0.0: height(x + left[0] * off + dx * k, z + left[1] * off + dz * k)  # noqa: E731, B023
+            back = 0 if s < line.length - 1.5 or end == "open" else -2.5  # The last points may already hold the wall behind.
+            floor = float(np.median([at(o, k + back) for o in (-0.7, 0, 0.7) for k in (-0.8, 0.8)]))
+            sides = [float(np.median([at(e * (w / 2 + o), k + back) for o in (2.4, 3.2) for k in (-1, 0, 1)])) for e in (1, -1)]
+            rows.append((x, z, floor, *(max(v, floor) for v in sides)))
+        rows = [[round(float(v), 2) for v in r] for r in rows]
+        out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end == "portal"})
+        near = line.buffer(w / 2 + 2.3, cap_style="flat" if end == "open" else "square")
+        x0, z0, x1, z1 = near.bounds
+        for c in range(math.ceil((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 1):
+            for r in range(math.ceil((z0 - meta["z"]) / meta["cell"]), int((z1 - meta["z"]) / meta["cell"]) + 1):
+                p = Point(meta["x"] + c * meta["cell"], meta["z"] + r * meta["cell"])
+                s = line.project(p)
+                if not near.contains(p) or s < 0.01:
+                    continue
+                (x, z), (dx, dz) = along(line, s)
+                t = min(max(0.5 - ((p.x - x) * dz - (p.y - z) * dx) / w, 0), 1)
+                a, b = (float(np.interp(s, stops, [v[i] for v in rows])) for i in (3, 4))
+                open_end = min(s, line.length - s if end == "open" else s)
+                k = min(open_end / 3, 1)  # Open ends run out into the ground as it is.
+                lift.append([r * meta["cols"] + c, round((a * (1 - t) + b * t) * k + float(height(p.x, p.y)) * (1 - k), 3)])
+    return out, lift
+
+
 def polygons(g):
     return [p for p in getattr(g, "geoms", [g]) if isinstance(p, Polygon) and p.area > 0.3]
 
@@ -224,7 +276,7 @@ def road_level(kinds, keep_flat):
     gutter = low.buffer(GUTTER).intersection(walk.difference(islands))
     area = low.union(gutter).buffer(0.03).buffer(-0.06).buffer(0.03).simplify(0.03)
     area = shapely.union_all([p for p in polygons(area) if p.area > 6])
-    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK)
+    raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK).difference(SUNK)
     curbs = []
     for line in lines(raw):
         if line.length < 1.2:
@@ -908,6 +960,8 @@ def main():
 
     ponds, lift = pools(kinds.get("water", []), terrain())
     lift += doorsteps(terrain())
+    sunk, level = ramps(terrain())
+    lift += level
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
     for e in paths["edges"] if paths else []:
@@ -945,6 +999,9 @@ def main():
     for s in steps:
         line = LineString(list(zip(s["p"][::2], s["p"][1::2])))
         taken += [(*line.interpolate(d).coords[0], s["w"] / 2 + 0.4) for d in np.arange(-0.5, line.length + 1, 0.8)]
+    for p, w, _ in RAMPS:
+        line = LineString(p)
+        taken += [(*line.interpolate(d).coords[0], w / 2 + 0.8) for d in np.arange(0, line.length + 1, 1.5)]
     for strip in RESERVED:
         taken += [(*strip.interpolate(d).coords[0], 1.6) for d in np.arange(0, strip.length + 1, 0.8)]
     names = {p["id"]: p["name"] for p in json.loads((HERE / "campus" / "places.json").read_text())}
@@ -972,7 +1029,7 @@ def main():
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
         "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": lift,
-        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls,
+        "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk,
         "lamps": [pack_lamp(l) for l in extra], "things": items,
     })
     kinds_count = {}

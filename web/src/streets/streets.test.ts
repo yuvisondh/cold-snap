@@ -56,6 +56,53 @@ describe("ground grid", () => {
   });
 });
 
+/** Level ground behind the walls of a ramp, where the City's survey slopes. */
+const besideRamp = (x: number, z: number) => mapped.ramps.some((row) => new Line(row.p).near(x, z).away < row.w / 2 + 6);
+
+describe("ramps", () => {
+  const middle = (row: MappedStreets["ramps"][number], i: number, off: number) => {
+    const line = new Line(row.p);
+    const { x, z, lx, lz } = line.spot(line.corners[i]!);
+    return [x + lx * off, z + lz * off] as const;
+  };
+
+  test("run on their floor between upright walls, with level ground behind them", () => {
+    expect(mapped.ramps.length).toBeGreaterThan(4);
+    const loose = [];
+    for (const row of mapped.ramps) {
+      for (let i = 1; i < row.f.length - 1; i++) {
+        const floor = heights.heightAt(...middle(row, i, 0));
+        // Without a wall the floor slopes up to that side.
+        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.35 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
+        for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
+          const foot = heights.heightAt(...middle(row, i, side * (row.w / 2 - 0.3)));
+          const above = heights.heightAt(...middle(row, i, side * (row.w / 2 + 0.6)));
+          if (rim - row.f[i]! < 0.35) continue;
+          if (Math.abs(foot - row.f[i]!) > 0.12) loose.push(`foot ${row.p[i * 2]} ${foot.toFixed(2)} not ${row.f[i]}`);
+          if (Math.abs(above - rim) > 0.6) loose.push(`rim ${row.p[i * 2]} ${above.toFixed(2)} not ${rim}`);
+        }
+      }
+    }
+    expect(loose).toEqual([]);
+  });
+
+  test("stop people at the edge", () => {
+    const { blocks } = maker.plan(rough);
+    for (const row of mapped.ramps) {
+      const i = Math.floor(row.f.length / 2);
+      for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
+        if (rim - row.f[i]! < 0.7) continue;
+        const [x, z] = middle(row, i, side * (row.w / 2 + 0.15));
+        const wall = blocks.find(([bx, by, bz, w, h, , turn]) => {
+          const [dx, dz] = [x - bx, z - bz];
+          return Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < w / 2 + 0.1 && Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < 0.2 && by + h / 2 > rim + 0.9 && by - h / 2 < row.f[i]!;
+        });
+        expect(wall, `${x} ${z}`).toBeDefined();
+      }
+    }
+  });
+});
+
 describe("ploughed heaps", () => {
   const { heaps } = read<CityStreets>("city/streets.json");
   const base = (x: number, z: number) => heights.base(x, z);
@@ -140,7 +187,7 @@ describe("heights", () => {
     for (let x = -500; x < 400; x += 17.3) {
       for (let z = -400; z < 400; z += 16.1) {
         const s = heights.sample(x, z)!;
-        if (s.sink > 0.004 || steps.heightAt(x, z) !== null) continue;
+        if (s.sink > 0.004 || steps.heightAt(x, z) !== null || besideRamp(x, z)) continue;
         off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
       }
     }
@@ -171,7 +218,7 @@ describe("heights", () => {
     const off: number[] = [];
     for (let i = 0; i < 3000; i++) {
       const [x, z] = [random() * 320 - 160, random() * 320 - 160];
-      if (heights.sample(x, z)!.sink < 0.004) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
+      if (heights.sample(x, z)!.sink < 0.004 && !besideRamp(x, z)) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
     }
     off.sort((a, b) => a - b);
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.05);
@@ -218,8 +265,12 @@ describe("heights", () => {
     expect(lying(foot, 0.2, 0, 0.3, 0)).toBeGreaterThan(0.12);
     expect(lying({ ...foot, wall: 1.6 }, 0.2, 0, 0.3, 0)).toBeLessThan(0);
     expect(lying(foot, 0.2, 0, -0.2, 0)).toBeLessThan(0);
-    const door = read<(Door & { kind: string; place: string })[]>("osm/openings.json").find((d) => d.kind === "door" && d.place === "EEEL")!;
-    const [col, row] = [Math.floor((door.x + door.ax) / TILE), Math.floor((door.z + door.az) / TILE)];
+    // A door in a plain wall, with no roof over it.
+    const door = read<(Door & { kind: string })[]>("osm/openings.json").find((d) => d.kind === "door" && [0.6, 1].every((o) => {
+      const s = heights.sample(d.x + d.ax * o, d.z + d.az * o)!;
+      return s.wall > 0.2 && s.wall < 1.1 && s.sink === 0;
+    }))!;
+    const [col, row] = [Math.floor((door.x + door.ax * 0.8) / TILE), Math.floor((door.z + door.az * 0.8) / TILE)];
     const wallAt = (tile: Int16Array) => tile[(Math.floor((door.z + door.az * 0.8 - row * TILE) * 4) * 128 + Math.floor((door.x + door.ax * 0.8 - col * TILE) * 4)) * 4 + 2]! / UNITS;
     expect(wallAt(tiles.make(col, row, 128))).toBeGreaterThan(-1.1);
     const swept = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], [door]);

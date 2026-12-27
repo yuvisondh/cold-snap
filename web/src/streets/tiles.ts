@@ -1,4 +1,5 @@
 import { CORNER, GONE, kerb, SINK, TILE, tileKey, TRENCH, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import type { Ramps } from "./ramps";
 
 /*
  * Turns the outlines of roads, walks, walls and curbs into the map of distances that `Heights` and
@@ -129,6 +130,8 @@ export class Tiles {
   private readonly holes = new Map<number, number[]>();
   private readonly stems = new Map<number, [x: number, z: number, reach: number][]>();
   private readonly doors = new Map<number, Door[]>();
+  /** Metres from the terrain down to the floor of a ramp. */
+  ramps: Pick<Ramps, "depth" | "boxes"> | null = null;
   /** Pieces of the main tracks: x and z of both ends. */
   readonly tracks: [number, number, number, number][];
 
@@ -248,7 +251,10 @@ export class Tiles {
   private pit(p: Points): Float32Array {
     const sunk = distances(this.sunk, p, 0.5);
     const rail = nearest(this.rails.near(p.key), p, 3.2);
-    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * TRENCH));
+    const { ramps } = this;
+    const [x1, z1] = [p.x0 + TILE, p.z0 + TILE];
+    const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
+    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * TRENCH, cut ? cut.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) : 0));
   }
 }
 

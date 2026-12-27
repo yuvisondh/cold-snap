@@ -130,7 +130,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const n = bumps(p);
     const low = m.x;
     const clear = m.y;
-    const wall = max(m.z.negate(), 0);
+    const wall = select(m.z.greaterThan(0), 1.6, m.z.negate());
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
     const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
     const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(trail(p).mul(0.4))) : float(0);
@@ -139,7 +139,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
     const full = m.w.mul(2).sub(1).max(0);
     const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float));
-    const wedge = snow.mul(1.15).mul(ease(clear.div(0.3) as unknown as Float)).mul(ease(wall.div(n.w.mul(0.6).add(1.05)).oneMinus() as unknown as Float)).mul(ease(n.y.add(0.12).div(0.3) as unknown as Float));
+    const wedge = snow.mul(1.15).mul(ease(wall.div(0.05) as unknown as Float)).mul(ease(clear.div(0.3) as unknown as Float)).mul(ease(wall.div(n.w.mul(0.6).add(1.05)).oneMinus() as unknown as Float)).mul(ease(n.y.add(0.12).div(0.3) as unknown as Float));
     return max(lawn.add(walk).add(wedge), bank).sub(0.03) as unknown as Float;
   };
 

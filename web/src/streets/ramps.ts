@@ -1,0 +1,172 @@
+import { block, type Block } from "./blocks";
+import type { Heights, MappedStreets } from "./heights";
+import { Line } from "./lines";
+import type { Shape } from "./shape";
+
+type P3 = [number, number, number];
+
+/** Sides lower than this are slopes, not walls. */
+const LEAST = 0.35;
+/** People may fall from walls higher than this, so a railing stands on them. */
+const FALL = 0.6;
+const THICK = 0.3;
+
+interface Ramp {
+  line: Line;
+  half: number;
+  row: MappedStreets["ramps"][number];
+  box: [number, number, number, number];
+}
+
+/** Roads and courts cut into the ground, with upright concrete walls. The ground around them is level with the wall tops. */
+export class Ramps {
+  private readonly ramps: Ramp[];
+
+  constructor(rows: MappedStreets["ramps"], private readonly heights: Pick<Heights, "base">, private readonly chunkOf: (x: number, z: number) => string) {
+    this.ramps = rows.map((row) => {
+      const [xs, zs] = [0, 1].map((k) => row.p.filter((_, i) => i % 2 === k)) as [number[], number[]];
+      const half = row.w / 2;
+      return { line: new Line(row.p), half, row, box: [Math.min(...xs) - half - 1, Math.min(...zs) - half - 1, Math.max(...xs) + half + 1, Math.max(...zs) + half + 1] };
+    });
+  }
+
+  /** Outlines around all ramps: x and z from, x and z to. */
+  get boxes(): readonly (readonly [number, number, number, number])[] {
+    return this.ramps.map((r) => r.box);
+  }
+
+  /** Metres from the terrain down to the floor of a ramp, 0 beside it. */
+  depth = (x: number, z: number): number => {
+    for (const ramp of this.ramps) {
+      const [x0, z0, x1, z1] = ramp.box;
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      const { s, left, away } = ramp.line.near(x, z);
+      if (away > ramp.half + 0.1 || Math.abs(Math.abs(left) - away) > 0.02) continue;
+      return Math.max(this.heights.base(x, z) - this.floor(ramp, s, left), 0);
+    }
+    return 0;
+  };
+
+  /** A side without a wall keeps its height, and the floor slopes towards it. */
+  private floor({ line, half, row }: Ramp, s: number, left: number): number {
+    const [f, l, r] = [row.f, row.l, row.r].map((list) => along(line, list, s)) as [number, number, number];
+    const side = (rim: number) => (rim - f < LEAST ? rim : f);
+    return side(r) + (side(l) - side(r)) * Math.min(Math.max((left + half) / (2 * half), 0), 1);
+  }
+
+  /** Stretches with a wall: side (1 left, -1 right), from, to. */
+  private walls({ line, row }: Ramp): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    for (const side of [1, -1]) {
+      const rim = side > 0 ? row.l : row.r;
+      for (let i = 1; i < rim.length; i++) {
+        if (Math.max(rim[i - 1]! - row.f[i - 1]!, rim[i]! - row.f[i]!) < LEAST) continue;
+        out.push([side, line.corners[i - 1]!, line.corners[i]!]);
+      }
+    }
+    return out;
+  }
+
+  /** Wall top and floor beside a wall. */
+  private edge(ramp: Ramp, side: number, s: number): { x: number; z: number; lx: number; lz: number; top: number; floor: number } {
+    const q = ramp.line.spot(s);
+    const o = side * (ramp.half + THICK / 2);
+    const [x, z] = [q.x + q.lx * o, q.z + q.lz * o];
+    const outer = [0.3, 0.8].map((d) => this.heights.base(x + q.lx * side * d, z + q.lz * side * d));
+    const floor = this.floor(ramp, s, side * ramp.half);
+    return { x, z, lx: q.lx * side, lz: q.lz * side, top: Math.max(...outer, floor) + 0.14, floor };
+  }
+
+  build(chunk: string, shape: Shape): void {
+    for (const ramp of this.ramps) {
+      const { x, z } = ramp.line.spot(ramp.line.length / 2);
+      if (this.chunkOf(x, z) !== chunk) continue;
+      for (const [side, from, to] of this.walls(ramp)) this.wall(ramp, side, from, to, shape);
+      if (ramp.row.end) this.portal(ramp, shape);
+    }
+  }
+
+  private wall(ramp: Ramp, side: number, from: number, to: number, shape: Shape): void {
+    const gap = shape.near ? 0.008 : 0;
+    const ends = [from + gap, to - gap].map((s) => this.edge(ramp, side, s));
+    const rings = ends.map(({ x, z, lx, lz, top, floor }) => {
+      const at = (o: number, y: number): P3 => [x + lx * o, y, z + lz * o];
+      const h = THICK / 2;
+      const ring = [at(-h, floor - 0.4), at(-h, top - 0.13), at(-h - 0.03, top - 0.12), at(-h - 0.03, top - 0.012), at(-h - 0.018, top), at(h, top), at(h, floor - 0.4)];
+      return side > 0 ? ring : ring.reverse();
+    });
+    const light = 0.92 + shape.chance() * 0.12;
+    const lanes = side > 0 ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0];
+    shape.use("concrete", "#a59f93").sweep(rings, [from + gap, to - gap], (_, lane) => {
+      const k = lanes[lane] ?? 5;
+      return [k === 3 ? 0.8 : 0.1, k === 0 ? 0.45 : k === 1 ? 0.7 : 0.2, light];
+    });
+    shape.at().face(rings[0]!).face([...rings[1]!].reverse());
+    if (Math.max(...ends.map((e) => e.top - e.floor)) < FALL) return;
+    // Railing of round steel: a post every two metres, a handrail and a bar at half height.
+    const [a, b] = ends as [typeof ends[0], typeof ends[0]];
+    const post = (t: number, y: number): P3 => [a.x + (b.x - a.x) * t, a.top + (b.top - a.top) * t + y, a.z + (b.z - a.z) * t];
+    const sides = shape.near ? 6 : 4;
+    shape.use("tinted", "#6d7276", { wear: 0.3 });
+    for (const y of [0.98, 0.52]) shape.tube([post(0, y), post(1, y)], 0.021, sides);
+    if (shape.near) {
+      const n = Math.max(Math.round((to - from) / 2), 1);
+      for (let i = 0; i < n; i++) shape.tube([post((i + 0.5) / n, -0.02), post((i + 0.5) / n, 0.98)], 0.021, 6);
+    }
+  }
+
+  /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */
+  private portal(ramp: Ramp, shape: Shape): void {
+    const { line, half } = ramp;
+    const q = line.spot(line.length);
+    const [ox, oz] = [-q.lz, q.lx]; // out of the ground, against the way down
+    const top = Math.max(...[1, -1].map((side) => this.edge(ramp, side, line.length).top));
+    const floor = this.floor(ramp, line.length, 0);
+    const at = (left: number, y: number, out: number): P3 => [q.x + q.lx * left + ox * out, y, q.z + q.lz * left + oz * out];
+    const wide = Math.min(half - 0.9, 2.6);
+    const high = Math.min(floor + 2.9, top - 0.5);
+    const plate = (l0: number, l1: number, y0: number, y1: number, out: number) => shape.face([at(l0, y0, out), at(l1, y0, out), at(l1, y1, out), at(l0, y1, out)]);
+    shape.at().use("concrete", "#a59f93", { dirt: 0.35 });
+    plate(-half - THICK, -wide, floor - 0.4, top, 0);
+    plate(wide, half + THICK, floor - 0.4, top, 0);
+    plate(-wide, wide, high, top, 0);
+    shape.use("concrete", "#aaa497", { wear: 0.5 });
+    shape.face([at(-half - THICK, top, 0), at(half + THICK, top, 0), at(half + THICK, top, -THICK), at(-half - THICK, top, -THICK)]);
+    shape.use("concrete", "#8f8a80", { dirt: 0.5 });
+    shape.face([at(-wide, floor - 0.1, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(-wide, floor - 0.1, -0.35)]);
+    shape.face([at(wide, high, 0), at(wide, floor - 0.1, 0), at(wide, floor - 0.1, -0.35), at(wide, high, -0.35)]);
+    shape.face([at(-wide, high, 0), at(wide, high, 0), at(wide, high, -0.35), at(-wide, high, -0.35)]);
+    // Slats of the door.
+    const slats = shape.near ? 24 : 1;
+    const step = (high - floor + 0.1) / slats;
+    for (let i = 0; i < slats; i++) {
+      const y = floor - 0.1 + i * step;
+      shape.use("tinted", "#8b9094", { dirt: 0.25 + 0.4 * (1 - i / slats) });
+      shape.face([at(-wide, y, -0.33), at(wide, y, -0.33), at(wide, y + step, -0.35), at(-wide, y + step, -0.35)]);
+    }
+  }
+
+  solids(): Block[] {
+    const out = this.ramps.flatMap((ramp) => this.walls(ramp).map(([side, from, to]) => {
+      const [a, b] = [this.edge(ramp, side, from), this.edge(ramp, side, to)];
+      const top = Math.max(a.top, b.top);
+      return block(a.x, a.z, b.x, b.z, THICK, Math.min(a.floor, b.floor) - 0.3, top - Math.min(a.floor, b.floor) > FALL ? top + 1 : top);
+    }));
+    for (const { line, half, row } of this.ramps) {
+      if (!row.end) continue;
+      const q = line.spot(line.length);
+      const top = Math.max(row.l.at(-1)!, row.r.at(-1)!) + 0.14;
+      out.push(block(q.x + q.lx * half, q.z + q.lz * half, q.x - q.lx * half, q.z - q.lz * half, THICK, row.f.at(-1)! - 0.3, top + 1));
+    }
+    return out;
+  }
+}
+
+/** A list with one value per corner of a line, read at a distance along it. */
+function along(line: Line, values: number[], s: number): number {
+  const at = line.corners;
+  let i = 1;
+  while (i < at.length - 1 && at[i]! < s) i++;
+  const t = Math.min(Math.max((s - at[i - 1]!) / (at[i]! - at[i - 1]! || 1), 0), 1);
+  return values[i - 1]! + (values[i]! - values[i - 1]!) * t;
+}
