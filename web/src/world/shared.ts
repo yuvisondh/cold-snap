@@ -1,5 +1,5 @@
-import { Color, Vector2, Vector3 } from "three/webgpu";
-import { uniform } from "three/tsl";
+import { Color, DataTexture, Vector2, Vector3 } from "three/webgpu";
+import { texture, uniform } from "three/tsl";
 
 /**
  * Values every material and effect reads, so the whole campus reacts together.
@@ -30,4 +30,11 @@ export const shared = {
   autumn: uniform(0),
   /** Long prairie grass: 0 green, 1 straw. */
   straw: uniform(0),
+  /** Morning mist over low lawns, 0 (nearly always) to 1. Only lighting draws it, inside its haze. */
+  mist: uniform(0),
+  /**
+   * Over CAMPUS, north up: red and green are the way mist drifts along x and z (0.5 is still, full is 1),
+   * blue is how much gathers there. A single empty point until mist first appears.
+   */
+  mistMap: texture(new DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1)),
 };
