@@ -88,6 +88,39 @@ describe("what lies on a jacket", () => {
   });
 });
 
+describe("a face from some distance", () => {
+  const heads = library.parts.filter((p) => ["head", "wrapped", "toque", "pompom"].includes(p.kind));
+  /** What is seen first at this spot, looking at the face from the front. */
+  const front = (part: (typeof heads)[number], level: number, x: number, y: number) => {
+    let seen = { slot: "nothing", z: -Infinity };
+    library.triangles(part, level, (...corners) => {
+      const [a, b, c] = corners.map((i) => library.read(i).at) as [Point, Point, Point];
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+      const z = a[2] * (1 - u - v) + b[2] * u + c[2] * v;
+      if (u >= 0 && v >= 0 && u + v <= 1 && z > seen.z) seen = { slot: library.slot(corners[0]), z };
+    });
+    return seen;
+  };
+  // Middle of the eyeballs of everybody, metres: height and depth.
+  const EYES = { f: [1.613, 0.038], m: [1.686, 0.104] } as const;
+
+  it.each([[1, 0.1], [2, 0.2]] as const)("has no hair or hat between eyes and mouth (shape %i)", (level, most) => {
+    for (const part of heads) {
+      const spots = [-0.03, -0.015, 0, 0.015, 0.03].flatMap((x) => [0.01, 0.022, 0.034, 0.046, 0.058].map((down) => front(part, level, x, EYES[part.sex][0] - down).slot));
+      expect(spots.filter((slot) => slot !== "skin").length / spots.length, `${part.kind} ${part.name}`).toBeLessThanOrEqual(most);
+    }
+  });
+
+  it("has eyes between its lids", () => {
+    for (const part of heads) for (const side of [-1, 1]) {
+      const { slot, z } = front(part, 1, side * (part.sex === "f" ? 0.03 : 0.033), EYES[part.sex][0]);
+      expect(slot, `${part.kind} ${part.name}`).toBe("skin");
+      expect(z, `${part.kind} ${part.name}`).toBeGreaterThan(EYES[part.sex][1] - 0.004);
+    }
+  });
+});
+
 describe("a headscarf", () => {
   const wearer = "female-adult-06";
 
@@ -114,9 +147,11 @@ describe("a headscarf", () => {
   });
 });
 
-describe("shoes in the snow", () => {
+describe("shoes in snow and in October rain", () => {
   it("cover the whole foot", () => {
-    const open = ["cold", "deep"].flatMap((season) => chooseFigures(library, season as "cold" | "deep", 64, 3)).filter((f) => f.wears.some((w) => OPEN_SHOES.includes(w.replace("legs ", ""))) && !f.wears.some((w) => w.startsWith("boots")));
+    const wet = [["cool", true], ["cool", false], ["cold", false], ["deep", false]] as const;
+    const all = wet.flatMap(([season, rain]) => [3, 11].flatMap((seed) => chooseFigures(library, season, 64, seed, rain)));
+    const open = all.filter((f) => f.wears.some((w) => OPEN_SHOES.includes(w.replace(/^(legs|body) /, ""))) && !f.wears.some((w) => w.startsWith("boots")));
     expect(open.map((f) => f.wears.join(", "))).toEqual([]);
   });
 });
