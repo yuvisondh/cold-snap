@@ -62,8 +62,8 @@ export class Breath {
     const spread = axis.mul(corner.x.mul(along.length().mul(0.7).add(1))).add(vec2(axis.y.negate(), axis.x).mul(corner.y)).mul(size);
     material.vertexNode = cameraProjectionMatrix.mul(vec4(eye.add(vec3(spread, 0)), 1));
 
-    // Lit by the sky and by lamps: it is too thin to show the sun.
-    material.colorNode = varying(mix(shared.groundLight, shared.skyLight, 0.75).add(lit.xyz.mul(shared.night)).div(Math.PI));
+    // Lit by the sky and by lamps: it is too thin to show the sun. Most lamp light goes straight on through the mist.
+    material.colorNode = varying(mix(shared.groundLight, shared.skyLight, 0.75).add(lit.xyz.mul(shared.night.mul(0.25))).div(Math.PI));
     const strength = varying(blown.w.mul(smoothstep(0, 0.1, age)).mul(smoothstep(0.3, 1, age).oneMinus()).mul(eye.length().smoothstep(0.3, 0.9)));
     const place = varying(vec3(corner.mul(2.6), blown.z.mul(40).add(age.mul(0.9))));
     const [slow, fast] = [mx_noise_float(place).toVar(), mx_noise_float(place.mul(2.3)).toVar()];
