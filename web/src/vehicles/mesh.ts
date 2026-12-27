@@ -18,6 +18,9 @@ export interface Look {
   slide?: [right: number, left: number];
 }
 
+/** `open` of everything inside a vehicle: the most that still keeps snow and rain off. */
+export const INDOORS = 0.2;
+
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const byte = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 255);
 
@@ -147,6 +150,8 @@ export class Builder {
       for (const n of [face(k - 1, j - 1), face(k, j - 1), face(k - 1, j), face(k, j)]) {
         if (n && n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > crease) for (const i of [0, 1, 2]) sum[i]! += n[i]!;
       }
+      // On the centre line the mirrored half joins in: the sideways parts cancel out.
+      if (mirror && point(k, j)[0] === 0 && 1 - 2 * own[0] * own[0] > crease) sum[0] = 0;
       const length = Math.hypot(...sum) || 1;
       return [sum[0] / length, sum[1] / length, sum[2] / length];
     };
@@ -163,6 +168,23 @@ export class Builder {
         if (left) this.quad(flip(b), flip(a), flip(d), flip(c), left, [flip(nb), flip(na), flip(nd), flip(nc)]);
       }
     }
+  }
+
+  /** A round lamp on a curved front: `at` gives the point of the front at a distance sideways and up from the lamp's middle. */
+  disc(at: (dx: number, dy: number) => V3, radius: number, look: Look): void {
+    const rim = (i: number) => at(Math.cos((i / 12) * Math.PI * 2) * radius, Math.sin((i / 12) * Math.PI * 2) * radius);
+    const flat = faceNormal(rim(0), rim(4), rim(8))!;
+    for (let i = 1; i < 11; i++) this.triangle(rim(0), rim(i), rim(i + 1), look, [flat, flat, flat]);
+  }
+
+  /** A wiper at rest along the foot of a windscreen: an arm, and the blade on its outer half. `at` gives a point on the pane. */
+  wiper(w: Wiper, at: (x: number, up: number) => V3, arm: Look, blade: Look): void {
+    const on = (out: number, lift: number): V3 => {
+      const [x, y, z] = at(w.x + out, w.up + out * 0.06);
+      return [x, y, z + lift];
+    };
+    this.tube(on(0, 0.03), on(w.reach * 0.6, 0.055), 0.013, 5, arm);
+    this.tube(on(w.reach * 0.22, 0.025), on(w.reach, 0.025), 0.011, 4, blade);
   }
 
   geometry(): BufferGeometry {

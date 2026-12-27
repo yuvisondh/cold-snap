@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from "three/webgpu";
-import { Builder, unswept, type Look, type V3, type Wiper } from "./mesh";
+import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
  * Cars made from two outlines: the body line (hood, windowsill, trunk) and the roof line. No real maker's design is copied.
@@ -89,8 +89,8 @@ const REVERSE = M(0xb9bbbd, 0.12, 0.2);
 /** Rubber round the windows. */
 const SEAL = M(0x08090a, 0.5);
 const MIRROR = M(0x8b959c, 0.05, 0.95);
-const LINING = M(0x1b1c1f, 0.95, 0, { open: 0.2 });
-const SEAT = M(0x2b2c30, 0.9, 0, { open: 0.3 });
+const LINING = M(0x1b1c1f, 0.95, 0, { open: INDOORS });
+const SEAT = M(0x2b2c30, 0.9, 0, { open: INDOORS });
 
 interface Size { length: number; width: number; height: number; wheelbase: number; back: number }
 
@@ -453,9 +453,9 @@ function details(b: Builder, kind: CarKind, shape: Shape, at: number[], sections
     const [x0, x1, r] = [side * (shape.half + 0.012), side * (shape.half + 0.222), truckLike ? 0.115 : 0.086];
     b.tube([side * shape.half * 0.9, y + r, zAt(s)], [x0, y + r, zAt(s)], 0.022, 5, TRIM);
     b.within(new Matrix4().makeTranslation(0, y + r, zAt(s)).scale(new Vector3(1, 1, 0.62)), () => {
-      const [look, middle] = [truckLike ? TRIM : PAINT, x0 + (x1 - x0) * 0.6];
-      b.tube([x0, 0, 0], [middle, 0, 0], r * 0.9, 8, look, true, r);
-      b.tube([middle, 0, 0], [x1, 0, 0], r, 8, look, true, r * 0.66);
+      const look = truckLike ? TRIM : PAINT;
+      const rounds = [[0, 0.8], [0.12, 0.94], [0.5, 1], [0.8, 0.93], [0.94, 0.78], [1, 0.55]].map(([k, size]) => [x0 + (x1 - x0) * k!, r * size!] as const);
+      for (const [i, [x, size]] of rounds.slice(0, -1).entries()) b.tube([x, 0, 0], [rounds[i + 1]![0], 0, 0], size, 14, look, i === 0 || i === rounds.length - 2, rounds[i + 1]![1]);
       const [a, c] = side > 0 ? [x1 - 0.015, x0 + 0.015] : [x0 - 0.015, x1 + 0.015];
       b.quad([a, -r * 0.6, -r * 0.97], [c, -r * 0.6, -r * 0.97], [c, r * 0.6, -r * 0.97], [a, r * 0.6, -r * 0.97], MIRROR);
     });
@@ -563,9 +563,9 @@ function inside(b: Builder, kind: CarKind, shape: Shape, floor: number, zAt: (s:
 /** Someone at the wheel, down to the hips. The coat takes the colour given with each copy. */
 export function driver(): Builder {
   const b = new Builder();
-  const coat = M(0xffffff, 0.95, 0, { paint: 1, open: 0.3 });
-  const skin = M(0xb98463, 0.6, 0, { open: 0.3 });
-  const hair = M(0x1e1713, 0.95, 0, { open: 0.3 });
+  const coat = M(0xffffff, 0.95, 0, { paint: 1, open: INDOORS });
+  const skin = M(0xb98463, 0.6, 0, { open: INDOORS });
+  const hair = M(0x1e1713, 0.95, 0, { open: INDOORS });
   b.tube([0, 0, 0], [0, 0.32, -0.05], 0.165, 7, coat, false, 0.19);
   b.tube([0, 0.32, -0.05], [0, 0.45, -0.05], 0.19, 7, coat, true, 0.09);
   b.tube([0, 0.44, -0.05], [0, 0.52, -0.035], 0.055, 5, skin);

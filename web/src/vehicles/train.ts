@@ -1,6 +1,6 @@
 import { seeded } from "../world/random";
 import { passenger } from "./figures";
-import { Builder, type Look, type V3 } from "./mesh";
+import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
  * Half a light-rail car, from the joint in the middle (z = 0) to the cab (+z). y = 0 is the rail top, -x is the right side.
@@ -22,16 +22,21 @@ const ROOF = M(0x8d9092, 0.7, 0.2, { dirt: 0.14 });
 const UNDER = M(0x1b1a19, 0.9, 0.2, { open: 0.15, dirt: 0.22 });
 const WHEEL = M(0x54504b, 0.5, 0.7, { open: 0.3, dirt: 0.14 });
 /** Inside surfaces carry a little of the ceiling light themselves, because no lamp in the game lights a moving cabin. */
-const FLOOR = M(0x46494d, 0.8, 0, { open: 0.5, lamp: [2, 0.12] });
-const LINING = M(0xd6d6d2, 0.6, 0, { open: 0.6, lamp: [2, 0.2] });
-const SEAT = M(0x26395c, 0.95, 0, { open: 0.4, lamp: [2, 0.2] });
-const POLE = M(0xd8a21c, 0.35, 0.3, { open: 0.5, lamp: [2, 0.2] });
+const FLOOR = M(0x46494d, 0.8, 0, { open: INDOORS, lamp: [2, 0.12] });
+const LINING = M(0xd6d6d2, 0.6, 0, { open: INDOORS, lamp: [2, 0.2] });
+const SEAT = M(0x26395c, 0.95, 0, { open: INDOORS, lamp: [2, 0.2] });
+const POLE = M(0xd8a21c, 0.35, 0.3, { open: INDOORS, lamp: [2, 0.2] });
+const DESK = M(0x17191c, 0.55, 0, { open: INDOORS });
 const STEEL = M(0x9b9fa2, 0.35, 0.8);
 const LAMP = M(0xfff3dc, 0.5, 0, { lamp: [2, 1] });
 const HEAD = M(0xfff4e2, 0.2, 0, { lamp: [0, 1] });
 const TAIL = M(0xe0140c, 0.25, 0, { lamp: [1, 1] });
+const CHROME = M(0xb9bdc1, 0.18, 1);
+const AMBER = M(0xc05a08, 0.25);
 const GLASS = M(0x28343a, 0.05, 0, { dirt: 1 });
-const SHADE = M(0x101417, 0.06);
+/** The driver's cab is dark, so that the windscreen does not mirror it. */
+const CAB = M(0x34373b, 0.8, 0, { open: INDOORS, lamp: [2, 0.03] });
+const WIPERS: Wiper[] = [-0.98, 0.04].map((x) => ({ x, up: 0.07, reach: 0.9, swing: 1.65 }));
 
 /** Slide directions for door leaves: metres are set per vehicle, the sign says which way this leaf goes. */
 const leafLook = (look: Look, right: boolean, way: 1 | -1): Look => ({ ...look, slide: right ? [way, 0] : [0, way] });
@@ -56,6 +61,12 @@ interface Shape {
   doorFrom: number;
   doorTo: number;
   roofEdge: number;
+  /** Nose columns the windscreen covers, from the middle outwards. */
+  screen: number;
+  /** Where the wall behind the driver stands. */
+  cab: number;
+  /** Lower left corner of the destination sign, and its size. */
+  sign: { y: number; z: number; width: number; height: number };
   /** Along the side, from the cab back to the joint: where each part ends and what it is. */
   side: [z: number, kind: "wall" | "window" | "door" | "cabWindow"][];
   seats: number[];
@@ -68,7 +79,7 @@ const S200: Shape = {
   length: 13,
   nose: [[0, 12.72], [0.55, 12.68], [0.95, 12.5], [1.2, 12.1], [1.3, 11.5], [1.325, 10.9]],
   rows: [[0.93, 0.36, 0.3], [0.985, 0.62, 0.08], [1, 0.98, 0], [1, 1.2, 0], [1, 1.66, 0.06], [0.985, 2.3, 0.25], [0.955, 2.93, 0.5], [0.93, 3.1, 0.62], [0.86, 3.34, 0.85], [0.68, 3.5, 1.2], [0.35, 3.57, 1.5], [0, 3.59, 1.7]],
-  sill: 4, head: 6, doorFrom: 2, doorTo: 6, roofEdge: 7,
+  sill: 4, head: 6, doorFrom: 2, doorTo: 6, roofEdge: 7, screen: 4, cab: 10.5, sign: { y: 2.62, z: 12.21, width: 1.2, height: 0.17 },
   side: [[10.4, "wall"], [9, "door"], [8.85, "wall"], [7.65, "window"], [7.55, "wall"], [6.35, "window"], [6.25, "wall"], [5.05, "window"], [4.9, "wall"], [3.5, "door"], [3.35, "wall"], [2.05, "window"], [1.95, "wall"], [0.65, "window"], [0.32, "wall"]],
   seats: [1.2, 2.1, 5.5, 6.3, 7.1, 7.9],
 };
@@ -77,7 +88,7 @@ const SD160: Shape = {
   length: 12.4,
   nose: [[0, 12.1], [0.7, 12.06], [1.12, 11.92], [1.26, 11.7], [1.325, 11.3]],
   rows: [[0.95, 0.38, 0.12], [1, 0.72, 0.03], [1, 0.98, 0], [1, 1.2, 0], [1, 1.62, 0.02], [0.995, 2.15, 0.06], [0.985, 2.68, 0.12], [0.97, 3.02, 0.17], [0.9, 3.28, 0.3], [0.7, 3.45, 0.55], [0.36, 3.52, 0.75], [0, 3.54, 0.8]],
-  sill: 4, head: 6, doorFrom: 2, doorTo: 6, roofEdge: 7,
+  sill: 4, head: 6, doorFrom: 2, doorTo: 6, roofEdge: 7, screen: 2, cab: 10.15, sign: { y: 2.76, z: 11.99, width: 1.3, height: 0.19 },
   side: [[11.1, "wall"], [10.3, "cabWindow"], [10, "wall"], [8.7, "door"], [8.4, "wall"], [7.35, "window"], [7.05, "wall"], [6, "window"], [5.7, "wall"], [4.75, "window"], [4.5, "wall"], [3.2, "door"], [2.9, "wall"], [1.85, "window"], [1.55, "wall"], [0.6, "window"], [0.3, "wall"]],
   seats: [1.1, 2, 5.2, 6, 6.8, 7.6],
 };
@@ -89,17 +100,21 @@ export const trainDoors = (kind: TrainKind) => {
   const { side } = SHAPES[kind];
   return side.flatMap(([z, part], i) => (part === "door" ? [(z + side[i - 1]![0]) / 2] : []));
 };
+export const trainSign = (kind: TrainKind) => SHAPES[kind].sign;
+/** Where the driver sits, from the joint. */
+export const trainSeat = (kind: TrainKind): V3 => [0, 1.45, SHAPES[kind].cab + 0.45];
 /** Distance from the joint to the wheel set under the cab end. */
 export const TRUCK = 8.7;
 
 /** Height of the red band's upper edge along the side: it swells behind the cab and again over the joint. */
 const swoosh = (z: number) => 1.1 + 0.34 * Math.exp(-(((z - 10.6) / 2.6) ** 2)) + 0.24 * Math.exp(-(((z - 0.4) / 1.9) ** 2));
 
-export function trainHalf(kind: TrainKind, warm = false): { body: Builder; glass: Builder; far: Builder } {
+/** `full` is the share of the usual passengers on board. */
+export function trainHalf(kind: TrainKind, warm = false, full = 1): { body: Builder; glass: Builder; far: Builder } {
   const shape = SHAPES[kind];
   const [body, glass, far] = [new Builder(), new Builder(), new Builder()];
   shell(kind, shape, body, glass);
-  inside(shape, body, warm);
+  inside(shape, body, warm, full);
   underneath(shape, body);
   farShell(kind, shape, far);
   return { body, glass, far };
@@ -123,7 +138,6 @@ function shell(kind: TrainKind, shape: Shape, body: Builder, glass: Builder): vo
     return [x * width, lifted, z > straight ? straight + (z - straight) * (1 - back / deep) : z];
   };
   const s200 = kind === "s200";
-  const last = shape.nose.length - 1;
   const paint = (k: number, j: number): Look | null => {
     const part = columns[k]!.kind;
     if (part === "door" && j >= shape.doorFrom && j < shape.doorTo) return null;
@@ -134,11 +148,11 @@ function shell(kind: TrainKind, shape: Shape, body: Builder, glass: Builder): vo
       if (s200) {
         // Black mask with the windscreen, framed in red at the corners.
         if (k < 3) return j >= shape.sill && j < shape.head ? null : BLACK;
-        if (j >= shape.sill && j < shape.head) return k < last - 1 ? null : RED;
+        if (j >= shape.sill && j < shape.head) return k < shape.screen ? null : RED;
         return j === 2 ? RED : j < shape.sill ? WHITE : BLACK;
       }
-      if (j >= shape.sill && j < shape.head && k < 2) return null;
-      if (j >= shape.head && k < 2) return BLACK;
+      if (j >= shape.sill && j < shape.head && k < shape.screen) return null;
+      if (j >= shape.head && k < shape.screen) return BLACK;
       return j === 2 ? RED : WHITE;
     }
     if (j === 2) return RED;
@@ -151,11 +165,29 @@ function shell(kind: TrainKind, shape: Shape, body: Builder, glass: Builder): vo
   };
   body.sheet(columns.length, rows.length, at, paint, true);
   // Glass fills the openings that are not doors, a finger's width behind the skin.
-  const inset = (k: number, j: number): V3 => {
+  glass.sheet(columns.length, rows.length, (k, j) => {
     const [x, y, z] = at(k, j);
-    return z > straight ? [x * 0.985, y, z - 0.03] : [x - 0.02, y, z];
-  };
-  glass.sheet(columns.length, rows.length, inset, (k, j) => (columns[k]!.kind !== "door" && j >= shape.sill && j < shape.head && paint(k, j) === null ? (columns[k]!.kind === "nose" ? SHADE : GLASS) : null), true);
+    return [x - 0.02, y, z];
+  }, (k, j) => (columns[k]!.kind !== "nose" && columns[k]!.kind !== "door" && j >= shape.sill && j < shape.head && paint(k, j) === null ? GLASS : null), true);
+  const pane = windscreen(shape, at);
+  const foot = rows[shape.sill]![1];
+  glass.screen(22, 8, (u, v) => pane((u * 2 - 1) * shape.nose[shape.screen]![0], v * (rows[shape.head]![1] - foot)), GLASS, (p) => unswept(WIPERS, p[0], p[1] - foot));
+  for (const w of WIPERS) body.wiper(w, pane, TRIM, BLACK);
+
+  // The cab's own floor, walls and ceiling.
+  for (let k = 0; columns[k]!.z > shape.cab; k++) {
+    for (let j = shape.doorFrom; j < shape.head; j++) {
+      if (paint(k, j) === null) continue;
+      const [a, b, c, d] = [at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)].map(([x, y, z]): V3 => [x * 0.965, y, z - (columns[k]!.kind === "nose" ? 0.05 : 0)]) as [V3, V3, V3, V3];
+      const other = ([x, y, z]: V3): V3 => [-x, y, z];
+      body.quad(b, a, d, c, CAB);
+      body.quad(other(a), other(b), other(c), other(d), CAB);
+    }
+    for (const [j, way] of [[shape.doorFrom, -1], [shape.head, 1]] as const) {
+      const [[x0, y, z0], [x1, , z1]] = [at(k, j), at(k + 1, j)];
+      body.quad([-x1 * way, y, z1], [x1 * way, y, z1], [x0 * way, y, z0], [-x0 * way, y, z0], CAB);
+    }
+  }
 
   // Dark rubber frames around separate windows.
   const [y0, y1] = [rows[shape.sill]![1], rows[shape.head]![1]];
@@ -215,29 +247,62 @@ function doors(shape: Shape, body: Builder, glass: Builder, s200: boolean): void
   });
 }
 
-/** Lights, wipers, coupler and mirrors. */
-function front(shape: Shape, body: Builder, at: (k: number, j: number) => V3, s200: boolean): void {
-  const lampY = s200 ? 1.32 : 1.12;
+type Grid = (k: number, j: number) => V3;
+
+/** A point of the front at `x` metres from the middle, between two of its height rows (`t` from 0 to 1). */
+function onNose(shape: Shape, at: Grid, x: number, low: number, t: number): V3 {
+  const point = (k: number): V3 => {
+    const [a, b] = [at(k, low), at(k, low + 1)];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  };
+  let k = 0;
+  while (k < shape.nose.length - 2 && point(k + 1)[0] < Math.abs(x)) k++;
+  const [p, q] = [point(k), point(k + 1)];
+  return [x, p[1], p[2] + ((q[2] - p[2]) * (Math.abs(x) - p[0])) / (q[0] - p[0])];
+}
+
+/** The windscreen: `x` from the middle, `up` from its foot. */
+function windscreen(shape: Shape, at: Grid): (x: number, up: number) => V3 {
+  const [foot, middle, top] = [0, 1, 2].map((j) => shape.rows[shape.sill + j]![1]) as [number, number, number];
+  return (x, up) => {
+    const [low, t] = foot + up < middle ? [shape.sill, up / (middle - foot)] : [shape.sill + 1, (foot + up - middle) / (top - middle)];
+    const [, y, z] = onNose(shape, at, x, low, Math.min(t, 1));
+    return [x * 0.985, y, z - 0.03];
+  };
+}
+
+/** Lamps, camera arms and coupler. */
+function front(shape: Shape, body: Builder, at: Grid, s200: boolean): void {
+  // The lamps sit between the floor's edge and the windscreen, in housings that follow the curve.
+  const lampY = s200 ? 1.38 : 1.05;
+  const row = shape.rows.findIndex(([, y]) => y > lampY) - 1;
+  const flat = (x: number, y: number, lift: number): V3 => {
+    const [low, high] = [onNose(shape, at, x, row, 0), onNose(shape, at, x, row, 1)];
+    return [x, y, low[2] + ((high[2] - low[2]) * (y - low[1])) / (high[1] - low[1]) + lift];
+  };
   for (const side of [-1, 1]) {
-    const z = s200 ? 12.56 : 12.0;
-    const x = side * (s200 ? 0.84 : 0.86);
-    body.box([x - 0.15, lampY - 0.1, z - 0.12], [x + 0.15, lampY + 0.1, z + 0.07], TRIM);
-    body.quad([x - 0.13, lampY - 0.005, z + 0.072], [x + 0.13, lampY - 0.005, z + 0.072], [x + 0.13, lampY + 0.085, z + 0.072], [x - 0.13, lampY + 0.085, z + 0.072], HEAD);
-    body.quad([x - 0.13, lampY - 0.085, z + 0.072], [x + 0.13, lampY - 0.085, z + 0.072], [x + 0.13, lampY - 0.02, z + 0.072], [x - 0.13, lampY - 0.02, z + 0.072], TAIL);
-    // Wiper and camera arm.
-    const [low, high] = [at(1, shape.sill), at(1, shape.sill + 1)];
-    body.tube([side * 0.25, low[1] - 0.04, low[2] + 0.03], [side * 0.62, high[1] - 0.1, high[2] + 0.04], 0.012, 4, TRIM);
+    const housing = [0.56, 0.66, 0.78, 0.9, 1.0, 1.1];
+    body.sheet(housing.length, 2, (k, j) => flat(side * housing[side > 0 ? k : housing.length - 1 - k]!, lampY - 0.1 + j * 0.2, 0.012), (k) => ((side > 0 ? k : 4 - k) === 4 ? AMBER : TRIM));
+    for (const [x, lens] of [[0.69, HEAD], [0.89, TAIL]] as const) for (const [r, lift, look] of [[0.088, 0.018, CHROME], [0.072, 0.024, lens]] as const) {
+      body.disc((dx, dy) => flat(side * x + dx, lampY + dy, lift), r, look);
+    }
     body.box([side > 0 ? 1.28 : -1.52, 2.72, s200 ? 10.95 : 11.35], [side > 0 ? 1.52 : -1.28, 2.84, s200 ? 11.1 : 11.5], TRIM);
   }
   const nose = shape.nose[0]![1];
-  body.box([-0.13, 0.42, nose - 0.7], [0.13, 0.62, shape.length - 0.16], UNDER);
-  body.box([-0.24, 0.32, shape.length - 0.2], [0.24, 0.72, shape.length], STEEL);
-  body.box([-1.05, 0.3, nose - 0.55], [1.05, 0.7, nose - 0.2], UNDER);
+  // Coupler: a bar, a head with a cone and a funnel, and the cable box under it.
+  const face = shape.length;
+  body.tube([0, 0.52, nose - 0.7], [0, 0.52, face - 0.2], 0.09, 8, UNDER);
+  body.box([-0.2, 0.36, face - 0.24], [0.2, 0.68, face - 0.04], UNDER);
+  body.box([-0.17, 0.39, face - 0.04], [0.17, 0.65, face - 0.03], STEEL);
+  body.tube([0.09, 0.52, face - 0.03], [0.09, 0.52, face], 0.06, 8, STEEL, true, 0.03);
+  body.tube([-0.09, 0.52, face - 0.026], [-0.09, 0.52, face - 0.024], 0.055, 8, TRIM, true);
+  body.box([-0.14, 0.24, face - 0.22], [0.14, 0.34, face - 0.06], TRIM);
+  body.box([-0.8, 0.28, nose - 0.95], [0.8, 0.6, nose - 0.55], UNDER);
 }
 
-function inside(shape: Shape, b: Builder, warm: boolean): void {
+function inside(shape: Shape, b: Builder, warm: boolean, full: number): void {
   const random = seeded(shape.length * 100);
-  const cab = shape.side[0]![0] + 0.1;
+  const { cab } = shape;
   b.quad([-1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, 0], [-1.27, FLOOR_Y, 0], FLOOR);
   const top = 2.92;
   b.quad([-1.2, top, 0], [1.2, top, 0], [1.2, top, cab], [-1.2, top, cab], LINING);
@@ -254,10 +319,11 @@ function inside(shape: Shape, b: Builder, warm: boolean): void {
     }
     from = Math.min(z, from);
   }
-  b.box([-1.24, FLOOR_Y, cab - 0.06], [1.24, top, cab], LINING, "xXyY");
-  b.box([-0.4, FLOOR_Y + 0.02, cab - 0.07], [0.4, FLOOR_Y + 1.85, cab - 0.06], TRIM, "xXyYZ");
+  b.box([-1.24, FLOOR_Y, cab - 0.06], [1.24, top, cab], LINING, "xXyYZ");
+  b.quad([-1.27, FLOOR_Y, cab], [1.27, FLOOR_Y, cab], [1.27, top, cab], [-1.27, top, cab], CAB);
+  b.box([-0.4, FLOOR_Y + 0.02, cab - 0.07], [0.4, FLOOR_Y + 1.85, cab - 0.06], DESK, "xXyYZ");
   // Driver's desk and seat.
-  b.box([-1, 0.98, cab + 0.95], [1, 1.52, cab + 1.4], TRIM, "y");
+  b.box([-1, 0.98, cab + 0.95], [1, 1.52, cab + 1.4], DESK, "y");
   b.box([-0.25, 1.35, cab + 0.25], [0.25, 1.45, cab + 0.7], SEAT);
   b.box([-0.25, 1.45, cab + 0.2], [0.25, 2.1, cab + 0.3], SEAT);
 
@@ -268,14 +334,14 @@ function inside(shape: Shape, b: Builder, warm: boolean): void {
       b.box([x0, FLOOR_Y + 0.4, z - 0.22], [x1, FLOOR_Y + 0.48, z + 0.22], SEAT);
       const zb = back ? z - 0.26 : z + 0.2;
       b.box([x0, FLOOR_Y + 0.46, zb], [x1, FLOOR_Y + 1.05, zb + 0.06], SEAT, "y");
-      b.box([x0 + 0.38, FLOOR_Y, z - 0.05], [x0 + 0.5, FLOOR_Y + 0.4, z + 0.05], TRIM, "yY");
-      for (const x of [0.52, 1]) if (random() < 0.42) passenger(b, side * x, FLOOR_Y, z, back ? 0 : Math.PI, false, random, warm);
+      b.box([x0 + 0.38, FLOOR_Y, z - 0.05], [x0 + 0.5, FLOOR_Y + 0.4, z + 0.05], DESK, "yY");
+      for (const x of [0.52, 1]) if (random() < 0.42 * full) passenger(b, side * x, FLOOR_Y, z, back ? 0 : Math.PI, false, random, warm);
     }
   });
   for (const [z, kind] of shape.side) {
     if (kind !== "door") continue;
     for (const x of [-0.5, 0.5]) b.tube([x, FLOOR_Y, z + 0.7], [x, top, z + 0.7], 0.018, 6, POLE);
-    if (random() < 0.8) passenger(b, 0.3 - random() * 0.9, FLOOR_Y, z + 0.4 + random() * 0.7, random() * 6, true, random, warm);
+    if (random() < 0.8 * full) passenger(b, 0.3 - random() * 0.9, FLOOR_Y, z + 0.4 + random() * 0.7, random() * 6, true, random, warm);
   }
   for (const x of [-0.45, 0.45]) b.tube([x, 2.6, 0.4], [x, 2.6, cab - 0.4], 0.016, 5, POLE);
 }
