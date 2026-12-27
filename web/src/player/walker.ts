@@ -94,8 +94,6 @@ export class Walker {
   /** Radians the body leans to the right and forward. */
   leanSide = 0;
   leanForward = 0;
-  /** How deep the feet sink into snow, in metres. */
-  sink = 0;
   /** True for one tick after being placed somewhere, or rescued from more than 1.5 m away. */
   teleported = false;
   /** Called when a foot lands: how hard (0 to 1.5) and which one. */
@@ -141,7 +139,6 @@ export class Walker {
     const slip = this.indoors ? 0 : this.footing.slipAt(this.x, this.z);
     this.stumble = Math.max(0, this.stumble - TICK / 0.8);
     this.sinceSlip += TICK;
-    this.sink += (Math.min(snow * 0.8, 0.45) - this.sink) * 0.15;
 
     this.steer(input, limits, snow, slip);
     this.jumpAsked = input.jump ? 0.12 : this.jumpAsked - TICK;

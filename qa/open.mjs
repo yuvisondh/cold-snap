@@ -24,9 +24,9 @@ try {
   await page.evaluate((noon) => { window.world.time = noon; }, Date.parse("2026-12-21T12:30-07:00"));
   await page.waitForTimeout(3000);
   await page.screenshot({ path: out, type: "jpeg", quality: 80 });
-  // Bare sky over a plain packs into a small picture: 10 KB for the lower half, 41 KB with the campus (26 December 2026).
+  // Bare sky over a plain packs into a small picture: 10 KB for the lower half. With the campus it is 24 KB under calm snow and 41 KB in summer (27 December 2026).
   const lower = await page.screenshot({ type: "jpeg", quality: 80, clip: { x: 0, y: 360, width: 1280, height: 360 } });
-  const full = lower.length > 25_000;
+  const full = lower.length > 17_000;
   good = full && !faults.size;
   console.log(`${full ? "ok" : "EMPTY"}: ${Math.round(lower.length / 1000)} KB in the lower half, ${faults.size} errors`);
   for (const fault of [...faults].slice(0, 5)) console.log(`error: ${fault}`);

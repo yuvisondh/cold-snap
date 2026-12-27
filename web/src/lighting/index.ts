@@ -42,7 +42,9 @@ export async function create(world: World): Promise<Module> {
   const eye = new Vector3();
 
   const sky = new Sky();
-  const clouds = rich ? new Clouds(1280, 25, 40, 4) : new Clouds(512, 16, 20, 2);
+  // Small pieces, one in every frame, keep the frames even. The phone paints one in every other frame.
+  const pieces = rich ? 64 : 16;
+  const clouds = rich ? new Clouds(1280, pieces, 40, 4) : new Clouds(512, pieces, 20, 2);
   const view = new SkyView(clouds, rich ? 512 : 256);
   const map = new CampusMap(world);
   const lamps = new Lamps(map, rich);
@@ -178,7 +180,7 @@ export async function create(world: World): Promise<Module> {
       light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
       const wanted = room ? indoorExposure(room, next) : next.exposure;
       exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
-      clouds.drift(dt, time);
+      clouds.drift(dt, time, weather.windFrom);
       lamps.update(world);
       camera.getWorldPosition(eye);
       view.mesh.position.copy(eye);
@@ -192,7 +194,10 @@ export async function create(world: World): Promise<Module> {
       if (frame === 1 && bounce) cover.draw(renderer, scene);
       // The first pictures come first, and nothing may disturb the seconds before a race.
       if (frame > SETTLED && !now && world.race?.phase !== "countdown") ahead?.update(scene);
-      clouds.update(renderer, now && frame < 12, now ? 3 : frame % 2);
+      // After a cut the whole sky is painted at once, as soon as the weather has followed, because everything is lit by it.
+      const whole = now && (frame < RUSH || rush === RUSH - 2);
+      const changed = clouds.update(renderer, whole, now || rich ? 1 : frame % 2);
+      if (changed && !now) bounce?.refresh(false);
       if (now || frame % 8 === 0) view.update(renderer);
       bounce?.update(renderer, now ? 24 : rich || frame % 2 ? 1 : 0);
       const bright = shared.sunColour.value.g > DARK;
