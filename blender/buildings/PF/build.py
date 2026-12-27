@@ -198,6 +198,12 @@ def build(b):
         high.fill()
     link.soffit(PALE)
 
+    # Where a court or lane lies lower than the survey says, the wall goes on down, so that nobody sees below it.
+    corner = min(terrace.side("NE"), key=lambda w: w.width)
+    for wall, u0, u1, foot, material in ((south.side("SW")[0], 6.0, 14.1, -3.2, BRICK), (north.side("NE")[0], 0, 2.4, 0.5, PALE), (corner, 0, corner.width, -1.4, PALE),
+                                         (west_low.side("NE")[0], 7.2, 8.6, 2.4, BRICK), (west_low.side("NW")[0], 40.5, 50.2, -2.8, BRICK)):
+        b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], foot, wall.bottom, material).cell.fill()
+
     b.flat(terrace.outline, terrace.top, PALE)
     terrace.roofed = True
     for block in b.blocks:
