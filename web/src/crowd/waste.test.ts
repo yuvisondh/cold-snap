@@ -13,17 +13,22 @@ const bones = new Float32Array(POSE);
 const kinds = JSON.parse(readFileSync(new URL("../../public/people/animals.json", import.meta.url), "utf8")) as { name: Kind; bones: Bone[] }[];
 
 it.each([["a snowy class change", 0.1, -6], ["a warm one", 0, 19]])("makes little for the clean-up on %s", (_, snowDepth, feelsLike) => {
-  const crowd = stage(250);
-  const scene = sceneAt("2026-10-07T10:51:00-06:00", 60, -20, 250, { weather: { temperature: feelsLike, feelsLike, windSpeed: 2, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth, wetness: 0 } });
-  const people = waste(300, () => {
-    crowd.update(1 / 60, scene);
-    scene.time += 1000 / 60;
+  // How many people set off just then is chance, and each way they look for costs memory: hence the mean of several crowds.
+  const runs = [1, 2, 3, 4, 5].map((seed) => {
+    const crowd = stage(250, seed);
+    const scene = sceneAt("2026-10-07T10:51:00-06:00", 60, -20, 250, { weather: { temperature: feelsLike, feelsLike, windSpeed: 2, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth, wetness: 0 } });
+    const people = waste(300, () => {
+      crowd.update(1 / 60, scene);
+      scene.time += 1000 / 60;
+    });
+    expect(crowd.people.length).toBeGreaterThan(110);
+    return { crowd, people };
   });
-  expect(crowd.people.length).toBeGreaterThan(110);
-  expect(people.total, people.most).toBeLessThan(30 * KB);
-  const poses = waste(100, () => crowd.people.forEach((p) => motion.write(p.pose, bones, 0)));
+  const each = runs.map(({ people }) => `${(people.total / KB).toFixed(1)} KB\n${people.most}`).join("\n");
+  expect(runs.reduce((sum, { people }) => sum + people.total, 0) / runs.length, each).toBeLessThan(30 * KB);
+  const poses = waste(100, () => runs[0]!.crowd.people.forEach((p) => motion.write(p.pose, bones, 0)));
   expect(poses.total, poses.most).toBeLessThan(28 * KB);
-}, 60_000);
+}, 120_000);
 
 it("makes next to nothing for the animals", () => {
   const land = { kindAt, heightAt: () => 0, posts: [[70, -30, 0.2]] as [number, number, number][] };

@@ -108,7 +108,7 @@ export async function create(world: World): Promise<Module> {
   const near: { x: number; z: number }[] = [];
   const breath = new Breath(world);
   const marks = new Marks(world, motion);
-  Object.assign(window, { crowd: { renderer, crowd, animals, marks, self } });
+  Object.assign(window, { crowd: { renderer, crowd, animals, marks, breath, self } });
 
   return {
     // One group, so that all of it can be hidden at once to see what it costs.
