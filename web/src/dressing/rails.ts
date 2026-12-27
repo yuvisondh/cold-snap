@@ -475,19 +475,18 @@ export function stairRails(stair: Stair, s: Shape, { c, mesh, short }: RailLook 
     steel().tube([...head, ...path, ...tail], 0.021, 9);
     const panels = mesh && onWall;
     if (s.near && onWall && !panels) s.tube(stops.map((d) => point(d, high(d) - 0.36)), 0.013, 7);
-    // On a ramp a second rail runs lower down, for people in wheelchairs.
-    if (s.near && slope && panels) s.tube(stops.map((d) => point(d, high(d) - 0.3)), 0.016, 7);
     const [a, b] = [first ? 0.15 : from, last ? to - 0.15 : to];
     const posts = Math.max(Math.round((b - a) / 1.5), 1);
+    const spots = Array.from({ length: posts + 1 }, (_, i) => a + ((b - a) * i) / posts);
     // The post in a corner belongs to the piece after it.
-    for (let i = 0; i <= (last ? posts : posts - 1); i++) {
-      const d = a + ((b - a) * i) / posts;
-      s.tube([point(d, foot(d)), point(d, high(d))], 0.019, 7);
-    }
+    for (const d of last ? spots : spots.slice(0, -1)) s.tube([point(d, foot(d)), point(d, high(d))], 0.019, 7);
+    // On a ramp a second rail runs lower down, for people in wheelchairs, from post to post and as far as the wall leaves room.
+    const free = s.near && slope && panels ? spots.filter((d) => high(d) - 0.35 > foot(d)) : [];
+    if (free.length > 1) s.tube([free[0]!, ...stops.filter((d) => d > free[0]! + 0.04 && d < free.at(-1)! - 0.04), free.at(-1)!].map((d) => point(d, high(d) - 0.3)), 0.016, 7);
     if (!panels) return;
     // One panel between two posts, cut where the slope of the rail or of the wall changes, in a thin frame.
     for (let i = 0; i < posts; i++) {
-      const [p, q] = [a + ((b - a) * i) / posts + 0.05, a + ((b - a) * (i + 1)) / posts - 0.05];
+      const [p, q] = [spots[i]! + 0.05, spots[i + 1]! - 0.05];
       // Where the wall holds back ground, little or nothing is left between it and the rail.
       const edges = [(d: number) => high(d) - 0.12, (d: number) => Math.min(foot(d) + 0.12, high(d) - 0.13)] as const;
       const bent = (d: number) => edges.some((y) => Math.abs(y(d) - y(p) - ((y(q) - y(p)) * (d - p)) / (q - p)) > 0.012);

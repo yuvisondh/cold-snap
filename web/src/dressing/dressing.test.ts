@@ -231,11 +231,10 @@ describe("rails", () => {
         expect(top.at(-1)!).toBeGreaterThan(line.length - 0.05);
         top.slice(1).forEach((s, i) => expect(s - top[i]!).toBeLessThan(1.6 + half));
         for (const { s, y } of mine) expect(y - on(slope!, s) - RAIL).toBeLessThan(0.03);
-        // Posts stand on the wall, or in front of it on the ramp where the wall is as high as the rail. The lower rail may end in a rising wall.
+        // Posts stand on the wall, or in front of it on the ramp where the wall is as high as the rail.
         const wall = cheeks[side > 0 ? 0 : 1];
         const front = Math.abs(mine[0]!.left) < half;
-        const second = (s: number, y: number) => Math.abs(y - on(slope!, s) - RAIL + 0.3) < 0.03;
-        for (const { s, y } of mine) if (!second(s, y)) expect(y - on(front ? slope! : wall, s)).toBeGreaterThan(-0.08);
+        for (const { s, y } of mine) expect(y - on(front ? slope! : wall, s)).toBeGreaterThan(-0.08);
       }
     }
   });
