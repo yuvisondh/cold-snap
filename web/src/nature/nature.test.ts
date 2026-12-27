@@ -143,6 +143,26 @@ describe("grass", () => {
     expect(grow(19.8).long).toBeGreaterThan(grow(10).long);
   });
 
+  it("never grows on a flight of stairs or a deck, though the ground map calls half of them grass", () => {
+    const { steps, decks } = read<Record<"steps" | "decks", { p: number[]; w: number }[]>>("osm/streets.json");
+    const planted = new Planted({ prairie: [], beds: [] }, [], read<PlantingFile>("osm/planting.json").stairs);
+    const lawn = (x: number, z: number) => growth({ ground: { kindAt: () => "grass" } } as never, [], x, z, planted).density;
+    expect(steps.length).toBeGreaterThan(50);
+    const [on, beside]: [number[], number[]] = [[], []];
+    for (const { p, w } of [...steps, ...decks]) {
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const [ax, az, bx, bz] = p.slice(i, i + 4) as [number, number, number, number];
+        const far = Math.hypot(bx - ax, bz - az);
+        const at = (t: number, aside: number) => lawn(ax + (bx - ax) * t + ((bz - az) / far) * aside, az + (bz - az) * t - ((bx - ax) / far) * aside);
+        for (const t of [0, 0.25, 0.5, 0.75, 1]) for (const aside of [-0.5, 0, 0.5]) on.push(at(t, aside * w));
+        beside.push(at(0.5, w / 2 + 1), at(0.5, -w / 2 - 1));
+      }
+    }
+    expect(Math.max(...on)).toBe(0);
+    // The lawn goes on right beside them.
+    expect(beside.filter((d) => d > 0).length / beside.length).toBeGreaterThan(0.6);
+  });
+
   it("hardly grows under a spruce", () => {
     const spruce = { x: 10, z: 5, spread: 3, trunk: 0.2, evergreen: true } as Plant;
     expect(grow(10.5, [spruce]).density).toBeLessThan(grow(10.5).density * 0.4);

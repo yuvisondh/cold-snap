@@ -1,9 +1,9 @@
 import { type Node } from "three/webgpu";
 import {
-  dFdx, dFdy, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, time, varying, vec2, vec3, vec4,
+  dFdx, dFdy, Discard, float, floor, Fn, fract, hash, mix, positionGeometry, positionViewDirection, select, smoothstep, step, time, varying, vec2, vec3, vec4,
 } from "three/tsl";
 import { shared } from "../world/shared";
-import { connect, local, out, plainNormal, snowMask, SNOW, soak, spray, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2 } from "./surface";
+import { connect, local, out, plainNormal, snowMask, SNOW, soak, spray, SurfaceMaterial, surfaceTint, surfaceUv, surfaceWear, tangents, upward, type F, type Sampler, type V2, type V3 } from "./surface";
 
 const STOREY = 3.9;
 const CEILING = 3;
@@ -206,6 +206,31 @@ export function glassMaterial(tex: Sampler, framed: boolean, laptop: boolean): S
   return material;
 }
 
+/** Snow on a vehicle window hides what is behind it or is not there: half of it would look like snow on the seats. `kept` is 0 where wipers sweep. */
+function paneSnow(tex: Sampler, side: V2, plain: V3, kept: F): F {
+  const lumps = mix(tex.noise(side, 1.9).g, tex.noise(side, 0.55).g, 0.5) as F;
+  return smoothstep(0.4, 0.6, snowMask(upward(plain), upward(plain), float(1), lumps, float(0.5)).mul(kept));
+}
+const unswept = (finish: Node<"vec4">): F => smoothstep(0.42, 0.58, finish.w);
+const flakes = (tex: Sampler, side: V2): V3 => SNOW.mul(tex.layer("snow", side).r.mul(2)) as V3;
+
+/**
+ * The snow on vehicle windows once more, opaque, to be drawn with the same panes as "vehicleglass" while snow lies. A see-through
+ * pane leaves no depth, and the small shadows worked out from depth would paint the seats behind it onto the snow.
+ */
+export function vehicleSnow(tex: Sampler, finish: Node<"vec4">): SurfaceMaterial {
+  return connect(new SurfaceMaterial(), Fn(() => {
+    const plain = plainNormal().toVar();
+    const side: V2 = vec2(positionGeometry.z.add(positionGeometry.x), positionGeometry.y);
+    Discard(paneSnow(tex, side, plain, unswept(finish)).lessThan(0.5));
+    out.normal.assign(plain);
+    out.rough.assign(0.75);
+    out.metal.assign(0);
+    out.open.assign(1);
+    return flakes(tex, side);
+  })());
+}
+
 /** See-through vehicle windows: a grey tint with real reflections; seats and people are geometry behind it. */
 /** `finish.w` is below 0.5 where wipers sweep and above where dirt, rain and snow stay. */
 export function vehicleGlass(tex: Sampler, power: Node<"vec4">, paint: Node<"vec4">, finish: Node<"vec4">): SurfaceMaterial {
@@ -214,13 +239,13 @@ export function vehicleGlass(tex: Sampler, power: Node<"vec4">, paint: Node<"vec
     const p = positionGeometry;
     const side: V2 = vec2(p.z.add(p.x), p.y);
     const dust = tex.noise(side, 1.9).toVar();
-    const kept = smoothstep(0.42, 0.58, finish.w).toVar();
+    const kept = unswept(finish).toVar();
     const film = smoothstep(0.45, 0.95, dust.b.mul(0.6).add(dust.g.mul(0.5))).mul(paint.a.mul(0.5).add(0.05)).max(kept.mul(paint.a.mul(0.3).add(0.04))).toVar();
-    const lying = snowMask(upward(plain), upward(plain), float(1), dust.g, float(0.5)).mul(kept).toVar();
+    const lying = paneSnow(tex, side, plain, kept).toVar();
     const colour = mix(vec3(0.02, 0.023, 0.025), spray(vec3(0.3, 0.28, 0.25)), film).toVar();
     const rough = float(0.05).add(film.mul(0.6)).toVar();
     soak(colour, rough, shared.wetness.mul(0.5), film);
-    colour.assign(mix(colour, SNOW, lying));
+    colour.assign(mix(colour, flakes(tex, side), lying));
     // Drops stand on the pane and run down it in rain; wipers leave only a few.
     const near = smoothstep(0.012, 0.003, dFdx(side).length().max(dFdy(side).length()));
     const drops = tex.noise(side, 0.55).toVar();
