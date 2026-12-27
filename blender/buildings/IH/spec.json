@@ -14,7 +14,7 @@
       "part": "wings",
       "sides": ["NW", "S", "SE", "N", "NE", "E", "SW", "W"],
       "wall": "plastic#e3e4e2",
-      "trim": "paint#cf7f4e",
+      "trim": "plastic#cf7f4e",
       "window": {
         "type": "strip",
         "bay_m": 7.2,
@@ -24,7 +24,7 @@
         "sill_m": 0.9,
         "recess_m": 0.25,
         "glass": "glass#5a7074",
-        "frame": "metal#4b545b",
+        "frame": "plastic#4b545b",
         "note": "dark-framed window group of four or five panes with small tilting sections, next to a flat coloured panel 2.4 m wide of the same height"
       },
       "rhythm": "White smooth metal bands about 1.4 m high wrap every storey in a flowing line and curve inward where two wings meet. Between the bands: groups of windows alternating with flat colour panels, orange on the upper storeys and yellow on the lower ones.",
@@ -39,7 +39,7 @@
       "part": "wings",
       "sides": ["NE", "W", "S"],
       "wall": "plastic#4b545b",
-      "trim": "paint#e0ad45",
+      "trim": "plastic#e0ad45",
       "window": {
         "type": "slot",
         "bay_m": 6,
@@ -49,7 +49,7 @@
         "sill_m": 1.0,
         "recess_m": 0.1,
         "glass": "glass#5a7074",
-        "frame": "metal#4b545b"
+        "frame": "plastic#4b545b"
       },
       "rhythm": "Wing ends: white frame with a few small flat slots; the inner court side has a large dark blue-grey metal wall and orange and white panels.",
       "features": [],
@@ -69,7 +69,7 @@
         "sill_m": 0.1,
         "recess_m": 0.2,
         "glass": "glass#5a7074",
-        "frame": "metal#4b545b"
+        "frame": "plastic#4b545b"
       },
       "rhythm": "Two-storey glazed base in the inner angle, next to the Dining Centre.",
       "features": [],

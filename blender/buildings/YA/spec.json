@@ -24,7 +24,7 @@
         "sill_m": 0.3,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157",
+        "frame": "plastic#4a5157",
         "note": "tall narrow units: glass above, a dark grey panel and a small bright red square at the bottom; often two units side by side; positions shift on every storey"
       },
       "rhythm": "Silver-white flat metal panels in long rows about 1 m high with fine joints. Tall narrow window units are scattered in pairs and singles so no storey lines up with the next.",
@@ -45,7 +45,7 @@
         "sill_m": 0.8,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157",
+        "frame": "plastic#4a5157",
         "note": "rows of clear windows between dark grey glass and metal panels"
       },
       "rhythm": "Cross wings facing the courts: dark grey-blue wall of regular window rows, seven storeys, standing on round concrete columns over a glazed ground floor.",
@@ -66,7 +66,7 @@
         "sill_m": 0.1,
         "recess_m": 0.1,
         "glass": "glass#7b939a",
-        "frame": "metal#4a5157"
+        "frame": "plastic#4a5157"
       },
       "rhythm": "Two-storey glazed entrance link on the north side.",
       "features": [],
