@@ -78,13 +78,22 @@ export function trackPieces(north: Line, south: Line, crossovers: Line[], height
     for (let s = Math.ceil(from / every) * every; s < to; s += every) sleeper(b, line, s, detail);
   };
 
-  for (const line of [north, south]) {
+  for (const [line, other] of [[north, south], [south, north]] as const) {
     const reversed = line === south;
+    /** Metres to the other track, which is always on the left. */
+    const apart = (s: number) => {
+      const { x, z } = line.at(s);
+      return other.nearest(x, z).distance;
+    };
+    let here = apart(0);
     for (let s = 0; s < line.length - 0.5; s += 6) {
       const to = Math.min(s + 6, line.length);
+      const next = apart(to);
       const { trim, ballast } = piece(reversed ? line.length - s - 1 : s);
       rails(trim, line, s, to, detail);
-      bed(ballast, line, s, to, heightAt, detail);
+      bed(ballast, line, s, to, heightAt, detail, here, next);
+      for (const side of [-1, 1]) if (side > 0 || Math.min(here, next) > SHARED) retain(trim, line, s, to, side, heightAt);
+      here = next;
       sleepers(trim, line, s, to);
     }
   }
@@ -124,12 +133,43 @@ function sleeper(b: Builder, line: Line, s: number, detail: Detail): void {
   b.quad(corner(-w, 1.25, low), corner(-w, -1.25, low), corner(-w, -1.25, top), corner(-w, 1.25, top), SLEEPER);
 }
 
-/** Crushed stone: a slightly uneven top and a slope down to the ground. */
-function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: number, z: number) => number, detail: Detail): void {
+/** Where the land beside the track is higher than the rails, a concrete wall holds it back. Its cap covers the side of the trench. */
+function retain(b: Builder, line: Line, from: number, to: number, side: number, heightAt: (x: number, z: number) => number): void {
+  const top = (s: number) => {
+    const [x, y, z] = beside(line, s, side * 3.6, 0);
+    const [a] = across(x, z);
+    // The platform has a wall of its own.
+    const land = side < 0 && a > PLATFORM.start - 1 && a < PLATFORM.end + 1 ? -1 : heightAt(x, z) - y;
+    return land > 0.1 ? land + 0.12 : -0.4;
+  };
+  const [t0, t1] = [top(from), top(to)];
+  if (Math.max(t0, t1) < 0) return;
+  const at = (s: number, off: number, up: number) => beside(line, s, side * off, up);
+  const wall = (off: number, towards: number, low: number) => {
+    const [a, c, d, e] = [at(from, off, low), at(to, off, low), at(to, off, t1), at(from, off, t0)];
+    if (towards * side > 0) b.quad(a, c, d, e, CONCRETE); else b.quad(a, e, d, c, CONCRETE);
+  };
+  wall(2.5, -1, -0.5);
+  wall(3.15, 1, -0.5);
+  const [near, far] = side > 0 ? [2.5, 3.15] : [3.15, 2.5];
+  b.quad(at(from, near, t0), at(from, far, t0), at(to, far, t1), at(to, near, t1), CONCRETE);
+}
+
+/** Tracks closer together than this lie in one bed of stones. */
+const SHARED = 9.5;
+
+/** Crushed stone: a slightly uneven top and a slope down to the ground. `apart` is the distance to the other track at both ends. */
+function bed(b: Builder, line: Line, from: number, to: number, heightAt: (x: number, z: number) => number, detail: Detail, ...apart: [number, number]): void {
   const look: Look = { tint: 0x8f8b84, rough: 1, metal: 0 };
   const offsets = [-3.1, -1.75, -0.72, 0, 0.72, 1.75, 3.1];
   const point = (s: number, i: number): V3 => {
-    const p = beside(line, s, offsets[i]!, 0);
+    const gap = apart[0] + ((apart[1] - apart[0]) * (s - from)) / (to - from);
+    const shared = i === 0 && gap > 6.2 && gap < SHARED;
+    const p = beside(line, s, shared ? -gap / 2 - 0.05 : offsets[i]!, 0);
+    if (shared) {
+      p[1] -= 0.25;
+      return p;
+    }
     const uneven = Math.sin(p[0] * 1.7 + p[2] * 2.3 + i * 2) * 0.018;
     if (i === 0 || i === offsets.length - 1) {
       const [a] = across(p[0], p[2]);

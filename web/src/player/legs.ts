@@ -117,7 +117,8 @@ export class Legs {
       const away = Math.hypot(hip[0] - flat[0] - now.dx, hip[2] - flat[2] - now.dz);
       const short = Math.max(hip[1] - flat[1] - now.y + ground.base - Math.sqrt(Math.max(length * length - away * away, 0)), 0);
       // The foot behind goes up on its toes before the hips come down.
-      foot.toes = foot.down && (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez < 0 ? Math.min(short, TOES) : 0;
+      const behind = foot.down && (flat[0] - ground.x) * ex + (flat[2] - ground.z) * ez < 0;
+      foot.toes = Math.max(behind ? Math.min(short, TOES) : 0, fresh ? 0 : foot.toes * Math.exp(-QUICK * dt));
       need = Math.max(need, short - foot.toes);
     });
     this.drop += (Math.min(need, SQUAT) - this.drop) * (fresh ? 1 : 1 - Math.exp(-QUICK * dt));
@@ -172,11 +173,11 @@ export class Legs {
         // Up early, down late.
         const t = clamp(1 - left / foot.left, 0, 1);
         const share = smooth(t);
-        // While the body still has far to go up or down, the foot does not run ahead of it.
+        // While the body still has far to go up or down, the foot does not run ahead of it. The rest comes after it landed.
         const along = ground.base + ground.slope * here;
         plan = (into) => {
           const lift = to.y > from.y ? smooth(t * 2) : smooth(t * 1.7 - 0.7);
-          into.y = clamp(from.y + (to.y - from.y) * lift, along - 0.45, along + 0.3);
+          into.y = along + held(from.y + (to.y - from.y) * lift - along);
           for (const key of ["dx", "dz", "tilt"] as const) into[key] = from[key] + (to[key] - from[key]) * share;
         };
         plan(planned);
@@ -185,9 +186,10 @@ export class Legs {
         plan(wanted);
         for (const key of KEYS) rest[key] += planned[key] - wanted[key];
         // Over the edge of a step and not through it: the tip begins to rise shortly before.
+        const top = Math.max(from.y, to.y + Math.max(to.tilt, 0) * TIP) + 0.02;
         for (const d of [0.06, 0.13]) {
           const tip = ground.under(ball[0] + now.dx + ex * d, ball[2] + now.dz + ez * d, here + FOOT + d);
-          if (tip < Math.max(from.y, to.y) + 0.02) least = Math.max(least, tip - Math.max(low, 0));
+          if (tip < top) least = Math.max(least, tip - Math.max(low, 0));
         }
         least = Math.min(least, now.y + CLIMB * dt);
       } else if (!Number.isFinite(foot.x)) turned = this.look(foot, ankle[0], ankle[2], ground, ex, ez, here) || turned;
@@ -197,9 +199,10 @@ export class Legs {
         foot.beside = (ankle[0] - ground.x) * -ez + (ankle[2] - ground.z) * ex;
         if (!foot.set) turned = foot.set = true;
         // It stays there, unless that turns out to be the air beyond a ledge.
-        if (Math.abs(ground.under(foot.x + to.dx, foot.z + to.dz, here) - to.y) > 0.1) foot.x = NaN;
+        if (Math.abs(ground.under(foot.x + to.dx, foot.z + to.dz, Math.max(here, foot.ahead)) - to.y) > 0.1) foot.x = NaN;
         if (!this.stay(foot, ankle[0], ankle[2], here)) turned = this.look(foot, ankle[0], ankle[2], ground, ex, ez, here) || turned;
       }
+      turned ||= down && !foot.down;
       foot.down = down;
     }
     plan(wanted);
@@ -210,7 +213,10 @@ export class Legs {
       rest[key] *= fades;
       now[key] = wanted[key] + rest[key];
     }
-    now.y = Math.max(now.y, least);
+    // Lifted over an edge it comes down again as after any other change of plan.
+    const over = Math.max(least - now.y, 0);
+    now.y += over;
+    rest.y += over;
   }
 
   /** Leaves the hold where it is in the world although the pose has the ankle elsewhere, if that is not too far. */
@@ -315,6 +321,11 @@ const unit = (a: Point): Point => {
 const across = (a: Point, b: Point): Point => {
   const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   return [a[0] - b[0] * d, a[1] - b[1] * d, a[2] - b[2] * d];
+};
+/** Metres of a foot above or below the body's way: as they are up to a point, and never past a limit. */
+const held = (y: number): number => {
+  const [free, most] = y > 0 ? [0.2, 0.34] : [0.3, 0.5];
+  return Math.abs(y) < free ? y : Math.sign(y) * (free + (most - free) * Math.tanh((Math.abs(y) - free) / (most - free)));
 };
 const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high);
 const smooth = (t: number): number => {

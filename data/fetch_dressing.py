@@ -252,6 +252,24 @@ def mapped_things(site, parts):
             site.add("vent", x, z, 0, n=round(2 * math.sqrt(shape.area / math.pi), 1), **({"c": "plates"} if shape.contains(Point(studied.RED_PLATES)) else {}))
 
 
+def fit_racks(site):
+    """Racks were placed by their middle. Slides one along itself, or takes hoops away, until all of it leaves walks and walls free."""
+    for t in site.out:
+        if t["k"] != "rack":
+            continue
+        a, gap = math.radians(t["h"]), 0.62 if t.get("c") == "coil" else 0.8
+        tries = ((n, side * step * 0.4) for n in range(t["n"], 2, -1) for step in range(5) for side in ((1, -1) if step else (1,)))
+        for n, slide in tries:
+            x, z = t["x"] + slide * math.cos(a), t["z"] + slide * math.sin(a)
+            half = (n - 1) * gap / 2 + 0.05
+            whole = LineString([(x + o * math.cos(a), z + o * math.sin(a)) for o in (-half, half)]).buffer(0.4, cap_style="flat")
+            if not len(site.tree.query(whole, predicate="dwithin", distance=0.45)) and not site.built.intersects(whole):
+                if (n, slide) != (t["n"], 0):
+                    print(f"rack at {t['x']}, {t['z']}: {t['n']} to {n} hoops, moved {slide:.1f} m")
+                t.update(x=round(x, 2), z=round(z, 2), n=n)
+                break
+
+
 def at_doors(site):
     """Entrances: recycling, planters, a rack, a grit box, a shovel, an ash can."""
     for building, entrances in site.entrances.items():
@@ -415,10 +433,12 @@ def main():
     before = len(site.out)
     along_walks(site)
     # A bench that the map has in a garden is real. The ones added here stay out of the flowers.
-    trampling = [t for t in site.out[before:] if site.beds.contains(Point(t["x"], t["z"]))]
+    trampling = [t for t in site.out[before:] if site.beds.contains(Point(t["x"], t["z"]))
+                 or any(math.dist((t["x"], t["z"]), (x, z)) < r for x, z, r in studied.SEEN_EMPTY)]
     digging(site)
     warm_half(site, parts)
     site.out = [t for t in site.out if (t["x"], t["z"]) not in studied.ON_A_BANK and t not in trampling]
+    fit_racks(site)
     write(HERE / "osm" / "dressing.json", {
         "source": "OpenStreetMap contributors, ODbL 1.0",
         "things": [*rows(studied.MAPPED), *site.out], "runs": [*lines(studied.MAPPED_RUNS), *fences()],

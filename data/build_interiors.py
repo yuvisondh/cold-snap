@@ -41,6 +41,8 @@ PUBLIC = {"main", "yes", "secondary", "shop", "parking"}
 HIGH, SLAB = 2.8, 0.15
 TUNNEL = 2.35  # Least height of a tunnel. It keeps its roof under the lawn, by going deeper if it must.
 """Usual height of a corridor, and the least thickness of a floor."""
+SUNK = [((-301.06, 207.38), (-296.63, 192.13), -2.81)]
+"""Where a tunnel has too little ground above it, here under the walkway beside Dining Centre: its line and a guessed floor height."""
 SAME = 0.25
 """Floors closer than this in height are one room."""
 
@@ -416,7 +418,11 @@ def heights(graph, buildings, ground):
         if not found:
             break
         gaps += [(row, HIGH + SLAB + 0.1 if gap > 1.5 else 0) for row, gap, *_ in found]
-    return nodes, edges, level_out(edges, y)
+    y = level_out(edges, y)
+    # Lowered last, so that the corridors that lead there ramp down and every other floor stays where it is.
+    for a, b, depth in SUNK:
+        y |= {n: depth for n in y if abs(y[n] - depth) < 1 and LineString([a, b]).distance(Point(nodes[n][:2])) < 2 * WIDE}
+    return nodes, edges, y
 
 
 def lowest(area, prints, ground):
@@ -671,7 +677,8 @@ def open_halls(pieces, inner):
     for p in list(pieces):
         wide = p.shape.buffer(-3.2, join_style="mitre").buffer(3.2, join_style="mitre", mitre_limit=2) if p.y1 is None and p.kind == "floor" else None
         for part in parts(wide, 90) if wide else []:
-            halls.append(Piece(p.place, "hall", part.intersection(p.shape), p.y0, h=4.2))
+            # The model of HNSC closes its ground floor with a slab 3.34 m over this floor.
+            halls.append(Piece(p.place, "hall", part.intersection(p.shape), p.y0, h=3.3 if p.place == "HNSC" else 4.2))
             halls[-1].use = USES.get(p.place, "lobby")
     out = list(pieces)
     for hall in halls:
@@ -948,11 +955,12 @@ def list_passages(buildings, pieces):
     walls = [(b["id"], LineString([lo, hi]), min(p[1] for p in f), max(p[1] for p in f))
              for b in buildings for f in b["faces"] if is_wall(f)
              for lo, hi in [ends_of(f)]]
+    bottom = {b["id"]: min(p[1] for f in b["faces"] for p in f) for b in buildings}
     tree = STRtree([w[1] for w in walls])
     out = []
     for p in pieces:
         for i in sorted(tree.query(p.shape)) if p.kind != "lobby" else []:
-            _, line, low, high = walls[i]
+            name, line, low, high = walls[i]
             shared = line.intersection(p.shape)
             if p.core is None or not p.core.intersects(line.buffer(0.05)) or shared.length < 0.8:
                 continue
@@ -966,7 +974,9 @@ def list_passages(buildings, pieces):
                 spare = {"x": spot.x, "y": height, "z": spot.y, "ax": (bz - az) / m, "az": -(bx - ax) / m, "width": part.length + 0.1}
                 if not any(math.dist((o["x"], o["y"], o["z"]), (spot.x, height, spot.y)) < 0.4 or same_way(o, spare) for o in out):
                     room = min(q.h for q in pieces if q.shape.distance(spot) < 1 and abs(q.y(spot.x, spot.y) - height) < 0.5)
-                    out.append({"place": p.place, **spare, "height": room + 0.1 if room < HIGH else HIGH + 0.1})
+                    # The kit leaves out holes that start more than 1.5 m under a building. Nothing stands down there anyway.
+                    foot = max(height, bottom[name] - 1.4)
+                    out.append({"place": p.place, **spare, "y": foot, "height": (room if room < HIGH else HIGH) + 0.1 + height - foot})
     return out
 
 
@@ -987,6 +997,9 @@ def list_hidden(pieces):
         rise = max(p.y(*e) for p in level for e in ends) - 0.04 - y
         hole = {"place": level[0].place, "x": middle.x, "y": y, "z": middle.y, "ax": w["ax"], "az": w["az"],
                 "width": w.get("width", chord.length), "height": w.get("height", max(p.h for p in level) + 0.1) + rise, "depth": w["depth"]}
+        # The kit keeps level faces more than 2.1 m over the foot of a hole. `up` lifts the foot, so that one of them goes too.
+        hole["y"] += w.get("up", 0)
+        hole["height"] -= w.get("up", 0)
         if not any(same_way(o, hole) for o in out):
             out.append(hole)
     return out
@@ -1108,9 +1121,16 @@ def build(graph, buildings, ground):
     open_ground = unary_union([porches.buffer(0.3, join_style="mitre"), *(f for f in fronts if f.intersects(porches))]).difference(steps)
     pieces = apart(end_at_walls(pieces, open_ground, ground))
     for p in pieces:
-        lawn = lowest(p.shape, land, ground) if p.kind == "floor" and any(e["kind"] == "tunnel" and p.shape.intersects(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]])) for e in edges) else None
-        if lawn is not None and lawn > p.y0 + 1:
-            p.h = round(min(p.h, lawn - p.y0 - SLAB), 2)
+        lawn = lowest(p.shape, land, ground) if p.kind in ("floor", "ramp") and any(e["kind"] == "tunnel" and p.shape.intersects(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]])) for e in edges) else None
+        upper = p.y0 if p.y1 is None else max(p.y0, p.y1)
+        if lawn is not None and lawn > upper + 1:
+            p.h = round(min(p.h, lawn - upper - SLAB), 2)
+    for a, b, _ in SUNK:
+        below = strip([a, b], 2 * WIDE)
+        roof = min(ground(*along(a, b, m / 2)) for m in range(int(2 * math.dist(a, b)) + 1)) - SLAB
+        for p in [p for p in pieces if p.y1 is None and p.y0 < roof - 2 and p.shape.intersects(below)]:
+            pieces.append(Piece(p.place, p.kind, p.shape.intersection(below), p.y0, core=p.core, h=round(roof - p.y0, 2)))
+            p.shape = p.shape.difference(below)
     doors = list_doors(graph, nodes, {**y, **extra}, ground)
     doors += [{"place": place, "kind": "yes", "x": x, "y": height, "z": z, "ax": ax, "az": az} for place, _, (x, z), (ax, az), height in through]
     # A small entrance hall that something higher up cut away has no use, and neither has its door.

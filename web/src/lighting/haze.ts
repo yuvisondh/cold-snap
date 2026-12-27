@@ -1,6 +1,6 @@
 import type { DepthTexture, NodeBuilder } from "three/webgpu";
 import {
-  cameraPosition, float, Fn, getViewPosition, If, interleavedGradientNoise, Loop, mix, normalize, output, positionWorld, screenCoordinate, texture, texture3D, time, uv, vec3, vec4,
+  cameraPosition, float, Fn, getViewPosition, If, interleavedGradientNoise, Loop, mix, normalize, output, positionWorld, screenCoordinate, texture, texture3D, uv, vec3, vec4,
 } from "three/tsl";
 import type { Weather } from "../contracts";
 import { shared } from "../world/shared";
@@ -36,14 +36,16 @@ export function airLight(sky: SkyView, campus: CampusMap, noise: Clouds["noise"]
     const d = way.div(distance.max(0.001)).toVar();
     const lost = light.haze.mul(distance).toVar();
     if (noise) {
+      // How far the wind has carried the air so far. Clouds go three times as fast. Gusts must not tear the pattern away.
+      const carried = light.drift.div(3);
       // Snow falls in curtains that the wind carries along.
       If(light.haze.greaterThan(0.0008), () => {
-        const spot = positionWorld.xz.mul(0.5).add(cameraPosition.xz.mul(0.5)).sub(shared.wind.mul(time)).div(260);
+        const spot = positionWorld.xz.mul(0.5).add(cameraPosition.xz.mul(0.5)).sub(carried).div(260);
         lost.mulAssign(texture3D(noise, vec3(spot.x, positionWorld.y.div(300), spot.y)).level(BASE).r.mul(0.7).add(0.65));
       });
       If(light.groundHaze.greaterThan(0), () => {
         const ground = (p: Vec3) => p.y.sub(campus.map.sample(mapUv(p.xz)).level(BASE).a).max(0).div(-DRIFT_HEIGHT).exp();
-        const spot = positionWorld.xz.sub(shared.wind.mul(time)).div(55);
+        const spot = positionWorld.xz.sub(carried).div(55);
         const gust = texture3D(noise, vec3(spot.x, 0.3, spot.y)).level(BASE).r;
         const amount = ground(positionWorld as unknown as Vec3).add(ground(cameraPosition as unknown as Vec3)).mul(0.5).mul(gust.mul(gust).mul(2));
         lost.addAssign(light.groundHaze.mul(distance.min(140)).mul(amount));
