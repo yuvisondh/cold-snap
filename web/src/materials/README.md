@@ -31,6 +31,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
+| Glass roofs | From above in January: free of snow, because every one covers a heated room; only a thin rim stays above the lower frame |
 | Rink ice | `at=-430,150,1.7&look=-452,1,140`: white in any weather, faint clouds, skate marks as thin arcs close up; lamps are not mirrored in it |
 | Alpha mask | `leaf` keeps its fullness far away |
 | See-through mesh | `fence` and `mesh`: holes close up; where they are finer than a pixel, what stands behind shows through by its share (16 % wire, 68 % mesh). Nothing sparkles. Only their shadows are dots |
