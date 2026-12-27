@@ -174,5 +174,9 @@ test.each([0, 10, 20, 30, 45])("a court turned by %i degrees has one direction, 
   // 256 steps for a half turn; a quarter turn makes no difference.
   const off = (((inside[0]! / 256) * 180 - degrees + 45 + 180) % 90) - 45;
   expect(Math.abs(off)).toBeLessThan(2);
+  // A cell whose middle lies just under the wall still holds the last strip of paving.
+  const [x, y] = [24 - 8.5 * Math.sin(turn), 24 + 8.5 * Math.cos(turn)].map(Math.round) as [number, number];
+  expect(paved[y * size + x]).toBeLessThan(20);
+  expect(angle[y * size + x]).toBe(inside[0]);
   expect(angle[size + 24]).toBe(77);
 });
