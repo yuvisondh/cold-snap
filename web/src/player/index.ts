@@ -6,10 +6,12 @@ import { Controls } from "./controls";
 import { Figure, type Pose } from "./figure";
 import { Flight } from "./flight";
 import { footingOf, soundUnder, underOf } from "./footing";
+import { Legs, type Ground, type JointAt } from "./legs";
 import type { Obstacles } from "./obstacles";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
-import { STAND, TICK, Walker, type Input, type Limits } from "./walker";
+import { Stand } from "./stand";
+import { STAND, strideLength, TICK, Walker, type Footing, type Input, type Limits } from "./walker";
 import { waysFrom } from "./ways";
 
 /*
@@ -18,6 +20,7 @@ import { waysFrom } from "./ways";
  *   onStep(fn)          a foot landed: surface, strength 0 to 1.5, left foot or not. For sound.
  *   limits              { speed 0..1, sprint }: the interface writes the game's warmth penalty here.
  *   body                how to draw the person this frame. Set body.drawn = true to replace the stand-in figure.
+ *   plantFeet(pose, out, at, jointAt)   puts the feet of the drawn pose on the steps or the snow below each of them.
  *   walkTo(points), stopWalking(), walking()   walks by itself; any movement key takes over.
  *   lockPointer()       hides the mouse to look around. Call it from a click.
  *   routeProgress(route, x, z)   distance along a route, the next turn, and whether the person left it.
@@ -48,11 +51,30 @@ type StepListener = (surface: string, strength: number, left: boolean) => void;
 
 export const limits: Limits = { speed: 1, sprint: true };
 
-/** `distance` is metres covered, `sink` how deep the feet are in snow, `visible` false when the camera is in the way. */
+/**
+ * `y` is the top of the snow or the ground, `sink` how deep the feet are in it, `distance` metres covered,
+ * `visible` false when the camera is in the way.
+ */
 export const body: Pose & { distance: number; sink: number; visible: boolean; drawn: boolean } = {
   x: 0, y: 0, z: 0, heading: 0, speed: 0, stride: 0, distance: 0, leanSide: 0, leanForward: 0, air: 0, stumble: 0, sink: 0,
   visible: true, drawn: false,
 };
+
+const legs = new Legs();
+let stand: Stand | null = null;
+/** Seconds since the feet were last put down. */
+let sincePlanted = 0;
+
+/** Finishes the pose made from `body`: call once a frame, after its matrices are in `out` from `at` on. */
+export function plantFeet({ leanForward, leanSide, drop }: Pick<Ground, "leanForward" | "leanSide" | "drop">, out: Float32Array, at: number, jointAt: JointAt): void {
+  if (!stand) return;
+  const { x, y, z, heading, stride, speed, air, sink } = body;
+  legs.plant(out, at, jointAt, {
+    x, z, base: y - sink, heading: (heading * Math.PI) / 180, slope: stand.pitch, leanForward, leanSide, drop, stride, pace: strideLength(speed),
+    gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (px, pz, ahead) => stand!.under(px, pz, ahead),
+  }, sincePlanted);
+  sincePlanted = 0;
+}
 
 const tickers = new Set<TickListener>();
 const steppers = new Set<StepListener>();
@@ -91,6 +113,9 @@ export function lockPointer(): void {
 /** The station house. The vehicles module builds a real one with its own solid parts. */
 const REPLACED = ["1371864"];
 
+/** The person as the camera follows them: from the soles up. */
+const feet = () => ({ ...body, y: body.y - body.sink });
+
 export async function create(world: World): Promise<Module> {
   const { camera } = world;
   const input = (controls = new Controls(world.renderer.domElement, matchMedia("(any-pointer: coarse)").matches));
@@ -106,7 +131,7 @@ export async function create(world: World): Promise<Module> {
 
   const { x, z, heading } = world.player;
   Object.assign(body, { x, y: world.heightAt(x, z), z, heading });
-  view.snap(body);
+  view.snap(feet());
 
   // The physics engine is a large download, so the first pictures do not wait for it. By the first frame every
   // module exists, so `world.indoor` tells whether there are modelled interiors.
@@ -121,7 +146,7 @@ export async function create(world: World): Promise<Module> {
           const surface = soundUnder(world, footing, walker);
           for (const listener of steppers) listener(surface, strength, left);
         };
-        walk.begin(walker, obstacles);
+        walk.begin(walker, obstacles, footing);
       })
       .catch((error: unknown) => console.error("Walking could not start", error));
 
@@ -147,21 +172,22 @@ export async function create(world: World): Promise<Module> {
 
       if (world.teleport && walk.move(world.teleport)) {
         world.teleport = null;
-        view.snap(body);
+        view.snap(feet());
       }
       if (!flight) {
         if (wish.push) follow = null;
         if (tap) walkToTap(tap);
       }
       walk.update(dt, flight ? STAND : wish);
+      sincePlanted += world.paused ? 0 : dt;
       world.player.heading = settings.camera === "first" ? degrees(view.yaw) : body.heading;
 
       if (flight && (input.readTouched() || !flight.update(dt, camera))) {
         flight = null;
         flown = world.flyover = null;
-        view.snap(body);
+        view.snap(feet());
       }
-      if (!flight) view.update(dt, body, look, { firstPerson: settings.camera === "first", calm: settings.reducedMotion, guided: follow !== null });
+      if (!flight) view.update(dt, feet(), look, { firstPerson: settings.camera === "first", calm: settings.reducedMotion, guided: follow !== null });
 
       body.visible = flight !== null || view.seesPerson;
       figure.group.visible = body.visible && !body.drawn;
@@ -205,14 +231,14 @@ class Walk {
   private walker: Walker | null = null;
   private owed = 0;
   private ticks = 0;
-  /** Hides curbs and stair steps: the drawn height glides while the real one jumps. */
-  private lift = 0;
-  private before = { x: 0, y: 0, z: 0 };
-  private now = { x: 0, y: 0, z: 0 };
+  /** Feet and top of the snow after the last two ticks. */
+  private before = { x: 0, y: 0, z: 0, sink: 0 };
+  private now = { x: 0, y: 0, z: 0, sink: 0 };
 
   constructor(private readonly world: World) {}
 
-  begin(walker: Walker, obstacles: Obstacles): void {
+  begin(walker: Walker, obstacles: Obstacles, footing: Footing): void {
+    stand = new Stand(walker, footing);
     this.walker = walker;
     this.obstacles = obstacles;
     const { x, z, heading } = this.world.player;
@@ -225,8 +251,9 @@ class Walk {
     if (!walker) return false;
     follow = null;
     walker.place(x, z, heading, y);
-    this.lift = this.owed = 0;
-    this.before = this.now = { x: walker.x, y: walker.y, z: walker.z };
+    this.owed = 0;
+    stand!.tick();
+    this.before = this.now = this.spot();
     this.report(STAND);
     this.show();
     return true;
@@ -252,15 +279,16 @@ class Walk {
   }
 
   private tick(wish: Input): void {
-    const walker = this.walker!;
-    const { y } = walker;
-    walker.step(wish, limits);
-    const rise = walker.y - y;
-    if (walker.grounded && Math.abs(rise) > 0.11) this.lift -= rise;
-    this.lift *= 0.84;
+    this.walker!.step(wish, limits);
+    stand!.tick();
     this.before = this.now;
-    this.now = { x: walker.x, y: walker.y + this.lift, z: walker.z };
+    this.now = this.spot();
     this.report(wish);
+  }
+
+  private spot(): { x: number; y: number; z: number; sink: number } {
+    const { x, z } = this.walker!;
+    return { x, y: stand!.y + stand!.rest, z, sink: stand!.sink };
   }
 
   private report(input: Input): void {
@@ -272,12 +300,13 @@ class Walk {
   /** Copies the person between the last two ticks to `body` and `world.player`. */
   private show(): void {
     const { before, now } = this;
-    const { heading, speed, stride, distance, leanSide, leanForward, air, stumble, sink, indoors } = this.walker!;
+    const { heading, speed, stride, distance, leanSide, leanForward, air, stumble, indoors } = this.walker!;
     const t = this.owed / TICK;
     const x = before.x + (now.x - before.x) * t;
     const y = before.y + (now.y - before.y) * t;
     const z = before.z + (now.z - before.z) * t;
-    Object.assign(body, { x, y, z, heading, speed, stride, distance, leanSide, leanForward, air, stumble, sink });
+    const sink = before.sink + (now.sink - before.sink) * t;
+    Object.assign(body, { x, y: y + sink, z, heading, speed, stride, distance, leanSide, leanForward, air, stumble, sink });
     Object.assign(this.world.player, { x, y, z, heading, speed, indoors });
   }
 }
