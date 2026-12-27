@@ -32,6 +32,7 @@ Adding a field is fine if you are its only writer. Renaming or removing one goes
 | `web/src/crowd` | People and animals |
 | `web/src/player` | Physics, walking, camera, touch controls |
 | `web/src/interiors` | Connected indoor routes |
+| `web/src/sound` | Steps, wind, trains, rooms, breath; made in code, with short recorded cuts |
 | `web/src/ui` | Everything drawn in HTML |
 | `qa/` | Pictures, speed and geometry checks. The reviewer never approves its own work |
 

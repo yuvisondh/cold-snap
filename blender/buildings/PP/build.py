@@ -1,17 +1,17 @@
-"""Physical Plant: workshops and stores in rough ribbed concrete between smooth piers, a covered loading dock with
+"""Physical Plant: workshops and stores in ribbed, pebbled concrete between smooth piers, a covered loading dock with
 a pierced block wall on the west side, and a two-storey office wing to the south."""
-ROUGH, SMOOTH, BROWN, FRAME, GLASS = "concrete#9d9484", "concrete#b3aa9b", "metal#4a3f38", "metal#6e6a62", "glass#4f5b60"
-SHUTTER, STEEL, SCREEN, ROOF, DOOR = "metal#b5b3a9", "metal#8a8d8c", "concrete#8a7562", "gravel#b1aa9c", "metal#7d7a70"
+ROUGH, SMOOTH, BROWN, FRAME, GLASS = "gravel#a2907a", "concrete#c4beb1", "metal#4a3f38", "metal#6e6a62", "glass#4f5b60"
+SHUTTER, STEEL, SCREEN, ROOF, DOOR = "metal#c3bf9e", "metal#8a8d8c", "concrete#8a7562", "gravel#b1aa9c", "metal#7d7a70"
 
 DOCK = 4.6  # The dock's floor over the lower yard.
 
 
 def ribs(cell):
-    """Rough concrete with upright ribs."""
+    """Pebbled concrete with upright ribs."""
     if cell.w < 0.5 or cell.h < 0.5 or cell.wall.b.level:
         cell.fill(ROUGH)
     else:
-        cell.fins(ROUGH, 0.3, width=0.09, depth=0.035, back=ROUGH)
+        cell.fins(ROUGH, 0.26, width=0.11, depth=0.045, back=ROUGH)
 
 
 def shutter(cell):
