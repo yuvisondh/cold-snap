@@ -7,6 +7,7 @@ import {
   texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
+import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { Wardrobe, type Figure } from "./figures";
 import { POINTS_WIDE, SLOTS, type Library, type Slot } from "./library";
@@ -40,6 +41,11 @@ interface Seen {
 }
 
 const TEXELS = BONES * 3;
+/**
+ * Metres that the shapes which throw shadows stand further from the sun. They are simpler than what is drawn close by, so
+ * where they stick out a little, faces would lie in patches of their own shadow. Along the light, the shadow on the ground stays the same.
+ */
+const BEHIND = 0.03;
 /** Closest and middle distance in metres, and the most people drawn at each. */
 const LEVELS = {
   laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
@@ -177,8 +183,8 @@ export class CrowdRenderer {
       const { lists } = actor.figure;
       const near = distance < levels.near && close < levels.nearMost;
       if (distance < 45) {
-        if (near) closeShadowSkin.add(actor, lists[2]!), closeShadowCloth.add(actor, lists[3]!);
-        else shadow.add(actor, lists[4]!);
+        if (near) closeShadowSkin.add(actor, lists[2]!, BEHIND), closeShadowCloth.add(actor, lists[3]!, BEHIND);
+        else shadow.add(actor, lists[4]!, BEHIND);
       }
       if (near) close++;
       if (visible) {
@@ -256,6 +262,7 @@ export class CrowdRenderer {
         const through = (m: V4[], v: V4) => vec3(dot(m[0]!, v), dot(m[1]!, v), dot(m[2]!, v)) as V3;
         at.assign(through(rows as V4[], spot).mul(by));
         facing.assign(through(rows as V4[], vec4(normal, 0)).normalize());
+        if (look === "shadow") at.subAssign(shared.sunDirection.mul(who.w));
         if (moves) {
           // Measured with the same single bone now and then, so standing still gives no motion at all.
           const first = int(packed.w.shiftRight(uint(10)).bitAnd(uint(31))).mul(3).toVar() as I;
@@ -364,9 +371,10 @@ class Draw {
     this.longest = 0;
   }
 
-  add(actor: Actor, [start, length]: [number, number]): void {
+  /** `own` is a number for this person: their seed for how worn things are, or `BEHIND` for shadows. */
+  add(actor: Actor, [start, length]: [number, number], own = actor.seed): void {
     if (this.count >= this.most) return;
-    this.who.setXYZW(this.count++, actor.row, start, length, actor.seed);
+    this.who.setXYZW(this.count++, actor.row, start, length, own);
     this.longest = Math.max(this.longest, length);
   }
 
