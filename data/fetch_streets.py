@@ -904,6 +904,7 @@ def main():
 
     area, curbs = road_level(kinds, tracks.buffer(14))
     clear = shapely.union_all([p for k in ("road", "paved", "sidewalk", "concrete", "path") for p in kinds[k]]).buffer(0.06).buffer(-0.06)
+    shapely.prepare(clear)
 
     ponds, lift = pools(kinds.get("water", []), terrain())
     lift += doorsteps(terrain())
