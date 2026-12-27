@@ -144,7 +144,8 @@ function draw(): void {
  * the browser lay out the whole page in the middle of a frame.
  */
 interface Size { width: number; height: number }
-let top = 0;
+/** Distance of the surface from the top of the window. Null until it is measured. */
+let top: number | null = null;
 let size: Size = { width: 0, height: 0 };
 /** While the surface grows: the size it comes from, and its movement. */
 let from: Size | null = null;
@@ -154,27 +155,29 @@ let growing: Animation | null = null;
 function measured([entry]: ResizeObserverEntry[], sizes: ResizeObserver): void {
   const { inlineSize: width, blockSize: height } = entry!.borderBoxSize[0]!;
   size = { width, height };
+  top ??= surface.offsetTop;
   inset();
   if (!from || (from.width === width && from.height === height)) return void (from = null);
   // Not looked at while it grows, because the size it will have is known already.
   sizes.unobserve(surface);
   const px = (s: Size) => ({ width: `${s.width}px`, height: `${s.height}px` });
   growing = surface.animate([px(from), px(size)], { duration: 260, easing: "cubic-bezier(.25,.8,.25,1)" });
-  growing.onfinish = () => { from = growing = null; sizes.observe(surface, { box: "border-box" }); };
+  growing.onfinish = () => { from = growing = null; measure(); };
 }
 const sizes = new ResizeObserver(measured);
+/** Asks for the size once more, which is answered also when it stays the same. */
+const measure = () => { sizes.unobserve(surface); sizes.observe(surface, { box: "border-box" }); };
 
 /** Changes what the surface holds and lets it grow or shrink to the new size. */
 export function reshape(change: () => void): void {
+  // In the middle of a movement it goes on from where it is. A change that is not measured yet keeps its start.
   const done = growing?.effect?.getComputedTiming().progress ?? 1;
-  const start = from && done < 1 ? { width: from.width + (size.width - from.width) * done, height: from.height + (size.height - from.height) * done } : size;
+  const start = !from ? size : !growing ? from : { width: from.width + (size.width - from.width) * done, height: from.height + (size.height - from.height) * done };
   growing?.cancel();
   growing = null;
   change();
   from = saved.reducedMotion ? null : start;
-  // Looking again makes sure of an answer, also when the size stays the same.
-  sizes.unobserve(surface);
-  sizes.observe(surface, { box: "border-box" });
+  measure();
 }
 
 function fill(face: Face | null): void {
@@ -220,7 +223,7 @@ export function showRoute(): void {
 function inset(): void {
   const { width, height } = size;
   const beside = room.width > 900 && height > room.height * 0.4;
-  map.inset = { left: beside ? (room.width + width) / 2 : 0, right: 0, top: beside ? 0 : Math.min(top + height, room.height * 0.6), bottom: 0 };
+  map.inset = { left: beside ? (room.width + width) / 2 : 0, right: 0, top: beside ? 0 : Math.min((top ?? 0) + height, room.height * 0.6), bottom: 0 };
 }
 
 /** Read aloud by screen readers. */
@@ -295,9 +298,7 @@ export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): 
     e.stopImmediatePropagation();
     canvas.dispatchEvent(new PointerEvent("pointercancel", e));
   }, true);
-  const place = () => { top = surface.offsetTop; inset(); };
-  place();
-  addEventListener("resize", place);
-  sizes.observe(surface, { box: "border-box" });
+  measure();
+  addEventListener("resize", () => { top = null; measure(); });
   setInterval(() => { shown?.tick?.(now()); theme(); }, 1000);
 }
