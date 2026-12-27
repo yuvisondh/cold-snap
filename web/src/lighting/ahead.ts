@@ -5,6 +5,9 @@ const BATCH = 4;
 /** Frames between two looks for new things. */
 const PAUSE = 10;
 
+/** Buffers a drawing may read. Copies need two more than their shape: where each is, and where it was a frame ago. */
+const BUFFERS = 8;
+
 /** Things of one kind share what takes long to build: the surface, for corners that carry the same data. */
 function kind(mesh: Mesh): string {
   const { geometry, castShadow, receiveShadow, layers } = mesh;
@@ -15,7 +18,9 @@ function kind(mesh: Mesh): string {
   // three.js writes the greatest number of copies into the shader.
   const { instanceMatrix, instanceColor } = mesh as InstancedMesh;
   const many = instanceMatrix ? `${instanceMatrix.count} ${!!instanceColor}` : "one";
-  return [[mesh.material].flat().map((m: Material) => m.uuid), corners, !!geometry.index, many, castShadow, receiveShadow, layers.mask].join();
+  // With too many buffers for that, it writes a shader for each set of copies, which no other can use.
+  const own = instanceMatrix && corners.length + (instanceColor ? 3 : 2) > BUFFERS ? mesh.uuid : "";
+  return [[mesh.material].flat().map((m: Material) => m.uuid), corners, !!geometry.index, many, own, castShadow, receiveShadow, layers.mask].join();
 }
 
 /** Whether there is something to draw. Some modules keep an empty mesh until they know its shape. */
@@ -35,6 +40,8 @@ export interface Passes {
 export class Ahead {
   private readonly met = new WeakSet<Object3D>();
   private readonly kinds = new Set<string>();
+  /** Surfaces in use, whose textures are loaded. */
+  private readonly loaded = new WeakSet<Material | Material[]>();
   private waiting: Object3D[] = [];
   private casting: Object3D[] = [];
   private promises: { things: Set<Object3D>; done: () => void }[] = [];
@@ -42,7 +49,7 @@ export class Ahead {
   private started = false;
   private count = 0;
 
-  /** `near` says whether a thing may be seen soon. Others are left alone, which keeps their textures off small devices. */
+  /** `near` says whether a thing may be seen soon. Others are left alone if they need new textures, to save the memory of small devices. */
   constructor(private readonly passes: Passes, private readonly near: (thing: Mesh) => boolean) {}
 
   /** Call once per frame, after the first pictures are on screen. */
@@ -50,8 +57,9 @@ export class Ahead {
     this.started = true;
     if (this.count++ % PAUSE === 0) {
       for (const thing of this.fresh(scene)) {
-        if (!this.near(thing)) continue;
+        if (!this.near(thing) && !this.loaded.has(thing.material)) continue;
         this.met.add(thing);
+        this.loaded.add(thing.material);
         const its = kind(thing);
         if (!this.kinds.has(its)) this.waiting.push(thing);
         this.kinds.add(its);
@@ -73,6 +81,7 @@ export class Ahead {
     if (!this.started || !things.length) return Promise.resolve();
     for (const each of things) {
       this.met.add(each);
+      this.loaded.add(each.material);
       this.kinds.add(kind(each));
     }
     this.waiting.unshift(...things);
