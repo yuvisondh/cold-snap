@@ -3,7 +3,6 @@ import { shared } from "../world/shared";
 import { CAMPUS, type Module, type World } from "../world/world";
 import { Air } from "./air";
 import { foliage, typicalWeather } from "./climate";
-import { Breath } from "./breath";
 import { Cover, eaves } from "./cover";
 import { Fall } from "./fall";
 import { Drift, Splashes } from "./ground";
@@ -33,7 +32,6 @@ export async function create(world: World): Promise<Module> {
   const drift = new Drift(air, laptop ? 12_000 : 2000);
   const splashes = new Splashes(air, world, eaves(world.buildings, cover), laptop ? 3600 : 900);
   const fallen = new Leaves(air, laptop ? 2600 : 500);
-  const breath = new Breath(air, world);
 
   /** The real or typical weather, moving on between two reports. */
   let real = typicalWeather(start);
@@ -63,7 +61,7 @@ export async function create(world: World): Promise<Module> {
 
   const wind = new Vector2();
   return {
-    objects: [fall.mesh, drift.mesh, splashes.mesh, fallen.mesh, breath.mesh],
+    objects: [fall.mesh, drift.mesh, splashes.mesh, fallen.mesh],
     update(frame) {
       // Pictures move by equal steps, so the same address gives the same picture.
       const dt = picture ? 1 / 60 : frame;
@@ -110,7 +108,6 @@ export async function create(world: World): Promise<Module> {
       drift.update(cold, now.temperature, speed, now.precipitation === "snow" ? now.intensity : 0);
       splashes.update(rain, now.temperature > 0.5 ? cold * Math.min(now.temperature / 5, 1) : 0, now.wetness);
       fallen.update(dt, leaves, autumn, cold, now.wetness);
-      breath.update(dt, now.temperature);
     },
   };
 }

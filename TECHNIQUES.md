@@ -49,7 +49,7 @@ Every technique the site uses, who owns it, and what it is for. A technique earn
 |---|---|---|---|
 | Flow maps | Meltwater along gutters, water down drains and steps, drifting puddle ripples | materials, streets | deeper |
 | Planar reflection | Puddles, ponds, ice | materials | base |
-| Mist and steam | Ground mist on cold mornings, vent and manhole steam, blown snow, breath | weather | new |
+| Mist and steam | Ground mist on cold mornings, vent and manhole steam, blown snow; breath | weather; crowd | new |
 | Particle systems | Snow, rain, splashes, leaves | weather | base |
 | Turbulence | Clouds, haze, stains, wind in grass and flags | all | base |
 
