@@ -31,11 +31,12 @@
       },
       "rhythm": "Long flat side, about 115 m. Every storey is: a band of dished steel panels, a glass band, and in front of it three long flat metal fins 0.85 m apart (four on the ground floor), standing 0.67 m out. The first is 2.6 m above the lower edge of the glass. They run almost end to end and stop beside the green screens.",
       "features": [
-        "Steel panels about 1.5 x 0.75 m, each slightly dished so it catches the sky differently",
+        "Steel panels about 1.6 x 0.8 m, each slightly dished so it catches the sky differently: 70 columns between plain steel posts 0.53 m wide at the corners",
         "Two bright green screens of upright metal blades, 1.2 m apart and 1.0 m deep. Each blade is a curved sheet: its smooth round back faces west, its front edge is a flat strip, and its hollow east side carries a tube and small shelves about 0.5 m apart",
-        "Tall screen: 15 blades, x -2.7 to 13.9, in two rows at 12.05-15.2 and 15.8-18.9 m. A dark slot with a metal rail lies between the rows, and a second rail under the lower one",
-        "Wide screen over the south door: 18 blades, x -50.2 to -30.0, 4.9-8.5 m, under a plain pale strip that reaches up to the shingles",
-        "Clear glass instead of shingles beside the screens: 3 m west of the tall one, 1.6 m east of it, and on every storey a pane 3 m wide and one shingle row high at x -54.4 to -51.2"
+        "Tall screen: 15 blades, x -2.7 to 13.9, in two rows at 12.05-15.2 and 15.8-18.9 m. A dark slot with a metal rail lies between the rows; two more rails run under the lower row and behind the top of the upper one",
+        "Wide screen over the south door: 18 blades, x -50.2 to -30.0, 4.9-8.5 m, under a plain pale strip 1.3 m high that reaches up to the shingles; the same strip lies above the tall screen",
+        "Behind the tall screen smooth steel sheet without shingles, 13 columns wide (x -5.7 to 14.8), from one row below it up to the strip",
+        "Clear panes two columns wide and one shingle row high, right under the glass band: on every storey at x -54.6 to -51.5, and east of the tall screen on the second and third storey above the ground floor"
       ],
       "confidence": 5
     },
@@ -153,9 +154,9 @@
   "assumptions": [
     "Panel and fin sizes read against storey height, about 15 percent uncertain.",
     "The walls stand 1.5 m inside the City outline, which follows the roof plate.",
-    "South wall: measured in two photographs whose cameras were solved, the University's evening picture from the south-west (average error 0.3 of 1500 pixels) and Wikimedia Commons DSC00147 from the south-east, CC0 (1.2 of 5472 pixels). Points seen in both agree to 5 cm. Screens, rails and fins are good to 0.1 m; the clear panes and the pale strip to 0.3 m.",
+    "South wall: measured in two photographs whose cameras were solved, the University's evening picture from the south-west (average error 0.3 of 1500 pixels) and Wikimedia Commons DSC00147 from the south-east, CC0 (1.2 of 5472 pixels). Points seen in both agree to 5 cm. Screens, rails and fins are good to 0.1 m; the clear panes, the pale strip and the smooth sheet to 0.3 m. The bulge of a blade (0.2 m) and the height of a fin's nose (0.13 m) are by eye.",
     "These measures are fitted to this model: places in proportion between its end walls, heights in proportion between its storeys.",
-    "Glass behind both green screens is a guess, from the clear panes beside them.",
+    "Smooth steel behind the tall screen: seen in DSC00147 as a strip 0.8 m wide east of the last blade, below the lower rail and above the upper one, and as a blurred green reflection in the west. Behind the wide screen the same is a guess.",
     "The green box on the north side: place, size and ribs are by eye, about 2 m uncertain. No photograph shows it closely.",
     "Open: the storeys measure 5.0 m in both photographs, here they are 5.2 m. 5.0 m would still give the City's roof height: first glass at 7.1 m, four storeys up to 27.1 m, roof plate up to 27.5 m.",
     "Open: the walls stand 0.7 m inside the roof edge in both photographs, here 1.5 m. In the 0.8 m between lie the outer end of the east lobby with its door and that door's point in the walking graph, and edges of the paving on the east, west and north. No other rooms, doors or walking lines.",
