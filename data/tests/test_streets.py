@@ -239,3 +239,11 @@ def test_the_plaza_meets_the_west_door_of_professional_faculties():
     assert ground[out < 1.5].min() > door["y"] - 0.2
     walk = np.linspace([97.6, 74.2], [101.9, 92.7], 80)
     assert np.ptp(ground_at(*walk.T)) < 0.15
+
+
+def test_the_ground_under_the_tracks_is_the_survey():
+    meta = json.loads((DATA / "city" / "terrain.json").read_text())
+    tracks = union_all([LineString(t["points"]) for t in json.loads((DATA / "osm" / "rail.json").read_text())["tracks"]]).buffer(7)
+    at = np.array([i for i, _ in MAPPED["lift"]])
+    x, z = meta["x"] + meta["cell"] * (at % meta["cols"]), meta["z"] + meta["cell"] * (at // meta["cols"])
+    assert not contains_xy(tracks, x, z).any()
