@@ -280,8 +280,13 @@ RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.
             ((439.4, 430.1), "tall_link")]  # Round eight tennis courts, as high as the one that a photograph shows.
 
 # Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none,
-# then the colour of wire panels under the rail. The last one is the west entrance of CCIT: dark red, its mesh darker still.
-STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""), (-336.9, -269.63, "#6e2722", "#45161a")]
+# then the colour of wire panels under the rail, then how many metres before the top the left and the right rail end.
+STAIRS = [
+    (76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""),
+    # West entrance of CCIT, dark red with a darker mesh, from the photograph: the steps, and the ramp for wheelchairs beside them. At
+    # the top the rail on the outside of the ramp meets the one on the steps, and the inner one ends at the wall of the porch.
+    (-336.9, -269.63, "#6e2722", "#45161a", (0.87, 0)), (-335.0, -291.47, "#6e2722", "#45161a", (2.35, -0.14)),
+]
 
 # Ground under works that stand in beds, so that nothing is planted through them: x, z, heading, width, length. A little less
 # than they cover, because without the bed there is grass.

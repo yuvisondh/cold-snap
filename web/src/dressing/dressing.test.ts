@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import frame from "../../../data/city/terrain.json";
 import { gridOf, Heights, noiseTile, type MappedStreets } from "../streets/heights";
 import { Line } from "../streets/lines";
+import { LEAST } from "../streets/ramps";
 import { pack, Shape } from "../streets/shape";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { CHUNK, KINDS, Maker, REACH, turnOf, type Dressing, type Level } from "./maker";
 import type { Thing } from "./parts";
-import { handrail, pieces, RAIL, stairRails, STYLES } from "./rails";
+import { handrail, pieces, RAIL, stairRails, STYLES, type RailLook } from "./rails";
 import { isOut, SEASONS, seasonOf, type Season } from "./season";
 
 const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, import.meta.url));
@@ -24,8 +25,14 @@ const paths = json<{
 }>("osm/paths.json");
 const bytes = read("city/terrain.bin");
 const terrain = new Terrain(new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
-const make = (from = files) => new Maker(from, mapped, frame, gridOf(terrain, frame));
+const make = (from = files, map = mapped, size: number = CHUNK.laptop) => new Maker(from, map, frame, gridOf(terrain, frame), size);
 const maker = make();
+/** Heights with the corrections from the map. */
+const lifted = () => {
+  const grid = gridOf(terrain, frame);
+  for (const [i, y] of mapped.lift) grid[i] = y;
+  return grid;
+};
 const plan = maker.plan();
 
 /** Is a point inside a ring of x, z, x, z, ...? */
@@ -92,6 +99,22 @@ describe("things", () => {
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
+  it("stand on the floor of every way cut into the ground", () => {
+    expect(mapped.ramps.length).toBe(13);
+    const ground = new Heights(frame, lifted(), new Uint8Array(0), 4);
+    mapped.ramps.forEach(({ p, f, l, r }, way) => {
+      // Where a side has no wall, the floor rises to the ground there.
+      const spots = f.map((y, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]!, y: [l[i]!, r[i]!].reduce((sum, rim) => sum + (rim - y < LEAST ? rim : y) / 2, 0) })).slice(1, -1);
+      expect(Math.max(...spots.map(({ x, z, y }) => ground.base(x, z) - y)), `way ${way}`).toBeGreaterThan(0.4);
+      const low = make([{ things: spots.map(({ x, z }) => ({ k: "rack", x, z, h: 0 })), runs: [] }]);
+      spots.forEach(({ y }, i) => expect(Math.abs(low.foot(low.things[i]!) - y), `rack ${i} in way ${way}`).toBeLessThan(0.05));
+      spots.slice(1).forEach((to, i) => {
+        const [first] = pieces({ k: "chain_link", p: [spots[i]!.x, spots[i]!.z, to.x, to.z] }, low.floor);
+        if (first) expect(Math.abs(first.spots[0]![1] - spots[i]!.y), `fence ${i} in way ${way}`).toBeLessThan(0.05);
+      });
+    });
+  });
+
   it("do not stand in each other", () => {
     const allowed = new Set(["platform flagpole"]);
     const bad: string[] = [];
@@ -154,6 +177,19 @@ describe("rails", () => {
     expect(Math.max(...above)).toBeLessThan(0.09);
   });
 
+  /** Corners of all metal parts of the handrails on both sides: metres along the steps, metres to the left, height. */
+  const corners = (stair: Maker["steps"]["stairs"][number], look?: RailLook) => stair.line.corners.slice(1).flatMap((end, piece) => {
+    const shape = new Shape(true, seeded(1));
+    stairRails(stair, shape, look, piece);
+    const { position } = shape.parts.get("tinted")!;
+    const start = stair.line.corners[piece]!;
+    const { x, z, lx, lz } = stair.line.spot((start + end) / 2);
+    return Array.from({ length: position.length / 3 }, (_, i) => {
+      const [dx, dz] = [position[i * 3]! - x, position[i * 3 + 2]! - z];
+      return { s: Math.min(Math.max((start + end) / 2 + dz * lx - dx * lz, start), end), left: dx * lx + dz * lz, y: position[i * 3 + 1]! };
+    });
+  });
+
   it("follow their steps within 5 cm", () => {
     for (const stair of maker.steps.stairs) {
       const line = handrail(stair);
@@ -164,12 +200,42 @@ describe("rails", () => {
       };
       // Over the front edge of every step, and at the end of every landing.
       for (const [from, , y] of stair.treads) expect(Math.abs(at(from) - y - RAIL)).toBeLessThan(0.05);
-      const shape = new Shape(true, seeded(1));
-      stairRails(stair, shape);
-      const { position } = shape.parts.get("tinted")!;
-      for (let i = 1; i < position.length; i += 3) {
-        expect(position[i]!).toBeGreaterThan(stair.bottom - 0.05);
-        expect(position[i]!).toBeLessThan(stair.treads.at(-1)![2] + RAIL + 0.03);
+      for (const { y } of corners(stair)) {
+        expect(y).toBeGreaterThan(stair.bottom - 0.05);
+        expect(y).toBeLessThan(stair.treads.at(-1)![2] + RAIL + 0.03);
+      }
+    }
+  });
+
+  // Ground that rises beside a ramp lifts the walls the rails stand on; the ramp itself stays, or moves with its ends.
+  it.each([0, 0.5, -0.5, 1.5])("run along both sides of a ramp when the ground beside it lies %s m higher", (more) => {
+    const ground = lifted();
+    const beside = [...ground.keys()].filter((i) => Math.hypot(frame.x + (i % frame.cols) * frame.cell + 339, frame.z + Math.floor(i / frame.cols) * frame.cell + 273) < 3);
+    expect(beside.length).toBeGreaterThan(3);
+    const { steps } = make(files, { ...mapped, lift: [...mapped.lift, ...beside.map((i): [number, number] => [i, ground[i]! + more])] });
+    expect(steps.slopes.length).toBeGreaterThan(0);
+    for (const ramp of steps.slopes) {
+      const { line, half, slope, cheeks } = ramp;
+      const on = (list: [number, number][], s: number) => {
+        const i = Math.min(Math.max(list.findIndex(([at]) => at >= s), 1), list.length - 1);
+        const [[s0, y0], [s1, y1]] = [list[i - 1]!, list[i]!];
+        return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0);
+      };
+      const all = corners(ramp, { mesh: "#45161a" });
+      for (const side of [1, -1]) {
+        const mine = all.filter(({ left }) => left * side > 0);
+        for (const { left } of mine) expect(Math.abs(Math.abs(left) - half)).toBeLessThan(0.16);
+        // The hand finds the rail at the same height everywhere, and it has a post at least every 1.6 metres.
+        const top = mine.filter(({ s, y }) => Math.abs(y - on(slope!, s) - RAIL) < 0.03).map(({ s }) => s).sort((a, b) => a - b);
+        expect(top[0]!).toBeLessThan(0.05);
+        expect(top.at(-1)!).toBeGreaterThan(line.length - 0.05);
+        top.slice(1).forEach((s, i) => expect(s - top[i]!).toBeLessThan(1.6 + half));
+        for (const { s, y } of mine) expect(y - on(slope!, s) - RAIL).toBeLessThan(0.03);
+        // Posts stand on the wall, or in front of it on the ramp where the wall is as high as the rail. The lower rail may end in a rising wall.
+        const wall = cheeks[side > 0 ? 0 : 1];
+        const front = Math.abs(mine[0]!.left) < half;
+        const second = (s: number, y: number) => Math.abs(y - on(slope!, s) - RAIL + 0.3) < 0.03;
+        for (const { s, y } of mine) if (!second(s, y)) expect(y - on(front ? slope! : wall, s)).toBeGreaterThan(-0.08);
       }
     }
   });
@@ -259,17 +325,22 @@ describe("the whole layer", () => {
     for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3, "summer")).toEqual(maker.chunk(name, 3, "summer"));
   });
 
+  const phone = make(files, mapped, CHUNK.phone);
+  const squares = { laptop: { own: maker, ...plan }, phone: { own: phone, ...phone.plan() } };
+
   // In the worst frame every shadow map is drawn at once: three on a laptop, two on a phone.
   it.each(SEASONS.flatMap((season) => [["laptop", season, 3, 200_000], ["phone", season, 2, 67_000]] as const))("stays inside its budget on a %s in %s", (tier, season, maps, most) => {
     const [near, shaded, middle, far] = REACH[tier];
-    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100], [-357, 227]] as const) {
+    const size = CHUNK[tier];
+    const { own, chunks, tall } = squares[tier];
+    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100], [-357, 227], [-343, -276], [-586, 132], [375, 455]] as const) {
       let [drawn, again] = [0, 0];
-      for (const name of plan.chunks) {
+      for (const name of chunks) {
         const [c, r] = name.split(",").map(Number) as [number, number];
-        const away = Math.hypot(Math.max(c * CHUNK - x, 0, x - c * CHUNK - CHUNK), Math.max(r * CHUNK - z, 0, z - r * CHUNK - CHUNK));
-        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && plan.tall.includes(name) ? 0 : null;
+        const away = Math.hypot(Math.max(c * size - x, 0, x - c * size - size), Math.max(r * size - z, 0, z - r * size - size));
+        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && tall.includes(name) ? 0 : null;
         if (level === null) continue;
-        const count = triangles(maker, name, level, season);
+        const count = triangles(own, name, level, season);
         drawn += count;
         if (level > 1) again += count;
       }

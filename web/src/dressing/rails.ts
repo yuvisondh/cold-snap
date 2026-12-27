@@ -396,20 +396,22 @@ export function railBlocks({ style, spots }: Piece): Block[] {
 type Stair = Steps["stairs"][number];
 /** Side walls of steps, as streets builds them. */
 const CHEEK = 0.22;
-/** Rail above the front edges of the steps, and above landings. */
+/** Rail above the front edges of the steps, and above landings and ramps. */
 export const RAIL = 0.9;
 
-/** Line of the side wall's top: distance and height, one straight stretch per flight and landing. */
-export function cheek({ line, treads, flights, bottom }: Stair): [number, number][] {
-  const top = treads.at(-1)![2];
-  const out: [number, number][] = [[0, bottom + 0.12]];
-  for (const f of flights) out.push([Math.max(f.from, 0.02), f.low + 0.16], [f.to + 0.12, f.high + 0.16]);
-  if (line.length - out.at(-1)![0] > 0.05) out.push([line.length, top + 0.14]);
-  return out;
+/** How the handrails of one flight or ramp look; see `stairs` in data/city/dressing.json. */
+export interface RailLook {
+  /** Colour; bare steel without it. */
+  c?: string;
+  /** Colour of wire panels under the outer rails. */
+  mesh?: string;
+  /** Metres by which the rails on the left and on the right end before the top, where another rail or a wall takes over. */
+  short?: [number, number];
 }
 
 /** The rail's own line: parallel to the front edges of the steps, level over landings. It starts one step before the first riser. */
-export function handrail({ line, treads, flights }: Stair): [number, number][] {
+export function handrail({ line, treads, flights, slope }: Stair): [number, number][] {
+  if (slope) return slope.map(([s, y]) => [s, y + RAIL]);
   const out: [number, number][] = [];
   for (const { from, to, low, high } of flights) {
     const count = Math.max(treads.filter(([s]) => s >= from - 1e-6 && s <= to + 1e-6).length, 1);
@@ -428,56 +430,78 @@ const heightOn = (profile: [number, number][], s: number): number => {
   return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0 || 1);
 };
 
-/** Handrails on both side walls of a flight of steps, and one or more down the middle of very wide ones. With `mesh`, wire panels of that colour fill the outer ones. */
-export function stairRails(stair: Stair, s: Shape, colour?: string, mesh?: string): void {
-  const { line, half, treads } = stair;
-  const wall = cheek(stair);
+/** Handrails along one straight piece of steps or of a ramp: on both side walls, and one or more down the middle of very wide ones. */
+export function stairRails(stair: Stair, s: Shape, { c, mesh, short }: RailLook = {}, piece = 0): void {
+  const { line, half, slope, treads, cheeks } = stair;
+  const { corners } = line;
+  const [start, end] = [corners[piece]!, corners[piece + 1]!];
+  const [first, last] = [piece === 0, piece === corners.length - 2];
   const rail = handrail(stair);
-  const steel = () => (colour ? s.use("tinted", colour, { rough: 0.45, metal: 0.3, dirt: 0.08 }) : brushed(s)).at();
-  const point = (d: number, side: number, y: number): P3 => {
-    const q = line.spot(Math.min(Math.max(d, 0), line.length));
-    // Beyond the ends the rail runs on, square to the first or last step.
-    const over = d < 0 ? d : Math.max(d - line.length, 0);
-    return [q.x + q.lx * side - q.lz * over, y, q.z + q.lz * side + q.lx * over];
+  const steel = () => (c ? s.use("tinted", c, { rough: 0.45, metal: 0.3, dirt: 0.08 }) : brushed(s)).at();
+  const middle = line.spot((start + end) / 2);
+  /** How much nearer to its start and end a rail turns that runs one metre further left. */
+  const turn = (other: number) => {
+    const q = line.spot((corners[other]! + corners[other + 1]!) / 2);
+    return Math.abs(middle.lx * q.lz - middle.lz * q.lx) < 1e-3 ? 0 : ((middle.lz * q.lx - middle.lx * q.lz) * (other > piece ? 1 : -1)) / (1 + middle.lx * q.lx + middle.lz * q.lz);
   };
-  const across = [half + CHEEK / 2, -half - CHEEK / 2];
+  const [before, after] = [first ? 0 : turn(piece - 1), last ? 0 : turn(piece + 1)];
+  const step = (d: number) => slope ? heightOn(slope, d) : treads.find(([a, b]) => d >= a - 1e-6 && d <= b + 1e-6)?.[2] ?? stair.bottom;
+  const across = [1, -1].map((sign) => {
+    // Where a wall holds back ground as high as the rail, the rail runs in front of it.
+    const wall = cheeks[sign > 0 ? 0 : 1];
+    return line.stops(0.3).some((d) => heightOn(wall, d) > heightOn(rail, d) - 0.05) ? sign * (half - 0.07) : sign * (half + CHEEK / 2);
+  });
   const lanes = Math.floor((half * 2) / 3.6);
   for (let i = 1; i <= lanes; i++) across.push(-half + (2 * half * i) / (lanes + 1));
-  const [first, last] = [rail[0]![0], line.length];
-  const stops = [...new Set([...rail.map(([d]) => d), ...line.corners])].sort((a, b) => a - b).filter((d, i, all) => i === 0 || d - all[i - 1]! > 0.04);
-  for (const side of across) {
+  across.forEach((side, k) => {
     const onWall = Math.abs(side) > half;
-    const step = (d: number) => treads.find(([a, b]) => d >= a - 1e-6 && d <= b + 1e-6)?.[2] ?? stair.bottom;
-    const foot = (d: number) => (onWall ? heightOn(wall, d) : step(d)) - 0.03;
-    const [low, high] = [heightOn(rail, first), heightOn(rail, last)];
-    const path = stops.map((d) => point(d, side, heightOn(rail, d)));
-    // Both ends turn down and back.
-    steel().tube([
-      point(first - 0.01, side, low - 0.13), point(first - 0.06, side, low - 0.1), point(first - 0.06, side, low - 0.03), ...path,
-      point(last + 0.26, side, high), point(last + 0.32, side, high - 0.03), point(last + 0.32, side, high - 0.1), point(last + 0.27, side, high - 0.13),
-    ], 0.021, 9);
+    const wall = cheeks[side > 0 ? 0 : 1];
+    const less = last && k < 2 ? short?.[k] ?? 0 : 0;
+    // Where this rail starts and ends: at a turn the inner one is shorter and the outer one longer than the way itself.
+    const [from, to] = [first ? rail[0]![0] : start + before * side, end - after * side - less];
+    const on = (d: number) => Math.min(Math.max(d, start), end);
+    const high = (d: number) => heightOn(rail, first ? d : on(d));
+    const point = (d: number, y: number): P3 => {
+      const along = d - (start + end) / 2;
+      return [middle.x + middle.lx * side - middle.lz * along, y, middle.z + middle.lz * side + middle.lx * along];
+    };
+    const foot = (d: number) => (onWall ? heightOn(wall, on(d)) : step(on(d))) - 0.03;
+    const stops = [from, ...rail.map(([d]) => d).filter((d) => d > from + 0.04 && d < to - 0.04), to];
+    const path = stops.map((d) => point(d, high(d)));
+    // Both ends turn down and back. At a turn the rail meets the next one.
+    const [low, top] = [high(from), high(to)];
+    const head = first ? [point(from - 0.01, low - 0.13), point(from - 0.06, low - 0.1), point(from - 0.06, low - 0.03)] : [point(from - 0.02, low)];
+    const tail = last && !less ? [point(to + 0.26, top), point(to + 0.32, top - 0.03), point(to + 0.32, top - 0.1), point(to + 0.27, top - 0.13)] : [point(to + 0.02, top)];
+    steel().tube([...head, ...path, ...tail], 0.021, 9);
     const panels = mesh && onWall;
-    if (s.near && onWall && !panels) s.tube(stops.map((d) => point(d, side, heightOn(rail, d) - 0.36)), 0.013, 7);
-    const posts = Math.max(Math.round((line.length - 0.3) / 1.5), 1);
-    for (let i = 0; i <= posts; i++) {
-      const d = 0.15 + ((line.length - 0.3) * i) / posts;
-      s.tube([point(d, side, foot(d)), point(d, side, heightOn(rail, d))], 0.019, 8);
+    if (s.near && onWall && !panels) s.tube(stops.map((d) => point(d, high(d) - 0.36)), 0.013, 7);
+    // On a ramp a second rail runs lower down, for people in wheelchairs.
+    if (s.near && slope && panels) s.tube(stops.map((d) => point(d, high(d) - 0.3)), 0.016, 7);
+    const [a, b] = [first ? 0.15 : from, last ? to - 0.15 : to];
+    const posts = Math.max(Math.round((b - a) / 1.5), 1);
+    // The post in a corner belongs to the piece after it.
+    for (let i = 0; i <= (last ? posts : posts - 1); i++) {
+      const d = a + ((b - a) * i) / posts;
+      s.tube([point(d, foot(d)), point(d, high(d))], 0.019, 7);
     }
-    if (!panels) continue;
+    if (!panels) return;
     // One panel between two posts, cut where the slope of the rail or of the wall changes, in a thin frame.
     for (let i = 0; i < posts; i++) {
-      const [from, to] = [i, i + 1].map((k) => 0.15 + ((line.length - 0.3) * k) / posts + (k > i ? -0.05 : 0.05)) as [number, number];
-      const cuts = [from, ...[...rail, ...wall].map(([d]) => d).filter((d) => d > from + 0.03 && d < to - 0.03).sort((a, b) => a - b), to];
-      const upper = cuts.map((d) => point(d, side, heightOn(rail, d) - 0.12));
-      const lower = cuts.map((d) => point(d, side, foot(d) + 0.12));
-      steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, s.near ? 5 : 3);
+      const [p, q] = [a + ((b - a) * i) / posts + 0.05, a + ((b - a) * (i + 1)) / posts - 0.05];
+      // Where the wall holds back ground, little or nothing is left between it and the rail.
+      const edges = [(d: number) => high(d) - 0.12, (d: number) => Math.min(foot(d) + 0.12, high(d) - 0.13)] as const;
+      const bent = (d: number) => edges.some((y) => Math.abs(y(d) - y(p) - ((y(q) - y(p)) * (d - p)) / (q - p)) > 0.012);
+      const cuts = [p, ...[...rail, ...wall].map(([d]) => d).filter((d) => d > p + 0.03 && d < q - 0.03 && bent(d)).sort((x, y) => x - y), q];
+      const [upper, lower] = edges.map((y) => cuts.map((d) => point(d, y(d)))) as [P3[], P3[]];
+      if (upper.every(([, y], n) => y - lower[n]![1] < 0.06)) continue;
+      steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, 4);
       s.use("fence", mesh).at();
-      for (let k = 1; k < cuts.length; k++) {
-        const quad = [lower[k - 1]!, lower[k]!, upper[k]!, upper[k - 1]!];
+      for (let n = 1; n < cuts.length; n++) {
+        const quad = [lower[n - 1]!, lower[n]!, upper[n]!, upper[n - 1]!];
         // Diamonds 5 cm wide.
-        const uv = quad.map((q, n) => [(n === 0 || n === 3 ? cuts[k - 1]! : cuts[k]!) * 1.4, q[1] * 1.4] as [number, number]);
+        const uv = quad.map((r, m) => [(m === 0 || m === 3 ? cuts[n - 1]! : cuts[n]!) * 1.4, r[1] * 1.4] as [number, number]);
         s.face(quad, uv).face([...quad].reverse(), [...uv].reverse());
       }
     }
-  }
+  });
 }

@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from "three";
 import type { Block } from "../streets/blocks";
 import { Heights, noiseTile, type Frame, type MappedStreets } from "../streets/heights";
+import { Ramps } from "../streets/ramps";
 import { joinParts, pack, Shape, type Look, type Packed } from "../streets/shape";
 import { Steps } from "../streets/steps";
 import { seeded } from "../world/random";
@@ -9,15 +10,14 @@ import { ART } from "./art";
 import type { Hanging } from "./cloth";
 import type { Kind, Thing } from "./parts";
 import { PATIO } from "./patio";
-import { pieces, railBlocks, stairRails, type Floor, type Piece, type Run } from "./rails";
+import { pieces, railBlocks, stairRails, type Floor, type Piece, type RailLook, type Run } from "./rails";
 import { isOut, type Season, type When } from "./season";
 import { SEATS } from "./seats";
 import { SPORT } from "./sport";
 import { THINGS } from "./things";
 
-/** Metres across one square of the map; squares are built and shown as a whole. */
-export const CHUNK = 24;
-export const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+/** Metres across one square of the map; squares are built and shown as a whole. On a phone they are small, so that only what is really close has all its details. */
+export const CHUNK = { laptop: 24, phone: 8 } as const;
 
 export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...ART, ...SPORT };
 
@@ -25,16 +25,16 @@ export const KINDS: Record<string, Kind> = { ...SEATS, ...PATIO, ...THINGS, ...A
 export interface Dressing {
   things: Thing[];
   runs: Run[];
-  /** Looks of handrails on steps: nearest steps to x, z get this colour, or none, and wire panels below them. */
-  stairs?: { x: number; z: number; c?: string; none?: boolean; mesh?: string }[];
+  /** Looks of handrails: those on the steps or the ramp whose middle is nearest to x, z. */
+  stairs?: ({ x: number; z: number; none?: boolean } & RailLook)[];
 }
 
 /** How much of a square is drawn: 3 everything, 2 plain shapes with shadows, 1 without shadows, 0 only what stands tall. */
 export type Level = 3 | 2 | 1 | 0;
 /** What a level leaves out: kinds that disappear nearer than this many metres. */
-const LEAVES_OUT = [200, 80, 50, 0] as const;
+const LEAVES_OUT = [200, 80, 0, 0] as const;
 /** Metres from the camera up to which squares have level 3, 2, 1 and 0. */
-export const REACH = { laptop: [14, 42, 88, 330], phone: [6, 0, 45, 130] } as const;
+export const REACH = { laptop: [14, 42, 88, 330], phone: [3, 12, 45, 130] } as const;
 
 /** What people bump into, sit on and knock over. */
 export interface Stock {
@@ -67,15 +67,16 @@ export class Maker {
   readonly floor: Floor;
   private readonly heights: Heights;
   private readonly models = new Map<string, Shape>();
-  private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: Steps["stairs"] }>();
-  private readonly rails = new Map<Steps["stairs"][number], { c?: string; mesh?: string }>();
+  private readonly squares = new Map<string, { things: Thing[]; pieces: Piece[]; stairs: { stair: Steps["stairs"][number]; piece: number; look: RailLook }[] }>();
 
-  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift">, private readonly frame: Frame, grid: Float32Array<ArrayBuffer>) {
+  constructor(files: Dressing[], mapped: Pick<MappedStreets, "steps" | "lift" | "ramps">, private readonly frame: Frame, grid: Float32Array<ArrayBuffer>, private readonly size: number = CHUNK.laptop) {
     // Where the City measured a roof or missed a pond.
     for (const [i, y] of mapped.lift) grid[i] = y;
     this.heights = new Heights(frame, grid, new Uint8Array(0), 4);
+    // The terrain knows nothing of the ways cut into the ground.
+    this.heights.deep = new Ramps(mapped.ramps, this.heights, this.chunkOf).depth;
     this.steps = new Steps(mapped.steps, this.heights);
-    this.floor = (x, z) => this.steps.heightAt(x, z) ?? this.heights.base(x, z);
+    this.floor = (x, z) => this.steps.heightAt(x, z) ?? this.heights.base(x, z) - this.heights.deep(x, z);
     this.things = files.flatMap((f) => f.things).filter((t) => KINDS[t.k]);
     this.pieces = files.flatMap((f) => f.runs).flatMap((run) => pieces(run, this.floor));
     for (const thing of this.things) this.square(thing.x, thing.z).things.push(thing);
@@ -84,18 +85,23 @@ export class Maker {
       this.square(middle[0], middle[2]).pieces.push(piece);
     }
     const looks = files.flatMap((f) => f.stairs ?? []);
-    for (const stair of this.steps.stairs) {
-      const { x, z } = stair.line.spot(stair.line.length / 2);
+    for (const stair of [...this.steps.stairs, ...this.steps.slopes]) {
+      const { line } = stair;
+      const { x, z } = line.spot(line.length / 2);
       const look = looks.find((l) => Math.hypot(l.x - x, l.z - z) < 4);
-      const railed = () => stair.treads.length > 2 && mapped.steps.some(({ p, rail }) => rail && stair.line.near(p[0]!, p[1]!).away < 0.3 && stair.line.near(p.at(-2)!, p.at(-1)!).away < 0.3);
+      const railed = () => stair.treads.length > 2 && mapped.steps.some(({ p, rail }) => rail && line.near(p[0]!, p[1]!).away < 0.3 && line.near(p.at(-2)!, p.at(-1)!).away < 0.3);
       if (look ? look.none : !railed()) continue;
-      this.rails.set(stair, look ?? { c: "#4b1f1c" });
-      this.square(x, z).stairs.push(stair);
+      line.corners.slice(1).forEach((to, piece) => {
+        const here = line.spot((line.corners[piece]! + to) / 2);
+        this.square(here.x, here.z).stairs.push({ stair, piece, look: look ?? { c: "#4b1f1c" } });
+      });
     }
   }
 
+  private readonly chunkOf = (x: number, z: number) => `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
+
   private square(x: number, z: number) {
-    const name = chunkOf(x, z);
+    const name = this.chunkOf(x, z);
     let here = this.squares.get(name);
     if (!here) this.squares.set(name, (here = { things: [], pieces: [], stairs: [] }));
     return here;
@@ -135,7 +141,7 @@ export class Maker {
       if (style.far <= LEAVES_OUT[level] || !isOut(run.s, season)) continue;
       style.build(shape, style.lawn ? spots.map(([x, y, z]) => [x, y + 0.004 + this.bump(x, z, 0.022, 0.03), z]) : spots, { first, last }, run);
     }
-    if (level) for (const stair of here.stairs) stairRails(stair, shape, this.rails.get(stair)?.c, this.rails.get(stair)?.mesh);
+    if (level) for (const { stair, piece, look } of here.stairs) stairRails(stair, shape, look, piece);
     add(pack(shape));
     const place = new Matrix4();
     for (const thing of here.things) {

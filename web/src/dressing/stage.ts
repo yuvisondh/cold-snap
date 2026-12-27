@@ -109,6 +109,8 @@ export class Stage {
   private readonly wanted = new Map<string, string>();
   private readonly eye = new Vector3();
   private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
+  /** Metres across one square. */
+  private readonly size: number;
   private readonly snow: Mesh[] = [];
   private readonly lines: Mesh[] = [];
   private readonly own = new Map<Look, Material>();
@@ -121,6 +123,7 @@ export class Stage {
 
   constructor(private readonly world: World, private readonly show: (mesh: Mesh) => void) {
     this.reach = REACH[world.tier];
+    this.size = CHUNK[world.tier];
     // Opened later, a page would stop the picture for as long as its shaders take.
     for (const look of ["tinted", "concrete", "wood"] as const) for (const shadow of [true, false]) this.open(look, shadow);
     this.open("snow", true);
@@ -139,12 +142,13 @@ export class Stage {
     const { x, z } = this.eye;
     const up = Math.max(this.eye.y - this.world.terrain.heightAt(x, z) - 4, 0);
     const [near, shaded, middle, far] = this.reach;
+    const { size } = this;
     const out: [number, string][] = [];
     this.wanted.clear();
     for (const name of this.chunks) {
       const comma = name.indexOf(",");
-      const [left, top] = [Number(name.slice(0, comma)) * CHUNK, Number(name.slice(comma + 1)) * CHUNK];
-      const away = Math.hypot(Math.max(left - x, 0, x - left - CHUNK), Math.max(top - z, 0, z - top - CHUNK), up);
+      const [left, top] = [Number(name.slice(0, comma)) * size, Number(name.slice(comma + 1)) * size];
+      const away = Math.hypot(Math.max(left - x, 0, x - left - size), Math.max(top - z, 0, z - top - size), up);
       const now = this.shown.get(name);
       // A little slack, so that standing on a border does not switch back and forth.
       const slack = (level: Level) => (now && now.level >= level ? 6 : 0);
