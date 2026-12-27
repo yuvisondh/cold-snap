@@ -150,8 +150,7 @@ export async function create(world: World): Promise<Module> {
       for (const p of crowd.people) everybody.push(p);
       renderer.update(everybody);
       marks.update(dt, renderer);
-      // Weather draws the visitor's own breath.
-      breath.update(dt, crowd.people);
+      breath.update(dt, self, crowd.people);
 
       const { x, z } = height < 30 ? world.player : camera.position;
       const { temperature, snowDepth, precipitation } = world.weather;
