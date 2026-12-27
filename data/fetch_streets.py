@@ -237,6 +237,8 @@ LEVELS = [
     (box(99, 69, 109, 73), -2.35),
     # Lawn where the wall round its north corner meets the building. The survey mixes it with the terrace (3.1).
     (box(201, 33, 209, 37), -0.55),
+    # Below the topmost of the 25 steps, so that the ground reaches the height of the terrace at their top.
+    (box(-179, -221, -175, -219), 7.45),
 ]
 APART = 0.3  # metres
 DECKED = 2.2  # metres around a walk over a deck

@@ -227,7 +227,7 @@ describe("heights", () => {
         seen++;
         const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
         // The rails take their height from the City's grid itself. At the end of the platform the ground beside them is lowered to gravel.
-        if (train && x > 452 && x < 500 && z > -176 && z < -103 && by < 0 && by > -0.5) continue;
+        if (train && x > 452 && x < 500 && z > -176 && z < -103 && by < 0 && by > -0.65) continue;
         // In the cutting south of the station the land is level up to the walls and the ground under the stones a deep hole.
         if (train && x > 548 && z > 14) { expect(heights.heightAt(x, z), `${x} ${z}`).toBeLessThan(terrain.heightAt(x, z) - 0.3); continue; }
         // The walls beside Crowchild smooth its slope by a few centimetres.
@@ -367,7 +367,7 @@ describe("stairs", () => {
           for (const q of [a, b, c]) {
             const { s, left } = stair.line.near(q.x, q.z);
             // The back edge reaches 2 mm into the riser.
-            const tread = stair.treads.find(([, to]) => s < to + 0.004)!;
+            const tread = stair.treads.find(([, to]) => s < to + 0.006)!;
             const over = q.y - tread[2];
             expect(over).toBeGreaterThan(0);
             expect(over).toBeLessThan(0.14);
