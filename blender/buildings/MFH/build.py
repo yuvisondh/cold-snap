@@ -414,7 +414,7 @@ def build(b):
             left, glass, right = wall.cell.cols(at - 1.4, 2.8, None)
             for cell in (left, right):
                 cell.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
-            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.15, None)
+            foot, bay, lintel = glass.rows(floor - FLOOR - glass.v0, 2.15 if part is court else 2.5, None)
             foot.fill(PALE)
             lintel.fill(PALE)
             reader(wall, bay.u1 + 0.3, bay.v0 + 1.05)
