@@ -14,7 +14,7 @@ npm run models -- --copy <folder>          also copy the finished files there
 
 On the shared machine put `python3 <team folder>/heavy.py` in front. Files land in `web/public/models/` (not in git), and the site picks them up by itself. Blender is only used as a library: you never open it.
 
-A model is built again when its folder, its doors, the City data or a shared line of the kit changes. A method of the kit counts only for the buildings that call it, so a new part rebuilds nothing (`blender/stamp.mjs`). Call methods of the kit as `cell.name(...)`, never through `getattr`.
+A model is built again when its folder, its doors, the City data or a shared line of the kit changes. A method of the kit counts only for the buildings that call it, so a new part rebuilds nothing (`blender/stamp.mjs`). A new check rebuilds nothing either: it judges a model the next time it is built. Call methods of the kit as `cell.name(...)`, never through `getattr`.
 
 ## Start here
 
@@ -136,6 +136,7 @@ Every build is checked against the City shape. All must pass:
 | Middle level | 6,000 triangles, or 30 % of near if that is more; aim for 15 % |
 | Back faces | seen from outside, almost none: a hole or a flipped face |
 | Doubled faces | two surfaces less than 1 cm apart that face the same way flicker |
+| Foot of the walls | a wall in the ground never ends more than 5 cm above the drawn ground with nothing behind the gap, except over less than 0.3 m. Walls with a foot of their own are not judged |
 | Shade | no face takes its shade from a surface in front of or behind it: a fault in the kit, not in your script |
 
 ## When something looks wrong

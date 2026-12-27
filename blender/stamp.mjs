@@ -1,8 +1,8 @@
 /*
  * Says whether a building has to be built again: a short code made from everything it depends on.
  * A method of the kit counts only for the buildings that lead to a call of `.name`, a script shared by buildings only
- * where its name appears, so adding a part to the kit leaves finished buildings alone. Never call a method of the kit
- * through getattr: this would not see it.
+ * where its name appears, so adding a part to the kit leaves finished buildings alone. check.py counts for none: it
+ * judges models and changes nothing in them. Never call a method of the kit through getattr: this would not see it.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -35,7 +35,7 @@ export const methods = (python) => python.split(/^(?=(?: {4})?\S)/m).map((piece)
 
 export function stamps(root) {
   const pieces = [
-    ...files(join(root, "blender"), /\.(py|mjs)$/).map((f) => ({ text: text(f) })),
+    ...files(join(root, "blender"), /^(?!check\.py$).*\.(py|mjs)$/).map((f) => ({ text: text(f) })),
     ...files(join(root, "blender/kit"), /\.py$/).flatMap((f) => methods(text(f))),
     ...files(join(root, "blender/buildings"), /\.py$/).map((f) => ({ name: basename(f, ".py"), text: text(f) })),
   ];
