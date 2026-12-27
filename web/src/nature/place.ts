@@ -1,4 +1,5 @@
 import { seeded } from "../world/random";
+import { patchy } from "./grass";
 import type { Library } from "./plants";
 
 /** A plant or boulder standing on campus. */
@@ -109,7 +110,9 @@ export function plant(
     const wide = crown * (chosen.evergreen ? 0.86 + 0.34 * ((luck * 7.3) % 1) : 1);
     plants.push({
       // Sunk a little, so no trunk hovers where the drawn ground dips below the City's heights.
-      x, y: ground(x, z) - 0.06 - below, z, kind: chosen.kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall, luck,
+      x, y: ground(x, z) - 0.06 - below, z, kind: chosen.kind, height, spread: chosen.spread * wide, trunk, turn, wide, tall,
+      // A bed of tall grass changes its tone in drifts. From plant to plant it would look even from afar.
+      luck: chosen.juicy ? patchy(x, z, 3.5, 21) * 0.75 + luck * 0.25 : luck,
       shape: chosen.shape, evergreen: chosen.evergreen,
       // Shrubs keep their stems and gaps to about 20 m. Reeds stand too close together for that, and look alike anyway.
       importance: Math.min(1.15, Math.max(chosen.juicy ? 0.2 : 0.36, (height / 13) ** 0.62)),

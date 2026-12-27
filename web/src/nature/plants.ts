@@ -218,6 +218,11 @@ const inside = (evergreen: F, y: F, height: F): F => mix(float(1), float(0.4), e
 
 /** How green the stems are: reeds are until they dry with the prairie grass. `green` is 1 for such plants. */
 export const juicy = (green: F): F => green.mul(shared.straw.oneMinus());
+/** Lighter and darker plants of one kind. Among reeds (`green` 1) some are bleached, and snow lies in the bent ones. */
+export const toned = (colour: V3, luck: F, green: F): V3 => mix(
+  colour.mul(mix(luck.mul(0.3).add(0.85), luck.mul(0.95).add(0.5), green)), vec3(0.62, 0.66, 0.72),
+  green.mul(shared.snowCover).mul(smoothstep(0.55, 0.25, luck)).mul(0.55),
+) as V3;
 
 /** Every branch and twig as a strip that turns to the eye, shaded as if round. */
 export function woodParts(library: Library): Parts {
@@ -261,7 +266,7 @@ export function woodParts(library: Library): Parts {
     const dark = inside(library.kind(kind.add(3)).w, here.y, shapeOf(library, form.z, 1).x);
     const twig = library.kind(kind.add(1)).toVar();
     const stem = mix(twig.rgb, library.kind(kind.add(2)).rgb, juicy(twig.w).mul(smoothstep(0.007, 0.005, here.w)));
-    tintOut.assign(mix(stem, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)).mul(detail.z.mul(0.3).add(0.85)).mul(dark));
+    tintOut.assign(toned(mix(stem, library.kind(kind).rgb, smoothstep(0.004, 0.024, here.w)), detail.z, twig.w).mul(dark));
     wearOut.assign(vec4(dark, 0, 0, detail.z));
     return settle(select(skip, HIDDEN, p.add(root).add(side.mul(across.mul(r))).add(vec3(0, lift, 0))), moved);
   })();
