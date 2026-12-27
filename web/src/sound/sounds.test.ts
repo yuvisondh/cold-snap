@@ -1,13 +1,20 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { BREEZE } from "./air";
 import { BANDS, fft, filter, hiss, LEVEL, loudest, loudness, RATE } from "./dsp";
 import { SPEECH } from "./life";
 import { seeded } from "../world/random";
 import { bands, centre, click, events, peak, rests, tones, truePeak, unrest } from "./measure.testkit";
-import { cook, loops, RECIPES } from "./recipes";
+import { cook, loops as endless, RECIPES, recorded } from "./recipes";
+import { open } from "./recorded";
 
+const file = readFileSync(new URL("./recorded.bin", import.meta.url));
+const cuts = open(new Int8Array(file));
 const cooked = new Map<string, Float32Array[]>();
-const make = (name: string) => cooked.get(name) ?? (cooked.set(name, cook(name)), cooked.get(name)!);
+/** "breathin*" is a breath with the recordings in it, "breathin" one without. */
+const make = (name: string) => cooked.get(name) ?? (cooked.set(name, name.endsWith("*") ? cook(name.slice(0, -1), cuts) : cook(name)), cooked.get(name)!);
+const recipe = (name: string) => RECIPES[name.split(/[@+*]/)[0]!]!;
+const loops = (name: string) => endless(name.replace("*", ""));
 /** Average third-octave levels over all variants, 0 dB at the strongest band. */
 const shape = (name: string) => {
   const all = make(name).map((x) => bands(x, RATE));
@@ -22,7 +29,7 @@ const pitch = (x: Float32Array, from: number, to: number) => {
   return count / (to - from);
 };
 
-const names = Object.keys(RECIPES).flatMap((name) => (name === "snow" ? ["snow@-1", "snow@-13", "snow@-28", "snow@-13+"] : name === "concrete" ? [name, `${name}+`] : [name]));
+const names = Object.keys(RECIPES).flatMap((name) => (name === "snow" ? ["snow@-1", "snow@-13", "snow@-28", "snow@-13+"] : name === "concrete" ? [name, `${name}+`] : recorded(name) ? [name, `${name}*`] : [name]));
 
 test.each(names)("%s: sound numbers, equal loudness, room for its peaks", (name) => {
   for (const x of make(name)) {
@@ -51,7 +58,7 @@ test.each(names.filter((n) => !loops(n)))("%s: starts and stops without a click"
   }
 });
 
-test.each(names.filter((n) => (RECIPES[n.split(/[@+]/)[0]!]!.variants ?? 1) > 1))("%s: no two are alike", (name) => {
+test.each(names.filter((n) => (recipe(n).variants ?? 1) > 1))("%s: no two are alike", (name) => {
   const [a, b] = make(name) as [Float32Array, Float32Array];
   let [dot, one, two] = [0, 0, 0];
   for (let i = 0; i < Math.min(a.length, b.length); i++) dot += a[i]! * b[i]!, one += a[i]! ** 2, two += b[i]! ** 2;
@@ -178,4 +185,14 @@ test("a first walk is ready soon after the first tap", () => {
   const all = time(() => { for (const name of ["wind", "traffic", "leaves", "concrete", "grass", "robin", "voices"]) cook(name); });
   expect(all / ((before + one()) / 2)).toBeLessThan(60);
   expect(truePeak(make("tick")[0]!)).toBeLessThan(0);
+});
+
+test("the recordings: small, whole, and a real one under each breath, door and murmur", () => {
+  expect(file.length).toBeLessThanOrEqual(150_000);
+  expect(Object.values(cuts).flat().every((x) => x.length > 0.1 * RATE && peak(x) > 0.5)).toBe(true);
+  for (const name of names.filter((n) => n.endsWith("*"))) {
+    const [x, plain] = [make(name)[0]!, make(name.slice(0, -1))[0]!];
+    expect(x.length).toBe(plain.length);
+    expect(x.some((v, i) => Math.abs(v - plain[i]!) > 0.01)).toBe(true);
+  }
 });

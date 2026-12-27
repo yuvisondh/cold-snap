@@ -1,4 +1,5 @@
 import { add, between, curve, distant, filter, hiss, noise, RATE, shaped, silence, tuned, type Curve, type Random } from "./dsp";
+import { laid, scattered, type Cuts } from "./recorded";
 
 /* Birds and voices. */
 
@@ -180,9 +181,10 @@ const strength = (x: Float32Array): number => Math.sqrt(x.reduce((sum, v) => sum
 
 /**
  * A room or a square full of people, from a distance: a murmur in which nobody can be followed. Thirty
- * people talk at once, and only what the walls give back of it is heard.
+ * people talk at once, and only what the walls give back of it is heard. The recorded hall, in which many already talk
+ * over each other, is laid over them.
  */
-export function voices(random: Random): Float32Array {
+export function voices(random: Random, cuts?: Cuts): Float32Array {
   const x = new Float32Array(2 ** 19);
   for (let who = 0; who < 5; who++) {
     const woman = who % 2 === 0;
@@ -202,6 +204,7 @@ export function voices(random: Random): Float32Array {
       t += said.length / RATE + between(0.2, 1.4, random);
     }
   }
+  if (cuts) laid(x, scattered(cuts.hall[0]!, x.length, 14, random), 1.5);
   const far = tuned(distant(x, 1.1, random), SPEECH);
   // Steps, bags, cloth and whispering between the words.
   const rest = hiss(x.length, SPEECH, random);

@@ -1,4 +1,5 @@
 import { add, between, curve, filter, hiss, nearby, noise, ping, RATE, shaped, silence, tuned, type Random } from "./dsp";
+import { faster, type Cuts } from "./recorded";
 
 /* Trains, buses and doors. */
 
@@ -89,12 +90,17 @@ function clack(x: Float32Array, t: number, size: number, heavy: boolean, random:
  * A pair of sliding leaves, step by step: the latch lets go, a motor and rollers run up and down again, and the leaves
  * meet a soft stop or each other. When they shut, the lock falls and the panel shakes a little.
  * Shutting train doors were measured at 50 to 3000 Hz with peaks near 500, 1000 and 1400 Hz: three quick knocks, then
- * a smaller one as the parts spring back (door-closing study in IFEESM 2015).
+ * a smaller one as the parts spring back (door-closing study in IFEESM 2015). With the recordings, latch and lock are
+ * those of a real train; motor, rollers and knocks are always made here.
  */
-function door(seconds: number, shut: boolean, heavy: boolean, random: Random): Float32Array {
+function door(seconds: number, shut: boolean, heavy: boolean, random: Random, cuts?: Cuts): Float32Array {
   const x = silence(seconds + 0.55);
   const from = shut ? 0.02 : 0.12;
-  if (!shut) clack(x, 0.006, heavy ? 0.26 : 0.12, heavy, random);
+  const real = (sound: Float32Array, t: number, size: number) => add(x, faster(sound, between(0.92, 1.08, random)), size * between(0.85, 1.1, random), Math.max(t, 0) * RATE);
+  if (!shut) {
+    clack(x, 0.006, heavy ? (cuts ? 0.12 : 0.26) : 0.12, heavy, random);
+    if (cuts) real(cuts.latch[0]!, 0.004, 0.4);
+  }
   // Gets going, runs evenly, and slows down before the end, but still moves when it gets there.
   const soft = (s: number) => { const t = Math.min(Math.max(s, 0), 1); return t * t * (3 - 2 * t); };
   const pace = (t: number) => soft((t - from) / 0.4) * (0.4 + 0.6 * soft((seconds - t) / 0.6)) * soft((seconds - t) / 0.02);
@@ -128,7 +134,9 @@ function door(seconds: number, shut: boolean, heavy: boolean, random: Random): F
       for (const [hz, share] of [[235, 0.8], [510, 0.6], [1000, 0.2]] as const) ping(x, at, hz * between(0.93, 1.07, random), 0.075, knock * size * share, { rise: 0.003 });
       add(x, filter(shaped(noise(RATE * 0.05, random), [0, 0], [0.004, 1], [0.049, 0]), "band", 520, 0.8), knock * size * 0.5, at);
     }
-    clack(x, seconds + between(0.17, 0.21, random), heavy ? 0.4 : 0.1, heavy, random);
+    // The recording holds both, the leaves that meet 0.04 s after its start and the lock 0.12 s later.
+    if (cuts) real(cuts.shut[0]!, seconds - 0.04, 0.55);
+    else clack(x, seconds + between(0.17, 0.21, random), heavy ? 0.4 : 0.1, heavy, random);
   } else {
     ping(x, seconds * RATE, 118, 0.08, heavy ? 0.45 : 0.16, { rise: 0.006, bend: -0.2 });
     ping(x, seconds * RATE, 390, 0.06, heavy ? 0.4 : 0.1, { rise: 0.004 });
@@ -143,7 +151,7 @@ function door(seconds: number, shut: boolean, heavy: boolean, random: Random): F
 }
 
 /** Train doors move as long as the ones one sees, 1.6 s. The doors of buildings are lighter and quicker. */
-export const trainDoor = (shut: boolean, random: Random): Float32Array => door(1.6, shut, true, random);
+export const trainDoor = (shut: boolean, random: Random, cuts?: Cuts): Float32Array => door(1.6, shut, true, random, cuts);
 export const houseDoor = (shut: boolean, random: Random): Float32Array => door(1.05, shut, false, random);
 
 /** Air let out of a brake or a bus door. */

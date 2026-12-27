@@ -11,6 +11,8 @@ import { Around, survey } from "./around";
 import { RATE } from "./dsp";
 import { Mixer } from "./mixer";
 import { cook } from "./recipes";
+import { open } from "./recorded";
+import recordedUrl from "./recorded.bin?url";
 import { Scene, type Air, type Heard } from "./scene";
 
 /*
@@ -124,13 +126,14 @@ function drive(world: Live, t: number, dt: number, x = -100, z = -290): void {
 }
 
 const load = (url: string) => fetch(url).then((r) => r.json());
-const ready = Promise.all([load(buildingsUrl), load(treesUrl), load(indoorUrl), load(roadsUrl)]);
+const recordings = fetch(recordedUrl).then(async (r) => open(new Int8Array(await r.arrayBuffer())));
+const ready = Promise.all([load(buildingsUrl), load(treesUrl), load(indoorUrl), load(roadsUrl), recordings]);
 const cooked = new Map<string, AudioBuffer[]>();
 
 /** Renders one scene. `volume` is the setting, 0 to 1. Answers both channels one after the other as base64, and what it took. */
 async function render(name: string, volume: number): Promise<{ sound: string; voices: number; made: string[]; from: number; cooking: number; updating: number }> {
   const { seconds, from = 1, season, weather, wind, at, walk = [0, "concrete"], kind = "concrete", each } = SCENES[name]!;
-  const [buildings, trees, indoor, roads] = await ready;
+  const [buildings, trees, indoor, roads, cuts] = await ready;
   const context = new OfflineAudioContext(2, Math.ceil(seconds * PACE), PACE);
   const random = seeded(name.length * 97 + 5);
   const world: Live = {
@@ -146,7 +149,7 @@ async function render(name: string, volume: number): Promise<{ sound: string; vo
     made.add(wish);
     if (!cooked.has(wish)) {
       const start = performance.now();
-      cooked.set(wish, cook(wish).map((x) => {
+      cooked.set(wish, cook(wish, cuts).map((x) => {
         const buffer = new AudioBuffer({ length: x.length, sampleRate: RATE });
         buffer.copyToChannel(x as Float32Array<ArrayBuffer>, 0);
         return buffer;

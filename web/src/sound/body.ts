@@ -1,13 +1,14 @@
 import { add, between, filter, hump, noise, ping, RATE, shaped, silence, type Random } from "./dsp";
+import { laid, longer } from "./recorded";
 
 /* The runner's own body, and the two sounds of the interface. */
 
 /**
  * One breath of somebody who runs. In: short and thin, through the teeth. Out: longer, falling, with a trace of voice at
  * the start. Breath noise falls with pitch and has weak peaks at about 500, 1700 and below 3000 Hz (Werner and others 2023).
- * `catches` are the moments at which a shiver stops the air: two or three, at uneven distances.
+ * A shiver stops the air two or three times, at uneven distances. `real` is one recorded breath, stretched to this length.
  */
-export function breath(out: boolean, shiver: boolean, random: Random): Float32Array {
+export function breath(out: boolean, shiver: boolean, random: Random, real?: Float32Array): Float32Array {
   const long = out ? between(0.78, 0.98, random) : between(0.42, 0.52, random);
   const x = noise(long * RATE, random);
   const size = between(0.94, 1.07, random);
@@ -29,18 +30,26 @@ export function breath(out: boolean, shiver: boolean, random: Random): Float32Ar
   }
   if (out) shaped(x, [0, 0], [between(0.05, 0.09, random), 1], [0.3, 0.42], [0.55, 0.14], [long - 0.01, 0]);
   else shaped(x, [0, 0], [0.16, 0.55], [long - 0.11, 1], [long - 0.01, 0]);
+  const grain = real && longer(real, long, random);
+  // A runner lets the air go; the person in the recording pants.
+  if (grain && out) shaped(grain, [0, 1], [0.3, 0.6], [0.6, 0.22], [long - 0.01, 0]);
   if (shiver) {
     let t = between(0.1, 0.16, random);
     for (let i = random() < 0.5 ? 2 : 3; i > 0; i--) {
       const wide = between(0.028, 0.045, random);
-      for (let k = Math.floor((t - 0.1) * RATE); k < (t + 0.1) * RATE && k < x.length; k++) if (k >= 0) x[k]! *= 1 - 0.94 * hump(k / RATE, t, wide);
+      for (let k = Math.floor((t - 0.1) * RATE); k < (t + 0.1) * RATE && k < x.length; k++) if (k >= 0) {
+        const size = 1 - 0.94 * hump(k / RATE, t, wide);
+        x[k]! *= size;
+        if (grain) grain[k]! *= size;
+      }
       t += between(0.11, 0.26, random);
     }
   }
   const part = (hz: number, q: number, share: number) => [filter(Float32Array.from(x), "band", hz * size, q), share] as const;
   const y = silence(long);
   for (const [sound, share] of out ? [part(520, 1.2, 1), part(1450, 1.6, 0.55), part(2700, 1.6, 0.2)] : [part(540, 1.6, 0.25), part(1750, 1.5, 0.8), part(3100, 1.3, 0.5)]) add(y, sound, share);
-  return filter(filter(y, "high", 180), "low", out ? 4200 : 6000);
+  if (grain) laid(y, grain, 1.5);
+  return shaped(filter(filter(y, "high", 180), "low", out ? 4200 : 6000), [0, 1], [long - 0.03, 1], [long - 0.004, 0]);
 }
 
 /** One heartbeat, felt in the ears: a low double knock. The upper part lets small speakers carry it. */
