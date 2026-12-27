@@ -146,11 +146,11 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
     const track = shaped ? trail(p, m) : float(0);
     const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(track.mul(0.4))) : float(0);
-    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45))
-      .mul(ease(hole.div(SHOULDER) as unknown as Float).mul(ease(hole.oneMinus().sub(0.4).div(0.3) as unknown as Float)).mul(-0.6).add(1));
+    const thin = ease(hole.div(SHOULDER) as unknown as Float).mul(ease(hole.oneMinus().sub(0.4).div(0.3) as unknown as Float)).mul(-0.6).add(1);
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45)).mul(thin);
     const blocks = clods.mul(0.1).add(fresh.mul(0.7).mul(ease(clods.add(0.12).div(0.4) as unknown as Float).sub(0.4)));
     const pushed = sqrt(snow).mul(1.15).min(0.75).mul(fresh.mul(0.45).add(0.75)).mul(blocks.add(1));
-    const walk = pushed.mul(0.28).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.6).add(fresh.mul(0.1)).div(fresh.mul(-0.2).add(0.75)) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float)).mul(track.mul(-0.85).add(1));
+    const walk = pushed.mul(0.28).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.6).add(fresh.mul(0.1)).div(fresh.mul(-0.2).add(0.75)) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float)).mul(track.mul(-0.85).add(1)).mul(thin);
     const full = m.w.mul(2).sub(1).max(0);
     const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float)).mul(track.mul(-0.6).add(1));
     const wedge = snow.mul(1.15).mul(ease(wall.div(0.05) as unknown as Float)).mul(ease(clear.div(0.3) as unknown as Float)).mul(ease(wall.div(n.w.mul(0.6).add(1.05)).oneMinus() as unknown as Float)).mul(ease(n.y.add(0.12).div(0.3) as unknown as Float));

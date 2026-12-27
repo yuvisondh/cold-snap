@@ -276,8 +276,7 @@ describe("heights", () => {
           seen++;
           for (const off of [2.9, 2.96, 3.02, 3.08, 3.14]) {
             const over = heights.ground(...at(off), true) + heights.snowAt(...at(off), 0.2) - land - 0.12;
-            // A few centimetres look out where the cutting begins and the land falls towards the track.
-            if (over > 0.05) high.push(`${x.toFixed(0)} ${z.toFixed(0)} ${off} by ${over.toFixed(2)}`);
+            if (over > 0) high.push(`${x.toFixed(0)} ${z.toFixed(0)} ${off} by ${over.toFixed(2)}`);
           }
         }
       }

@@ -397,13 +397,13 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   const { sink = 0 } = s;
   const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
   const open = smooth(-s.clear - 0.5);
-  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4))
-    * (1 - 0.6 * smooth(sink / SHOULDER) * smooth((0.6 - sink) / 0.3));
+  const thin = 1 - 0.6 * smooth(sink / SHOULDER) * smooth((0.6 - sink) / 0.3);
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4)) * thin;
   // Old banks have sunk and gone smooth, fresh ones are high and broken into blocks. Tracks cut through both.
   const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods + 0.12) / 0.4) - 0.4);
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
   // Shovelled edge beside walks.
-  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
+  const walk = pushed * 0.28 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail) * thin;
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);
