@@ -3,7 +3,7 @@ import { placeById, raceBetween, startOf, type Challenge } from "../game";
 import { cueOf } from "./cues";
 import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
-import { metres, minutes, walk } from "./format";
+import { walk } from "./format";
 import { rideHere, type Ride } from "./heights";
 import { close, inWorld, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
 import { nearestSpot, STATION, type Spot } from "./search";
@@ -140,7 +140,7 @@ export async function plan(): Promise<void> {
   publish();
   refresh();
   showRoute();
-  if (state.route) say(`${to.name}. ${minutes(state.route.seconds)}, ${metres(state.route.metres)}.`);
+  if (state.route) say(faces.told(to.name, state.route));
   else say(state.problem?.text ?? "");
 }
 

@@ -2,7 +2,7 @@ import type { Departure, Route, Weather } from "../contracts";
 import type { Challenge, Result } from "../game";
 import type { Cue } from "./cues";
 import { button, h, icon, iconButton, setText, type Icon } from "./dom";
-import { degrees, due, gap, metres, ordinal, percent, raceTime, walk } from "./format";
+import { degrees, due, gap, metres, minutes, ordinal, percent, raceTime, walk } from "./format";
 import type { Hit, Spot } from "./search";
 import { isHot, refuge } from "./words";
 
@@ -78,12 +78,19 @@ export const strip = (route: Route): HTMLElement =>
   h("div", { class: "strip", role: "img", "aria-label": `${percent(route.indoorShare)} of the walk is inside` },
     ...route.steps.map((s) => h("i", { class: s.kind, style: `--share:${Math.max(1, s.seconds)}` })));
 
+/** What a step-free way cannot promise, in words. Other ways carry no such marks. */
+export const caveats = ({ steps, curbs }: Route): string =>
+  [steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
+export const caveat = (route: Route): HTMLElement | false => caveats(route) !== "" && h("p", { class: "quiet" }, caveats(route));
+/** A way as it is read out to somebody who does not see it. */
+export const told = (name: string, route: Route): string => `${name}. ${minutes(route.seconds)}, ${metres(route.metres)}. ${caveats(route)}`.trim();
+
 const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
 
 export const place = ({ spot, room, seconds, route, trains, now, go, race, more }: {
   spot: Spot; room: string | null; seconds: number | null; route: Route | null; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route),
+  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route), route && caveat(route),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), race && side("Race", race), go ? side("More", more) : main("More", more)));
 
