@@ -38,6 +38,8 @@ RESERVED = [LineString([(45, -5), (35, 1)])]
 # Path lamps on the mall and a guidepost that no survey lists, placed from two photographs that agree to about 1 m.
 SEEN_LAMPS = [(74.8, 35.8), (63.2, 17.4), (67.8, -6.8), (88.0, 32.0)]
 SEEN_GUIDE = (81.4, 37.3)
+# Compass direction of the rows of pavers in all courts; drains line up with them.
+BANDS = 60
 # Raised walks the City counts as part of a building: middle line from the low end, width, height of the high end.
 # This one leads from Swann Mall up to the terrace of the Professional Faculties building. The door leads from the
 # lower court under it: x, z, floor, width and height as in data/osm/openings.json.
@@ -86,6 +88,8 @@ def footprints():
     height = terrain()
     shapes, feet = [], []
     for b in json.loads((HERE / "city" / "buildings.json").read_text()):
+        if "over" in b:
+            continue  # A bridge: people walk below it.
         faces = [Polygon([(x, z) for x, _, z in f]) for f in b["faces"] if len(f) > 2]
         faces = [make_valid(f) for f in faces if f.area > 0.05]
         if faces:
@@ -107,8 +111,7 @@ def footprints():
         if s.boundary.intersection(near).length > 0.7 * s.boundary.length:
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
-    open_ground = shapely.union_all([Polygon(ring) for ring, _ in lay_ground.OVERHANGS])
-    return walls, walls.intersection(grounded).difference(open_ground).buffer(-0.5, join_style="mitre")
+    return walls, walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
 
 
 def terrain():
@@ -151,7 +154,7 @@ def doorsteps(height):
     """Grid points to lift below overhangs: level with the door, then sloping out to the ground in front."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
     lift = []
-    for ring, floor in lay_ground.OVERHANGS:
+    for ring, floor in lay_ground.OVERHANGS + lay_ground.LEVELS:
         a, b, c, d = np.array(ring)
         out = (c + d - a - b) / 2
         long = np.hypot(*out)
@@ -679,8 +682,36 @@ def street_details(roads, area, kinds, stalls):
     return [m for m in manholes if not DECK.contains(Point(m[:2]))], potholes
 
 
-def snow_heaps(kinds, area, stalls):
-    """Where ploughs leave their loads: convex corners and edges of parking lots. x, z, radius."""
+def walk_details(foot, clear, area, built, steps):
+    """Drains at the low points of courts and manholes in walks, placed by rule with a fixed seed of their own."""
+    chance = random.Random(41)
+    height = terrain()
+    blocked = shapely.union_all([built.buffer(1.2), area.buffer(0.8), *[LineString(list(zip(s["p"][::2], s["p"][1::2]))).buffer(s["w"] / 2 + 1) for s in steps]])
+    courts = clear.difference(blocked)
+    wells = []
+    for court in polygons(courts.buffer(-2.6)):
+        x0, z0, x1, z1 = court.bounds
+        spots = [(height(x, z), x, z) for x in np.arange(x0, x1, 2) for z in np.arange(z0, z1, 2) if shapely.contains_xy(court, x, z)]
+        for _, x, z in sorted(spots):
+            if all(math.dist((x, z), w[:2]) > 24 for w in wells):
+                wells.append([*flat([(x, z)]), BANDS])
+    covers = []
+    shapely.prepare(courts)
+    for walk in foot:
+        s = chance.uniform(0, 110)
+        while s < walk.length:
+            (x, z), (dx, dz) = along(walk, s)
+            side = chance.uniform(-0.7, 0.7)
+            p = Point(x - dz * side, z + dx * side)
+            if courts.contains(p.buffer(0.5)) and all(math.dist(p.coords[0], c[:2]) > 30 for c in covers) and all(math.dist(p.coords[0], w[:2]) > 2 for w in wells):
+                covers.append([*flat([p.coords[0]]), round(chance.random(), 2)])
+            s += chance.uniform(60, 130)
+    return wells, covers
+
+
+def snow_heaps(kinds, area, stalls, foot):
+    """Where ploughs leave their loads: convex corners and edges of parking lots, but never on a walking line. x, z, radius."""
+    walks = STRtree(foot)
     cars = STRtree([Point(x, z) for x, z, _ in stalls])
     out = []
     for lot in polygons(shapely.union_all(kinds["paved"]).buffer(0.1).simplify(0.5)):
@@ -694,7 +725,7 @@ def snow_heaps(kinds, area, stalls):
             v = ((a[1] - b[1]) / math.dist(a, b) + (c[1] - b[1]) / math.dist(b, c)) / 2
             radius = random.uniform(1.6, 3.4)
             p = Point(b[0] + u * radius * 1.3, b[1] + v * radius * 1.3)
-            if lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))):
+            if lot.contains(p.buffer(radius * 0.6)) and not len(cars.query(p.buffer(radius + 2.4))) and not len(walks.query(p.buffer(radius * 1.25 + 0.5), "intersects")):
                 out.append([*flat([p.coords[0]]), round(radius, 1)])
     return out
 
@@ -873,6 +904,7 @@ def main():
 
     area, curbs = road_level(kinds, tracks.buffer(14))
     clear = shapely.union_all([p for k in ("road", "paved", "sidewalk", "concrete", "path") for p in kinds[k]]).buffer(0.06).buffer(-0.06)
+    shapely.prepare(clear)
 
     ponds, lift = pools(kinds.get("water", []), terrain())
     lift += doorsteps(terrain())
@@ -907,6 +939,7 @@ def main():
     stalls = parking(kinds, shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts]))
     manholes, potholes = street_details(roads, area, kinds, stalls)
     steps = stairs(things, rail, clear, built)
+    wells, covers = walk_details(foot, clear, area, built, steps)
 
     taken = [(h[0], h[1], 0.5) for h in hydrants] + [(l["x"], l["z"], 0.3) for l in known] + [(s["x"], s["z"], 0.2) for s in signs]
     for s in steps:
@@ -933,8 +966,8 @@ def main():
         "paint": paint, "stalls": [[round(x, 2), round(z, 2), h] for x, z, h in stalls],
         "lamps": [pack_lamp(l) for l in known], "hydrants": hydrants,
         "signs": [[round(s["x"], 2), round(s["z"], 2), s["heading"], s["kind"], s["up"], *([street_name(roads, s)] if s["kind"] == "name" else [])] for s in signs],
-        "signals": signal_posts(signals, paint["bar"], area, built), "drains": drains(curbs, area),
-        "manholes": manholes, "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls),
+        "signals": signal_posts(signals, paint["bar"], area, built), "drains": drains(curbs, area) + wells,
+        "manholes": [m for m in manholes + covers if clear.contains(Point(m[:2]).buffer(0.35))], "potholes": potholes, "heaps": snow_heaps(kinds, area, stalls, foot),
     })
     write(HERE / "osm" / "streets.json", {
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
