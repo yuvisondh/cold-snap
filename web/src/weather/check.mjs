@@ -28,14 +28,13 @@ const SCENES = {
   thaw: ["at=-143,22&look=-158,5,4&time=2026-02-21T12:00-07:00", { ...base, temperature: 7, windSpeed: 9, windFrom: 250, precipitation: "none", intensity: 0, wetness: 0.8, cloudCover: 0.3 }],
   leaves: ["at=60,-20&look=20,2,-60&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
   leavesclose: ["at=60,-20,0.7&look=57,0,-23&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
-  // Steam: against a low sun, from the shaded side, over the labs, and from the round tunnel vents by day and night.
-  plant: ["at=-651,183&look=-676,22,300&time=2026-01-14T15:50-07:00", cold],
-  plantfar: ["at=-367,211&look=-676,30,300&time=2026-01-14T16:40-06:00", cold],
-  labs: ["at=233,-64&look=150,60,-132&time=2026-01-14T11:30-06:00", cold],
+  // Steam: the heating plant and a roof stack against a low sun, a round tunnel vent by day and night. Then the same plant when it is mild.
+  plant: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", cold],
+  roof: ["at=-355,-93&look=-323,21,-66&time=2026-01-14T09:50-07:00", { ...cold, windFrom: 215 }],
   vents: ["at=-165.7,8&look=-162.6,1.2,17.5&time=2026-01-14T11:45-07:00", cold],
   ventsnight: ["at=-165.7,8&look=-162.6,1.2,17.5&time=2026-01-14T19:30-07:00", cold],
-  mild: ["at=-651,183&look=-676,22,300&time=2026-01-14T15:50-07:00", { ...cold, temperature: -10 }],
-  july: ["at=-651,183&look=-676,22,300&time=2026-07-15T15:00-06:00", { ...cold, temperature: 24, snowDepth: 0 }],
+  mild: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", { ...cold, temperature: -10 }],
+  july: ["at=-657,258&look=-671,25,300&time=2026-07-15T15:00-06:00", { ...cold, temperature: 24, snowDepth: 0 }],
   mist: ["at=262,-8&look=320,1.5,18&time=2026-10-10T08:25-06:00", { ...cold, temperature: 3, windSpeed: 0.7, snowDepth: 0, wetness: 0.5, cloudCover: 0.1 }],
   breath: ["at=61.3,-21.3,1.7&look=60,1.55,-20&" + noon, { ...base, precipitation: "none", intensity: 0, temperature: -22, windSpeed: 1 }, { x: 60, z: -20, heading: 60, speed: 4 }],
 };
