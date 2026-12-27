@@ -70,10 +70,16 @@ export class GroundMist {
         const here = rough.load(at).toVar();
         const sum = vec3(0).toVar();
         const total = float(0).toVar();
+        const brightness = (colour: unknown) => (colour as Vec3).dot(vec3(0.21, 0.72, 0.07));
+        const sunny = brightness(shared.sunColour).toVar();
+        const shaded = brightness((shared.skyLight as unknown as Vec3).add(shared.groundLight as unknown as Vec3)).div(2 * Math.PI).max(1e-6).toVar();
         for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
           const texel = rough.load(at.add(ivec2(x, y))).toVar();
           // Only what lies at a similar distance, so that no trunk gets a rim. Beyond the edge the distance reads as 0.
-          const w = texel.a.sub(here.a).abs().div(here.a.mul(0.08).add(0.05)).negate().exp().toVar();
+          const near = texel.a.sub(here.a).abs().div(here.a.mul(0.08).add(0.05)).negate().exp();
+          // One lucky step in the sun outshines all its neighbours and would leave a blotch, elsewhere in every frame when
+          // the camera moves. The more a texel outshines shaded mist, the less it counts. Even sunlight stays as it is.
+          const w = near.div(texel.r.mul(sunny).div(texel.g.add(0.001).mul(shaded)).add(1)).toVar();
           sum.addAssign(texel.rgb.mul(w));
           total.addAssign(w);
         }
@@ -92,12 +98,12 @@ export class GroundMist {
       const found = float(0).toVar();
       If(cell.b.greaterThan(0.01).and(height.lessThan(3)), () => {
         // A pattern carried along for ever would be torn apart where the drift differs. Two copies take turns instead,
-        // each starting afresh while the other is the one that shows.
+        // each starting afresh while the other is the one that shows. Both carry the same pattern, or the mist would seem to breathe.
         const along = cell.rg.mul(2).sub(1).mul(0.35).add(shared.wind.mul(0.25)).toVar();
         const turn = fract(time.div(CARRY)).toVar();
         const other = fract(turn.add(0.5)).toVar();
         const one = patches(place.xz.sub(along.mul(turn.mul(CARRY))) as unknown as Vec2, height);
-        const two = patches(place.xz.sub(along.mul(other.mul(CARRY))).add(71) as unknown as Vec2, height);
+        const two = patches(place.xz.sub(along.mul(other.mul(CARRY))) as unknown as Vec2, height);
         const lumps = mix(one, two, turn.sub(0.5).abs().mul(2)).toVar();
         // Knee to chest high.
         const top = mix(float(0.25), float(1.3), lumps.sub(0.25).mul(2).saturate()).toVar();
