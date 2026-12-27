@@ -39,6 +39,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   autumnNode: V3 | null = null;
   wearNode: V4 | null = null;
   leafNode: V4 | null = null;
+  /** Leaves: how much snow can lie here. Ground, from streets: how close the sheet of snow is, 1 at its rim. Both 0 to 1. */
   snowNode: F | null = null;
   dryNode: F | null = null;
   /**
@@ -54,6 +55,8 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   innerNode: V3 | null = null;
   /** Ground only: where it is wet enough to mirror real buildings, trees and lamps and not just the sky, 0 to 1. */
   poolNode: F | null = null;
+  /** Vehicles: how much of the sky's brightness their sides find in the street they mirror, 0 to 1. */
+  streetNode: F | null = null;
   /** Rebuilds `maskNode` for a clone's inputs. Shadows use the mask too, where no material is at hand. */
   maskFor: ((material: SurfaceMaterial) => Node<"bool">) | null = null;
   /** Numbers for the shared shader; see `Look` in solid.ts. */
@@ -79,7 +82,7 @@ export class SurfaceMaterial extends MeshPhysicalNodeMaterial {
   }
 
   override setupLightingModel(): PhysicalLightingModel {
-    return this.poolNode ? new PoolModel() : this.sheet ? new SheetModel() : this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : new PhysicalLightingModel();
+    return this.poolNode ? new PoolModel() : this.sheet ? new SheetModel() : this.scatterNode ? new ScatterModel() : this.innerNode ? new PaneModel() : this.streetNode ? new StreetModel() : new PhysicalLightingModel();
   }
 }
 
@@ -107,6 +110,14 @@ interface Surroundings {
 
 /** Leaves: what the sky sends from behind comes through as well, not only the sun. */
 class SheetModel extends ScatterModel {
+  /** Whole sprigs share one direction, so the sun would glint on all their leaves at once. In a real crown few of them face it. */
+  override direct(light: LightingModelDirectInput, builder: NodeBuilder): void {
+    const shine = light.reflectedLight.directSpecular as V3;
+    const before = shine.toVar();
+    super.direct(light, builder);
+    shine.assign(mix(before, shine, 0.2));
+  }
+
   override indirectDiffuse(builder: NodeBuilder): void {
     super.indirectDiffuse(builder);
     const scatter = (builder.material as SurfaceMaterial).scatterNode!;
@@ -123,6 +134,14 @@ class PaneModel extends PhysicalLightingModel {
     const hit = at.hit?.(front).toVar();
     const see = (direction: V3) => (hit ? at.mirror!(direction, roughness as F, hit) : at(direction, roughness as F));
     (builder as unknown as { context: { radiance: { addAssign(value: V3): void } } }).context.radiance.addAssign(see(front).add(see(back)).mul(0.5));
+  }
+}
+
+/** Vehicles: smooth sides mirror the street beside them, which the blurred sky knows nothing of. */
+class StreetModel extends PhysicalLightingModel {
+  override indirectRadiance(at: Surroundings, builder: NodeBuilder): void {
+    const street = (builder.material as SurfaceMaterial).streetNode!;
+    super.indirectRadiance((direction: V3, blur: F) => at(direction, blur).mul(street) as unknown as V3, builder);
   }
 }
 
@@ -157,7 +176,7 @@ export const out = {
 };
 
 /** Connects a function that returns the colour and fills `out`. */
-export function connect(material: SurfaceMaterial, colour: Node<"vec3"> | Node<"vec4">, uses: { glow?: boolean; scatter?: boolean } = {}): SurfaceMaterial {
+export function connect(material: SurfaceMaterial, colour: Node<"vec3"> | Node<"vec4">, uses: { glow?: boolean; scatter?: boolean; street?: boolean } = {}): SurfaceMaterial {
   material.colorNode = colour;
   material.roughnessNode = out.rough;
   material.metalnessNode = out.metal;
@@ -165,6 +184,7 @@ export function connect(material: SurfaceMaterial, colour: Node<"vec3"> | Node<"
   material.aoNode = out.open;
   if (uses.glow) material.emissiveNode = out.glow;
   if (uses.scatter) material.scatterNode = out.scatter;
+  if (uses.street) material.streetNode = out.gloss;
   return material;
 }
 
@@ -191,6 +211,11 @@ export const surfaceTint = /*@__PURE__*/ Fn((builder: NodeBuilder): V3 => {
   if (tint.itemSize === 3) return attribute<"vec3">("tint", "vec3");
   const packed = attribute<"vec4">("tint", "vec4").rgb;
   return packed.mul(packed);
+});
+
+export const surfaceSnow = /*@__PURE__*/ Fn((builder: NodeBuilder): F => {
+  const given = surfaceOf(builder).snowNode;
+  return given ? float(given) : float(0);
 });
 
 export const surfaceLay = /*@__PURE__*/ Fn((builder: NodeBuilder): V4 => {

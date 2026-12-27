@@ -5,13 +5,18 @@ too. What grows in them is read from photos by eye: birches in groups of three b
 bank below the MacKimmie bridge, no spruces on the prairie of Swann Mall. It corrects data/city/trees.json, which
 fills the City's canopy outlines by rule:
 
-gone     rows of data/city/trees.json that are not there: on paving, or where photos show something else
+gone     rows of data/city/trees.json that are not there: on paving, in front of doors, in decks and under canopies of the
+         building models, or where photos show something else
 rounds   x, z and radius of rounds of bark under trees that stand in a lawn
 hedges   lines of clipped hedge as mapped; the map gives no height, so the site draws them 1 m high
 rows     plants to add, in the same columns; reeds have a seventh number, the metres they stand below the bank
+
+    python data/fetch_planting.py [folder of building models, web/public/models if none is named]
 """
 import json
 import math
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +72,24 @@ def plant(kind, x, z, height, spread, trunk=0.0, *below):
 def low_shrub(kind, x, z, random):
     low, high, spread = {"dogwood": (0.8, 1.2, 0.6), "rose": (0.6, 0.9, 0.55), "juniper": (0.35, 0.5, 0.7)}[kind]
     return plant(kind, x, z, random.uniform(low, high), spread)
+
+
+def ways_out():
+    """The ground in front of every door to the outside, which people need: 3 m deep and half a metre wider than the door on each side."""
+    doors = [o for o in json.loads((HERE / "osm" / "openings.json").read_text()) if o["kind"] == "door"]
+    lines = [(LineString([(d["x"], d["z"]), (d["x"] + 3 * d["ax"], d["z"] + 3 * d["az"])]), d["width"]) for d in doors]
+    return unary_union([line.buffer(max(1.5, width / 2 + 0.5), cap_style="flat") for line, width in lines])
+
+
+def in_models(rows):
+    """Which plants stand on a deck of a finished building model, or grow into a canopy or a roof."""
+    # Shrubs and conifers have branches down to the ground. Other trees only need room for the trunk.
+    low = [min(r[4] * 0.6, 1) if r[5] == 0 or r[2] in NEEDLES else 0 for r in rows]
+    plants = json.dumps([[r[0], r[1], r[3], reach] for r, reach in zip(rows, low)])
+    run = subprocess.run(["node", HERE / "plants_in_models.mjs", *sys.argv[1:2]], input=plants, capture_output=True, text=True)
+    if run.returncode:
+        sys.exit(run.stderr)
+    return set(json.loads(run.stdout))
 
 
 def main():
@@ -163,6 +186,18 @@ def main():
             height = random.uniform(4, 5)
             rows.append(plant("elm", x, z, height, height * 0.3, height * 0.0125))
             rounds.append([x, z, 0.6])
+
+    free = ways_out()
+    shapely.prepare(free)
+    # Half of a shrub's crown has to stay out of the way as well.
+    in_way = lambda r: free.distance(Point(r[:2])) <= (r[4] * 0.5 if r[5] == 0 else 0)
+    gone.update(i for i, r in enumerate(city) if in_way(r))
+    rows = [r for r in rows if not in_way(r)]
+    hedges = [[[round(x, 2), round(z, 2)] for x, z in part.coords] for h in hedges for part in shapely.get_parts(LineString(h).difference(free))]
+    left = [i for i in range(len(city)) if i not in gone and city[i][2] != KINDS.index("boulder")]
+    built = in_models([city[i] for i in left] + rows)
+    gone.update(i for n, i in enumerate(left) if n in built)
+    rows = [r for n, r in enumerate(rows, len(left)) if n not in built]
 
     head = {"source": "OpenStreetMap contributors, ODbL 1.0", "columns": ["x", "z", "kind", "height", "spread", "trunk", "below"], "gone": sorted(gone), "rounds": rounds, "hedges": hedges}
     lines = ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows)
