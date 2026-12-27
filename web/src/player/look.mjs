@@ -343,9 +343,9 @@ const scenes = {
       await page.waitForTimeout(3500);
       // Name, where from, view, key, middle and half height of the picture. Seen from the side, right is up the steps.
       for (const [name, [x, z], heading, key, middle, half] of [
-        ["up the steps, side", along(0.5), up - 90, "KeyD", 0.6, 0.85],
+        ["up the steps, side", along(0.5), (up + 270) % 360, "KeyD", 0.6, 0.85],
         ["up the steps, behind", along(0.5), up, "KeyW", 0.6, 0.85],
-        ["down the steps, side", along(length - 0.5), up - 90, "KeyA", 0.6, 0.85],
+        ["down the steps, side", along(length - 0.5), (up + 270) % 360, "KeyA", 0.6, 0.85],
         ["over the lawn, side", [58, -46], 90, "KeyD", 0.6, 0.85],
       ]) {
         await set(page, { teleport: { x, z, heading } });
