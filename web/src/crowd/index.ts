@@ -1,5 +1,5 @@
 import { loadNav, STATION } from "../nav";
-import { body, strideLength } from "../player";
+import { body, plantFeet, strideLength } from "../player";
 import { stops } from "../transit";
 import { Group } from "three/webgpu";
 import { seeded } from "../world/random";
@@ -19,6 +19,7 @@ import { makePose } from "./people";
 import { CrowdRenderer, type Actor } from "./renderer";
 import { Riders } from "./riders";
 import { Crowd, type Cast, type Scene } from "./sim";
+import { visitorColours, visitorFigure, visitorSeed } from "./visitor";
 import { Ways } from "./ways";
 
 export { ghostFigure, strideMetres, type GhostFigure } from "./ghost";
@@ -47,8 +48,13 @@ export async function create(world: World): Promise<Module> {
   const rows = places + 1;
   const random = seeded(Math.floor(Math.random() * 1e9));
   let season: Season = seasonFor(world.weather.feelsLike);
+  const rains = () => world.weather.precipitation === "rain" && world.weather.intensity > 0.05;
+  let rain = rains();
+  const people = Math.floor(random() * 1e9);
+  const visitor = visitorSeed();
   const dressFor = (season: Season) => {
-    const made = new Wardrobe(library, chooseFigures(library, season, figures, random), laptop);
+    // The last figure is the visitor's.
+    const made = new Wardrobe(library, [...chooseFigures(library, season, figures, people, rain), visitorFigure(library, season, visitor, rain)], laptop);
     if (library.detailed) made.compose(0);
     return made;
   };
@@ -56,7 +62,7 @@ export async function create(world: World): Promise<Module> {
   const renderer = new CrowdRenderer(world, library, motion, wardrobe, rows);
   const colours = renderer.colours.image.data as unknown as Float32Array;
   const cast = (): Cast => ({
-    figures: wardrobe.figures,
+    figures: wardrobe.figures.slice(0, -1),
     clip: (sex, name) => motion.clip(sex, name),
     landingOf: (clip) => motion.landingOf(clip),
     dress: (person) => {
@@ -72,20 +78,18 @@ export async function create(world: World): Promise<Module> {
   const crowd = new Crowd(new Ways(nav, ground.kindAt, goals.map((p) => p.id)), goals, ground, cast(), places, random);
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
-  // The visitor: the first figure of the season with a jacket, in a colour nobody else gets.
   const self: Actor = { row: places, figure: wardrobe.figures[0]!, pose: makePose(motion.clip("m", "breathe"), () => 0.5), shown: true, seed: 0.5 };
+  self.finish = (out, at) => plantFeet(self.pose, out, at, (bone, into) => motion.jointAt(self.figure.sex, bone, out, at, into));
   const dressSelf = () => {
-    self.figure = wardrobe.figures.find((f) => f.sex === "m" && f.jacket) ?? wardrobe.figures[0]!;
+    self.figure = wardrobe.figures.at(-1)!;
     self.pose = makePose(motion.clip(self.figure.sex, "breathe"), () => 0.5);
-    const at = self.row * SLOTS.length * 4;
-    chooseColours(self.figure, seeded(3), colours, at);
-    colours.set([0.02, 0.11, 0.2, 0.96], at + SLOTS.indexOf("jacket") * 4);
+    visitorColours(self.figure, visitor, colours, self.row * SLOTS.length * 4);
     renderer.recolour();
     renderer.jumped(self);
   };
   dressSelf();
   const everybody: Actor[] = [];
-  const runner = wardrobe.figures.find((f) => f.sex === "m" && !f.bag) ?? wardrobe.figures[0]!;
+  const runner = wardrobe.figures.find((f) => f.sex === "m" && !f.bag && !f.umbrella) ?? wardrobe.figures[0]!;
   offerGhost({ library, motion, outline: wardrobe.outline(runner) });
   // The finest shapes follow once the campus is on screen. Phones do without them.
   if (laptop) void library.loadDetail().then(() => wardrobe.compose(0)).catch((error: unknown) => console.error("People keep their simpler shapes", error));
@@ -105,7 +109,7 @@ export async function create(world: World): Promise<Module> {
   const near: { x: number; z: number }[] = [];
   const breath = new Breath(world);
   const marks = new Marks(world, motion);
-  Object.assign(window, { crowd: { renderer, crowd, animals, marks } });
+  Object.assign(window, { crowd: { renderer, crowd, animals, marks, breath, self } });
 
   return {
     // One group, so that all of it can be hidden at once to see what it costs.
@@ -124,11 +128,13 @@ export async function create(world: World): Promise<Module> {
       scene.traffic = world.traffic;
       scene.player = height < 30 ? world.player : null;
       const next = seasonFor(world.weather.feelsLike);
-      if (next !== season) {
+      if (next !== season || rains() !== rain) {
+        const same = next === season;
         season = next;
+        rain = rains();
         wardrobe = dressFor(season);
         renderer.wear(wardrobe);
-        crowd.recast(cast());
+        crowd.recast(cast(), same);
         dressSelf();
       }
       renderer.snowing.value = world.weather.precipitation === "snow" ? world.weather.intensity : 0;
@@ -145,8 +151,7 @@ export async function create(world: World): Promise<Module> {
       for (const p of crowd.people) everybody.push(p);
       renderer.update(everybody);
       marks.update(dt, renderer);
-      // Weather draws the visitor's own breath.
-      breath.update(dt, crowd.people);
+      breath.update(dt, self, crowd.people);
 
       const { x, z } = height < 30 ? world.player : camera.position;
       const { temperature, snowDepth, precipitation } = world.weather;
