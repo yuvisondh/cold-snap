@@ -15,6 +15,11 @@ from .city import ground_at
 PANE = (0.0, 1.0)
 
 
+def pane(material):
+    """The edge values of a window pane: glass reads there where it is in the pane, every other surface how worn it is."""
+    return PANE if material.startswith(("glass", "curtainwall")) else 0.0
+
+
 class Frame:
     """A line on the ground that parts stand on: a wall, or any spot such as a roof."""
 
@@ -581,7 +586,7 @@ class Cell:
             # Far away: panes just in front of a plain wall.
             self.fill()
             for u, (left, rnd) in zip(lefts, rooms):
-                wall.sheet(u, u + w, v0, v1, self.d + 0.06, glass, edge=PANE, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
+                wall.sheet(u, u + w, v0, v1, self.d + 0.06, glass, edge=pane(glass), dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
             return None
         low, row, high = self.rows(sill, h, None)
         low.fill(dirt=(0.15, 0.4))
@@ -731,7 +736,7 @@ class Cell:
             return
         self._use()
         left, rnd = room or (self.u0, self.chance)
-        self.wall.sheet(self.u0, self.u1, self.v0, self.v1, self.d, material, edge=PANE, dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
+        self.wall.sheet(self.u0, self.u1, self.v0, self.v1, self.d, material, edge=pane(material), dirt=(0.35, 0.1), rnd=rnd, uv=(left, self.floor))
 
     def window(self, glass, frame, cols=1, rows=1, bar=0.05, inset=0.05, bold=False, blind=None, room=None):
         """A framed window that fills the cell. `cols` and `rows` are counts or lists of shares (bottom to top).
