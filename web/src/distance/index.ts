@@ -5,8 +5,10 @@ import laptopMap from "../../../data/distance/laptop.webp?url";
 import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
 import { shared } from "../world/shared";
+import { chipOnly } from "../world/upload";
 import type { Module, World } from "../world/world";
 import { Arc } from "./arc";
+import { drawnHeight } from "./lie";
 import { clearness, landLook, nearLook, roofLook, treeLook } from "./looks";
 import { nearGeometry } from "./near";
 import { landGeometry, meta, read, roofGeometry, treeGeometry } from "./shape";
@@ -33,9 +35,11 @@ async function build(world: World): Promise<Mesh[]> {
     picture(ground),
   ]);
   const data = read(bytes, world.tier);
+  const campusHeight = (x: number, z: number) => world.terrain.heightAt(x, z);
+  const land = landGeometry(data, campusHeight);
   const parts: [string, BufferGeometry, Material][] = [
-    ["Land", landGeometry(data, (x, z) => world.terrain.heightAt(x, z)), landLook(world, map, first)],
-    ["First blocks", nearGeometry(data.near), nearLook(world)],
+    ["Land", land, landLook(world, map, first)],
+    ["First blocks", nearGeometry(data.near, drawnHeight(land, data.spokes, campusHeight)), nearLook(world)],
     ["City roofs", roofGeometry(data), roofLook(world)],
     ["City trees", treeGeometry(data), treeLook(world)],
   ];
@@ -49,7 +53,7 @@ async function build(world: World): Promise<Mesh[]> {
     return mesh;
   });
   // Shader programs are made in the background; until then the land stays out of the scene.
-  for (const mesh of meshes) await world.renderer.compileAsync(mesh, world.camera, world.scene);
+  for (const mesh of meshes) await world.prepare(mesh);
   return meshes;
 }
 
@@ -68,5 +72,5 @@ async function picture(url: string): Promise<Texture> {
   map.minFilter = LinearMipmapLinearFilter;
   map.anisotropy = 8;
   map.needsUpdate = true;
-  return map;
+  return chipOnly(map);
 }

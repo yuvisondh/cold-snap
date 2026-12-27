@@ -1,4 +1,4 @@
-import { chance, type Builder, type Spot, type Surface, type V3 } from "./build";
+import { chance, type Builder, type Spot, type Surface, type UV, type V3 } from "./build";
 import { books, cup, leaves } from "./dress";
 import type { Piece } from "./plan";
 
@@ -52,9 +52,13 @@ export function furnish(build: Builder, use: NonNullable<Piece["use"]>, s: Spot,
       }
       return;
     case "lounge":
-      sofa(build, s.moved(0, 0, -0.35), SEATS[Math.floor(roll * 4)]!);
-      sofa(build, s.turned(180).moved(0, 0, -1.25), SEATS[Math.floor(roll * 4)]!);
-      return s.moved(0, 0, 0.45).box(build, ["wood", 0x7d5436], -0.45, 0.45, 0.3, 0.36, -0.25, 0.25, "fklrtb");
+      sofa(build, s.moved(0, 0, -0.35), SEATS[Math.floor(roll * 4)]!, simple);
+      sofa(build, s.turned(180).moved(0, 0, -1.25), SEATS[Math.floor(roll * 4)]!, simple);
+      s.moved(0, 0, 0.45).box(build, ["wood", 0x7d5436], -0.45, 0.45, 0.32, 0.36, -0.25, 0.25, "fklrtb");
+      if (simple) return;
+      for (const u of [-0.42, 0.38]) for (const o of [0.23, 0.63]) s.box(build, LEG, u, u + 0.04, 0, 0.32, o, o + 0.04, "fklr");
+      if (roll > 0.4) cup(build, s.moved(roll * 0.6 - 0.4, 0.36, 0.4));
+      return;
     case "museum":
       s.box(build, ["wood", 0x6b4a30], -0.55, 0.55, 0, 0.85, -0.35, 0.35, "fklrt");
       for (const [u, o] of [[-0.55, -0.35], [0.52, -0.35], [-0.55, 0.32], [0.52, 0.32]] as const) s.box(build, LEG, u, u + 0.03, 0.85, 1.35, o, o + 0.03, "fklr");
@@ -123,9 +127,32 @@ function rod(build: Builder, surface: Surface, a: V3, b: V3, r: number): void {
   for (let k = 0; k < 3; k++) build.polygon(surface, [corner(a, k), corner(a, k + 1), corner(b, k + 1), corner(b, k)], (p) => [p[0] + p[2], p[1]]);
 }
 
-function sofa(build: Builder, s: Spot, colour: number): void {
+function sofa(build: Builder, s: Spot, colour: number, simple: boolean): void {
   const cloth: Surface = ["fabric", colour];
-  s.box(build, cloth, -0.8, 0.8, 0.1, 0.42, -0.3, 0.42, "fklrt");
-  s.box(build, cloth, -0.8, 0.8, 0.42, 0.82, -0.36, -0.16, "fklrt");
-  for (const u of [-0.92, 0.8]) s.box(build, cloth, u, u + 0.12, 0.1, 0.6, -0.36, 0.42, "fklrt");
+  if (simple) {
+    s.box(build, cloth, -0.8, 0.8, 0.1, 0.42, -0.3, 0.42, "fklrt");
+    s.box(build, cloth, -0.8, 0.8, 0.42, 0.82, -0.36, -0.16, "fklrt");
+    for (const u of [-0.92, 0.8]) s.box(build, cloth, u, u + 0.12, 0.1, 0.6, -0.36, 0.42, "fklrt");
+    return;
+  }
+  s.box(build, cloth, -0.8, 0.8, 0.12, 0.3, -0.29, 0.38, "fk");
+  for (const u of [-0.88, 0.84]) for (const o of [-0.32, 0.34]) s.box(build, LEG, u, u + 0.04, 0, 0.12, o, o + 0.04, "fklr");
+  for (const u of [-0.8, 0]) {
+    cushion(build, cloth, s, [u, u + 0.8], [0.28, 0.45], [-0.2, 0.42], 0.035);
+    cushion(build, cloth, s, [u, u + 0.8], [0.24, 0.84], [-0.3, -0.12], 0.04, -0.07);
+  }
+  for (const u of [-0.93, 0.8]) cushion(build, cloth, s, [u, u + 0.13], [0.12, 0.6], [-0.36, 0.42], 0.03);
+}
+
+/** A stuffed block with its upright and upper edges cut off by `r`. The top is shifted by `lean`. */
+function cushion(build: Builder, surface: Surface, s: Spot, [u0, u1]: UV, [y0, y1]: UV, [o0, o1]: UV, r: number, lean = 0): void {
+  const ring = (up: number, inset: number, shift: number): V3[] => {
+    const [a, b, c, d] = [u0 + inset, u1 - inset, o0 + inset + shift, o1 - inset + shift];
+    return ([[a + r, d], [b - r, d], [b, d - r], [b, c + r], [b - r, c], [a + r, c], [a, c + r], [a, d - r]] as const).map(([u, o]) => s.at(u, up, o));
+  };
+  const rings = [ring(y0, 0, 0), ring(y1 - r, 0, lean), ring(y1, r, lean)] as const;
+  for (const [low, high] of [[rings[0], rings[1]], [rings[1], rings[2]]] as const) {
+    low.forEach((p, k) => build.polygon(surface, [p, low[(k + 1) % 8]!, high[(k + 1) % 8]!, high[k]!], ([x, y, z]) => [x + z, y]));
+  }
+  build.polygon(surface, rings[2], ([x, , z]) => [x, z]);
 }

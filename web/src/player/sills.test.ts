@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import openings from "../../../data/osm/openings.json";
 import { Follow } from "./route";
-import { floors, site } from "./site.testkit";
+import { site } from "./site.testkit";
 
 /** Two upper doors of Scurfield Hall open into the link to Mathison Hall, which has no rooms. No route leads there. */
 const SHUT = [115, 116];
@@ -12,11 +12,12 @@ test.each([0, 0.2])("every public door can be walked through both ways, with %f 
   let walked = 0;
   for (const d of openings) {
     const at = (out: number) => ({ x: d.x + d.ax * out, z: d.z + d.az * out });
-    if (d.kind !== "door" || SHUT.includes(d.id) || floors.floorAt(at(-1.8).x, at(-1.8).z, d.y) === null) continue;
+    if (d.kind !== "door" || SHUT.includes(d.id)) continue;
     walked++;
     for (const inwards of [true, false]) {
       const [from, to] = inwards ? [at(3), at(-1.8)] : [at(-1.8), at(3)];
-      walker.place(from.x, from.z, 0, inwards ? heightAt(from.x, from.z) : d.y);
+      // The way out starts where the way in ended: behind some doors the floor climbs.
+      walker.place(from.x, from.z, 0, inwards ? heightAt(from.x, from.z) : walker.y);
       const follow = new Follow([from, at(0.5), to], 1);
       let [steps, jumps, before] = [0, 0, walker.y];
       for (let input = follow.next(walker.x, walker.z); input && steps < 900; input = follow.next(walker.x, walker.z), steps++) {

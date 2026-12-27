@@ -20,6 +20,9 @@ export type Baked = Map<string, Part>;
 /** Families that a phone draws as plain paint, to save draws. */
 const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile"]);
 
+/** The family of faces that nobody sees. They keep the sun out of the rooms. */
+export const SHADE = "shade";
+
 const tints = new Map<number, [number, number, number]>();
 /** The materials square these bytes to get linear colour. */
 function tintOf(colour: number): [number, number, number] {
@@ -43,6 +46,9 @@ export class Builder {
   /** Upright faces are cut into parts about this wide and high, so that light can vary. */
   part: readonly [wide: number, high: number] = [1.5, 1.1];
 
+  /** Metres towards the room at which a level strip along a wall takes its light. Its own middle lies along the wall. */
+  inward: UV = [0, 0];
+
   /** Corners within 1 / `grain` metres that look the same way share their light: it is the slow part. */
   constructor(private readonly light: LightAt, private readonly simple = false, private readonly grain = 10) {}
 
@@ -52,6 +58,20 @@ export class Builder {
     let light = this.known.get(key);
     if (!light) this.known.set(key, (light = this.light(x, y, z, nx, ny, nz)));
     return light;
+  }
+
+  private bucket(name: string): Bucket {
+    let bucket = this.buckets.get(name);
+    if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
+    return bucket;
+  }
+
+  /** A flat, convex polygon that only throws a shadow. */
+  shade(points: readonly V3[]): void {
+    const { position, index } = this.bucket(SHADE);
+    const first = position.length / 3;
+    for (const p of points) position.push(...p);
+    for (let i = 2; i < points.length; i++) index.push(first, first + i - 1, first + i);
   }
 
   /** A flat, convex polygon. Its front is where its corners run counter-clockwise. `dirt` and `edge` may differ per corner. */
@@ -69,8 +89,7 @@ export class Builder {
     if (size < 1e-8) return;
     [nx, ny, nz] = [nx / size, ny / size, nz / size];
     const name = this.simple && SIMPLE.has(family) ? "paint" : family;
-    let bucket = this.buckets.get(name);
-    if (!bucket) this.buckets.set(name, (bucket = { position: [], normal: [], uv: [], tint: [], color: [], indoor: [], index: [] }));
+    const bucket = this.bucket(name);
     const first = bucket.position.length / 3;
     // Floors and ceilings end right at a wall. Their light is taken a little inside, or it would come from behind the wall too.
     const flat = Math.abs(ny) > 0.7 ? 0.03 : 0;
@@ -82,7 +101,7 @@ export class Builder {
       bucket.tint.push(...tintOf(colour), 255);
       bucket.color.push(this.open * 255, (typeof edge === "number" ? edge : edge[i]!) * 255, (typeof dirt === "number" ? dirt : dirt(p)) * 255, random * 255);
       const inward = flat / Math.max(Math.hypot(mx - p[0], mz - p[2]), 0.05);
-      bucket.indoor.push(...this.lit(p[0] + (mx - p[0]) * inward, p[1], p[2] + (mz - p[2]) * inward, nx, ny, nz));
+      bucket.indoor.push(...this.lit(p[0] + (mx - p[0]) * inward + this.inward[0], p[1], p[2] + (mz - p[2]) * inward + this.inward[1], nx, ny, nz));
     });
     for (let i = 2; i < points.length; i++) bucket.index.push(first, first + i - 1, first + i);
   }

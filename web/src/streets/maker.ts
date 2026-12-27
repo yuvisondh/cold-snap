@@ -12,6 +12,7 @@ import { Marks } from "./marks";
 import { Plaza } from "./plaza";
 import { Pools } from "./pools";
 import { Props } from "./props";
+import { Ramps } from "./ramps";
 import { chunkOf, joinParts, pack, Shape, type Look, type Packed } from "./shape";
 import { Steps } from "./steps";
 import { Tiles } from "./tiles";
@@ -23,6 +24,7 @@ export interface Plan {
   steps: MappedStreets["steps"];
   pools: MappedStreets["pools"];
   decks: MappedStreets["decks"];
+  ramps: MappedStreets["ramps"];
   lift: MappedStreets["lift"];
   tracks: Tiles["tracks"];
   stalls: CityStreets["stalls"];
@@ -30,6 +32,8 @@ export interface Plan {
   lamps: World["lamps"];
   posts: World["posts"];
   blocks: Block[];
+  /** Feet of walls beside sunken ways: x and z from, x and z to, with the high ground on the left. */
+  fronts: [number, number, number, number][];
 }
 
 /** Everything that takes long: the map around curbs and walls, and all models. Runs in the worker, and in tests. */
@@ -41,6 +45,7 @@ export class Maker {
   private readonly props: Props;
   private readonly curbs: Curbs;
   private readonly walls: Walls;
+  private readonly ramps: Ramps;
   private readonly marks: Marks;
   private readonly landmarks: Landmarks;
   private readonly flights = new Map<string, Steps["stairs"]>();
@@ -49,18 +54,22 @@ export class Maker {
     for (const [i, y] of mapped.lift) grid[i] = y;
     const heights = new Heights(frame, grid, noiseTile(), perMetre, (col, row, n) => tiles.make(col, row, n));
     this.heights = heights;
+    this.ramps = tiles.ramps = new Ramps(mapped.ramps, heights, chunkOf);
+    heights.deep = this.ramps.depth;
     this.steps = new Steps(mapped.steps, heights);
     tiles.sink(this.steps.holes);
+    tiles.steps = this.steps;
     this.pools = new Pools(mapped.pools, heights, chunkOf);
     this.decks = new Decks(mapped.decks, heights, chunkOf);
     const plaza = new Plaza(heights);
     heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z) ?? this.pools.heightAt(x, z) ?? plaza.heightAt(x, z);
+    heights.drift = this.steps.snowAt;
     this.landmarks = new Landmarks(heights, chunkOf);
     this.props = new Props(this.things(), heights);
     this.curbs = new Curbs(mapped.curbs, heights, chunkOf);
     this.walls = new Walls(mapped.walls, heights, chunkOf);
     this.marks = new Marks(city, mapped.crossings, heights, chunkOf);
-    for (const stair of this.steps.stairs) {
+    for (const stair of [...this.steps.stairs, ...this.steps.slopes]) {
       const { x, z } = stair.line.spot(stair.line.length / 2);
       const name = chunkOf(x, z);
       this.flights.set(name, [...(this.flights.get(name) ?? []), stair]);
@@ -81,8 +90,9 @@ export class Maker {
   plan(rough: Int8Array<ArrayBuffer>): Plan {
     const { lamps, posts, blocks } = this.props.plan();
     return {
-      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts,
-      blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.landmarks.solids()],
+      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, ramps: this.mapped.ramps, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
+      blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.ramps.solids(), ...this.landmarks.solids()],
+      fronts: [...this.ramps.fronts(), ...this.steps.fronts()],
     };
   }
 
@@ -91,6 +101,7 @@ export class Maker {
     const shape = new Shape(near, seeded(chunk.split(",").reduce((sum, v) => sum * 311 + Number(v) + 99, 7)));
     this.curbs.build(chunk, shape);
     this.walls.build(chunk, shape);
+    this.ramps.build(chunk, shape);
     this.marks.build(chunk, shape);
     this.landmarks.build(chunk, shape);
     this.pools.build(chunk, shape);

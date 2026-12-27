@@ -34,6 +34,7 @@ const STATES: Record<string, () => unknown[]> = {
   "about to type": () => [pill("search"), faces.openers({ race, next: train, now: 0, openRace: nothing, openTrain: nothing })],
   "nothing found": () => [pill("search"), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
+  "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: { metres: 400, seconds: 360, indoorShare: 0, steps: [{ kind: "outdoor", text: "", metres: 400, seconds: 360, points: [], steep: true }], curbs: true }, go: nothing, race: nothing, more: nothing })],
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
   "the station chosen": () => [faces.place({ spot: STATION, room: null, seconds: 360, route: null, trains: [train, train], now: 0, go: nothing, race: null, more: nothing })],
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],

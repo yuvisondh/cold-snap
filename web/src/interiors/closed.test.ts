@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import { terrain } from "../player/walkers.testkit";
-import { whole, type V3 } from "./build";
+import { SHADE, whole, type V3 } from "./build";
 import { boxOf, contains, Floors, heightOf, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
 import { Shell } from "./shell";
@@ -61,7 +61,8 @@ class Rooms {
     let handle = this.made.get(key);
     if (handle !== undefined) return handle;
     const [position, index]: [number[], number[]] = [[], []];
-    for (const part of whole(this.shell.make(far ? "far" : "shell", name)).values()) {
+    for (const [family, part] of whole(this.shell.make(far ? "far" : "shell", name))) {
+      if (family === SHADE) continue;
       const first = position.length / 3;
       // A thin wall has two faces in one place: a millimetre apart, the one that looks at the eye comes first.
       part.position.forEach((v, i) => position.push(v + part.normal[i]! / 1000));
@@ -71,6 +72,21 @@ class Rooms {
     if (handle !== null) this.size.set(handle, index.length / 3);
     this.made.set(key, handle);
     return handle;
+  }
+
+  /** Puts up what keeps the sun out of all rooms. */
+  shade(kind: "shell" | "far"): void {
+    for (let c = -80; c < 60; c++) for (let r = -60; r < 70; r++) {
+      const name = `${c},${r}`;
+      const part = this.shell.has(name) && whole(this.shell.make(kind, name)).get(SHADE);
+      if (part) this.add(part.position, part.index);
+    }
+    this.physics.step();
+  }
+
+  /** Whether nothing stands between a spot and the sun, not even glass or a door. */
+  lit(x: number, y: number, z: number, [dx, dy, dz]: V3): boolean {
+    return !this.physics.castRay(new RAPIER.Ray({ x, y, z }, { x: dx, y: dy, z: dz }), FAR, true);
   }
 
   /** Where someone can look out between the rooms the page draws from this spot. */
@@ -125,3 +141,30 @@ for (const tier of ["laptop", "phone"] as const) {
     expect(wrong).toEqual([]);
   });
 }
+
+/** Where the sun stands on the longest and the shortest days: degrees from north, and above the ground. */
+const SUNS = [[92, 32], [161, 59], [262, 42], [150, 10], [183, 16], [215, 9]].map(([heading, pitch]) => toward((heading! * Math.PI) / 180, (pitch! * Math.PI) / 180));
+
+test.each(["shell", "far"] as const)("the sun reaches a floor only through glass and doors: %s rooms", { timeout: 120000 }, (kind) => {
+  const rooms = new Rooms("laptop");
+  rooms.shade(kind);
+  const wrong: string[] = [];
+  let spots = 0;
+  for (const piece of plan.pieces) {
+    const [minX, maxX, minZ, maxZ] = boxOf(piece.rings[0]!);
+    for (let x = Math.ceil(minX) + 0.14; x < maxX; x += 2) {
+      for (let z = Math.ceil(minZ) + 0.29; z < maxZ; z += 2) {
+        if (![[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([dx, dz]) => contains(piece.rings, x + dx!, z + dz!))) continue;
+        // The floor reaches a step out of a door.
+        if (plan.doors.some((d) => (x - d.x) * d.ax + (z - d.z) * d.az > -0.1 && Math.hypot(d.x - x, d.z - z) < 1.6)) continue;
+        spots++;
+        const floor = heightOf(piece, x, z);
+        const lit = SUNS.filter((sun) => rooms.lit(x, floor + 0.1, z, sun)).length;
+        if (lit) wrong.push(`${piece.place} ${piece.use ?? piece.kind} at ${x.toFixed(1)}, ${floor.toFixed(2)}, ${z.toFixed(1)}: ${lit} suns`);
+      }
+    }
+  }
+  expect(spots).toBeGreaterThan(8000);
+  if (wrong.length) console.log(wrong.length, "of", spots, wrong.slice(0, 60).join("\n"));
+  expect(wrong).toEqual([]);
+});

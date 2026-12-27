@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
-import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4 } from "three";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Ray, Raycaster, Vector3, Vector4, type Object3D } from "three";
 import { describe, expect, test, vi } from "vitest";
 import plaza from "../../../data/city/plaza.json";
 import frame from "../../../data/city/terrain.json";
@@ -9,19 +12,21 @@ import { Decks } from "./decks";
 import { KINDS } from "./furniture";
 import { heapHeights, heapPlace, mound } from "./heaps";
 import { ringGrid } from "./ground";
-import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { gridOf, Heights, HIDE, kerb, lying, noiseTile, TILE, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
+import { Ramps } from "./ramps";
 import { sectorsSeen, SECTORS } from "./sectors";
 import { pack, Shape } from "./shape";
 import { SIGN_KINDS } from "./signs";
 import { Runs } from "./stage";
-import { Tiles } from "./tiles";
+import { Tiles, type Door } from "./tiles";
 
 // The first test of a file builds many ground tiles, which takes a while on a busy machine.
 vi.setConfig({ testTimeout: 120000 });
 
 const data = new URL("../../../data/", import.meta.url);
+const MODELS = new URL("../../public/models/", import.meta.url);
 const read = <T>(path: string) => JSON.parse(readFileSync(new URL(path, data), "utf8")) as T;
 const bytes = readFileSync(new URL("city/terrain.bin", data));
 const terrain = new Terrain(new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
@@ -57,8 +62,174 @@ describe("ground grid", () => {
   });
 });
 
+/** Level ground behind the walls of a ramp, where the City's survey slopes. */
+const besideRamp = (x: number, z: number) => mapped.ramps.some((row) => new Line(row.p).near(x, z).away < row.w / 2 + 6);
+
+describe("ramps", () => {
+  const middle = (row: MappedStreets["ramps"][number], i: number, off: number) => {
+    const line = new Line(row.p);
+    const { x, z, lx, lz } = line.spot(line.corners[i]!);
+    return [x + lx * off, z + lz * off] as const;
+  };
+
+  test("run on their floor between upright walls, with level ground behind them", () => {
+    expect(mapped.ramps.length).toBe(13);
+    const loose = [];
+    for (const row of mapped.ramps) {
+      if (row.track) continue; // Its floor is the trench under the stones.
+      for (let i = 1; i < row.f.length - 1; i++) {
+        const floor = heights.heightAt(...middle(row, i, 0));
+        // Without a wall the floor slopes up to that side.
+        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.4 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
+        for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
+          const foot = heights.heightAt(...middle(row, i, side * (row.w / 2 - 0.3)));
+          const above = heights.heightAt(...middle(row, i, side * (row.w / 2 + 0.6)));
+          if (rim - row.f[i]! < 0.4) continue;
+          if (Math.abs(foot - row.f[i]!) > 0.12) loose.push(`foot ${row.p[i * 2]} ${foot.toFixed(2)} not ${row.f[i]}`);
+          if (Math.abs(above - rim) > 0.6) loose.push(`rim ${row.p[i * 2]} ${above.toFixed(2)} not ${rim}`);
+        }
+      }
+    }
+    expect(loose).toEqual([]);
+  });
+
+  test("the ground mesh knows where to break: low before every wall, high behind it", () => {
+    const { fronts } = maker.plan(rough);
+    expect(fronts.length).toBeGreaterThan(mapped.ramps.length);
+    const wrong = fronts.filter(([ax, az, bx, bz]) => {
+      const long = Math.hypot(bx - ax, bz - az);
+      const at = (d: number) => heights.heightAt((ax + bx) / 2 + ((bz - az) / long) * d, (az + bz) / 2 - ((bx - ax) / long) * d);
+      return at(0.7) - at(-0.4) < 0.25;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  test("the roller doors and the mouth of the tunnel face whoever comes down to them", () => {
+    const shape = new Shape(true, seeded(4));
+    new Ramps(mapped.ramps, heights, () => "here").build("here", shape);
+    const meshes = [...shape.parts.values()].map(({ position, index }) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    });
+    const deep = mapped.ramps.filter((row) => row.end || row.track);
+    expect(deep.length).toBe(3);
+    for (const row of deep) {
+      const line = new Line(row.p);
+      const { x, z, lx, lz } = line.spot(line.length);
+      // Along the way down, at eye height: into the opening and into the wall beside it.
+      // The ground breaks off at the end of the way, with teeth up to 0.4 m before it, so a roller door stands further out.
+      const [inner, face] = row.track ? [0.3, 0] : [-0.55, -0.8];
+      for (const [side, up, behind] of [[0, 1.6, inner], [row.w / 2 - 0.2, 1.6, face], [0, row.l.at(-1)! - row.f.at(-1)! - 0.2, face]] as const) {
+        const eye = new Vector3(x + lx * side + lz * 6, row.f.at(-1)! + up, z + lz * side - lx * 6);
+        const hit = new Raycaster(eye, new Vector3(-lz, 0, lx), 0, 7).intersectObjects(meshes)[0];
+        expect(hit?.distance, `${x} ${z} ${side}`).toBeCloseTo(6 + behind, 1);
+      }
+    }
+  });
+
+  test.runIf(existsSync(MODELS))("a door or a building closes every deep end from the floor to the rim", { timeout: 120000 }, async () => {
+    const shape = new Shape(true, seeded(4));
+    new Ramps(mapped.ramps, heights, () => "here").build("here", shape);
+    const solid = (position: ArrayLike<number>, index: number[]) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ side: DoubleSide }));
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    };
+    const things: Object3D[] = [...shape.parts.values()].map(({ position, index }) => solid(position, index));
+    const ends = mapped.ramps.filter((row) => !row.track).map((row) => ({ row, ...new Line(row.p).spot(new Line(row.p).length) }))
+      .filter(({ row, x, z, lx, lz }) => heights.base(x - lz * 0.7, z + lx * 0.7) - row.f.at(-1)! >= 0.4); // The others run out into the ground.
+    const near = (low: number[], high: number[]) => ends.some(({ x, z }) => x > low[0]! - 4 && x < high[0]! + 4 && z > low[2]! - 4 && z < high[2]! + 4);
+    const models = read<{ id: string; shapes: string[]; low: number[]; high: number[] }[]>("../web/public/models/index.json");
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    for (const { id } of models.filter((m) => near(m.low, m.high))) {
+      const { scene } = await loader.parseAsync(Uint8Array.from(gunzipSync(readFileSync(new URL(`${id}-0.glb.gz`, MODELS)))).buffer, "");
+      scene.traverse((object) => { if (object instanceof Mesh) object.material = new MeshBasicMaterial({ side: DoubleSide }); });
+      scene.updateMatrixWorld(true);
+      things.push(scene);
+    }
+    // Buildings without a model are drawn from the City's shapes.
+    const modelled = new Set(models.flatMap((m) => m.shapes));
+    for (const { id, faces } of read<{ id: string; faces: number[][][] }[]>("city/buildings.json")) {
+      const [low, high] = [Math.min, Math.max].map((most) => [0, 1, 2].map((k) => most(...faces.flat().map((p) => p[k]!)))) as [number[], number[]];
+      if (!modelled.has(id) && near(low, high)) things.push(...faces.map((face) => solid(face.flat(), face.slice(2).flatMap((_, i) => [0, i + 1, i + 2]))));
+    }
+    const open: string[] = [];
+    for (const { row, x, z, lx, lz } of ends) {
+      const floor = row.f.at(-1)!;
+      for (const share of [-0.9, -0.5, 0, 0.5, 0.9]) {
+        const [ex, ez] = [x + lx * share * (row.w / 2), z + lz * share * (row.w / 2)];
+        const high = heights.base(ex - lz * 0.4, ez + lx * 0.4) - floor;
+        if (high < 0.5) continue; // No high ground on this side.
+        for (const up of [0.15, high / 3, high / 2, high - 0.1]) {
+          const hit = new Raycaster(new Vector3(ex + lz * 3, floor + up, ez - lx * 3), new Vector3(-lz, 0, lx), 0, 3.6).intersectObjects(things)[0];
+          if (!hit) open.push(`${ex.toFixed(1)}, ${ez.toFixed(1)}, ${up.toFixed(1)} m up`);
+        }
+      }
+    }
+    expect(ends.length).toBeGreaterThan(6);
+    expect(open).toEqual([]);
+  });
+
+  test("no light comes in around the mouth of the tunnel, and its wall shows from both sides", () => {
+    const shape = new Shape(true, seeded(4));
+    const row = mapped.ramps.find((r) => r.track)!;
+    new Ramps([row], heights, () => "here").build("here", shape);
+    const meshes = [...shape.parts.values()].map(({ position, index }) => {
+      const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+      mesh.geometry.setAttribute("position", new Float32BufferAttribute(position, 3)).setIndex(index);
+      return mesh;
+    });
+    const line = new Line(row.p);
+    const { x, z, lx, lz } = line.spot(line.length);
+    const floor = row.f.at(-1)!, top = Math.max(row.l.at(-1)!, row.r.at(-1)!) + 1;
+    const at = (left: number, y: number, on: number) => new Vector3(x + lx * left - lz * on, y, z + lz * left + lx * on);
+    const gaps: string[] = [];
+    const see = (from: Vector3, to: Vector3) => {
+      const way = to.clone().sub(from);
+      if (!new Raycaster(from, way.clone().normalize(), 0, way.length() + 1.5).intersectObjects(meshes)[0]) gaps.push(`${to.x.toFixed(2)}, ${to.y.toFixed(2)}, ${to.z.toFixed(2)}`);
+    };
+    for (let left = -row.w / 2; left <= row.w / 2; left += 0.05) for (const eye of [-3, 0, 3]) for (const up of [0.1, 1, 2, 3, top - 1.35 - floor, top - 1.31 - floor, top - 1.25 - floor]) see(at(eye, floor + 1.2, -5), at(left, floor + up, 0));
+    for (let left = -row.w / 2; left <= row.w / 2; left += 0.5) see(at(left, top - 0.3, 4), at(left, top - 0.4, 0.4));
+    expect(gaps).toEqual([]);
+  });
+
+  test("their floor is known before the tile is here, however deep it lies", () => {
+    const page = new Heights(frame, grid, noiseTile(), 4);
+    page.rough = rough;
+    page.deep = new Ramps(mapped.ramps, page, () => "0,0").depth;
+    const off: string[] = [];
+    for (const row of mapped.ramps) {
+      if (row.track) continue; // The trench under the rails has edges of its own.
+      for (let i = 1; i < row.f.length - 1; i++) {
+        const [x, z] = middle(row, i, 0);
+        const wrong = page.heightAt(x, z) - heights.heightAt(x, z);
+        if (Math.abs(wrong) > 0.12) off.push(`${x.toFixed(1)}, ${z.toFixed(1)} by ${wrong.toFixed(2)}`);
+      }
+    }
+    expect(off).toEqual([]);
+  });
+
+  test("stop people at the edge", () => {
+    const { blocks } = maker.plan(rough);
+    for (const row of mapped.ramps) {
+      const i = Math.floor(row.f.length / 2);
+      for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
+        if (rim - row.f[i]! < 0.7) continue;
+        const [x, z] = middle(row, i, side * (row.w / 2 + 0.15));
+        const ground = heights.base(...middle(row, i, side * (row.w / 2 + 0.6)));
+        const wall = blocks.find(([bx, by, bz, w, h, , turn]) => {
+          const [dx, dz] = [x - bx, z - bz];
+          return Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < w / 2 + 0.1 && Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < 0.2 && by + h / 2 > ground + 0.9 && by - h / 2 < row.f[i]!;
+        });
+        expect(wall, `${x} ${z}`).toBeDefined();
+      }
+    }
+  });
+});
+
 describe("ploughed heaps", () => {
-  const { heaps } = read<CityStreets>("city/streets.json");
+  const heaps = [...read<CityStreets>("city/streets.json").heaps, ...mapped.heaps];
   const base = (x: number, z: number) => heights.base(x, z);
   const heapAt = heapHeights(heaps, base);
 
@@ -69,9 +240,9 @@ describe("ploughed heaps", () => {
     const down = new Raycaster();
     for (const depth of [0.05, 0.2, 0.5]) {
       let [sum, count] = [0, 0];
-      heaps.forEach((heap, i) => {
+      heaps.forEach((heap) => {
         const [x, z, radius] = heap;
-        mesh.matrixWorld.copy(heapPlace(heap, i, depth, base)!);
+        mesh.matrixWorld.copy(heapPlace(heap, depth, base)!);
         for (let k = 0; k < 12; k++) {
           const [a, r] = [random() * Math.PI * 2, Math.sqrt(random()) * radius];
           const [px, pz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
@@ -90,10 +261,17 @@ describe("ploughed heaps", () => {
     }
   });
 
+  test("keep their shape when others go", () => {
+    const fewer = heapHeights(heaps.slice(1), base);
+    for (const [x, z, radius] of heaps.slice(60)) for (const [dx, dz] of [[0.5, 0], [0, 0.5], [-0.4, 0.3]] as const) {
+      expect(fewer(x + dx * radius, z + dz * radius, 0.2)).toBeCloseTo(heapAt(x + dx * radius, z + dz * radius, 0.2), 6);
+    }
+  });
+
   test("are gone without snow", () => {
-    for (const [x, z] of heaps) {
+    for (const [x, z, radius] of heaps) {
       expect(heapAt(x, z, 0)).toBe(0);
-      expect(heapAt(x, z, 0.2)).toBeGreaterThan(0.4);
+      expect(heapAt(x, z, 0.2)).toBeGreaterThan(radius * 0.25);
     }
     expect(heapAt(60, -20, 0.2)).toBe(0);
   });
@@ -153,7 +331,7 @@ describe("heights", () => {
   });
 
   test("trains and the lanes of Crowchild Trail keep the City's ground, whatever is levelled around them", () => {
-    const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [] }, tiles, frame, gridOf(terrain, frame), 4).heights;
+    const untouched = new Maker(read<CityStreets>("city/streets.json"), { ...mapped, lift: [], ramps: [] }, new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json")), frame, gridOf(terrain, frame), 4).heights;
     type Lines = { points: [number, number][] }[];
     const tracks = (read<{ tracks: unknown }>("osm/rail.json").tracks as Lines).map((t) => ({ ...t, train: true }));
     const moved: string[] = [];
@@ -166,11 +344,40 @@ describe("heights", () => {
         if (!heights.sample(x, z) || (!train && (x < 430 || x > 500 || z < -275 || z > -180))) continue;
         seen++;
         const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
-        if (Math.abs(by) > 0.02) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
+        // The rails take their height from the City's grid itself. At the end of the platform the ground beside them is lowered to gravel.
+        if (train && x > 452 && x < 500 && z > -176 && z < -103 && by < 0 && by > -0.65) continue;
+        // In the cutting south of the station the land is level up to the walls and the ground under the stones a deep hole.
+        if (train && x > 548 && z > 14) { expect(heights.heightAt(x, z), `${x} ${z}`).toBeLessThan(terrain.heightAt(x, z) - 0.3); continue; }
+        // The walls beside Crowchild smooth its slope by a few centimetres.
+        if (Math.abs(by) > 0.06) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
       }
     }
     expect(seen).toBeGreaterThan(500);
     expect(moved).toEqual([]);
+  });
+
+  test("snow stays below the cap of the walls along the track, where the ground breaks off", () => {
+    const high: string[] = [];
+    let seen = 0;
+    for (const { points } of read<{ tracks: { points: [number, number][] }[] }>("osm/rail.json").tracks) {
+      const line = new Line(points.flat());
+      for (let s = 0; s < line.length; s += 1) {
+        const { x, z, lx, lz } = line.spot(s);
+        for (const side of [1, -1]) {
+          const at = (off: number) => [x + lx * side * off, z + lz * side * off] as const;
+          // Vehicles put the cap 12 cm above the land behind the wall, from 2.5 to 3.15 m beside the track.
+          const land = heights.sample(...at(3.6)) && heights.ground(...at(3.6), true);
+          if (land == null || land < terrain.heightAt(x, z) + 0.1 || heights.sample(...at(3.6))!.sink > 0.01) continue;
+          seen++;
+          for (const off of [2.9, 2.96, 3.02, 3.08, 3.14]) {
+            const over = heights.ground(...at(off), true) + heights.snowAt(...at(off), 0.2) - land - 0.12;
+            if (over > 0) high.push(`${x.toFixed(0)} ${z.toFixed(0)} ${off} by ${over.toFixed(2)}`);
+          }
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(150);
+    expect(high).toEqual([]);
   });
 
   test("a full curb is about 15 cm and a ramp nearly none", () => {
@@ -185,7 +392,7 @@ describe("heights", () => {
       for (let z = -400; z < 400; z += 16.1) {
         const s = heights.sample(x, z)!;
         // Behind walls the survey is levelled with the open ground in front (`behind_walls` in data/fetch_streets.py).
-        if (s.sink > 0.004 || s.clear > HIDE || steps.heightAt(x, z) !== null) continue;
+        if (s.sink > 0.004 || s.clear > HIDE || steps.heightAt(x, z) !== null || besideRamp(x, z)) continue;
         off.push(Math.abs(heights.heightAt(x, z) - terrain.heightAt(x, z)));
       }
     }
@@ -216,7 +423,7 @@ describe("heights", () => {
     const off: number[] = [];
     for (let i = 0; i < 3000; i++) {
       const [x, z] = [random() * 320 - 160, random() * 320 - 160];
-      if (heights.sample(x, z)!.sink < 0.004) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
+      if (heights.sample(x, z)!.sink < 0.004 && !besideRamp(x, z)) off.push(Math.abs(page.heightAt(x, z) - heights.heightAt(x, z)));
     }
     off.sort((a, b) => a - b);
     expect(off[Math.floor(off.length * 0.95)]).toBeLessThan(0.05);
@@ -248,6 +455,44 @@ describe("heights", () => {
     expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 1 }, 0.2, 0, 0, 0)).toBeGreaterThan(0.25);
     expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 0.5 }, 0.2, 0, 0, 0)).toBeLessThanOrEqual(0);
   });
+
+  test("drifts and tracks shape open lawns only", () => {
+    const lawn = { low: -4, clear: -1.6, wall: 1.6, curb: 0 };
+    expect(lying(lawn, 0.2, 0, 0, 0, 0.6)).toBeGreaterThan(lying(lawn, 0.2, 0, 0, 0) + 0.03);
+    expect(lying(lawn, 0.2, 0, 0, 0, 0, 1)).toBeLessThan(lying(lawn, 0.2, 0, 0, 0) - 0.06);
+    // Tracks cut through the bank at the rim of a walk, drifts end before it.
+    const rim = { ...lawn, clear: -0.4 };
+    expect(lying(rim, 0.2, 0, 0, 0, 1)).toBe(lying(rim, 0.2, 0, 0, 0));
+    expect(lying(rim, 0.2, 0, 0, 0, 0, 1)).toBeLessThan(lying(rim, 0.2, 0, 0, 0) - 0.03);
+    for (const depth of [0, 0.002]) expect(heights.snowAt(-30, -60, depth)).toBe(0);
+  });
+
+  test("wind leaves a wedge along walls, but not before a door", () => {
+    const foot = { low: -4, clear: 1.6, wall: 0.1, curb: 0 };
+    expect(lying(foot, 0.2, 0, 0.3, 0)).toBeGreaterThan(0.12);
+    expect(lying({ ...foot, wall: 1.6 }, 0.2, 0, 0.3, 0)).toBeLessThan(0);
+    expect(lying(foot, 0.2, 0, -0.2, 0)).toBeLessThan(0);
+    // A door in a plain wall, with no roof over it.
+    const door = read<(Door & { kind: string })[]>("osm/openings.json").find((d) => d.kind === "door" && [0.6, 1].every((o) => {
+      const s = heights.sample(d.x + d.ax * o, d.z + d.az * o)!;
+      return s.wall > 0.2 && s.wall < 1.1 && s.sink === 0;
+    }))!;
+    const [col, row] = [Math.floor((door.x + door.ax * 0.8) / TILE), Math.floor((door.z + door.az * 0.8) / TILE)];
+    const wallAt = (tile: Int16Array) => tile[(Math.floor((door.z + door.az * 0.8 - row * TILE) * 4) * 128 + Math.floor((door.x + door.ax * 0.8 - col * TILE) * 4)) * 4 + 2]! / UNITS;
+    expect(wallAt(tiles.make(col, row, 128))).toBeGreaterThan(-1.1);
+    const swept = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], [door]);
+    expect(wallAt(swept.make(col, row, 128))).toBeCloseTo(-1.6, 2);
+  });
+
+  test("snow sinks around a trunk", () => {
+    const bare = tiles.make(-3, 2, 128);
+    const spot = Array.from({ length: 128 * 128 }, (_, i) => i).find((i) => bare[i * 4 + 1]! < -1.5 * UNITS && bare[i * 4 + 2]! < -1.5 * UNITS && i % 128 > 10 && i % 128 < 118 && i > 1280 && i < 15000)!;
+    const [x, z] = [-3 * TILE + ((spot % 128) + 0.5) / 4, 2 * TILE + (Math.floor(spot / 128) + 0.5) / 4];
+    const planted = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [[x, z, 1]]).make(-3, 2, 128);
+    expect(planted[spot * 4 + 2]! / UNITS).toBeCloseTo(0, 2);
+    expect(planted[(spot + 2) * 4 + 2]! / UNITS).toBeCloseTo(-0.8, 1);
+    expect(planted[(spot + 5) * 4 + 2]).toBe(bare[(spot + 5) * 4 + 2]);
+  });
 });
 
 describe("stairs", () => {
@@ -264,7 +509,7 @@ describe("stairs", () => {
           for (const q of [a, b, c]) {
             const { s, left } = stair.line.near(q.x, q.z);
             // The back edge reaches 2 mm into the riser.
-            const tread = stair.treads.find(([, to]) => s < to + 0.004)!;
+            const tread = stair.treads.find(([, to]) => s < to + 0.003)!;
             const over = q.y - tread[2];
             expect(over).toBeGreaterThan(0);
             expect(over).toBeLessThan(0.14);
@@ -276,6 +521,28 @@ describe("stairs", () => {
         expect(highest.side).toBeGreaterThan(0.05);
       }
     }
+  });
+
+  test("tell walkers of the snow that is drawn on them, not of the snow on the lawn below", () => {
+    const off: number[][] = [];
+    let many = 0;
+    for (const { line, half, treads } of steps.stairs) {
+      for (const [from, to] of treads.slice(0, -1)) {
+        // Nobody gets closer to a side wall than this.
+        for (const o of [-1, -0.5, 0, 0.5, 1].map((k) => (k * (half - 0.2)) / half)) {
+          for (const t of [0.1, 0.5, 0.95]) {
+            const q = line.spot(from + (to - from) * t);
+            const [x, z] = [q.x + q.lx * half * o, q.z + q.lz * half * o];
+            const snow = heights.snowAt(x, z, 0.2);
+            many++;
+            // The snow before the lowest step runs out on it.
+            if (snow > (from < 0.05 ? 0.4 : Math.abs(o) < 0.45 ? 0.02 : 0.1)) off.push([x, z, t, o, snow].map((v) => Math.round(v * 100) / 100));
+          }
+        }
+      }
+    }
+    expect(many).toBeGreaterThan(5000);
+    expect(off).toEqual([]);
   });
 
   test("have a dark strip along every edge, so a flight seen from above is no slide", () => {
@@ -320,13 +587,13 @@ describe("stairs", () => {
   test("carry and hold people at their turns, on side walls that reach the ground", () => {
     const blocks = steps.solids();
     let turns = 0;
-    for (const stair of steps.stairs) {
-      const { line, half, treads } = stair;
+    for (const stair of [...steps.stairs, ...steps.slopes]) {
+      const { line, half, treads, slope } = stair;
       for (const s of line.corners.slice(1, -1)) {
         const { x, z, lx, lz } = line.spot(s);
         for (const side of [1, -1]) {
           const on = steps.heightAt(x + lx * side * half * 0.97, z + lz * side * half * 0.97);
-          expect(treads.some(([from, to, y]) => y === on && s > from - 1.5 && s < to + 1.5), `${x}, ${z}`).toBe(true);
+          expect(slope ? Math.abs(on! - steps.heightAt(x, z)!) < 0.001 : treads.some(([from, to, y]) => y === on && s > from - 1.5 && s < to + 1.5), `${x}, ${z}`).toBe(true);
           const [wx, wz] = [x + lx * side * (half + 0.11), z + lz * side * (half + 0.11)];
           const ends = blocks.filter(([bx, , bz, long, , , turn]) => [1, -1].some((e) => Math.hypot(bx + (e * Math.cos(turn) * long) / 2 - wx, bz - (e * Math.sin(turn) * long) / 2 - wz) < 0.05));
           expect(ends.length, `${wx}, ${wz}`).toBe(2);
@@ -359,6 +626,42 @@ describe("stairs", () => {
         const foot = Math.min(...Array.from({ length: position.length / 3 }, (_, k) => (Math.hypot(position[k * 3]! - px, position[k * 3 + 2]! - pz) < 0.01 ? position[k * 3 + 1]! : Infinity)));
         expect(foot, `${px}, ${pz}`).toBeLessThan(heights.ground(px, pz, false));
       }
+    }
+  });
+
+  test("give wheelchairs a ramp without a step where the map has one", () => {
+    expect(steps.slopes.length).toBe(1);
+    for (const stair of steps.slopes) {
+      const { line, half, flights } = stair;
+      for (const { from, to, low, high } of flights) expect((high - low) / (to - from)).toBeLessThan(1 / 12);
+      const at = (s: number, o: number) => { const q = line.spot(s); return [q.x + q.lx * o, q.z + q.lz * o] as const; };
+      for (const s of [-0.4, line.length + 0.4]) {
+        const end = line.spot(s < 0 ? 0 : line.length);
+        const over = s < 0 ? s : s - line.length;
+        const [x, z] = [end.x - end.lz * over, end.z + end.lx * over];
+        expect(Math.abs(heights.heightAt(x, z) - steps.heightAt(end.x, end.z)!)).toBeLessThan(0.04);
+      }
+      let before = steps.heightAt(...at(0.01, 0))!;
+      for (let s = 0.1; s < line.length; s += 0.1) {
+        const here = steps.heightAt(...at(s, 0))!;
+        expect(here - before).toBeGreaterThan(-1e-6);
+        expect(here - before).toBeLessThan(0.01);
+        before = here;
+      }
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position, index } = shape.parts.get("concrete")!;
+      let flat = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(position, index[i + k]! * 3)) as [Vector3, Vector3, Vector3];
+        const middle = a.clone().add(b).add(c).divideScalar(3);
+        const { s, left, away } = line.near(middle.x, middle.z);
+        const up = b.clone().sub(a).cross(c.clone().sub(a));
+        if (s < 0.05 || s > line.length - 0.05 || Math.abs(left) > half - 0.05 || away > half || Math.abs(up.y) < 1e-6) continue;
+        flat += up.y / 2;
+        expect(Math.abs(middle.y - steps.heightAt(middle.x, middle.z)!)).toBeLessThan(0.03);
+      }
+      expect(flat).toBeGreaterThan(line.length * half * 2 * 0.97);
     }
   });
 

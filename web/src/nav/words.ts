@@ -1,6 +1,6 @@
 /** Turns the edges of a route into short, plain instructions. */
 import type { Point, Route, RouteStep } from "../contracts";
-import { project, type PathEdge, type XZ } from "./graph";
+import { reaches, type PathEdge, type XZ } from "./graph";
 
 /** One edge, or part of one, in walking order. */
 export interface Leg {
@@ -28,6 +28,7 @@ export interface Context {
   grounded: (node: number) => boolean;
   /** Height of the floor at a node indoors, if that is known. */
   floorOf: (node: number) => number | undefined;
+  stepFree: boolean;
 }
 
 type How = "walk" | "bridge" | "room" | "tunnel" | "skyway" | "elevator" | "stairs";
@@ -43,6 +44,8 @@ interface Bit {
   seconds: number;
   /** On a modelled flight, whatever the map calls the line. */
   steps: boolean;
+  /** Has a part that is steeper than 1:12. */
+  steep: boolean;
 }
 
 interface Piece {
@@ -68,15 +71,14 @@ export function describe(legs: Leg[], context: Context): Route {
     seconds,
     indoorShare: seconds ? sum(bits.filter((b) => b.edge.in !== undefined), "seconds") / seconds : 0,
     steps: pieces.map((piece, i) => toStep(piece, i, pieces, context)),
+    ...(context.stepFree && legs.some((l) => l.edge.curb) && { curbs: true }),
   };
 }
 
 /** Straight bits with heights. Bridge decks run level or straight between their ends instead of dipping to the road. */
 function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
   /** From where to where along each leg there are steps. */
-  const flights = legs.map(({ edge, line }) => (edge.steps ?? [])
-    .map((ends) => ends.map(([x, z]) => project(line, x, z).along).sort((a, b) => a - b) as [number, number])
-    .filter(([from, to]) => to - from > 0.1));
+  const flights = legs.map(({ edge, line }) => reaches(line, edge.steps));
   const lines = legs.map((leg, i) => withStops(leg.line, flights[i]!.flat()).map(([x, z]): Point => ({ x, y: heightAt(x, z), z })));
   for (let i = 0; i < legs.length; i++) {
     if (!legs[i]!.edge.layer) continue;
@@ -104,6 +106,7 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
     let walked = 0;
     const along = line.map((p, k) => (walked += k ? flat(line[k - 1]!, p) : 0));
     const climb = flights[i]!;
+    const slopes = reaches(leg.line, leg.edge.steep);
     const climbed = (at: number) => climb.reduce((d, [from, to]) => d + Math.min(Math.max(at - from, 0), to - from), 0);
     if (leg.whole) {
       // Indoors the floors count, not the ground outside. Where there are steps, only they climb.
@@ -118,7 +121,7 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
       const share = length ? flat(line[k]!, b) / length : 1 / (line.length - 1);
       const middle = (along[k]! + along[k + 1]!) / 2;
       const steps = climb.some(([from, to]) => from < middle && middle < to);
-      return { choice: k === 0 && leg.choice, a: line[k]!, b, edge: leg.edge, forward: leg.forward, metres: leg.metres * share, seconds: leg.seconds * share, steps };
+      return { choice: k === 0 && leg.choice, a: line[k]!, b, edge: leg.edge, forward: leg.forward, metres: leg.metres * share, seconds: leg.seconds * share, steps, steep: slopes.some(([from, to]) => from < along[k + 1]! && along[k]! < to) };
     });
   });
 }
@@ -283,6 +286,7 @@ function toStep(piece: Piece, i: number, pieces: Piece[], context: Context): Rou
     seconds: sum(piece.bits, "seconds"),
     points: points.filter((p, k) => k === 0 || flat(p, points[k - 1]!) > 0.01),
     ...(piece.bits.some((b) => b.edge.guess || b.edge.byHand) && { unsure: true }),
+    ...(context.stepFree && piece.bits.some((b) => b.steep) && { steep: true }),
   };
 }
 

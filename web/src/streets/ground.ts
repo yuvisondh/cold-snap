@@ -3,12 +3,12 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, floor, Fn, hash, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, select, sin, smoothstep, sqrt, step, texture,
+  abs, attribute, clamp, float, floor, Fn, hash, If, int, ivec2, Loop, max, min, mix, normalLocal, positionPrevious, positionWorld, select, sin, smoothstep, sqrt, step, texture,
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
-import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, WINDOW } from "./heights";
+import { DEEP, DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, SHOULDER, TILE, TRAIL, WALL, WIND, WINDOW } from "./heights";
 import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
 type Float = Node<"float">;
@@ -17,6 +17,11 @@ type V4 = Node<"vec4">;
 
 /** Direction of all bands of dark pavers, from +x towards +z. */
 const BANDS = (150.2 * Math.PI) / 180;
+/** The round plaza in front of Science A: dark pavers without bands inside a pale concrete rim, as in photographs of about 2015. */
+const PLAZA = { at: [96.4, -94.2] as const, radius: 9.5, rim: 0.3 };
+
+/** As many walls beside sunken ways as the ground mesh follows at a time. */
+const WALLS = 24;
 
 /** Rings of ever larger cells around the camera. Each ring is `CELLS` cells wide. */
 const CELLS = 128;
@@ -24,9 +29,9 @@ const CELLS = 128;
 /**
  * The ground is one set of square rings centred on the camera, placed by the graphics card from
  * the same numbers the processor uses (see heights.ts). Vertices near a curb slide onto the curb
- * line, so the level changes exactly under the curb stones.
+ * line, so the level changes exactly under the curb stones. Those near the walls of sunken ways slide into the wall.
  */
-export function createGround(world: World, heights: Heights, frame: { x: number; z: number; cell: number }, tracks: [number, number, number, number][]) {
+export function createGround(world: World, heights: Heights, frame: { x: number; z: number; cell: number }, tracks: [number, number, number, number][], fronts: [number, number, number, number][]) {
   const phone = world.tier === "phone";
   const cells = phone ? CELLS / 2 : CELLS;
   const first = phone ? 0.25 : 0.125;
@@ -99,9 +104,9 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const added = (p: V2, m: V4, road: Node<"bool">): Float => {
     const low = m.x;
     const clear = m.y;
-    const wall = max(m.z.negate(), 0);
-    const hole = max(m.z, 0);
-    const there = m.w.mul(2).min(1);
+    const wall = m.z.negate().clamp(0, WALL);
+    const hole = max(m.z.negate().sub(DEEP), 0);
+    const there = m.w.mul(2).clamp(0, 1);
     const full = m.w.mul(2).sub(1).max(0);
     const dip = there.mul(fade(max(low, 0).div(DIP_REACH) as unknown as Float)).mul(-DIP);
     const back = max(low.negate(), 0);
@@ -118,27 +123,44 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return level.add(uneven).sub(hole) as unknown as Float;
   };
 
-  /** Metres of snow; the same sums as `lying` in heights.ts. */
-  const snowOn = (p: V2, m: V4): Float => {
+  const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
+  /** Old tracks of people and animals across the lawns, and those that walking lines take, which share a channel with the curbs. */
+  const trail = (p: V2, m: V4): Float => hump(bumps(p.mul(0.5) as unknown as V2).y.div(TRAIL) as unknown as Float)
+    .mul(bumps(p.mul(0.13) as unknown as V2).w.mul(4).clamp(0, 1))
+    .max(m.w.negate()) as unknown as Float;
+  /** Stretches of a few metres where a bank was ploughed lately, against old ones that have sunk and gone smooth. */
+  const freshly = (p: V2): Float => ease(bumps(p.mul(0.23) as unknown as V2).w.add(0.2).div(0.4) as unknown as Float);
+  const openLawn = (m: V4): Float => ease(m.y.negate().sub(0.5) as unknown as Float);
+
+  /** Metres of snow; the same sums as `lying` in heights.ts. The rim of the snow needs no `shaped` drifts and tracks. */
+  const snowOn = (p: V2, m: V4, shaped = true): Float => {
     const snow = shared.snowDepth;
     const n = bumps(p);
-    const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
     const low = m.x;
     const clear = m.y;
-    const wall = max(m.z.negate(), 0);
-    const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
-    const lawn = snow.mul(n.y.mul(0.22).add(0.95)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
-    const pushed = sqrt(snow).mul(1.15).min(0.75).mul(bumps(p.mul(3.1) as unknown as V2).w.mul(0.32).add(1));
-    const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
+    const wall = m.z.negate().clamp(0, WALL);
+    const hole = max(m.z.negate().sub(DEEP), 0);
+    const clods = bumps(p.mul(3.1) as unknown as V2).w;
+    const fresh = freshly(p);
+    const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12)).add(fresh.mul(clods).mul(0.22));
+    const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
+    const track = shaped ? trail(p, m) : float(0);
+    const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(track.mul(0.4))) : float(0);
+    const thin = ease(hole.div(SHOULDER) as unknown as Float).mul(ease(hole.oneMinus().sub(0.4).div(0.3) as unknown as Float)).mul(-0.6).add(1);
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45)).mul(thin);
+    const blocks = clods.mul(0.1).add(fresh.mul(0.7).mul(ease(clods.add(0.12).div(0.4) as unknown as Float).sub(0.4)));
+    const pushed = sqrt(snow).mul(1.15).min(0.75).mul(fresh.mul(0.45).add(0.75)).mul(blocks.add(1));
+    const walk = pushed.mul(0.28).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.6).add(fresh.mul(0.1)).div(fresh.mul(-0.2).add(0.75)) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float)).mul(track.mul(-0.85).add(1)).mul(thin);
     const full = m.w.mul(2).sub(1).max(0);
-    const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float));
-    return max(lawn.add(walk), bank).sub(0.03) as unknown as Float;
+    const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float)).mul(track.mul(-0.6).add(1));
+    const wedge = snow.mul(1.15).mul(ease(wall.div(0.05) as unknown as Float)).mul(ease(clear.div(0.3) as unknown as Float)).mul(ease(wall.div(n.w.mul(0.6).add(1.05)).oneMinus() as unknown as Float)).mul(ease(n.y.add(0.12).div(0.3) as unknown as Float));
+    return max(lawn.add(walk).add(wedge), bank).sub(0.03) as unknown as Float;
   };
 
   /** Height of the snow sheet: it sinks to a film towards its rim, so that nothing there counts as a gap. The same step as `settled` in heights.ts. */
   const settled = (snow: Float): Float => max(snow, 0).mul(smoothstep(0.015, 0.08, snow)) as unknown as Float;
 
-  /** Dirt and wear handed to the materials: openness, wear, dirt, extra low spot. */
+  /** Dirt and wear handed to the materials: openness, wear, dirt, and for the ground an extra low spot, for snow how freshly a plough has broken it. */
   const groundWear = varying(vec4(1, 0, 0, 0), "vGroundWear");
   const snowWear = varying(vec4(1, 0, 0, 0), "vSnowWear");
   /** The same sum as `crumbled` below, without its finest crumbs. Per vertex, because the ground has no room for another texture per pixel. */
@@ -146,16 +168,57 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Grass is covered right up to the edge of a walk, where the bank is still too low to count. */
   const film = (m: V4): Float => shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03)) as unknown as Float;
 
+  const walls = uniformArray(Array.from({ length: WALLS }, () => new Vector4()), "vec4");
+  const wallCount = uniform(0, "int");
+  /** Where the map tells the floor in front of a wall from the ground behind it without mixing the two, in metres from the front of the wall. */
+  const diagonal = 1.42 * TILE / heights.size;
+  const [before, behind] = [0.1 - diagonal, 0.1 + diagonal];
+
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
     const cell = spot.z.mul(grow).toVar();
-    // Points past the edge gather on it: the land beyond has its own mesh.
-    const p = spot.xy.mul(grow).add(centre).clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
+    // The first points past the edge move on to it, the others go far below: the land beyond has its own mesh.
+    const wide = spot.xy.mul(grow).add(centre).toVar();
+    const p = wide.clamp(vec2(CAMPUS.minX, CAMPUS.minZ), vec2(CAMPUS.maxX, CAMPUS.maxZ)).toVar();
+    const past = abs(wide.sub(p)).toVar();
+    const under = step(cell.mul(0.999), max(past.x, past.y)).mul(20).toVar();
     const keep = within(p as unknown as V2).toVar();
+    // Metres to the nearest wall front, negative before it, the nearest point on it, one clear of its corners and the way out of the wall.
+    const beyond = float(99).toVar();
+    const onto = vec2(0).toVar();
+    const foot = vec2(0).toVar();
+    const out = vec2(0).toVar();
+    If(keep.greaterThan(0.5).and(cell.lessThan(3)), () => {
+      Loop(wallCount, ({ i }) => {
+        const wall = walls.element(i) as unknown as V4;
+        const way = wall.zw.sub(wall.xy).toVar();
+        const long = way.length().toVar();
+        way.divAssign(long);
+        const to = p.sub(wall.xy).toVar();
+        const left = vec2(way.y, way.x.negate()).toVar();
+        const on = way.mul(to.dot(way).clamp(0, long)).toVar();
+        const away = to.sub(on).length().mul(select(to.dot(left).lessThan(0.15), -1, 1)).toVar();
+        If(abs(away).lessThan(abs(beyond)), () => {
+          beyond.assign(away);
+          out.assign(left);
+          onto.assign(wall.xy.add(on));
+          // At a corner the map mixes two walls.
+          foot.assign(wall.xy.add(way.mul(to.dot(way).clamp(min(long.mul(0.5), 0.4), max(long.mul(0.5), long.sub(0.4))))));
+        });
+      });
+    });
     const m = around(p as unknown as V2).toVar();
+    const reach = max(cell.mul(1.42), behind).toVar();
+    // The nearest points on both sides move into the wall, so that the step from the floor to the high ground is hidden in it.
+    const atWall = beyond.greaterThan(reach.negate()).and(beyond.lessThan(reach.add(0.3))).toVar();
+    If(atWall, () => {
+      const front = beyond.lessThan(0.15);
+      m.assign(around(foot.add(out.mul(select(front, before, behind))) as unknown as V2));
+      p.assign(onto.add(out.mul(select(front, 0.06, 0.24))));
+    });
     const road = m.x.greaterThan(-0.075).toVar();
     // Slide vertices beside a curb onto its line: road side to the face, walk side to the back.
-    If(keep.greaterThan(0.5).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
+    If(atWall.not().and(keep.greaterThan(0.5)).and(m.w.greaterThan(0.04)).and(cell.lessThan(3)), () => {
       const low = m.x.toVar();
       const e = 0.25;
       const gx = around(p.add(vec2(e, 0)) as unknown as V2).x.sub(around(p.sub(vec2(e, 0)) as unknown as V2).x);
@@ -182,25 +245,32 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const pz = p.add(vec2(0, e)).toVar();
     const sx = here(px as unknown as V2, around(px as unknown as V2)).mul(keep).sub(height).div(e);
     const sz = here(pz as unknown as V2, around(pz as unknown as V2)).mul(keep).sub(height).div(e);
-    normalLocal.assign(vec3(b.y.add(sx).negate(), 1, b.z.add(sz).negate()).normalize());
+    // Across a wall the step is no slope.
+    const level = step(e.add(reach).add(0.3), abs(beyond));
+    normalLocal.assign(vec3(b.y.add(sx.mul(level)).negate(), 1, b.z.add(sz.mul(level)).negate()).normalize());
     if (snow) {
       const low = m.x;
       const clear = m.y;
       const dirt = smoothstep(-1.1, 0.7, low).mul(smoothstep(0.02, 0.2, m.w)).mul(bumps(p as unknown as V2).w.mul(0.2).add(0.42));
-      snowWear.assign(vec4(1, smoothstep(0.9, 0.1, clear.negate()).mul(0.8), dirt.mul(keep), 0));
+      // Boots leave marks along the rim of a walk and where tracks cut through the bank, not on the bank itself.
+      const trodden = smoothstep(0.3, 0.05, clear.negate().add(bumps(p as unknown as V2).w.mul(0.15))).mul(0.8).max(trail(p as unknown as V2, m as unknown as V4).mul(smoothstep(0, 0.2, clear.negate())).mul(0.75));
+      const banked = max(hump(clear.negate().sub(0.5).div(0.75) as unknown as Float).mul(step(low, -0.4)), hump(low.sub(0.25).div(1.1) as unknown as Float).mul(smoothstep(0.02, 0.2, m.w)));
+      snowWear.assign(vec4(1, trodden, dirt.mul(keep), freshly(p as unknown as V2).mul(banked).mul(keep)));
       // Beyond the detailed map the ground itself turns white, so sink out of sight.
       height.assign(select(keep.lessThan(0.02), height.sub(0.25), height));
     } else {
       const low = m.x;
-      const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).min(1)).mul(keep);
-      const hole = max(m.z, 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
+      const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).clamp(0, 1)).mul(keep);
+      const hole = max(m.z.negate().sub(DEEP), 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
       // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
       const n = bumps(p as unknown as V2);
       const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
       groundSnow.assign(mix(float(-1), snowOn(p as unknown as V2, m as unknown as V4).max(film(m as unknown as V4)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.0225)), keep));
-      groundWear.assign(vec4(1, track.mul(1.1), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
+      // Grass gives way under feet that leave the walks.
+      const path = max(m.w.negate(), 0).mul(0.8);
+      groundWear.assign(vec4(1, max(track.mul(1.1), path), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
-    const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
+    const world3 = vec3(p.x, b.x.add(height).sub(under), p.y).toVar();
     positionPrevious.assign(world3);
     return world3;
   })();
@@ -213,7 +283,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
     const m = around(p).toVar();
-    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4).max(film(m as unknown as V4)).add(crumbs.max(-0.25).mul(0.045)).sub(0.002), -1);
+    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4, false).max(film(m as unknown as V4)).add(crumbs.max(-0.25).mul(0.045)).sub(0.002), -1);
   });
 
   /**
@@ -247,8 +317,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /**
    * Paved courts: x is dark instead of pale stone, y the flush concrete strip where paving meets a
    * lawn. For all ground: z is metres from the edge of the paving, negative in the lawn, and w how far
-   * that is known, fading out with the detailed map. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide, up to 12 m
-   * long, and end row by row at whole pavers.
+   * that is known, fading out with the detailed map. One grid of 0.6 x 0.3 m pavers covers the campus. Bands are 2 to 4 rows wide,
+   * in stretches of 7.8 m, and end straight, as in photographs.
    */
   const lay = Fn(() => {
     const p = positionWorld.xz as unknown as V2;
@@ -258,23 +328,26 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const pixel = p.fwidth().length().mul(0.6).max(0.004).toVar();
     const edge = (d: Float): Float => smoothstep(pixel.mul(-0.5), pixel.mul(0.5), d) as unknown as Float;
     const chance = (seed: Float): Float => hash(seed) as unknown as Float;
-    const row = floor(v.div(0.3)).toVar();
-    const band = floor(row.div(6)).toVar();
-    const seed = band.add(4000).toVar();
-    const inside = v.sub(band.mul(6).add(floor(chance(seed).mul(3))).mul(0.3));
-    const wide = floor(chance(seed.add(9000)).mul(3)).add(2).mul(0.3);
-    const stone = floor(u.div(0.6).add(row.mul(0.5))).add(0.5).sub(row.mul(0.5)).mul(0.6);
-    const t = stone.div(12).add(chance(seed.add(18000))).add(chance(row.add(30000)).mul(0.12)).toVar();
-    const own = chance(floor(t).mul(61).add(seed.mul(7)).add(60000)).toVar();
-    const long = step(own.mul(0.3), fract(t)).mul(step(fract(t), fract(own.mul(7.3)).mul(-0.3).add(1)));
-    const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(long);
+    // Swann Mall is one stretch wide, so its bands run right across. On the walk north of it all bands of a stretch end
+    // at one line, in the courts west of it each band ends where it likes.
+    const band = floor(v.div(1.8)).add(4000).toVar();
+    const along = u.add(44.4).div(7.8).toVar();
+    const stretch = floor(along.add(step(0, along).mul(floor(chance(band).mul(13)).div(13)))).toVar();
+    const seed = band.add(stretch.add(400).mul(8000)).toVar();
+    const inside = v.sub(band.sub(4000).mul(1.8)).sub(floor(chance(seed).mul(3)).mul(0.3));
+    const wide = floor(chance(seed.add(3)).mul(3)).add(2).mul(0.3);
+    const there = max(step(0.12, chance(seed.add(5))), step(abs(stretch.add(1)), 0.5));
+    const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(there);
     const m = around(p).toVar();
-    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(within(p));
+    const round = p.sub(vec2(...PLAZA.at)).length().toVar();
+    const plain = edge(float(PLAZA.radius).sub(round) as unknown as Float).toVar();
+    const rim = plain.mul(edge(round.sub(PLAZA.radius - PLAZA.rim) as unknown as Float));
+    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(step(m.z.negate(), DEEP)).mul(within(p)).max(rim);
     // Finer than a pixel, bands become their average.
     const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
     // Beside a wall the map already leads into the building.
     const known = smoothstep(94, 74, max(sx, sz)).mul(smoothstep(0.25, 0.45, m.z.negate()));
-    return vec4(mix(dark, 0.36, smoothstep(0.7, 2, pixel)), strip, m.y.clamp(-2, 2), known);
+    return vec4(mix(mix(dark, 0.46, smoothstep(0.7, 2, pixel)), 1, plain), strip, m.y.clamp(-2, 2), known);
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
@@ -356,6 +429,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Moves the grid, and returns the squares that have to be made, closest first. */
   function update(): [number, number][] {
     world.camera.getWorldPosition(at);
+    const close = fronts.map((w) => [Math.max(Math.min(w[0], w[2]) - at.x, at.x - Math.max(w[0], w[2]), Math.min(w[1], w[3]) - at.z, at.z - Math.max(w[1], w[3])), w] as const)
+      .filter(([far]) => far < 110).sort((a, b) => a[0] - b[0]).slice(0, WALLS);
+    close.forEach(([, w], i) => (walls.array![i] as Vector4).set(...w));
+    wallCount.value = close.length;
     const altitude = Math.max(at.y - heights.base(at.x, at.z), 0);
     const step = 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altitude, 1) / 7)));
     grow.value = Math.min(step, 16);

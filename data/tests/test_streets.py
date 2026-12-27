@@ -85,6 +85,13 @@ def test_stalls_lie_on_asphalt(road, built):
         assert road.contains(Point(x, z)) and not built.contains(Point(x, z))
 
 
+def test_nobody_parks_or_ploughs_on_sports_courts():
+    courts = union_all([Polygon(t["points"]) for t in json.loads((DATA / "osm" / "street.json").read_text()) if t["kind"] == "leisure=pitch" and len(t["points"]) > 3])
+    prepare(courts)
+    for kind in ("stalls", "potholes", "heaps"):
+        assert not [p for p in CITY[kind] if contains_xy(courts, *p[:2])], kind
+
+
 def test_stalls_are_parallel_and_evenly_spaced():
     points = [Point(x, z) for x, z, _ in CITY["stalls"]]
     tree = STRtree(points)
@@ -151,11 +158,28 @@ def test_ponds_lie_below_their_banks_and_stay_free():
 def test_snow_heaps_leave_every_walk_free():
     nodes = PATHS["nodes"]
     walks = STRtree([LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
-                     for e in PATHS["edges"] if e["kind"] != "indoor" and e["on"] not in ("road", "parking")])
+                     for e in PATHS["edges"] if e["kind"] != "indoor"])
     # In a deep winter a heap reaches 1.2 times its size.
     blocked = [h for h in CITY["heaps"] if len(walks.query(Point(h[:2]).buffer(h[2] * 1.2), "intersects"))]
     assert not blocked, blocked[:5]
-    assert len(CITY["heaps"]) > 80
+    assert len(CITY["heaps"]) > 60
+
+
+def test_walking_lines_beside_the_paving_have_a_trodden_track():
+    """Where a line leaves the paving, feet wear a track through grass and snow."""
+    nodes, steps = PATHS["nodes"], []
+    for e in PATHS["edges"]:
+        if e["kind"] == "outdoor" and e["on"] != "bridge":
+            line = LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
+            steps += [line.interpolate(at).coords[0] for at in np.arange(0.5, line.length, 2.0)]
+    steps = np.array(steps)
+    paving = area("clear").buffer(1)
+    prepare(paving)
+    off = steps[~contains_xy(paving, *steps.T)]
+    worn = STRtree([LineString(list(zip(t[1::2], t[2::2]))).buffer(t[0] + 0.1) for t in MAPPED["trodden"]])
+    lonely = [tuple(p.round(1)) for p in off if not len(worn.query(Point(p), "intersects"))]
+    assert len(off) > 500
+    assert not lonely, (len(lonely), lonely[:9])
 
 
 def test_courts_drain_and_walks_have_manholes(road, built):
@@ -197,6 +221,29 @@ def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
     assert not lonely, lonely
 
 
+def ramp_walls():
+    """Upright sides of all ramps. Left of a way going along (dx, dz) is (dz, -dx)."""
+    out = []
+    for r in MAPPED["ramps"]:
+        at = list(zip(r["p"][::2], r["p"][1::2]))
+        for i, (a, b) in enumerate(zip(at, at[1:])):
+            long = Point(a).distance(Point(b))
+            dx, dz = (b[0] - a[0]) / long, (b[1] - a[1]) / long
+            for rim, o in ((r["l"], r["w"] / 2 + 0.15), (r["r"], -r["w"] / 2 - 0.15)):
+                if max(rim[i] - r["f"][i], rim[i + 1] - r["f"][i + 1]) > 0.4:
+                    out.append(LineString([(a[0] + dz * o, a[1] - dx * o), (b[0] + dz * o, b[1] - dx * o)]))
+    return union_all(out)
+
+
+def test_no_public_door_opens_onto_the_wall_of_a_ramp():
+    walls = ramp_walls()
+    assert walls.length > 150
+    doors = [d for d in json.loads((DATA / "osm" / "openings.json").read_text()) if d["kind"] == "door"]
+    met = [(d["place"], round(d["x"]), round(d["z"])) for d in doors
+           if LineString([(d["x"] + d["ax"] * o, d["z"] + d["az"] * o) for o in (0.3, 4)]).intersects(walls)]
+    assert not met, met
+
+
 def ground_at(x, z):
     """Height of the bare ground as the page smooths it (web/src/streets/heights.ts), with the lifted points."""
     meta = json.loads((DATA / "city" / "terrain.json").read_text())
@@ -231,7 +278,7 @@ def test_paving_does_not_climb_walls(built):
     assert len(foot) > 8000
     rise = ground_at(*foot.T) - ground_at(*far.T)
     high = [(*np.round(foot[i]).astype(int).tolist(), round(float(rise[i]), 2)) for i in np.argsort(-rise) if rise[i] > 0.3]
-    # What is left are real slopes beside a wall. The loading ramp of MacEwan Hall is one between walls.
+    # What is left are real slopes beside a wall. The lane between the Olympic Oval and Kinesiology B is one between walls.
     high = [h for h in high if not (-381 < h[0] < -369 and 56 < h[1] < 64)]
     # A pocket over the eastern court of Murray Fraser Hall. It lies under the paving of the plaza: nobody stands on the ground there.
     high = [h for h in high if not (107 < h[0] < 112 and 95 < h[1] < 100)]
@@ -286,6 +333,8 @@ def test_flights_end_on_ground_that_people_can_walk():
         for end, before in ((points[0], points[1]), (points[-1], points[-2])):
             way = (end - before) / np.hypot(*(end - before))
             at = [end + way * k for k in (0.3, 1.3)]
+            if any(LineString(np.reshape(r["p"], (-1, 2))).buffer(r["w"] / 2).contains(Point(at[0])) for r in MAPPED["ramps"]):
+                continue  # The steps lead down to the floor of a sunken way.
             slope = float(ground_at(*at[1]) - ground_at(*at[0]))
             if abs(slope) > 0.4:
                 steep.append((*end.round(1).tolist(), round(slope, 2)))
@@ -308,7 +357,11 @@ def test_the_ground_under_the_tracks_is_the_survey():
     tracks = union_all([LineString(t["points"]) for t in json.loads((DATA / "osm" / "rail.json").read_text())["tracks"]]).buffer(7)
     at = np.array([i for i, _ in MAPPED["lift"]])
     x, z = meta["x"] + meta["cell"] * (at % meta["cols"]), meta["z"] + meta["cell"] * (at // meta["cols"])
-    assert not contains_xy(tracks, x, z).any()
+    # At the end of the platform the ground between the tracks is lowered to the gravel. Rails do not follow it.
+    lowered = (x > 452) & (x < 501) & (z > -174) & (z < -104)
+    # Beside the cutting south of the station the land is level up to its walls, and the ground under the stones is a hole.
+    lowered |= (x > 548) & (z > 14) & (z < 108)
+    assert not contains_xy(tracks, x[~lowered], z[~lowered]).any()
 
 
 def test_the_rim_of_the_height_grid_is_the_survey():

@@ -41,8 +41,8 @@ export class Image {
   private readonly drawn: RenderTarget;
   private readonly depth = new DepthTexture(1, 1, FloatType);
   private readonly lit = target("lit", 1, 1);
-  /** Snowflakes, drops and leaves in the air, kept apart from the picture behind them. */
-  private readonly falling: RenderTarget;
+  /** Snowflakes, drops and leaves in the air, kept apart from the picture behind them. Without smoothing over time they are drawn with the rest. */
+  private readonly falling: RenderTarget | null;
   private readonly fallScene = new Scene();
   private readonly fallsNow = perFrame(0);
   private readonly history = [target("history a", 1, 1), target("history b", 1, 1)] as const;
@@ -81,11 +81,13 @@ export class Image {
   constructor(private readonly parts: ImageParts) {
     const { temporal, bloom } = parts;
     this.depth.name = "Lighting / depth";
-    this.drawn = target("scene", 1, 1, { count: temporal ? 2 : 1, samples: temporal ? 0 : 4, depthBuffer: true, ...(temporal && { depthTexture: this.depth }) });
+    // Only the mean of the four samples is used, so a browser that can keeps them on the chip while drawing and gives them no memory.
+    const samples = temporal ? { count: 2, depthTexture: this.depth } : { samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false };
+    this.drawn = target("scene", 1, 1, { depthBuffer: true, ...samples });
     this.drawn.textures[0]!.name = "output";
     if (temporal) this.drawn.textures[1]!.name = "velocity";
 
-    this.falling = target("falling", 1, 1, temporal ? { depthBuffer: true, depthTexture: this.depth } : {});
+    this.falling = temporal ? target("falling", 1, 1, { depthBuffer: true, depthTexture: this.depth }) : null;
 
     this.occlusion = parts.occlusion && temporal ? new Occlusion(this.depth, this.eye, this.drawn.textures[1]!) : null;
     this.beams = parts.beams && temporal ? parts.beams(this.depth, this.eye) : null;
@@ -242,10 +244,13 @@ export class Image {
       const crisp = this.parts.temporal ? c.add(c.sub(n.add(s).add(e).add(w).div(4)).mul(0.55)).clamp(least, most) : c;
       const colour = open(crisp as unknown as Vec3).toVar();
       if (bloom) colour.assign(mix(colour, this.source.sample(place).level(BASE).rgb, 0.045));
-      If(this.fallsNow.greaterThan(0), () => {
-        const air = texture(this.falling.texture).sample(place).level(BASE).toVar();
-        colour.assign(colour.mul(air.a.oneMinus()).add(air.rgb.mul(this.exposure)));
-      });
+      if (this.falling) {
+        const { texture: drops } = this.falling;
+        If(this.fallsNow.greaterThan(0), () => {
+          const air = texture(drops).sample(place).level(BASE).toVar();
+          colour.assign(colour.mul(air.a.oneMinus()).add(air.rgb.mul(this.exposure)));
+        });
+      }
       colour.mulAssign(this.meterNow.sample(vec2(0.5)).level(BASE).r.exp2());
       // A lens passes a little less light towards its corners.
       const aside = place.sub(0.5).toVar();
@@ -263,7 +268,7 @@ export class Image {
     if (sameScreen && this.drawn.width === w && this.drawn.height === h) return false;
     this.drawn.setSize(w, h);
     this.lit.setSize(w, h);
-    this.falling.setSize(w, h);
+    this.falling?.setSize(w, h);
     this.occlusion?.setSize(w, h);
     this.beams?.setSize(w, h);
     this.mist?.setSize(w, h);
@@ -279,7 +284,7 @@ export class Image {
    * pipelines are then ready when they first come into view.
    */
   async prepare(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, things: Object3D[]): Promise<void> {
-    const falls = things.filter((o) => o.userData["weather"]);
+    const falls = things.filter((o) => this.falling && o.userData["weather"]);
     for (const [list, target, outputs] of [[things.filter((o) => !falls.includes(o)), this.drawn, this.parts.temporal ? this.outputs : null], [falls, this.falling, null]] as const) {
       const seen = list.filter((o) => o.layers.test(camera.layers));
       if (!seen.length) continue;
@@ -326,7 +331,7 @@ export class Image {
       this.eye.look(camera);
       // What falls crosses the picture too fast for smoothing over time: it would leave no trace itself, and tear holes
       // into whatever stands behind it. It is drawn on its own and laid over the finished picture.
-      const falls = temporal ? scene.children.filter((o) => o.visible && o.userData["weather"]) : [];
+      const falls = this.falling ? scene.children.filter((o) => o.visible && o.userData["weather"]) : [];
       for (const each of falls) each.visible = false;
       renderer.setRenderTarget(this.drawn);
       renderer.render(scene, camera);
