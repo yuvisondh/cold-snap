@@ -49,12 +49,13 @@ export type Standing = Pick<Plant, "x" | "z" | "spread" | "trunk" | "evergreen">
 /** What grows at a point: how dense (0 to 1), how long in metres, and how wild (0 mown, 1 left alone, 2 the tufted
  * grass of Swann Mall, which turns to straw). Photos taken after 2022 show every lawn mown, that one too. */
 export function growth(
-  world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark">,
+  world: Pick<World, "ground">, near: Standing[], x: number, z: number, planted?: Pick<Planted, "long" | "bark" | "firm">,
 ): { density: number; long: number; wild: number } {
   const kind = world.ground.kindAt(x, z);
   // Beyond the campus the ground map knows no roads and calls everything grass.
   if (x < CAMPUS.minX || x > CAMPUS.maxX || z < CAMPUS.minZ || z > CAMPUS.maxZ) return { density: 0, long: 0, wild: 0 };
   if (kind === "building" || kind === "road" || kind === "water") return { density: 0, long: 0, wild: 0 };
+  if (planted?.firm(x, z)) return { density: 0, long: 0, wild: 0 };
   let edge = 4;
   let wall = 4;
   for (const r of [0.5, 1, 2]) {
