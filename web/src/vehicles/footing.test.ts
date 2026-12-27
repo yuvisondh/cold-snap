@@ -64,3 +64,24 @@ test("the step down from the platform is about a metre, and people can walk away
   expect(across(walker.x, walker.z)[0]).toBeLessThan(PLATFORM.start - 40);
   expect(rails(walker).below).toBeLessThan(0.3);
 }, 60000);
+
+test("people who drop into the cutting south of the station can walk out again", async () => {
+  const { walker } = await campus({ heightAt: drawn, solids });
+  // From the land above the wall, 2 to 3 m up, on the side of the road and on the side of the houses.
+  for (const [s, from, way] of [[66, 5, 1], [84, 5, 1], [66, -9, -1], [96, -9, -1]] as const) {
+    const p = north.at(s);
+    const place = `at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}, ${from}`;
+    walker.place(p.x - p.dz * from, p.z + p.dx * from, 0);
+    expect(-rails(walker).below, place).toBeGreaterThan(1.2);
+    walk(walker, p.dz * way, -p.dx * way, 5);
+    expect(rails(walker).beside, place).toBeLessThan(3);
+    expect(Math.abs(rails(walker).below), place).toBeLessThan(0.7);
+    for (let next = s + 6; next < 200; next += 6) {
+      const { x, z } = north.at(next);
+      walk(walker, x - walker.x, z - walker.z, Math.hypot(x - walker.x, z - walker.z));
+    }
+    const { dx, dz } = north.at(200);
+    walk(walker, dz, -dx, 20);
+    expect(rails(walker).beside, place).toBeGreaterThan(5);
+  }
+}, 60000);
