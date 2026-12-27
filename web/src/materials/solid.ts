@@ -145,8 +145,8 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const deep = smoothstep(0.5, 0.3, grain.a).mul(step(c.z, 0.0001)).max(joint);
     colour.assign(mix(colour, f.rgb.mul(mid.g.mul(0.3).add(0.85)), deep.mul(f.w)));
 
-    // Finish drifts in proportion: the same step that is lost on concrete makes clouds on a coated panel.
-    const rough = b.x.mul(mid.r.sub(0.5).mul(0.25).add(1)).add(grain.a.oneMinus().mul(0.06)).toVar();
+    // Finish drifts in proportion: the same step that is lost on concrete makes clouds on a coated panel. Smudges show only close up.
+    const rough = b.x.mul(mid.r.sub(0.5).mul(smoothstep(20, 4, away).mul(0.2).add(0.05)).add(1)).add(grain.a.oneMinus().mul(0.06)).toVar();
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
 
     // Shoes dull the polish along the middle of a floor and leave faint scuffs.
