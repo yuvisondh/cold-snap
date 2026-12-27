@@ -27,8 +27,10 @@ export interface PathEdge {
   up?: boolean;
   slope?: number;
   layer?: number;
-  /** The map says wheelchairs cannot use it. */
+  /** The map says wheelchairs cannot use it, or a flight of steps in the model lies on it. */
   noWheels?: boolean;
+  /** Modelled flights on a line that the map does not call stairs: where each begins and ends, as x and z. */
+  steps?: [XZ, XZ][];
   /** Joins a door to the nearest path; not in the map. */
   guess?: boolean;
   /** Listed by the university but not in the map; not verified on site. */

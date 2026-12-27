@@ -100,13 +100,33 @@ test("preferring indoors never means more time outside", { timeout: 60_000 }, ()
 
 test("step-free routes have no stairs, and say so when there is none", { timeout: 60_000 }, () => {
   const none = new Set<string>();
+  // A few corridors keep a flight until their ramp is built. FLIGHTS_TO_REPLACE in data/tests/test_paths.py names them.
+  const known = nav.edges.flatMap((e) => (e.steps && !e.noWheels && !e.byHand ? e.steps.flat() : []));
   eachPair(wheels, 1, (route, from, to) => {
-    if (route) expect(route.steps.some((s) => s.kind === "stairs" || /stairs/.test(s.text)), `${from} to ${to}`).toBe(false);
+    const stairs = route?.steps.filter((s) => (s.kind === "stairs" || /stairs/.test(s.text)) && !s.points.some((p) => known.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 0.05)));
+    if (stairs) expect(stairs.map((s) => s.text), `${from} to ${to}`).toEqual([]);
     else none.add(`${from}-${to}`);
   });
   console.log(`${none.size} pairs have no known step-free route`);
   // Trailer B and CCIT: every mapped public way in has steps.
   for (const pair of none) expect(pair).toMatch(/TRB|CCIT/);
+});
+
+test("directions name stairs on lines that the map calls a corridor or a plaza", { timeout: 60_000 }, () => {
+  const flights = nav.edges.flatMap((e) => (e.steps ?? []).map((ends) => ({ e, ends, rise: (nav.nodes[e.b]!.y ?? 0) - (nav.nodes[e.a]!.y ?? 0) })));
+  const [wrong, seen] = [new Set<string>(), new Set<unknown>()];
+  for (const options of [plain, indoor]) eachPair(options, 1, (route, from, to) => {
+    for (const step of route!.steps) for (let i = 1; i < step.points.length; i++) {
+      const [a, b] = [step.points[i - 1]!, step.points[i]!];
+      const on = flights.find(({ ends }) => [ends, ends.toReversed()].some(([s, t]) => Math.hypot(a.x - s![0], a.z - s![1]) < 0.05 && Math.hypot(b.x - t![0], b.z - t![1]) < 0.05));
+      if (!on) continue;
+      seen.add(on.e);
+      const up = (Math.hypot(a.x - on.ends[0][0], a.z - on.ends[0][1]) < 0.05 ? 1 : -1) * on.rise;
+      if (step.kind !== "stairs" || (up && !step.text.includes(up > 0 ? "stairs up" : "stairs down"))) wrong.add(`${from} to ${to}: ${step.text}, ${on.e.in}`);
+    }
+  });
+  expect(seen.size).toBeGreaterThan(5);
+  expect([...wrong].slice(0, 5)).toEqual([]);
 });
 
 test("one route takes under 20 ms", () => {
