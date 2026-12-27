@@ -253,9 +253,6 @@ SET_BACK = [
 """Doors whose wall in the finished building model stands behind the City's wall line, or before it (below 0), as measured
 there: spot on the City wall, metres behind it, and metres to the right as seen from outside."""
 
-LOW = {(86.03, 118.4): 2.15}
-"""Doors under a wall that is too low for the usual 2.5 m, and how high they are."""
-
 FORECOURTS = {(-200.23, -60.54): 4.7, (-209.96, -54.98): 4.7, (86.03, 118.4): -2.42, (109.12, 103.54): -2.4}
 """Doors on forecourts that streets levels, and how high those lie: before the Student Centre in the north-west, and the
 courts of Murray Fraser Hall. The City's ground slopes there."""
@@ -892,8 +889,7 @@ def list_doors(graph, nodes, floor, ground):
         # A bridge end is no door to the street below it.
         if abs(floor[d["node"]] - door_ground(nodes[d["node"]], d, ground)) > 0.5:
             continue
-        low = LOW.get((round(wall[0], 2), round(wall[1], 2)))
-        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1], **({"h": low} if low else {})})
+        doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1]})
     return doors
 
 
@@ -1058,7 +1054,7 @@ def build(graph, buildings, ground):
         "signs": signs(graph, nodes, edges, y, pieces),
         "nodes": [[n, h] for n, h in y.items() if n < len(graph["nodes"])],
     }
-    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": d.get("h", 2.5), "depth": 2.0} for d in doors]
+    holes = [{"kind": "door", **{k: d[k] for k in ("place", "x", "y", "z", "ax", "az")}, "width": 2 * DOOR - 0.1, "height": 2.5, "depth": 2.0} for d in doors]
     holes += [{"kind": "passage", **o, "height": HIGH + 0.1, "depth": 2.0} for o in passages]
     openings = [{"id": i, **o} for i, o in enumerate(holes)]
     return tidy(plan), tidy(openings), (nodes, edges, y, pieces, land)
