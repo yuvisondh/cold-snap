@@ -96,7 +96,7 @@ export function chooseFigures(library: Library, season: Season, count: number, s
     const wears: string[] = [];
     const bare = random() < rules.bare && !(season === "cool" && (LIGHT[sex].includes(person) || OPEN_SHOES.includes(person)));
     const jacket = bare ? null : weighted(random, rules.jackets);
-    const bag = random() < 0.48;
+    const bag = random() < 0.48 && !(bare && library.has("wrapped", person)); // straps would cut through the loose ends of a headscarf
     if (bare && ROBES.includes(person) && out.some((f) => f.person === person && !f.jacket)) {
       i += 2; // the next head of the same sex
       continue;
