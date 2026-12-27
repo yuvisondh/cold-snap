@@ -57,7 +57,7 @@ const STATES: Record<string, () => unknown[]> = {
   "sharing without a share sheet": () => [faces.keep({ copy: nothing, save: nothing })],
   "a place entered for the first time": () => [faces.stamp(tfdl, nothing)],
   "sound switched": () => [faces.plain("Sound off")],
-  "menu": () => [faces.menu({ map: nothing, passport: nothing, settings: nothing })],
+  "menu": () => [faces.menu({ map: nothing, passport: nothing, settings: nothing, keys: true })],
   "loading failed": () => [pill(), faces.problem({ text: "3D did not start. The map still works.", fix: "Try again", run: nothing })],
 };
 

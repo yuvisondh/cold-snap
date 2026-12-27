@@ -33,6 +33,8 @@ const SWING = 1.2;
 const RATE = 2.4;
 /** Metres between two looks at the ground on the way to the camera. */
 const STEP = 0.4;
+/** Fastest move of the camera around and towards the person, all reasons together, metres a second. */
+const FASTEST = 15;
 /** Seconds the camera looks ahead, so that it comes closer before a wall is in between. */
 const AHEAD = 0.3;
 
@@ -55,6 +57,10 @@ export class PersonCamera {
   private sinceLook = 10;
   private pace = 0;
   private readonly pivot = { x: 0, y: 0, z: 0 };
+  /** Where the camera stands, seen from the head along the view: to the right, up and back. */
+  private readonly place = { right: 0, up: 0, back: 0 };
+  /** The next picture may show a new place at once. */
+  private fresh = true;
 
   constructor(private readonly camera: PerspectiveCamera, private readonly obstacles: () => Obstacles | null, private readonly under: Under) {}
 
@@ -65,6 +71,7 @@ export class PersonCamera {
     this.pivot.x = x, this.pivot.y = y + 1.5, this.pivot.z = z;
     this.shoulder = 0.12 * this.distance;
     this.trail.length = 0;
+    this.fresh = true;
     [this.swing, this.rise] = this.wayOut(this.room(this.pivot, this.yaw, this.shoulder, 0));
     this.reach = this.room(this.pivot, this.yaw + this.swing, this.shoulder, this.rise);
   }
@@ -121,14 +128,26 @@ export class PersonCamera {
     else this.reach += (Math.max(Math.min(room, there), Math.min(room, NEED)) - this.reach) * ease(dt, there < this.reach ? 7 : 3);
 
     const [dx, dy, dz] = this.back(this.yaw + this.swing, this.shoulder, this.rise);
-    let x = pivot.x + dx * this.reach;
-    let y = pivot.y + dy * this.reach;
-    let z = pivot.z + dz * this.reach;
-    const cos = Math.cos(this.pitch);
-    const fx = Math.sin(this.yaw) * cos;
-    const fz = -Math.cos(this.yaw) * cos;
+    const [cos, sin] = [Math.cos(this.pitch), Math.sin(this.pitch)];
     const rx = Math.cos(this.yaw);
     const rz = Math.sin(this.yaw);
+    const fx = rz * cos;
+    const fz = -rx * cos;
+    // Coming closer, swinging, rising and changing the shoulder have their own limits, but in one moment together they
+    // would still be a jump. The mouse turns this whole frame, so looking around is never held back.
+    const { place } = this;
+    const right = (dx * rx + dz * rz) * this.reach - place.right;
+    const up = (dy * cos - (dx * rz - dz * rx) * sin) * this.reach - place.up;
+    const back = -(dx * fx + dy * sin + dz * fz) * this.reach - place.back;
+    const gap = Math.sqrt(right * right + up * up + back * back);
+    const share = this.fresh || calm || gap <= FASTEST * dt ? 1 : (FASTEST * dt) / gap;
+    this.fresh = false;
+    place.right += right * share;
+    place.up += up * share;
+    place.back += back * share;
+    let x = pivot.x + rx * place.right - rz * sin * place.up - fx * place.back;
+    let y = pivot.y + cos * place.up - sin * place.back;
+    let z = pivot.z + rz * place.right + rx * sin * place.up - fz * place.back;
 
     // First person: a little life in the head, none when the visitor asked for less motion.
     let roll = 0;
@@ -142,7 +161,7 @@ export class PersonCamera {
       z += (person.z + rz * sway + fz * 0.1 - z) * k;
       roll = calm ? 0 : -person.leanSide * 0.12 * k;
     }
-    this.seesPerson = this.first < 0.6 && this.reach > 0.75;
+    this.seesPerson = this.first < 0.6 && Math.hypot(place.right, place.up, place.back) > 0.75;
 
     camera.position.set(x, y, z);
     // Up there it looks down a little less than it rose, to keep some of the way ahead in the picture.
