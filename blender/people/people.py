@@ -28,6 +28,7 @@ PEOPLE = {
 }
 MODEL = {"f": "female-adult-08", "m": "male-adult-16"}
 # Hem is measured from the hip joint.
+COVERED = ["female-adult-06"]  # wears a headscarf
 UNDER = 0.05  # how far trousers reach up under a coat, metres; also in web/src/crowd/figures.ts
 STYLES = {
     "puffer": dict(hem=-0.02, thick=0.022, sleeve=0.020, quilt=0.070, puff=0.013, pockets="slit", crease=0, flare=0.05, hem_weight=0.2),
@@ -155,9 +156,9 @@ def main():
         body.layer[:] = sheet.picture(*pictures["body"])
         head.layer[:] = sheet.picture(*pictures["head"])
         skin = dress(body, sheet.colour[-2], joints, plan.get("skin", 0.20))
-        if name == "female-adult-06":  # one long dress, so one colour
+        if name in COVERED:  # one long dress, so one colour
             body.slot = np.where(body.slot == SLOT["bottom"], SLOT["top"], body.slot)
-        face(head, sheet.colour[-1], joints, name == "female-adult-06", plan.get("bald", False))
+        face(head, sheet.colour[-1], joints, name in COVERED, plan.get("bald", False))
         hair = meshes.get("opacity")
         if hair:
             size = TILE // 2
@@ -174,7 +175,8 @@ def main():
             sheet.surface[corner[0]][y:y + size, x:x + size, 2] = rgba[..., 3]
             hair.uv = (np.clip(np.where(hair.uv > 1, np.mod(hair.uv, 1), hair.uv), 0.002, 0.998) * size + [x, y]) / TILE
             hair.layer[:] = corner[0]
-            hair.slot[:] = SLOT["hat"] if name == "female-adult-06" else SLOT["hair"]
+            lashes = np.minimum(*(np.linalg.norm(hair.pos - joints[side], axis=1) for side in ("LEye", "REye"))) < 0.03
+            hair.slot[:] = np.where(lashes, SLOT["hair"], SLOT["hat"]) if name in COVERED else SLOT["hair"]
             corner[1] += 1
         loaded[name] = dict(sex=sex, body=body, head=head, hair=hair, joints=joints, plan=plan)
         # Bare arms and legs are apart from the face, so that a head can borrow this body.
@@ -239,6 +241,10 @@ def main():
             if name == "gaiter":  # it hides everything of the face below the lowest place of its upper edge
                 more["hem"] = round(float(mesh.pos[:21, 1].min()), 3)
             keep(f"{name}-{sex}", kind, sex, mesh, style=name, **more)
+        for name, person in loaded.items():
+            if person["sex"] == sex and name in COVERED:
+                whole = join(person["head"], person["hair"])
+                keep(name, "wrapped", sex, wd.tuck_in(fit, whole, whole.slot == SLOT["hat"]), person=name)
     for name, person in loaded.items():
         if not person["plan"]["hat"]:
             continue

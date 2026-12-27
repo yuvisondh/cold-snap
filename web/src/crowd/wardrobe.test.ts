@@ -88,6 +88,31 @@ describe("what lies on a jacket", () => {
   });
 });
 
+describe("a headscarf", () => {
+  const wearer = "female-adult-06";
+
+  it("goes into the collar of a coat, with nothing else around the neck", () => {
+    const dressed = (["cool", "cold", "deep"] as const).flatMap((season) => chooseFigures(library, season, 64, 3)).filter((f) => f.person === wearer && f.jacket);
+    expect(dressed.length).toBeGreaterThan(2);
+    for (const { wears } of dressed) {
+      expect(wears).toContain(`wrapped ${wearer}`);
+      expect(wears.filter((w) => /^(scarf|gaiter)/.test(w))).toEqual([]);
+    }
+  });
+
+  it.each([1, 2])("under a coat has no ends over the shoulders, level %i", (level) => {
+    const width = (kind: string) => {
+      let wide = 0;
+      library.triangles(library.part(kind, wearer), level, (...corners) => {
+        for (const c of corners) wide = Math.max(wide, Math.abs(library.read(c).at[0]));
+      });
+      return wide;
+    };
+    expect(width("head")).toBeGreaterThan(0.18);
+    expect(width("wrapped")).toBeLessThan(0.12);
+  });
+});
+
 describe("shoes in the snow", () => {
   it("cover the whole foot", () => {
     const open = ["cold", "deep"].flatMap((season) => chooseFigures(library, season as "cold" | "deep", 64, 3)).filter((f) => f.wears.some((w) => OPEN_SHOES.includes(w.replace("legs ", ""))) && !f.wears.some((w) => w.startsWith("boots")));

@@ -242,7 +242,13 @@ def jacket(fit, tile, style):
     neck_r = gaussian_filter1d(neck_r[:-1], 3, mode="wrap")
     neck_r = np.append(neck_r, neck_r[0]) + s["neck_gap"]
     front = (np.cos(around) + 1) / 2
-    levels = [(-0.035, -0.012), (s["collar"], -0.006), (s["collar"] + 0.004, 0.003), (s["collar"] * 0.55, 0.008), (0.012, 0.010)]
+    # Its inside goes down between neck and body. Behind the neck the back lies further in, so there it ends under the fold.
+    low = neck[1] - 0.035
+    back = p[np.abs(p[..., 1] - low).argmin(0), np.arange(p.shape[1])]
+    out = (np.hypot(back[:, 0] - neck[0], back[:, 2] - neck[2]) < neck_r + 0.012)[:-1]
+    out = gaussian_filter1d((out | np.roll(out, 1) | np.roll(out, -1)).astype(float), 0.7, mode="wrap")
+    foot = -0.035 + 0.055 * np.append(out, out[0])
+    levels = [(foot, -0.012), (s["collar"], -0.006), (s["collar"] + 0.004, 0.003), (s["collar"] * 0.55, 0.008), (0.012, 0.010)]
     collar = np.stack([neck + ring * (neck_r + grow)[:, None] + np.stack([0 * front, up * (1 - 0.18 * front) - 0.012 * front, 0 * front], -1) for up, grow in levels])
     lips = p[-1:] * [1, 0, 1] + [0, 1, 0] * p[-1:]
     inner = np.concatenate([lips - dirs[-1:] * 0.022 + [0, 0.004, 0], lips - dirs[-1:] * 0.03 + [0, 0.10, 0]])
@@ -562,6 +568,33 @@ def cover_hair(mesh, under):
     return out
 
 
+def tuck_in(fit, mesh, cloth):
+    """A headscarf whose ends go into the collar of a coat, where they would otherwise cut through its shoulders."""
+    neck = fit.neck + np.array([0, -0.035, 0.004])  # as in jacket()
+    turn = np.linspace(-np.pi, np.pi, 31)
+    ring = np.stack([np.sin(turn), 0 * turn, np.cos(turn)], -1)
+    wide = fill(cast(np.broadcast_to(neck + [0, 0.05, 0], ring.shape)[None], ring[None], fit.head, np.isin(fit.head.bone(), [BONE["Neck"]])))[0]
+    wide = np.append(gaussian_filter1d(wide[:-1], 3, mode="wrap"), 0)
+    wide[-1] = wide[0]
+    off = mesh.pos - neck
+    r, angle = np.hypot(off[:, 0], off[:, 2]), np.arctan2(off[:, 0], off[:, 2])
+    inside = np.interp(angle, turn, wide) + 0.006
+    edge = 0.045 - 0.022 * (np.cos(angle) + 1) / 2  # just under the top of the lowest collar
+    free = smooth(0, 0.075, off[:, 1] - edge)
+    pull = np.where(cloth & (r > inside), (inside + (r - inside) * free) / np.maximum(r, 1e-6), 1)
+    out = mesh.pick(np.ones(len(mesh.tri), bool))
+    used = np.unique(mesh.tri)
+    out.pos = neck + off[used] * np.stack([pull, np.ones_like(pull), pull], -1)[used]
+    own = out.normal.copy()
+    out.renormal()
+    out.normal = np.where((pull < 1)[used, None], out.normal, own)
+    # Behind the neck the back lies further in than the collar, so there the cloth ends under the collar's fold.
+    foot = neck[1] - 0.035 + 0.068 * smooth(0.2, -0.3, np.cos(angle))[used]
+    above = out.pos[:, 1] > foot
+    out.pos[:, 1] = np.maximum(out.pos[:, 1], foot)
+    return out.pick(above[out.tri].any(1))
+
+
 def gaiter(fit, tile, rect, heads):
     """A tube of fleece pulled up over the nose, wide enough for the chins of all these heads."""
     eye, centre = head_frame(fit.j)
@@ -831,4 +864,4 @@ def umbrella(joints, tile, cloth, pole):
     return join(*made, m)
 
 
-__all__ = ["Tile", "Fitter", "jacket", "hood_down", "hood_up", "toque", "cover_hair", "gaiter", "scarf", "boots", "backpack", "gloves", "prop", "umbrella"]
+__all__ = ["Tile", "Fitter", "jacket", "hood_down", "hood_up", "toque", "cover_hair", "tuck_in", "gaiter", "scarf", "boots", "backpack", "gloves", "prop", "umbrella"]

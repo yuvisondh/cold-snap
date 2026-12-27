@@ -11,10 +11,12 @@ const RAW = "data/raw/people/";
 const OUT = "web/public/people/";
 /** Triangles wanted per part: close by, mid distance, far away. A whole person comes to about 8,000, 1,300 and 230. */
 const WANT = {
-  body: [4400, 800, 120], head: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
+  body: [4400, 800, 120], head: [2600, 440, 60], wrapped: [2600, 440, 60], toque: [2700, 460, 72], pompom: [2800, 480, 78], legs: [1100, 230, 56], hands: [800, 90, 10],
   gloves: [640, 80, 10], jacket: [1900, 360, 60], hood: [400, 70, 12], hooded: [620, 110, 20], scarf: [500, 80, 10], gaiter: [220, 40, 8],
   boots: [640, 110, 20], pack: [700, 100, 18], phone: [32, 12, 2], umbrella: [330, 130, 34],
 };
+/** Bare, with the ends of a headscarf in the collar, and under two kinds of hat. */
+const HEADS = ["head", "wrapped", "toque", "pompom"];
 const STREAK = 3; // times the usual stretch of the picture on a part
 const SPAN = 3.4; // metres covered by 16 bits, from -1.2
 
@@ -224,7 +226,7 @@ function shrink(mesh, tri, triangles, { kind, cuts }) {
     }
     return Uint32Array.from([...pieces.values()].flatMap((piece) => [...simplify(mesh, Uint32Array.from(piece), Math.max(Math.round((triangles * piece.length) / tri.length), 8), true, lock, far || triangles > 500 ? 1 : 0.05)]));
   }
-  const loose = ["head", "toque", "pompom"].includes(kind);
+  const loose = HEADS.includes(kind);
   if (!["toque", "pompom"].includes(kind)) return simplify(mesh, tri, triangles, loose);
   const pick = (hat) => tri.filter((_, i) => (mesh.tag[tri[i - (i % 3)] * 2] === HAT) === hat);
   const share = triangles < 200 ? 0.42 : triangles < 1000 ? 0.34 : 0.22;
@@ -285,7 +287,7 @@ const totals = {};
 const index = parts.map((part) => {
   const mesh = weld(part);
   const near = shrink(mesh, mesh.tri, WANT[part.kind][0], part);
-  const face = ["head", "toque", "pompom"].includes(part.kind);
+  const face = HEADS.includes(part.kind);
   const outside = face || part.kind === "body" ? open(mesh, near) : part.kind === "jacket" ? outer(mesh, near) : near;
   const smaller = face ? shrinkHead : shrink;
   const clothed = (tri) => (part.kind === "legs" || part.kind === "body" ? plain(mesh, tri, near) : tri);

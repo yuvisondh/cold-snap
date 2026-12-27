@@ -47,10 +47,10 @@ export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01"], m: ["male-
 /** Skin of somebody's hands, linear, for the arms of a body they borrow. */
 export const skinOf = (library: Library, person: string): number[] => library.part("body", person).skin!;
 
-/** Chances per season. */
 /** Trousers that come with open shoes: in snow their wearers put on boots. */
 export const OPEN_SHOES = ["female-adult-03", "female-adult-05", "business-female-01"];
 
+/** Chances per season. */
 const RULES: Record<Season, { jackets: [string, number][]; bare: number; hood: number; hat: number; neck: number; gloves: number; snowBoots: number }> = {
   deep: { jackets: [["parka", 0.5], ["puffer", 0.32], ["coat", 0.18]], bare: 0, hood: 0.34, hat: 0.95, neck: 0.75, gloves: 0.95, snowBoots: 0.5 },
   cold: { jackets: [["puffer", 0.36], ["parka", 0.32], ["shell", 0.16], ["coat", 0.16]], bare: 0, hood: 0.07, hat: 0.55, neck: 0.4, gloves: 0.6, snowBoots: 0.28 },
@@ -113,12 +113,13 @@ export function chooseFigures(library: Library, season: Season, count: number, s
       const canHat = library.has("toque", person);
       const hooded = canHat && (jacket === "parka" || jacket === "puffer") && random() < rules.hood;
       const hat = !hooded && canHat && random() < rules.hat;
-      // Under a raised hood goes the head made for a hat, whose hair is pressed flat, without the hat.
-      wears.push(`${hooded ? "tucked" : hat ? pick(random, ["toque", "toque", "pompom"]) : "head"} ${person}`);
+      const wrapped = library.has("wrapped", person);
+      // Under a raised hood goes the head made for a hat, whose hair is pressed flat, without the hat. A headscarf goes into the collar.
+      wears.push(`${hooded ? "tucked" : hat ? pick(random, ["toque", "toque", "pompom"]) : wrapped ? "wrapped" : "head"} ${person}`);
       wears.push(`jacket ${jacket}-${sex}`);
       if (hooded) wears.push(`hooded ${jacket}-${sex}`);
       else if (jacket !== "coat") wears.push(`hood ${jacket}-${sex}`);
-      if (random() < rules.neck) wears.push(random() < 0.55 || jacket === "coat" || !canHat ? `scarf scarf-${sex}` : `gaiter gaiter-${sex}`);
+      if (random() < rules.neck && !wrapped) wears.push(random() < 0.55 || jacket === "coat" || !canHat ? `scarf scarf-${sex}` : `gaiter gaiter-${sex}`);
       const legs = library.parts.filter((p) => p.kind === "legs" && p.sex === sex);
       const trousers = pick(random, legs).name;
       wears.push(`legs ${trousers}`);
