@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { Vector3 } from "three/webgpu";
 import { expect, test, vi } from "vitest";
 import mapped from "../../../data/osm/streets.json";
 import { Follow } from "./route";
@@ -26,6 +27,15 @@ function walkIn([x, z]: readonly [number, number], side: (half: number) => numbe
   });
 }
 
+/** Frames, 60 a second, that something may be between the camera and the person, and metres the camera may move in one, as in races.test.ts. */
+const [HIDDEN, JUMP] = [6, 0.3];
+
+/** From the person to the camera, as the view sees it: turning the view with the mouse is not a jump. */
+function offset(camera: { position: Vector3 }, yaw: number, person: { x: number; y: number; z: number }): Vector3 {
+  const [x, z, cos, sin] = [camera.position.x - person.x, camera.position.z - person.z, Math.cos(yaw), Math.sin(yaw)];
+  return new Vector3(x * cos + z * sin, camera.position.y - person.y, z * cos - x * sin);
+}
+
 test.each([0, 0.2])("the camera stays out of the walls down a sunken way and back up, with %s m of snow", async (snow) => {
   const { walker, view, camera, between, footing } = await site(snow);
   const rows: string[] = [];
@@ -36,7 +46,8 @@ test.each([0, 0.2])("the camera stays out of the walls down a sunken way and bac
       walker.place(down[0]!.x, down[0]!.z, (Math.atan2(down[1]!.x - down[0]!.x, down[0]!.z - down[1]!.z) * 180) / Math.PI);
       const top = walker.y;
       view.snap(walker);
-      const seen = { frames: 0, hidden: 0, low: Infinity, close: Infinity, deep: 0, left: 0, first: "" };
+      const seen = { frames: 0, hidden: 0, low: Infinity, close: Infinity, deep: 0, left: 0, jump: 0, first: "" };
+      let last: Vector3 | null = null;
       for (const way of how === "guided" ? [down] : [down, [...down].reverse()]) {
         const follow = new Follow(way, pace);
         for (let i = 0; i < 60 * 40; i++) {
@@ -46,6 +57,9 @@ test.each([0, 0.2])("the camera stays out of the walls down a sunken way and bac
           const away = (turn((view.yaw * 180) / Math.PI, (input.angle / 256) * 360) * Math.PI) / 180;
           view.update(1 / 60, walker, { turn: how === "mouse" ? Math.max(-0.1, Math.min(0.1, away * 0.25)) : 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: how === "guided" });
           const { x, y, z } = camera.position;
+          const now = offset(camera, view.yaw, walker);
+          if (last) seen.jump = Math.max(seen.jump, now.distanceTo(last));
+          last = now;
           const why = view.seesPerson ? between() : "camera in the head";
           seen.frames++;
           if (why) seen.hidden++, seen.first ||= `${why}, person at ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`;
@@ -55,12 +69,43 @@ test.each([0, 0.2])("the camera stays out of the walls down a sunken way and bac
         }
         seen.left = Math.max(seen.left, Math.hypot(way.at(-1)!.x - walker.x, way.at(-1)!.z - walker.z));
       }
-      const row = `snow ${snow} ${name}, ${where}, pace ${pace}, ${how}: down ${seen.deep.toFixed(1)} m, ends ${seen.left.toFixed(1)} m short, hidden ${seen.hidden} of ${seen.frames} frames ${seen.first}, camera ${(seen.low * 100).toFixed(0)} cm over the ground, ${seen.close.toFixed(2)} m from the head`;
+      const row = `snow ${snow} ${name}, ${where}, pace ${pace}, ${how}: down ${seen.deep.toFixed(1)} m, ends ${seen.left.toFixed(1)} m short, hidden ${seen.hidden} of ${seen.frames} frames ${seen.first}, camera ${(seen.low * 100).toFixed(0)} cm over the ground, ${seen.close.toFixed(2)} m from the head, jumps ${seen.jump.toFixed(2)} m`;
       rows.push(row);
       // Everybody gets to both ends, and nothing comes between the camera and the person for longer than an eye notices.
-      if (seen.hidden > 6 || seen.low < 0.05 || seen.left > 1.6) bad.push(row);
+      if (seen.hidden > HIDDEN || seen.low < 0.05 || seen.left > 1.6 || seen.jump > JUMP) bad.push(row);
     }
   }
   if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-${snow}.txt`, rows.join("\n"));
+  expect(bad).toEqual([]);
+});
+
+test("a quick turn of the view half a metre beside a wall leaves the person in sight", async () => {
+  const { walker, view, camera, between, obstacles } = await site(0);
+  const rows: string[] = [];
+  const bad: string[] = [];
+  for (const [name, start] of Object.entries(WAYS)) for (const side of [-1, 1]) for (const speed of [1.5, 3, 6]) {
+    const [a, b] = walkIn(start, () => 0).slice(-2) as [{ x: number; z: number }, { x: number; z: number }];
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    const [ex, ez] = [(b.x - a.x) / long, (b.z - a.z) / long];
+    const [x, z] = [b.x - ex * 4, b.z - ez * 4];
+    walker.place(x, z, (Math.atan2(ex, -ez) * 180) / Math.PI);
+    const wall = obstacles.clearance(x, walker.y + 1.2, z, -ez * side, 0, ex * side, 6, false);
+    if (wall === 6) continue;
+    walker.place(x - ez * side * (wall - 0.5), z + ex * side * (wall - 0.5), walker.heading);
+    view.snap(walker);
+    let hidden = 0, jump = 0, last: Vector3 | null = null;
+    for (let i = 0; i < 60 + (4 * Math.PI * 60) / speed; i++) {
+      view.update(1 / 60, walker, { turn: i < 60 ? 0 : speed / 60, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+      if (!view.seesPerson || between()) hidden++;
+      const now = offset(camera, view.yaw, walker);
+      if (last) jump = Math.max(jump, now.distanceTo(last));
+      last = now;
+    }
+    const row = `${name}, wall ${wall.toFixed(1)} m to the ${side < 0 ? "left" : "right"}, ${speed} rad/s: hidden ${hidden} frames in two turns, jumps ${jump.toFixed(2)} m`;
+    rows.push(row);
+    if (hidden > HIDDEN || jump > JUMP) bad.push(row);
+  }
+  if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-turns.txt`, rows.join("\n"));
+  expect(rows.length).toBeGreaterThan(9);
   expect(bad).toEqual([]);
 });
