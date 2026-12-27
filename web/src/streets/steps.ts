@@ -117,7 +117,11 @@ export class Steps {
       const [x, , z] = point(line.length + LIP, side, 0);
       return this.heights.ground(x, z, false) + 0.004;
     });
-    let below = bottom;
+    // The lowest riser goes down to the ground, which may fall away sideways.
+    let below = Math.min(bottom, ...across.map((side) => {
+      const [x, , z] = point(0, side, 0);
+      return this.heights.ground(x, z, false) - 0.04;
+    }));
     for (const [from, to, y] of treads) {
       // Seen from above no riser shows. What tells the treads apart is the dark strip along each edge, which building codes
       // ask for, and the dirt in the corner below the next riser.

@@ -347,6 +347,21 @@ describe("stairs", () => {
     expect(turns).toBeGreaterThan(5);
   });
 
+  test("start with a riser that reaches the ground across the whole width", () => {
+    for (const stair of steps.stairs) {
+      const { line, half } = stair;
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position } = shape.parts.get("concrete")!;
+      const { x, z, lx, lz } = line.spot(0);
+      for (const side of [-half, -half * 0.33, half * 0.33, half]) {
+        const [px, pz] = [x + lx * side, z + lz * side];
+        const foot = Math.min(...Array.from({ length: position.length / 3 }, (_, k) => (Math.hypot(position[k * 3]! - px, position[k * 3 + 2]! - pz) < 0.01 ? position[k * 3 + 1]! : Infinity)));
+        expect(foot, `${px}, ${pz}`).toBeLessThan(heights.ground(px, pz, false));
+      }
+    }
+  });
+
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {
