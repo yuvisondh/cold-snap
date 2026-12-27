@@ -26,17 +26,24 @@ const byte = (v: number) => Math.round(Math.min(Math.max(v, 0), 1) * 255);
 
 /** Collects faces and turns them into one geometry, in the attribute layout of the "tinted" and "vehicle" looks. */
 export class Builder {
-  private readonly position: number[] = [];
-  private readonly normal: number[] = [];
-  private readonly looks: Look[] = [];
-  private readonly index: number[] = [];
-  private readonly seen = new Map<string, number>();
+  private position: number[] = [];
+  private normal: number[] = [];
+  private looks: Look[] = [];
+  private index: number[] = [];
+  private seen = new Map<string, number>();
   private readonly matrix = new Matrix4();
   private readonly p = new Vector3();
   private readonly n = new Vector3();
 
   get triangles(): number {
     return this.index.length / 3;
+  }
+
+  /** A second builder that goes on from here. */
+  copy(): Builder {
+    const other = new Builder();
+    [other.position, other.normal, other.looks, other.index, other.seen] = [this.position.slice(), this.normal.slice(), this.looks.slice(), this.index.slice(), new Map(this.seen)];
+    return other;
   }
 
   /** Everything added inside `add` is moved by the matrix. */
@@ -51,7 +58,7 @@ export class Builder {
     this.p.set(...position).applyMatrix4(this.matrix);
     this.n.set(...normal).transformDirection(this.matrix);
     const { p, n } = this;
-    const key = `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)},${n.x.toFixed(2)},${n.y.toFixed(2)},${n.z.toFixed(2)},${lookKey(look)}`;
+    const key = `${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)},${Math.round(p.z * 1e4)},${Math.round(n.x * 100)},${Math.round(n.y * 100)},${Math.round(n.z * 100)},${lookKey(look)}`;
     const known = this.seen.get(key);
     if (known !== undefined) return known;
     const i = this.looks.length;
@@ -194,11 +201,16 @@ export class Builder {
     const finish = new Uint8Array(count * 4);
     const glow = new Uint8Array(count * 4);
     const slide = new Int8Array(count * 4);
+    const bytes = new Map<Look, { tint: number[]; finish: number[] }>();
     this.looks.forEach((look, i) => {
-      for (const axis of [0, 1, 2]) normal[i * 4 + axis] = Math.round(this.normal[i * 3 + axis]! * 127);
-      tint.set([16, 8, 0].map((shift) => byte(linear(((look.tint >> shift) & 255) / 255))), i * 4);
-      tint[i * 4 + 3] = byte(look.paint ?? 0);
-      finish.set([byte(look.rough), byte(look.metal), byte(look.open ?? 1), byte(look.dirt ?? 0)], i * 4);
+      let made = bytes.get(look);
+      if (!made) bytes.set(look, (made = {
+        tint: [...[16, 8, 0].map((shift) => byte(linear(((look.tint >> shift) & 255) / 255))), byte(look.paint ?? 0)],
+        finish: [byte(look.rough), byte(look.metal), byte(look.open ?? 1), byte(look.dirt ?? 0)],
+      }));
+      for (let axis = 0; axis < 3; axis++) normal[i * 4 + axis] = Math.round(this.normal[i * 3 + axis]! * 127);
+      tint.set(made.tint, i * 4);
+      finish.set(made.finish, i * 4);
       if (look.lamp) glow[i * 4 + look.lamp[0]] = byte(look.lamp[1]);
       if (look.slide) slide.set(look.slide.map((v) => v * 127), i * 4);
     });
