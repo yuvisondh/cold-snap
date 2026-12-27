@@ -13,12 +13,20 @@ const WAYS = { "Oval lane": [-358.5, 92], "Craigie Hall": [40.2, 150], "25 steps
 /** How the view turns: by itself while keys are held, with the mouse, or on a guided walk, which never turns back. */
 const VIEWS = ["keys", "mouse", "guided"] as const;
 
-/** A walk along a sunken way, `side` metres left of its middle, from 6 m before its start to its end. */
+/** A roller door stands 0.8 m before the end of a way that has one, and nobody gets nearer to it than their own shoulders. */
+const DOOR = 1.3;
+
+/** A walk along a sunken way, `side` metres left of its middle, from 6 m before its start to its end or the door there. */
 function walkIn([x, z]: readonly [number, number], side: (half: number) => number) {
-  const { p, w } = mapped.ramps.reduce((a, b) => (Math.hypot(a.p[0]! - x, a.p[1]! - z) < Math.hypot(b.p[0]! - x, b.p[1]! - z) ? a : b));
+  const { p, w, end } = mapped.ramps.reduce((a, b) => (Math.hypot(a.p[0]! - x, a.p[1]! - z) < Math.hypot(b.p[0]! - x, b.p[1]! - z) ? a : b));
   const line = Array.from({ length: p.length / 2 }, (_, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]! }));
   const [a, b] = [line[0]!, line[1]!];
   const far = 6 / Math.hypot(b.x - a.x, b.z - a.z);
+  if (end) {
+    const [c, d] = line.slice(-2) as [typeof a, typeof a];
+    const short = DOOR / Math.hypot(d.x - c.x, d.z - c.z);
+    line[line.length - 1] = { x: d.x - (d.x - c.x) * short, z: d.z - (d.z - c.z) * short };
+  }
   line.unshift({ x: a.x - (b.x - a.x) * far, z: a.z - (b.z - a.z) * far });
   return line.map((q, i) => {
     const [c, d] = [line[Math.max(i - 1, 0)]!, line[Math.min(i + 1, line.length - 1)]!];

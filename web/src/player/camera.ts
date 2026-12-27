@@ -126,7 +126,11 @@ export class PersonCamera {
     let [swing, rise] = Math.min(flat, there) < NEED ? this.wayOut(flat) : [0, 0];
     // A hand turns the view faster than the camera rises by itself. Then it rises as fast as that, and starts before the wall is behind the person.
     const spin = Math.abs(look.turn) * perSecond;
-    if (spin) for (const yaw of [this.yaw + turning / 2, this.yaw + turning]) rise = Math.max(rise, this.wayOut(this.room(pivot, yaw, this.shoulder, 0), yaw, null)[1]);
+    // Not in rooms: there the view would look down and up again at every corner of a corridor. Nor for a post, which is only in one of the two looks.
+    if (spin && !this.under(pivot.x, pivot.y, pivot.z).room) {
+      const [half, full] = [turning / 2, turning].map((by) => this.wayOut(this.room(pivot, this.yaw + by, this.shoulder, 0), this.yaw + by, null)[1]) as [number, number];
+      rise = Math.max(rise, Math.min(half, full));
+    }
     this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);
     this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? Math.max(9, spin * 3) : 3), -RATE * dt, Math.max(RATE, spin) * dt);
     const aside = Math.abs(this.swing) + this.rise > 0.01;

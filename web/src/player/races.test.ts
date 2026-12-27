@@ -35,7 +35,7 @@ test.each([0, 0.2])("the runner stays in sight in all races of the next 60 days,
   const waiting: string[] = [];
   const short: string[] = [];
   const report = (text: string) => (waits(walker.x, walker.z) ? waiting : problems).push(`${text} at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)} ${walker.indoors ? "inside" : "outside"} | ${state()}`);
-  const seen = { frames: 0, hidden: 0, jumps: 0 };
+  const seen = { frames: 0, hidden: 0, jumps: 0, steered: 0, raised: 0 };
   for (let day = 0; day < 60; day++) {
     const { from, to, number } = challengeFor(FROM + day * DAY);
     const route = nav.route(from.id === "STATION" ? from.id : { x: from.x, z: from.z }, to.id, { preferIndoor: false, stepFree: false }, heightAt)!;
@@ -62,6 +62,8 @@ test.each([0, 0.2])("the runner stays in sight in all races of the next 60 days,
       hidden = why ? hidden + 1 / 30 : 0;
       seen.frames++;
       if (why) seen.hidden++;
+      if (steered) seen.steered++;
+      if (steered && inner.rise! > 0.09) seen.raised++;
       if (Math.abs(hidden - 0.3) < 0.01) report(`race ${number} ${from.id} to ${to.id}: ${why}`);
     }
     const end = points.at(-1)!;
@@ -70,4 +72,6 @@ test.each([0, 0.2])("the runner stays in sight in all races of the next 60 days,
   }
   if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-${snow}.txt`, `${JSON.stringify({ ...seen, waiting: waiting.length })}\n${problems.join("\n")}\nwaiting\n${waiting.join("\n")}`);
   expect([...problems, ...short]).toEqual([]);
+  // Looking down from above is for tight places. A quick hand at a corner must not make the view nod.
+  expect(seen.raised / seen.steered).toBeLessThan(0.005);
 });
