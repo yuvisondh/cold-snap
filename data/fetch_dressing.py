@@ -9,6 +9,7 @@ OpenStreetMap data is under the ODbL, see data/osm/LICENSE.md.
 import json
 import math
 import random
+import re
 from pathlib import Path
 
 import requests
@@ -358,11 +359,16 @@ def digging(site):
     site.add("barricade", dig[0], dig[1] + 5.6, 180)
 
 
+def raised(tags):
+    """Whether the map puts something above the ground."""
+    return any(float(n) > 0 for key in ("layer", "level") for n in re.findall(r"-?[\d.]+", tags.get(key, "")))
+
+
 def fences():
-    """Fences and rails that are lines on the map."""
+    """Fences and rails that are lines on the map. Those on a deck or a storey belong to what carries them: the map has no height for them."""
     out = []
     for t in read("osm/street.json"):
-        if t["kind"] == "barrier=fence" and len(t["points"]) > 1 and t["tags"].get("indoor") != "yes":
+        if t["kind"] == "barrier=fence" and len(t["points"]) > 1 and t["tags"].get("indoor") != "yes" and not raised(t["tags"]):
             kind = t["tags"].get("fence_type", "chain_link")
             for (x, z), style in studied.RESTYLED:
                 if math.dist(t["points"][0], (x, z)) < 0.5:
