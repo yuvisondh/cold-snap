@@ -236,7 +236,8 @@ export class Builder {
       const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
       const [nx, ny, nz] = [normal.getX(i), normal.getY(i), normal.getZ(i)];
       const across = Math.hypot(nx, nz) || 1;
-      if (Math.abs(ny) > 0.6) uv.set([x, z], i * 2);
+      // Seen from above unless it is a wall: far from the origin, a slope's rounded normals would shift the picture from point to point.
+      if (Math.abs(ny) > 0.4) uv.set([x, z], i * 2);
       else uv.set([(x * nz - z * nx) / across, y], i * 2);
       const look = this.looks[i]!;
       colour.set([byte(look.open ?? 1), 0, byte(look.dirt ?? 0), byte(((x * 13.7 + z * 7.3) % 1 + 1) % 1)], i * 4);
