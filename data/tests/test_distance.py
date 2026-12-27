@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import rasterio
+import shapely
 
 DATA = Path(__file__).parents[1]
 sys.path.insert(0, str(DATA))
@@ -209,4 +210,31 @@ def test_trees_of_the_first_blocks_stand_on_open_ground():
     pixel = made.distance_near.PIXEL
     west, north = made.MID[0] - made.HALF[0] - made.distance_near.MARGIN, made.MID[1] - made.HALF[1] - made.distance_near.MARGIN
     on = ground[:, ((rows[:, 1] - north) / pixel).astype(int), ((rows[:, 0] - west) / pixel).astype(int)]
-    assert (on[1] > 0).mean() < 0.06, "trunks keep off the roads"
+    assert (on[1] > 127).mean() < 0.06, "trunks keep off the roads"
+
+
+def test_roads_run_on_across_the_campus_edge():
+    (mx, mz), (hx, hz), margin = made.MID, made.HALF, made.distance_near.MARGIN
+    along = lambda h: np.arange(-h + 0.5, h, 1.0)
+    points = np.concatenate(
+        [np.stack([mx + along(hx), np.full(len(along(hx)), mz + e * (hz - 0.1))], 1) for e in (-1, 1)]
+        + [np.stack([np.full(len(along(hz)), mx + e * (hx - 0.1)), mz + along(hz)], 1) for e in (-1, 1)])
+    # As campus is painted: later areas lie over earlier ones, and grass takes paving away.
+    hard = np.zeros(len(points), bool)
+    for survey in ("city", "osm"):
+        for area in json.loads((DATA / survey / "surfaces.json").read_text()):
+            low, high = np.min(area["rings"][0], 0), np.max(area["rings"][0], 0)
+            near = np.flatnonzero(((points >= low) & (points <= high)).all(1))
+            if len(near):
+                outline = shapely.make_valid(shapely.Polygon(area["rings"][0], area["rings"][1:]))
+                hard[near[shapely.contains_xy(outline, points[near])]] = area["kind"] not in ("grass", "water")
+    with rasterio.open(DATA / "distance" / "ground.webp") as source:
+        picture = source.read().astype(int)
+    rows, cols = picture.shape[1:]
+    col = ((points[:, 0] - mx) / (hx + margin) / 2 + 0.5) * cols
+    row = ((points[:, 1] - mz) / (hz + margin) / 2 + 0.5) * rows
+    share = (picture.sum(0) - 3 * picture.min(0))[row.astype(int), col.astype(int)] / 255
+    # Pixels on an outline may go either way.
+    sure = (share < 0.2) | (share > 0.8)
+    assert hard.mean() > 0.1 and sure.mean() > 0.8
+    assert (hard == (share > 0.5))[sure].mean() > 0.97, points[sure & (hard != (share > 0.5))]

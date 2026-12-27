@@ -25,7 +25,7 @@ try {
   page.on("pageerror", (e) => failures.push(String(e).slice(0, 300)));
   await page.goto(`http://localhost:${server.httpServer.address().port}/?${extra}`);
   await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
-  await page.waitForFunction(() => window.world.indoor?.floorAt(-183.6, -34.6, 3.54) != null, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.world.indoor?.floorAt(-183.6, -34.6, 4.71) != null, null, { timeout: 60000 });
   // The start map and all buttons cover the view.
   await page.addStyleTag({ content: "body > *:not(#view) { display: none !important } #view { visibility: visible !important; opacity: 1 !important; filter: none !important }" });
   for (const shot of rest.filter((a) => !a.startsWith("?"))) {

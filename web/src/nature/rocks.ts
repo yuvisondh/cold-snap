@@ -103,8 +103,10 @@ export class Rocks {
     const material = (world.material("stucco#8d877c") as SurfaceMaterial).with({ uv, tint, wear: vec4(1, 0, 0, luck) });
     // Further out only single stones of the gravel are left, so the bank has no rim.
     material.maskNode = fine.mul(0.9).add(spots.mul(0.4)).add(0.5).greaterThan(foot.z);
-    const make = () => {
-      const mesh = new InstancedMesh(new BufferGeometry(), material, this.matrices.length);
+    // Built now, a tenth of a second for both. When the first boulder comes into reach they would hold up somebody walking.
+    const { fine: small, coarse } = REACH[world.tier];
+    const make = (step: number) => {
+      const mesh = new InstancedMesh(build(step), material, this.matrices.length);
       mesh.count = 0;
       mesh.name = "rocks";
       mesh.visible = false;
@@ -112,8 +114,8 @@ export class Rocks {
       mesh.receiveShadow = true;
       return mesh;
     };
-    this.near = make();
-    this.far = make();
+    this.near = make(small);
+    this.far = make(coarse);
     this.near.castShadow = world.tier === "laptop";
     this.objects = [this.near, this.far];
   }
@@ -121,7 +123,7 @@ export class Rocks {
   update(): void {
     if (this.at.distanceTo(viewer.value) < 2) return;
     this.at.copy(viewer.value);
-    const { near, far, fine, coarse } = REACH[this.world.tier];
+    const { near, far } = REACH[this.world.tier];
     this.near.count = this.far.count = 0;
     for (const [i, { x, z }] of this.stones.entries()) {
       const away = Math.hypot(x - this.at.x, z - this.at.z);
@@ -129,10 +131,8 @@ export class Rocks {
       const mesh = away < near ? this.near : this.far;
       mesh.setMatrixAt(mesh.count++, this.matrices[i]!);
     }
-    for (const [mesh, step] of [[this.near, fine], [this.far, coarse]] as const) {
+    for (const mesh of [this.near, this.far]) {
       mesh.visible = mesh.count > 0;
-      // Built when the first boulder comes into reach, so it does not hold up the start of the page.
-      if (mesh.visible && !mesh.geometry.index) mesh.geometry = build(step);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }

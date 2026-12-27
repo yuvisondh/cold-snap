@@ -455,6 +455,15 @@ def build(b):
     lean_to(b, 7.8, 33.5)
     roof(b)
     dress_link(b, boxes, arms)
+    # Beside the sunken lane and at four corners of the hall the ground lies lower than the survey says, so the walls go on down.
+    box, arm = boxes[2], arms[0][0]
+    deeper = [(box.side("SE")[0], 11.6, 12.3, -3.6), (box.side("NE")[0], 2.8, 9.0, -4.6), (box.side("NW")[0], 0, 3.7, -2.8), (arm.side("SE")[0], 45.7, 54.9, -2.8), (arm.side("NE")[0], 0, 3.0, -2.8)]
+    for wall in shell.walls:
+        (ax, az), (cx, cz) = wall.points[0], wall.points[-1]
+        for x, z in ((-512.6, 17.4), (-413.4, 191.1)):
+            deeper += [(wall, 0, 2.2, 0.0)] * (math.dist((ax, az), (x, z)) < 0.2) + [(wall, wall.width - 2.4, wall.width, 0.0)] * (math.dist((cx, cz), (x, z)) < 0.2)
+    for wall, u0, u1, foot in deeper:
+        b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], foot, wall.bottom, wall.material).cell.fill()
     # The name on a concrete block by the lane.
     stone = b.place(-406.5, 48.5, 332, y=0.0)
     low = stone.ground(0) - 0.2

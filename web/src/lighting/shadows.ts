@@ -3,6 +3,7 @@ import {
   Scene, type Material, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import { float, Fn, If, int, interleavedGradientNoise, ivec2, max, screenCoordinate, texture, vec2, vec3, vec4 } from "three/tsl";
+import { shown } from "./ahead";
 import { mapUv, type CampusMap } from "./campus";
 import { aside, perFrame, type Float, type Vec2, type Vec3 } from "./gpu";
 import { light } from "./light";
@@ -13,6 +14,9 @@ const REACH = 900;
 const WALKERS = new Set(["crowd", "player"]);
 /** Half the sun's width as an angle, a little widened for the glow around it. */
 const SUN_RADIUS = 0.0047 * 1.25;
+
+/** Milliseconds of a frame for shadows of things nobody has seen yet. */
+const SPARE = 4;
 
 const golden = (i: number, count: number, spread: number): [number, number] => {
   const r = (i / count) ** spread;
@@ -116,6 +120,31 @@ export class Shadows {
       }
     });
     scene.overrideMaterial = overrideMaterial;
+  }
+
+  /**
+   * Draws things that have cast no shadow yet, until some milliseconds are spent, and gives back the rest. They land in
+   * the small map of walkers, which is drawn afresh later in the frame. Call before `update`.
+   */
+  prepare(renderer: WebGPURenderer, scene: Scene, things: Object3D[]): Object3D[] {
+    const casters = things.filter((o) => o.castShadow);
+    if (!casters.length) return [];
+    const left = new Set(casters);
+    const until = performance.now() + SPARE;
+    const draw = cast(renderer, false) as unknown as (object: Object3D, ...rest: unknown[]) => void;
+    const { overrideMaterial } = scene;
+    scene.overrideMaterial = this.material;
+    shown(casters, scene, () => aside(renderer, () => {
+      renderer.setRenderObjectFunction(((object: Object3D, ...rest: unknown[]) => {
+        if (left.size < casters.length && performance.now() > until) return;
+        draw(object, ...rest);
+        left.delete(object);
+      }) as unknown as DrawObject);
+      renderer.setRenderTarget(this.walked);
+      renderer.render(scene, this.cameras[0]!);
+    }));
+    scene.overrideMaterial = overrideMaterial;
+    return [...left];
   }
 
   /** Turns the grid of all cascades towards the sun. True when it went so far that the maps already drawn no longer fit. */
