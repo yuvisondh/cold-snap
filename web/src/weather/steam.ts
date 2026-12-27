@@ -46,9 +46,9 @@ export function puff(air: Air, vents: Vent[], since: Vector2[], mark: F, half: b
   const [mouth, way, look] = [attribute(mouths), attribute(ways), attribute(looks)];
   const past = uniformArray(since, "vec2");
 
-  // Many puffs thin out early and a few live long, so the column is close-set at the mouth and loose at its end.
+  // Most puffs thin out early and a few live long, so the column is close-set at the mouth, where it is fast, and loose at its end.
   const own = air.random(20);
-  const life = way.x.mul(own.mul(own).mul(0.82).add(0.18)).toVar() as unknown as F;
+  const life = way.x.mul(own.pow(3).mul(0.88).add(0.12)).toVar() as unknown as F;
   const turns = air.clock.div(life).add(air.random(21)).toVar();
   const age = fract(turns).mul(life).toVar() as unknown as F;
   // A new throw of the dice each time a puff starts again.
@@ -127,7 +127,7 @@ export class Steam {
     const seen = vec2(going.dot(right), going.dot(up)).toVar();
     const pace = seen.length().max(0.001).toVar();
     const way = seen.div(pace).toVar();
-    const drawn = corner.mul(size).mul(vec2(smoothstep(0, 3, pace).add(1), 1)).toVar();
+    const drawn = corner.mul(size).mul(vec2(pace.mul(0.22).min(2).add(1), 1)).toVar();
     const turned = (v: V2) => vec2(way.x.mul(v.x).sub(way.y.mul(v.y)), way.y.mul(v.x).add(way.x.mul(v.y))) as unknown as V2;
     const flat = turned(drawn as unknown as V2).toVar();
     const spot = at.add(right.mul(flat.x)).add(up.mul(flat.y)).toVar();

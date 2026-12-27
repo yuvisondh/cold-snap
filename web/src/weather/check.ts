@@ -99,6 +99,8 @@ async function check(): Promise<string[]> {
   for (const speed of [0.5, 8]) {
     const wind = new Vector2(speed, 0);
     air.carried.value.copy(wind);
+    // As if this wind had always blown: no real wind jumps from 0.5 to 8 m/s in one frame.
+    past.age = 0;
     let last: Float32Array | null = null;
     let [young, away, broken, astray, highest] = [0, 0, 0, 0, 0];
     for (let frame = 0; frame < 40; frame++) {
@@ -112,7 +114,8 @@ async function check(): Promise<string[]> {
         const [kind, x, y, z, radius] = list[from[n]!]!;
         if (!Number.isFinite(px + py + pz + old)) { broken++; continue; }
         if (kind === "plant") highest = Math.max(highest, py - y);
-        if (old < 0.05) {
+        // A plant stack blows at 12 m/s, so only the first moment tells where a puff comes from.
+        if (old < 0.02) {
           young++;
           if (Math.hypot(px - x, pz - z) > Math.max(radius, 1) || Math.abs(py - y) > 1) away++;
         }

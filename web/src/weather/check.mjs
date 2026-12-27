@@ -11,7 +11,7 @@ import { settled } from "../../../qa/settled.mjs";
 const noon = "time=2026-12-21T12:00-07:00";
 const base = { temperature: -12, feelsLike: -20, windSpeed: 3, windFrom: 300, cloudCover: 1, precipitation: "snow", intensity: 0.5, snowDepth: 0.15, wetness: 0 };
 const rain = { ...base, temperature: 9, feelsLike: 7, precipitation: "rain", intensity: 0.7, snowDepth: 0, wetness: 1 };
-const cold = { ...base, temperature: -25, feelsLike: -31, windSpeed: 2.5, windFrom: 290, cloudCover: 0.15, precipitation: "none", intensity: 0 };
+const cold = { ...base, temperature: -25, feelsLike: -31, windSpeed: 2.5, windFrom: 290, cloudCover: 0, precipitation: "none", intensity: 0 };
 /** Each scene: camera and time as in world/view.ts, the weather, and where to stand the person. */
 const SCENES = {
   flurries: ["at=60,-20&look=0,8,-80&" + noon, { ...base, intensity: 0.12, windSpeed: 1.5 }],
@@ -30,12 +30,14 @@ const SCENES = {
   leavesclose: ["at=60,-20,0.7&look=57,0,-23&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
   // Steam: the heating plant and a roof stack against a low sun, a round tunnel vent by day and night. Then the same plant when it is mild.
   plant: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", cold],
-  roof: ["at=-355,-93&look=-323,21,-66&time=2026-01-14T09:50-07:00", { ...cold, windFrom: 215 }],
-  vents: ["at=-165.7,8&look=-162.6,1.2,17.5&time=2026-01-14T11:45-07:00", cold],
-  ventsnight: ["at=-165.7,8&look=-162.6,1.2,17.5&time=2026-01-14T19:30-07:00", cold],
+  roof: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T15:30-07:00", { ...cold, windFrom: 340 }],
+  vents: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T11:45-07:00", cold],
+  ventsnight: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T19:30-07:00", cold],
   mild: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", { ...cold, temperature: -10 }],
   july: ["at=-657,258&look=-671,25,300&time=2026-07-15T15:00-06:00", { ...cold, temperature: 24, snowDepth: 0 }],
+  // Mist on a still morning, and none in the same place when the wind blows.
   mist: ["at=262,-8&look=320,1.5,18&time=2026-10-10T08:25-06:00", { ...cold, temperature: 3, windSpeed: 0.7, snowDepth: 0, wetness: 0.5, cloudCover: 0.1 }],
+  windy: ["at=262,-8&look=320,1.5,18&time=2026-10-10T08:25-06:00", { ...cold, temperature: 3, windSpeed: 5, snowDepth: 0, wetness: 0.5, cloudCover: 0.1 }],
   breath: ["at=61.3,-21.3,1.7&look=60,1.55,-20&" + noon, { ...base, precipitation: "none", intensity: 0, temperature: -22, windSpeed: 1 }, { x: 60, z: -20, heading: 60, speed: 4 }],
 };
 

@@ -35,5 +35,6 @@ export function mistiness(weather: Weather, time: number, humidity?: number): nu
   const season = smooth(238, 262, day) * (1 - smooth(322, 340, day));
   const damp = humidity === undefined ? Math.min(0.15 + 0.5 * season + 0.45 * wetness, 1) : smooth(0.84, 0.97, humidity);
   const amount = morning * still * mild * damp * (1 - 0.4 * cloudCover);
-  return amount < 0.03 ? 0 : amount;
+  // A trace nobody could see is none, so that nothing has to be drawn for it.
+  return Math.max(amount - 0.08, 0) / 0.92;
 }

@@ -42,6 +42,11 @@ test("mist lies on still, damp autumn mornings and nowhere else", () => {
   expect(mistiness({ ...still, precipitation: "rain", intensity: 0.4 }, october)).toBe(0);
   for (const time of ["2026-10-10T15:00-06:00", "2026-10-10T23:00-06:00", "2026-07-15T15:00-06:00"]) expect(mistiness(still, Date.parse(time)), time).toBe(0);
   expect(mistiness({ ...still, temperature: 11, wetness: 0 }, Date.parse("2026-07-15T06:30-06:00"))).toBeLessThan(0.15);
+  // A usual summer has none at any hour.
+  for (let hour = 0; hour < 24 * 90; hour++) {
+    const time = Date.parse("2026-06-01T00:00-06:00") + hour * 3600_000;
+    if (mistiness(typicalWeather(time), time) > 0) throw new Error(new Date(time).toISOString());
+  }
 });
 
 test("mist comes and goes without a jump, all year", () => {
