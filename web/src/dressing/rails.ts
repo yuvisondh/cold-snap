@@ -493,7 +493,8 @@ export function stairRails(stair: Stair, s: Shape, { c, mesh, short }: RailLook 
       const cuts = [p, ...[...rail, ...wall].map(([d]) => d).filter((d) => d > p + 0.03 && d < q - 0.03 && bent(d)).sort((x, y) => x - y), q];
       const [upper, lower] = edges.map((y) => cuts.map((d) => point(d, y(d)))) as [P3[], P3[]];
       if (upper.every(([, y], n) => y - lower[n]![1] < 0.06)) continue;
-      steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, 4);
+      // From further away the frame is thinner than a pixel.
+      if (s.near) steel().tube([...upper, ...[...lower].reverse(), upper[0]!], 0.008, 4);
       s.use("fence", mesh).at();
       for (let n = 1; n < cuts.length; n++) {
         const quad = [lower[n - 1]!, lower[n]!, upper[n]!, upper[n - 1]!];
