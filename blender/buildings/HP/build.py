@@ -1,16 +1,21 @@
 """Heating Plant: a high turbine hall and lower halls in green and red metal panels, a band of silver louvres,
 very large red doors at the east end, and a two-storey office part with a black entrance box."""
-GREEN, RED, DOOR, PALE, SILVER = "metal#2c5b48", "metal#a5243a", "metal#8a3038", "metal#c9ccbf", "metal#c0c4c4"
-SLATE, BLACK, GLASS, ROOF, STEEL = "metal#8b949c", "metal#1d1f20", "glass#4f6f70", "roof#b7b5ae", "metal#b9bcbd"
+GREEN, RED, DOOR, PALE, SILVER = "plastic#2c5b48", "plastic#a01730", "plastic#8a3038", "plastic#c9ccbf", "metal#c0c4c4"
+SLATE, BLACK, GLASS, ROOF, STEEL = "plastic#8b949c", "plastic#1d1f20", "glass#4f6f70", "roof#b7b5ae", "metal#b9bcbd"
+SILL = "concrete#b5ada0"
 
 LOUVRES, OVER = 4.6, 7.4  # Bottom and top of the louvre band.
 
 
 def panels(cell, material, w=1.25, h=0.62):
+    """Smooth coated panels with dark joints."""
     if cell.wall.b.level == 2:
         cell.fill(material)
+    elif cell.wall.b.level == 1:
+        cell.panels(material, 5.0, 2.5)
     elif cell.w > 0.03 and cell.h > 0.03:
-        cell.panels(material, w if cell.wall.b.level == 0 else 5.0, h if cell.wall.b.level == 0 else 2.5, gap=0.02, depth=0.025)
+        gap = [BLACK]  # The kit asks for the sheet behind the joints first.
+        cell.panels(lambda i, j: gap.pop() if gap else material, w, h, gap=0.022, depth=0.025)
 
 
 def band(cell, bay=1.35):
@@ -31,10 +36,14 @@ def band(cell, bay=1.35):
         wall.box(u - 0.035, u + 0.035, inner.v0, inner.v1, d, d + 0.14, SILVER)
 
 
-def door(cell, foot, high, leaves, around=RED):
-    """A steel door at the ground in a cell of panels; `foot` is the ground there."""
+def door(cell, foot, high, leaves, around=RED, above=None):
+    """A steel door at the ground in a cell of panels; `foot` is the ground there. With `above`, only a
+    strip over the door has the colour `around`."""
     low, leaf, over = cell.rows(foot - cell.v0, high, None)
-    low.fill(around)
+    if above:
+        over, rest = over.rows(0.4, None)
+        panels(rest, above)
+    low.fill(SILL)
     leaf.steel_doors(DOOR, leaves)
     panels(over, around, 2.0)
 
@@ -51,7 +60,7 @@ def east_end(b, wall):
             jamb, over_it = part.rows(foot - part.v0 + 2.55, None)
             panels(jamb, look)
             panels(over_it, GREEN if part.u0 < 4 else RED)
-    door(parts[2], foot, 2.15, 2)
+    door(parts[2], foot, 2.15, 2, above=GREEN)
     door(parts[6], foot, 4.4, 2)
     door(parts[8], foot, 2.15, 1)
     vents, red, green = louvres.cols(9.6, 2.45, None)

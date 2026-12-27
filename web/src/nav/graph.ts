@@ -39,7 +39,7 @@ export interface Entrance {
   kind: "main" | "yes" | "secondary" | "shop" | "parking" | "staircase" | "service" | "inside";
   x: number;
   z: number;
-  /** Nearest point of the City wall, as x and z. */
+  /** Where the door stands, as x and z: the modelled one, or else the nearest point of the City wall. */
   wall: [number, number];
   /** Compass degrees you face when you walk out. */
   facing: number;
@@ -51,7 +51,8 @@ export interface Entrance {
 export interface PathsFile {
   nodes: PathNode[];
   edges: PathEdge[];
-  places: Record<string, { entrances: Omit<Entrance, "x" | "z">[] }>;
+  /** `door` is the modelled door, as x, z and facing, where it is not the spot on the City wall. */
+  places: Record<string, { entrances: (Omit<Entrance, "x" | "z"> & { door?: [number, number, number] })[] }>;
 }
 
 export type XZ = [number, number];

@@ -47,6 +47,22 @@ def test_none_on_the_new_walks():
     assert inside(paved, ROWS) == 0
 
 
+def test_doors_are_free():
+    """From every door to the outside, 3 m straight out and half a metre to both sides."""
+    doors = [o for o in json.loads((DATA / "osm/openings.json").read_text()) if o["kind"] == "door"]
+    assert len(doors) > 100
+    ways = [LineString([(d["x"], d["z"]), (d["x"] + 3 * d["ax"], d["z"] + 3 * d["az"])]) for d in doors]
+    in_front = [w.buffer(max(1.5, d["width"] / 2 + 0.5), cap_style="flat") for w, d in zip(ways, doors)]
+    assert inside(in_front, [*LEFT, *ROWS]) == 0
+    assert not any(way.intersects(LineString(h)) for way in in_front for h in FILE["hedges"])
+
+
+def test_none_through_the_deck_of_the_solar_house():
+    """The rule needs the finished models, which are not in git. These two spruces are the ones it was made for."""
+    deck = Polygon([(-324, -196.5), (-308, -196.5), (-308, -193.9), (-324, -193.9)])
+    assert inside([deck], [*LEFT, *ROWS]) == 0
+
+
 def test_no_spruce_left_on_the_prairie():
     needles = [CITY["kinds"].index(k) for k in ("spruce", "bluespruce", "pine")]
     assert inside(areas("prairie"), [r for r in LEFT if r[2] in needles]) == 0

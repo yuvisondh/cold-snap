@@ -192,7 +192,9 @@ class Block:
     def __init__(self, row, ground, near_streets, near_lanes):
         self.id, area, height, zone = row["struct_id"], float(row["footprint_area"]), float(row["height_max"]), row["lu_code"] or ""
         faces = [[grid_to_world(*lonlat_to_grid(a, b), c) for a, b, c in face] for face in parse_faces(row["polygon"])]
-        self.planes = roofs(faces, area > 420)
+        ground_level = float(row["grd_elev_min_z"]) - ORIGIN_ELEV
+        # Some shapes come with their base plate. Where nothing stands above it, it is not a roof but the ground.
+        self.planes = [p for p in roofs(faces, area > 420) if p.slope[:2] != (0, 0) or p.slope[2] > ground_level + 0.7]
         if not self.planes:
             return
         self.kind = HOSPITAL if self.id == CHILDRENS_HOSPITAL else SHED if area < 62 and height < 5.5 else HOUSE if area < 420 and height < 11 else FLATS if zone.startswith(("M-", "DC", "MU")) and area < 6000 else HALL
@@ -201,7 +203,7 @@ class Block:
         points = np.array([p for line in self.walls for p in line] or [(*p.area.centroid.coords[0], 0) for p in self.planes])
         # The survey and the drawn ground differ by a few decimetres: the building keeps its height above the ground.
         low = min(ground(x, z) for x, z, _ in points)
-        self.shift = float(np.clip(low - (float(row["grd_elev_min_z"]) - ORIGIN_ELEV), -3, 3))
+        self.shift = float(np.clip(low - ground_level, -3, 3))
         self.foot = low
         self.x, self.z = points[:, 0].mean(), points[:, 1].mean()
         self.plan = unary_union([p.area for p in self.planes])
