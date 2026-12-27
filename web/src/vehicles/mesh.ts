@@ -235,10 +235,10 @@ export class Builder {
     for (let i = 0; i < position.count; i++) {
       const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
       const [nx, ny, nz] = [normal.getX(i), normal.getY(i), normal.getZ(i)];
-      const across = Math.hypot(nx, nz) || 1;
-      // Seen from above unless it is a wall: far from the origin, a slope's rounded normals would shift the picture from point to point.
+      // Seen from above unless it is a wall. Directions go in steps of 15 degrees: far from the origin, normals that differ a little would shift the picture from point to point.
+      const turn = Math.round((Math.atan2(nx, nz) * 12) / Math.PI) * (Math.PI / 12);
       if (Math.abs(ny) > 0.4) uv.set([x, z], i * 2);
-      else uv.set([(x * nz - z * nx) / across, y], i * 2);
+      else uv.set([x * Math.cos(turn) - z * Math.sin(turn), y], i * 2);
       const look = this.looks[i]!;
       colour.set([byte(look.open ?? 1), 0, byte(look.dirt ?? 0), byte(((x * 13.7 + z * 7.3) % 1 + 1) % 1)], i * 4);
     }
