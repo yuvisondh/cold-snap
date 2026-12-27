@@ -112,14 +112,16 @@ def footprints():
             standing.append(s)
     grounded = shapely.union_all([enclosed, *standing])
     well_inside = walls.intersection(grounded).difference(lay_ground.outdoors()).buffer(-0.5, join_style="mitre")
-    return walls, shapely.union_all([well_inside, *rooms(height)])
+    floors, sills = rooms(height)
+    return walls, well_inside.union(floors).difference(sills)
 
 
 def rooms(height):
     """Floors the ground would show on: rooms up to the wall itself, and the first metres behind every public door, because
-    some models stand outside the City's outline."""
+    some models stand outside the City's outline. And the sills: a hall's floor reaches 0.6 m out of its door, but there the
+    ground goes on."""
     solid = lay_ground.buildings().difference(lay_ground.outdoors())
-    out, floors = [], []
+    out, floors, sills = [], [], []
     for p in json.loads((HERE / "osm" / "indoor.json").read_text())["pieces"]:
         shell, *holes = [list(zip(r[::2], r[1::2])) for r in p["rings"]]
         low, top = (p["y"], p["y"]) if "y" in p else sorted((p["slope"][2], p["slope"][5]))
@@ -129,8 +131,17 @@ def rooms(height):
             out.append(floor.intersection(solid))
     for d in lay_ground.public_doors():
         behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
-        out.append(shapely.union_all([f for y, f in floors if abs(y - d["y"]) < 1.5 and f.intersects(behind)]).intersection(behind))
-    return out
+        level = [f for y, f in floors if abs(y - d["y"]) < 1.5]
+        out.append(shapely.union_all([f for f in level if f.intersects(behind)]).intersection(behind))
+        if not opens_on(d, level):
+            sills.append(lay_ground.before(d, 0, 0.7, d["width"] / 2 + 0.1))
+    return shapely.union_all(out), shapely.union_all(sills)
+
+
+def opens_on(door, floors):
+    """Whether a door leads from one building straight into the next."""
+    ahead = Point(door["x"] + door["ax"] * 1.2, door["z"] + door["az"] * 1.2)
+    return any(f.contains(ahead) for f in floors)
 
 
 def survey():

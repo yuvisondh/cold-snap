@@ -266,10 +266,14 @@ def test_the_rim_of_the_height_grid_is_the_survey():
 def test_no_ground_is_drawn_behind_public_doors():
     pairs = lambda ring: np.array(ring).reshape(-1, 2)  # noqa: E731
     gone = union_all([Polygon(pairs(r[0]), [pairs(h) for h in r[1:]]).buffer(0) for r in CITY["inside"]])
+    pieces = json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]
+    floors = [(p["y"], Polygon(pairs(p["rings"][0]))) for p in pieces if "y" in p]
     for d in lay_ground.public_doors():
         for back in (0.4, 1.2, 1.8):  # Interiors' floors go at least this deep.
             assert contains_xy(gone, d["x"] - d["ax"] * back, d["z"] - d["az"] * back), (d["place"], d["x"], d["z"], back)
-        assert not contains_xy(gone, d["x"] + d["ax"] * 0.2, d["z"] + d["az"] * 0.2), (d["place"], d["x"], d["z"], "in front")
+        between = any(abs(y - d["y"]) < 1.5 and f.contains(Point(d["x"] + d["ax"] * 1.2, d["z"] + d["az"] * 1.2)) for y, f in floors)  # From one building into the next.
+        for out in (0.1, 0.3, 0.6):
+            assert between or not contains_xy(gone, d["x"] + d["ax"] * out, d["z"] + d["az"] * out), (d["place"], d["x"], d["z"], out)
 
 
 def test_no_ground_is_drawn_on_the_floors_of_rooms():
