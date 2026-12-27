@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from "three/webg
 import meta from "../../../data/distance/shape.json";
 import { seeded } from "../world/random";
 import type { Piece } from "./arc";
+import { bends } from "./lie";
 
 /*
  * The first blocks beyond campus with their real roofs and outlines, and the fences between them.
@@ -132,7 +133,8 @@ const TEAL = [106, 168, 150], SAND = [186, 164, 140], METAL = [206, 208, 210], C
 /** Metres of wall for each bay of windows. */
 const BAY = [99, 3.5, 3.6, 5, 9];
 
-export function nearGeometry(data: Near): BufferGeometry {
+/** `ground` is the height of the ground as drawn, which the fences follow. */
+export function nearGeometry(data: Near, ground: (x: number, z: number) => number): BufferGeometry {
   const [cx, cz] = meta.middle as [number, number];
   const skin = new Skin();
   const pieces: Piece[] = [];
@@ -239,18 +241,33 @@ export function nearGeometry(data: Near): BufferGeometry {
     pieces.push({ angle: Math.atan2(origin[0] - cx, -(origin[2] - cz)), from, to: skin.index.length });
   }
 
+  // The file cuts straight fences every 9 m, with the height of a coarser ground than the one drawn. Here each is one again, cut where the drawn ground bends.
   const panels = data.fence.length / 6;
-  for (let i = 0; i < panels; i++) {
-    const v = (m: number) => data.fence[panels * m + i]! / 10;
+  const end = (i: number, m: number) => [cx + data.fence[panels * m + i]! / 10, cz + data.fence[panels * (m + 1) + i]! / 10] as const;
+  for (let i = 0, fences = 0; i < panels; i++, fences++) {
+    const [x, z] = end(i, 0);
+    let [x1, z1] = end(i, 3);
+    for (; i + 1 < panels; i++) {
+      const [[x2, z2], [x3, z3]] = [end(i + 1, 0), end(i + 1, 3)];
+      const bend = Math.abs((x1 - x) * (z3 - z) - (z1 - z) * (x3 - x)) / Math.hypot(x3 - x, z3 - z);
+      if (x2 !== x1 || z2 !== z1 || !(bend < 0.1) || Math.hypot(x3 - x, z3 - z) < Math.hypot(x1 - x, z1 - z)) break;
+      [x1, z1] = [x3, z3];
+    }
     const from = skin.index.length;
-    const high = 1.65 + (i % 3) * 0.06;
-    const [p, q] = [[cx + v(0), v(2) + high, cz + v(1)] as P3, [cx + v(3), v(5) + high, cz + v(4)] as P3];
-    const length = Math.hypot(q[0] - p[0], q[2] - p[2]);
+    const high = 1.65 + (fences % 3) * 0.06;
+    const length = Math.hypot(x1 - x, z1 - z);
     const luck = random();
     const tint = paint(CEDAR.map((c) => c * (0.8 + 0.4 * luck)), LOOK.fence);
-    // Heights along the fence count from its own foot at either end.
-    skin.wall(p, q, p[1] - high - 0.2, q[1] - high - 0.2, tint, p[1] - high, [0, length], [[0, high, 9, luck], [0, high + q[1] - p[1], 9, luck]]);
-    pieces.push({ angle: Math.atan2(p[0] - cx, -(p[2] - cz)), from, to: skin.index.length });
+    const foot = (share: number) => ground(x + (x1 - x) * share, z + (z1 - z) * share);
+    const post = (share: number): P3 => [x + (x1 - x) * share, foot(share) + high, z + (z1 - z) * share];
+    let last = 0;
+    for (const share of [...bends(foot, length), 1]) {
+      const [p, q] = [post(last), post(share)];
+      // Heights along the fence count from its own foot at either end.
+      skin.wall(p, q, p[1] - high - 0.2, q[1] - high - 0.2, tint, p[1] - high, [last * length, share * length], [[0, high, 9, luck], [0, high + q[1] - p[1], 9, luck]]);
+      last = share;
+    }
+    pieces.push({ angle: Math.atan2(x - cx, -(z - cz)), from, to: skin.index.length });
   }
   const geometry = skin.geometry();
   geometry.userData.pieces = pieces;
