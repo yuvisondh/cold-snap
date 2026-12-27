@@ -18,6 +18,8 @@ export interface Report {
   state: "live" | "saved" | "typical";
   /** Gust speed over mean speed, 1 or more. */
   gustiness?: number;
+  /** Relative humidity, 0 to 1. Decides whether mist forms. */
+  humidity?: number;
 }
 
 const HOUR = 3600_000;
@@ -93,7 +95,7 @@ export function fromOpenMeteo(json: unknown): Report | null {
   row.wetness = replay(json, "", { snowDepth: row.snowDepth, wetness: 0 }, at).wetness;
   const gusts = number(dig(json, "current", "wind_gusts_10m"), 0, 90);
   return {
-    weather: withoutHumidity(row), source: "Open-Meteo", at, state: "live",
+    weather: withoutHumidity(row), source: "Open-Meteo", at, state: "live", humidity: row.humidity,
     gustiness: gusts === null ? 1.4 : Math.min(Math.max(gusts / Math.max(row.windSpeed, 1), 1), 2.2),
   };
 }
@@ -115,7 +117,7 @@ export function fromAirport(json: unknown): Report | null {
   const precipitation = /snow|flurr|pellet|ice crystal/.test(words) ? "snow" : /rain|drizzle|shower|thunder/.test(words) ? "rain" : "none";
   const intensity = /heavy/.test(words) ? 0.7 : /light|drizzle|flurr|ice crystal/.test(words) ? 0.12 : 0.35;
   return {
-    source: "Environment Canada", at, state: "live", gustiness: 1.4,
+    source: "Environment Canada", at, state: "live", gustiness: 1.4, humidity,
     weather: {
       temperature, windSpeed, feelsLike: feelsLike(temperature, windSpeed, humidity),
       windFrom: (number(now("wind", "bearing", "value", "en"), 0, 360) ?? usual.windFrom) % 360,
