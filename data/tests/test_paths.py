@@ -216,3 +216,21 @@ def test_nodes_indoors_have_the_height_of_their_floor():
     """After every change of indoor.json, door_lines.py writes these heights again."""
     old = [n for n, y in door_lines.load("osm/indoor.json")["nodes"] if GRAPH["nodes"][n].get("y") != y]
     assert not old, f"{len(old)} heights are out of date: run data/door_lines.py"
+
+
+def test_no_outdoor_line_crosses_an_upright_side_of_a_ramp():
+    """Ways cut into the ground have walls or drops at their sides: people walk round the open end. Corridors may pass above."""
+    walls = []
+    for r in json.loads((DATA / "osm" / "streets.json").read_text())["ramps"]:
+        middle = np.array(r["p"]).reshape(-1, 2)
+        for (a, b), sides in zip(zip(middle, middle[1:]), zip(*(zip(r[k], r[k][1:]) for k in "flr"))):
+            # Left of a way going along (dx, dz) is (dz, -dx).
+            left = np.array([b[1] - a[1], a[0] - b[0]]) / np.hypot(*(b - a)) * (r["w"] / 2 + 0.15)
+            floor, *rims = sides
+            walls += [LineString([a + side * left, b + side * left]) for side, rim in zip((1, -1), rims)
+                      if max(rim[0] - floor[0], rim[1] - floor[1]) > 0.35]
+    assert len(walls) > 50
+    tree = STRtree(walls)
+    lines = {i: LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])]) for i, e in enumerate(EDGES) if e["kind"] != "indoor"}
+    crossed = [(EDGES[i]["a"], EDGES[i]["b"]) for i, line in lines.items() if len(tree.query(line, predicate="intersects"))]
+    assert not crossed, crossed
