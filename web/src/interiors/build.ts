@@ -118,31 +118,37 @@ export class Builder {
   }
 }
 
-/** Puts the triangles of several cells into one geometry. */
-export function join(parts: Part[]): BufferGeometry {
+/** Does all the steps of a piece of work at once. */
+export function whole<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** Puts the triangles of several cells into one geometry, in steps of one cell. */
+export function* join(parts: Part[]): Generator<void, BufferGeometry> {
+  const corners = parts.reduce((sum, p) => sum + p.position.length / 3, 0);
   const geometry = new BufferGeometry();
-  const merge = <T extends Float32Array | Uint8Array | Uint32Array>(name: keyof Part, Type: new (n: number) => T): T => {
-    const all = new Type(parts.reduce((sum, p) => sum + p[name].length, 0));
-    let at = 0;
-    for (const p of parts) {
-      all.set(p[name], at);
-      at += p[name].length;
-    }
-    return all;
-  };
-  geometry.setAttribute("position", new BufferAttribute(merge("position", Float32Array), 3));
-  geometry.setAttribute("normal", new BufferAttribute(merge("normal", Float32Array), 3));
-  geometry.setAttribute("uv", new BufferAttribute(merge("uv", Float32Array), 2));
-  geometry.setAttribute("tint", new BufferAttribute(merge("tint", Uint8Array), 4, true));
-  geometry.setAttribute("color", new BufferAttribute(merge("color", Uint8Array), 4, true));
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(corners * 3), 3));
+  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(corners * 3), 3));
+  geometry.setAttribute("uv", new BufferAttribute(new Float32Array(corners * 2), 2));
+  geometry.setAttribute("tint", new BufferAttribute(new Uint8Array(corners * 4), 4, true));
+  geometry.setAttribute("color", new BufferAttribute(new Uint8Array(corners * 4), 4, true));
   // This attribute packs plain numbers into halves by itself. Numbers packed before would arrive as thousands.
-  geometry.setAttribute("indoor", new Float16BufferAttribute(merge("indoor", Float32Array), 4));
-  const index = merge("index", Uint32Array);
+  geometry.setAttribute("indoor", new Float16BufferAttribute(new Float32Array(corners * 4), 4));
+  const index = new Uint32Array(parts.reduce((sum, p) => sum + p.index.length, 0));
+  yield;
   let [at, first] = [0, 0];
   for (const p of parts) {
-    for (let i = 0; i < p.index.length; i++) index[at + i]! += first;
+    for (const name of ["position", "normal", "uv", "tint", "color", "indoor"] as const) {
+      const { array, itemSize } = geometry.getAttribute(name) as BufferAttribute;
+      array.set(p[name], first * itemSize);
+    }
+    for (let i = 0; i < p.index.length; i++) index[at + i] = p.index[i]! + first;
     at += p.index.length;
     first += p.position.length / 3;
+    yield;
   }
   geometry.setIndex(new BufferAttribute(index, 1));
   return geometry;

@@ -57,6 +57,9 @@ export class Clouds {
   private readonly shadowMap = texture(this.shadowTarget.texture);
   /** The high ice cloud of the day: how much of it, its angle to the wind, and how drawn out it is. */
   private readonly ice = perFrame(new Vector3());
+  /** Where the wind blows to up there: without the gusts at the ground, and the same for all pieces of one sky. */
+  private readonly along = perFrame(new Vector2(1, 0));
+  private readonly heading = new Vector2(1, 0);
   /** How far the wind has carried the clouds since the start, in metres. */
   private readonly blown = new Vector2();
   private tile = 0;
@@ -176,17 +179,17 @@ export class Clouds {
       // Behind them, thin ice cloud, or the great sheet of a chinook with its clear band over the mountains.
       const sheetAt = reach(up, mix(float(HIGH), float(4600), light.arch)).toVar();
       const place = d.xz.mul(sheetAt).toVar();
-      const q = place.sub(light.drift.mul(1.6)).toVar();
+      const carried = light.drift.sub(this.late).toVar();
+      const q = place.sub(carried.mul(1.6)).toVar();
       const [cos, sin] = [this.ice.y.cos().toVar(), this.ice.y.sin().toVar()];
-      const breeze = shared.wind.add(vec2(0.01, 0)).normalize().toVar();
-      const wind = vec2(breeze.x.mul(cos).sub(breeze.y.mul(sin)), breeze.x.mul(sin).add(breeze.y.mul(cos))).toVar();
+      const wind = vec2(this.along.x.mul(cos).sub(this.along.y.mul(sin)), this.along.x.mul(sin).add(this.along.y.mul(cos))).toVar();
       // On some days streaks along the wind, bent, broken up and gathered in patches, on others soft veils, on many nothing.
       const bend = texture3D(this.noise, vec3(q.x.div(61000), 0.9, q.y.div(61000))).level(BASE).r.sub(0.5).toVar();
       const streak = vec2(q.dot(wind).div(mix(float(15000), float(26000), this.ice.z)), q.dot(vec2(wind.y.negate(), wind.x)).div(13000).add(bend.mul(0.7))).toVar();
       const coarse = texture3D(this.noise, vec3(streak.x, streak.y, 0.2)).level(BASE).r;
       const fine = texture3D(this.noise, vec3(streak.x.mul(2.3), streak.y.mul(2.6), 0.7)).level(BASE);
       const ice = smoothstep(float(0.55).sub(light.cover.mul(0.35)), 1.3, coarse.mul(0.66).add(fine.r.mul(0.2)).add(fine.g.mul(0.14)).add(bend.mul(0.5))).mul(mix(this.ice.x.mul(0.36), float(0.6), light.cover.mul(light.cover)));
-      const edge = texture3D(this.noise, vec3(place.y.div(52000), 0.61, light.drift.x.div(90000))).level(BASE).r.sub(0.5).mul(9000);
+      const edge = texture3D(this.noise, vec3(place.y.div(52000), 0.61, carried.x.div(90000))).level(BASE).r.sub(0.5).mul(9000);
       const sheet = smoothstep(-19500, -14500, place.x.add(edge)).mul(fine.g.mul(0.35).add(coarse.mul(0.25)).add(0.55)).mul(0.97);
       const cover = mix(ice, sheet, light.arch).mul(near.div(90000).negate().exp()).toVar();
       const thick = mix(float(1), sheet.oneMinus().mul(0.75).add(0.25), light.arch);
@@ -215,11 +218,12 @@ export class Clouds {
     this.skies = this.tile = 0;
   }
 
-  /** Paints the next `pieces` of sky, or all of it at once. */
-  update(renderer: WebGPURenderer, atOnce: boolean, pieces = 1): void {
-    if (!atOnce && !pieces) return;
+  /** Paints the next `pieces` of sky, or all of it at once. Tells when nothing shows any more of a sky with other clouds. */
+  update(renderer: WebGPURenderer, atOnce: boolean, pieces = 1): boolean {
+    let changed = false;
+    if (!atOnce && !pieces) return changed;
     aside(renderer, () => {
-      this.shadowPass.run(renderer, this.shadowTarget);
+      if (atOnce || this.tile % 2 === 0) this.shadowPass.run(renderer, this.shadowTarget);
       const side = Math.sqrt(this.tiles);
       const tile = this.size / side;
       const cover = light.cover.value;
@@ -230,6 +234,7 @@ export class Clouds {
           this.covered = cover;
           this.moved.value.copy(light.drift.value).sub(this.painted);
           this.painted.copy(light.drift.value);
+          this.along.value.copy(this.heading);
           this.renew.value = Math.max(1 / ++this.skies, 0.35);
         }
         this.late.value.copy(light.drift.value).sub(this.painted);
@@ -243,6 +248,7 @@ export class Clouds {
         if (++this.tile < this.tiles) continue;
         // A finished sky fades in while the next one is painted.
         this.tile = 0;
+        changed ||= atOnce || this.skies === 2;
         this.turn = (this.turn + 1) % 8;
         this.offset.value = this.turn * 5.588238;
         this.older.value = atOnce ? into.texture : this.newer.value;
@@ -253,10 +259,13 @@ export class Clouds {
       light.cover.value = cover;
     });
     this.blend.value = (this.tile + 1) / this.tiles;
+    return changed;
   }
 
   /** Moves the clouds with the wind at their height, which is stronger than at the ground. Every day has its own sky. */
-  drift(dt: number, time: number): void {
+  drift(dt: number, time: number, windFrom: number): void {
+    const to = ((windFrom + 180) * Math.PI) / 180;
+    this.heading.set(Math.sin(to), -Math.cos(to));
     this.blown.addScaledVector(shared.wind.value as Vector2, 3 * dt);
     // One day turns into the next without a jump: at most 60 km in 24 hours, slower than any wind.
     const days = time / 86_400_000;
