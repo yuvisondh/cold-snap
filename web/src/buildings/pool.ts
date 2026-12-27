@@ -1,5 +1,6 @@
 import { Mesh, type BufferAttribute, type Material } from "three/webgpu";
-import { attributes, join, type Part } from "./parts";
+import { attributes } from "./geometry";
+import { join, type Part } from "./parts";
 
 /**
  * Many still things drawn as one mesh per material family. Each belongs to an owner

@@ -1,8 +1,9 @@
 import { BufferGeometry, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
 import type { Module, World } from "../world/world";
 import { cityParts } from "./city";
+import { geometryOf } from "./geometry";
 import { listModels, loadModel, type Model } from "./models";
-import { geometryOf, join, type Part } from "./parts";
+import { join, type Part } from "./parts";
 import { Pool } from "./pool";
 
 /** University station: drawn by the vehicles module, inside and out. */
@@ -87,7 +88,10 @@ export async function create(world: World): Promise<Module> {
       const seen = new Mesh(geometry, parts.map((p) => material(p.family)));
       seen.receiveShadow = true;
       const bare = new BufferGeometry().setAttribute("position", shade.getAttribute("position")).setIndex(shade.index);
-      place(id, { level, seen, caster: shadowOnly(new Mesh(bare, caster)) });
+      const thrown = shadowOnly(new Mesh(bare, caster));
+      // The old level stays in view until the new one can be drawn without holding up a frame.
+      await Promise.all([world.prepare(seen), world.prepare(thrown)]);
+      place(id, { level, seen, caster: thrown });
     } catch (error) {
       console.warn(error);
     }
