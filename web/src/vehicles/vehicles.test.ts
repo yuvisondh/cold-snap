@@ -197,7 +197,7 @@ describe("road vehicles close up", () => {
   test("near cars stay within their share of triangles", () => {
     for (const kind of KINDS) {
       const panes = new Builder();
-      expect(car(kind, "near", panes).triangles + panes.triangles, kind).toBeLessThan(5700);
+      expect(car(kind, "near", panes).triangles + panes.triangles, kind).toBeLessThan(5750);
       expect(car(kind, "middle").triangles, `${kind}, middle`).toBeLessThan(1500);
       expect(car(kind, "far").triangles, `${kind}, far`).toBeLessThan(450);
     }

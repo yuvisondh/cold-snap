@@ -111,6 +111,8 @@ const TAIL_DARK = M(0x4a0508, 0.08, 0, { lamp: [1, 0.12] });
 const REVERSE = M(0xb9bbbd, 0.12, 0.2);
 /** Rubber round the windows. */
 const SEAL = M(0x08090a, 0.5);
+/** The dull black edge of a rear window. */
+const BORDER = M(0x050506, 0.95);
 const MIRROR = M(0x8b959c, 0.05, 0.95);
 const LINING = M(0x1b1c1f, 0.95, 0, { open: INDOORS });
 const SEAT = M(0x2b2c30, 0.9, 0, { open: INDOORS });
@@ -218,7 +220,7 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     if (j >= 7) {
       if (s < solidFrom) return GLASS;
       // The rounded edge of the rear window is black: too steep for snow to stay, it would leave a slit to see through.
-      if (s > solidTo && kind !== "van") return near && j === 7 ? SEAL : GLASS;
+      if (s > solidTo && kind !== "van") return near && j === 7 ? BORDER : GLASS;
     }
     return PAINT;
   };
@@ -310,7 +312,8 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
   if (glass) {
     glass.sheet(at.length, rows.length, (k, j) => {
       const [x, y] = sections[k]![rows[j]!]!;
-      return [x * 0.985, y - 0.01, zAt(at[k]!)];
+      // The rear window reaches under its black edge.
+      return [x * (rows[j]! > 6 ? 1.02 : 0.985), y - 0.01, zAt(at[k]!)];
     }, (k, j) => (look(k, rows[j]!) === GLASS && !(rows[j]! >= 7 && at[k]! < solidFrom - 1e-6) ? PANE : null), true, 0.95);
     // The windscreen is a finer sheet, which shows where the wipers go.
     const foot = roof[0]![0];
