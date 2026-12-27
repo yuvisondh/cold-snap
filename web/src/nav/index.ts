@@ -126,6 +126,7 @@ export class Nav {
       toId: typeof to === "string" ? to : null,
       heightAt: heightAt ?? (() => 0),
       grounded: (node) => !this.nodes[node]!.layer,
+      floorOf: (node) => this.nodes[node]!.y,
     };
   }
 
@@ -266,7 +267,7 @@ export class Nav {
       const forward = e.b === node;
       node = forward ? e.a : e.b;
       const choice = this.near[node]!.filter((i) => this.edges[i]!.kind === "outdoor").length > 2;
-      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward), choice });
+      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward), choice, whole: true });
     }
     const start = first.get(node)!;
     if (start.leg) legs.push(start.leg);

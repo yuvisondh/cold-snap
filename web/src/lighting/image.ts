@@ -13,6 +13,7 @@ import { aside, Pass, perFrame, swappable, target, type Float, type Vec2, type V
 import { light } from "./light";
 import { Occlusion } from "./occlusion";
 import type { Beams } from "./haze";
+import type { GroundMist } from "./mist";
 
 const BASE = float(0);
 const HALTON = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5] as const);
@@ -26,6 +27,7 @@ export interface ImageParts {
   temporal: boolean;
   bloom: boolean;
   beams: ((depth: DepthTexture, eye: Eye) => Beams) | null;
+  mist: ((depth: DepthTexture, eye: Eye) => GroundMist) | null;
   /** Whether somebody's shadow crosses a place on the ground, 0 or 1. */
   crossed: ((place: Vec3) => Float) | null;
   /** The renderer stores near as 1 and far as 0. */
@@ -47,6 +49,7 @@ export class Image {
   private readonly meters = [target("meter a", 1, 1), target("meter b", 1, 1)] as const;
   private readonly occlusion: Occlusion | null;
   private readonly beams: Beams | null;
+  private readonly mist: GroundMist | null;
   private readonly combine: Pass;
   private readonly settle: Pass;
   private readonly first: Pass;
@@ -85,6 +88,7 @@ export class Image {
 
     this.occlusion = parts.occlusion && temporal ? new Occlusion(this.depth, this.eye, this.drawn.textures[1]!) : null;
     this.beams = parts.beams && temporal ? parts.beams(this.depth, this.eye) : null;
+    this.mist = parts.mist && temporal ? parts.mist(this.depth, this.eye) : null;
     this.combine = new Pass("combine", this.combined());
     this.settle = new Pass("smooth over time", temporal ? this.settled() : texture(this.lit.texture, uv()));
     this.first = new Pass("glow first", this.brightest());
@@ -101,7 +105,7 @@ export class Image {
     return Fn(() => {
       const place = uv();
       const colour = colours.sample(place).level(BASE).rgb.toVar();
-      if (this.occlusion || this.beams) {
+      if (this.occlusion || this.beams || this.mist) {
         const depth = depths.sample(place).level(BASE).r;
         const p = (getViewPosition as unknown as (place: Vec2, depth: Float, back: unknown) => Vec3)(place, depth as unknown as Float, this.eye.unproject).toVar();
         const distance = p.z.negate().toVar();
@@ -113,6 +117,7 @@ export class Image {
           const ambient = shade.x.mul(this.occlusion.touchAt(distance).pow(1.5)).mul(0.9).add(0.1);
           colour.mulAssign(float(1).sub(share.x.mul(ambient.oneMinus()).mul(clear)).sub(share.y.mul(shade.y.oneMinus())).max(0));
         }
+        if (this.mist) colour.assign(this.mist.over(colour, place, distance));
         if (this.beams) colour.addAssign(this.beams.at(place, distance));
       }
       // Guards against a broken pixel, which would otherwise spread through the glow.
@@ -260,6 +265,7 @@ export class Image {
     this.falling.setSize(w, h);
     this.occlusion?.setSize(w, h);
     this.beams?.setSize(w, h);
+    this.mist?.setSize(w, h);
     this.eye.size.value.set(w, h);
     for (const each of this.history) each.setSize(width, height);
     this.glows.forEach((each, i) => each.setSize(Math.max(width >> (i + 1), 2), Math.max(height >> (i + 1), 2)));
@@ -321,6 +327,7 @@ export class Image {
 
       this.occlusion?.run(renderer);
       this.beams?.run(renderer);
+      this.mist?.run(renderer);
       this.combine.run(renderer, this.lit);
       const [into, from] = this.turn % 2 ? [this.history[1], this.history[0]] : [this.history[0], this.history[1]];
       this.past.value = from.texture;
