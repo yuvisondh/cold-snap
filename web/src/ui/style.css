@@ -76,7 +76,7 @@
 .side:hover, .line:is(button):hover { background: var(--line); }
 #ui button:disabled { opacity: 0.5; cursor: default; }
 .line { width: 100%; min-height: 2.9rem; padding: 0.4rem 0.6rem 0.3rem; border-radius: 1rem; display: flex; align-items: center; gap: 0.75rem; line-height: 1.2; transition: background 0.15s; }
-.line b { flex: 1; font-weight: 550; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.line b { flex: 1; font-weight: 550; min-width: 0; text-wrap: balance; }
 .line:has(.course) > span:first-of-type { flex: 1; }
 .line .icon { color: var(--accent); }
 .none { padding: 0.5rem 0.6rem; }
@@ -197,7 +197,7 @@ button.cue.way { min-width: 0; gap: 0.6rem; padding-block: 0.3rem; }
 #surface summary { min-height: 2.9rem; display: flex; align-items: center; font-weight: 600; cursor: pointer; border-radius: 1rem; }
 #surface summary::-webkit-details-marker { display: none; }
 #surface summary::after { content: ""; margin: 0 0.3rem 0.2rem auto; width: 0.5rem; height: 0.5rem; border: solid var(--mute); border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate 0.2s; }
-#surface details[open] summary::after { rotate: 225deg; }
+#surface details[open] > summary::after { rotate: 225deg; }
 #surface details > div { padding: 0.2rem 0 1rem; }
 #surface .stack + details { margin-top: 0.5rem; }
 .shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; }

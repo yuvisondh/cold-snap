@@ -134,7 +134,8 @@ const WORLD = {
     await face(p, "lost"); await see("lost");
     // A new way is planned, and whoever stands still is asked what they want.
     await face(p, "pause"); await press(p, "End");
-    await stand(p, 423.9, -262, 200, 10); await see("station");
+    // On the platform, where the next train is all there is to know.
+    await stand(p, 442.1, -221.3, 200, 5); await face(p, "rest"); await see("station");
   },
   panels: async (p, see) => {
     await p.keyboard.press("r"); await face(p, "today"); await p.waitForTimeout(800); await see("today");

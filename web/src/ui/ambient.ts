@@ -12,14 +12,15 @@ import { save as record } from "./saves";
 import { bring, close, inWorld, map, open, opened, say, sheet, type Face } from "./screen";
 import { STATION, type Spot } from "./search";
 import { now, save, saved, state, touch } from "./state";
+import { across, PLATFORM } from "../vehicles/place";
 
 /*
  * Brings each thing when its moment comes and takes it away again. Looks at the person a few times a second;
  * moments.ts decides which moment it is.
  */
 const BEAT = 0.15;
-/** Metres from the station's middle and from a bus stop where the next departure shows. */
-const PLATFORM = 45;
+/** Metres from the platform and from a bus stop where the next departure shows. */
+const BESIDE = 10;
 const STOP = 14;
 
 /** The next train each way. */
@@ -121,7 +122,9 @@ function beat(): void {
 
 /** The station, or the bus stop someone stands at, with what leaves from it next. */
 function stopHere({ x, z }: { x: number; z: number }): typeof stop {
-  const [near] = stopsNear(x, z, PLATFORM).filter((s) => s.kind === "train" || Math.hypot(s.x - x, s.z - z) < STOP);
+  const [along, side] = across(x, z);
+  const station = along > PLATFORM.start - BESIDE && along < PLATFORM.end + BESIDE && side > PLATFORM.west - BESIDE && side < PLATFORM.east + BESIDE;
+  const near = stopsNear(x, z, station ? 150 : STOP).find((s) => !station || s.kind === "train");
   if (!near) return null;
   const next = near.kind === "train" ? nextTrains()[0] : nextDepartures(near.id, now(), undefined, 1)[0];
   return next ? { stop: near, next } : null;
