@@ -56,6 +56,8 @@ export interface MappedStreets {
   ramps: { p: number[]; w: number; f: number[]; l: number[]; r: number[]; end: boolean }[];
   lamps: LampRow[];
   things: { k: string; x: number; z: number; h: number; n?: number; t?: string; c?: string }[];
+  /** Shovelled heaps at the corners of lawns: x, z, radius. */
+  heaps: CityStreets["heaps"];
 }
 
 export interface Tracks {
@@ -314,7 +316,8 @@ export class Heights {
     const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
     const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
     const trail = hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4);
-    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail));
+    const fresh = smooth((this.noiseAt(x * 0.23, z * 0.23, 3) + 0.2) / 0.4);
+    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail, fresh));
   }
 
   /** One 32 m square of the map, if it is here. */
@@ -365,16 +368,18 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0): number {
-  const edge = s.clear + lumps * 0.16 + slow * 0.12;
+export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+  const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
   const open = smooth(-s.clear - 0.5);
-  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
-  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (1 + 0.32 * clods);
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / (0.95 - 0.55 * fresh)) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  // Old banks have sunk and gone smooth, fresh ones are high and broken into blocks. Tracks cut through both.
+  const blocks = 0.1 * clods + fresh * 0.7 * (smooth((clods - 0.02) / 0.14) - 0.35);
+  const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (0.75 + 0.45 * fresh) * (1 + blocks);
   // Shovelled edge beside walks.
-  const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.5) / 0.55) * smooth((-s.low - 0.4) / 0.8);
+  const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.6 + 0.1 * fresh) / (0.75 - 0.2 * fresh)) * smooth((-s.low - 0.4) / 0.8) * (1 - 0.85 * trail);
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
-  const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5);
+  const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);
   // Wedge the wind leaves on paving along walls, here and there. Below a roof the distance is 0 and nothing lies.
   const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
   return Math.max(lawn + walk + wedge, road) - 0.03;

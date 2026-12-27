@@ -104,7 +104,7 @@ describe("ramps", () => {
 });
 
 describe("ploughed heaps", () => {
-  const { heaps } = read<CityStreets>("city/streets.json");
+  const heaps = [...read<CityStreets>("city/streets.json").heaps, ...mapped.heaps];
   const base = (x: number, z: number) => heights.base(x, z);
   const heapAt = heapHeights(heaps, base);
 
@@ -137,9 +137,9 @@ describe("ploughed heaps", () => {
   });
 
   test("are gone without snow", () => {
-    for (const [x, z] of heaps) {
+    for (const [x, z, radius] of heaps) {
       expect(heapAt(x, z, 0)).toBe(0);
-      expect(heapAt(x, z, 0.2)).toBeGreaterThan(0.4);
+      expect(heapAt(x, z, 0.2)).toBeGreaterThan(radius * 0.25);
     }
     expect(heapAt(60, -20, 0.2)).toBe(0);
   });

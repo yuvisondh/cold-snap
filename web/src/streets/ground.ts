@@ -122,6 +122,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Old tracks of people and animals across the lawns. */
   const trail = (p: V2): Float => hump(bumps(p.mul(0.5) as unknown as V2).y.div(TRAIL) as unknown as Float)
     .mul(bumps(p.mul(0.13) as unknown as V2).w.mul(4).clamp(0, 1)) as unknown as Float;
+  /** Stretches of a few metres where a bank was ploughed lately, against old ones that have sunk and gone smooth. */
+  const freshly = (p: V2): Float => ease(bumps(p.mul(0.23) as unknown as V2).w.add(0.2).div(0.4) as unknown as Float);
   const openLawn = (m: V4): Float => ease(m.y.negate().sub(0.5) as unknown as Float);
 
   /** Metres of snow; the same sums as `lying` in heights.ts. The rim of the snow needs no `shaped` drifts and tracks. */
@@ -131,14 +133,18 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const low = m.x;
     const clear = m.y;
     const wall = select(m.z.greaterThan(0), 1.6, m.z.negate());
-    const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
+    const clods = bumps(p.mul(3.1) as unknown as V2).w;
+    const fresh = freshly(p);
+    const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12)).add(fresh.mul(clods).mul(0.22));
     const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
-    const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(trail(p).mul(0.4))) : float(0);
-    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
-    const pushed = sqrt(snow).mul(1.15).min(0.75).mul(bumps(p.mul(3.1) as unknown as V2).w.mul(0.32).add(1));
-    const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
+    const track = shaped ? trail(p) : float(0);
+    const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(track.mul(0.4))) : float(0);
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(fresh.mul(0.55).sub(0.95)) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
+    const blocks = clods.mul(0.1).add(fresh.mul(0.7).mul(ease(clods.sub(0.02).div(0.14) as unknown as Float).sub(0.35)));
+    const pushed = sqrt(snow).mul(1.15).min(0.75).mul(fresh.mul(0.45).add(0.75)).mul(blocks.add(1));
+    const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.6).add(fresh.mul(0.1)).div(fresh.mul(-0.2).add(0.75)) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float)).mul(track.mul(-0.85).add(1));
     const full = m.w.mul(2).sub(1).max(0);
-    const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float));
+    const bank = pushed.mul(n.w.mul(0.55).add(0.75)).mul(hump(low.sub(0.25).sub(n.y.mul(0.25)).div(0.95) as unknown as Float)).mul(ease(full.mul(1.6).sub(0.5) as unknown as Float)).mul(track.mul(-0.6).add(1));
     const wedge = snow.mul(1.15).mul(ease(wall.div(0.05) as unknown as Float)).mul(ease(clear.div(0.3) as unknown as Float)).mul(ease(wall.div(n.w.mul(0.6).add(1.05)).oneMinus() as unknown as Float)).mul(ease(n.y.add(0.12).div(0.3) as unknown as Float));
     return max(lawn.add(walk).add(wedge), bank).sub(0.03) as unknown as Float;
   };
@@ -146,7 +152,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   /** Height of the snow sheet: it sinks to a film towards its rim, so that nothing there counts as a gap. The same step as `settled` in heights.ts. */
   const settled = (snow: Float): Float => max(snow, 0).mul(smoothstep(0.015, 0.08, snow)) as unknown as Float;
 
-  /** Dirt and wear handed to the materials: openness, wear, dirt, extra low spot. */
+  /** Dirt and wear handed to the materials: openness, wear, dirt, and for the ground an extra low spot, for snow how freshly a plough has broken it. */
   const groundWear = varying(vec4(1, 0, 0, 0), "vGroundWear");
   const snowWear = varying(vec4(1, 0, 0, 0), "vSnowWear");
   /** The same sum as `crumbled` below, without its finest crumbs. Per vertex, because the ground has no room for another texture per pixel. */
@@ -195,8 +201,10 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const low = m.x;
       const clear = m.y;
       const dirt = smoothstep(-1.1, 0.7, low).mul(smoothstep(0.02, 0.2, m.w)).mul(bumps(p as unknown as V2).w.mul(0.2).add(0.42));
-      const trodden = smoothstep(0.9, 0.1, clear.negate()).mul(0.8).max(trail(p as unknown as V2).mul(openLawn(m as unknown as V4)).mul(0.75));
-      snowWear.assign(vec4(1, trodden, dirt.mul(keep), 0));
+      // Boots leave marks along the rim of a walk and where tracks cut through the bank, not on the bank itself.
+      const trodden = smoothstep(0.3, 0.05, clear.negate().add(bumps(p as unknown as V2).w.mul(0.15))).mul(0.8).max(trail(p as unknown as V2).mul(smoothstep(0, 0.2, clear.negate())).mul(0.75));
+      const banked = max(hump(clear.negate().sub(0.5).div(0.75) as unknown as Float).mul(step(low, -0.4)), hump(low.sub(0.25).div(1.1) as unknown as Float).mul(smoothstep(0.02, 0.2, m.w)));
+      snowWear.assign(vec4(1, trodden, dirt.mul(keep), freshly(p as unknown as V2).mul(banked).mul(keep)));
       // Beyond the detailed map the ground itself turns white, so sink out of sight.
       height.assign(select(keep.lessThan(0.02), height.sub(0.25), height));
     } else {

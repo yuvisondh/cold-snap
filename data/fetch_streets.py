@@ -893,6 +893,29 @@ def snow_heaps(kinds, area, stalls, foot):
     return out
 
 
+def corner_heaps(clear, foot, free):
+    """Shovels turn at the corners of lawns and leave their load there: x, z, radius."""
+    chance = random.Random(8)
+    lines = STRtree(foot)
+    out = []
+    for ring in [r for p in polygons(clear.simplify(0.3)) for r in (p.exterior, *p.interiors)]:
+        coords = np.array(ring.coords)[:-1]
+        for a, b, c in zip(np.roll(coords, 1, 0), coords, np.roll(coords, -1, 0)):
+            if min(math.dist(a, b), math.dist(b, c)) < 3:
+                continue
+            u, v = (a - b) / math.dist(a, b), (c - b) / math.dist(b, c)
+            narrow = math.acos(max(min(float(u @ v), 1), -1)) / 2
+            if not math.radians(20) < narrow < math.radians(62):
+                continue
+            radius = chance.uniform(0.9, 1.4)
+            x, z = b + (u + v) / np.linalg.norm(u + v) * (radius * 0.8 + 0.1) / math.sin(narrow)
+            spot = Point(x, z)
+            if (chance.random() < 0.75 and clear.distance(spot) > radius * 0.7 and all(math.dist((x, z), h[:2]) > 9 for h in out)
+                    and not len(lines.query(spot, "dwithin", distance=radius * 1.25 + 0.3)) and free(x, z, radius * 0.8)):
+                out.append([round(float(x), 2), round(float(z), 2), round(radius, 2)])
+    return out
+
+
 # ---------------------------------------------------------------- people-scale furniture
 
 def plants():
@@ -1126,6 +1149,8 @@ def main():
     items.append({"k": "guide", "x": SEEN_GUIDE[0], "z": SEEN_GUIDE[1], "h": 60, "t": ""})
     extra = path_lamps(known, walkable, clear, free, [t for t in things if t["kind"] == "highway=street_lamp"])
 
+    turns = corner_heaps(clear, foot, free)
+
     walls = [LineString(t["points"]).simplify(0.1).difference(SUNK) for t in things  # ramps bring their own walls
              if t["kind"] in ("barrier=retaining_wall", "barrier=wall", "barrier=jersey_barrier") and tags_outdoor(t) and WORLD.contains(LineString(t["points"]))]
     walls = [{"p": flat(l.coords), "k": "wall"} for w in walls for l in getattr(w, "geoms", [w]) if l.length > 1]
@@ -1144,13 +1169,13 @@ def main():
         "source": f"OpenStreetMap contributors, ODbL 1.0. {credit}",
         "low": rings(area), "clear": rings(clear.simplify(0.05)), "pools": ponds, "decks": DECKS, "lift": lift,
         "curbs": profiles, "crossings": cross, "steps": steps, "walls": walls, "ramps": sunk,
-        "lamps": [pack_lamp(l) for l in extra], "things": items,
+        "lamps": [pack_lamp(l) for l in extra], "things": items, "heaps": turns,
     })
     kinds_count = {}
     for i in items:
         kinds_count[i["k"]] = kinds_count.get(i["k"], 0) + 1
     print(f"{len(curbs)} curbs {sum(c.length for c in curbs) / 1000:.0f} km, {len(stalls)} stalls, {len(known)}+{len(extra)} lamps, "
-          f"{len(signs)} signs, {len(steps)} steps, {len(potholes)} potholes, "
+          f"{len(signs)} signs, {len(steps)} steps, {len(potholes)} potholes, {len(turns)} heaps at corners of lawns, "
           f"{len(cross)} crossings, paint { {k: len(v) for k, v in paint.items()} }, {kinds_count}")
 
 

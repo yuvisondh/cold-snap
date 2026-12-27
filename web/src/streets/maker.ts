@@ -83,7 +83,7 @@ export class Maker {
     this.lower(rough);
     const { lamps, posts, blocks } = this.props.plan();
     return {
-      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: this.city.heaps, lamps, posts,
+      noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
       blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.ramps.solids(), ...this.landmarks.solids()],
     };
   }
