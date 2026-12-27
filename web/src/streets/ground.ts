@@ -133,7 +133,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const wall = max(m.z.negate(), 0);
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
     const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
-    const shape = shaped ? openLawn(m).mul(drift().mul(0.34).sub(trail(p).mul(0.4))) : float(0);
+    const shape = shaped ? openLawn(m).mul(drift().mul(0.28).sub(trail(p).mul(0.4))) : float(0);
     const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
     const pushed = sqrt(snow).mul(1.15).min(0.75).mul(bumps(p.mul(3.1) as unknown as V2).w.mul(0.32).add(1));
     const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));

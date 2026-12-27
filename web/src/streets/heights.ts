@@ -362,7 +362,7 @@ export function hills(x: number, z: number): number {
 export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0): number {
   const edge = s.clear + lumps * 0.16 + slow * 0.12;
   const open = smooth(-s.clear - 0.5);
-  const lawn = snow * (0.95 + 0.22 * slow + open * (0.34 * drift - 0.4 * trail)) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.28 * drift - 0.4 * trail)) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (1 + 0.32 * clods);
   // Shovelled edge beside walks.
   const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.5) / 0.55) * smooth((-s.low - 0.4) / 0.8);
