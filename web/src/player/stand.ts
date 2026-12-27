@@ -57,8 +57,10 @@ export class Stand {
     }
     snow /= 3;
     this.slope = grounded ? (ends[1]! - ends[0]!) / (2 * WIDE) : 0;
-    this.sink = sinkIn(snow);
-    this.rest = snow - this.sink;
+    // The edge of a heap or a cleared path comes at once, and the hips take it up in a step.
+    const share = teleported ? 1 : TICK * QUICK;
+    this.sink += (sinkIn(snow) - this.sink) * share;
+    this.rest += (snow - sinkIn(snow) - this.rest) * share;
 
     const wanted = grounded ? sum / (SAMPLES * 2 + 1) : y;
     this.pitch += (this.slope - this.pitch) * (teleported ? 1 : TICK * 9);
