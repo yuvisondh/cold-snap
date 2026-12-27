@@ -67,7 +67,7 @@ const STEPS = { x: -180.59, z: -184.69, up: 44.4 };
 const WIDE_STEPS = { x: 385, z: 777.09, up: 101 };
 
 /** Ways cut into the ground between upright walls: where they start and where they end. */
-const SUNKEN = { oval: [-358.5, 92, -376.9, 58.7], craigie: [40.2, 150, 17.8, 110], steps: [-180.9, -207.5, -180.9, -226.2] };
+const SUNKEN = { oval: [-358.5, 92, -376.5, 59.5], craigie: [40.2, 150, 17.8, 110], steps: [-180.9, -207.5, -180.9, -226.2] };
 
 /** Nearly three metres west of the foot of a large heap of ploughed snow, in the parking lot. */
 const HEAP = [155.4, -57.16];
