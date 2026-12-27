@@ -4,7 +4,7 @@ import {
 } from "three/webgpu";
 import {
   cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, float, Fn, hash, instanceIndex, ivec2, Loop, mix, mrt, positionGeometry,
-  select, smoothstep, texture, textureLoad, uniform, uniformArray, varying, vec2, vec4,
+  select, smoothstep, texture, textureLoad, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from "three/tsl";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
@@ -61,6 +61,8 @@ export class Air {
   readonly travel = uniform(new Vector2());
   readonly wind = uniform(new Vector2(2, 1));
   readonly speed = uniform(2);
+  /** The forecast wind itself, 10 m up, where nothing shelters. Only steam uses it. */
+  readonly carried = uniform(new Vector2(2, 1));
   /** Turning angle of eddies: runs faster in stronger wind. */
   readonly stir = uniform(0);
   /** 1 for people who asked for less motion: fewer swirls. */
@@ -199,19 +201,23 @@ export class Air {
     return texture(this.pushMap, this.wideUv(xz)).level(float(0)).rg.mul(255 / 254).mul(2).sub(1) as V2;
   }
 
-  /** Light a small matt thing at this point sends to the camera, for a white thing. */
-  lightAt(at: V3): V3 {
+  /** 1 where the sun reaches this point, 0 in the shade of a building. */
+  sunAt(at: V3): F {
     return Fn(() => {
-      const towards = at.sub(cameraPosition).normalize();
-      // Small things glow when the sun is behind them.
-      const glow = towards.dot(shared.sunDirection).max(0).pow(5).mul(1.8).add(0.45);
       const open = float(1).toVar();
       for (const distance of [2.5, 8, 22]) {
         const spot = at.add(shared.sunDirection.mul(distance));
         open.mulAssign(select(this.roofAt(spot.xz).greaterThan(spot.y), 0, 1));
       }
-      // Lit from every side, so a small thing gathers more sky than a flat one.
-      const sum = mix(shared.groundLight, shared.skyLight, 0.7).mul(1.45).add(shared.sunColour.mul(glow).mul(open)).toVar();
+      return open;
+    })() as unknown as F;
+  }
+
+  /** Lamp light at this point, on its way to the camera. Strongest with the lamp behind it. */
+  lampsAt(at: V3): V3 {
+    return Fn(() => {
+      const towards = at.sub(cameraPosition).normalize();
+      const sum = vec3(0).toVar();
       Loop(LAMPS, ({ i }) => {
         const lamp = this.lampAt.element(i) as unknown as Node<"vec4">;
         const gap = lamp.xyz.sub(at);
@@ -219,8 +225,17 @@ export class Air {
         const behind = gap.normalize().dot(towards).max(0).pow(4).mul(1.5).add(0.5);
         sum.addAssign((this.lampColour.element(i) as unknown as Node<"vec4">).rgb.div(square).mul(behind).mul(shared.night));
       });
-      return sum.div(Math.PI);
+      return sum;
     })() as unknown as V3;
+  }
+
+  /** Light a small matt thing at this point sends to the camera, for a white thing. */
+  lightAt(at: V3): V3 {
+    // Small things glow when the sun is behind them.
+    const glow = at.sub(cameraPosition).normalize().dot(shared.sunDirection).max(0).pow(5).mul(1.8).add(0.45);
+    // Lit from every side, so a small thing gathers more sky than a flat one.
+    const sky = mix(shared.groundLight, shared.skyLight, 0.7).mul(1.45);
+    return sky.add(shared.sunColour.mul(glow).mul(this.sunAt(at))).add(this.lampsAt(at)).div(Math.PI) as unknown as V3;
   }
 }
 
