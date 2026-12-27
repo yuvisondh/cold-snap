@@ -168,7 +168,8 @@
     "The west end copies the east end, slot included.",
     "The north side is taken as three parts from the City shape: the same window grid, the blank lift and stair core below the plant room, and the grid again.",
     "Doors stand where OpenStreetMap has them: in the glazed porch on the north side and in the low wing on the east side. The porch, its glass and the canopies are guesses.",
-    "The walkway to Earth Sciences is drawn without the 3 m gap the City shape leaves at its west end; its windows and legs are guesses."
+    "The walkway to Earth Sciences is drawn without the 3 m gap the City shape leaves at its west end; its windows and legs are guesses.",
+    "The walkway hangs up to 1.5 m over the ground on purpose: it has a foot of its own and a closed underside, so the check of wall feet leaves it alone."
   ],
   "unseen": [
     "north side",
