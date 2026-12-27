@@ -62,8 +62,9 @@ const turnTo = (page, season) => page.evaluate(([time, weather]) => {
 
 /** The 25 steps south of the Administration building's level: their lower and upper end. They climb 3.2 m to the south. */
 const STAIRS = { x: -178.2, low: -226, high: -218.4 };
-/** Fifteen deep steps north of there, without plants: their lower end, the compass direction up, and their length. */
-const STEPS = { x: -180.59, z: -184.69, up: 44.4, length: 11 };
+/** Steps without plants: their lower end and the compass direction up. The wide ones, 2.2 m from their middle, leave room for a camera beside the person. */
+const STEPS = { x: -180.59, z: -184.69, up: 44.4 };
+const WIDE_STEPS = { x: 385, z: 777.09, up: 101 };
 
 /** Prepares the page to draw a person eight times next to each other. */
 const makeStrips = (page) => page.evaluate(() => {
@@ -74,7 +75,7 @@ const makeStrips = (page) => page.evaluate(() => {
     const canvas = window.world.renderer.domElement;
     const row = Object.assign(document.createElement("canvas"), { width: 8 * 220, height: 330 });
     const pen = row.getContext("2d");
-    const seen = { name, speeds: [], count: 0 };
+    const seen = { name, speeds: [], count: 0, cut: 0 };
     let [last, stride, start] = [{ ...window.world.player }, 0, performance.now()];
     const frame = () => {
       const { player, camera } = window.world;
@@ -90,6 +91,7 @@ const makeStrips = (page) => page.evaluate(() => {
         const [cx, cy] = [(at.x + 1) / 2 * canvas.width, (1 - at.y) / 2 * canvas.height];
         pen.drawImage(canvas, cx - reach / 1.5, cy - reach, reach / 0.75, reach * 2, seen.count * 220, 0, 219, 329);
         seen.speeds.push(+player.speed.toFixed(1));
+        if (cy + reach > canvas.height) seen.cut++;
         seen.count++;
       }
       if (seen.count < 8 && performance.now() - start < 12000) requestAnimationFrame(frame);
@@ -334,8 +336,7 @@ const scenes = {
   async feet() {
     const page = await open("feet");
     const { keyboard } = page;
-    const { x: fromX, z: fromZ, up, length } = STEPS;
-    const along = (d) => [fromX + Math.sin((up * Math.PI) / 180) * d, fromZ - Math.cos((up * Math.PI) / 180) * d];
+    const along = ({ x, z, up }, d) => [x + Math.sin((up * Math.PI) / 180) * d, z - Math.cos((up * Math.PI) / 180) * d];
     for (const season of ["winter", "summer"]) {
       if (process.env.SEASON && process.env.SEASON !== season) continue;
       await turnTo(page, season);
@@ -343,10 +344,11 @@ const scenes = {
       await page.waitForTimeout(3500);
       // Name, where from, view, key, middle and half height of the picture. Seen from the side, right is up the steps.
       for (const [name, [x, z], heading, key, middle, half] of [
-        ["up the steps, side", along(0.5), (up + 270) % 360, "KeyD", 0.6, 0.85],
-        ["up the steps, behind", along(0.5), up, "KeyW", 0.6, 0.85],
-        ["down the steps, side", along(length - 0.5), (up + 270) % 360, "KeyA", 0.6, 0.85],
-        ["over the lawn, side", [58, -46], 90, "KeyD", 0.6, 0.85],
+        ["up the steps, side", along(WIDE_STEPS, 7.8), WIDE_STEPS.up - 90, "KeyD", 0.6, 0.85],
+        ["up the steps, behind", along(STEPS, 0.5), STEPS.up, "KeyW", 0.6, 0.85],
+        ["down the steps, side", along(WIDE_STEPS, 14.5), WIDE_STEPS.up - 90, "KeyA", 0.6, 0.85],
+        ["over the lawn, side", [62, -60], 90, "KeyD", 0.6, 0.85],
+        ["over paving, side", [58, -46], 90, "KeyD", 0.6, 0.85],
       ]) {
         await set(page, { teleport: { x, z, heading } });
         await settled(page, 8000);
@@ -354,7 +356,9 @@ const scenes = {
         const seen = await page.evaluate(([n, m, h]) => window.strip(n, window.byStride(), m, h), [name, middle, half]);
         if (name.includes("side")) await shoot(page, `feet-${season}-${name.replaceAll(/[ ,]+/g, "-")}`);
         await keyboard.up(key);
-        expect(`${season}: ${name}`, seen.count === 8, `speeds ${seen.speeds.join(" ")}`);
+        const ground = await page.evaluate(() => window.world.ground.kindAt(window.world.player.x, window.world.player.z));
+        const right = !name.includes("lawn") || ground === "grass";
+        expect(`${season}: ${name}`, seen.count === 8 && !seen.cut && right, `speeds ${seen.speeds.join(" ")}, ${seen.cut} without feet, on ${ground}`);
       }
       await saveStrips(page, `feet-${season}`);
     }

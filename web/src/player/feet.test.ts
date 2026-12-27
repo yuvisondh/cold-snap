@@ -4,17 +4,20 @@ import { follow } from "../crowd/avatar";
 import { POSE, type Pose } from "../crowd/motion";
 import { motion } from "../crowd/stage.testkit";
 import { Legs } from "./legs";
-import { floors, heapAt, heightAt, site } from "./site.testkit";
+import { floors, heapAt, heaps, heightAt, site } from "./site.testkit";
 import { sinkIn, Stand } from "./stand";
 import { strideLength } from "./walker";
 
 vi.setConfig({ testTimeout: 120000 });
 
+/** A large heap in the parking lot, wherever the map has it now. */
+const [hx, hz, wide] = heaps.reduce((a, b) => (Math.hypot(a[0] - 160, a[1] + 57) < Math.hypot(b[0] - 160, b[1] + 57) ? a : b));
 /** Where feet have a hard time: start, end. The stairs are real ones, both ways. */
 const WAYS = {
   "wide stairs up": [382.6, 778.9, 421.6, 786.5], "wide stairs down": [421.6, 786.5, 382.6, 778.9],
   "campus stairs up": [-178.2, -228.0, -178.2, -219.4], "campus stairs down": [-178.2, -219.4, -178.2, -228.0],
-  paving: [60, -20, 67, -7.9], lawn: [-60, -10, -60, 4], "lawn to path": [-20, 10, -8.6, 10], heap: [155.4, -57.1, 162.8, -57.1],
+  paving: [60, -20, 67, -7.9], lawn: [-60, -10, -60, 4], "lawn to path": [-20, 10, -8.6, 10],
+  "heap up": [hx - wide - 3.4, hz, hx + 1.2, hz], "heap down": [hx + 1.2, hz, hx - wide - 3.4, hz],
 } as const;
 /** Bones of the left and the right leg. */
 const LEGS = [14, 18];
@@ -85,7 +88,7 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
             const since = (stride + k / 2) % 1;
             // The side of a heap can be steeper than any foot can stand.
             const change = Math.abs(sole(bx, bz) - sole(ax, az));
-            const brink = name === "heap" && change > 0.14;
+            const brink = name.startsWith("heap") && change > 0.14;
             if (brink) seen.brink++;
             else if (walker.grounded && flatBall < 0.02 && since > 0.1 && since < 0.7) {
               // On the way up it may leave the step early, when the leg behind runs out of length, but never go through it.

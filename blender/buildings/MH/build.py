@@ -161,7 +161,7 @@ def ribbed(cell, material=RIB):
 
 def crown(b, wall, foot):
     """Dark metal top storey behind concrete piers that rise over the roof with slanted heads."""
-    base = foot - FLOOR
+    base = foot - FLOOR + 0.04  # Just over the roof in front.
     below, slot, metal = wall.cell.rows(base - wall.bottom, 0.95, None)
     below.fill(PINK)
     left, dark, right = slot.cols(0.7, None, 0.7)
@@ -184,6 +184,20 @@ def crown(b, wall, foot):
         f(PIER, (at(-w, v0, d1), at(-w, v0, d0), at(-w, v1, d0), at(-w, v0 + 0.25, d1)), ((0, 0), (2, 0), (2, 1), (0, .25)), 0.3, 0.2)
         f(PIER, (at(w, v0, d1), at(-w, v0, d1), at(-w, v0 + 0.25, d1), at(w, v0 + 0.25, d1)), ((0, 0), (2 * w, 0), (2 * w, .25), (0, .25)), 0.3, 0.2)
         f(PIER, (at(-w, v1, d0), at(w, v1, d0), at(w, v0 + 0.25, d1), at(-w, v0 + 0.25, d1)), ((0, 0), (2 * w, 0), (2 * w, 2), (0, 2)), 0.6, 0.3)
+
+
+def shoulder(b, roofs, sides, foot, material=PINK):
+    """A small roof that slopes down from the big one, and the plain walls under its open sides (world heights)."""
+    mx, mz = (sum(p[k] for r in roofs for p in r) / sum(map(len, roofs)) for k in (0, 2))
+    for roof in roofs:
+        if sum(p[0] * q[2] - q[0] * p[2] for p, q in zip(roof, (*roof[1:], roof[0]))) > 0:
+            roof = roof[::-1]
+        b.mesh.face(GRAVEL, roof, [(p[0], p[2]) for p in roof], 0.4, 0.3, 0.5, None, True)
+    for p, q in sides:
+        if (q[2] - p[2]) * (p[0] - mx) - (q[0] - p[0]) * (p[2] - mz) > 0:
+            p, q = q, p
+        long = math.dist(p, q)
+        b.mesh.face(material, ((p[0], foot, p[2]), (q[0], foot, q[2]), q, p), ((0, foot), (long, foot), (long, q[1]), (0, p[1])), 0.15, [0.6, 0.6, 0.1, 0.1], 0.5, None, True)
 
 
 def stage(b, wall):
@@ -216,8 +230,8 @@ def stage(b, wall):
 
 def roof_light(b, base):
     """A shallow glass tent with a dark lantern in the middle, west of the plant rooms."""
-    low = [(-110.7, -74.4), (-103.4, -62.0), (-94.2, -67.3), (-94.5, -77.6), (-104.8, -77.8)]
-    high = [(-104.0, -71.6), (-101.8, -68.0), (-97.5, -69.8), (-100.3, -74.2), (-100.3, -74.2)]
+    low = [(-110.08, -75.36), (-102.89, -62.89), (-93.64, -68.11), (-93.85, -78.41), (-104.15, -78.7)]
+    high = [(-103.34, -72.46), (-101.22, -68.91), (-96.87, -70.65), (-99.55, -75.03), (-99.55, -75.03)]
     up = lambda p, y: (p[0], y, p[1])
     n = len(low)
     for i in range(n):
@@ -240,33 +254,34 @@ def roof_light(b, base):
 
 def build(b):
     b.ground, b.material = FLOOR, STONE
-    hall = block(b, [(-76.5, -69.3), (-40.2, -69.3), (-30.1, -75.4), (-29.7, -88.9), (-39.9, -94.6), (-76.5, -94.6)], 10.72, 0.25)
-    main = block(b, [(-79.5, -58.7), (-79.5, -92.5), (-105.2, -92.5), (-105.2, -86.2), (-107.5, -86.2), (-107.5, -83.2), (-117.4, -83.2), (-120.7, -89.4), (-139.6, -78.7), (-136.9, -66.0), (-112.0, -45.0),
-                     (-109.1, -33.5), (-108.4, -32.0), (-93.4, -40.7), (-97.6, -48.1), (-85.0, -55.4), (-82.8, -59.7)], 12.62, 0.35, material=PINK)
-    crowns = block(b, [(-128.8, -36.9), (-102.1, -52.4), (-117.4, -78.8), (-123.6, -75.2), (-111.0, -53.0), (-130.9, -41.4)], 16.65, 0.25, material=BROWN)
-    west = block(b, [(-130.9, -41.4), (-111.0, -53.0), (-123.6, -75.2), (-144.5, -63.4)], 15.82, 0.75, material=BROWN)
-    north = block(b, [(-81.8, -92.0), (-81.8, -109.0), (-95.9, -109.0), (-95.9, -105.4), (-102.2, -105.4), (-102.2, -92.0)], 12.8, 0.25)
-    lobby = block(b, [(-76.55, -94.0), (-76.55, -98.4), (-69.1, -102.8), (-76.8, -116.0), (-82.6, -116.0), (-82.6, -112.5), (-89.0, -112.5), (-89.0, -108.5), (-81.3, -108.5), (-81.3, -94.0)], 9.17, 0.25)
-    strip = block(b, [(-80.0, -57.0), (-78.0, -55.9), (-72.5, -59.1), (-76.5, -66.1), (-76.5, -94.5), (-80.0, -94.5)], 9.17, 0.25)
-    side = block(b, [(-101.7, -91.9), (-101.7, -102.0), (-107.0, -102.0), (-107.0, -89.6), (-107.0, -85.7), (-104.7, -85.7), (-104.7, -91.9)], 9.17, 0.25)
-    south = block(b, [(-76.5, -65.6), (-72.3, -58.8), (-65.4, -62.6), (-62.9, -58.1), (-55.3, -62.3), (-52.9, -58.1), (-45.3, -62.3), (-45.3, -70.0), (-76.5, -70.0)], 5.66, 0.2)
-    east = block(b, [(-45.8, -62.2), (-45.3, -62.3), (-42.9, -58.1), (-35.2, -62.3), (-32.7, -58.1), (-25.1, -62.3), (-30.3, -71.0), (-27.4, -73.0), (-28.8, -75.25), (-30.2, -75.3), (-40.3, -69.4), (-45.8, -69.4)], 6.76, 0.2)
-    ring = block(b, [(-29.7, -88.95), (-29.0, -88.92), (-27.6, -90.7), (-34.4, -94.9), (-37.1, -102.2), (-45.2, -98.6), (-46.9, -102.6), (-54.6, -98.6), (-56.8, -102.7), (-60.6, -100.6), (-62.4, -102.5), (-65.6, -102.5), (-68.7, -101.2),
-                     (-76.6, -97.4), (-76.6, -94.0), (-39.9, -94.0)], 6.64, 0.2)
+    hall = block(b, [(-75.92, -69.75), (-39.62, -69.7), (-29.51, -75.61), (-28.95, -89.18), (-39.1, -94.98), (-75.75, -95.24)], 10.72, 0.25)
+    main = block(b, [(-78.97, -59.36), (-78.72, -93.1), (-104.34, -93.26), (-104.39, -87.03), (-106.75, -87.05), (-106.77, -84.1), (-116.66, -84.28), (-119.95, -90.48), (-138.96, -80.02), (-137.93, -77.7), (-139.8, -76.6), (-136.6, -71.4), (-136.35, -67.19), (-114.9, -45.9), (-108.84, -34.42), (-108.04, -32.69), (-92.83, -41.56), (-97.36, -49.04), (-84.61, -56.0), (-83.77, -54.63), (-83.13, -53.52), (-80.7, -55.0), (-82.31, -60.41)], 12.62, 0.35, material=PINK)
+    crowns = block(b, [(-128.55, -38.05), (-101.52, -53.2), (-116.74, -79.8), (-123.16, -76.13), (-110.53, -53.99), (-131.0, -42.31)], 16.65, 0.25, material=BROWN)
+    west = block(b, [(-131.0, -42.31), (-110.53, -53.99), (-123.16, -76.13), (-143.98, -64.67)], 15.82, 0.75, material=BROWN)
+    north = block(b, [(-81.0, -93.0), (-80.88, -109.75), (-94.95, -109.85), (-94.98, -106.27), (-101.27, -106.42), (-101.37, -93.0)], 12.8, 0.25)
+    lobby = block(b, [(-75.75, -94.65), (-75.69, -99.1), (-68.21, -103.38), (-75.83, -116.7), (-81.86, -116.64), (-82.0, -113.25), (-88.42, -113.22), (-88.45, -109.2), (-80.5, -109.2), (-80.5, -94.7)], 9.17, 0.25)
+    strip = block(b, [(-79.4, -57.7), (-77.56, -56.58), (-72.01, -59.73), (-75.8, -66.89), (-75.75, -94.66), (-79.2, -94.69)], 9.17, 0.25)
+    side = block(b, [(-100.9, -92.8), (-100.9, -102.92), (-106.14, -102.96), (-106.2, -91.62), (-106.75, -91.62), (-106.75, -86.6), (-104.0, -86.6), (-104.0, -92.8)], 9.17, 0.25)
+    south = block(b, [(-75.8, -66.4), (-72.1, -59.2), (-65.32, -62.77), (-62.49, -58.19), (-55.22, -62.59), (-52.77, -58.39), (-45.02, -62.63), (-45.0, -70.2), (-75.8, -70.2)], 5.66, 0.2)
+    east = block(b, [(-45.4, -62.4), (-45.02, -62.63), (-42.8, -58.14), (-34.79, -62.6), (-32.4, -58.29), (-24.6, -62.48), (-29.61, -71.3), (-26.79, -73.22), (-28.1, -75.47), (-29.57, -75.6), (-31.2, -77.6), (-40.3, -72.2), (-45.4, -72.2)], 6.76, 0.2)
+    ring = block(b, [(-28.25, -89.15), (-26.83, -90.92), (-33.78, -95.08), (-36.6, -102.35), (-44.36, -98.97), (-45.99, -102.89), (-53.89, -98.4), (-56.45, -102.71), (-59.81, -101.0), (-61.06, -103.88), (-64.93, -103.79), (-67.52, -102.23), (-75.72, -98.08), (-75.74, -94.65), (-75.74, -92.3), (-39.8, -92.3), (-30.6, -87.2), (-28.95, -89.1)], 6.64, 0.2)
     teeth = [block(b, points, top, 0.1) for points, top in (
-        ([(-55.6, -99.3), (-57.0, -102.3), (-60.4, -100.4), (-62.8, -100.0), (-62.8, -99.3)], 7.4), ([(-45.5, -99.3), (-47.1, -102.3), (-52.6, -99.3)], 7.4), ([(-35.9, -99.3), (-37.2, -101.9), (-43.0, -99.3)], 7.4))]
+        ([(-55.47, -99.02), (-56.9, -102.3), (-59.98, -100.86), (-62.56, -100.54), (-62.57, -99.14)], 7.4), ([(-45.0, -99.02), (-46.44, -102.62), (-52.53, -99.02)], 7.4), ([(-35.15, -99.1), (-36.67, -102.05), (-42.88, -98.89)], 7.4))]
     porch = block(b, [(-31.6, -93.2), (-35.0, -105.6), (-39.0, -102.2), (-36.0, -99.0), (-34.0, -94.6)], 5.1, 0.2)
-    court = block(b, [(-140.0, -73.5), (-137.0, -78.0), (-117.0, -83.7), (-115.7, -84.3), (-120.5, -92.4), (-143.1, -79.2), (-141.6, -76.4)], 8.6, 0.3, material=PINK)
-    corner = block(b, [(-144.5, -63.4), (-137.3, -67.6), (-137.3, -70.8), (-141.4, -76.4), (-149.4, -71.7)], 13.02, 0.3, material=PINK)
-    stairs = block(b, [(-128.8, -36.9), (-126.0, -32.2), (-122.0, -34.6), (-118.8, -37.2), (-114.9, -30.1), (-109.1, -33.5), (-113.0, -44.5), (-124.0, -41.0)], 8.8, 0.3, material=PINK)
-    dock = block(b, [(-125.6, -32.0), (-122.3, -25.7), (-114.6, -30.0), (-118.4, -37.6), (-122.6, -35.2)], 4.5, 0.9, material=PINK)
-    terrace = block(b, [(-109.2, -32.4), (-107.0, -31.0), (-99.5, -18.0), (-85.3, -26.1), (-93.9, -41.0)], 4.45, 0.0, material=PINK)
+    court = block(b, [(-139.39, -74.72), (-136.35, -79.19), (-116.29, -84.71), (-115.02, -85.33), (-119.64, -93.42), (-142.41, -80.46), (-140.96, -77.63)], 8.6, 0.3, material=PINK)
+    corner = block(b, [(-143.98, -64.67), (-136.74, -68.66), (-136.71, -71.62), (-140.73, -77.67), (-148.78, -72.97)], 13.02, 0.3, material=PINK)
+    stairs = block(b, [(-128.48, -38.04), (-125.75, -33.31), (-121.73, -35.66), (-118.46, -38.26), (-114.63, -31.09), (-108.84, -34.42), (-112.64, -45.48), (-123.68, -42.07)], 8.8, 0.3, material=PINK)
+    dock = block(b, [(-125.44, -33.0), (-122.05, -26.81), (-114.63, -31.09), (-118.45, -38.6), (-122.78, -36.2)], 4.5, 0.9, material=PINK)
+    terrace = block(b, [(-108.95, -33.34), (-106.58, -31.8), (-99.38, -18.87), (-85.11, -26.84), (-93.22, -41.8)], 4.45, 0.0, material=PINK)
+    doors = block(b, [(-94.89, -44.96), (-92.85, -46.1), (-93.84, -47.84), (-95.13, -50.22), (-97.19, -48.93)], 10.79, 0.0, material=PINK)
+    links = [block(b, points, 10.72, 0.0, 5.7, material=STONE) for points in (
+        [(-78.8, -82.69), (-75.8, -82.69), (-75.8, -78.2), (-78.8, -78.2)], [(-60.86, -69.73), (-60.86, -68.05), (-55.93, -68.05), (-55.93, -69.73)])]
     entry = block(b, [(-87.6, -52.8), (-86.0, -50.4), (-79.0, -54.3), (-80.6, -57.2), (-84.6, -56.0)], 5.6, 0.2)
     tower = block(b, [(-83.4, -59.6), (-81.0, -54.7), (-77.6, -56.6), (-79.2, -59.6)], 15.05, 0.4)
     pyramid_base = main.top + FLOOR
     plants = [b.block(points, top - FLOOR, pyramid_base - FLOOR, 0.1, PLANT) for points, top in (
-        ([(-84.95, -66.8), (-84.95, -82.1), (-91.9, -82.1), (-91.9, -66.8)], 16.5), ([(-89.45, -83.1), (-89.45, -88.9), (-104.1, -88.9), (-104.1, -83.1)], 16.3),
-        ([(-86.1, -86.0), (-86.1, -92.2), (-92.4, -92.2), (-92.4, -88.9), (-89.45, -88.9), (-89.45, -86.0)], 14.95), ([(-100.4, -40.6), (-96.5, -42.8), (-99.9, -49.3), (-104.0, -46.8)], 15.2))]
+        ([(-84.43, -67.54), (-84.17, -82.83), (-91.2, -82.78), (-91.31, -67.59)], 16.5), ([(-88.72, -83.91), (-88.68, -89.7), (-103.36, -89.8), (-103.41, -84.02)], 16.3),
+        ([(-85.33, -86.78), (-85.28, -93.0), (-91.55, -93.0), (-91.59, -89.72), (-88.68, -89.7), (-88.7, -86.81)], 14.95), ([(-100.09, -41.43), (-96.09, -43.67), (-99.51, -50.13), (-103.63, -47.69)], 15.2))]
 
     # The concert hall.
     for wall in hall.walls:
@@ -297,7 +312,7 @@ def build(b):
                 near.fill()
                 far.fill()
                 x = wall.points[0][0]
-                bay(glass, floor, 1.84 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 27.4) < 0.1 else -1 if part is ring and abs(x + 29.0) < 0.1 else None)
+                bay(glass, floor, 1.93 if part is south and abs(x + 65.4) < 0.5 else None, door=0 if part is east and abs(x + 26.79) < 0.1 else -1 if part is ring and abs(x + 28.25) < 0.1 else None)
             else:
                 wall.cell.fill()
     for tooth in teeth:
@@ -381,7 +396,7 @@ def build(b):
                 start, glass, end = wall.cell.cols(0.5, None, 0.5)
                 start.fill()
                 end.fill()
-                bay(glass, floor, (glass.w - 2.4) / 2 + 0.16)
+                bay(glass, floor, 0.93)
             else:
                 wall.cell.fill()
 
@@ -389,10 +404,10 @@ def build(b):
     for wall in main.walls:
         x, z = wall.points[0]
         if wall.facing == "SE" and wall.width > 14 and x < -95 and z < -45:  # The south doors, between two block walls.
-            start, glass, end = wall.cell.cols(1.2, 6.4, None)
+            start, glass, end = wall.cell.cols(3.2, 6.4, None)
             floor = highest(wall) + 0.1
             low, band, high = glass.rows(6.6 - FLOOR - glass.v0, 1.0, None)
-            bay(low, floor, 2.0)
+            bay(low, floor, 2.55)
             band.raised(0.9, STONE).fill()
             if b.level == 0:
                 wall.downlights(glass.u0 + 0.6, glass.u1 - 0.6, 0.3, 0.6, band.v0 - 0.002, 1.7, 0.18)
@@ -401,11 +416,11 @@ def build(b):
                 part.fill()
             bay(high, high.v0 + 0.02, panes=1.3)
         elif wall.facing == "N" and 9 < wall.width < 12:  # The north doors.
-            start, glass, end = wall.cell.cols(1.0, 6.2, None)
+            start, glass, end = wall.cell.cols(1.6, 6.2, None)
             for part in (start, end):
                 part.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
             low, high = glass.rows(8.4 - FLOOR - glass.v0, None)
-            bay(low, highest(wall) + 0.05, 1.7)
+            bay(low, highest(wall) + 0.05, 1.73)
             reader(wall, glass.u1 + 0.25, highest(wall) + 1.1)
             high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
         elif x > -90 and z < -50 and wall.facing != "N":
@@ -431,10 +446,10 @@ def build(b):
     for part in (court, corner, stairs):
         for wall in part.walls:
             if part is stairs and wall.facing == "SE" and abs(wall.points[0][0] + 114.9) < 0.5:
-                start, glass, end = wall.cell.cols(0.9, None, 0.9)
+                start, glass, end = wall.cell.cols(0.6, None, 0.9)
                 floor = highest(wall) + 0.05
                 low, high = glass.rows(4.9 - FLOOR - glass.v0, None)
-                bay(low, floor, (low.w - 2.4) / 2 - 0.43)
+                bay(low, floor, 0.43)
                 reader(wall, glass.u1 + 0.25, wall.ground(glass.u1) + 1.1)
                 high.panels(PINK, 2.4, 2.9, gap=0.015, depth=0.025)
                 start.fill(PINK)
@@ -447,8 +462,23 @@ def build(b):
     for wall in terrace.walls:
         if wall.width > 14 and wall.facing != "NW" or wall.facing == "SW" and wall.width > 5:
             wall.railing([(0.15, wall.top, -0.15), (wall.width - 0.15, wall.top, -0.15)], BROWN, height=1.07, posts=1.6, rails=(0.3, 0.55, 0.8))
-    for wall in entry.walls:
-        wall.cell.fill()
+    for wall in doors.walls:
+        old(wall)
+    for part in (*links, entry):
+        for wall in part.walls:
+            wall.cell.fill()
+    # Small roofs that slope down from the old rooms' roof, over the stairs behind it.
+    a, c, d, e, f, g = (-142.41, 10.86, -80.46), (-141.3, 10.88, -78.65), (-139.96, 12.5, -76.51), (-137.93, 12.5, -77.7), (-137.39, 10.86, -80.88), (-138.39, 10.86, -82.68)
+    m = (-139.18, 10.88, -79.82)
+    shoulder(b, [(a, g, f, c), (c, m, e, d)], [(a, g), (g, f), (a, c), (c, d), (m, e)], court.top + FLOOR)
+    a, c, d, e, f, g = (-124.27, 12.34, -40.42), (-123.09, 10.86, -38.3), (-119.39, 10.86, -40.34), (-120.41, 12.34, -42.62), (-121.96, 10.86, -36.25), (-118.45, 10.86, -38.24)
+    shoulder(b, [(a, c, d, e), (c, f, g, d)], [(a, c), (c, f), (f, g), (g, d), (d, e)], stairs.top + FLOOR)
+    a, c, d, e, f, g = (-106.75, 12.6, -87.05), (-104.39, 12.6, -87.03), (-104.37, 10.8, -89.61), (-106.73, 10.8, -89.59), (-104.36, 10.8, -91.55), (-106.71, 10.8, -91.57)
+    shoulder(b, [(a, c, d, e), (e, d, f, g)], [(a, e), (e, g), (g, f)], side.top + FLOOR)
+    a, c, d, e = (-97.19, 12.53, -48.93), (-95.84, 10.8, -46.68), (-93.84, 10.8, -47.84), (-95.13, 12.61, -50.22)
+    shoulder(b, [(a, c, d, e)], [(d, e)], 10.79)
+    a, c, d, e = (-76.43, 9.54, -96.77), (-76.42, 9.53, -98.59), (-80.96, 12.2, -98.62), (-80.97, 12.21, -96.81)
+    shoulder(b, [(a, c, d, e)], [(a, e), (a, c), (c, d)], lobby.top + FLOOR, STONE)
     for wall in tower.walls:
         below, glass, head = wall.cell.rows(12.9 - FLOOR - wall.bottom, None, 0.3)
         below.fill()
@@ -470,8 +500,8 @@ def build(b):
         plant.roof(PLANT)
     roof_light(b, 12.6)
 
-    for part in (hall, main, crowns, west, north, lobby, strip, side, south, east, ring, *teeth, porch, court, corner, stairs, dock, entry, tower):
-        part.roof(GRAVEL, coping=BROWN if part in (hall, crowns, west, main, court, corner, stairs) else FRAME)
+    for part in (hall, main, crowns, west, north, lobby, strip, side, south, east, ring, *teeth, porch, court, corner, stairs, dock, doors, *links, entry, tower):
+        part.roof(GRAVEL, coping=BROWN if part in (hall, crowns, west, main, court, corner, stairs, doors) else FRAME)
     terrace.roof("concrete#a89a8e")
     hall.clutter(seed=3, count=5, keep=4.0)
     main.clutter(seed=5, count=12, keep=2.0)
