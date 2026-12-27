@@ -6,7 +6,7 @@ import { metres, percent, walk } from "../format";
 import { stampOf } from "../saves";
 import type { Face } from "../screen";
 import { SPOTS, STATION, spotById, type Spot } from "../search";
-import { here, save, saved, startPoint, state } from "../state";
+import { here, save, saved, startPoint, state, wantIndoors, wishes } from "../state";
 import { caveat, strip } from "../faces";
 
 const out = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
@@ -50,14 +50,19 @@ export async function placeSheet(spot: Spot): Promise<Face> {
   const walked = h("div", { class: "stack" });
   const steps = fold("Steps", "way", walked);
   steps.open = state.following;
+  const option = (label: string, on: boolean, change: (on: boolean) => void) => toggle(label, on, (next) => { change(next); void plan(); });
+  const indoors = option("Indoors", wishes().preferIndoor, wantIndoors);
+  const stepFree = option("No stairs", saved.options.stepFree, (on) => save({ options: { ...saved.options, stepFree: on } }));
   const refresh = () => {
+    // The weather may have turned it.
+    indoors.setAttribute("aria-pressed", String(wishes().preferIndoor));
     const { route, problem } = state;
     const lists = [answer, walked];
     const [list, at] = lists.map((l) => [l, [...l.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement)] as const).find(([, i]) => i >= 0) ?? [answer, -1];
     replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, button(problem.fix, { class: "main", onclick: problem.run })),
       route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds)), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
       route && strip(route),
-      route && caveat(route),
+      route && caveat(route, state.longer),
       route && !state.following && h("div", { class: "actions" }, button("Go", { class: "main", onclick: startGuide })));
     steps.hidden = !route;
     replace(walked, route && stepList(route),
@@ -65,10 +70,8 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     if (at >= 0) [...list.querySelectorAll("button")][at]?.focus({ preventScroll: true });
   };
   refresh();
-  const option = (label: string, key: "preferIndoor" | "stepFree") =>
-    toggle(label, saved.options[key], (on) => { save({ options: { ...saved.options, [key]: on } }); void plan(); });
   const about = fold("About", "way", ...story.childNodes, h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), "."));
   return { name: "way", title: spot.name, refresh, closed: letGo, body: h("div", {},
-    h("div", { class: "stack" }, answer, h("div", { class: "actions" }, option("Indoors", "preferIndoor"), option("No stairs", "stepFree"))),
+    h("div", { class: "stack" }, answer, h("div", { class: "actions" }, indoors, stepFree)),
     steps, fold("Start", "way", startMenu()), about) };
 }

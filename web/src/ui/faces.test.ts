@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from "vitest";
-import type { Weather } from "../contracts";
+import type { Route, Weather } from "../contracts";
 import { warmthChange } from "../game/warmth";
 import { refuge } from "./words";
 import { search, STATION, spotById } from "./search";
@@ -22,6 +22,8 @@ const pill = (face = "rest", onMap = false) => {
   return made.row;
 };
 const mild: Weather = { temperature: 10, feelsLike: 10, windSpeed: 2, windFrom: 290, cloudCover: 0.2, precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0 };
+/** A step-free way with both hints. */
+const doubtful: Route = { metres: 400, seconds: 360, indoorShare: 0, steps: [{ kind: "outdoor", text: "", metres: 400, seconds: 360, points: [], steep: true }], curbs: true };
 const race = { number: 1, date: "2026-12-26", from: ict, to: tfdl, metres: 420 };
 
 /** Every state of the table in the brief, at its fullest. */
@@ -34,7 +36,7 @@ const STATES: Record<string, () => unknown[]> = {
   "about to type": () => [pill("search"), faces.openers({ race, next: train, now: 0, openRace: nothing, openTrain: nothing })],
   "nothing found": () => [pill("search"), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
-  "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: { metres: 400, seconds: 360, indoorShare: 0, steps: [{ kind: "outdoor", text: "", metres: 400, seconds: 360, points: [], steep: true }], curbs: true }, go: nothing, race: nothing, more: nothing })],
+  "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: doubtful, go: nothing, race: nothing, more: nothing })],
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, race: nothing, more: nothing })],
   "the station chosen": () => [faces.place({ spot: STATION, room: null, seconds: 360, route: null, trains: [train, train], now: 0, go: nothing, race: null, more: nothing })],
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],
@@ -42,6 +44,8 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, at a door": () => [faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 })],
   "guided, at an elevator": () => [faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 })],
   "guided, between turns": () => [faces.way({ seconds: 240, open: nothing })],
+  "guided, at a door on a new way with both hints": () => [faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.caveat(doubtful)],
+  "guided, standing still on a new way with both hints": () => [faces.pause({ seconds: 240, spot: tfdl, hints: faces.caveat(doubtful), walking: false, walk: nothing, more: nothing, end: nothing })],
   "guided, standing still": () => [faces.pause({ seconds: 240, spot: tfdl, walking: false, walk: nothing, more: nothing, end: nothing })],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
