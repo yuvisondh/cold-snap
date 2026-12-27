@@ -1,4 +1,4 @@
-import { DoubleSide, InstancedMesh, MeshBasicNodeMaterial, NearestFilter, OrthographicCamera, type InstancedBufferGeometry, type Material, type Mesh, type Object3D, type Scene, type WebGPURenderer } from "three/webgpu";
+import { DepthTexture, DoubleSide, FloatType, InstancedMesh, MeshBasicNodeMaterial, NearestFilter, OrthographicCamera, RGFormat, type InstancedBufferGeometry, type Material, type Mesh, type Object3D, type Scene, type WebGPURenderer } from "three/webgpu";
 import { Discard, float, Fn, positionWorld, texture, vec2, vec4 } from "three/tsl";
 import { CAMPUS } from "../world/world";
 import { COLS, mapUv, ROWS, type CampusMap } from "./campus";
@@ -13,7 +13,9 @@ const NONE = 9000;
  * and would leave the ground under a canopy as bright as an open field.
  */
 export class Cover {
-  private readonly made = target("cover", COLS, ROWS, { depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter });
+  private readonly depth = new DepthTexture(COLS, ROWS, FloatType);
+  /** Red: the height of the lowest underside. Green: 1 where there is one. */
+  private readonly made = target("cover", COLS, ROWS, { format: RGFormat, depthBuffer: true, depthTexture: this.depth, minFilter: NearestFilter, magFilter: NearestFilter });
   private readonly material = new MeshBasicNodeMaterial({ side: DoubleSide });
   private readonly camera: OrthographicCamera;
 
@@ -31,7 +33,7 @@ export class Cover {
     this.material.fragmentNode = Fn(() => {
       const ground = campus.map.sample(mapUv(positionWorld.xz)).level(float(0)).a;
       Discard(positionWorld.y.lessThan(ground.add(HEADROOM)));
-      return vec4(positionWorld.y, 0, 0, 1);
+      return vec4(positionWorld.y, 1, 0, 1);
     })();
   }
 
@@ -48,13 +50,15 @@ export class Cover {
       renderer.render(scene, this.camera);
     });
     scene.overrideMaterial = overrideMaterial;
+    // Drawn only once, so nobody asks for it again.
+    this.depth.dispose();
   }
 
   /** Height of the lowest roof one could stand under, or something far up in the sky. */
   above(xz: Vec2): Float {
     const place = mapUv(xz);
     const seen = texture(this.made.texture).sample(vec2(place.x, place.y.oneMinus())).level(float(0));
-    return seen.a.greaterThan(0.5).select(seen.r, NONE) as unknown as Float;
+    return seen.g.greaterThan(0.5).select(seen.r, NONE) as unknown as Float;
   }
 
   dispose(): void {
