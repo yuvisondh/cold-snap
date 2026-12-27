@@ -42,7 +42,7 @@ const solids = [
 ];
 
 /** Metres of ploughed snow on the ground. */
-export const heapAt = heapHeights(city.heaps, heightAt, (x, z) => streets.heights.base(x, z));
+export const heapAt = heapHeights([...city.heaps, ...mapped.heaps], heightAt, (x, z) => streets.heights.base(x, z));
 
 /** A person and the camera behind them on the whole campus, with `snow` metres of snow on the lawns. */
 export async function site(snow: number) {

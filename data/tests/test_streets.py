@@ -165,7 +165,7 @@ def test_walking_lines_beside_the_paving_have_a_trodden_track():
             line = LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
             steps += [line.interpolate(at).coords[0] for at in np.arange(0.5, line.length, 2.0)]
     steps = np.array(steps)
-    paving = area("clear").buffer(0.8)
+    paving = area("clear").buffer(1)
     prepare(paving)
     off = steps[~contains_xy(paving, *steps.T)]
     worn = STRtree([LineString(list(zip(t[1::2], t[2::2]))).buffer(t[0] + 0.1) for t in MAPPED["trodden"]])

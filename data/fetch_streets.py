@@ -935,7 +935,7 @@ def corner_heaps(clear, lines, free):
 def trodden(walks, clear):
     """Where walking lines leave the paving, feet wear a track: half its width, then its points. The first one is the place
     where visits start (`player` in web/src/world/world.ts), so that no bank of snow stands between the visitor and the camera."""
-    out = [[4, 116.0, 2.0, 124.0, -2.0]]
+    out = [[4.5, 116.0, 2.0, 124.0, -2.0]]
     paving = clear.buffer(0.2)
     shapely.prepare(paving)
     for w, e in walks:

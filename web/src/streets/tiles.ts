@@ -255,7 +255,7 @@ export class Tiles {
   /** How much of the grass or snow feet have worn away, 0 to 1. */
   private trodden(p: Points, low: Float32Array, clear: Float32Array): Float32Array {
     const half = new Float32Array(p.n * p.n);
-    const away = nearest(this.feet.near(p.key), p, 4.5, half);
+    const away = nearest(this.feet.near(p.key), p, 5, half);
     return away.map((d, i) => (low[i]! < -0.5 && clear[i]! < 0.3 && half[i]! ? clamp01((half[i]! + 0.4 - d) / 0.6) : 0));
   }
 
