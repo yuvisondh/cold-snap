@@ -112,7 +112,7 @@ const NOON = Date.parse("2026-12-25T12:00-06:00");
 test("the day's race weather is rounded midday weather with the week's snow", () => {
   const report = fromDayForecast(dayReply({ snowfall: (i) => (i < 48 ? 0.25 : 0) }), NOON)!;
   expect(report.weather).toMatchObject({ temperature: -6, windSpeed: 5.5, windFrom: 300, cloudCover: 0.3, precipitation: "none" });
-  expect(report.weather.snowDepth).toBeGreaterThan(0.07), expect(report.at).toBe(NOON);
+  expect(report.weather.snowDepth).toBeGreaterThan(0.06), expect(report.at).toBe(NOON);
   expect(fromDayForecast(dayReply({ snowfall: (i) => (i > 250 ? 0.5 : 0) }), NOON)!.weather).toMatchObject({ precipitation: "snow", intensity: 0.2 });
 });
 

@@ -356,8 +356,13 @@ test("lines know their own points", () => {
 
 test("people stand on the paving of the plaza at Murray Fraser Hall, and on the ground in the courts below", () => {
   let paved = 0;
+  const landing = new Decks(mapped.decks, heights, () => "0,0");
   for (let f = 0; f < plaza.i.length; f += 3) {
-    const middle = [0, 1, 2].map((k) => (plaza.v[plaza.i[f]! * 3 + k]! + plaza.v[plaza.i[f + 1]! * 3 + k]! + plaza.v[plaza.i[f + 2]! * 3 + k]!) / 3) as [number, number, number];
+    const [a, b, c] = [0, 1, 2].map((n) => plaza.v.slice(plaza.i[f + n]! * 3, plaza.i[f + n]! * 3 + 3)) as [number[], number[], number[]];
+    const flat = Math.abs((b[2]! - a[2]!) * (c[0]! - a[0]!) - (b[0]! - a[0]!) * (c[2]! - a[2]!));
+    if (flat < 0.02 && Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!) > 0.5) continue; // a barrier
+    const middle = [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3) as [number, number, number];
+    if (landing.heightAt(middle[0], middle[2]) !== null) continue; // the bridge walk ends on the terrace
     const over = middle[1] - heights.base(middle[0], middle[2]);
     if (Math.abs(over - 0.5) < 0.1) continue;
     if (over < 0.5) paved++;
