@@ -83,8 +83,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   };
 
   const rooms = new Group();
-  // The dim box behind far doors glows a little, like a lit hall seen from the street.
-  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("light#2b241b"));
+  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
   void fitDoors(leaves, plan);
   group.add(rooms, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
