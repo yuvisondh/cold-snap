@@ -361,6 +361,23 @@ describe("stairs", () => {
     }
   });
 
+  test("reach over the edge of the walk at the top, down into the ground, so no slit is left", () => {
+    for (const stair of steps.stairs) {
+      const shape = new Shape(true, seeded(4));
+      steps.build(stair, shape);
+      const { position } = shape.parts.get("concrete")!;
+      const end = stair.line.spot(stair.line.length);
+      const lip: number[] = [];
+      for (let i = 0; i < position.length; i += 3) {
+        const [x, y, z] = [position[i]! - end.x, position[i + 1]!, position[i + 2]! - end.z];
+        if (x * -end.lz + z * end.lx > 0.08 && Math.abs(x * end.lx + z * end.lz) < stair.half * 0.5) lip.push(y);
+      }
+      const ground = heights.heightAt(end.x - end.lz * 0.2, end.z + end.lx * 0.2);
+      expect(Math.max(...lip)).toBeGreaterThan(ground - 0.02);
+      expect(Math.min(...lip)).toBeLessThan(ground - 0.1);
+    }
+  });
+
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {
