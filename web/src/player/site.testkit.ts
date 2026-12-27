@@ -42,8 +42,10 @@ const solids = [
   new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
 ];
 
+/** Ploughed snow: x, z and radius. */
+export const heaps = city.heaps;
 /** Metres of ploughed snow on the ground. */
-export const heapAt = heapHeights(city.heaps, heightAt, (x, z) => streets.heights.base(x, z));
+export const heapAt = heapHeights(heaps, heightAt, (x, z) => streets.heights.base(x, z));
 
 /** A person and the camera behind them on the whole campus, with `snow` metres of snow on the lawns. */
 export async function site(snow: number) {
