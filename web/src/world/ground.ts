@@ -46,7 +46,11 @@ export class GroundMap {
     // The whole picture is 47 MB, so it is read in strips and then let go, not left for the browser to clear some day.
     for (let top = 0; top < this.rows; top += STRIP) {
       const { data } = context.getImageData(0, top, this.cols, Math.min(STRIP, this.rows - top));
-      for (let i = 0, at = top * this.cols; i < data.length; i += 4, at++) this.kinds[at >> 1]! |= Math.round(data[i]! / 28) << ((at & 1) * 4);
+      for (let i = 0, at = top * this.cols; i < data.length; i += 4, at++) {
+        const kind = Math.round(data[i]! / 28);
+        // The faintest edges of an area on open grass come back too red, past the last kind. They are grass.
+        if (kind < KINDS.length) this.kinds[at >> 1]! |= kind << ((at & 1) * 4);
+      }
     }
     canvas.width = canvas.height = 0;
   }
