@@ -155,6 +155,15 @@ describe("rails", () => {
       for (const [x, y, z] of cut.flatMap((c) => c.spots)) expect(Math.abs(y - maker.floor(x, z))).toBeLessThan(0.05);
     }
   });
+
+  it("never lay a railing of a raised terrace on the ground below it", () => {
+    const fences = json<{ kind: string; points: [number, number][]; tags: Record<string, string> }[]>("osm/street.json").filter((t) => t.kind === "barrier=fence");
+    const raised = fences.filter(({ tags }) => Number(tags.layer ?? 0) > 0 || Number(tags.level ?? 0) > 0);
+    expect(raised.length).toBeGreaterThan(0);
+    const beside = files.flatMap((f) => f.runs).filter((run) => raised.some(({ points }) => new Line(points.flat()).near(run.p[0]!, run.p[1]!).away < 0.3));
+    // What is left of them stands on the walk that carries it.
+    for (const { p, y } of beside) expect(y, `${p.slice(0, 2)}`).toEqual(Array(p.length / 2).fill(mapped.decks[0]!.y));
+  });
 });
 
 describe("the seasons", () => {
