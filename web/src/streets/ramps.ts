@@ -6,7 +6,7 @@ import type { Shape } from "./shape";
 type P3 = [number, number, number];
 
 /** Sides lower than this are slopes, not walls. */
-export const LEAST = 0.35;
+export const LEAST = 0.4;
 /** People may fall from walls higher than this, so a railing stands on them. */
 export const FALL = 0.6;
 const THICK = 0.3;

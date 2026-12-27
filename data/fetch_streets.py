@@ -197,6 +197,10 @@ def terrain(lift=()):
 
 # ---------------------------------------------------------------- small helpers
 
+# West bank of the western pool: lawn. The survey shows no wall there, it slopes down to the water within 4 m.
+SLOPING = box(-139, 64, -129, 78)
+
+
 def pools(ponds, height):
     """Ponds as outline and water level, and grid points to lift: the City's 2 m heights slope into the water, real banks are walls."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
@@ -214,7 +218,10 @@ def pools(ponds, height):
         for (c, r), p in at.items():
             if water.distance(p) <= 2.2:
                 near = [(h, ((x - p.x) ** 2 + (z - p.y) ** 2) ** -1.5) for x, z, h in bank]
-                lift.append([r * meta["cols"] + c, round(float(sum(h * w for h, w in near) / sum(w for _, w in near)), 3)])
+                y = sum(h * w for h, w in near) / sum(w for _, w in near)
+                if SLOPING.contains(p):
+                    y = min(y, level + (0.3 if water.contains(p) else 0.5 + 0.35 * water.distance(p)))
+                lift.append([r * meta["cols"] + c, round(float(y), 3)])
         out += [{"p": flat(p.exterior.coords[:-1]), "y": round(float(level), 2)} for p in inside]
     return out, lift
 
@@ -366,7 +373,6 @@ RAMPS = [
     # West edge of the terrace at the top of the 25 steps, up to 4 m above the lawn. City's ground only.
     ([(-180.9, -207.5), (-180.9, -218.2)], 2.6, "open"),
 ]
-LOW = 0.35  # metres; lower sides stay slopes
 
 
 SUNK = shapely.union_all([LineString(p).buffer(w / 2 + 0.8, cap_style="flat") for p, w, _ in RAMPS])  # no curbs: walls stand there
@@ -379,7 +385,7 @@ def ramps(height):
     for line, w, end in RAMPS:
         line = LineString(line)
         n = max(round(line.length / 4), 1)
-        stops = sorted({line.length * i / n for i in range(n + 1)} | {line.project(Point(p)) for p in line.coords})
+        stops = sorted({round(s, 3) for s in [line.length * i / n for i in range(n + 1)] + [line.project(Point(p)) for p in line.coords]})
         rows = []
         for s in stops:
             (x, z), (dx, dz) = along(line, s)

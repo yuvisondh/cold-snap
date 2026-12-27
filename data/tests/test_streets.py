@@ -223,7 +223,7 @@ def ramp_walls():
             long = Point(a).distance(Point(b))
             dx, dz = (b[0] - a[0]) / long, (b[1] - a[1]) / long
             for rim, o in ((r["l"], r["w"] / 2 + 0.15), (r["r"], -r["w"] / 2 - 0.15)):
-                if max(rim[i] - r["f"][i], rim[i + 1] - r["f"][i + 1]) > 0.35:
+                if max(rim[i] - r["f"][i], rim[i + 1] - r["f"][i + 1]) > 0.4:
                     out.append(LineString([(a[0] + dz * o, a[1] - dx * o), (b[0] + dz * o, b[1] - dx * o)]))
     return union_all(out)
 

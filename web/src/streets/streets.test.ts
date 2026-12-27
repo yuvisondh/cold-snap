@@ -74,11 +74,11 @@ describe("ramps", () => {
       for (let i = 1; i < row.f.length - 1; i++) {
         const floor = heights.heightAt(...middle(row, i, 0));
         // Without a wall the floor slopes up to that side.
-        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.35 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
+        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.4 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
         for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
           const foot = heights.heightAt(...middle(row, i, side * (row.w / 2 - 0.3)));
           const above = heights.heightAt(...middle(row, i, side * (row.w / 2 + 0.6)));
-          if (rim - row.f[i]! < 0.35) continue;
+          if (rim - row.f[i]! < 0.4) continue;
           if (Math.abs(foot - row.f[i]!) > 0.12) loose.push(`foot ${row.p[i * 2]} ${foot.toFixed(2)} not ${row.f[i]}`);
           if (Math.abs(above - rim) > 0.6) loose.push(`rim ${row.p[i * 2]} ${above.toFixed(2)} not ${rim}`);
         }
