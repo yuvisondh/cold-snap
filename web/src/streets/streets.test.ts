@@ -520,6 +520,22 @@ test("chunks have one part per look, near and far", () => {
 
 describe("furniture", () => {
   const all = { ...KINDS, ...SIGN_KINDS };
+  test("name boards show every word of every name, inside the board", () => {
+    const boards = mapped.things.filter(({ k }) => k === "monolith");
+    expect(boards.length).toBeGreaterThan(20);
+    const text = vi.spyOn(Shape.prototype, "text");
+    for (const board of boards) {
+      text.mockClear();
+      KINDS.monolith!.make(new Shape(true, seeded(5)), board);
+      const lines = text.mock.calls.slice(0, text.mock.calls.length / 2);
+      // The last line is the short name.
+      expect(lines.slice(0, -1).map(([line]) => line).join(" ")).toBe(board.t);
+      expect(lines.length).toBeLessThan(8);
+      for (const { value } of text.mock.results) expect(value).toBeLessThan(0.93);
+    }
+    text.mockRestore();
+  });
+
   test.each(Object.keys(all))("%s is a clean model that stands on the ground", (k) => {
     for (const near of [true, false]) {
       const shape = new Shape(near, seeded(5));
@@ -534,7 +550,8 @@ describe("furniture", () => {
       }
       expect(corners).toBeGreaterThan(0);
       expect(corners / 3).toBeLessThan(near ? 16000 : 4200);
-      expect(low).toBeGreaterThan(-0.2);
+      // The foot of a name board reaches deep, for slopes.
+      expect(low).toBeGreaterThan(k === "monolith" ? -0.55 : -0.2);
       expect(low).toBeLessThan(0.13);
     }
   });
