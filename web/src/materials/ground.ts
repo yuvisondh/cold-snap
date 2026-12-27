@@ -50,8 +50,9 @@ export function groundMaterial(tex: Sampler, maps: Textures, rect: Rect, laptop:
     const spot = xz.sub(vec2(rect.minX, rect.minZ)).div(vec2(rect.maxX - rect.minX, rect.maxZ - rect.minZ));
     const cover = maps.cover.sample(spot).toVar();
     const around = maps.around.sample(spot).toVar();
-    // Beyond the maps there is only grass; without this their last row would smear to the horizon.
-    const inside = smoothstep(0, 0.015, spot.x.min(spot.y).min(spot.x.oneMinus()).min(spot.y.oneMinus())).toVar();
+    // Beyond the maps there is only grass; without this their last row would smear to the horizon. Up to their edge they
+    // count in full, because the land beyond campus carries its roads on from there.
+    const inside = smoothstep(-0.001, 0, spot.x.min(spot.y).min(spot.x.oneMinus()).min(spot.y.oneMinus())).toVar();
     cover.mulAssign(inside);
     around.assign(mix(vec4(0.5, 0, 0, 0.5), around, inside));
     const plain = normalWorldGeometry.toVar();
