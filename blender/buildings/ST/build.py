@@ -1,13 +1,15 @@
 """Science Theatres: a low cluster of many-sided concrete drums with thick rounded roof edges, dark folded roof lights and a long bridge."""
 import math
 
-CONC, PALE, ROOF, JOINT = "concrete#ab9c88", "concrete#b9ab97", "gravel#a98f74", "gravel#c6b294"
+from kit import city
+
+CONC, PALE, ROOF, JOINT, GRIT = "concrete#ab9c88", "concrete#b9ab97", "gravel#a98f74", "gravel#c6b294", "gravel#b9a993"
 ROLL, SHEET, WHITE, DARK = "metal#5a5148", "metal#c6bb9f", "metal#dedad2", "metal#33302d"
 GLASS, FRAME, NIGHT, GREEN = "glass#4a4f4c", "metal#4b433d", "glass#1f2a33", "metal#6c7a68"
 
 HALL, DRUMS, FOYER, LINK, SPINE, LOW = 8.8, 11.2, 8.7, 8.1, 11.4, 6.6
 CONCOURSE = [(88.7, -209.1), (88.8, -186.4), (96.6, -172.9), (100.8, -175.4), (118.2, -144.3), (154.1, -164.7), (161.8, -151.1), (164.9, -152.6),
-             (165.9, -151.3), (167.1, -151.3), (176.1, -156.6), (173.6, -160.8), (170.5, -161.1), (171.3, -169.6), (166.9, -168.0), (152.6, -169.1),
+             (163.6, -155.4), (164.4, -161.4), (170.5, -161.1), (171.3, -169.6), (166.9, -168.0), (152.6, -169.1),
              (148.4, -167.4), (143.0, -182.3), (139.5, -194.7), (139.0, -206.3), (142.9, -206.3), (152.4, -212.6), (154.1, -213.8), (152.8, -218.4),
              (145.6, -216.9), (145.6, -213.6), (134.5, -213.6), (134.5, -209.3)]
 THEATRES = [(138.1, -206.6), (139.0, -194.6), (142.5, -182.1), (148.1, -166.8), (152.9, -168.6), (167.0, -167.5), (177.4, -172.4), (177.9, -173.5),
@@ -15,6 +17,7 @@ THEATRES = [(138.1, -206.6), (139.0, -194.6), (142.5, -182.1), (148.1, -166.8), 
             (172.8, -201.4), (167.9, -214.6), (166.2, -215.1), (156.2, -214.8), (153.6, -213.9), (143.0, -206.9)]
 EAST = [(185.9, -178.3), (184.7, -196.8), (177.4, -213.8), (168.7, -211.6), (172.4, -201.7), (166.1, -195.5), (162.6, -193.3), (154.9, -191.4),
         (155.6, -187.5), (164.0, -189.9), (169.1, -188.9), (176.5, -185.8), (177.1, -176.5)]
+TILTED = [(164.9, -152.6), (165.8, -151.4), (167.0, -151.3), (176.1, -156.6), (173.6, -160.8), (170.5, -161.1), (164.4, -161.4), (163.6, -155.4)]
 BRIDGE = [(224.5, -184.1), (222.0, -188.7), (182.9, -166.6), (170.7, -167.9), (170.1, -162.6), (183.7, -161.1)]
 
 
@@ -101,6 +104,31 @@ def crystal(b, ring, high, low):
             b.tube([p, q], 0.16, DARK, 4)
 
 
+def tilted(b):
+    """The many-sided room beside Social Sciences: blank concrete under one steep plane of gravel with a dark rim."""
+    outline = TILTED if city.area(TILTED) > 0 else TILTED[::-1]
+    high = lambda p: 10.2 - 0.3206 * (p[0] - 164.4) - 0.1539 * (p[1] + 161.4) - b.ground
+    for a, c in zip(outline, outline[1:] + outline[:1]):
+        inside = {a, c} <= {TILTED[0], *TILTED[5:]}  # Rises out of the concourse roof.
+        low, top = sorted((high(a), high(c)))
+        wall = b.wall([a, c], HALL - 0.4 if inside else None, low)
+        if wall.width > 3 and not inside:
+            boards(wall.cell)
+        else:
+            wall.cell.fill(CONC)
+        wall.plate([(0, low, 0), (wall.width, low, 0), (0 if high(a) > high(c) else wall.width, top, 0)], CONC, body=True)
+    # A narrow strip along the edge keeps the shade of the rim there, so that the plane does not look folded.
+    inner = city.offset(outline, -0.5)
+    lift = lambda ring: [(x, high((x, z)) + b.ground, z) for x, z in ring]
+    edge, field = lift(outline), lift(inner)
+    for i, k in ((i, (i + 1) % len(outline)) for i in range(len(outline))):
+        b.mesh.face(GRIT, [edge[i], edge[k], field[k], field[i]], [outline[i], outline[k], inner[k], inner[i]], 0, 0.2, 0.5, None, True)
+    for t in b.triangulate([(x, -z) for x, z in inner]):
+        b.mesh.face(GRIT, [field[i] for i in t], [inner[i] for i in t], 0, 0.2, 0.5, None, True)
+    rim = [(x, y + 0.04, z) for x, y, z in edge]
+    b.tube(rim + rim[:1], 0.13, DARK, 6)
+
+
 def strip(b, a, c, height, width=0.35):
     """A pale joint across a gravel roof."""
     if b.level:
@@ -129,9 +157,6 @@ def build(b):
     for wall in hall.walls:
         if abs(wall.width - 3.4) < 0.3 and wall.facing == "SE":
             dark_front(b, wall, 2.6, 2.9)
-        elif abs(wall.width - 5.0) < 0.2 and wall.facing == "E":
-            wall.cell.fill(CONC)
-            wall.sheet(0.5, wall.width - 0.5, LOW + 0.4, HALL - 0.5, 0.02, NIGHT, body=False)
         elif wall.width > 14 and wall.facing in ("W", "SW") and b.share(wall.cell) > 0.6:
             low_v = max(wall.ground(wall.width * t, 0.4) for t in (0, 0.5, 1)) + 0.05
             base, rest, band = wall.cell.rows(low_v - wall.bottom, 3.4, None)
@@ -151,6 +176,8 @@ def build(b):
             boards(wall.cell)
         else:
             wall.cell.fill()
+
+    tilted(b)
 
     # Theatres.
     for wall in drums.walls:

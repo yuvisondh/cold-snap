@@ -14,8 +14,8 @@
       "part": "tall tower",
       "sides": ["N", "S"],
       "azimuth": 0,
-      "wall": "metal#a9adb0",
-      "trim": "metal#b5512b",
+      "wall": "plastic#8b8f93",
+      "trim": "plastic#a54c2e",
       "window": {
         "type": "punched",
         "bay_m": 2.9,
@@ -35,8 +35,8 @@
     {
       "part": "tall tower",
       "sides": ["E", "W"],
-      "wall": "metal#a9adb0",
-      "trim": "metal#b5512b",
+      "wall": "plastic#8b8f93",
+      "trim": "plastic#a54c2e",
       "window": {
         "type": "slot",
         "bay_m": 5,
@@ -55,8 +55,8 @@
     {
       "part": "short tower",
       "sides": ["N", "S"],
-      "wall": "metal#a9adb0",
-      "trim": "metal#b5512b",
+      "wall": "plastic#8b8f93",
+      "trim": "plastic#a54c2e",
       "window": {
         "type": "punched",
         "bay_m": 2.9,
@@ -76,8 +76,8 @@
     {
       "part": "short tower",
       "sides": ["E", "W"],
-      "wall": "metal#a9adb0",
-      "trim": "metal#b5512b",
+      "wall": "plastic#8b8f93",
+      "trim": "plastic#a54c2e",
       "window": {
         "type": "slot",
         "bay_m": 5,
