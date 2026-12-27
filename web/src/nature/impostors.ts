@@ -184,11 +184,11 @@ function pictureParts(library: Library, pictures: Texture, turns: number, shadow
   // A crown is full of dark gaps where leaves shade each other. The light falls on a flat picture here, so the gaps are
   // painted: the deeper a twig sits in the crown, the darker, and less light comes through from behind. Needles are
   // finer than any pixel here, so all their small shadows are in their colour.
-  const gaps = smoothstep(needles.mul(-0.15).add(0.35), needles.mul(-0.15).add(0.95), shade).mul(needles.mul(-0.12).add(0.72)).add(0.22).toVar();
+  const bare = smoothstep(needles.mul(-0.15).add(0.35), needles.mul(-0.15).add(0.95), shade).mul(needles.mul(-0.12).add(0.72)).add(0.22);
   // In snow an evergreen has no black gaps: snow lies in them too and the white ground lights them from below. One
   // pixel holds many needles, so between the white patches they are dusted, not bare.
   const dusted = shared.snowCover.mul(needles).toVar();
-  gaps.assign(mix(gaps, float(0.85), dusted.mul(0.65)));
+  const gaps = mix(bare, float(0.85), dusted.mul(0.65)).toVar();
   const picked = select(isLeaf.greaterThan(fract(noise.mul(3.71)).mul(0.6).add(0.2)), float(1), float(0));
   return {
     position,
