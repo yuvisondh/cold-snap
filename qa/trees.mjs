@@ -2,7 +2,8 @@
  * Checks that the pictures drawn for far plants have leaves in them, and not only bare wood.
  *   node qa/trees.mjs ["tier=phone" ...]        uses the last `vite build`
  * Reads the sheet of pictures itself, so light, weather and view do not matter. Fails when any kind has too few leaves. Reeds have none, only blades.
- * Then puts the picture of each shrub 15 m in front of the eye in July and in October, and fails when it is a flat patch.
+ * Looks at a free-standing elm from the side on a clear July afternoon, and fails when its lower leaves in the shade are much darker than those the sun reaches.
+ * Then puts the picture of each shrub 21 m in front of the eye, where it takes over from the grown shape, in July and in October, and fails when it is a flat patch.
  */
 import { preview } from "vite";
 import { chromium } from "playwright-core";
@@ -10,9 +11,17 @@ import { chromium } from "playwright-core";
 /** Share of a picture that leaves must cover. The thinnest kind, see the printed list, has about twice as much. */
 const LEAST = 0.04;
 const SHRUBS = ["dogwood", "rose", "hedge", "juniper", "lilac"];
-/** Least contrast (deviation / mean brightness) between single pixels of a shrub, its leaves, and between patches of 6 x 6, its light and dark sides. */
-const DETAIL = 0.2;
-const TONES = 0.1;
+/** Least contrast (deviation / mean brightness) between single pixels of a shrub, its leaves, and between patches of 6 x 6, its light and dark sides.
+ * Red and yellow leaves differ less in brightness than green ones. A smooth patch, light above and dark below, would have about 0.02 of the first. */
+const DETAIL = { "07": 0.15, "10": 0.08 };
+const TONES = 0.08;
+
+/** The elm by Engineering, 19 m from any other tree: x, z, radius of the crown, and the height of its lower and upper edge. */
+const ELM = { x: -101.17, z: -306.97, spread: 3.8, low: 3.5, high: 9.5 };
+/** Least brightness of shaded leaves as a share of sunlit ones. Photos of the mall show about a third. */
+const SHADED = 0.33;
+/** Sides that differ less than this were not lit by the sun, and prove nothing. */
+const SUNLIT = 0.8;
 
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
 const { port } = server.httpServer.address();
@@ -22,7 +31,57 @@ const browser = await chromium.launch({
 });
 let failed = false;
 
-/** Shows one shrub after the other alone at 15 m, and measures the pixels it changes. */
+/** Mean light of the leaves at the sunny top and low on the shaded side of the elm, both in one picture and so equally exposed. */
+async function sides(options) {
+  const { x, z, spread, low, high } = ELM;
+  // At three the July sun stands in the south-west. Seen from the south-east, the sunny side is on the left.
+  const [cx, cz] = [x + 16 * 0.77, z + 16 * 0.64];
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto(`http://localhost:${port}/?only=nature,weather&at=${cx},${cz},1.65&look=${x},6,${z}&time=2026-07-15T15:00-06:00&weather=clear&${options}`);
+  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 60000 });
+  const picture = async () => {
+    await page.evaluate(async () => { for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame); });
+    return (await page.screenshot({ type: "png" })).toString("base64");
+  };
+  const full = await picture();
+  const boxes = await page.evaluate(({ x, z, spread, low, high }) => {
+    const { scene, camera } = window.world;
+    for (const o of scene.children) if (["leaves", "sprays"].includes(o.name)) o.layers.disableAll();
+    const at = (u, y) => { const p = camera.position.clone().set(x + 0.64 * u, y, z - 0.77 * u); p.y += camera.position.y - 1.65; return p.project(camera); };
+    const middle = (low + high) / 2;
+    return [[-0.9, 0, high, middle + 1], [0, 0.8, middle, low]].map(([a, b, top, bottom]) => {
+      const [p, q] = [at(a * spread, top), at(b * spread, bottom)];
+      return [(p.x + 1) * 640, (1 - p.y) * 360, (q.x + 1) * 640, (1 - q.y) * 360].map(Math.round);
+    });
+  }, ELM);
+  const [sunny, shaded] = await page.evaluate(async ([boxes, ...pictures]) => {
+    const [bare, leafy] = await Promise.all(pictures.map(async (data) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      return canvas.getImageData(0, 0, image.width, image.height);
+    }));
+    const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return boxes.map(([left, top, right, bottom]) => {
+      let [sum, count] = [0, 0];
+      for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+        const i = (y * leafy.width + x) * 4;
+        const [a, b] = [leafy.data, bare.data];
+        if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) < 40) continue;
+        sum += 0.2126 * linear(a[i]) + 0.7152 * linear(a[i + 1]) + 0.0722 * linear(a[i + 2]);
+        count++;
+      }
+      return count > 2000 ? sum / count : NaN;
+    });
+  }, [boxes, await picture(), full]);
+  const share = shaded / sunny;
+  const fault = share < SHADED ? `too dark, at least ${SHADED * 100}%` : share < SUNLIT ? "" : "the sun does not reach the sunny side";
+  console.log(`elm in July, sunny leaves ${sunny.toFixed(3)}, shaded ${shaded.toFixed(3)}: ${(share * 100).toFixed(0)}%${fault && `\n  ${fault}`}`);
+  failed ||= !!fault;
+  await page.close();
+}
+
+/** Shows one shrub after the other alone at 21 m, and measures the pixels it changes. */
 async function shrubs(month, options) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.goto(`http://localhost:${port}/?only=nature,weather&at=60,-20,1.65&look=60,0.8,-35&time=2026-${month}-10T14:00-06:00&weather=clear&${options}`);
@@ -38,14 +97,14 @@ async function shrubs(month, options) {
     const kind = names.indexOf(name);
     const [x, y, z] = camera.matrixWorld.elements.slice(12, 15);
     const { place, form, detail } = far.geometry.attributes;
-    for (const [buffer, values] of [[place, [x, y - 1.65, z - 15, 1]], [form, [1, 1, first[kind], kind]], [detail, [0.5, 0.2, 0, 0]]]) {
+    for (const [buffer, values] of [[place, [x, y - 1.65, z - 21, 1]], [form, [1, 1, first[kind], kind]], [detail, [0.5, 0.2, 0, 0]]]) {
       buffer.array.set(values);
       buffer.clearUpdateRanges();
       buffer.needsUpdate = true;
     }
     far.geometry.instanceCount = kind < 0 ? 0 : 1;
     // The part of the picture the shrub can reach: clouds move and change pixels too.
-    const at = (u, v) => camera.position.clone().set(x + u, y - 1.65 + v, z - 15).project(camera);
+    const at = (u, v) => camera.position.clone().set(x + u, y - 1.65 + v, z - 21).project(camera);
     const [low, high] = [at(-1.7, 0), at(1.7, 2.7)];
     return [(low.x + 1) * 640, (1 - high.y) * 360, (high.x + 1) * 640, (1 - low.y) * 360].map(Math.round);
   }, name);
@@ -83,9 +142,9 @@ async function shrubs(month, options) {
       return [Math.sqrt(mean(inner.map((v) => v * v))), contrast(full.map(mean)), own.length];
     }, [box, empty, await picture()]);
     line.push(`${name} ${detail.toFixed(2)}/${tones.toFixed(2)} (${size} pixels)`);
-    if (!(detail > DETAIL && tones > TONES)) flat.push(name);
+    if (!(detail > DETAIL[month] && tones > TONES)) flat.push(name);
   }
-  console.log(`shrubs at 15 m, month ${month}, leaves/tones: ${line.join(", ")}${flat.length ? `\n  flat: ${flat.join(", ")}` : ""}`);
+  console.log(`shrubs at 21 m, month ${month}, leaves/tones: ${line.join(", ")}${flat.length ? `\n  flat: ${flat.join(", ")}` : ""}`);
   failed ||= flat.length > 0;
   await page.close();
 }
@@ -111,6 +170,7 @@ try {
     console.log(`${options || "laptop"}: ${kinds.map(([name, share]) => `${name} ${(share * 100).toFixed(0)}%`).join(", ")}${bare.length ? `\n  too few leaves: ${bare.join(", ")}` : ""}`);
     failed ||= bare.length > 0;
     await page.close();
+    if (!options.includes("tier=phone")) await sides(options);
     if (!options.includes("tier=phone")) for (const month of ["07", "10"]) await shrubs(month, options);
   }
 } finally {

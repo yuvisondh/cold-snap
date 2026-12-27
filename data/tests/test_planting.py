@@ -59,6 +59,13 @@ def test_doors_are_free():
     assert not any(way.intersects(LineString(h)) for way in in_front for h in FILE["hedges"])
 
 
+def test_stairs_are_free():
+    """People walk up and down there, so nothing may grow out of a step."""
+    steps = json.loads((DATA / "osm/streets.json").read_text())["steps"]
+    flights = [LineString(zip(s["p"][::2], s["p"][1::2])).buffer(s["w"] / 2, cap_style="square") for s in steps]
+    assert inside(flights, [*LEFT, *ROWS]) == 0
+
+
 def test_none_through_the_deck_of_the_solar_house():
     """The rule needs the finished models, which are not in git. These two spruces are the ones it was made for."""
     deck = Polygon([(-324, -196.5), (-308, -196.5), (-308, -193.9), (-324, -193.9)])
@@ -71,9 +78,12 @@ def test_no_spruce_left_on_the_prairie():
 
 
 def test_trunks_keep_apart():
-    trunks = points([r for r in [*LEFT, *ROWS] if r[5] > 0])
+    rows = [r for r in [*LEFT, *ROWS] if r[5] > 0]
+    trunks = points(rows)
     a, b = STRtree(trunks).query(trunks, predicate="dwithin", distance=1.4)
-    assert (a == b).all()
+    # The stems of a thicket of young aspens stand closer, but not in each other.
+    young = [r[2] == CITY["kinds"].index("aspen") and r[3] <= 7 for r in rows]
+    assert not [(rows[i], rows[j]) for i, j in zip(a, b) if i < j and not (young[i] and young[j] and trunks[i].distance(trunks[j]) > 0.6)]
 
 
 def test_letters_at_hnsc_stay_in_view():
@@ -85,7 +95,7 @@ def test_letters_at_hnsc_stay_in_view():
 def test_hedges_are_clear():
     """The mapped hedges cross no building, and nothing else that grows low stands in them."""
     lines = [LineString(h) for h in FILE["hedges"]]
-    assert len(lines) == 16
+    assert len(lines) == 17
     buildings = json.loads((DATA / "city/buildings.json").read_text())
     faces = [make_valid(Polygon([(x, z) for x, _, z in f])) for b in buildings for f in b["faces"]]
     assert len(STRtree(faces).query([h.buffer(0.5) for h in lines], predicate="intersects")[0]) == 0
@@ -102,3 +112,29 @@ def test_student_centre_plaza_as_in_the_photo():
         assert near(x, z, 0.8, [r for r in ROWS if r[2] == WILLOW and 2 <= r[3] <= 2.5])
     assert not [r for r in LEFT if r[2] == CITY["kinds"].index("bluespruce") and -175 < r[0] < -168 and 17 < r[1] < 27]
     assert not near(-151, 12.5, 1.5, [*LEFT, *ROWS])
+
+
+def near(x, z, metres, rows):
+    return [r for r in rows if (r[0] - x) ** 2 + (r[1] - z) ** 2 < metres**2]
+
+
+def test_mall_has_thickets_and_the_old_elm():
+    """Photos of the mall show dense groups of 9 to 15 young aspens and one big elm between the student commons and the tower."""
+    aspen, elm = CITY["kinds"].index("aspen"), CITY["kinds"].index("elm")
+    for x, z in [(46, 6.5), (52.3, 9.6), (67.4, 34.9), (78.4, 26)]:
+        stems = near(x, z, 1.8, [r for r in ROWS if r[2] == aspen])
+        assert 8 <= len(stems) <= 15, (x, z, len(stems))
+        assert all(3 < r[3] <= 7 for r in stems)
+    assert [r[3] for r in near(43.47, 14.71, 1, [*LEFT, *ROWS]) if r[2] == elm and r[3] > 9]
+
+
+def test_library_glass_has_low_shrubs():
+    """Low silvery shrubs stand along the glass at the west corner, with lower, looser juniper before them."""
+    juniper = CITY["kinds"].index("juniper")
+    glass = LineString([(-104.6, 22.5), (-95.8, 43.6), (-72, 48.4)])
+    by = [r for r in ROWS if glass.distance(shapely.Point(r[:2])) < 2.6]
+    back, front = ([r for r in by if r[2] == kind] for kind in (WILLOW, juniper))
+    assert len(back) > 70 and 25 < len(front) < 45
+    mean = lambda rows, value: sum(map(value, rows)) / len(rows)
+    out = lambda r: glass.distance(shapely.Point(r[:2]))
+    assert mean(back, out) < mean(front, out) and mean(back, lambda r: r[3]) > mean(front, lambda r: r[3]) + 0.2
