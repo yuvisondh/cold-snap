@@ -29,6 +29,7 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Concrete walks | Slabs of 1.5 m with tooled joints and a trowelled border, broom lines, a few newer or older slabs, old gum near by; paved areas wider than about 5 m have one slab direction, along their walls (`courts()` in `maps.ts`); where two directions meet, one side keeps whole slabs and the other is cut along them |
 | Terrazzo | `&row=3`: cut stone chips under a polish that shoes have dulled |
 | Vehicles | Dust in summer, grey road salt while snow lies; sides mirror the street beside them, dark when wet; drops and runs on the glass in rain, except where wipers sweep |
+| Snow on car windows | `vehiclesnow` drawn with the same panes as `vehicleglass` while snow lies: opaque, cut out where wipers sweep or the pane is steep. A see-through pane leaves no depth, so without this layer the small shadows of the seats show on the snow |
 | Snow build-up | Any view with `weather=snowy`: tops only, ploughed tracks on roads, grey walks |
 | Frost and ice | `&cold=1`: frost on lawns, frozen puddles |
 | Glass roofs | From above in January: free of snow, because every one covers a heated room; only a thin rim stays above the lower frame |
