@@ -64,8 +64,8 @@
 @keyframes slide { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 
 /* Over the map's own names, and behind much to read, the glass is all but solid. */
-[data-view="map"] #surface { --glass: 95%; }
-#surface[data-sheet="true"] { --glass: 97%; }
+[data-view="map"] #surface { --glass: 95%; backdrop-filter: none; }
+#surface[data-sheet="true"] { --glass: 97%; backdrop-filter: none; }
 
 /* ---- Buttons and lines ---- */
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -231,6 +231,8 @@ body[data-view="map"] :is(.pad-ring, .pad-button) { display: none; }
 @media (min-width: 48em) { :root { --head: 1.25rem; } }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation: none; transition: opacity 0.2s; } }
 #ui[data-still="true"] :is(*, *::before, *::after) { animation: none; transition: opacity 0.2s; }
+/* A phone has better use for its graphics time than frosting a pane that is all but solid. */
+@media (pointer: coarse) { :root { --glass: 92%; } #surface { backdrop-filter: none; } }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: 100%; } }
 @media (forced-colors: active) {
   #surface, .main, .segments input:checked + span { border: 2px solid; }

@@ -130,7 +130,9 @@ export function paintLabels({ g, w, h, c, scale, mini, width, state, at }: Paint
   g.lineWidth = 4;
   for (const [name, x, y, chosen] of names) {
     const half = g.measureText(name).width / 2;
-    if (claim(x - half, y - 8, x + half, y + 8) || chosen) write(name, x, y, c.name, c.halo);
+    // The name of the chosen place is always whole, even with its building at the edge.
+    const middle = chosen ? Math.min(Math.max(x, half + 8), w - half - 8) : x;
+    if (claim(middle - half, y - 8, middle + half, y + 8) || chosen) write(name, middle, y, c.name, c.halo);
   }
 }
 

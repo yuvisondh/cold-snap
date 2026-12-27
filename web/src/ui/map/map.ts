@@ -302,8 +302,8 @@ export class CampusMap {
       at: (x, z) => this.toScreen(x, z),
     };
     this.paintSelected(painter);
-    paintLabels(painter);
     paintRoute(painter);
+    paintLabels(painter);
     paintDots(painter);
   }
 

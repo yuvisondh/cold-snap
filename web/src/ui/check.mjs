@@ -28,6 +28,7 @@ const FLOWS = {
   train: async (p, see) => {
     await ask(p, "c-train"); await p.keyboard.press("Enter"); await face(p, "place"); await p.waitForSelector("p.line"); await see("station");
     await p.keyboard.press("Escape"); await p.keyboard.press("t"); await face(p, "trains"); await see("trains");
+    await p.getByText("Buses", { exact: true }).click(); await see("buses"); await p.getByText("Getting to campus").click();
     await p.fill("#origin", "Chinook"); await press(p, "Show"); await p.locator("#surface [role=status] b").first().scrollIntoViewIfNeeded(); await see("campus");
   },
   race: async (p, see) => { await p.keyboard.press("r"); await face(p, "today"); await see("today"); await press(p, "Ranks"); await face(p, "board"); await p.waitForTimeout(600); await see("board"); },
@@ -44,7 +45,8 @@ const FLOWS = {
 const focused = (p) => p.evaluate(() => {
   const e = document.activeElement;
   if (e === document.body) return { name: "", ring: true };
-  const style = getComputedStyle(e);
+  // A switch shows its focus on the switch itself.
+  const style = getComputedStyle(e.matches(".toggle") ? e.querySelector("i") : e);
   return { name: e.getAttribute("aria-label") ?? e.labels?.[0]?.textContent ?? e.textContent.trim(), ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2 };
 });
 /** Presses Tab until the named thing has focus. Every stop on the way must show its focus. */
@@ -89,6 +91,8 @@ FLOWS.keys = async (p, see) => {
   await p.keyboard.press("t");
   await face(p, "trains");
   await tabTo(p, "Buses");
+  await p.keyboard.press("Enter");
+  await tabTo(p, "Bus stop");
   await tabTo(p, "Getting to campus");
 };
 /** A phone on a slow connection: 1.6 Mbit/s, 150 ms away, a processor four times slower. The map must be there in good time. */

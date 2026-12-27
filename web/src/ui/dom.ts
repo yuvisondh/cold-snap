@@ -83,9 +83,11 @@ export function choice<T extends string>(legend: string, options: [T, string][],
       h("label", {}, h("input", { type: "radio", name, value: id, checked: id === value, onchange: () => pick(id) }), h("span", {}, label)))));
 }
 
-/** Something for later: one word until it is opened. Of those with the same group, one is open at a time. */
+/** Something for later: one word until it is opened. Of those with the same group, one is open at a time.
+ * What was opened moves into view, which matters on a phone held sideways. */
 export const fold = (title: string, group: string, ...content: Child[]): HTMLDetailsElement =>
-  h("details", { name: group }, h("summary", {}, title), h("div", { class: "stack" }, ...content));
+  h("details", { name: group, ontoggle: (e: Event) => (e.currentTarget as HTMLDetailsElement).open && (e.currentTarget as HTMLElement).scrollIntoView({ block: "nearest" }) },
+    h("summary", {}, title), h("div", { class: "stack" }, ...content));
 
 export function toggle(label: string, on: boolean, change: (on: boolean) => void): HTMLButtonElement {
   const element = h("button", { type: "button", class: "toggle", "aria-pressed": on, onclick: () => {
