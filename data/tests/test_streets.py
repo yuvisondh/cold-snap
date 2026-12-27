@@ -1,11 +1,15 @@
 """Street things must stand clear of buildings, roads and walking routes."""
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 from shapely import STRtree, make_valid, prepare, union_all
 from shapely.geometry import LineString, Point, Polygon, box
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import lay_ground  # noqa: E402
 
 DATA = Path(__file__).parent.parent
 CITY = json.loads((DATA / "city" / "streets.json").read_text())
@@ -139,3 +143,47 @@ def test_ponds_lie_below_their_banks_and_stay_free():
                 assert pool["y"] + 0.25 < y <= measured[row - 4 : row + 5, col - 4 : col + 5].max()
         assert not [t for t in THINGS if ring.buffer(0.3).contains(Point(t["x"], t["z"]))]
         assert not [l for l in MAPPED["lamps"] if ring.buffer(0.3).contains(Point(l[:2]))]
+
+
+def test_snow_heaps_leave_every_walk_free():
+    nodes = PATHS["nodes"]
+    walks = STRtree([LineString([(nodes[e["a"]]["x"], nodes[e["a"]]["z"]), *e.get("pts", []), (nodes[e["b"]]["x"], nodes[e["b"]]["z"])])
+                     for e in PATHS["edges"] if e["kind"] != "indoor" and e["on"] not in ("road", "parking")])
+    # In a deep winter a heap reaches 1.2 times its size.
+    blocked = [h for h in CITY["heaps"] if len(walks.query(Point(h[:2]).buffer(h[2] * 1.2), "intersects"))]
+    assert not blocked, blocked[:5]
+    assert len(CITY["heaps"]) > 80
+
+
+def test_courts_drain_and_walks_have_manholes(road, built):
+    clear, lanes, walls = area("clear"), road.buffer(0.3), built.buffer(0.5)
+    for shape in (lanes, walls):
+        prepare(shape)
+    for name, least in (("drains", 30), ("manholes", 60)):
+        off_road = [r for r in CITY[name] if not lanes.contains(Point(r[:2]))]
+        assert len(off_road) > least, name
+        wrong = [r for r in off_road if walls.contains(Point(r[:2])) or not clear.contains(Point(r[:2]).buffer(0.3))]
+        assert not wrong, (name, wrong[:5])
+
+
+def test_every_public_door_stands_on_paving_joined_to_the_walks(built):
+    """2.5 m deep and 0.6 m wider than the frame on each side, with a way to the walks of the campus, which are 1.2 m wide or more."""
+    clear = area("clear")
+    outdoors = built.difference(lay_ground.outdoors())
+    prepare(outdoors)
+    walks = max(clear.buffer(-0.58).geoms, key=lambda g: g.area)
+    short, lonely, count = [], [], 0
+    for d in lay_ground.public_doors():
+        out = Point(d["x"] + d["ax"] * 1.6, d["z"] + d["az"] * 1.6)
+        if outdoors.contains(out):
+            continue  # A door between two joined buildings.
+        count += 1
+        apron = lay_ground.before(d, 0.05, 2.5, d["width"] / 2 + 0.6).difference(outdoors)
+        name = (d["place"], d["x"], d["z"])
+        if apron.intersection(clear).area < 0.95 * apron.area:
+            short.append((*name, round(apron.intersection(clear).area / apron.area, 2)))
+        if walks.distance(out) > 0.6:
+            lonely.append((*name, round(walks.distance(out), 1)))
+    assert count > 110
+    assert not short, short
+    assert not lonely, lonely

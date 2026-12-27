@@ -1,7 +1,7 @@
 /*
  * Opens the built site, walks through the main flows and saves a picture of every state it passes.
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
- * SCENE=snow|july|october|night|july-night sets weather and hour for flows with the campus. Fails on page errors, sideways scrolling,
+ * SCENE=snow|cold|july|october|night|july-night sets weather and hour for flows with the campus. Fails on page errors, sideways scrolling,
  * controls under 44 px, covered controls or missing names, and when a short state shows more than Hick's law allows.
  */
 import { preview } from "vite";
@@ -9,8 +9,8 @@ import { chromium } from "playwright-core";
 import { dayOf, setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,laptop"] = process.argv.slice(2);
-/** `zoom` is the laptop screen at 200%, `text` a tablet with text at twice the size. */
-const SIZES = { phone: [393, 852], tablet: [768, 1024], laptop: [1470, 840], zoom: [735, 420], text: [768, 1024] };
+/** `wide` is a phone on its side, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. */
+const SIZES = { phone: [375, 812], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], zoom: [735, 420], text: [768, 1024] };
 
 const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state: "attached", timeout: 15000 });
 const press = (p, name) => p.locator("#surface").getByRole("button", { name, exact: true }).click();
@@ -159,6 +159,16 @@ function audit() {
     if (top && !e.contains(top) && !top.contains(e)) problems.push(`covered: ${name} by ${top.className || top.tagName}`);
     if (r.left < -1 || r.right > innerWidth + 1) problems.push(`outside the screen: ${name}`);
   }
+  // The thumb controls are free of the surface, and nothing drawn over the campus lies on them.
+  const surface = document.querySelector("#surface").getBoundingClientRect();
+  for (const e of document.querySelectorAll(".pad-ring, .pad-button")) {
+    const r = e.getBoundingClientRect(), name = e.textContent || "the thumb ring";
+    if (!r.width) continue;
+    if (ui.dataset.view === "map") problems.push(`${name} over the map`);
+    if (ui.dataset.away !== "true" && r.left < surface.right && r.right > surface.left && r.top < surface.bottom && r.bottom > surface.top) problems.push(`${name} touches the surface`);
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} leaves the screen`);
+    if (Number(getComputedStyle(e).zIndex) <= Math.max(...[...document.querySelectorAll(".frost, .chill, .breath")].map((x) => Number(getComputedStyle(x).zIndex) || 0))) problems.push(`${name} under the ice`);
+  }
   const limit = ui.dataset.face === "search" ? 5 : 3;
   if (document.querySelector("#surface").dataset.sheet !== "true" && seen.length > limit) problems.push(`${seen.length} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
@@ -179,7 +189,7 @@ try {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [size, flow] = job;
       const [width, height] = SIZES[size];
-      const phone = size === "phone";
+      const phone = size === "phone" || size === "wide";
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, timezoneId: "America/Edmonton" });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);

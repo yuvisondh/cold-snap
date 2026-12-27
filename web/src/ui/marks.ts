@@ -269,7 +269,7 @@ export class Marks {
     const running = ghosts();
     this.runners.forEach((runner, i) => {
       const g = running[i];
-      if (g) runner.place(g.x, g.y, g.z, g.heading, dt);
+      if (g) runner.place(g.x, g.y, g.z, g.heading, dt, world.player);
       else runner.mesh.visible = false;
     });
   }
