@@ -98,12 +98,12 @@ export class GroundMist {
       const found = float(0).toVar();
       If(cell.b.greaterThan(0.01).and(height.lessThan(3)), () => {
         // A pattern carried along for ever would be torn apart where the drift differs. Two copies take turns instead,
-        // each starting afresh while the other is the one that shows.
+        // each starting afresh while the other is the one that shows. Both carry the same pattern, or the mist would seem to breathe.
         const along = cell.rg.mul(2).sub(1).mul(0.35).add(shared.wind.mul(0.25)).toVar();
         const turn = fract(time.div(CARRY)).toVar();
         const other = fract(turn.add(0.5)).toVar();
         const one = patches(place.xz.sub(along.mul(turn.mul(CARRY))) as unknown as Vec2, height);
-        const two = patches(place.xz.sub(along.mul(other.mul(CARRY))).add(71) as unknown as Vec2, height);
+        const two = patches(place.xz.sub(along.mul(other.mul(CARRY))) as unknown as Vec2, height);
         const lumps = mix(one, two, turn.sub(0.5).abs().mul(2)).toVar();
         // Knee to chest high.
         const top = mix(float(0.25), float(1.3), lumps.sub(0.25).mul(2).saturate()).toVar();
