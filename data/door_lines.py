@@ -2,7 +2,7 @@
 
 OpenStreetMap draws a path straight to a building's middle; `build_interiors.py` then cuts the opening where the wall
 is. Every outdoor line that ends indoors is bent here: straight through the middle of its door, and outside around the
-corners of the building. Entrances get the spot of their modelled door. Called by fetch_paths.py, so doors come from
+corners of the building. Entrances get the spot of their modelled door, places indoors the height of their floor. Called by fetch_paths.py, so doors come from
 the last run of build_interiors.py.
 """
 import heapq
@@ -157,9 +157,11 @@ def real_doors(paths, openings):
 def main():
     path = HERE / "osm" / "paths.json"
     paths = json.loads(path.read_text())
-    openings = load("osm/openings.json")
-    changed, left = through_doors(paths, openings, load("osm/indoor.json"), load("city/buildings.json"), Terrain())
+    openings, indoor = load("osm/openings.json"), load("osm/indoor.json")
+    changed, left = through_doors(paths, openings, indoor, load("city/buildings.json"), Terrain())
     real_doors(paths, openings)
+    for node, y in indoor["nodes"]:
+        paths["nodes"][node]["y"] = y
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
     print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one")
     return changed, left

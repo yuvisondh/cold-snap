@@ -128,7 +128,7 @@ export class Cover {
 }
 
 /** Running average along lines of `length` cells spaced `step` apart; lines start `between` apart. */
-function average(from: Float32Array<ArrayBuffer>, length: number, lines: number, step: number, between: number, reach: number): Float32Array<ArrayBuffer> {
+export function average(from: Float32Array<ArrayBuffer>, length: number, lines: number, step: number, between: number, reach: number): Float32Array<ArrayBuffer> {
   const to = new Float32Array(from.length);
   const width = 2 * reach + 1;
   for (let line = 0; line < lines; line++) {
