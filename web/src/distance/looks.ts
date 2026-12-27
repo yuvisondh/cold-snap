@@ -115,7 +115,7 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
     const block = floor(place.div(vec2(23, 17)));
     const age = mix(float(0.5), hash(block.x.add(block.y.mul(71)).add(9000)), within);
     const rough = patches.x.add(patches.y).mul(0.5).toVar();
-    const plain = mix(mix(vec3(0.084, 0.083, 0.081), vec3(0.119, 0.117, 0.113), age), vec3(0.27, 0.262, 0.245), concrete).mul(patches.x.mul(0.2).add(patches.y.mul(0.16)).add(1));
+    const plain = mix(mix(vec3(0.08, 0.081, 0.083), vec3(0.113, 0.115, 0.116), age), vec3(0.27, 0.262, 0.245), concrete).mul(patches.x.mul(0.2).add(patches.y.mul(0.16)).add(1));
     const walked = mix(float(0.95), float(0.8), concrete).toVar();
     const lying = smoothstep(0, 0.13, shared.snowCover.mul(1.42).sub(walked.mul(0.88)).sub(0.3).sub(rough.mul(0.5)));
     const dirty = mix(float(0.69), float(0.33), concrete).add(rough.mul(0.35)).clamp(0, 0.85);
@@ -159,7 +159,7 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
   })() as never;
   // Grass and trees hardly mirror the sky, paving some. Open water does; ice and snow do not.
   const growing = cover.g.add(cover.a).add(cover.r).oneMinus().clamp(0, 1).max(wide);
-  const dull = growing.mul(0.88).add(cover.g.mul(within).mul(shared.wetness.mul(-0.4).add(0.75))).min(0.88);
+  const dull = growing.mul(0.88).add(cover.g.mul(within).mul(shared.wetness.mul(-0.2).add(0.75))).min(0.88);
   material.specularIntensityNode = dull.mul(shared.snowCover.oneMinus()).oneMinus() as never;
   material.roughnessNode = mix(material.roughnessNode as never, mix(float(0.12), float(0.6), shared.snowCover), cover.a) as never;
   material.emissiveNode = streetLights(map, place, spot);
@@ -167,8 +167,8 @@ export function landLook(world: World, map: Texture, first: Texture): Material {
   const usual = material.setupFog.bind(material);
   material.setupFog = (builder, lit) => {
     const hazy = usual(builder, lit) as V4;
-    const air = vec3(1.15, 1, 0.75);
-    return mix(hazy, lit as V4, vec4(air.mul(smoothstep(500, 1300, height).mul(clearness)), 1));
+    const air = mix(vec3(1), vec3(0.94, 1, 1.07), smoothstep(250, 900, height));
+    return mix(hazy, lit as V4, smoothstep(500, 1300, height).mul(clearness)).mul(vec4(air, 1));
   };
   return material;
 }
