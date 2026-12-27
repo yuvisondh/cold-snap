@@ -58,10 +58,12 @@ export class Maker {
     heights.deep = this.ramps.depth;
     this.steps = new Steps(mapped.steps, heights);
     tiles.sink(this.steps.holes);
+    tiles.steps = this.steps;
     this.pools = new Pools(mapped.pools, heights, chunkOf);
     this.decks = new Decks(mapped.decks, heights, chunkOf);
     const plaza = new Plaza(heights);
     heights.over = (x, z) => this.steps.heightAt(x, z) ?? this.decks.heightAt(x, z) ?? this.pools.heightAt(x, z) ?? plaza.heightAt(x, z);
+    heights.drift = this.steps.snowAt;
     this.landmarks = new Landmarks(heights, chunkOf);
     this.props = new Props(this.things(), heights);
     this.curbs = new Curbs(mapped.curbs, heights, chunkOf);
@@ -91,7 +93,7 @@ export class Maker {
     return {
       noise: this.heights.noise, rough, steps: this.mapped.steps, pools: this.mapped.pools, decks: this.mapped.decks, ramps: this.mapped.ramps, lift: this.mapped.lift, tracks: this.tiles.tracks, stalls: this.city.stalls, heaps: [...this.city.heaps, ...this.mapped.heaps], lamps, posts,
       blocks: [...blocks, ...this.steps.solids(), ...this.walls.solids(), ...this.ramps.solids(), ...this.landmarks.solids()],
-      fronts: this.ramps.fronts(),
+      fronts: [...this.ramps.fronts(), ...this.steps.fronts()],
     };
   }
 

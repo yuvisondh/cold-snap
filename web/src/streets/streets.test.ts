@@ -68,7 +68,7 @@ describe("ramps", () => {
   };
 
   test("run on their floor between upright walls, with level ground behind them", () => {
-    expect(mapped.ramps.length).toBe(10);
+    expect(mapped.ramps.length).toBe(12);
     const loose = [];
     for (const row of mapped.ramps) {
       for (let i = 1; i < row.f.length - 1; i++) {
@@ -105,9 +105,10 @@ describe("ramps", () => {
       for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
         if (rim - row.f[i]! < 0.7) continue;
         const [x, z] = middle(row, i, side * (row.w / 2 + 0.15));
+        const ground = heights.base(...middle(row, i, side * (row.w / 2 + 0.6)));
         const wall = blocks.find(([bx, by, bz, w, h, , turn]) => {
           const [dx, dz] = [x - bx, z - bz];
-          return Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < w / 2 + 0.1 && Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < 0.2 && by + h / 2 > rim + 0.9 && by - h / 2 < row.f[i]!;
+          return Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < w / 2 + 0.1 && Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < 0.2 && by + h / 2 > ground + 0.9 && by - h / 2 < row.f[i]!;
         });
         expect(wall, `${x} ${z}`).toBeDefined();
       }
@@ -375,6 +376,28 @@ describe("stairs", () => {
         expect(highest.side).toBeGreaterThan(0.05);
       }
     }
+  });
+
+  test("tell walkers of the snow that is drawn on them, not of the snow on the lawn below", () => {
+    const off: number[][] = [];
+    let many = 0;
+    for (const { line, half, treads } of steps.stairs) {
+      for (const [from, to] of treads.slice(0, -1)) {
+        // Nobody gets closer to a side wall than this.
+        for (const o of [-1, -0.5, 0, 0.5, 1].map((k) => (k * (half - 0.2)) / half)) {
+          for (const t of [0.1, 0.5, 0.95]) {
+            const q = line.spot(from + (to - from) * t);
+            const [x, z] = [q.x + q.lx * half * o, q.z + q.lz * half * o];
+            const snow = heights.snowAt(x, z, 0.2);
+            many++;
+            // The snow before the lowest step runs out on it.
+            if (snow > (from < 0.05 ? 0.4 : Math.abs(o) < 0.45 ? 0.02 : 0.1)) off.push([x, z, t, o, snow].map((v) => Math.round(v * 100) / 100));
+          }
+        }
+      }
+    }
+    expect(many).toBeGreaterThan(5000);
+    expect(off).toEqual([]);
   });
 
   test("have a dark strip along every edge, so a flight seen from above is no slide", () => {

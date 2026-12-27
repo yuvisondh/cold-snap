@@ -6,16 +6,22 @@ import type { Shape } from "./shape";
 type P3 = [number, number, number];
 
 /** Sides lower than this are slopes, not walls. */
-const LEAST = 0.35;
+export const LEAST = 0.35;
 /** People may fall from walls higher than this, so a railing stands on them. */
-const FALL = 0.6;
+export const FALL = 0.6;
 const THICK = 0.3;
+/** Length of the slope at an open end. */
+const OUT = 0.8;
 
 interface Ramp {
   line: Line;
   half: number;
   row: MappedStreets["ramps"][number];
   box: [number, number, number, number];
+  /** High ground behind the end. */
+  closed: boolean;
+  /** The line with a run-out before its start and behind an open end. */
+  whole: Line;
 }
 
 /** Roads and courts cut into the ground, with upright concrete walls. The ground around them is level with the wall tops. */
@@ -26,7 +32,12 @@ export class Ramps {
     this.ramps = rows.map((row) => {
       const [xs, zs] = [0, 1].map((k) => row.p.filter((_, i) => i % 2 === k)) as [number[], number[]];
       const half = row.w / 2;
-      return { line: new Line(row.p), half, row, box: [Math.min(...xs) - half - 1, Math.min(...zs) - half - 1, Math.max(...xs) + half + 1, Math.max(...zs) + half + 1] };
+      const line = new Line(row.p);
+      const end = line.spot(line.length);
+      const closed = heights.base(end.x - end.lz * 0.7, end.z + end.lx * 0.7) - row.f.at(-1)! >= LEAST;
+      const start = line.spot(0);
+      const whole = new Line([start.x + start.lz * OUT, start.z - start.lx * OUT, ...row.p, ...(closed ? [] : [end.x - end.lz * OUT, end.z + end.lx * OUT])]);
+      return { line, half, row, closed, whole, box: [Math.min(...xs) - half - 1, Math.min(...zs) - half - 1, Math.max(...xs) + half + 1, Math.max(...zs) + half + 1] };
     });
   }
 
@@ -40,9 +51,14 @@ export class Ramps {
     for (const ramp of this.ramps) {
       const [x0, z0, x1, z1] = ramp.box;
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-      const { s, left, away } = ramp.line.near(x, z);
+      const { s, left, away } = ramp.whole.near(x, z);
       if (away > ramp.half + 0.1 || Math.abs(Math.abs(left) - away) > 0.02) continue;
-      return Math.max(this.heights.base(x, z) - this.floor(ramp, s, left), 0);
+      // Open ends run out into the ground without a step.
+      const open = Math.min(s, ramp.closed ? s : ramp.whole.length - s, OUT) / OUT;
+      const on = Math.min(Math.max(s - OUT, 0), ramp.line.length);
+      const deep = Math.max(this.heights.base(x, z) - this.floor(ramp, on, left), 0);
+      // Beyond the end of its walls the high ground beside a ramp stays.
+      return on === s - OUT || deep < FALL ? deep * open : 0;
     }
     return 0;
   };
@@ -71,7 +87,7 @@ export class Ramps {
   fronts(): [number, number, number, number][] {
     const out: [number, number, number, number][] = [];
     for (const ramp of this.ramps) {
-      const { line, half, row } = ramp;
+      const { line, half } = ramp;
       const at = (s: number, side: number): [number, number] => { const q = line.spot(s); return [q.x + q.lx * side * half, q.z + q.lz * side * half]; };
       const runs: [number, number, number][] = [];
       for (const [side, from, to] of this.walls(ramp)) {
@@ -82,8 +98,7 @@ export class Ramps {
         else runs.push([side, from, to]);
       }
       for (const [side, from, to] of runs) out.push(side > 0 ? [...at(from, side), ...at(to, side)] : [...at(to, side), ...at(from, side)]);
-      const end = line.spot(line.length);
-      if (this.heights.base(end.x - end.lz * 0.7, end.z + end.lx * 0.7) - row.f.at(-1)! >= LEAST) out.push([...at(line.length, 1), ...at(line.length, -1)]);
+      if (ramp.closed) out.push([...at(line.length, 1), ...at(line.length, -1)]);
     }
     return out;
   }
@@ -125,17 +140,7 @@ export class Ramps {
     shape.at().face(rings[0]!).face([...rings[1]!].reverse());
     if (Math.max(...ends.map((e) => e.top - e.floor)) < FALL) return;
     const [a, b] = ends.map(({ x, z, top }): P3 => [x, top, z]) as [P3, P3];
-    this.railing(a, b, shape);
-  }
-
-  /** Railing of round steel on a wall top: a post every two metres, a handrail and a bar at half height. */
-  private railing(a: P3, b: P3, shape: Shape): void {
-    const post = (t: number, y: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + y, a[2] + (b[2] - a[2]) * t];
-    shape.use("tinted", "#6d7276", { wear: 0.3 });
-    for (const y of [0.98, 0.52]) shape.tube([post(0, y), post(1, y)], 0.021, shape.near ? 6 : 4);
-    if (!shape.near) return;
-    const n = Math.max(Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2), 1);
-    for (let i = 0; i < n; i++) shape.tube([post((i + 0.5) / n, -0.02), post((i + 0.5) / n, 0.98)], 0.021, 6);
+    railing(a, b, shape);
   }
 
   /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */
@@ -159,7 +164,7 @@ export class Ramps {
     shape.face([at(-wide, floor - 0.1, 0), at(-wide, high, 0), at(-wide, high, -0.35), at(-wide, floor - 0.1, -0.35)]);
     shape.face([at(wide, high, 0), at(wide, floor - 0.1, 0), at(wide, floor - 0.1, -0.35), at(wide, high, -0.35)]);
     shape.face([at(-wide, high, 0), at(wide, high, 0), at(wide, high, -0.35), at(-wide, high, -0.35)]);
-    this.railing(at(-half - THICK, top, -THICK / 2), at(half + THICK, top, -THICK / 2), shape);
+    railing(at(-half - THICK, top, -THICK / 2), at(half + THICK, top, -THICK / 2), shape);
     // Slats of the door.
     const slats = shape.near ? 24 : 1;
     const step = (high - floor + 0.1) / slats;
@@ -184,6 +189,16 @@ export class Ramps {
     }
     return out;
   }
+}
+
+/** Railing of round steel on a wall top: a post every two metres, a handrail and a bar at half height. */
+export function railing(a: P3, b: P3, shape: Shape): void {
+  const post = (t: number, y: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + y, a[2] + (b[2] - a[2]) * t];
+  shape.use("tinted", "#6d7276", { wear: 0.3 });
+  for (const y of [0.98, 0.52]) shape.tube([post(0, y), post(1, y)], 0.021, shape.near ? 6 : 4);
+  if (!shape.near) return;
+  const n = Math.max(Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2), 1);
+  for (let i = 0; i < n; i++) shape.tube([post((i + 0.5) / n, -0.02), post((i + 0.5) / n, 0.98)], 0.021, 6);
 }
 
 /** A list with one value per corner of a line, read at a distance along it. */

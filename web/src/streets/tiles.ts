@@ -1,5 +1,6 @@
-import { CORNER, GONE, HIDE, kerb, SINK, TILE, tileKey, TRENCH, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { CORNER, DEEP, GONE, HIDE, kerb, SINK, TILE, tileKey, TRENCH, UNITS, WALL, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import type { Ramps } from "./ramps";
+import type { Steps } from "./steps";
 
 /*
  * Turns the outlines of roads, walks, walls and curbs into the map of distances that `Heights` and
@@ -133,6 +134,7 @@ export class Tiles {
   private readonly doors = new Map<number, Door[]>();
   /** Metres from the terrain down to the floor of a ramp. */
   ramps: Pick<Ramps, "depth" | "boxes"> | null = null;
+  steps: Pick<Steps, "depth" | "boxes"> | null = null;
   /** Pieces of the main tracks: x and z of both ends. */
   readonly tracks: [number, number, number, number][];
 
@@ -182,8 +184,8 @@ export class Tiles {
     for (let i = 0; i < n * n; i++) {
       data[i * 4] = low[i]! * UNITS;
       data[i * 4 + 1] = (inside[i]! > -near ? Math.min(HIDE + (inside[i]! / near) * (GONE - HIDE), GONE) : clear[i]!) * UNITS;
-      // Holes under steps, platforms and tracks share a channel with the distance to walls.
-      data[i * 4 + 2] = (pit[i]! > 0.004 ? pit[i]! : Math.min(built[i]!, 0)) * UNITS;
+      // Holes under steps, platforms and tracks share a channel with the distance to walls, and lie beyond the farthest of these.
+      data[i * 4 + 2] = -(pit[i]! > 0.004 ? DEEP + pit[i]! : Math.min(Math.max(-built[i]!, 0), WALL)) * UNITS;
       data[i * 4 + 3] = (curb[i]! || -trodden[i]!) * UNITS; // Curbs stand along roads, tracks cross lawns.
     }
     const { cell, x0, z0 } = p;
@@ -192,8 +194,8 @@ export class Tiles {
       for (let r = Math.max(Math.ceil((z - reach - z0) / cell), 0); r <= Math.min((z + reach - z0) / cell, n - 1); r++) {
         for (let c = Math.max(Math.ceil((x - reach - x0) / cell), 0); c <= Math.min((x + reach - x0) / cell, n - 1); c++) {
           const i = (r * n + c) * 4 + 2;
-          const wall = -1.6 * Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / reach * UNITS;
-          if (data[i]! <= 0) data[i] = Math.max(data[i]!, Math.min(wall, 0));
+          const wall = -WALL * Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / reach * UNITS;
+          if (data[i]! >= -WALL * UNITS) data[i] = Math.max(data[i]!, wall);
         }
       }
     }
@@ -201,7 +203,7 @@ export class Tiles {
       for (let i = 0; i < n * n; i++) {
         const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
         const out = dx * ax + dz * az;
-        if (out > -0.5 && out < SWEPT && Math.abs(dz * ax - dx * az) < width / 2 + 0.7 && data[i * 4 + 2]! < 0) data[i * 4 + 2] = -1.6 * UNITS;
+        if (out > -0.5 && out < SWEPT && Math.abs(dz * ax - dx * az) < width / 2 + 0.7 && data[i * 4 + 2]! >= -WALL * UNITS && data[i * 4 + 2]! < 0) data[i * 4 + 2] = -WALL * UNITS;
       }
     }
     const holes = this.holes.get(p.key) ?? [];
@@ -212,7 +214,7 @@ export class Tiles {
           if (r < 0 || c < 0 || r >= n || c >= n) continue;
           const i = r * n + c;
           const d = Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / radius;
-          if (d < 1 && data[i * 4 + 2]! < -1.4 * UNITS && low[i]! > 0.6) data[i * 4 + 2] = 0.055 * Math.min((1 - d) * 2.5, 1) * UNITS;
+          if (d < 1 && data[i * 4 + 2]! < -1.4 * UNITS && data[i * 4 + 2]! >= -WALL * UNITS && low[i]! > 0.6) data[i * 4 + 2] = -(DEEP + 0.055 * Math.min((1 - d) * 2.5, 1)) * UNITS;
         }
       }
     }
@@ -265,8 +267,9 @@ export class Tiles {
     const rail = nearest(this.rails.near(p.key), p, 3.2);
     const { ramps } = this;
     const [x1, z1] = [p.x0 + TILE, p.z0 + TILE];
+    const flights = this.steps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? this.steps : null;
     const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
-    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * TRENCH, cut ? cut.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) : 0));
+    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, clamp01((3 - rail[i]!) / 0.4) * TRENCH, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
   }
 }
 

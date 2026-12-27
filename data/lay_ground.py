@@ -187,6 +187,12 @@ def strips(ground):
     return thin.buffer(0.03, join_style="mitre").difference(union_all(other))  # over the edge of the walks, never over a curb
 
 
+def between_tracks():
+    """Gravel from the end of the platform to where the two tracks meet the crossovers: a photo shows it beside the platform. Further on it is a guess."""
+    tracks = union_all([LineString(t["points"]) for t in read("osm/rail.json")["tracks"] if "service" not in t])
+    return tracks.buffer(9).buffer(-9).intersection(box(440, -173, 500, -105))
+
+
 def main():
     ground = read("osm/ground.json")
     city = {}
@@ -236,6 +242,7 @@ def main():
     out += [{"kind": "concrete", "pavers": True, "rings": r} for r in outlines(pavers.simplify(0.03))]
     out += [{"kind": "concrete", "rings": r} for r in outlines(walks.difference(pavers).simplify(0.03)) + outlines(lines.simplify(0.05))]
     out += [{"kind": "water", "rings": r} for r in outlines(ponds)]
+    out += [{"kind": "gravel", "rings": r} for r in outlines(between_tracks())]
     out += [{"kind": "concrete", "rings": r} for r in outlines(under_roofs(kinds(out)).simplify(0.05))]
     doors, lonely = door_paving(kinds(out))
     out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]

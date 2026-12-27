@@ -342,20 +342,24 @@ RAMPS = [
     # Sunken way between Craigie Hall and Murray Fraser Hall. City's ground only.
     ([(40.2, 150.0), (29.0, 130.0), (17.8, 110.0)], 4.0, "open"),
     # Road below the parking of the kinesiology complex. City's ground only.
-    ([(-151.5, 303.0), (-129.6, 290.8)], 6.0, "building"),
+    ([(-151.5, 303.0), (-127.8, 289.8)], 6.0, "building"),
     # Lawn below the walk to Social Sciences. City's ground only.
     ([(134.7, 33.8), (143.1, 48.1)], 5.0, "building"),
     # Court of the engineering blocks. City's ground, and a railing on OpenStreetMap along its edge.
     ([(-214.4, -228.3), (-221.0, -228.3)], 4.0, "building"),
     # Yard west of the Olympic Oval. City's ground, and the retaining wall on OpenStreetMap.
-    ([(-527.1, 129.4), (-517.4, 147.4)], 6.0, "building"),
+    ([(-527.1, 129.4), (-516.6, 148.9)], 6.0, "building"),
     # Crowchild Trail below the road to the station. City's ground only.
     ([(454.2, -257.0), (482.7, -195.0)], 5.0, "open"),
     # Lawn round the north corner of the terrace of Professional Faculties, from the foot of the stairs on. City's ground,
     # and the retaining wall on OpenStreetMap, whose line this one follows 1.6 m further out.
     ([(207.0, 12.1), (209.2, 13.9), (210.9, 16.0), (212.2, 18.3), (213.0, 20.3), (213.2, 23.0), (212.6, 25.7), (211.6, 28.9), (210.1, 31.2), (207.6, 34.0)], 2.6, "building"),
     # Yard south of Science Theatres: the City's ground drops by 1 m along the building. Guess: a loading dock with an upright edge.
-    ([(57.0, -204.4), (88.4, -204.4)], 2.6, "building"),
+    ([(57.0, -204.4), (89.1, -204.4)], 2.6, "building"),
+    # Yard east of Science Theatres, 4 m below the walk. City's ground only.
+    ([(142.2, -231.0), (142.2, -213.4)], 2.6, "building"),
+    # West edge of the terrace at the top of the 25 steps, up to 4 m above the lawn. City's ground only.
+    ([(-180.9, -207.5), (-180.9, -218.2)], 2.6, "open"),
 ]
 LOW = 0.35  # metres; lower sides stay slopes
 

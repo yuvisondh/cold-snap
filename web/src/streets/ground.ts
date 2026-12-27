@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
-import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, TRAIL, WIND, WINDOW } from "./heights";
+import { DEEP, DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, TRAIL, WALL, WIND, WINDOW } from "./heights";
 import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
 type Float = Node<"float">;
@@ -102,8 +102,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   const added = (p: V2, m: V4, road: Node<"bool">): Float => {
     const low = m.x;
     const clear = m.y;
-    const wall = max(m.z.negate(), 0);
-    const hole = max(m.z, 0);
+    const wall = m.z.negate().clamp(0, WALL);
+    const hole = max(m.z.negate().sub(DEEP), 0);
     const there = m.w.mul(2).clamp(0, 1);
     const full = m.w.mul(2).sub(1).max(0);
     const dip = there.mul(fade(max(low, 0).div(DIP_REACH) as unknown as Float)).mul(-DIP);
@@ -136,7 +136,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const n = bumps(p);
     const low = m.x;
     const clear = m.y;
-    const wall = select(m.z.greaterThan(0), 1.6, m.z.negate());
+    const wall = m.z.negate().clamp(0, WALL);
     const clods = bumps(p.mul(3.1) as unknown as V2).w;
     const fresh = freshly(p);
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12)).add(fresh.mul(clods).mul(0.22));
@@ -254,7 +254,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     } else {
       const low = m.x;
       const gutter = smoothstep(0.9, 0.1, low).mul(smoothstep(-0.02, 0.02, low)).mul(m.w.mul(2).clamp(0, 1)).mul(keep);
-      const hole = max(m.z, 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
+      const hole = max(m.z.negate().sub(DEEP), 0).div(0.03).min(1).mul(low.greaterThan(0.5).select(1, 0)).mul(keep);
       // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
       const n = bumps(p as unknown as V2);
       const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
@@ -332,7 +332,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const there = max(step(0.12, chance(seed.add(5))), step(abs(stretch.add(1)), 0.5));
     const dark = edge(inside as unknown as Float).mul(edge(wide.sub(inside) as unknown as Float)).mul(there);
     const m = around(p).toVar();
-    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(within(p));
+    const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(step(m.z.negate(), DEEP)).mul(within(p));
     // Finer than a pixel, bands become their average.
     const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
     // Beside a wall the map already leads into the building.

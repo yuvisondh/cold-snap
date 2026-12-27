@@ -47,6 +47,7 @@ export async function create(world: World): Promise<Module> {
   heights.deep = new Ramps(plan.ramps, heights, chunkOf).depth;
   const [steps, decks, pools, plaza] = [new Steps(plan.steps, heights), new Decks(plan.decks, heights, chunkOf), new Pools(plan.pools, heights, chunkOf), new Plaza(heights)];
   heights.over = (x, z) => steps.heightAt(x, z) ?? decks.heightAt(x, z) ?? pools.heightAt(x, z) ?? plaza.heightAt(x, z);
+  heights.drift = steps.snowAt;
   world.heightAt = heights.heightAt;
   world.snowAt = (x, z) => heights.snowAt(x, z, shared.snowDepth.value);
   const heapAt = heapHeights(plan.heaps, world.heightAt, (x, z) => heights.base(x, z));

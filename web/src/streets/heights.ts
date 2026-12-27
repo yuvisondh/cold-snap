@@ -83,6 +83,10 @@ export const SINK = 0.9;
 /** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
 export const TRENCH = 3.4;
 
+/** Walls count within this many metres. Beyond it the same number tells how deep a hole is, so that no wall seems to stand along the rim of a hole. */
+export const WALL = 1.6;
+export const DEEP = 1.605;
+
 /** Written as the "cleared" distance where no ground is drawn. Real distances end at 1.6, so anything above HIDE means gone. */
 export const GONE = 3.9;
 export const HIDE = 2.6;
@@ -180,6 +184,8 @@ export class Heights {
   readonly rows: number;
   /** Height of steps, which wins over the ground. */
   over: ((x: number, z: number) => number | null) | null = null;
+  /** Metres of snow on those steps. */
+  drift: (x: number, z: number) => number = () => 0;
   /** Level changes of the whole campus, one value a metre; see `Tiles.rough`. */
   rough: Int8Array<ArrayBuffer> | null = null;
   private readonly tiles = new Map<number, Int16Array>();
@@ -220,7 +226,7 @@ export class Heights {
   sample(x: number, z: number): Sample | null {
     if (!this.read(x, z)) return null;
     const [r, g, b, a] = this.out;
-    return { low: r / UNITS, clear: g / UNITS, wall: Math.max(-b, 0) / UNITS, sink: Math.max(b, 0) / UNITS, curb: Math.max(a, 0) / UNITS, trodden: Math.max(-a, 0) / UNITS };
+    return { low: r / UNITS, clear: g / UNITS, wall: Math.min(Math.max(-b, 0) / UNITS, WALL), sink: Math.max(-b / UNITS - DEEP, 0), curb: Math.max(a, 0) / UNITS, trodden: Math.max(-a, 0) / UNITS };
   }
 
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
@@ -320,7 +326,6 @@ export class Heights {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
     if (!s) return 0;
-    if (s.sink > 0) s.wall = 1.6; // The floor of a ramp is open ground.
     const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
     const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
     const trail = Math.max(
@@ -328,7 +333,10 @@ export class Heights {
       s.trodden,
     );
     const fresh = smooth((this.noiseAt(x * 0.23, z * 0.23, 3) + 0.2) / 0.4);
-    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail, fresh));
+    const deep = settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail, fresh));
+    // The snow of the lawn lies hidden under steps, decks and ice, unless it is deep enough to look out.
+    const over = this.over?.(x, z) ?? null;
+    return over === null ? deep : Math.max(this.ground(x, z, true) + deep - over, Math.min(this.drift(x, z), snow));
   }
 
   /** One 32 m square of the map, if it is here. */
