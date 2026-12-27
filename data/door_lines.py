@@ -3,8 +3,8 @@
 OpenStreetMap draws a path straight to a building's middle; `build_interiors.py` then cuts the opening where the wall
 is. Every outdoor line that ends indoors is bent here: straight through the middle of its door, and outside around the
 corners of the building. Entrances get the spot of their modelled door, places indoors the height of their floor, and
-lines that run over steps outdoors are closed to wheels. Called by fetch_paths.py, so doors come from the last run of
-build_interiors.py, and steps from that of fetch_streets.py.
+lines over a modelled flight the spots where it begins and ends. Called by fetch_paths.py, so doors and rooms come from
+the last run of build_interiors.py, and steps outdoors from that of fetch_streets.py.
 """
 import heapq
 import json
@@ -159,24 +159,47 @@ def real_doors(paths, openings):
                 entrance["door"] = [round(x, 2), round(z, 2), way]
 
 
-def close_steps(paths, flights):
-    """Closes outdoor lines that climb a flight of steps to wheels: a plaza has straight lines, also where it has steps."""
-    nodes, closed = paths["nodes"], 0
+def note_steps(paths, indoor, flights):
+    """Notes where a modelled flight begins and ends on a line that the map does not call stairs, so that directions can
+    name it: `steps`, two spots for each. Outdoors those are straight lines over a plaza with steps in it, closed to wheels here."""
+    nodes, found = paths["nodes"], 0
+    pieces = [p for p in indoor["pieces"] if p["kind"] == "stairs"]
+    rooms = [make_valid(Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2])))) for p in pieces]
     axes = [LineString(list(zip(f["p"][::2], f["p"][1::2]))) for f in flights]
     ways = [axis.buffer(f["w"] / 2, cap_style="flat") for axis, f in zip(axes, flights)]
-    tree = STRtree(ways)
+    indoors, outdoors = STRtree(rooms), STRtree(ways)
     for edge in paths["edges"]:
-        if edge["kind"] != "outdoor" or edge.get("noWheels") or (edge.get("layer") and edge["on"] != "plaza"):
+        edge.pop("steps", None)
+        if edge["kind"] == "stairs" or edge["on"] == "elevator":
             continue
         a, b = nodes[edge["a"]], nodes[edge["b"]]
         line = LineString([(a["x"], a["z"]), *map(tuple, edge.get("pts", [])), (b["x"], b["z"])])
-        for i in tree.query(line, predicate="intersects"):
-            along = [axes[i].project(Point(p)) for p in get_coordinates(line.intersection(ways[i]))]
+        on = []
+        floors = [n["y"] for n in (a, b) if "y" in n] or [-math.inf, math.inf]
+        for i in indoors.query(line, predicate="intersects"):
+            low, high = sorted(pieces[i]["slope"][2::3])
+            part = line.intersection(rooms[i])
+            # A flight one storey away is not on this line.
+            if low < max(floors) + 0.3 and high > min(floors) - 0.3 and part.length > 0.4:
+                on.append(part)
+        # Bridges pass over flights; a plaza keeps the layer of its upper end.
+        for i in outdoors.query(line, predicate="intersects") if not edge.get("layer") or edge["on"] == "plaza" else []:
+            part = line.intersection(ways[i])
+            along = [axes[i].project(Point(p)) for p in get_coordinates(part)]
             if max(along) - min(along) > CLIMB * axes[i].length:
+                on.append(part)
                 edge["noWheels"] = True
-                closed += 1
-                break
-    return closed
+        spans = []
+        for low, high in sorted((min(along), max(along)) for along in ([line.project(Point(p)) for p in get_coordinates(part)] for part in on)):
+            # The rooms have a flight in slices.
+            if spans and low < spans[-1][1] + 0.1:
+                spans[-1][1] = max(high, spans[-1][1])
+            else:
+                spans.append([low, high])
+        if spans:
+            edge["steps"] = [[[round(v, 2) for v in line.interpolate(d).coords[0]] for d in span] for span in spans]
+            found += 1
+    return found
 
 
 def main():
@@ -185,11 +208,11 @@ def main():
     openings, indoor = load("osm/openings.json"), load("osm/indoor.json")
     changed, left = through_doors(paths, openings, indoor, load("city/buildings.json"), Terrain())
     real_doors(paths, openings)
-    closed = close_steps(paths, load("osm/streets.json")["steps"])
     for node, y in indoor["nodes"]:
         paths["nodes"][node]["y"] = y
+    stepped = note_steps(paths, indoor, load("osm/streets.json")["steps"])
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
-    print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one, {closed} over steps closed to wheels")
+    print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one, {stepped} run over steps")
     return changed, left
 
 
