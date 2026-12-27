@@ -14,10 +14,14 @@ export type GroundKind = Surface["kind"] | "building";
 
 const KINDS: GroundKind[] = ["grass", "road", "paved", "sidewalk", "concrete", "path", "gravel", "water", "building"];
 
+/** Rows of the picture read at a time. */
+const STRIP = 64;
+
 /** What is on the ground at any point of the campus, at half-metre detail. */
 export class GroundMap {
   private readonly cols: number;
   private readonly rows: number;
+  /** Two points in one byte, the first in the low half. */
   private readonly kinds: Uint8Array;
   private readonly scale = 2;
 
@@ -38,14 +42,20 @@ export class GroundMap {
     };
     for (const surface of surfaces) fill(surface.kind, surface.rings, 1);
     for (const { faces, over } of buildings) if (over === undefined) for (const face of faces) fill("building", [face], 2);
-    const pixels = context.getImageData(0, 0, this.cols, this.rows).data;
-    this.kinds = Uint8Array.from({ length: this.cols * this.rows }, (_, i) => Math.round(pixels[i * 4]! / 28));
+    this.kinds = new Uint8Array(Math.ceil((this.cols * this.rows) / 2));
+    // The whole picture is 47 MB, so it is read in strips and then let go, not left for the browser to clear some day.
+    for (let top = 0; top < this.rows; top += STRIP) {
+      const { data } = context.getImageData(0, top, this.cols, Math.min(STRIP, this.rows - top));
+      for (let i = 0, at = top * this.cols; i < data.length; i += 4, at++) this.kinds[at >> 1]! |= Math.round(data[i]! / 28) << ((at & 1) * 4);
+    }
+    canvas.width = canvas.height = 0;
   }
 
   kindAt(x: number, z: number): GroundKind {
     const col = Math.floor((x - this.area.minX) * this.scale);
     const row = Math.floor((z - this.area.minZ) * this.scale);
     if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return "grass";
-    return KINDS[this.kinds[row * this.cols + col]!]!;
+    const at = row * this.cols + col;
+    return KINDS[(this.kinds[at >> 1]! >> ((at & 1) * 4)) & 15]!;
   }
 }
