@@ -18,7 +18,9 @@ const row = (...parts: (HTMLElement | false | null)[]) => h("div", { class: "act
 /** Names of places are read at a glance, so they do not count as words. */
 const name = (text: string, tag: "b" | "span" | "h2" = "b") => h(tag, { "data-name": "" }, text);
 export const shortName = (id: string): string => (id === "STATION" ? "C-Train" : id);
-export const code = (id: string): HTMLElement => h("span", { class: id === "STATION" ? "code red" : "code", "data-name": "" }, shortName(id));
+/** The code of a building, or the station's sign as on the map. */
+export const code = (id: string): HTMLElement =>
+  id === "STATION" ? h("span", { class: "code red", "data-name": "" }, "C", h("span", { class: "reader" }, "-Train")) : h("span", { class: "code", "data-name": "" }, id);
 const course = (race: Pick<Challenge, "from" | "to">) =>
   h("span", { class: "course", "data-name": "" }, shortName(race.from.id), icon("arrow"), h("span", { class: "reader" }, "to"), shortName(race.to.id));
 
