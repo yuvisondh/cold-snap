@@ -81,7 +81,9 @@ export class Image {
   constructor(private readonly parts: ImageParts) {
     const { temporal, bloom } = parts;
     this.depth.name = "Lighting / depth";
-    this.drawn = target("scene", 1, 1, { count: temporal ? 2 : 1, samples: temporal ? 0 : 4, depthBuffer: true, ...(temporal && { depthTexture: this.depth }) });
+    // Only the mean of the four samples is used, so a browser that can keeps them on the chip while drawing and gives them no memory.
+    const samples = temporal ? { count: 2, depthTexture: this.depth } : { samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false };
+    this.drawn = target("scene", 1, 1, { depthBuffer: true, ...samples });
     this.drawn.textures[0]!.name = "output";
     if (temporal) this.drawn.textures[1]!.name = "velocity";
 
