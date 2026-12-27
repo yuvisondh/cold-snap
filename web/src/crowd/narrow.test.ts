@@ -105,7 +105,7 @@ function send(size: number, home: number, starts: { track: Track; begin: number 
 it.each([["bare ground", 0], ["20 cm of snow", 0.2]])("friends draw together between the walls of steps and sunken ways, on %s", (name, snowDepth) => {
   const all = [...walks.values()];
   const lines: string[] = [name];
-  let sum = 0, fastest = 0;
+  let sum = 0, fastest = 0, waiting = 0;
   for (const size of [1, 2, 3, 4]) for (const home of [0.35, 0.8]) {
     const { groups, step } = send(size, home, all.map(({ track, from }) => ({ track, begin: Math.max(from - 14, 1) })), snowDepth);
     const found = all.map(({ way }) => ({ way, bodies: 0, out: 0, worst: 0, sideways: 0, fast: 0 }));
@@ -133,11 +133,16 @@ it.each([["bare ground", 0], ["20 cm of snow", 0.2]])("friends draw together bet
     const [bodies, out] = [found.reduce((n, g) => n + g.bodies, 0), found.reduce((n, g) => n + g.out, 0)];
     sum += out;
     fastest = Math.max(fastest, ...found.map((g) => g.fast));
+    // A minute is enough for everybody to get past, others in the way included.
+    const stuck = groups.flatMap((g, i) => g.filter((p) => p.track === all[i]!.track && p.s < Math.min(all[i]!.to, all[i]!.track.length - 1)).map((p) => `    still at ${p.s.toFixed(1)} m of ${all[i]!.from} to ${all[i]!.to}, v ${p.v.toFixed(2)}, ${all[i]!.way.name}`));
+    waiting += stuck.length;
     lines.push(`${size} friends, ${home} m right: ${out} of ${bodies} (${((out / bodies) * 100).toFixed(2)} %), on ${found.filter((g) => g.out).length} of ${found.length} walks, fastest sideways ${Math.max(...found.map((g) => g.sideways)).toFixed(2)} m/s, fastest body ${Math.max(...found.map((g) => g.fast)).toFixed(2)} m/s`);
+    lines.push(...stuck.slice(0, 12));
     for (const g of found.filter((g) => g.out).sort((a, b) => b.worst - a.worst).slice(0, 8)) lines.push(`    ${g.way.name}: ${g.out} of ${g.bodies}, up to ${g.worst.toFixed(2)} m`);
   }
   console.log(lines.join("\n"));
   expect(sum).toBe(0);
+  expect(waiting).toBe(0);
   // Nobody jumps to get there: the pace here is 1.25 m/s, and friends hurry a little to catch up.
   expect(fastest).toBeLessThan(2);
 }, 240_000);
