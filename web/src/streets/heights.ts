@@ -96,6 +96,10 @@ export const UNITS = 8191;
 /** Noise tile: 256 x 256 points, one every quarter metre, repeating every 64 m. */
 export const NOISE = 256;
 export const NOISE_CELL = 0.25;
+/** The winter wind blows from the north-west and pulls the snow on open lawns into long low drifts. */
+export const WIND = [0.94, 0.34] as const;
+/** Old tracks across lawns follow a level line of the slow noise; this is half their width in noise. */
+export const TRAIL = 0.022;
 
 const fade = (t: number) => (t >= 1 ? 0 : (1 - t) * (1 - t));
 const clamp01 = (t: number) => Math.min(Math.max(t, 0), 1);
@@ -301,7 +305,10 @@ export class Heights {
     if (snow <= 0.002) return 0;
     const s = this.sample(x, z);
     if (!s) return 0;
-    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3)), 0);
+    const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
+    const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
+    const trail = hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4);
+    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail), 0);
   }
 
   /** One 32 m square of the map, if it is here. */
@@ -352,9 +359,10 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number): number {
+export function lying(s: { low: number; clear: number; wall: number; curb: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0): number {
   const edge = s.clear + lumps * 0.16 + slow * 0.12;
-  const lawn = snow * (0.95 + 0.22 * slow) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
+  const open = smooth(-s.clear - 0.5);
+  const lawn = snow * (0.95 + 0.22 * slow + open * (0.34 * drift - 0.4 * trail)) * smooth(-edge / 0.4) * (0.45 + 0.55 * smooth(s.wall / 1.4));
   const pushed = Math.min(1.15 * Math.sqrt(snow), 0.75) * (1 + 0.32 * clods);
   // Shovelled edge beside walks.
   const walk = pushed * 0.42 * (0.7 + 0.5 * lumps) * hump((-edge - 0.5) / 0.55) * smooth((-s.low - 0.4) / 0.8);

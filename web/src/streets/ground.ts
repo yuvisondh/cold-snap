@@ -8,7 +8,7 @@ import {
 } from "three/tsl";
 import { shared } from "../world/shared";
 import { CAMPUS, type World } from "../world/world";
-import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, WINDOW } from "./heights";
+import { DIP, DIP_REACH, Heights, HIDE, HILLS, LIP, NOISE, NOISE_CELL, RAMP_REACH, RISE, RISE_REACH, TILE, TRAIL, WIND, WINDOW } from "./heights";
 import { sectorOf, SECTORS, sectorsSeen } from "./sectors";
 
 type Float = Node<"float">;
@@ -118,16 +118,23 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return level.add(uneven).sub(hole) as unknown as Float;
   };
 
-  /** Metres of snow; the same sums as `lying` in heights.ts. */
-  const snowOn = (p: V2, m: V4): Float => {
+  const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
+  /** Old tracks of people and animals across the lawns. */
+  const trail = (p: V2): Float => hump(bumps(p.mul(0.5) as unknown as V2).y.div(TRAIL) as unknown as Float)
+    .mul(bumps(p.mul(0.13) as unknown as V2).w.mul(4).clamp(0, 1)) as unknown as Float;
+  const openLawn = (m: V4): Float => ease(m.y.negate().sub(0.5) as unknown as Float);
+
+  /** Metres of snow; the same sums as `lying` in heights.ts. The rim of the snow needs no `shaped` drifts and tracks. */
+  const snowOn = (p: V2, m: V4, shaped = true): Float => {
     const snow = shared.snowDepth;
     const n = bumps(p);
-    const hump = (t: Float) => t.mul(t).oneMinus().max(0).pow(2) as unknown as Float;
     const low = m.x;
     const clear = m.y;
     const wall = max(m.z.negate(), 0);
     const edge = clear.add(n.w.mul(0.16)).add(n.y.mul(0.12));
-    const lawn = snow.mul(n.y.mul(0.22).add(0.95)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
+    const drift = () => bumps(vec2(p.x.mul(WIND[0]).add(p.y.mul(WIND[1])).mul(0.35), p.y.mul(WIND[0]).sub(p.x.mul(WIND[1])).mul(1.4)) as unknown as V2).w;
+    const shape = shaped ? openLawn(m).mul(drift().mul(0.34).sub(trail(p).mul(0.4))) : float(0);
+    const lawn = snow.mul(n.y.mul(0.22).add(0.95).add(shape)).mul(ease(edge.div(-0.4) as unknown as Float)).mul(ease(wall.div(1.4) as unknown as Float).mul(0.55).add(0.45));
     const pushed = sqrt(snow).mul(1.15).min(0.75).mul(bumps(p.mul(3.1) as unknown as V2).w.mul(0.32).add(1));
     const walk = pushed.mul(0.42).mul(n.w.mul(0.5).add(0.7)).mul(hump(edge.negate().sub(0.5).div(0.55) as unknown as Float)).mul(ease(low.negate().sub(0.4).div(0.8) as unknown as Float));
     const full = m.w.mul(2).sub(1).max(0);
@@ -180,7 +187,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const low = m.x;
       const clear = m.y;
       const dirt = smoothstep(-1.1, 0.7, low).mul(smoothstep(0.02, 0.2, m.w)).mul(bumps(p as unknown as V2).w.mul(0.2).add(0.42));
-      snowWear.assign(vec4(1, smoothstep(0.9, 0.1, clear.negate()).mul(0.8), dirt.mul(keep), 0));
+      const trodden = smoothstep(0.9, 0.1, clear.negate()).mul(0.8).max(trail(p as unknown as V2).mul(openLawn(m as unknown as V4)).mul(0.75));
+      snowWear.assign(vec4(1, trodden, dirt.mul(keep), 0));
       // Beyond the detailed map the ground itself turns white, so sink out of sight.
       height.assign(select(keep.lessThan(0.02), height.sub(0.25), height));
     } else {
@@ -208,7 +216,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const m = around(p).toVar();
     // Grass is covered right up to the edge of a walk, where the bank is still too low to count.
     const film = shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03));
-    return snowOn(p, m as unknown as V4).max(film).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
+    return snowOn(p, m as unknown as V4, false).max(film).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
   });
 
   /**

@@ -8,7 +8,7 @@ import { Decks } from "./decks";
 import { KINDS } from "./furniture";
 import { heapHeights, heapPlace, mound } from "./heaps";
 import { ringGrid } from "./ground";
-import { gridOf, Heights, HIDE, kerb, lying, noiseTile, type CityStreets, type MappedStreets, type Tracks } from "./heights";
+import { gridOf, Heights, HIDE, kerb, lying, noiseTile, TILE, UNITS, type CityStreets, type MappedStreets, type Tracks } from "./heights";
 import { Line } from "./lines";
 import { Maker } from "./maker";
 import { sectorsSeen, SECTORS } from "./sectors";
@@ -202,6 +202,25 @@ describe("heights", () => {
     expect(lying({ ...lawn, clear: 1.2 }, 0.2, 0, 0, 0)).toBeLessThanOrEqual(0);
     expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 1 }, 0.2, 0, 0, 0)).toBeGreaterThan(0.25);
     expect(lying({ low: 0.3, clear: 1.2, wall: 1.6, curb: 0.5 }, 0.2, 0, 0, 0)).toBeLessThanOrEqual(0);
+  });
+
+  test("drifts and tracks shape open lawns only", () => {
+    const lawn = { low: -4, clear: -1.6, wall: 1.6, curb: 0 };
+    expect(lying(lawn, 0.2, 0, 0, 0, 0.6)).toBeGreaterThan(lying(lawn, 0.2, 0, 0, 0) + 0.03);
+    expect(lying(lawn, 0.2, 0, 0, 0, 0, 1)).toBeLessThan(lying(lawn, 0.2, 0, 0, 0) - 0.06);
+    const rim = { ...lawn, clear: -0.4 };
+    expect(lying(rim, 0.2, 0, 0, 0, 1, 1)).toBe(lying(rim, 0.2, 0, 0, 0));
+    for (const depth of [0, 0.002]) expect(heights.snowAt(-30, -60, depth)).toBe(0);
+  });
+
+  test("snow sinks around a trunk", () => {
+    const bare = tiles.make(-3, 2, 128);
+    const spot = Array.from({ length: 128 * 128 }, (_, i) => i).find((i) => bare[i * 4 + 1]! < -1.5 * UNITS && bare[i * 4 + 2]! < -1.5 * UNITS && i % 128 > 10 && i % 128 < 118 && i > 1280 && i < 15000)!;
+    const [x, z] = [-3 * TILE + ((spot % 128) + 0.5) / 4, 2 * TILE + (Math.floor(spot / 128) + 0.5) / 4];
+    const planted = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [[x, z, 1]]).make(-3, 2, 128);
+    expect(planted[spot * 4 + 2]! / UNITS).toBeCloseTo(0, 2);
+    expect(planted[(spot + 2) * 4 + 2]! / UNITS).toBeCloseTo(-0.8, 1);
+    expect(planted[(spot + 5) * 4 + 2]).toBe(bare[(spot + 5) * 4 + 2]);
   });
 });
 

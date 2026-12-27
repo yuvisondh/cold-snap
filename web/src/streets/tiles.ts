@@ -105,10 +105,12 @@ export class Tiles {
   private readonly curbs = new Pieces();
   private readonly rails = new Pieces();
   private readonly holes = new Map<number, number[]>();
+  private readonly stems = new Map<number, [x: number, z: number, reach: number][]>();
   /** Pieces of the main tracks: x and z of both ends. */
   readonly tracks: [number, number, number, number][];
 
-  constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks) {
+  /** `stems` are trunks and posts: x, z and how far the snow around them sinks. */
+  constructor(city: CityStreets, mapped: MappedStreets, tracks: Tracks, stems: [x: number, z: number, reach: number][] = []) {
     this.low = new Area(mapped.low);
     this.clear = new Area(mapped.clear);
     this.built = new Area(city.built);
@@ -126,6 +128,17 @@ export class Tiles {
     for (const [x, z, radius] of city.potholes) {
       const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
       this.holes.set(key, [...(this.holes.get(key) ?? []), x, z, radius]);
+    }
+    for (const stem of stems) {
+      const [x, z, reach] = stem;
+      for (let r = Math.floor((z - reach) / TILE); r <= Math.floor((z + reach) / TILE); r++) {
+        for (let c = Math.floor((x - reach) / TILE); c <= Math.floor((x + reach) / TILE); c++) {
+          const key = tileKey(c, r);
+          const list = this.stems.get(key);
+          if (list) list.push(stem);
+          else this.stems.set(key, [stem]);
+        }
+      }
     }
   }
 
@@ -152,6 +165,16 @@ export class Tiles {
       data[i * 4 + 3] = curb[i]! * UNITS;
     }
     const { cell, x0, z0 } = p;
+    // Snow lies as thin around trunks and posts as it does along walls.
+    for (const [x, z, reach] of this.stems.get(p.key) ?? []) {
+      for (let r = Math.max(Math.ceil((z - reach - z0) / cell), 0); r <= Math.min((z + reach - z0) / cell, n - 1); r++) {
+        for (let c = Math.max(Math.ceil((x - reach - x0) / cell), 0); c <= Math.min((x + reach - x0) / cell, n - 1); c++) {
+          const i = (r * n + c) * 4 + 2;
+          const wall = -1.6 * Math.hypot(x0 + c * cell - x, z0 + r * cell - z) / reach * UNITS;
+          if (data[i]! <= 0) data[i] = Math.max(data[i]!, Math.min(wall, 0));
+        }
+      }
+    }
     const holes = this.holes.get(p.key) ?? [];
     for (let k = 0; k < holes.length; k += 3) {
       const [x, z, radius] = [holes[k]!, holes[k + 1]!, holes[k + 2]!];
