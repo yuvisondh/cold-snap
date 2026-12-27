@@ -27,6 +27,7 @@ PEOPLE = {
 }
 MODEL = {"f": "female-adult-08", "m": "male-adult-16"}
 # Hem is measured from the hip joint.
+UNDER = 0.05  # how far trousers reach up under a coat, metres; also in web/src/crowd/figures.ts
 STYLES = {
     "puffer": dict(hem=-0.02, thick=0.022, sleeve=0.020, quilt=0.070, puff=0.013, pockets="slit", crease=0, flare=0.05, hem_weight=0.2),
     "parka": dict(hem=-0.24, thick=0.024, sleeve=0.019, waist=0.010, crease=0.0045, flare=0.22, pockets="flap"),
@@ -184,6 +185,13 @@ def main():
             keep(name, "hands", sex, hands.pick((hands.slot[hands.tri] == SLOT["skin"]).all(1)), person=name)
         print(name, "skin", np.round(skin, 2), {SLOTS[s]: int((body.slot == s).sum()) for s in np.unique(body.slot)}, flush=True)
 
+    def cut_legs(sex, y):
+        """Gives all trousers an edge at this height. What lies beyond it can then be left out without a hole."""
+        for part in parts:
+            if part["kind"] == "legs" and part["sex"] == sex:
+                part["mesh"] = part["mesh"].cut(y)
+                part.setdefault("cuts", []).append(y)
+
     knit = sheet.reserve()
     for sex in "fm":
         model = loaded[MODEL[sex]]
@@ -198,6 +206,8 @@ def main():
             if style != "coat":
                 made.append(("hooded", wd.hood_up(fit, tile, model["head"], fur=style == "parka")))
             sheet.tile(tile)
+            if sizes["hem"] < -0.1:  # the thighs stay on under a short jacket
+                cut_legs(sex, round(hem, 3) + UNDER)
             for kind, mesh in made:
                 keep(f"{style}-{sex}", kind, sex, mesh, style=style, **({"hem": round(hem, 3)} if kind == "jacket" else {}))
         gear = sheet.reserve()
@@ -218,9 +228,7 @@ def main():
             more = {}
             if name == "snow":  # trousers end inside the shaft
                 more["hem"] = round(float(mesh.pos[:, 1].max()) - 0.045, 3)
-                for part in parts:
-                    if part["kind"] == "legs" and part["sex"] == sex:
-                        part["mesh"] = part["mesh"].cut(more["hem"])
+                cut_legs(sex, more["hem"])
             if name == "gaiter":  # it hides everything of the face below the lowest place of its upper edge
                 more["hem"] = round(float(mesh.pos[:21, 1].min()), 3)
             keep(f"{name}-{sex}", kind, sex, mesh, style=name, **more)

@@ -137,6 +137,9 @@ export function chooseFigures(library: Library, season: Season, count: number, s
 
 const WIDE = 2048;
 
+/** How far trousers reach up under a coat, metres. blender/people/people.py cuts them there. */
+const UNDER = 0.05;
+
 /** Corner lists of all people in one texture, so one draw can show many different people. */
 export class Wardrobe {
   readonly corners: DataTexture;
@@ -215,8 +218,9 @@ export class Wardrobe {
         }
         if (raised && slot === "hair" && (outside(a) || outside(b) || outside(c))) return;
         if (legs) {
-          const y = (library.height(a) + library.height(b) + library.height(c)) / 3;
-          if (y > hem + 0.05 || y < shaft || (boots && slot === "shoes")) return;
+          // Only what is covered from end to end, or a long triangle would leave a hole.
+          const [low, high] = [Math.min(library.height(a), library.height(b), library.height(c)), Math.max(library.height(a), library.height(b), library.height(c))];
+          if (low > hem + UNDER - 0.002 || high < shaft + 0.002 || (boots && slot === "shoes")) return;
         }
         (slot === "skin" || slot === "hair" || slot === "arms" ? skin : cloth).push(a, b, c);
       });
