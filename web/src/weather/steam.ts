@@ -18,8 +18,8 @@ export type Vent = [kind: string, x: number, y: number, z: number, radius: numbe
  * `thick` how white it is at the mouth, `seen` how far away in metres it still shows, `grain` the width in metres of the noise that tears it.
  */
 const KINDS: Record<string, { puffs: number; life: number; lift: number; jet: number; wind: number; thick: number; seen: number; grain: number }> = {
-  plant: { puffs: 80, life: 15, lift: 3, jet: 12, wind: 1.1, thick: 0.85, seen: 4000, grain: 26 },
-  stack: { puffs: 26, life: 6, lift: 1.1, jet: 8, wind: 1, thick: 0.8, seen: 700, grain: 9 },
+  plant: { puffs: 80, life: 15, lift: 3, jet: 12, wind: 1.1, thick: 0.95, seen: 4000, grain: 15 },
+  stack: { puffs: 34, life: 6, lift: 1.1, jet: 8, wind: 1, thick: 0.8, seen: 700, grain: 7 },
   vent: { puffs: 12, life: 4, lift: 0.8, jet: 2.5, wind: 0.85, thick: 0.5, seen: 350, grain: 6 },
   tunnel: { puffs: 30, life: 6, lift: 0.75, jet: 0.8, wind: 0.45, thick: 0.4, seen: 260, grain: 7 },
   manhole: { puffs: 12, life: 4, lift: 0.5, jet: 0.5, wind: 0.4, thick: 0.35, seen: 200, grain: 4 },
@@ -143,8 +143,9 @@ export class Steam {
     const uv = varying(corner.mul(2)) as unknown as V2;
     const round = uv.length();
     const worn = varying(old);
-    const body = coarse.r.mul(0.6).add(fine.g.mul(0.4)).sub(0.5).mul(3).add(round.oneMinus().mul(1.2)).add(0.1).sub(worn.mul(1.3));
-    const dense = smoothstep(0, worn.mul(0.5).add(0.6), body).mul(smoothstep(0.55, 1, round).oneMinus()).toVar();
+    // Young steam holds together. The older it is, the more its shape is the noise's and the less the puff's own, so that it ends in shreds, not in balls.
+    const body = coarse.r.mul(0.55).add(fine.g.mul(0.45)).sub(0.5).mul(worn.mul(3.6).add(1)).add(round.oneMinus().mul(worn.mul(-0.6).add(1.2))).add(0.1).sub(worn.mul(0.9));
+    const dense = smoothstep(0, worn.mul(0.3).add(1), body).mul(smoothstep(0.35, 1, round).oneMinus()).toVar();
     // Mouths at the ground: the card must not end in a line where it meets the pavement.
     const above = varying(spot.y.sub(mouth.y));
     material.opacityNode = dense.mul(varying(alpha)).mul(smoothstep(-0.05, varying(radius.mul(0.5)), above));

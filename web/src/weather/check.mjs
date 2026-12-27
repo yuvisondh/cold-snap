@@ -28,9 +28,10 @@ const SCENES = {
   thaw: ["at=-143,22&look=-158,5,4&time=2026-02-21T12:00-07:00", { ...base, temperature: 7, windSpeed: 9, windFrom: 250, precipitation: "none", intensity: 0, wetness: 0.8, cloudCover: 0.3 }],
   leaves: ["at=60,-20&look=20,2,-60&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
   leavesclose: ["at=60,-20,0.7&look=57,0,-23&time=2026-10-06T15:00-06:00", { ...rain, precipitation: "none", intensity: 0, wetness: 0, windSpeed: 9, cloudCover: 0.3 }],
-  // Steam: the heating plant and a roof stack against a low sun, a round tunnel vent by day and night. Then the same plant when it is mild.
+  // Steam: the heating plant and roof stacks against a low sun, the same stacks with the sun beside them, a round tunnel vent by day and night. Then the same plant when it is mild.
   plant: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", cold],
-  roof: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T15:30-07:00", { ...cold, windFrom: 340 }],
+  roof: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T15:50-07:00", { ...cold, temperature: -20, windFrom: 340 }],
+  roofside: ["at=-288,-251&look=-318,19,-240&time=2026-01-14T10:30-07:00", { ...cold, temperature: -20, windFrom: 340 }],
   vents: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T11:45-07:00", cold],
   ventsnight: ["at=-164.3,12.1&look=-162.6,1.5,17.5&time=2026-01-14T19:30-07:00", cold],
   mild: ["at=-657,258&look=-671,25,300&time=2026-01-14T15:50-07:00", { ...cold, temperature: -10 }],
