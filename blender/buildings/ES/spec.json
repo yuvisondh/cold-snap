@@ -196,7 +196,8 @@
   "assumptions": [
     "11 storeys: photo geometry gives 4.1 m per storey (between 3.9 and 4.7), City roof is 45 m, and an aerial shows 11 rows. No published storey count was found.",
     "Podium storey height scaled from one photo against the tower.",
-    "Colours sit between the sunlit west side and the shaded north side."
+    "Colours sit between the sunlit west side and the shaded north side.",
+    "The sloping roofs between the tower and the podium have the material of the flat roofs; no photo shows them."
   ],
   "unseen": ["link", "podium east side"]
 }

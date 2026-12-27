@@ -17,14 +17,23 @@ const TILE = 0.61;
 const RISER = 0.165;
 const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
+/** Metres of wall that are made in one go. */
+const PART = 6;
 /** Things a phone does without. */
 const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
+/** Things that people walk through or behind. */
+const DOORS = new Set(["door", "doors", "glass", "arch"]);
+/** Things that reach higher than the low ceiling of a tunnel. */
+const HIGH = new Set(["clock", "mural", "frog", "glass"]);
 /** Things that hang flat on the wall, clear of rails and feet. */
 const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
 type Window = { from: number; to: number; sill: number; head: number };
 interface Cell { pieces: number[]; walls: number[]; doors: number[]; signs: number[]; lifts: number[] }
+
+/** What is made of a square: its floors, walls and ceilings, the same seen from far away, or the things in it. */
+export type Kind = "shell" | "far" | "details";
 
 export const cellOf = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 
@@ -38,7 +47,7 @@ export interface Options {
   slush: () => number;
 }
 
-/** Makes the rooms of one cell at a time: `shell` is floor, walls, ceiling and stairs, `things` all that stands or hangs in them. */
+/** Makes the rooms of one cell at a time. */
 export class Shell {
   readonly light: RoomLight;
   readonly lifts: LiftDoor[];
@@ -113,32 +122,52 @@ export class Shell {
     return this.cells.has(name);
   }
 
-  /** Floors, walls and ceilings of one square; `far` ones in fewer and larger pieces. */
-  shell(name: string, far = false): Baked {
+  /** Makes a square in small steps, so that a frame can stop in between. */
+  make(kind: Kind, name: string): Generator<void, Baked> {
+    return kind === "details" ? this.details(name) : this.hull(name, kind === "far");
+  }
+
+  /** Floors, walls and ceilings; `far` ones in fewer and larger pieces. */
+  private *hull(name: string, far: boolean): Generator<void, Baked> {
     const { pieces, walls, doors } = this.cells.get(name)!;
     const [column, row] = name.split(",").map(Number) as [number, number];
     const build = new Builder(this.light.at, this.options.simple);
     if (far) build.part = [6, 4];
-    for (const i of pieces) this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL], far);
-    for (const n of walls) this.wall(build, n, far);
-    for (const i of doors) this.entrance(build, i);
+    for (const i of pieces) yield* this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL], far);
+    for (const n of walls) {
+      yield* this.wall(build, n, far);
+      yield;
+    }
+    for (const i of doors) {
+      this.entrance(build, i);
+      yield;
+    }
     return build.done();
   }
 
-  details(name: string): Baked {
+  private *details(name: string): Generator<void, Baked> {
     const { pieces, walls, signs, lifts } = this.cells.get(name)!;
     const build = new Builder(this.light.at, this.options.simple, 2.5);
     for (const n of walls) {
       const s = this.spot(this.plan.walls[n]!);
       const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
-      for (const { word, from, up } of this.things.get(n) ?? []) thing(build, word, s.moved(from, up), look, this.sheet!);
+      for (const { word, from, up } of this.things.get(n) ?? []) {
+        thing(build, word, s.moved(from, up), look, this.sheet!);
+        yield;
+      }
     }
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
-      if (cellOf(spot.x, spot.z) === name) furnish(build, use, spot, this.options.simple);
+      if (cellOf(spot.x, spot.z) !== name) continue;
+      furnish(build, use, spot, this.options.simple);
+      yield;
     }
-    if (!this.options.simple) for (const i of pieces) this.overhead(build, this.plan.pieces[i]!, name);
+    if (!this.options.simple) for (const i of pieces) {
+      yield* this.overhead(build, this.plan.pieces[i]!, name);
+      yield;
+    }
     for (const i of signs) this.sign(build, i);
     for (const i of lifts) this.lift(build, i);
+    yield;
     return build.done();
   }
 
@@ -256,6 +285,7 @@ export class Shell {
     if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
     if (piece.use === "ice") words = [];
     if (this.options.simple) words = words.filter((word) => !SMALL.has(word));
+    if (piece.h < 2.7) words = words.filter((word) => !HIGH.has(word));
     const lifts = this.lifts.filter((l) => l.wall === n);
     const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1))
       // A clock fits on every short wall, but one in sight is enough.
@@ -346,7 +376,7 @@ export class Shell {
 
   // --- Rooms -------------------------------------------------------------------------------------------------------
 
-  private room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number], far: boolean): void {
+  private *room(build: Builder, piece: Piece, [minX, maxX, minZ, maxZ]: [number, number, number, number], far: boolean): Generator<void> {
     const look = this.look(piece);
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
@@ -367,6 +397,7 @@ export class Shell {
       if (piece.kind === "stairs") {
         build.polygon(overhead, area.map(top), to);
         this.steps(build, piece, area, look);
+        yield;
         continue;
       }
       // Squares of two tiles, so that light and dirt can change across the floor.
@@ -388,10 +419,12 @@ export class Shell {
           for (const d of doors) if (area.some(([x, z]) => beyond(d, x, z))) parts = parts.flatMap((part) => around(d, part));
           for (const part of parts) if (part.length > 2) build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
         }
+        yield;
       }
     }
 
     rink?.draw(build, within);
+    yield;
 
     const roof = piece.slope ? 0 : piece.y! + piece.h;
     for (const [u, v] of glass) {
@@ -425,14 +458,20 @@ export class Shell {
   }
 
   /** Air vents, sprinklers and speakers between the lamps, and club banners in high halls. */
-  private overhead(build: Builder, piece: Piece, name: string): void {
+  private *overhead(build: Builder, piece: Piece, name: string): Generator<void> {
     if (piece.slope || piece.use === "ice") return;
     const roof = piece.y! + piece.h;
     const mine = ({ x, z }: Spot) => cellOf(x, z) === name && this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
-    for (const { spot, kind } of this.lamps(piece)) {
+    const lamps = [...this.lamps(piece)];
+    // Where corridors meet, two rows of lamps would put their vents into each other.
+    const taken = lamps.map((l) => l.spot);
+    for (const { spot, kind } of lamps) {
+      yield;
       if (kind === "panel") {
         const [vent, sprinkler] = [spot.moved(3 * TILE), spot.moved(1.5 * TILE, 0, 0.5 * TILE)];
-        if (mine(vent)) {
+        const free = taken.every((t) => Math.hypot(t.x - vent.x, t.z - vent.z) > 1);
+        if (free) taken.push(vent);
+        if (free && mine(vent)) {
           if (chance(vent.x, vent.z, 31) < 0.55) for (const [k, r] of [0.29, 0.22, 0.15, 0.08].entries()) vent.box(build, ["paint", k % 2 ? 0x77756f : 0xeceae4], -r, r, -0.006 - k * 0.003, 0, -r, r, "b");
           else vent.box(build, ["paint", 0x8d8b85], -0.12, 0.12, -0.008, 0, -0.12, 0.12, "b");
         }
@@ -499,7 +538,7 @@ export class Shell {
     }
   }
 
-  private wall(build: Builder, n: number, far: boolean): void {
+  private *wall(build: Builder, n: number, far: boolean): Generator<void> {
     const wall = this.plan.walls[n]!;
     const [i, x1, z1, x2, z2, kind] = wall;
     const piece = this.plan.pieces[i]!;
@@ -535,7 +574,13 @@ export class Shell {
     const smudge = (p: V3) => 0.05 + 0.18 * chance(p[0], p[2], 21) * (p[1] < s.y + 1.3 ? 1 : 0.3);
     // Walls reach a little below the skirting's edge, above the ceiling and past their corners, or light shows through the joints.
     const roof = piece.h + 0.02;
-    const cover = (a: number, b: number, from: number, to: number) => {
+    const cover = function* (a: number, b: number, from: number, to: number): Generator<void> {
+      // Light is slow to work out: a long wall takes several frames.
+      if (b - a > 2 * PART) {
+        yield* cover(a, a + PART, from, to);
+        yield* cover(a + PART, b, from, to);
+        return;
+      }
       const plain = piece.use === "food" || piece.use === "library";
       const split = look.split ?? 1;
       const layers: [Surface, number][] = plain ? [] : [[look.lower ?? look.wall, split]];
@@ -545,6 +590,7 @@ export class Shell {
         strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, smudge);
         foot = Math.max(foot, Math.min(top, to));
       }
+      yield;
     };
     const drop = piece.kind === "stairs" ? -RISER : 0;
     strip(["rubber", look.base], -0.008, m + 0.008, drop, 0.1, 0.008, 0.25);
@@ -557,15 +603,16 @@ export class Shell {
     const list = this.windows.get(n) ?? [];
     let at = 0;
     for (const w of list) {
-      cover(at, w.from, 0.07, roof);
+      yield* cover(at, w.from, 0.07, roof);
       // Windows stay level on a ramp: the wall around them overlaps by as much as the floor rises along half of one.
       const over = (Math.abs(slope) * (w.to - w.from)) / 2;
-      cover(w.from, w.to, 0.07, w.sill + over);
-      cover(w.from, w.to, w.head - over, roof);
+      yield* cover(w.from, w.to, 0.07, w.sill + over);
+      yield* cover(w.from, w.to, w.head - over, roof);
       this.window(build, s.moved(0, (slope * (w.from + w.to)) / 2), w);
       at = w.to;
+      yield;
     }
-    cover(at, m, 0.07, roof);
+    yield* cover(at, m, 0.07, roof);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
@@ -575,8 +622,20 @@ export class Shell {
       }
       s.box(build, ["wood", 0x8a5b38], 0, m, 0.9, 0.95, 0.1, 0.16, "ftb");
     }
-    if (look.lower && look.lower[0] === "wood" && !list.length) strip(["wood", 0x6e4a30], 0, m, look.split! - 0.02, look.split! + 0.03, 0.015);
+    if (look.lower && look.lower[0] === "wood" && !list.length) {
+      // A wooden rail on top of the panels, with gaps for doors.
+      const doors = [
+        ...(this.things.get(n) ?? []).filter(({ word }) => DOORS.has(word)).map(({ word, from }) => [from, from + THINGS[word]!.wide] as const),
+        ...this.lifts.filter((l) => l.wall === n).map((l) => [l.at - 0.7, l.at + 0.7] as const),
+      ].sort((a, b) => a[0] - b[0]);
+      let from = 0;
+      for (const [a, b] of [...doors, [m, m] as const]) {
+        strip(["wood", 0x6e4a30], from, a, look.split! - 0.02, look.split! + 0.03, 0.015);
+        from = b;
+      }
+    }
 
+    if (!far && piece.place === null && !piece.slope && m > 2 && x2 - x1 + z2 - z1 > 0) this.pipes(build, s, m, piece.h);
     // Steel on the corners that carts and backpacks run into. Bricks need none.
     if (!far && look.wall[0] === "paint" && !piece.slope && m > 0.3) {
       const [start, stop] = this.corners.get(n) ?? [false, false];
@@ -601,6 +660,15 @@ export class Shell {
       rail(0.88, 0.93, 0.05, 0.1, "top");
       for (let u = 0.3; u < m; u += 1.2) s.moved(u, slope * u).box(build, RAIL, -0.015, 0.015, 0.82, 0.88, 0, 0.08, "flrb");
     }
+  }
+
+  /** Heating pipes along a tunnel, under its ceiling. */
+  private pipes(build: Builder, s: Spot, m: number, roof: number): void {
+    for (const [r, down, colour] of [[0.08, 0.16, 0xc9c4b4], [0.055, 0.36, 0x8b4a3c], [0.035, 0.5, 0x9a9da0]] as const) {
+      const side = (k: number, u: number) => s.at(u, roof - down + r * Math.sin((k * Math.PI) / 4), 0.14 + r * Math.cos((k * Math.PI) / 4));
+      for (let k = -3; k < 3; k++) build.polygon(["paint", colour], [side(k, 0), side(k, m), side(k + 1, m), side(k + 1, 0)], (_, i) => [i === 1 || i === 2 ? m : 0, (i > 1 ? k + 1 : k) * 0.06]);
+    }
+    for (let u = 0.6; u < m; u += 2.4) s.box(build, FRAME, u, u + 0.04, roof - 0.6, roof, 0, 0.03, "flr");
   }
 
   /** A frame of 0.18 m deep with a bar in the middle. There is no pane: the campus outside shows as it is. */
@@ -650,20 +718,25 @@ export class Shell {
 
   /** A hanging sign that tells people walking towards it where the ways lead. */
   private sign(build: Builder, i: number): void {
-    const { x, y, z, ax, az, lines } = this.plan.signs[i]!;
+    const { x, y, z, ax, az, lines, back } = this.plan.signs[i]!;
     const [sheet, { names }] = [this.sheet!, this.options];
     const h = lines.length > 3 ? 0.15 : 0.17;
-    const rows = lines.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) }));
-    const wide = Math.max(...rows.map((r) => r.wide * h)) + h + 0.06;
-    const s = new Spot(x, y, z, az, -ax).moved(-wide / 2);
-    const [top, low] = [2.72, 2.72 - rows.length * h - 0.04];
+    const sides = [lines, back].map((side) => side.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) })));
+    const wide = Math.max(...sides.flat().map((r) => r.wide * h)) + h + 0.06;
+    const middle = new Spot(x, y, z, az, -ax);
+    const s = middle.moved(-wide / 2);
+    const roof = this.plan.pieces[this.floors.under(x, z, y)]?.h ?? 2.8;
+    const top = Math.min(roof, 2.8) - 0.08;
+    const low = top - Math.max(...sides.map((rows) => rows.length)) * h - 0.04;
     s.box(build, ["paint", 0x20262c], 0, wide, low, top, -0.02, 0.02, "fklrtb");
-    rows.forEach(({ arrow, frame, wide: w }, k) => {
-      const at = top - 0.02 - (k + 1) * h;
-      s.sheet(build, ["print", 0xffffff], 0.03, 0.03 + h, at, at + h, 0.023, sheet.arrows[arrow]);
-      s.sheet(build, ["print", 0xffffff], 0.03 + h, 0.03 + h + w * h, at, at + h, 0.023, frame);
-    });
-    for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, 2.8, -0.01, 0.01, "fklr");
+    for (const [side, face] of [s, middle.turned(180).moved(-wide / 2)].entries()) {
+      sides[side]!.forEach(({ arrow, frame, wide: w }, k) => {
+        const at = top - 0.02 - (k + 1) * h;
+        face.sheet(build, ["print", 0xffffff], 0.03, 0.03 + h, at, at + h, 0.023, sheet.arrows[arrow]);
+        face.sheet(build, ["print", 0xffffff], 0.03 + h, 0.03 + h + w * h, at, at + h, 0.023, frame);
+      });
+    }
+    for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, top + 0.08, -0.01, 0.01, "fklr");
   }
 
   /** Steel doors in a frame, a call button, and a light that shows the floor. */

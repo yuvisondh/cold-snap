@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import { terrain } from "../player/walkers.testkit";
-import type { V3 } from "./build";
+import { whole, type V3 } from "./build";
 import { boxOf, contains, Floors, heightOf, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
 import { Shell } from "./shell";
@@ -61,7 +61,7 @@ class Rooms {
     let handle = this.made.get(key);
     if (handle !== undefined) return handle;
     const [position, index]: [number[], number[]] = [[], []];
-    for (const part of this.shell.shell(name, far).values()) {
+    for (const part of whole(this.shell.make(far ? "far" : "shell", name)).values()) {
       const first = position.length / 3;
       // A thin wall has two faces in one place: a millimetre apart, the one that looks at the eye comes first.
       part.position.forEach((v, i) => position.push(v + part.normal[i]! / 1000));
@@ -77,7 +77,7 @@ class Rooms {
   leaks(x: number, y: number, z: number): V3[] {
     const view = new View(plan, floors, (name) => this.shell.has(name));
     const near = view.around(x, z, REACH[this.tier].shell);
-    const drawn = new Set([...near.map((name) => this.surface(name, false)), ...view.inside({ x, y, z }).filter((name) => !near.includes(name)).map((name) => this.surface(name, true))]);
+    const drawn = new Set([...near.map((name) => this.surface(name, false)), ...view.inside({ x, y, z }, true).filter((name) => !near.includes(name)).map((name) => this.surface(name, true))]);
     this.physics.step();
     const free = ([dx, dy, dz]: V3): boolean => {
       // The back of a surface is not drawn: the ray goes on behind it.
@@ -107,8 +107,6 @@ for (const tier of ["laptop", "phone"] as const) {
     const wrong: string[] = [];
     let spots = 0;
     for (const piece of plan.pieces) {
-      // The plan leaves out a metre of wall in the library's western corner.
-      if (piece.place === "TFDL" && piece.use === "library") continue;
       const [minX, maxX, minZ, maxZ] = boxOf(piece.rings[0]!);
       for (let x = Math.ceil(minX / GRID) * GRID + 0.14; x < maxX; x += GRID) {
         for (let z = Math.ceil(minZ / GRID) * GRID + 0.29; z < maxZ; z += GRID) {

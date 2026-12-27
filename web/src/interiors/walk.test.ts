@@ -10,7 +10,7 @@ import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import { STAND, type Walker } from "../player/walker";
 import { liftDoors, Lifts, rideTime } from "./lifts";
-import { Builder, join } from "./build";
+import { Builder, join, whole } from "./build";
 import { Edge, Floors, heightOf, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import { solidsOf } from "./solids";
@@ -190,7 +190,7 @@ test("lifts take people to every floor and let them walk away", () => {
 test("the light of a room reaches the picture as it was worked out", () => {
   const build = new Builder(() => [2, 1.5, 1, 0.25]);
   build.upright(["paint", 0xffffff], 0, 0, 1, 0, [0, 0], [1, 1]);
-  const light = join([build.done().get("paint")!]).getAttribute("indoor");
+  const light = whole(join([build.done().get("paint")!])).getAttribute("indoor");
   expect([light.getX(0), light.getY(0), light.getZ(0), light.getW(0)]).toEqual([2, 1.5, 1, 0.25]);
 });
 
