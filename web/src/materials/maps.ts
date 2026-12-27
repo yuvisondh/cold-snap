@@ -205,10 +205,13 @@ export function courts(angle: Uint8Array, paved: Uint8Array, w: number, h: numbe
     for (const i of edge) for (const d of [1, -1, w, -w]) if (inner(i + d) && !owner[i + d] && paved[i + d]! > 20) { owner[i + d] = owner[i]!; next.push(i + d); }
     edge = next;
   }
+  // An edge is hardly wider than a cell, and plain differences there lean towards 0, 45 and 90 degrees, by up to 8. Blurred, by 1.5.
+  const soft = Float32Array.from(paved);
+  box(soft, w, h, 1);
   const [even, odd] = [new Float64Array(count + 1), new Float64Array(count + 1)];
   for (let i = w; i < w * (h - 1); i++) {
     if (!owner[i]) continue;
-    const [x, y] = [paved[i + 1]! - paved[i - 1]!, paved[i + w]! - paved[i - w]!];
+    const [x, y] = [soft[i + 1]! - soft[i - 1]!, soft[i + w]! - soft[i - w]!];
     const steep = x * x + y * y;
     if (!steep) continue;
     // Four times the angle, so that edges square to each other count together.
