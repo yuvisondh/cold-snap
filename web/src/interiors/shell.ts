@@ -21,6 +21,10 @@ const RAIL: Surface = ["metal", 0xb4b7b9];
 const PART = 6;
 /** Things a phone does without. */
 const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
+/** Things that people walk through or behind. */
+const DOORS = new Set(["door", "doors", "glass", "arch"]);
+/** Things that reach higher than the low ceiling of a tunnel. */
+const HIGH = new Set(["clock", "mural", "frog", "glass"]);
 /** Things that hang flat on the wall, clear of rails and feet. */
 const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
@@ -281,6 +285,7 @@ export class Shell {
     if (piece.use === "library") words = ["shelf", "glass", "shelf", "screen"];
     if (piece.use === "ice") words = [];
     if (this.options.simple) words = words.filter((word) => !SMALL.has(word));
+    if (piece.h < 2.7) words = words.filter((word) => !HIGH.has(word));
     const lifts = this.lifts.filter((l) => l.wall === n);
     const free = (words.length ? along(words, m, x1, z1) : []).filter(({ word, from }) => lifts.every(({ at }) => from > at + 1 || from + THINGS[word]!.wide < at - 1))
       // A clock fits on every short wall, but one in sight is enough.
@@ -457,11 +462,16 @@ export class Shell {
     if (piece.slope || piece.use === "ice") return;
     const roof = piece.y! + piece.h;
     const mine = ({ x, z }: Spot) => cellOf(x, z) === name && this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
-    for (const { spot, kind } of this.lamps(piece)) {
+    const lamps = [...this.lamps(piece)];
+    // Where corridors meet, two rows of lamps would put their vents into each other.
+    const taken = lamps.map((l) => l.spot);
+    for (const { spot, kind } of lamps) {
       yield;
       if (kind === "panel") {
         const [vent, sprinkler] = [spot.moved(3 * TILE), spot.moved(1.5 * TILE, 0, 0.5 * TILE)];
-        if (mine(vent)) {
+        const free = taken.every((t) => Math.hypot(t.x - vent.x, t.z - vent.z) > 1);
+        if (free) taken.push(vent);
+        if (free && mine(vent)) {
           if (chance(vent.x, vent.z, 31) < 0.55) for (const [k, r] of [0.29, 0.22, 0.15, 0.08].entries()) vent.box(build, ["paint", k % 2 ? 0x77756f : 0xeceae4], -r, r, -0.006 - k * 0.003, 0, -r, r, "b");
           else vent.box(build, ["paint", 0x8d8b85], -0.12, 0.12, -0.008, 0, -0.12, 0.12, "b");
         }
@@ -612,8 +622,20 @@ export class Shell {
       }
       s.box(build, ["wood", 0x8a5b38], 0, m, 0.9, 0.95, 0.1, 0.16, "ftb");
     }
-    if (look.lower && look.lower[0] === "wood" && !list.length) strip(["wood", 0x6e4a30], 0, m, look.split! - 0.02, look.split! + 0.03, 0.015);
+    if (look.lower && look.lower[0] === "wood" && !list.length) {
+      // A wooden rail on top of the panels, with gaps for doors.
+      const doors = [
+        ...(this.things.get(n) ?? []).filter(({ word }) => DOORS.has(word)).map(({ word, from }) => [from, from + THINGS[word]!.wide] as const),
+        ...this.lifts.filter((l) => l.wall === n).map((l) => [l.at - 0.7, l.at + 0.7] as const),
+      ].sort((a, b) => a[0] - b[0]);
+      let from = 0;
+      for (const [a, b] of [...doors, [m, m] as const]) {
+        strip(["wood", 0x6e4a30], from, a, look.split! - 0.02, look.split! + 0.03, 0.015);
+        from = b;
+      }
+    }
 
+    if (!far && piece.place === null && !piece.slope && m > 2 && x2 - x1 + z2 - z1 > 0) this.pipes(build, s, m, piece.h);
     // Steel on the corners that carts and backpacks run into. Bricks need none.
     if (!far && look.wall[0] === "paint" && !piece.slope && m > 0.3) {
       const [start, stop] = this.corners.get(n) ?? [false, false];
@@ -638,6 +660,15 @@ export class Shell {
       rail(0.88, 0.93, 0.05, 0.1, "top");
       for (let u = 0.3; u < m; u += 1.2) s.moved(u, slope * u).box(build, RAIL, -0.015, 0.015, 0.82, 0.88, 0, 0.08, "flrb");
     }
+  }
+
+  /** Heating pipes along a tunnel, under its ceiling. */
+  private pipes(build: Builder, s: Spot, m: number, roof: number): void {
+    for (const [r, down, colour] of [[0.08, 0.16, 0xc9c4b4], [0.055, 0.36, 0x8b4a3c], [0.035, 0.5, 0x9a9da0]] as const) {
+      const side = (k: number, u: number) => s.at(u, roof - down + r * Math.sin((k * Math.PI) / 4), 0.14 + r * Math.cos((k * Math.PI) / 4));
+      for (let k = -3; k < 3; k++) build.polygon(["paint", colour], [side(k, 0), side(k, m), side(k + 1, m), side(k + 1, 0)], (_, i) => [i === 1 || i === 2 ? m : 0, (i > 1 ? k + 1 : k) * 0.06]);
+    }
+    for (let u = 0.6; u < m; u += 2.4) s.box(build, FRAME, u, u + 0.04, roof - 0.6, roof, 0, 0.03, "flr");
   }
 
   /** A frame of 0.18 m deep with a bar in the middle. There is no pane: the campus outside shows as it is. */
@@ -687,20 +718,25 @@ export class Shell {
 
   /** A hanging sign that tells people walking towards it where the ways lead. */
   private sign(build: Builder, i: number): void {
-    const { x, y, z, ax, az, lines } = this.plan.signs[i]!;
+    const { x, y, z, ax, az, lines, back } = this.plan.signs[i]!;
     const [sheet, { names }] = [this.sheet!, this.options];
     const h = lines.length > 3 ? 0.15 : 0.17;
-    const rows = lines.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) }));
-    const wide = Math.max(...rows.map((r) => r.wide * h)) + h + 0.06;
-    const s = new Spot(x, y, z, az, -ax).moved(-wide / 2);
-    const [top, low] = [2.72, 2.72 - rows.length * h - 0.04];
+    const sides = [lines, back].map((side) => side.map(([arrow, place]) => ({ arrow, ...sheet.name(names.get(place)!) })));
+    const wide = Math.max(...sides.flat().map((r) => r.wide * h)) + h + 0.06;
+    const middle = new Spot(x, y, z, az, -ax);
+    const s = middle.moved(-wide / 2);
+    const roof = this.plan.pieces[this.floors.under(x, z, y)]?.h ?? 2.8;
+    const top = Math.min(roof, 2.8) - 0.08;
+    const low = top - Math.max(...sides.map((rows) => rows.length)) * h - 0.04;
     s.box(build, ["paint", 0x20262c], 0, wide, low, top, -0.02, 0.02, "fklrtb");
-    rows.forEach(({ arrow, frame, wide: w }, k) => {
-      const at = top - 0.02 - (k + 1) * h;
-      s.sheet(build, ["print", 0xffffff], 0.03, 0.03 + h, at, at + h, 0.023, sheet.arrows[arrow]);
-      s.sheet(build, ["print", 0xffffff], 0.03 + h, 0.03 + h + w * h, at, at + h, 0.023, frame);
-    });
-    for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, 2.8, -0.01, 0.01, "fklr");
+    for (const [side, face] of [s, middle.turned(180).moved(-wide / 2)].entries()) {
+      sides[side]!.forEach(({ arrow, frame, wide: w }, k) => {
+        const at = top - 0.02 - (k + 1) * h;
+        face.sheet(build, ["print", 0xffffff], 0.03, 0.03 + h, at, at + h, 0.023, sheet.arrows[arrow]);
+        face.sheet(build, ["print", 0xffffff], 0.03 + h, 0.03 + h + w * h, at, at + h, 0.023, frame);
+      });
+    }
+    for (const u of [0.15, wide - 0.17]) s.box(build, FRAME, u, u + 0.02, top, top + 0.08, -0.01, 0.01, "fklr");
   }
 
   /** Steel doors in a frame, a call button, and a light that shows the floor. */

@@ -76,7 +76,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
 
   let picture: V3;
   const paint = () => {
-    const signed = new Set(plan.signs.flatMap((s) => s.lines.map(([, place]) => names.get(place)!)));
+    const signed = new Set(plan.signs.flatMap((s) => [...s.lines, ...s.back].map(([, place]) => names.get(place)!)));
     shell.sheet = new Sheet(simple ? 0.5 : 1, [...signed]);
     picture = texture(shell.sheet.texture, uv()).rgb.mul(attribute<"vec4">("tint", "vec4").rgb) as unknown as V3;
   };
