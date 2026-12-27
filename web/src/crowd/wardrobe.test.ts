@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { Wardrobe, type Figure } from "./figures";
+import { chooseFigures, OPEN_SHOES, Wardrobe, type Figure } from "./figures";
 import { Library } from "./library";
+import { LIFT } from "./renderer";
 
 const read = (name: string) => readFileSync(new URL(`../../public/people/${name}`, import.meta.url));
 /** The real people without their pictures, which need a browser. */
@@ -48,4 +49,48 @@ describe("legs between boots and coat", () => {
     }
     expect(holes.join("\n")).toBe("");
   }, 60_000);
+});
+
+type Point = [number, number, number];
+/** How far ahead of this spot, seen from the front, the outermost of these triangles lies: 0 when nothing covers it. */
+function cover([x, y, z]: Point, wall: Point[][]): number {
+  let most = 0;
+  for (const [a, b, c] of wall as [Point, Point, Point][]) {
+    const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(det) < 1e-9) continue;
+    const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+    if (u < 0 || v < 0 || u + v > 1) continue;
+    const ahead = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]) - z;
+    if (ahead < 0.08) most = Math.max(most, ahead);
+  }
+  return most;
+}
+
+describe("what lies on a jacket", () => {
+  const shapes = (kind: string, name: string, level: number) => {
+    const out: Point[][] = [];
+    library.triangles(library.part(kind, name), level, (...corners) => out.push(corners.map((c) => library.read(c).at)));
+    return out;
+  };
+  it.each([["some metres away", 1], ["far away", 2]] as const)("shows whole: scarves and the straps of packs %s", (_, level) => {
+    const sunk: string[] = [];
+    for (const { name, sex } of library.parts.filter((p) => p.kind === "jacket")) {
+      const wall = shapes("jacket", name, level);
+      for (const kind of ["scarf", "pack"]) {
+        // The hanging end of a scarf, below its turns, and the straps in front of the chest.
+        const front = shapes(kind, `${kind}-${sex}`, level).filter((t) => t.every(([, y, z]) => z > 0 && y < 1.4));
+        const deep = front.map((t) => cover([0, 1, 2].map((k) => (t[0]![k]! + t[1]![k]! + t[2]![k]!) / 3) as Point, wall));
+        const hidden = deep.filter((d) => d > LIFT[level]!).length / deep.length;
+        if (hidden > 0.1) sunk.push(`${kind} on ${name}: ${Math.round(hidden * 100)} % hidden, up to ${Math.round(Math.max(...deep) * 1000)} mm deep`);
+      }
+    }
+    expect(sunk.join("\n")).toBe("");
+  });
+});
+
+describe("shoes in the snow", () => {
+  it("cover the whole foot", () => {
+    const open = ["cold", "deep"].flatMap((season) => chooseFigures(library, season as "cold" | "deep", 64, 3)).filter((f) => f.wears.some((w) => OPEN_SHOES.includes(w.replace("legs ", ""))) && !f.wears.some((w) => w.startsWith("boots")));
+    expect(open.map((f) => f.wears.join(", "))).toEqual([]);
+  });
 });

@@ -3,13 +3,13 @@ import {
   type NodeMaterial, RGBAFormat, Sphere, Vector3, type Node, type NodeBuilder, type Object3D,
 } from "three/webgpu";
 import {
-  cross, dFdx, dFdy, dot, faceDirection, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
+  cameraPosition, cross, dFdx, dFdy, dot, faceDirection, float, Fn, If, instancedBufferAttribute, int, ivec2, mix, normalLocal, positionPrevious, positionView,
   texture, textureLoad, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from "three/tsl";
 import type { SurfaceMaterial } from "../materials";
 import type { World } from "../world/world";
 import { Wardrobe, type Figure } from "./figures";
-import { POINTS_WIDE, SLOTS, type Library } from "./library";
+import { POINTS_WIDE, SLOTS, type Library, type Slot } from "./library";
 import { BONES, POSE, type Motion, type Pose } from "./motion";
 
 type F = Node<"float">;
@@ -43,6 +43,11 @@ const LEVELS = {
   laptop: { near: 6.5, mid: 25, nearMost: 5, midMost: 34, shadow: 46 },
   phone: { near: 4, mid: 14, nearMost: 2, midMost: 10, shadow: 14 },
 };
+/**
+ * How much nearer to the eye scarves and packs are drawn, and how much further away what a jacket covers, metres: close by,
+ * at the middle distance and far away. The simple shapes of jackets are not exact enough to lie under or over them everywhere.
+ */
+export const LIFT = [0, 0.015, 0.045];
 /** Furthest a person is drawn at all: about four pixels tall. */
 const FURTHEST = 380;
 
@@ -198,6 +203,7 @@ export class CrowdRenderer {
   /** The materials module makes the surface; this only says where the skin is, which way it faces and what colour it has. */
   private material(look: "skin" | "cloth" | "far" | "shadow", who: V4, bones: number, bumpy: boolean): NodeMaterial {
     const { library } = this;
+    const lift = look === "shadow" ? 0 : LIFT[look === "far" ? 2 : bones < 4 ? 1 : 0]!;
     const place = varyingProperty("vec2", "vPersonUv") as unknown as V2;
     const layer = varyingProperty("float", "vPersonLayer") as unknown as F;
     const dye = varyingProperty("vec4", "vPersonDye") as unknown as V4;
@@ -253,6 +259,14 @@ export class CrowdRenderer {
         }
 
         const slot = int(packed.w.bitAnd(uint(15))).toVar() as I;
+        if (lift) {
+          // Along the line of sight, so that nothing changes its shape or its place in the picture.
+          const is = (name: Slot) => slot.equal(SLOTS.indexOf(name));
+          const hips = is("top").or(is("bottom")).and(spot.y.greaterThan(0.6)).and(spot.y.lessThan(1));
+          const nearer = cameraPosition.sub(at).normalize().mul(is("scarf").or(is("bag")).select(lift, hips.select(-lift, 0))).toVar();
+          at.addAssign(nearer);
+          if (moves) was.addAssign(nearer);
+        }
         const picture = int(packed.w.shiftRight(uint(4)).bitAnd(uint(63))).toVar() as I;
         const colour = textureLoad(this.colours, ivec2(slot, row)).toVar();
         const tone = textureLoad(library.tones, ivec2(slot, picture)).x;

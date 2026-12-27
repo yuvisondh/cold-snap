@@ -48,6 +48,9 @@ export const LENDS: Record<Sex, string[]> = { f: ["female-adult-01"], m: ["male-
 export const skinOf = (library: Library, person: string): number[] => library.part("body", person).skin!;
 
 /** Chances per season. */
+/** Trousers that come with open shoes: in snow their wearers put on boots. */
+export const OPEN_SHOES = ["female-adult-03", "female-adult-05", "business-female-01"];
+
 const RULES: Record<Season, { jackets: [string, number][]; bare: number; hood: number; hat: number; neck: number; gloves: number; snowBoots: number }> = {
   deep: { jackets: [["parka", 0.5], ["puffer", 0.32], ["coat", 0.18]], bare: 0, hood: 0.34, hat: 0.95, neck: 0.75, gloves: 0.95, snowBoots: 0.5 },
   cold: { jackets: [["puffer", 0.36], ["parka", 0.32], ["shell", 0.16], ["coat", 0.16]], bare: 0, hood: 0.07, hat: 0.55, neck: 0.4, gloves: 0.6, snowBoots: 0.28 },
@@ -117,10 +120,11 @@ export function chooseFigures(library: Library, season: Season, count: number, s
       else if (jacket !== "coat") wears.push(`hood ${jacket}-${sex}`);
       if (random() < rules.neck) wears.push(random() < 0.55 || jacket === "coat" || !canHat ? `scarf scarf-${sex}` : `gaiter gaiter-${sex}`);
       const legs = library.parts.filter((p) => p.kind === "legs" && p.sex === sex);
-      wears.push(`legs ${pick(random, legs).name}`);
+      const trousers = pick(random, legs).name;
+      wears.push(`legs ${trousers}`);
       wears.push(random() < rules.gloves ? `gloves gloves-${sex}` : `hands ${person}`);
       if (random() < rules.snowBoots) wears.push(`boots snow-${sex}`);
-      else if (rules.snowBoots && random() < 0.35) wears.push(`boots leather-${sex}`);
+      else if (rules.snowBoots && (random() < 0.35 || OPEN_SHOES.includes(trousers))) wears.push(`boots leather-${sex}`);
     }
     if (bag) wears.push(`pack pack-${sex}`);
     const phone = !wears.some((w) => w.startsWith("gloves")) && random() < 0.35;
