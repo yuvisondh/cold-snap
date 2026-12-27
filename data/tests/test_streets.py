@@ -265,7 +265,16 @@ def test_the_ground_stays_under_the_plaza_that_the_models_draw():
         ends = [PATHS["nodes"][e[k]] for k in "ab"]
         line = LineString([(ends[0]["x"], ends[0]["z"]), *e.get("pts", []), (ends[1]["x"], ends[1]["z"])]).intersection(outline.buffer(-0.5))
         for q in (line.interpolate(m) for m in np.arange(0, line.length, 0.5)):
-            assert floor(q.x, q.y) - ground_at(np.array(q.x), np.array(q.y)) < 0.48, (e["a"], e["b"], q)
+            below = floor(q.x, q.y) - ground_at(np.array(q.x), np.array(q.y))
+            assert below < 0.48 or below > 2.5, (e["a"], e["b"], q, below)  # or else a storey below
+
+
+def test_parked_cars_stand_on_even_ground():
+    x, z, heading = np.array(CITY["stalls"]).T
+    inner = (np.abs(x + 324) < 916) & (np.abs(z - 52) < 788)
+    x, z, dx, dz = x[inner], z[inner], np.sin(np.radians(heading[inner])), -np.cos(np.radians(heading[inner]))
+    wheels = [ground_at(x + dx * a - dz * b, z + dz * a + dx * b) for a in (-1.7, 1.7) for b in (-0.8, 0.8)]
+    assert np.abs(wheels[0] - wheels[1] - wheels[2] + wheels[3]).max() < 0.3
 
 
 def test_flights_end_on_ground_that_people_can_walk():

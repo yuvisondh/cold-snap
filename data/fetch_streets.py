@@ -268,8 +268,8 @@ def outdoor_walks(paths):
 
 def below_terrace(lift, paths):
     """The west door of Professional Faculties lies 0.35 m above the round plaza, and people walk over a terrace 3.6 m higher
-    close behind its wall. Grid points around it are solved so that the smoothed ground slopes up to the door and still
-    stays a little below the terrace (least squares, both within about 0.1 m)."""
+    close behind its wall. Grid points around it are solved so that the smoothed ground slopes up to the door and stays a
+    quarter of a metre below the terrace, which the model draws (least squares, both within about 0.1 m)."""
     meta, raw = survey()
     grid = raw.copy()
     for i, y in lift:
@@ -638,6 +638,18 @@ def parking(kinds, blocked):
                 if part.area > 420:
                     stalls += lay(part, part.buffer(-0.25).difference(blocked), paved.buffer(0.6))
     return stalls
+
+
+def on_even_ground(stalls, height):
+    """Without the few stalls across a bank or a dip, where a parked car would have a wheel in the air."""
+    def at(x, z):
+        return np.mean([height(x + a, z + b) for a in (-0.8, 0, 0.8) for b in (-0.8, 0, 0.8)])
+
+    def twist(x, z, heading):
+        dx, dz = math.sin(math.radians(heading)), -math.cos(math.radians(heading))
+        return abs(sum(sign * at(x + dx * a - dz * b, z + dz * a + dx * b) for a, b, sign in ((-1.7, -0.8, 1), (-1.7, 0.8, -1), (1.7, -0.8, -1), (1.7, 0.8, 1))))
+
+    return [s for s in stalls if twist(*s) < 0.25]
 
 
 def lay(lot, inner, apron):
@@ -1088,7 +1100,7 @@ def main():
 
     crossings = shapely.union_all([LineString([c[:2], c[2:4]]) for c in cross] or [Point(9e5, 0)])
     posts = shapely.union_all([Point(p["x"], p["z"]) for p in (*known, *signs)]).buffer(0.5)
-    stalls = parking(kinds, shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts]))
+    stalls = on_even_ground(parking(kinds, shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts])), terrain(lift))
     manholes, potholes = street_details(roads, area, kinds, stalls)
     steps = stairs(things, rail, clear, built)
     wells, covers = walk_details(foot, clear, area, built, steps)
