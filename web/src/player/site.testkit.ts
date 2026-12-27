@@ -13,6 +13,7 @@ import { Maker } from "../streets/maker";
 import { plazaGeometry } from "../streets/plaza";
 import { Tiles } from "../streets/tiles";
 import { buildStation } from "../vehicles/station";
+import { redLine, trackPieces } from "../vehicles/track";
 import { PersonCamera } from "./camera";
 import { underOf } from "./footing";
 import { campus, places, terrain } from "./walkers.testkit";
@@ -37,9 +38,13 @@ function boxes(blocks: Block[]): InstancedMesh {
   return mesh;
 }
 export const heightAt = streets.heights.heightAt;
+// The stones of the tracks lie in a trench of the drawn ground.
+const land = terrain.heightAt.bind(terrain);
+const { north, south, crossovers } = redLine(land);
 const solids = [
   boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, shell.blocks()),
   new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
+  ...trackPieces(north, south, crossovers, land, "laptop").map(({ ballast }) => new Mesh(ballast.surfaceGeometry())),
 ];
 
 /** Ploughed snow: x, z and radius. */
