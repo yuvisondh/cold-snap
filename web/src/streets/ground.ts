@@ -3,7 +3,7 @@ import {
   UnsignedByteType, Vector2, Vector3, Vector4, type MeshStandardNodeMaterial, type Node, type NodeMaterial,
 } from "three/webgpu";
 import {
-  abs, attribute, clamp, float, floor, Fn, hash, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, step, texture,
+  abs, attribute, clamp, float, floor, Fn, hash, If, int, fract, ivec2, Loop, max, mix, normalLocal, positionPrevious, positionWorld, select, sin, smoothstep, sqrt, step, texture,
   textureLoad, uniform, uniformArray, vec2, vec3, vec4, varying,
 } from "three/tsl";
 import { shared } from "../world/shared";
@@ -143,9 +143,16 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     return max(lawn.add(walk).add(wedge), bank).sub(0.03) as unknown as Float;
   };
 
+  /** Height of the snow sheet: it sinks to a film towards its rim, so that nothing there counts as a gap. The same step as `settled` in heights.ts. */
+  const settled = (snow: Float): Float => max(snow, 0).mul(smoothstep(0.015, 0.08, snow)) as unknown as Float;
+
   /** Dirt and wear handed to the materials: openness, wear, dirt, extra low spot. */
   const groundWear = varying(vec4(1, 0, 0, 0), "vGroundWear");
   const snowWear = varying(vec4(1, 0, 0, 0), "vSnowWear");
+  /** The same sum as `crumbled` below, without its finest crumbs. Per vertex, because the ground has no room for another texture per pixel. */
+  const groundSnow = varying(float(-1), "vGroundSnow");
+  /** Grass is covered right up to the edge of a walk, where the bank is still too low to count. */
+  const film = (m: V4): Float => shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03)) as unknown as Float;
 
   const place = (snow: boolean) => Fn(() => {
     const spot = attribute("position", "vec3");
@@ -174,7 +181,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const b = base(p as unknown as V2).toVar();
     const here = (q: V2, mm: V4): Float => {
       const h = added(q, mm, road as unknown as Node<"bool">);
-      return (snow ? h.add(max(snowOn(q, mm), 0).add(0.006)) : h) as unknown as Float;
+      return (snow ? h.add(settled(snowOn(q, mm))).add(0.0015) : h) as unknown as Float;
     };
     const height = here(p as unknown as V2, m as unknown as V4).mul(keep).toVar();
     // Slope of the small shapes, measured one cell away.
@@ -199,6 +206,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       // Feet pack the snow in the middle of a walk: darker, thinner and sanded, wandering a little.
       const n = bumps(p as unknown as V2);
       const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
+      groundSnow.assign(mix(float(-1), snowOn(p as unknown as V2, m as unknown as V4).max(film(m as unknown as V4)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.0225)), keep));
       groundWear.assign(vec4(1, track.mul(1.1), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height), p.y).toVar();
@@ -207,17 +215,14 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   })();
 
   /**
-   * Where snow lies, decided per pixel: the grid is too coarse for its thin rim. Crumbs of several
-   * sizes break the line, and the last centimetres are scattered grains.
+   * Metres of snow per pixel, below 0 where none lies: the grid is too coarse for its thin rim. Crumbs of several sizes break the line.
+   * They cut only what is thinner than 13 mm, where the sheet has sunk to a film; a cut through thicker snow leaves a dark step.
    */
-  const lies = Fn(() => {
+  const crumbled = Fn(() => {
     const p = positionWorld.xz as unknown as V2;
     const crumbs = bumps(p.mul(5.3) as unknown as V2).x.mul(0.5).add(bumps(p.yx.mul(17.9) as unknown as V2).w.mul(0.3)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.5));
-    const grain = fract(fract(screenCoordinate.dot(vec2(0.06711056, 0.00583715))).mul(52.9829189));
     const m = around(p).toVar();
-    // Grass is covered right up to the edge of a walk, where the bank is still too low to count.
-    const film = shared.snowDepth.div(0.08).min(1).mul(0.06).mul(step(m.y, 0.03));
-    return snowOn(p, m as unknown as V4, false).max(film).add(crumbs.mul(0.045)).greaterThan(grain.mul(0.007).add(0.002)).and(m.y.lessThan(HIDE));
+    return select(m.y.lessThan(HIDE), snowOn(p, m as unknown as V4, false).max(film(m as unknown as V4)).add(crumbs.max(-0.25).mul(0.045)).sub(0.002), -1);
   });
 
   /**
@@ -282,18 +287,17 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
-    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown; layNode?: unknown };
+    const material = world.material(name).clone() as MeshStandardNodeMaterial & { wearNode?: unknown; layNode?: unknown; snowNode?: unknown };
     material.positionNode = place(snow) as never;
     material.wearNode = snow ? snowWear : groundWear;
     if (!snow) {
       material.maskNode = there() as never;
       material.layNode = lay();
+      // Trodden slush turns white in the last centimetres before the sheet begins. A cleared road gives -0.03.
+      material.snowNode = smoothstep(-0.012, 0.004, groundSnow).mul(step(0.004, shared.snowDepth));
     }
-    else {
-      material.maskNode = lies() as never;
-      material.polygonOffset = true;
-      material.polygonOffsetFactor = material.polygonOffsetUnits = -1;
-    }
+    // No depth offset here: at a flat angle it lifts the sheet by a whole pixel row, 24 mm along the view at 5 m, and contact shade draws that as a dark line.
+    else material.maskNode = crumbled().greaterThan(0) as never;
     return material;
   };
 

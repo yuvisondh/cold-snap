@@ -314,7 +314,7 @@ export class Heights {
     const [along, across] = [x * WIND[0] + z * WIND[1], z * WIND[0] - x * WIND[1]];
     const drift = this.noiseAt(along * 0.35, across * 1.4, 3);
     const trail = hump(this.noiseAt(x * 0.5, z * 0.5, 1) / TRAIL) * clamp01(this.noiseAt(x * 0.13, z * 0.13, 3) * 4);
-    return Math.max(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail), 0);
+    return settled(lying(s, snow, this.noiseAt(x, z, 3), this.noiseAt(x, z, 1), this.noiseAt(x * 3.1, z * 3.1, 3), drift, trail));
   }
 
   /** One 32 m square of the map, if it is here. */
@@ -379,6 +379,9 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
   return Math.max(lawn + walk + wedge, road) - 0.03;
 }
+
+/** Snow sinks to nothing towards its rim. The same step as in ground.ts. */
+const settled = (snow: number) => Math.max(snow, 0) * smooth((snow - 0.015) / 0.065);
 
 const smooth = (t: number) => {
   const v = clamp01(t);
