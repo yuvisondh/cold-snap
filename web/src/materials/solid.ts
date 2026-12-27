@@ -99,7 +99,8 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const mid = tex.noise(place.yx, 3.1).toVar();
     // Whole bays differ a little: this is what is left to see of a wall from far away.
     const vast = tex.noise(place.add(vec2(3.7, 8.1)), 71).toVar();
-    const runs = tex.noise(place.mul(vec2(1, 0.3)), 9.7).b.toVar();
+    // Drawn out downwards, so that whatever is made from it starts and ends softly along its length.
+    const runs = tex.noise(place.mul(vec2(1.7, 0.13)), 9.7).toVar();
 
     // Base colour, unit by unit, with slow drifts in brightness and warmth.
     const tint = surfaceTint().toVar();
@@ -161,8 +162,8 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     // Run-off streaks and soot, stronger in corners. The mesh says where water runs (blue); a plain wall gets a few of its own.
     const wall = up.abs().oneMinus().clamp(0, 1);
-    const streaks = smoothstep(0.42, 0.8, runs.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
-    const few = smoothstep(0.56, 0.72, broad.g).mul(smoothstep(0.35, 0.6, vast.b));
+    const streaks = smoothstep(0.42, 0.95, runs.b.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
+    const few = smoothstep(0.42, 0.8, runs.r).mul(smoothstep(0.3, 0.7, vast.b)).mul(1.4);
     const grime = wear.b.mul(0.3).add(wear.b.mul(streaks).mul(few.mul(0.8).add(0.3))).add(streaks.mul(wall).mul(few).mul(d.z).mul(tidy.max(pale.mul(0.8)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
