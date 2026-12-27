@@ -21,6 +21,7 @@ from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import nearest_points, polygonize, unary_union
 
 import door_lines
+import fetch_streets
 from geo import CAMPUS, campus_lonlat_bounds, grid_to_world, lonlat_to_world
 
 HERE = Path(__file__).parent
@@ -186,7 +187,19 @@ def distances(near, start, limit=math.inf):
     return best, back
 
 
-def cross_plaza(graph, area, doors, walls, name, about):
+def ramp_walls():
+    """Upright sides of the ways cut into the ground, with half a person's width around them."""
+    out = []
+    for r in fetch_streets.ramps(fetch_streets.terrain())[0]:
+        line = zip(r["p"][::2], r["p"][1::2])
+        parts = [LineString(part) for part in itertools.pairwise(line)]
+        for rim, side in ((r["l"], -1), (r["r"], 1)):
+            high = [y - floor > 0.35 for y, floor in zip(rim, r["f"])]
+            out += [part.offset_curve(side * (r["w"] / 2 + 0.15)) for i, part in enumerate(parts) if high[i] or high[i + 1]]
+    return unary_union(out).buffer(0.3)
+
+
+def cross_plaza(graph, area, doors, walls, uprights, name, about):
     """Straight walking lines over an open area, between the places where paths and doors meet it."""
     hard = [w for w in walls if w.intersects(area)]
     room = area.buffer(0.4)
@@ -198,7 +211,7 @@ def cross_plaza(graph, area, doors, walls, name, about):
             spots[f"{name}:{i}"] = p
     sight = collections.defaultdict(list)
     for (a, p), (b, q) in itertools.combinations(spots.items(), 2):
-        if room.covers(LineString([p, q])):
+        if room.covers(line := LineString([p, q])) and not line.intersects(uprights):
             sight[a].append((b, math.dist(p, q)))
             sight[b].append((a, math.dist(p, q)))
 
@@ -278,7 +291,7 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
     # Residents' doors: a walk may end there, but not lead through the building.
     keyed = {n for n in shut if tags[n].get("access") == "private" and tags[n].get("entrance") in DOOR_ORDER}
 
-    areas, lines = [], []
+    areas, lines, uprights = [], [], ramp_walls()
     for way in ways.values():
         t = way.get("tags", {})
         if t.get("highway") not in PATHS | QUIET_ROADS or closed(t):
@@ -327,7 +340,7 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
         if len(doors) > 1:
             for n in doors:
                 graph.at.setdefault(n, at[n])
-            cross_plaza(graph, area, doors, walls, name, describe(t) | {"on": "plaza"})
+            cross_plaza(graph, area, doors, walls, uprights, name, describe(t) | {"on": "plaza"})
     return graph, shut - keyed, keyed
 
 
