@@ -226,7 +226,7 @@ describe("heights", () => {
         seen++;
         const by = heights.heightAt(x, z) - untouched.heightAt(x, z);
         // The rails take their height from the City's grid itself. At the end of the platform the ground beside them is lowered to gravel.
-        if (train && x > 456 && x < 476 && z > -176 && z < -156 && by < 0 && by > -0.5) continue;
+        if (train && x > 452 && x < 500 && z > -176 && z < -103 && by < 0 && by > -0.5) continue;
         // The walls beside Crowchild smooth its slope by a few centimetres.
         if (Math.abs(by) > 0.06) moved.push(`${x.toFixed(0)} ${z.toFixed(0)} by ${by.toFixed(2)}`);
       }

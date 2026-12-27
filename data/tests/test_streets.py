@@ -351,7 +351,7 @@ def test_the_ground_under_the_tracks_is_the_survey():
     at = np.array([i for i, _ in MAPPED["lift"]])
     x, z = meta["x"] + meta["cell"] * (at % meta["cols"]), meta["z"] + meta["cell"] * (at // meta["cols"])
     # At the end of the platform the ground between the tracks is lowered to the gravel. Rails do not follow it.
-    lowered = (x > 458) & (x < 476) & (z > -174) & (z < -155)
+    lowered = (x > 454) & (x < 500) & (z > -174) & (z < -104)
     assert not contains_xy(tracks, x[~lowered], z[~lowered]).any()
 
 

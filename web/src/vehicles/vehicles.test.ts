@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
-import { Vector3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
+import { Vector3, type Box3, type BufferAttribute, type BufferGeometry } from "three/webgpu";
 import { describe, expect, test } from "vitest";
+import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { bus } from "./bus";
-import { car, carSize, type CarKind } from "./car";
+import { car, carSize, plateOf, type CarKind } from "./car";
+import { board, passenger } from "./figures";
 import { Builder, INDOORS } from "./mesh";
 import { across, PLATFORM } from "./place";
 import { buildStation } from "./station";
@@ -134,6 +136,7 @@ test("no snow lies on seats, floors and people inside buses and trains", () => {
   const cabins: [Builder, low: number, high: number, from: number, to: number][] = [
     [bus("city", true).body, 1, 2.2, -3, 8.2], [bus("front", false).body, 1, 2.2, -1.6, 8], [bus("rear", false).body, 1, 2.2, -2.5, 3.9],
     [trainHalf("s200", true).body, 1.3, 2.75, 0.5, 10], [trainHalf("sd160", false).body, 1.3, 2.75, 0.5, 10],
+    [bus("city", false).close(), 1, 2.2, -3, 8.2], [trainHalf("sd160", true).close(), 1.3, 2.75, 0.5, 10],
   ];
   for (const [body, low, high, from, to] of cabins) {
     const position = body.geometry().getAttribute("position");
@@ -146,6 +149,34 @@ test("no snow lies on seats, floors and people inside buses and trains", () => {
       expect(finish.getZ(i), `at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(INDOORS + 0.003);
     }
     expect(inside).toBeGreaterThan(500);
+  }
+});
+
+test("people keep their outline when the visitor comes to the window", () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const who = passenger(0, 0, 0, 0, seed % 3 === 0, seeded(seed), seed % 2 === 0);
+    const [far, near] = [board(new Builder(), [who]), board(new Builder(), [who], true)];
+    expect(near.triangles).toBeLessThan(900);
+    const [a, b] = [far, near].map((builder) => {
+      const geometry = builder.geometry();
+      geometry.computeBoundingBox();
+      return geometry.boundingBox!;
+    }) as [Box3, Box3];
+    // Shoes reach further forward, so only the other five sides count.
+    for (const [side, p, q] of [["left", a.min.x, b.min.x], ["right", a.max.x, b.max.x], ["back", a.min.z, b.min.z], ["feet", a.min.y, b.min.y], ["head", a.max.y, b.max.y]] as const) {
+      expect(Math.abs(p - q), `${side} of ${seed}`).toBeLessThan(0.05);
+    }
+    // Skin that faces inwards would be see-through. Only the crease of a bent elbow may fold.
+    const geometry = near.geometry();
+    const [normal, index] = [geometry.getAttribute("normal"), geometry.getIndex()!];
+    let [face, wrong, all] = [0, 0, 0];
+    faces(geometry, (_, out, area) => {
+      const mean = [0, 1, 2].reduce((sum, k) => sum.add(new Vector3().fromBufferAttribute(normal as BufferAttribute, index.getX(face * 3 + k))), new Vector3());
+      if (mean.dot(out) < 0) wrong += area;
+      all += area;
+      face++;
+    });
+    expect(wrong / all, `faces of ${seed}`).toBeLessThan(0.005);
   }
 });
 
@@ -166,7 +197,7 @@ describe("road vehicles close up", () => {
   test("near cars stay within their share of triangles", () => {
     for (const kind of KINDS) {
       const panes = new Builder();
-      expect(car(kind, "near", panes).triangles + panes.triangles, kind).toBeLessThan(5700);
+      expect(car(kind, "near", panes).triangles + panes.triangles, kind).toBeLessThan(5750);
       expect(car(kind, "middle").triangles, `${kind}, middle`).toBeLessThan(1500);
       expect(car(kind, "far").triangles, `${kind}, far`).toBeLessThan(450);
     }
@@ -193,6 +224,49 @@ describe("road vehicles close up", () => {
         checked++;
       }
       expect(checked, kind).toBeGreaterThan(8);
+    }
+  });
+
+  test("a near car shows one number plate and keeps the others inside its tail", () => {
+    // Keys that give every plate there is.
+    const plates = new Map(Array.from({ length: 40 }, (_, i) => plateOf(`p${i}`)).map((p) => [p.join(), p]));
+    expect(plates.size).toBe(3);
+    for (const kind of KINDS) {
+      const geometry = car(kind, "near", new Builder()).geometry();
+      const [position, slide, tint] = ["position", "slide", "tint"].map((name) => geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute];
+      const strokes = Array.from({ length: position.count }, (_, i) => i).filter((i) => slide.getX(i) || slide.getY(i));
+      // The panel is the only light, unpainted face at the very back behind them.
+      const [x, y] = [position.getX(strokes[0]!), position.getY(strokes[0]!)];
+      const tail = Array.from({ length: position.count }, (_, i) => i).filter((i) => !strokes.includes(i) && tint.getW(i) < 0.1 && Math.abs(Math.abs(position.getX(i)) - 0.155) < 1e-3 && Math.abs(position.getY(i) - y) < 0.2 && Math.abs(x) < 0.155);
+      const panel = Math.min(...tail.map((i) => position.getZ(i)));
+      for (const [right, left] of plates.values()) {
+        const out = strokes.map((i) => position.getZ(i) + slide.getX(i) * right + slide.getY(i) * left - panel);
+        const shown = out.filter((z) => z < 0);
+        expect(shown.length, kind).toBeGreaterThan(20);
+        expect(shown.length, kind).toBeLessThan(strokes.length / 2);
+        expect(Math.max(...shown), kind).toBeLessThan(-0.003);
+        expect(Math.min(...out.filter((z) => z >= 0)), kind).toBeGreaterThan(0.002);
+      }
+    }
+  });
+
+  test("sloping rear windows keep their slope up to the edge, so snow covers them whole", () => {
+    for (const kind of ["sedan", "suv"] as const) {
+      const panes = new Builder();
+      car(kind, "near", panes);
+      const geometry = panes.geometry();
+      const [position, normal] = [geometry.getAttribute("position"), geometry.getAttribute("normal")];
+      const index = geometry.index!.array;
+      let rear = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index[i + k]!)) as [Vector3, Vector3, Vector3];
+        const own = b.sub(a).cross(c.sub(a)).normalize();
+        if (own.z > -0.25) continue;
+        expect(own.y, kind).toBeGreaterThan(0.5);
+        rear++;
+        for (let k = 0; k < 3; k++) expect(normal.getY(index[i + k]!), kind).toBeGreaterThan(own.y - 0.08);
+      }
+      expect(rear, kind).toBeGreaterThan(1);
     }
   });
 

@@ -5,7 +5,7 @@ import { Beams, Puffs } from "./air";
 import { Batch, type Trim } from "./batch";
 import { bus, BUS, farBus } from "./bus";
 import { busAt, busPoses, type Bus } from "./buses";
-import { car, carSize, driver, driverSeat, type CarKind } from "./car";
+import { car, carSize, driver, driverSeat, plateOf, type CarKind } from "./car";
 import type { Pose } from "./line";
 import { look, withDoors } from "./looks";
 import { Builder } from "./mesh";
@@ -19,6 +19,13 @@ const CARS: CarKind[] = ["sedan", "suv", "pickup", "van", "plow"];
 /** Door travel in metres. */
 const TRAIN_DOOR = 0.62;
 const BUS_DOOR = 0.56;
+
+/** Marks panes as wiped all over, so that no snow lies on them, or as never wiped. */
+function wipe(panes: Batch, wiped: boolean): Batch {
+  const finish = panes.mesh.geometry.getAttribute("finish");
+  for (let i = 0; i < finish.count; i++) finish.setW(i, wiped ? 0 : 1);
+  return panes;
+}
 
 /** A car standing still. */
 export interface Parked {
@@ -40,12 +47,12 @@ export class Fleet {
   readonly meshes: InstancedMesh[] = [];
   readonly puffs: Puffs;
   private readonly batches: Batch[] = [];
-  private readonly train = {} as Record<TrainKind, { body: Batch; glass: Batch; far: Batch; seat: Matrix4 }>;
+  private readonly train = {} as Record<TrainKind, { body: Batch; close: Batch | null; glass: Batch; far: Batch; seat: Matrix4 }>;
   private readonly joint: Batch;
-  private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; glass: Batch }>;
+  private readonly bus = {} as Record<(typeof PARTS)[number], { body: Batch; close: Batch | null; glass: Batch }>;
   private readonly busFar: Batch;
-  /** On phones the middle level is the nearest: opaque windows, so no panes and nobody behind them. */
-  private readonly car = {} as Record<CarKind, { near: Batch; middle: Batch | null; far: Batch; glass: Batch | null; seat: Matrix4 }>;
+  /** On phones the middle level is the nearest: opaque windows, so no panes and nobody behind them. `snow` lies on all the panes of parked cars; drivers have `cleared` theirs. */
+  private readonly car = {} as Record<CarKind, { near: Batch; middle: Batch | null; far: Batch; panes: { glass: Batch; cleared: Batch; snow: Batch } | null; seat: Matrix4 }>;
   private readonly driver: Batch | null;
   private readonly carShadow: Batch;
   private readonly boxShadow: Batch;
@@ -81,22 +88,30 @@ export class Fleet {
     };
     for (const kind of TRAINS) {
       const half = trainHalf(kind, this.warm, this.full);
-      this.train[kind] = { body: add("trains", half.body, sliding, 24), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
+      this.train[kind] = { body: add("trains", half.body, sliding, 24), close: phone ? null : add("trains", half.close(), sliding, 8), glass: add("trains", half.glass, glass, 24), far: add("trains", half.far, solid, 40), seat: new Matrix4().makeTranslation(...trainSeat(kind)) };
     }
     this.joint = add("trains", trainJoint(), solid, 24);
     for (const part of PARTS) {
       const model = bus(part, this.warm);
-      this.bus[part] = { body: add("buses", model.body, sliding, 12), glass: add("buses", model.glass, glass, 12) };
+      this.bus[part] = { body: add("buses", model.body, sliding, 12), close: phone ? null : add("buses", model.close(), sliding, 8), glass: add("buses", model.glass, glass, 12) };
     }
     this.busFar = add("buses", farBus(), solid, 40);
     // On phones all distant cars share one shape, which saves four draws.
     const anyCar = phone ? add("cars", car("suv", "far"), solid, 60) : null;
     const panes = look(world, "vehicleglass");
+    const snow = phone ? panes : look(world, "vehiclesnow");
     for (const kind of CARS) {
       const pane = phone ? null : new Builder();
-      const near = add("cars", car(kind, phone ? "middle" : "near", pane), solid, phone ? 12 : 32);
+      const near = add("cars", car(kind, phone ? "middle" : "near", pane), phone ? solid : sliding, phone ? 12 : 32);
       const middle = phone ? null : add("cars", car(kind, "middle"), solid, 64);
-      this.car[kind] = { near, middle, far: anyCar ?? add("cars", car(kind, "far"), solid, 160), glass: pane && add("cars", pane, panes, 32), seat: new Matrix4().makeTranslation(...driverSeat(kind)) };
+      const cleared = pane && wipe(add("cars", pane, panes, 32), true);
+      const lying = pane && wipe(add("cars", pane, snow, 32), false);
+      // Its own thickness, which also hides the wiped part of the glass below.
+      lying?.mesh.geometry.translate(0, 0.008, 0);
+      this.car[kind] = {
+        near, middle, far: anyCar ?? add("cars", car(kind, "far"), solid, 160),
+        panes: pane && { glass: add("cars", pane, panes, 32), cleared: cleared!, snow: lying! }, seat: new Matrix4().makeTranslation(...driverSeat(kind)),
+      };
     }
     this.driver = phone ? null : add("cars", driver(), solid, 32);
 
@@ -125,8 +140,12 @@ export class Fleet {
   /** The season has changed, so the people on board change their clothes. */
   private dress(): void {
     this.warm = isWarm();
-    for (const kind of TRAINS) this.train[kind].body.replace(trainHalf(kind, this.warm, this.full).body.geometry());
-    for (const part of PARTS) this.bus[part].body.replace(bus(part, this.warm).body.geometry());
+    const change = (batches: { body: Batch; close: Batch | null }, { body, close }: { body: Builder; close: () => Builder }) => {
+      batches.body.replace(body.geometry());
+      batches.close?.replace(close().geometry());
+    };
+    for (const kind of TRAINS) change(this.train[kind], trainHalf(kind, this.warm, this.full));
+    for (const part of PARTS) change(this.bus[part], bus(part, this.warm));
   }
 
   end(): void {
@@ -137,6 +156,16 @@ export class Fleet {
   private away(x: number, z: number): number {
     const at = this.world.camera.position;
     return Math.sqrt((x - at.x) * (x - at.x) + (z - at.z) * (z - at.z));
+  }
+
+  /** Whether the visitor stands at the windows of a cabin that runs from `from` to `to` along the z axis of this matrix. */
+  private atWindow({ elements: e }: Matrix4, from: number, to: number): boolean {
+    const at = this.world.camera.position;
+    const x = at.x - e[12]!;
+    const y = at.y - e[13]! - 2;
+    const z = at.z - e[14]!;
+    const along = Math.min(Math.max(x * e[8]! + y * e[9]! + z * e[10]!, from), to);
+    return Math.hypot(x - e[8]! * along, y - e[9]! * along, z - e[10]! * along) < CLOSE;
   }
 
   private seen(x: number, y: number, z: number, radius: number): boolean {
@@ -178,7 +207,7 @@ export class Fleet {
         const model = this.train[train.kind];
         if (near) {
           set(trim.power, head, tail, 0.5 + 0.9 * night, 1);
-          model.body.put(key, this.matrix, trim);
+          ((this.atWindow(this.matrix, 0, 10) && model.close) || model.body).put(key, this.matrix, trim);
           set(trim.power, 0, 0, night, 0);
           model.glass.put(key, this.matrix, trim);
           if (first && this.driver) {
@@ -225,7 +254,7 @@ export class Fleet {
         const model = this.bus[part];
         set(trim.doors, vehicle.doors * BUS_DOOR, 0);
         set(trim.power, head, brake, 0.4 + night, 1);
-        model.body.put(key, this.matrix, trim);
+        ((this.atWindow(this.matrix, size.tail, size.nose) && model.close) || model.body).put(key, this.matrix, trim);
         set(trim.power, 0, 0, night, 0);
         model.glass.put(key, this.matrix, trim);
       } else {
@@ -250,7 +279,7 @@ export class Fleet {
     // The amber light of service trucks blinks.
     set(this.trim.power, 1.6 + 19 * night, (vehicle.braking ? 6 : 0.4) + 1.5 * night, 0, time % 1.1 < 0.25 ? 12 : 0);
     if (away < SHADOW) this.shade(vehicle.key, this.matrix, size.length, size.width, size.height, size.length / 2 - size.back, true);
-    this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away, away < this.near.car);
+    this.placeCar(vehicle.key, vehicle.kind, vehicle.paint, this.matrix, back, away, away < this.near.car, true);
     if (this.driver && away < this.near.car && this.seen(back.x, back.y + 0.8, back.z, 5)) {
       const wear = this.warm ? SHIRTS : COATS;
       const coat = wear[vehicle.id % wear.length]!;
@@ -272,16 +301,20 @@ export class Fleet {
     }
     if (away < SHADOW) this.carShadow.put(parked.key, parked.stood.shadow, NONE);
     set(this.trim.power, 0, 0, 0, 0);
-    this.placeCar(parked.key, kind, parked.paint, parked.stood.matrix, back, away, away < this.near.parked);
+    this.placeCar(parked.key, kind, parked.paint, parked.stood.matrix, back, away, away < this.near.parked, false);
   }
 
-  private placeCar(key: string, kind: CarKind, paint: Trim["paint"], matrix: Matrix4, at: Pose, away: number, near: boolean): void {
+  private placeCar(key: string, kind: CarKind, paint: Trim["paint"], matrix: Matrix4, at: Pose, away: number, near: boolean, driven: boolean): void {
     if (!this.seen(at.x, at.y + 0.8, at.z, 5)) return;
     set(this.trim.paint, paint[0], paint[1], paint[2], paint[3] * this.grime());
-    set(this.trim.doors, 0, 0);
-    const model = this.car[kind];
-    (near ? model.near : (away < this.near.middle && model.middle) || model.far).put(key, matrix, this.trim);
-    if (near) model.glass?.put(key, matrix, this.trim);
+    const plate = plateOf(key);
+    set(this.trim.doors, plate[0], plate[1]);
+    const { near: body, middle, far, panes } = this.car[kind];
+    (near ? body : (away < this.near.middle && middle) || far).put(key, matrix, this.trim);
+    if (!near || !panes) return;
+    const snowy = shared.snowCover.value > 0.02;
+    (snowy && driven ? panes.cleared : panes.glass).put(key, matrix, this.trim);
+    if (snowy && !driven) panes.snow.put(key, matrix, this.trim);
   }
 
   /** Share of the winter's dirt on a vehicle: little in summer, all of it once the leaves are down. */
@@ -324,6 +357,8 @@ export class Fleet {
   }
 }
 
+/** People on board have faces and hands up to this many metres. */
+const CLOSE = 7;
 /** Shadows reach this far from the camera, in metres. */
 const SHADOW = 110;
 const NONE: Trim = { paint: [0, 0, 0, 0], power: [0, 0, 0, 0] };

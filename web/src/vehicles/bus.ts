@@ -1,5 +1,5 @@
 import { seeded } from "../world/random";
-import { passenger } from "./figures";
+import { atWheel, board, passenger, type Passenger } from "./figures";
 import { Builder, INDOORS, unswept, type Look, type V3, type Wiper } from "./mesh";
 
 /*
@@ -75,7 +75,7 @@ const [SILL, HEAD_ROW] = [3, 4];
 const NOSE: [x: number, back: number][] = [[0, 0], [0.7, 0.02], [1.05, 0.1], [1.22, 0.28], [HALF, 0.55]];
 const WIPERS: Wiper[] = [-1.02, 0.02].map((x) => ({ x, up: 0.07, reach: 0.96, swing: 1.65 }));
 
-export function bus(part: BusPart, warm = false): { body: Builder; glass: Builder } {
+export function bus(part: BusPart, warm = false): { body: Builder; close: () => Builder; glass: Builder } {
   const shape = SHAPES[part];
   const [body, glass] = [new Builder(), new Builder()];
   const right = columns(shape, true);
@@ -116,9 +116,9 @@ export function bus(part: BusPart, warm = false): { body: Builder; glass: Builde
   if (!shape.open.front) glass.screen(22, 8, (u, v) => windscreen(shape.nose, u * 2 - 1, v), GLASS, (p) => unswept(WIPERS, p[0], p[1] - ROWS[SILL]![1]));
   doors(shape, body, glass);
   ends(shape, body);
-  inside(shape, body, part, warm);
+  const people = inside(shape, body, part, warm);
   for (const z of shape.wheels) wheels(body, z, z !== 0);
-  return { body, glass };
+  return { body: board(body.copy(), people), close: () => board(body, people, true), glass };
 }
 
 /** A point on the windscreen: `across` from -1 to 1 between the front corners, `v` from its foot to its top. */
@@ -247,7 +247,8 @@ function ends(shape: Shape, b: Builder): void {
   b.box([-0.8, 3.05, tail + 0.9], [0.8, 3.32, tail + 2.9], ROOF, "y");
 }
 
-function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): void {
+function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): Passenger[] {
+  const people: Passenger[] = [];
   const random = seeded(part.length * 31 + 5);
   const [z0, z1] = [shape.tail + (shape.open.back ? 0 : 0.15), shape.nose - (shape.open.front ? 0 : 0.35)];
   b.quad([-1.22, FLOOR_Y, z1], [1.22, FLOOR_Y, z1], [1.22, FLOOR_Y, z0], [-1.22, FLOOR_Y, z0], FLOOR);
@@ -269,7 +270,7 @@ function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): void {
       if (raised) b.box([x0, FLOOR_Y, z - 0.4], [x1, y, z + 0.4], LINING, "y");
       b.box([x0, y + 0.4, z - 0.2], [x1, y + 0.48, z + 0.22], SEAT);
       b.box([x0, y + 0.46, z - 0.26], [x1, y + 1.02, z - 0.2], SEAT, "y");
-      for (const x of [0.55, 0.98]) if (random() < 0.33) passenger(b, side * x, y, z, 0, false, random, warm);
+      for (const x of [0.55, 0.98]) if (random() < 0.33) people.push(passenger(side * x, y, z, 0, false, random, warm));
     }
   }
   for (const [mid] of shape.doors) for (const x of [-0.75, 0.3]) b.tube([x, FLOOR_Y, mid - 0.7], [x, 2.6, mid - 0.7], 0.018, 6, POLE);
@@ -281,8 +282,9 @@ function inside(shape: Shape, b: Builder, part: BusPart, warm: boolean): void {
     b.tube([0.62, 0.8, z1 - 0.3], [0.62, 1.15, z1 - 0.46], 0.03, 5, DESK);
     b.box([0.36, 0.85, z1 - 1.25], [0.88, 0.95, z1 - 0.8], SEAT);
     b.box([0.36, 0.95, z1 - 1.32], [0.88, 1.65, z1 - 1.24], SEAT);
-    passenger(b, 0.62, 0.45, z1 - 1.02, 0, false, seeded(8), warm);
+    people.push(atWheel(0.62, 0.45, z1 - 1.02, seeded(8), warm));
   }
+  return people;
 }
 
 function wheels(b: Builder, z: number, steered: boolean): void {

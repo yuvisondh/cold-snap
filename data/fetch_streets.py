@@ -230,8 +230,6 @@ LEVELS = [
     (box(99, 69, 109, 73), -2.35),
     # Lawn where the wall round its north corner meets the building. The survey mixes it with the terrace (3.1).
     (box(201, 33, 209, 37), -0.55),
-    # End of the platform between the tracks: a photo shows gravel and cabinets at the height of the rails.
-    (Polygon([(459, -173), (469, -173), (475, -161), (471, -156), (459, -168)]), 3.6),
 ]
 APART = 0.3  # metres
 DECKED = 2.2  # metres around a walk over a deck
@@ -242,7 +240,14 @@ FLIGHT = box(-180.5, -227, -175, -217)
 def levels():
     meta, grid = survey()
     x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
-    return [[int(i), y] for place, y in LEVELS for i in np.flatnonzero(shapely.contains_xy(place, x, z))]
+    out = [[int(i), y] for place, y in LEVELS for i in np.flatnonzero(shapely.contains_xy(place, x, z))]
+    # Between the tracks, from the end of the platform on, a photo shows gravel as high as the stones under the rails.
+    tracks = lay_ground.tracks()
+    for i in np.flatnonzero(shapely.contains_xy(lay_ground.between_tracks().difference(tracks.buffer(2)), x, z)):
+        rail = shapely.ops.nearest_points(tracks, Point(x.flat[i], z.flat[i]))[0]
+        c, r = round((rail.x - meta["x"]) / meta["cell"]), round((rail.y - meta["z"]) / meta["cell"])
+        out.append([int(i), round(float(np.median(grid[r - 1:r + 2, c - 1:c + 2])) - 0.24, 2)])
+    return out
 
 
 def behind_walls(paths):

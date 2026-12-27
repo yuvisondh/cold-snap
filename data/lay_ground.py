@@ -187,10 +187,13 @@ def strips(ground):
     return thin.buffer(0.03, join_style="mitre").difference(union_all(other))  # over the edge of the walks, never over a curb
 
 
+def tracks():
+    return union_all([LineString(t["points"]) for t in read("osm/rail.json")["tracks"] if "service" not in t])
+
+
 def between_tracks():
     """Gravel from the end of the platform to where the two tracks meet the crossovers: a photo shows it beside the platform. Further on it is a guess."""
-    tracks = union_all([LineString(t["points"]) for t in read("osm/rail.json")["tracks"] if "service" not in t])
-    return tracks.buffer(9).buffer(-9).intersection(box(440, -173, 500, -105))
+    return tracks().buffer(9).buffer(-9).intersection(box(440, -173, 500, -105))
 
 
 def main():
