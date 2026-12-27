@@ -44,11 +44,22 @@ describe("the pose of people", () => {
     expect(moved(0.02, -20)).toBeCloseTo(0.02, 4);
   });
 
-  it("goes to simpler shapes for the shadow, which stand a little behind", () => {
+  it("throws its own shadow close by, and a simpler one that stands behind it further away", () => {
     const { renderer, actor } = stage();
-    Object.assign(actor.pose, { x: 0, y: 0, z: -4 });
-    renderer.update([actor]);
-    const own = renderer["draws"].filter((d) => d.count).map((d) => [d.mesh.castShadow, d["who"].getW(0).toFixed(2)]);
-    expect(own).toEqual([[false, "0.50"], [false, "0.50"], [true, "0.03"], [true, "0.03"]]);
+    const drawn = (z: number) => {
+      Object.assign(actor.pose, { x: 0, y: 0, z });
+      renderer.update([actor]);
+      const all = renderer["draws"].filter((d) => d.count).map((d) => ({ casts: d.mesh.castShadow, from: d["who"].getY(0), push: d["who"].getW(0) }));
+      return [all.filter((d) => !d.casts), all.filter((d) => d.casts)] as const;
+    };
+    // Any other shape lets the sun through at the hairline, or throws patches on the face.
+    for (const z of [-4, -10]) {
+      const [seen, shadow] = drawn(z);
+      expect(shadow.map((d) => d.from)).toEqual(seen.map((d) => d.from));
+      for (const { push } of shadow) expect(push).toBeLessThan(0.01);
+    }
+    const [seen, shadow] = drawn(-30);
+    expect([seen.length, shadow.length]).toEqual([1, 1]);
+    expect(shadow[0]!.push).toBeCloseTo(0.03);
   });
 });
