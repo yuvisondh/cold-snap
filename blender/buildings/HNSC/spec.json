@@ -182,7 +182,10 @@
     "Card readers, the camera and the lights under the end wall are ordinary fittings placed by judgement.",
     "The blinds in the glass are drawn by chance, as many as the photos show.",
     "Public doors stand where the map data puts the entrance (data/osm/openings.json), up to 1.2 m along the glass from where they were first drawn by eye.",
-    "The small roof at the south-west end of the link, 0.65 m higher than the rest, rests on the City's data only. In every photo the tower hides that end."
+    "The small roof at the south-west end of the link, 0.65 m higher than the rest, rests on the City's data only. In every photo the tower hides that end.",
+    "Uprights and floor lines are drawn in a neutral pale grey instead of the bronze grey noted under facades: photo hn_3 shows the north-east side and hsc_land the south-east side with light frames. The gold in hn_6 is evening sun.",
+    "The white edges of the ceilings behind the glass are seen on the north-east (hn_3) and south-east sides (hn_6, hsc_land). The other sides repeat them; no photo shows those.",
+    "The letters are drawn 1.1 m tall and 9 m long. That was measured again on hn_6 with the camera 23 m from the wall and the letters 3.7 m in front of it. The 1.35 m and 11 m noted under signs were taken against panes that stand further back."
   ],
   "unseen": ["NW", "SW"]
 }
