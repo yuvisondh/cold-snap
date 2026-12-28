@@ -4,7 +4,7 @@ import cityUrl from "../../../data/city/dressing.json?url";
 import { gridOf, type MappedStreets } from "../streets/heights";
 import type { Look, Packed } from "../streets/shape";
 import { Terrain } from "../world/terrain";
-import { Maker, type Dressing, type Level, type Plan } from "./maker";
+import { CHUNK, Maker, type Dressing, type Level, type Plan } from "./maker";
 import type { Season } from "./season";
 
 /** Squares the page misses right now, most urgent first: "col,row,level,season". Replaces what was asked before. */
@@ -19,13 +19,13 @@ const post = (answer: Answer, move: ArrayBufferLike[] = []) => (self as unknown 
 const load = async <T>(url: string) => (await fetch(url)).json() as Promise<T>;
 const optional = import.meta.glob("../../../data/osm/{streets,dressing}.json", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
-/** Starts with the page, long before the page needs it. */
+/** Starts with the page, long before the page needs it. The page names the worker after its tier. */
 const ready = (async () => {
   const [grid, city, mapped, osm] = await Promise.all([
     fetch(gridUrl).then((r) => r.arrayBuffer()), load<Dressing>(cityUrl),
-    load<Pick<MappedStreets, "steps" | "lift">>(optional["../../../data/osm/streets.json"]!), load<Dressing>(optional["../../../data/osm/dressing.json"]!),
+    load<Pick<MappedStreets, "steps" | "lift" | "ramps">>(optional["../../../data/osm/streets.json"]!), load<Dressing>(optional["../../../data/osm/dressing.json"]!),
   ]);
-  const maker = new Maker([city, osm], mapped, frame, gridOf(new Terrain(new Uint16Array(grid)), frame));
+  const maker = new Maker([city, osm], mapped, frame, gridOf(new Terrain(new Uint16Array(grid)), frame), CHUNK[self.name as keyof typeof CHUNK]);
   post({ plan: maker.plan() });
   return maker;
 })();

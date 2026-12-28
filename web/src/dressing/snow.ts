@@ -66,6 +66,42 @@ export function roundCap(s: Shape, x: number, y: number, z: number, radius: numb
   }
 }
 
+/** Snow over a round back that lies along z: `half` wide to each side, `top` high. It thins out towards the steep sides. */
+export function saddle(s: Shape, half: number, top: number, length: number, share = 1): void {
+  s.use("snow", "#ffffff");
+  const part = s.parts.get("snow")!;
+  const [round, long] = s.near ? [12, 4] : [6, 1];
+  const first = part.position.length / 3;
+  for (let r = 0; r <= long; r++) {
+    const z = (r / long - 0.5) * length;
+    for (let i = 0; i <= round; i++) {
+      const a = Math.PI * (0.1 + (0.8 * i) / round);
+      const [c, q] = [Math.cos(a), Math.sin(a)];
+      const l = Math.hypot(c / half, q / top);
+      const end = r === 0 || r === long ? 0.75 : 1;
+      push(part, c * half, q * top + 0.002, z, c / half / l, q / top / l, 0, Math.max(q - 0.31, 0) ** 0.6 * end * (0.9 + 0.2 * s.chance()) * share);
+    }
+  }
+  for (let r = 0; r < long; r++) {
+    for (let i = 0; i < round; i++) {
+      const k = first + r * (round + 1) + i;
+      part.index.push(k, k + 1, k + round + 2, k, k + round + 2, k + round + 1);
+    }
+  }
+}
+
+/** Snow on a lump of rock: three corners make a triangle, `high` says how far each rises. Triangles that stay bare are left out. */
+export function crust(s: Shape, position: readonly number[], normal: readonly number[], high: readonly number[]): void {
+  s.use("snow", "#ffffff");
+  const part = s.parts.get("snow")!;
+  for (let i = 0; i < high.length; i += 3) {
+    if (!high[i] && !high[i + 1] && !high[i + 2]) continue;
+    const first = part.position.length / 3;
+    for (let k = i; k < i + 3; k++) push(part, position[k * 3]!, position[k * 3 + 1]! + 0.002, position[k * 3 + 2]!, normal[k * 3]!, normal[k * 3 + 1]!, normal[k * 3 + 2]!, high[k]!);
+    part.index.push(first, first + 1, first + 2);
+  }
+}
+
 function push(part: Part, x: number, y: number, z: number, nx: number, ny: number, nz: number, high: number): void {
   part.position.push(x, y, z);
   part.normal.push(nx, ny, nz);
