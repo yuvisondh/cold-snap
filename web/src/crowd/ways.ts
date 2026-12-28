@@ -20,6 +20,8 @@ const SLICE = 0.25;
 const SLICES = (2 * REACH) / SLICE + 1;
 /** Metres that people draw together sideways for each metre they walk. */
 const GATHER = 0.15;
+/** A walk stays closer than this to the bare path it is made from: corners get round, walls push it aside, doors stand off the map's. */
+export const ASTRAY = 8;
 
 /**
  * Low walls beside steps and walls of sunken ways, by squares of 8 m. The map of the ground does not show them.
@@ -190,14 +192,18 @@ export class Ways {
     });
   }
 
-  /** The parts of a walk between two places that are in the open air. Empty when there is no walk people would take. */
-  between(from: string, to: string, start: number, indoors: boolean): Track[] {
+  /**
+   * The parts of a walk between two places that are in the open air. Empty when there is no walk people would take, or when
+   * it is not made yet and stays more than `reach` metres away from x, z: near the edge of campus hardly any comes close.
+   */
+  between(from: string, to: string, start: number, indoors: boolean, x = 0, z = 0, reach = Infinity): Track[] {
     const doors = this.doors.get(from);
     if (!doors || from === to) return [];
     const door = doors[start % doors.length]!;
     const key = `${door.node}>${to}${indoors ? "i" : ""}`;
     let found = this.tracks.get(key);
     if (!found) {
+      if (reach < Infinity && !this.comes(door.node, this.tree(to, indoors), x, z, reach + ASTRAY)) return [];
       if (this.budget-- <= 0) return [];
       if (this.tracks.size > 900) this.tracks.clear();
       this.tracks.set(key, (found = this.follow(door.node, this.tree(to, indoors))));
@@ -237,6 +243,26 @@ export class Ways {
     const tree = { next, cost };
     this.trees.set(key, tree);
     return tree;
+  }
+
+  /** Whether the bare path from a door to a place comes this close to x, z. */
+  private comes(start: number, tree: Tree, x: number, z: number, reach: number): boolean {
+    const { nodes, edges } = this.nav;
+    for (let node = start, steps = 0; tree.next[node]! >= 0 && steps < 900; steps++) {
+      const e = edges[tree.next[node]!]!, a = nodes[e.a]!, b = nodes[e.b]!, bends = e.pts?.length ?? 0;
+      let ax = a.x, az = a.z;
+      for (let i = 0; i <= bends; i++) {
+        const bx = i < bends ? e.pts![i]![0] : b.x, bz = i < bends ? e.pts![i]![1] : b.z;
+        const wide = bx - ax, deep = bz - az;
+        const t = Math.min(Math.max(((x - ax) * wide + (z - az) * deep) / (wide * wide + deep * deep || 1), 0), 1);
+        const ox = ax + wide * t - x, oz = az + deep * t - z;
+        if (ox * ox + oz * oz < reach * reach) return true;
+        ax = bx;
+        az = bz;
+      }
+      node = e.a === node ? e.b : e.a;
+    }
+    return false;
   }
 
   private follow(start: number, tree: Tree): Track[] {
