@@ -11,7 +11,7 @@ import type { Season } from "./season";
 /** Room for vertices and corners in one mesh, near and far. A look opens another mesh when its last one is full. */
 const ROOM: Partial<Record<Look, [number, number]>> = { tinted: [60000, 160000], concrete: [24000, 60000], wood: [24000, 60000] };
 const LITTLE: [number, number] = [16000, 48000];
-const SHADOWLESS = new Set<Look>(["snow", "glass", "lamp"]);
+const SHADOWLESS = new Set<Look>(["snow", "glass", "lamp", "paint"]);
 
 /** Snow rises on seats, tables and piers with the snow on the ground; see snow.ts. */
 function lifted(material: SurfaceMaterial): Material {
@@ -109,7 +109,8 @@ export class Stage {
   private readonly wanted = new Map<string, string>();
   private readonly eye = new Vector3();
   private readonly reach: readonly [near: number, shaded: number, middle: number, far: number];
-  private readonly snow: Mesh[] = [];
+  /** Metres across one square. */
+  private readonly size: number;
   private readonly own = new Map<Look, Material>();
 
   /** Squares with anything in them, and with anything tall; empty until the worker has placed it all. */
@@ -120,6 +121,7 @@ export class Stage {
 
   constructor(private readonly world: World, private readonly show: (mesh: Mesh) => void) {
     this.reach = REACH[world.tier];
+    this.size = CHUNK[world.tier];
     // Opened later, a page would stop the picture for as long as its shaders take.
     for (const look of ["tinted", "concrete", "wood"] as const) for (const shadow of [true, false]) this.open(look, shadow);
     this.open("snow", true);
@@ -138,12 +140,13 @@ export class Stage {
     const { x, z } = this.eye;
     const up = Math.max(this.eye.y - this.world.terrain.heightAt(x, z) - 4, 0);
     const [near, shaded, middle, far] = this.reach;
+    const { size } = this;
     const out: [number, string][] = [];
     this.wanted.clear();
     for (const name of this.chunks) {
       const comma = name.indexOf(",");
-      const [left, top] = [Number(name.slice(0, comma)) * CHUNK, Number(name.slice(comma + 1)) * CHUNK];
-      const away = Math.hypot(Math.max(left - x, 0, x - left - CHUNK), Math.max(top - z, 0, z - top - CHUNK), up);
+      const [left, top] = [Number(name.slice(0, comma)) * size, Number(name.slice(comma + 1)) * size];
+      const away = Math.hypot(Math.max(left - x, 0, x - left - size), Math.max(top - z, 0, z - top - size), up);
       const now = this.shown.get(name);
       // A little slack, so that standing on a border does not switch back and forth.
       const slack = (level: Level) => (now && now.level >= level ? 6 : 0);
@@ -177,8 +180,14 @@ export class Stage {
       for (const out of this.shown.get(name)?.remove ?? []) out();
       this.shown.set(name, { level, wish, remove: parts.map(([look, part]) => this.put(look, part, level > 1)) });
     }
-    const lying = shared.snowDepth.value > 0.008;
-    for (const mesh of this.snow) mesh.visible = lying;
+    // Empty pages are only drawn until the first square arrives, by when their shaders are ready.
+    const ready = this.shown.size > 0;
+    const snow = shared.snowDepth.value;
+    for (const [key, pages] of this.pages) {
+      // Snow this deep has covered painted lines by its look alone; drawn any longer, they show as dark bands.
+      const out = key.startsWith("snow") ? snow > 0.008 : !key.startsWith("paint") || snow < 0.03;
+      for (const page of pages) page.mesh.visible = out && !(ready && page.used === 0);
+    }
   }
 
   private put(look: Look, part: Packed, shadow: boolean): () => void {
@@ -197,7 +206,6 @@ export class Stage {
     const page = new Page(look, this.material(look), Math.max(Math.round(p * share), least), Math.max(Math.round(c * share), corners), shadow);
     const key = `${look}${shadow}`;
     this.pages.set(key, [...(this.pages.get(key) ?? []), page]);
-    if (look === "snow") this.snow.push(page.mesh);
     this.show(page.mesh);
     return page;
   }
