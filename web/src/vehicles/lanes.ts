@@ -48,6 +48,12 @@ const KINDS: Record<string, { speed: number; rank: number; busy: number; lanes: 
   unclassified: { speed: 10.5, rank: 3, busy: 1.4, lanes: 1 }, residential: { speed: 9.5, rank: 2, busy: 0.5, lanes: 1 },
 };
 
+/**
+ * Ways between Craigie Hall and Murray Fraser Hall that OpenStreetMap closes to ordinary cars: 323105193 is a sunken way with
+ * access=no and motor_vehicle=delivery behind a lift gate, 95030934 with access=private leads to that gate.
+ */
+const SHUT = [323105193, 95030934];
+
 export const pair = (a: Segment, b: Segment) => Math.min(a.id, b.id) * 65536 + Math.max(a.id, b.id);
 
 interface Edge { a: string; b: string; points: XZ[]; ahead: number; back: number; oneway: boolean; road: Road }
@@ -56,7 +62,7 @@ interface Arm { edge: Edge; start: boolean; out: XZ; half: number; trim: number 
 
 /** Lanes on the right-hand side of the mapped roads inside `area`, joined by smooth paths through the junctions. */
 export function buildLanes(roads: Road[], area: Rect, crossings: XZ[]): Segment[] {
-  const edges = split(roads.filter((r) => KINDS[r.kind]), area);
+  const edges = split(roads.filter((r) => KINDS[r.kind] && !SHUT.includes(r.id)), area);
   const arms = new Map<string, Arm[]>();
   for (const edge of edges) {
     const half = edge.oneway ? (edge.ahead * LANE) / 2 : Math.max(edge.ahead, edge.back) * LANE;
