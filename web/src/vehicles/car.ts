@@ -70,6 +70,8 @@ const UNDER = M(0x0c0c0d, 0.95, 0, { open: 0.1, dirt: 0.08 });
 const GAP = M(0x050506, 0.95, 0, { open: 0 });
 const BARS = M(0x101113, 0.35, 0.3, { open: 0.2 });
 const TYRE = M(0x141416, 0.92, 0, { open: 0.6, dirt: 0.02 });
+/** Under the wing, where no snow falls on it. */
+const TREAD: Look = { ...TYRE, open: 0.1 };
 const SIDEWALL = M(0x1b1c1e, 0.72, 0, { open: 0.6, dirt: 0.02 });
 const RIM = M(0x8d9093, 0.38, 0.75, { open: 0.7, dirt: 0.07 });
 const HUB = M(0x1c1d1f, 0.7, 0.3, { open: 0.35, dirt: 0.08 });
@@ -171,6 +173,8 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     for (const a of axles) for (let i = 0; i <= steps; i++) cuts.add(a - arch * Math.cos((i / steps) * Math.PI));
     for (const d of near ? [0.02, 0.07, 0.15, 0.26, 0.4] : [0.07, 0.26]) cuts.add(d).add(length - d);
   }
+  /** The corners of a wheel arch: metres behind the axle, and height. It meets the sill at both ends. */
+  const curve = Array.from({ length: steps + 1 }, (_, i): [number, number] => [-arch * Math.cos((i / steps) * Math.PI), i % steps ? wheel + arch * Math.sin((i / steps) * Math.PI) : sill]);
   let last = -1;
   const at = [...cuts].sort((p, q) => p - q).filter((s) => {
     if (s - last < (coarse && s < length ? 0.18 : near ? 0.004 : 0.03)) return false;
@@ -180,7 +184,8 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
   const lower = (s: number) => {
     const end = s < 0.3 ? (0.3 - s) * 0.12 : s > length - 0.3 ? (s - length + 0.3) * 0.3 : 0;
     let y = sill + end;
-    if (!coarse) for (const a of axles) if (Math.abs(s - a) < arch) y = Math.max(y, wheel + Math.sqrt(arch ** 2 - (s - a) ** 2));
+    // Straight from corner to corner of the arch, as the well behind it is: along a true curve one could see over the well.
+    if (!coarse) for (const a of axles) if (Math.abs(s - a) < arch - 1e-6) y = Math.max(y, along(curve, s - a));
     return y;
   };
   // Seen from above, the corners are round: a wide curve in front, a tighter one at the back.
@@ -245,7 +250,7 @@ export function car(kind: CarKind, level: Level = "near", glass: Builder | null 
     }
   }
   // Dark filling, so nobody sees through the wheel arches.
-  b.box([-half * 0.62, sill - 0.02, zAt(length - 0.15)], [half * 0.62, along(deck, 1) - 0.12, zAt(coarse ? 0.15 : 0.5)], UNDER);
+  b.box([-half * 0.62, sill - 0.02, zAt(length - 0.15)], [half * 0.62, along(deck, 1) - 0.12, zAt(coarse ? 0.15 : 0.46)], UNDER);
   if (truck) {
     const [z0, z1, y, floor] = [zAt(5.8), zAt(3.8), 1.3, 0.85];
     const w = half * 0.86;
@@ -378,7 +383,7 @@ function disc(b: Builder, side: number, x: number, wheel: number, z: number): vo
 
 /** A wheel some way off: a tyre, a rim and the dark gaps between its spokes. */
 function plainWheel(b: Builder, side: number, inner: number, outer: number, wheel: number, z: number): void {
-  b.tube([inner, wheel, z], [outer, wheel, z], wheel, 12, TYRE);
+  b.tube([inner, wheel, z], [outer, wheel, z], wheel, 12, TREAD);
   const p = (x: number, r: number, turn: number): V3 => [outer + side * x, wheel + Math.sin(turn * Math.PI * 2) * r * wheel, z - side * Math.cos(turn * Math.PI * 2) * r * wheel];
   for (const [x, r, sides, look] of [[0, 1, 12, TYRE], [0.006, 0.66, 10, RIM]] as const) for (let i = 1; i < sides - 1; i++) b.triangle(p(x, r, 0), p(x, r, i / sides), p(x, r, (i + 1) / sides), look);
   for (let i = 0; i < 5; i++) b.triangle(p(0.012, 0.16, (i + 0.5) / 5), p(0.012, 0.6, (i + 0.22) / 5), p(0.012, 0.6, (i + 0.78) / 5), HUB);
@@ -387,10 +392,10 @@ function plainWheel(b: Builder, side: number, inner: number, outer: number, whee
 /** Tyre with a rounded shoulder, and a five-spoke rim set back inside it. */
 function roadWheel(b: Builder, side: number, inner: number, outer: number, wheel: number, z: number): void {
   const sides = 20;
-  b.tube([inner, wheel, z], [outer - side * 0.02, wheel, z], wheel, sides, TYRE);
+  b.tube([inner, wheel, z], [outer - side * 0.02, wheel, z], wheel, sides, TREAD);
   const p = (x: number, r: number, i: number): V3 => [outer + side * x, wheel + Math.sin((i / sides) * Math.PI * 2) * r * wheel, z + Math.cos((i / sides) * Math.PI * 2) * r * wheel];
   // From the tread over the shoulder, a raised line on the sidewall and the edge of the rim into the wheel.
-  const profile: [x: number, r: number, look: Look][] = [[-0.02, 1, TYRE], [0.004, 0.94, SIDEWALL], [0.008, 0.85, TYRE], [0.003, 0.835, SIDEWALL], [-0.002, 0.68, RIM], [-0.012, 0.61, HUB], [-0.075, 0.57, HUB]];
+  const profile: [x: number, r: number, look: Look][] = [[-0.02, 1, TREAD], [0.004, 0.94, SIDEWALL], [0.008, 0.85, TYRE], [0.003, 0.835, SIDEWALL], [-0.002, 0.68, RIM], [-0.012, 0.61, HUB], [-0.075, 0.57, HUB]];
   b.sheet(sides + 1, profile.length, (k, j) => p(profile[j]![0], profile[j]![1], side > 0 ? sides - k : k), (_, j) => profile[j]![2]);
   b.tube([outer - side * 0.09, wheel, z], [outer - side * 0.075, wheel, z], wheel * 0.57, 10, HUB, true);
   b.tube([outer - side * 0.075, wheel, z], [outer - side * 0.014, wheel, z], wheel * 0.17, 8, RIM, true, wheel * 0.13);
