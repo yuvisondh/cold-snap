@@ -20,6 +20,8 @@ const DEGREES = Math.PI / 180;
 const ABOVE = 0.22;
 /** With less room than this behind the person, the camera swings to where they came from, or rises and looks down at them. */
 const NEED = 1.7;
+/** Metres to look when all that matters is whether there is that much room, in whole steps of `STEP`. */
+const LOOK = 2;
 /** Radians to rise, in the order they are tried. */
 const RISES = [0.35, 0.7, 1.05, 1.3];
 /** Metres back along the person's own way that are certainly free, and the space between two marks on it. */
@@ -38,7 +40,7 @@ const FASTEST = 15;
 /** Seconds the camera looks ahead, so that it comes closer before a wall is in between. */
 const AHEAD = 0.3;
 /** Radians to both sides where it looks for walls that the mouse could turn it into. */
-const SIDES = [0.3, 0.55, 0.8];
+const SIDES = [0.3, 0.55, 0.8] as const;
 /** Metres it can come closer while a quick hand, 6 radians a second, turns the view by one radian. */
 const MEANWHILE = FASTEST / 6;
 
@@ -128,7 +130,7 @@ export class PersonCamera {
     const spin = Math.abs(look.turn) * perSecond;
     // Not in rooms: there the view would look down and up again at every corner of a corridor. Nor for a post, which is only in one of the two looks.
     if (spin && !this.under(pivot.x, pivot.y, pivot.z).room) {
-      const [half, full] = [turning / 2, turning].map((by) => this.wayOut(this.room(pivot, this.yaw + by, this.shoulder, 0), this.yaw + by, null)[1]) as [number, number];
+      const [half, full] = [turning / 2, turning].map((by) => this.wayOut(this.room(pivot, this.yaw + by, this.shoulder, 0, LOOK), this.yaw + by, null)[1]) as [number, number];
       rise = Math.max(rise, Math.min(half, full));
     }
     this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);
@@ -137,7 +139,7 @@ export class PersonCamera {
     const room = aside ? this.room(pivot, this.yaw + this.swing, this.shoulder, this.rise) : flat;
     if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - PULL * dt);
     else {
-      const most = Math.min(there, this.ready());
+      const most = Math.min(there, this.ready(Math.min(there, room)));
       this.reach += (Math.max(Math.min(room, most), Math.min(room, NEED)) - this.reach) * ease(dt, most < this.reach ? 7 : 3);
     }
 
@@ -206,7 +208,7 @@ export class PersonCamera {
     let most = flat;
     const attempt = (swing: number, rise: number) => {
       if (most >= NEED) return;
-      const room = this.room(this.pivot, yaw + swing, this.shoulder, rise);
+      const room = this.room(this.pivot, yaw + swing, this.shoulder, rise, LOOK);
       if (room > most + 0.1) [best, most] = [[swing, rise], room];
     };
     if (old) {
@@ -217,25 +219,30 @@ export class PersonCamera {
     return best;
   }
 
-  /** Metres the camera may stand away so that it comes closer in time when a quick hand turns it towards a wall beside the person. A post is not a wall: that is in two looks next to each other. */
-  private ready(): number {
+  /**
+   * Metres the camera may stand away so that it comes closer in time when a quick hand turns it towards a wall beside the person.
+   * A post is not a wall: that is in two looks next to each other. From `enough` on it makes no difference, so it looks no further than that.
+   */
+  private ready(enough: number): number {
     let most = Infinity;
     for (const side of [-1, 1]) {
-      let last = Infinity;
-      for (const angle of SIDES) {
-        const room = this.room(this.pivot, this.yaw + this.swing + angle * side, this.shoulder, this.rise);
-        const may = room < this.distance - 0.01 ? room + angle * MEANWHILE : Infinity;
-        most = Math.min(most, Math.max(may, last));
-        last = may;
-      }
+      const may = (angle: number) => {
+        const max = Math.ceil((enough - angle * MEANWHILE) / STEP) * STEP;
+        if (max <= 0) return Infinity;
+        const room = this.room(this.pivot, this.yaw + this.swing + angle * side, this.shoulder, this.rise, max);
+        return room < this.distance - 0.01 ? room + angle * MEANWHILE : Infinity;
+      };
+      // The middle look belongs to both pairs. When it is free, the others need no look.
+      const middle = may(SIDES[1]);
+      if (middle < enough) most = Math.min(most, Math.max(middle, Math.min(may(SIDES[0]), may(SIDES[2]))));
     }
     return most;
   }
 
-  /** Metres the camera can stand away from a head at `from` before something is in between. */
-  private room(from: { x: number; y: number; z: number }, yaw: number, side: number, rise: number): number {
+  /** Metres the camera can stand away from a head at `from` before something is in between, at most `max`. */
+  private room(from: { x: number; y: number; z: number }, yaw: number, side: number, rise: number, max = this.distance): number {
     const [dx, dy, dz] = this.back(yaw, side, rise);
-    return this.free(from, dx, dy, dz, this.distance);
+    return this.free(from, dx, dy, dz, Math.min(max, this.distance));
   }
 
   private open(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
@@ -250,18 +257,19 @@ export class PersonCamera {
     let { room } = this.under(x, y, z);
     let from = 0;
     // Rooms stop the camera inside, outer walls outside. At a door the way is checked in two parts.
-    const part = (to: number) => (obstacles ? from + obstacles.clearance(x + dx * from, y + dy * from, z + dz * from, dx, dy, dz, to - from, room) : to);
+    const wall = () => (obstacles ? from + obstacles.clearance(x + dx * from, y + dy * from, z + dz * from, dx, dy, dz, max - from, room) : max);
+    let end = wall();
     for (let d = STEP; ; d += STEP) {
       const at = Math.min(d, max);
+      // The ground behind a wall needs no look.
+      if (end < at) return end;
       const below = this.under(x + dx * at, y + dy * at, z + dz * at);
-      const low = y + dy * at < below.top + ABOVE;
-      if (low || below.room !== room) {
-        const end = part(at);
-        if (end < at) return end;
-        if (low) return Math.max(0, at - STEP);
+      if (y + dy * at < below.top + ABOVE) return Math.max(0, at - STEP);
+      if (at >= max) return max;
+      if (below.room !== room) {
         [from, room] = [at, below.room];
+        end = wall();
       }
-      if (at >= max) return part(max);
     }
   }
 

@@ -56,10 +56,12 @@ export const heapAt = heapHeights(heaps, heightAt, (x, z) => streets.heights.bas
 export async function site(snow: number) {
   const { heights } = streets;
   const snowAt = (x: number, z: number) => heights.snowAt(x, z, snow);
-  const heaped = (x: number, z: number) => heightAt(x, z) + heapAt(x, z, snow);
+  /** Without snow there are no heaps. */
+  const heapHere = (x: number, z: number) => (snow ? heapAt(x, z, snow) : 0);
+  const heaped = (x: number, z: number) => heightAt(x, z) + heapHere(x, z);
   /** Top of whatever covers the ground. */
-  const topAt = (x: number, z: number) => Math.max(heightAt(x, z) + snowAt(x, z), heaped(x, z));
-  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: (x, z) => heapAt(x, z, snow), solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt });
+  const topAt = (x: number, z: number) => heightAt(x, z) + Math.max(snowAt(x, z), heapHere(x, z));
+  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: heapHere, solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt });
   footing.snowAt = snowAt;
   footing.surveyAt = land;
   const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 6000);
