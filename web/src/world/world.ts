@@ -75,6 +75,8 @@ export interface World {
   seats: { x: number; y: number; z: number; heading: number; table: boolean }[];
   /** Upright round obstacles such as trunks and lamp posts: x, z, radius. Any module may add. */
   posts: [number, number, number][];
+  /** What stands on the ground, seen from above: middle x and z, half its width and depth, its turn around y. People walk round it. Any module may add. */
+  clutter: [x: number, z: number, wide: number, deep: number, turn: number][];
   /** Buses and cars on the roads right now, refilled every frame. Heading is compass degrees. Owner: vehicles. */
   traffic: { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }[];
   /** Trains right now, refilled every frame: the middle of the train on the rails, doors 0 shut to 1 open. Owner: vehicles. */
@@ -165,6 +167,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     solids: [],
     seats: [],
     posts: [],
+    clutter: [],
     traffic: [],
     trains: [],
     doors: [],
