@@ -52,6 +52,17 @@ function findWay(walker: Person, to: { x: number; z: number }): boolean {
   return false;
 }
 
+/** Every straight piece of a path in the open. */
+const paths = nav.edges.filter((e) => e.kind === "outdoor" && e.in === undefined).flatMap(({ a, b, pts = [] }) => {
+  const line = [[nav.nodes[a]!.x, nav.nodes[a]!.z], ...pts, [nav.nodes[b]!.x, nav.nodes[b]!.z]] as [number, number][];
+  return line.slice(1).map((to, i) => [...line[i]!, ...to] as const);
+});
+const onPath = (x: number, z: number) => paths.some(([x1, z1, x2, z2]) => {
+  const [ex, ez] = [x2 - x1, z2 - z1];
+  const t = Math.min(Math.max(((x - x1) * ex + (z - z1) * ez) / (ex * ex + ez * ez || 1), 0), 1);
+  return Math.hypot(x - x1 - ex * t, z - z1 - ez * t) < 1;
+});
+
 test("nobody runs in from outdoors through the wall of a room", async () => {
   const { walker } = await site(0);
   const through: string[] = [];
@@ -78,7 +89,9 @@ test("nobody runs in from outdoors through the wall of a room", async () => {
         if (walker.indoors || Math.hypot(walker.x - x, walker.z - z) > 0.3 || Math.abs(walker.y - floor) > 1.2) continue;
         runs++;
         const leak = sprint(walker, byteOf(-ox, -oz), 40 + Math.ceil(out * 14), (t) => k % 2 === 1 && t % 30 === 5);
-        if (leak) through.push(`${placeAt(...at(-0.5), floor)} at ${leak}`);
+        // The map has a path under the link between ICT and ENA. Whoever takes it is below the room, not in it.
+        const below = floor > walker.y + 1.2 && !walker.indoors && onPath(walker.x, walker.z);
+        if (leak && !below) through.push(`${placeAt(...at(-0.5), floor)} at ${leak}`);
       }
     }
   }
