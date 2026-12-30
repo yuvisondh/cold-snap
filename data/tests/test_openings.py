@@ -70,3 +70,31 @@ def test_a_low_step_and_a_threshold_do_not_share_a_plane_with_our_floor(cut):
     assert level(faces, 0.1, 0.05) == [pytest.approx(-0.011)]
     faces, _ = cut(front() + box("precast#aaaaaa", -2, 2, -0.4, -0.001, 0, 0.5))
     assert level(faces, 0.1, 0.05) == [pytest.approx(-0.005)]
+
+
+def test_nothing_hangs_before_the_frame_and_a_recess_keeps_its_ceiling(cut):
+    # A recess 60 cm deep whose ceiling hangs at 2.22 m, under a wall that begins there.
+    recess = [face("metal#4a4541", [(-3, 2.22, -0.6), (3, 2.22, -0.6), (3, 2.22, 0), (-3, 2.22, 0)])]
+    wall = [face("brick#8a5a44", [(-5, 2.22, 0), (5, 2.22, 0), (5, 6, 0), (-5, 6, 0)])]
+    glass = [face("glass#223344", [(-3, 0, -0.6), (3, 0, -0.6), (3, 2.22, -0.6), (-3, 2.22, -0.6)])]
+    faces, doors = cut(recess + wall + glass)
+    assert level(faces, 0.1, -0.3, up=False) == [pytest.approx(2.5)]
+    assert level(faces, 1.5, -0.3, up=False) == [pytest.approx(2.22)]
+    assert not [f for f in faces if any(abs(p[0]) < 1.19 and p[1] < 2.499 for p in f[1])]
+    assert doors[0][2] == pytest.approx(0.6)
+    # A band under the windows, 24 cm high and 10 cm thick, does not hang before the frame either.
+    faces, _ = cut(front() + box("precast#aaaaaa", -5, 5, 2.14, 2.38, 0, 0.1))
+    assert level(faces, 0.1, 0.05, up=False) == level(faces, 0.1, 0.05) == []
+
+
+def test_a_canopy_over_the_door_stays(cut):
+    canopy = box("metal#4a4541", -2, 2, 2.35, 2.6, 0, 1.5)
+    faces, _ = cut(front() + canopy)
+    assert level(faces, 0.1, 0.9, up=False) == [pytest.approx(2.35)]
+    assert level(faces, 0.1, 0.9) == [pytest.approx(2.6)]
+
+
+def test_a_roof_just_under_the_head_of_the_frame_stays_whole(cut):
+    roof = [face("gravel#a2907a", [(-5, 2.49, 0), (5, 2.49, 0), (5, 2.49, -6), (-5, 2.49, -6)])]
+    faces, _ = cut(front() + roof)
+    assert level(faces, 0.1, -1) == [pytest.approx(2.49)]

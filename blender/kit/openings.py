@@ -9,7 +9,7 @@ from .city import ROOT, inside, newell
 
 FILE = ROOT / "data/osm/openings.json"
 INSIDE = 3.0  # Holes for public doors reach this far in, because many entrances are set back.
-HEAD = 2.1  # Whatever hangs higher than this over the way, such as a canopy, stays.
+HEAD = 2.3  # Canopies and roofs higher than the open leaves stay.
 STEP = 0.2  # A doorstep whose top is less than this above the sill is brought down to it, REACH metres out of the door.
 REACH = 2.0
 RIM = 0.06  # And that much wider than the hole, because our floor is as wide as the frame.
@@ -27,10 +27,9 @@ def cut(building):
     for o in rows:
         if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
             continue
-        faces, seen, metals = _doorstep(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}
-        far = REACH if faces else o["depth"] / 2
+        faces, seen, metals = _levels(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}
         for face in building.mesh.faces:
-            kept = _outside(face, o, far if max(p[1] for p in face[1]) < o["y"] + STEP else o["depth"] / 2)
+            kept = _outside(face, o)
             faces += [face] if kept is None else kept
             if kept is not None and o["kind"] == "door":
                 _look(face[1], o, seen)
@@ -69,33 +68,47 @@ def _local(o, x, z):
     return dx * o["az"] - dz * o["ax"], dx * o["ax"] + dz * o["az"]
 
 
-def _doorstep(faces, o):
-    """What replaces a doorstep that would stand up in the door or lie in one plane with our floor: the same surface as wide
-    as the hole and level with the sill, and the sides that show where the rest of the step goes on."""
-    levels = {}
-    for face in faces:
-        heights = [p[1] - o["y"] for p in face[1]]
-        if min(heights) > -FLUSH and max(heights) < STEP and newell(face[1])[0][1] > 0.9 and _near(face, o):
-            _, ring = _clip(_corners(face, o), _sides(o, REACH))
-            if ring:
-                levels.setdefault(round(heights[0], 3), []).append((face, ring))
-    out, done = [], []
-    for height, parts in sorted(levels.items(), reverse=True):
-        # Rails and thresholds are smaller than any step.
-        if sum(newell([tuple(c[3:6]) for c in ring])[1] for _, ring in parts) < 0.3:
-            continue
-        low = -FLUSH - 0.003 * len({h for h, _ in done})
-        for face, ring in parts:
-            middle = sum(ring) / len(ring)
-            if any(inside([(c[0], c[1]) for c in r], *middle[:2]) for _, r in done):
-                continue  # The bed under a slab.
-            out += _pieces(face, [np.array([*c[:2], low, c[3], o["y"] + low, *c[5:]]) for c in ring])
-            for a, b in zip(ring, ring[1:] + ring[:1]):
-                for axis, limit in ((0, -o["width"] / 2 - RIM), (0, o["width"] / 2 + RIM), (1, REACH)):
-                    if abs(a[axis] - limit) < 1e-5 and abs(b[axis] - limit) < 1e-5:
-                        out.append(_side(face, a, b, o["y"] + low, middle))
-        done += [(height, ring) for _, ring in parts]
+def _levels(faces, o):
+    """What replaces a doorstep that would stand up in the door or lie in one plane with our floor, and the ceiling of a
+    recess that would hang before the frame: the same surface as wide as the hole, level with the sill or the head of the
+    frame, and the sides that show where the rest of it goes on."""
+    out = []
+    side = o["width"] / 2
+    for up, low, high, far, side in ((1, -FLUSH, STEP, REACH, side + RIM), (-1, 1.9, o["height"], o["depth"] / 2, side)):
+        levels = {}
+        for face in faces:
+            heights = [p[1] - o["y"] for p in face[1]]
+            if min(heights) > low + 1e-4 and max(heights) < high - 1e-4 and up * newell(face[1])[0][1] > 0.9 and _near(face, o):
+                _, ring = _clip(_corners(face, o), _sides(o, far, side))
+                if ring and not (up < 0 and (_stays(ring, o) or face[0].startswith("lamp"))):
+                    levels.setdefault(round(heights[0], 3), []).append((face, ring))
+        done, count = [], 0
+        for _, parts in sorted(levels.items(), reverse=up > 0):
+            # Rails and thresholds are smaller than any step.
+            if sum(newell([tuple(c[3:6]) for c in ring])[1] for _, ring in parts) < 0.3:
+                continue
+            y = o["y"] + (low if up > 0 else high) - up * 0.003 * count
+            count += 1
+            for face, ring in parts:
+                middle = sum(ring) / len(ring)
+                if any(inside([(c[0], c[1]) for c in r], *middle[:2]) for r in done):
+                    continue  # The bed under a slab.
+                out += _pieces(face, [np.array([*c[:4], y, *c[5:]]) for c in ring])
+                for a, b in zip(ring, ring[1:] + ring[:1]):
+                    for axis, limit in ((0, -side), (0, side), (1, far)):
+                        if abs(a[axis] - limit) < 1e-5 and abs(b[axis] - limit) < 1e-5:
+                            out.append(_side(face, a, b, y, middle))
+            done += [ring for _, ring in parts]
     return out
+
+
+def _stays(ring, o):
+    """Whether something may stay over the way: a canopy or a roof, higher than the leaves. The ceiling of a recess
+    behind the wall is lifted instead, or one could look over it."""
+    out = [c[1] for c in ring]
+    ceiling = o["kind"] == "door" and newell([tuple(c[3:6]) for c in ring])[0][1] < -0.9
+    far = max(out) if ceiling else max(map(abs, out))
+    return min(c[2] for c in ring) >= o["y"] + HEAD and far > 0.5 and max(out) - min(out) > 0.3
 
 
 def _side(face, a, b, y, middle):
@@ -130,8 +143,7 @@ def _pieces(face, ring):
              [tuple(c[10:13]) for c in part] if normals else None, body) for part in parts]
 
 
-def _sides(o, far):
-    side = o["width"] / 2 + (RIM if far == REACH else 0)
+def _sides(o, far, side):
     return (0, -side, -1), (0, side, 1), (1, -max(o["depth"] / 2, INSIDE if o["kind"] == "door" else 0), -1), (1, far, 1)
 
 
@@ -147,21 +159,21 @@ def _clip(ring, limits):
     return out, ring
 
 
-def _outside(face, o, far):
+def _outside(face, o):
     """The pieces of a face outside the box, or None when they do not meet."""
     points = face[1]
     if not _near(face, o):
         return None
     low, high = o["y"] + (-FLUSH if o["kind"] == "door" else 0.03), o["y"] + o["height"]
-    bottom = min(p[1] for p in points)
-    if bottom >= high or max(p[1] for p in points) <= low:
+    bottom, top = min(p[1] for p in points), max(p[1] for p in points)
+    if bottom >= high or top <= low:
         return None
-    ring = _corners(face, o)
-    outwards = [c[1] for c in ring]
-    if bottom > o["y"] + HEAD and max(map(abs, outwards)) > 0.5 and max(outwards) - min(outwards) > 0.3:
+    # A doorstep goes over its whole depth.
+    far, side = (REACH, o["width"] / 2 + RIM) if o["kind"] == "door" and top < o["y"] + STEP else (o["depth"] / 2, o["width"] / 2)
+    out, ring = _clip(_corners(face, o), (*_sides(o, far, side), (2, low, -1), (2, high, 1)))
+    if not ring or _stays(ring, o):
         return None
-    out, ring = _clip(ring, (*_sides(o, far), (2, low, -1), (2, high, 1)))
-    return [piece for part in out for piece in _pieces(face, part)] if ring else None
+    return [piece for part in out for piece in _pieces(face, part)]
 
 
 def _split(ring, axis, limit, sign):
