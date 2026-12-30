@@ -10,7 +10,7 @@ import type { Walker } from "../player/walker";
 import { buildings, campus, nav, terrain } from "../player/walkers.testkit";
 import { followFloor } from "../ui/heights";
 import { openGround, STATION, type Wishes } from ".";
-import { lineOf, project } from "./graph";
+import { lineOf } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
 /** Somebody stands anywhere in any building and asks for the way. It may use nothing but floors, doors, stairs and lifts. */
@@ -99,15 +99,12 @@ test("from beside any building the way goes round its corners", { timeout: 60000
 });
 
 test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {
-  /** Things that stand on a line. The list may only get shorter. */
-  const blocked: typeof OPEN = [["ICT, west corridor: a ledge 0.8 m deep stands under the window, in a corridor 2.2 m wide.", -67.1, -262]];
   const stuck: string[] = [];
   let walked = 0;
   for (const [i, edge] of nav.edges.entries()) {
     // Nobody walks up a lift.
     if (edge.in === undefined || edge.shut || edge.m < 0.3) continue;
     const line = lineOf(nav.nodes, edge);
-    if (blocked.some(([, x, z]) => project(line, x, z).distance < 1)) continue;
     for (const [from, to] of [[edge.a, edge.b], [edge.b, edge.a]] as const) {
       const [begin, end] = [nav.nodes[from]!, nav.nodes[to]!];
       const follow = new Follow((from === edge.a ? line : line.toReversed()).map(([x, z]) => ({ x, z })), 1);
