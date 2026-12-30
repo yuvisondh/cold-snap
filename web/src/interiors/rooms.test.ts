@@ -109,3 +109,30 @@ test("rooms wait for the surface of a new material, but not for ever and not aft
   rooms.update(wish(4), [], true);
   expect(shown.get("brick")).toEqual([4]);
 });
+
+test("rooms that nobody asked for in a minute are forgotten, on the screen or not, and made again when they are wanted", () => {
+  const made: string[] = [];
+  const { rooms, shown } = start((_, name) => {
+    made.push(name);
+    return square(name);
+  });
+  const wait = (seconds: number, wanted: Wish[], next: Wish[]) => {
+    for (let i = 0; i < seconds; i++) {
+      clock += 1000;
+      rooms.update(wanted, next, false);
+    }
+  };
+  rooms.update(wish(1, 2), [], true);
+  wait(50, wish(1), wish(3));
+  rooms.update(wish(1, 2), [], true);
+  expect(made).toEqual(["1", "2", "3"]);
+  wait(80, wish(1), wish(3));
+  rooms.update(wish(1, 3), [], true);
+  expect(made).toEqual(["1", "2", "3"]);
+  rooms.update(wish(1, 2), [], true);
+  expect(made).toEqual(["1", "2", "3", "2"]);
+  wait(80, [], []);
+  expect(shown.get("paint")).toEqual([]);
+  rooms.update(wish(1, 2), [], true);
+  expect([made.length, shown.get("paint")]).toEqual([6, [1, 2]]);
+});

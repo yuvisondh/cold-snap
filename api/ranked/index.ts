@@ -1,0 +1,44 @@
+/**
+ * /api/ranked/...: Five Doors, the daily round. The addresses stand in web/src/ranked/contract.ts.
+ *
+ * TEMPORARY below, for `npm run dev` only. The hosting step replaces it with a store of its own and the sign-in by mail:
+ *   const handler = createRanked({ store: hostedStore(), signIn: codeByMail(), address });
+ */
+import { addDays, dayOf, SAMPLE } from "../../web/src/ranked";
+import { demo } from "./demo";
+import { addPlan, planAhead } from "./days";
+import { DATABASE, hasLists, readLists } from "./local";
+import { memoryStore } from "./memory";
+import { createRanked } from "./server";
+import { sqliteStore } from "./sqlite";
+import type { Store } from "./store";
+
+let local: Promise<{ store: Store; handler: (request: Request) => Promise<Response>; real: boolean }> | null = null;
+
+async function start(): Promise<NonNullable<Awaited<typeof local>>> {
+  const real = hasLists();
+  const store = real ? sqliteStore(DATABASE) : memoryStore();
+  if (!real) await demo(store, dayOf(Date.now()), Date.now());
+  console.log(real ? `Five Doors: questions and rounds from ${DATABASE}` : "Five Doors: no private lists here, so the five made-up questions and invented players");
+  return { store, handler: createRanked({ store }), real };
+}
+
+/** Without the evening command there is still a round today and tomorrow, as long as there are lists nobody has played. */
+async function plan(store: Store, real: boolean): Promise<void> {
+  const today = dayOf(Date.now());
+  if (!real) {
+    for (const day of [today, addDays(today, 1)]) await store.addDay({ day, questions: SAMPLE, final: false });
+  } else if (!(await store.pending()).some((day) => day >= today)) {
+    const { plans } = await planAhead(store, readLists(), today, 2);
+    for (const one of plans) if (!one.again.length) await addPlan(store, one);
+  }
+}
+
+async function handle(request: Request): Promise<Response> {
+  if (process.env.NODE_ENV !== "development") return Response.json({ error: "resting" }, { status: 503 });
+  const { store, handler, real } = await (local ??= start());
+  await plan(store, real);
+  return handler(request);
+}
+
+export { handle as DELETE, handle as GET, handle as POST };
