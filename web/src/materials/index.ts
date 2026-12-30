@@ -32,7 +32,7 @@ export const LOOKS: Record<string, Look & { kind?: Kind }> = {
   fence: { colour: 0x9aa0a4, layer: "metal", bump: 0.4, rough: 0.45, metal: 0.6, porous: 0, blotch: 0.06, streak: 0.1, edge: 0x7a5a44 },
   // Indoors.
   terrazzo: { colour: 0xb9b2a6, layer: "gravel", size: 0.3, bump: 0, rough: 0.15, porous: 0.1, units: [1.2, 1.2, 0.005, 0], blotch: 0.05, streak: 0, edge: 0x9c958a, fill: 0x7d6540, kind: "polished" },
-  ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.9, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.07, blotch: 0.04, streak: 0, tidy: 1, edge: 0xb5a88c, fill: 0xe2e2de },
+  ceiling: { colour: 0xdad9d3, layer: "concrete", size: 0.8, bump: 0.6, rough: 0.95, porous: 0.6, units: [0.61, 0.61, 0.024, 0], uneven: 0.05, blotch: 0, streak: 0, tidy: 2, edge: 0xb5a88c, fill: 0xd2d2ce },
   wallpaint: { colour: 0xe2dfd6, layer: "concrete", size: 0.35, bump: 0.9, rough: 0.55, porous: 0.2, blotch: 0, streak: 0, tidy: 2, edge: 0xd6d0c2 },
   floortile: { colour: 0xc9c2b4, layer: "stone", size: 1.4, bump: 0.08, rough: 0.28, porous: 0.1, units: [0.3, 0.3, 0.003, 0], uneven: 0.04, blotch: 0, streak: 0, tidy: 2, edge: 0xb0a898, fill: 0x7d7a74 },
   carpet: { colour: 0x5b6068, layer: "fabric", size: 0.18, bump: 1.2, rough: 0.96, porous: 0.75, units: [0.5, 0.5, 0.003, 0], uneven: 0.12, blotch: 0.1, streak: 0, fill: 0x33353a, fuzz: 0.35 },

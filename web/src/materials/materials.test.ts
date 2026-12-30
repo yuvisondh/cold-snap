@@ -56,7 +56,7 @@ test("painted walls and floor tiles for rooms use the shader and the pipeline th
 
 test("only looks made for rooms are drawn in one even colour, and the older ones keep their numbers", () => {
   const even = Object.keys(LOOKS).filter((family) => (LOOKS[family]!.tidy ?? 0) > 1);
-  expect(even.sort()).toEqual(["floortile", "wallpaint"]);
+  expect(even.sort()).toEqual(["ceiling", "floortile", "wallpaint"]);
   for (const family of even) expect(LOOKS[family]!.blotch + LOOKS[family]!.streak, family).toBe(0);
   // Outdoors `tile` clads walls and `paint` marks the ground.
   expect(LOOKS["tile"]!.units).toEqual([0.2, 0.1, 0.004, 0]);
