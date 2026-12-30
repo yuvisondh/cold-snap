@@ -45,17 +45,20 @@ test("there are fewer than 25 shader programs", () => {
   expect(graphs.size).toBeLessThan(25);
 });
 
-test("painted walls and floor tiles for rooms use the shader and the pipeline that ceilings have already", () => {
+test("walls, ceilings and floor tiles of rooms share one shader and pipeline, which nothing outdoors uses", () => {
   const state = ({ colorNode, maskNode, side, transparent, polygonOffset }: ReturnType<typeof library>) => ({ colorNode, maskNode, side, transparent, polygonOffset });
   for (const family of ["wallpaint", "floortile"]) {
     expect(FAMILIES).toContain(family);
     expect(state(library(`${family}#vertex`)), family).toEqual(state(library("ceiling#vertex")));
   }
+  const shader = library("ceiling").colorNode;
+  const others = FAMILIES.filter((family) => LOOKS[family]?.kind !== "room");
+  for (const family of others) expect(library(family).colorNode, family).not.toBe(shader);
   expect(library("floortile#8f6d55").color.getHex()).toBe(0x8f6d55);
 });
 
-test("only looks made for rooms are drawn in one even colour, and the older ones keep their numbers", () => {
-  const even = Object.keys(LOOKS).filter((family) => (LOOKS[family]!.tidy ?? 0) > 1);
+test("only three looks are made for rooms, and the older ones keep their numbers", () => {
+  const even = Object.keys(LOOKS).filter((family) => LOOKS[family]!.kind === "room");
   expect(even.sort()).toEqual(["ceiling", "floortile", "wallpaint"]);
   for (const family of even) expect(LOOKS[family]!.blotch + LOOKS[family]!.streak, family).toBe(0);
   // Outdoors `tile` clads walls and `paint` marks the ground.

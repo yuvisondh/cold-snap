@@ -46,12 +46,12 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 - `textures/bake.py` draws all textures from noise. Nothing is scanned or traced. Run it again after changing it.
 - `worker.ts` paints the ground maps (`maps.ts`) and unpacks the pictures (`textures.ts`), away from the page.
 - `load.ts` hands them to the graphics chip, one piece per frame, leaves first. Until a picture is there, its place is one pixel of flat colour. `material.ready` resolves when the pictures of a surface are there: wait for it before you photograph anything.
-- `solid.ts` holds one shader for all hard surfaces; the table `LOOKS` in `index.ts` holds the numbers.
+- `solid.ts` holds one shader for all hard surfaces but those of rooms (`room.ts`); the table `LOOKS` in `index.ts` holds the numbers.
 - `ground.ts`, `glass.ts` and `natural.ts` hold the special ones.
 
 Vertex red of 0.2 or less means indoors or fully covered: no rain, snow or frost.
 
-`wallpaint`, `floortile` and `ceiling` are rows of the common shader made for rooms (`tidy: 2`): one even colour, and no pipeline of their own. They show no wear unless the mesh asks for it:
+`wallpaint`, `floortile` and `ceiling` are made for rooms. They share one shader (`room.ts`), which knows no rain, snow or frost, so do not use them outdoors. They show no wear unless the mesh asks for it:
 
 - **Foot of a wall:** blue 1 at the corners on the floor, 0 at the next ones above. The shader works out the metres from the slope, so the wall may be cut at any height.
 - **Edge of a wall:** green 1 at the corner that people brush against, 0 at the next one along the wall. `u` runs along the wall in metres.
