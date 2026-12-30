@@ -750,6 +750,11 @@ def open_halls(pieces, inner, lifts):
         done.remove(scrap)
         beside = max(done, key=lambda p: p.shape.intersection(scrap.shape.buffer(0.01)).area if p.y1 == scrap.y1 is None and abs(p.y0 - scrap.y0) < 0.02 else 0)
         beside.shape = set_precision(max(parts(unary_union([beside.shape, scrap.shape.buffer(0.002, join_style="mitre")])), key=lambda g: g.area), 0.001)
+    # A hole the size of a hand between two shapes would stand in the way as a splinter of wall.
+    for p in done:
+        kept = [ring for ring in p.shape.interiors if Polygon(ring).area > 0.1]
+        if len(kept) < len(p.shape.interiors):
+            p.shape = set_precision(Polygon(p.shape.exterior, kept), 0.001)
     return done
 
 

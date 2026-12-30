@@ -28,9 +28,7 @@ const TO = ["ENA", "ST", "SS", "MSC", "TFDL", "ICT", "KNB", "CHC", "AB", "EEEL",
 const { ALL } = process.env;
 const goals = (i: number) => (ALL ? TO : [TO[0]!, TO[1 + ((2 * i) % 10)]!, TO[2 + ((2 * i) % 10)]!]);
 /** Spots where the drawn rooms and the paths do not meet yet, each within 3 m. The list may only get shorter. */
-const OPEN: [string, number, number][] = [
-  ["Kinesiology A, half landing towards International House: a splinter of wall, 0.4 m long, stands in the corridor.", -286.9, 170.4],
-];
+const OPEN: [string, number, number][] = [];
 const near = ({ x, z }: Fault, [, ox, oz]: (typeof OPEN)[number]) => Math.hypot(x - ox, z - oz) < 3;
 type Start = ReturnType<Judge["grid"]>[number];
 /** Spots all over the floors, but not in a table or a shelf. */
