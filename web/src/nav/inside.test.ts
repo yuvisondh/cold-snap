@@ -9,14 +9,15 @@ import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
 import { buildings, campus, nav, terrain } from "../player/walkers.testkit";
 import { followFloor } from "../ui/heights";
-import { openGround, STATION, type Wishes } from ".";
+import { openGround, STATION, type Fronts, type Wishes } from ".";
 import { lineOf } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
 /** Somebody stands anywhere in any building and asks for the way. It may use nothing but floors, doors, stairs and lifts. */
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../data/${path}`, import.meta.url), "utf8"));
 const plan: Plan = read("osm/indoor.json");
-const judge = new Judge(plan);
+const fronts: Fronts = read("campus/fronts.json");
+const judge = new Judge(plan, fronts.walls);
 const { floorAt } = judge.floors;
 const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
 const things = [...shell.blocks()];
@@ -51,7 +52,7 @@ const say = (start: Start, to: string, { cause, x, y, z, at }: Fault) =>
 let walker: Walker;
 beforeAll(async () => {
   nav.rooms = rooms;
-  nav.open = openGround(buildings, ground, read("campus/fronts.json"));
+  nav.open = openGround(buildings, ground, fronts);
   ({ walker } = await campus({ floorAt, solids: solidsOf(plan, things), interiors: true, walls: rooms }));
 }, 60000);
 
@@ -59,7 +60,7 @@ test.each<[string, number, Wishes]>([
   ["the fastest way", 8, { preferIndoor: false, stepFree: false }],
   ["the warm way", 8, { preferIndoor: true, stepFree: false }],
   ["the way without stairs", 8, { preferIndoor: false, stepFree: true }],
-])("%s from any spot inside keeps to floors, doors, stairs and lifts", { timeout: ALL ? 900000 : 110000 }, (_, gap, wishes) => {
+])("%s from any spot inside keeps to floors, doors, stairs and lifts, and through no drawn wall", { timeout: ALL ? 900000 : 110000 }, (_, gap, wishes) => {
   const wrong: string[] = [];
   let ways = 0;
   for (const [i, start] of spots(gap).entries()) for (const to of goals(i)) {
@@ -68,6 +69,8 @@ test.each<[string, number, Wishes]>([
     ways++;
     const fault = judge.faults(route, start, ground).find((f) => !OPEN.some((spot) => near(f, spot)));
     if (fault) wrong.push(say(start, to, fault));
+    const front = judge.pierced(route);
+    if (front) wrong.push(`${start.place} ${start.x}, ${start.z} to ${to}: through a drawn wall at ${front.x.toFixed(1)}, ${front.z.toFixed(1)}`);
   }
   if (wrong.length) console.log(wrong.length, "of", ways, "ways:\n" + wrong.slice(0, 60).join("\n"));
   expect(ways).toBeGreaterThan(1000);
