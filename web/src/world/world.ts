@@ -39,6 +39,8 @@ export interface World {
    * Owner: lighting.
    */
   prepare(thing: Object3D): Promise<void>;
+  /** Whether this machine cannot keep up, even with a less sharp picture: less than 20 pictures a second for 10 seconds. Owner: lighting. */
+  slow: boolean;
   /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
   snowAt: (x: number, z: number) => number;
   /** Metres of ploughed snow standing on the ground at a point right now, 0 where there is no heap. Owner: streets. */
@@ -146,6 +148,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     material: () => { throw new Error("The materials module has not loaded yet"); },
     heightAt: (x, z) => terrain.heightAt(x, z),
     prepare: () => Promise.resolve(),
+    slow: false,
     snowAt: () => 0,
     heapAt: () => 0,
     stalls: [],
