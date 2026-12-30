@@ -125,7 +125,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     mesh.geometry = geometry;
     if (family !== SHADE) geometry.userData.rooms = { picture: shell.lights.texture, lamps, sky: SKY };
     if (fresh) void world.prepare(mesh).then(() => ready.add(family));
-  }, (family) => ready.has(family));
+  }, (family) => ready.has(family), (names) => shell.keep(names));
   const list = (near: string[], seen: string[], things: string[]): Wish[] => [
     ...near.map((name) => ["shell", name] as const),
     ...seen.filter((name) => !near.includes(name)).map((name) => ["far", name] as const),

@@ -61,6 +61,10 @@ export class Shell {
   /** The light of all rooms made so far. */
   readonly lights = new LightSheet();
   private readonly tiles = new Map<string, readonly Tile[]>();
+  /** Squares that find their light there. */
+  private readonly users = new Map<string, Set<string>>();
+  /** The square being made. */
+  private square = "";
   readonly lifts: LiftDoor[];
   /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
   sheet: Sheet | null = null;
@@ -134,8 +138,27 @@ export class Shell {
   }
 
   /** Makes a square in small steps, so that a frame can stop in between. */
-  make(kind: Kind, name: string): Generator<void, Baked> {
-    return kind === "details" ? this.details(name) : this.hull(name, kind === "far");
+  *make(kind: Kind, name: string): Generator<void, Baked> {
+    this.square = name;
+    return yield* kind === "details" ? this.details(name) : this.hull(name, kind === "far");
+  }
+
+  /** Forgets the light of all squares but these. */
+  keep(names: ReadonlySet<string>): void {
+    for (const [key, users] of this.users) {
+      for (const name of users) if (!names.has(name)) users.delete(name);
+      if (users.size) continue;
+      for (const tile of this.tiles.get(key) ?? []) this.lights.free(tile);
+      this.tiles.delete(key);
+      this.users.delete(key);
+    }
+  }
+
+  private use(build: Builder, key: string, tiles: readonly Tile[]): void {
+    const users = this.users.get(key);
+    if (users) users.add(this.square);
+    else this.users.set(key, new Set([this.square]));
+    build.tiles = tiles;
   }
 
   /** Floors, walls and ceilings; `far` ones in fewer and larger pieces. */
@@ -224,7 +247,7 @@ export class Shell {
       });
       this.tiles.set(`${n}`, (tiles = [tile]));
     }
-    build.tiles = tiles;
+    this.use(build, `${n}`, tiles);
   }
 
   /** The same for the floor under a place and the ceiling above it. */
@@ -265,7 +288,7 @@ export class Shell {
       };
       this.tiles.set(key, (tiles = [yield* this.lights.add(face(1, STEP)), yield* this.lights.add(face(-1, STEP * 2))]));
     }
-    build.tiles = tiles;
+    this.use(build, key, tiles);
   }
 
   /** The place itself if someone could stand there, coming from this room, or else the nearest one in the room, clear of its walls. */

@@ -36,11 +36,12 @@ export class Rooms {
   private key = "";
   private waited = 0;
 
-  /** `ready` says whether a material that was shown or handed over can be drawn without holding up a frame. */
+  /** `ready` says whether a material that was shown or handed over can be drawn without holding up a frame, and `keep` hears which squares are still in use. */
   constructor(
     private readonly make: (kind: Kind, name: string) => Generator<void, Baked>,
     private readonly show: (family: string, geometry: BufferGeometry, visible: boolean) => void,
     private readonly ready: (family: string) => boolean,
+    private readonly keep: (names: ReadonlySet<string>) => void = () => {},
   ) {}
 
   /** Makes everything again, bit by bit, because the floors got wet or dry. */
@@ -53,8 +54,9 @@ export class Rooms {
   /** One frame's work: first on what is in sight, then on what comes `next`. After a `jump` everything has to be there at once. */
   update(wanted: Wish[], next: Wish[], jump: boolean): void {
     const start = performance.now();
-    if (start - this.searched > SEARCH) this.forget([...wanted, ...next], start);
     const key = wanted.join();
+    // Not while old squares wait on the screen for new ones.
+    if (start - this.searched > SEARCH && key === this.key && !this.joining && !this.making) this.forget([...wanted, ...next], start);
     const missing = (list: Wish[]) => list.find(([kind, name]) => !this.made[kind].has(name));
     for (;;) {
       const late = this.joining !== null || key !== this.key;
@@ -94,6 +96,7 @@ export class Rooms {
         else if (now - last > FORGET) made.delete(name);
       }
     }
+    this.keep(new Set([...asked.map(([, name]) => name), ...Object.values(this.made).flatMap((made) => [...made.keys()])]));
   }
 
   /** Hands over a hidden triangle of each new material, so that its surface is ready before it is in sight. */
