@@ -427,7 +427,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await game.playAll(slow, "zqusual", 9);
     await game.playAll(shy, "zqcommon");
     await playing.open(1);
-    expect((await quick.today()).round).toMatchObject({ finished: true, place: null, together: null });
+    expect((await quick.today()).round).toMatchObject({ finished: true, place: { place: 1, players: 1 }, together: null });
     expect(await quick.board()).toMatchObject({ version: empty.version, today: { players: 0 } });
     game.time.now = at("2027-01-15T12:15:00");
     const board = await shy.board();
@@ -438,6 +438,12 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(board.today!.lines.map((line) => line.points)).toEqual(board.today!.lines.map((line) => line.points).toSorted((a, b) => b - a));
     expect((await slow.today()).round!.place).toEqual({ place: 3, players: 3 });
     expect((await quick.today()).round!.together).toEqual(board.today!.together);
+    // Whoever finishes now has a place at once: among those on the last board, and one more.
+    const late = game.player();
+    await late.join();
+    await game.playAll(late, "zqusual", 12);
+    expect((await late.today()).round).toMatchObject({ finished: true, place: { place: 4, players: 4 }, together: null });
+    expect((await late.board()).today).toMatchObject({ players: 3 });
     // A no takes the name off at once.
     await quick.post("show", { show: false });
     expect(JSON.stringify(await quick.board())).not.toContain(names.get(quick));

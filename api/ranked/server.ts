@@ -135,22 +135,23 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     };
   }
 
-  /** Place among those with the same clock setting, and what the campus has found. Not known until a board has seen this round. */
+  /** Place among those with the same clock setting: on the last board, and this player if that board is older than the round. */
   async function standing(round: RoundRow, { questions }: DayRow, points: number, ended: number, past: PastRound | null, now: number): Promise<Pick<Round, "place" | "together">> {
     const seconds = round.doors.reduce((sum, door, q) => sum + (questions[q]!.out ? 0 : door?.answer ? door.seconds : RULES.seconds), 0);
     const counts = round.doors.some(Boolean) && questions.some((question) => !question.out);
-    let results: [number, number][], together: Round["together"];
+    let results: [number, number][], together: Round["together"], more = 0;
     if (past) {
       results = round.clock ? past.results : past.noClock.map((sum) => [sum, 0]);
       together = foundIn(past);
     } else {
       const last = await board(store, dayOf(now), now);
       const mine = last.results.find((row) => row.day === round.day);
-      if (!mine || last.made < ended) return { place: null, together: null };
+      if (!mine) return { place: null, together: null };
       results = round.clock ? mine.clock : mine.noClock;
-      together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
+      if (last.made < ended) [together, more] = [null, 1];
+      else together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
     }
-    return { place: counts ? { place: ahead(results, points, seconds, round.clock) + 1, players: results.length } : null, together };
+    return { place: counts ? { place: ahead(results, points, seconds, round.clock) + 1, players: results.length + more } : null, together };
   }
 
   // ---------------------------------------------------------------- playing
