@@ -4,6 +4,9 @@ import { calgary } from "./format";
 import { CampusMap } from "./map/map";
 import type { Spot } from "./search";
 import { now, saved, state, touch } from "./state";
+import { polite, say, urgent } from "./voice";
+
+export { say };
 
 /*
  * One surface at the top of the screen, like the screen in a car. It shows one thing at a time: what a person
@@ -42,8 +45,6 @@ let keys: Record<string, () => void> = {};
 const slot = h("div", { class: "face" });
 const surface = h("section", { id: "surface", "aria-label": "Cold Snap" }, pill.row, slot);
 const mapBox = h("div", { class: "map" }, map.canvas);
-const polite = h("div", { class: "reader", role: "status" });
-const urgent = h("div", { class: "reader", role: "alert" });
 /** What lies between the campus and the surface: frost and breath. */
 export const under = h("div", {});
 const root = h("div", { id: "ui" }, mapBox, under, surface, polite, urgent);
@@ -229,14 +230,6 @@ function inset(): void {
   const { width, height } = size;
   const beside = room.width > 900 && height > room.height * 0.4;
   map.inset = { left: beside ? (room.width + width) / 2 : 0, right: 0, top: beside ? 0 : Math.min((top ?? 0) + height, room.height * 0.6), bottom: 0 };
-}
-
-/** Read aloud by screen readers. */
-export function say(text: string, urgently = false): void {
-  const box = urgently ? urgent : polite;
-  // The same text twice in a row is only read again when the box was emptied.
-  box.textContent = "";
-  setTimeout(() => { box.textContent = text; }, 50);
 }
 
 /** Light by day and dark by night, like the campus behind it. */

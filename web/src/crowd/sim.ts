@@ -294,7 +294,7 @@ export class Crowd {
     const to = this.pickPlace(scene, moment, true);
     if (!from || !to) return;
     const indoors = scene.weather.feelsLike < -14 && this.random() < 0.7;
-    const tracks = this.ways.between(from, to, Math.floor(this.random() * 12), indoors);
+    const tracks = this.ways.between(from, to, Math.floor(this.random() * 12), indoors, scene.x, scene.z, scene.reach);
     const track = tracks[Math.floor(this.random() * tracks.length)];
     if (!track) return;
     const inside = (s: number) => {
@@ -692,7 +692,7 @@ export class Crowd {
     p.until = this.clock + 4;
     const from = this.pickPlace(scene, moment, false), to = this.pickPlace(scene, moment, true);
     if (!from || !to) return;
-    for (const track of this.ways.between(from, to, Math.floor(this.random() * 12), false)) {
+    for (const track of this.ways.between(from, to, Math.floor(this.random() * 12), false, p.pose.x, p.pose.z, 6)) {
       let [best, at] = [6, -1];
       for (let i = 2; i < track.x.length - 12; i++) {
         const d = Math.hypot(track.x[i]! - p.pose.x, track.z[i]! - p.pose.z);

@@ -52,6 +52,12 @@ function levels([x, z]: XZ): number[] {
   return found;
 }
 
+/** The heights that the page draws along a line outdoors, one for each point, starting from the ground. */
+export function drawn(points: XZ[]): number[] {
+  let before = bed(...points[0]!);
+  return points.map((p) => { const here = levels(p); return (before = Math.max(...here.filter((h) => h < before + STEP), Math.min(...here))); });
+}
+
 export const CELL = 0.25;
 /** The slope of a wheelchair ramp, and the length it is measured over: the City's heights stand this far apart. */
 export const LIMIT = 1 / 12;

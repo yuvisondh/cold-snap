@@ -5,14 +5,27 @@ import { Line } from "../streets/lines";
 import { kindAt, nav } from "./ground.testkit";
 import type { Group, Person } from "./sim";
 import { sceneAt, stage } from "./stage.testkit";
-import { pointOn, Ways, type Door, type Track } from "./ways";
+import { ASTRAY, pointOn, Ways, type Door, type Track } from "./ways";
+
+/** The box around points, this much wider on every side: what lies outside needs no exact look. */
+function boxOf(xs: ArrayLike<number>, zs: ArrayLike<number>, more: number) {
+  const box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  for (let i = 0; i < xs.length; i++) {
+    box.x0 = Math.min(box.x0, xs[i]! - more), box.x1 = Math.max(box.x1, xs[i]! + more);
+    box.z0 = Math.min(box.z0, zs[i]! - more), box.z1 = Math.max(box.z1, zs[i]! + more);
+  }
+  return box;
+}
+type Box = ReturnType<typeof boxOf>;
+const holds = (b: Box, x: number, z: number) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1;
+const meet = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 
 /** Steps have a low wall on both sides. Ways sunk into the ground have one where the ground beside them is at least 40 cm higher. */
 const deep = (side: number[], floor: number[]) => side.map((y, i) => y - floor[i]! >= 0.4);
 const narrow = [
   ...steps.map(({ p, w }) => ({ line: new Line(p), half: w / 2, steps: true, left: p.map(() => true), right: p.map(() => true), name: `steps at ${p[0]}, ${p[1]}, ${w} m wide` })),
   ...ramps.map(({ p, w, f, l, r }) => ({ line: new Line(p), half: w / 2, steps: false, left: deep(l, f), right: deep(r, f), name: `sunken way at ${p[0]}, ${p[1]}, ${w} m wide` })),
-];
+].map((way) => ({ ...way, box: boxOf(...[0, 1].map((k) => way.line["points"].filter((_, i) => i % 2 === k)) as [number[], number[]], way.half + 4.01) }));
 type Narrow = (typeof narrow)[number];
 const BODY = 0.2, WALL = 0.22;
 
@@ -32,16 +45,29 @@ interface Walk { way: Narrow; track: Track; from: number; to: number }
 const at = { x: 0, z: 0, dx: 0, dz: 0 };
 const tracks = new Set<Track>();
 const doors: Door[] = [];
+let ways: Ways;
+/** The walks between every door and every place, and for each walk the narrow ways it may come near. */
+const pairs: { node: number; to: string; found: Track[] }[] = [];
+const close = new Map<Track, Narrow[]>();
 /** For every narrow way one real walk in each direction, on it or beside it. */
 const walks = new Map<string, Walk>();
 beforeAll(() => {
   const places = JSON.parse(readFileSync(new URL("../../../data/campus/places.json", import.meta.url), "utf8")) as { id: string }[];
-  const ways = new Ways(nav, kindAt, [...places.map((p) => p.id), "STATION"]);
+  ways = new Ways(nav, kindAt, [...places.map((p) => p.id), "STATION"]);
   doors.push(...[...ways.doors.values()].flat());
-  for (const [from, { length }] of ways.doors) for (let d = 0; d < length; d++) for (const to of ways.doors.keys()) for (const track of ways.between(from, to, d, false)) tracks.add(track);
-  for (const track of tracks) for (const way of narrow) {
+  for (const [from, { length }] of ways.doors) for (let d = 0; d < length; d++) for (const to of ways.doors.keys()) {
+    const found = ways.between(from, to, d, false);
+    pairs.push({ node: ways.doors.get(from)![d]!.node, to, found });
+    for (const track of found) tracks.add(track);
+  }
+  for (const track of tracks) {
+    const box = boxOf(track.x, track.z, 0);
+    close.set(track, narrow.filter((way) => meet(way.box, box)));
+  }
+  for (const track of tracks) for (const way of close.get(track)!) {
     const near: { i: number; s: number; on: boolean }[] = [];
     for (let i = 0; i < track.x.length; i++) {
+      if (!holds(way.box, track.x[i]!, track.z[i]!)) continue;
       const { s, away } = way.line.near(track.x[i]!, track.z[i]!);
       if (away < way.half + 2 && s > 0.05 && s < way.line.length - 0.05) near.push({ i, s, on: away < way.half });
     }
@@ -57,7 +83,8 @@ beforeAll(() => {
 it("no walk leads through a side wall or beside the steps", () => {
   const bad = new Map<string, { points: number; worst: number }>();
   let points = 0;
-  for (const track of tracks) for (const way of narrow) for (let i = 1; i < track.x.length - 1; i++) {
+  for (const track of tracks) for (const way of close.get(track)!) for (let i = 1; i < track.x.length - 1; i++) {
+    if (!holds(way.box, track.x[i]!, track.z[i]!)) continue;
     const middle = way.line.near(track.x[i]!, track.z[i]!);
     if (middle.away > way.half + 4) continue;
     for (const lane of [track.low[i]!, (track.low[i]! + track.high[i]!) / 2, track.high[i]!]) {
@@ -75,6 +102,19 @@ it("no walk leads through a side wall or beside the steps", () => {
   expect(all).toBe(0);
   // Without the walls there are 6377 walks. Only those through a gap that nobody fits in may be missing.
   expect(tracks.size).toBeGreaterThan(6340);
+});
+
+it("walks stay so close to their bare paths that none near the visitor is left out unmade", () => {
+  const astray = new Set<string>();
+  let points = 0, left = 0;
+  for (const { node, to, found } of pairs) {
+    const tree = ways["tree"](to, false);
+    if (!ways["comes"](node, tree, 434, -226, 130 + ASTRAY)) left++;
+    for (const { x, z } of found) for (let i = 0; i < x.length; i += i < 4 || i > x.length - 6 ? 1 : 3, points++) if (!ways["comes"](node, tree, x[i]!, z[i]!, ASTRAY)) astray.add(`${node} to ${to}`);
+  }
+  console.log(`${points} points, ${astray.size} walks astray; ${left} of ${pairs.length} pairs do not come near the station`);
+  expect([...astray]).toEqual([]);
+  expect(left).toBeGreaterThan(pairs.length / 2);
 });
 
 /** Sends friends along each walk at the same time, so some meet others there and must keep to the way as well. */
@@ -148,14 +188,14 @@ it.each([["bare ground", 0], ["20 cm of snow", 0.2]])("friends draw together bet
 }, 240_000);
 
 it("four friends go through a door one after the other, not through the wall beside it", () => {
-  const ways = new Map<string, { track: Track; end: boolean; door: Door }>();
+  const through = new Map<string, { track: Track; end: boolean; door: Door }>();
   for (const track of tracks) for (const end of [false, true]) {
     const i = end ? track.x.length - 1 : 0;
     const away = (d: Door) => Math.hypot(d.x - track.x[i]!, d.z - track.z[i]!);
     const door = doors.reduce((a, b) => (away(b) < away(a) ? b : a));
-    if (track.length > 20 && away(door) < 1) ways.set(`${door.x},${door.z},${end}`, { track, end, door });
+    if (track.length > 20 && away(door) < 1) through.set(`${door.x},${door.z},${end}`, { track, end, door });
   }
-  const all = [...ways.values()];
+  const all = [...through.values()];
   const { groups, step } = send(4, 0.8, all.map(({ track, end }) => ({ track, begin: end ? track.length - 12 : 0 })), 0);
   const past: number[] = [];
   const last = groups.map((g) => g.map(() => NaN));
