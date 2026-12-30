@@ -5,8 +5,8 @@ import { lineOf, project, type Entrance, type PathEdge, type PathNode, type XZ }
 export interface Rooms {
   /** Floor under feet at height y, or null outside every room. */
   floorAt(x: number, z: number, y: number): number | null;
-  /** The first solid wall between two places, or null. For a piece of furniture `thing` has its corners, the room on the right of its sides. */
-  between(x1: number, z1: number, x2: number, z2: number, y: number): { thing?: XZ[] } | null;
+  /** The first solid wall between two places, with `things` furniture as well, or null. For a piece of furniture `thing` has its corners, the room on the right of its sides. */
+  between(x1: number, z1: number, x2: number, z2: number, y: number, things?: boolean): { thing?: XZ[] } | null;
   /** The solid walls within `reach` metres. */
   near(x: number, z: number, y: number, reach: number): { x1: number; z1: number; x2: number; z2: number }[];
 }
@@ -53,7 +53,7 @@ export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (
   let level = 0;
   // Most lines end at a wall of the same floor, and walls are much quicker to look at than floors.
   for (; level < n; level++) {
-    const wall = rooms.between(...at(level), ...at(level + 1), from.y);
+    const wall = rooms.between(...at(level), ...at(level + 1), from.y, true);
     if (!wall) continue;
     if (Math.abs((rooms.floorAt(...at(level), from.y) ?? Infinity) - from.y) > 0.02) break;
     if (wall.thing) hit?.(wall.thing);
@@ -61,7 +61,7 @@ export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (
   }
   let { y } = from;
   for (let i = 0; i < n; i++) {
-    const wall = i < level && y === from.y ? null : rooms.between(...at(i), ...at(i + 1), y);
+    const wall = i < level && y === from.y ? null : rooms.between(...at(i), ...at(i + 1), y, true);
     if (wall?.thing) hit?.(wall.thing);
     const floor = wall ? null : follow(rooms, ...at(i), ...at(i + 1), y, true);
     if (floor === null) return null;
@@ -81,7 +81,7 @@ function follow(rooms: Rooms, ax: number, az: number, bx: number, bz: number, y:
     if (Math.abs((rooms.floorAt(...at(far), y) ?? Infinity) - y) < 0.02) { k = far; continue; }
     for (const end = far; k < end; k++) {
       const floor = rooms.floorAt(...at(k + 1), y);
-      if (floor === null || (walls && Math.abs(floor - y) > 0.02 && rooms.between(...at(k), ...at(k + 1), floor))) return null;
+      if (floor === null || (walls && Math.abs(floor - y) > 0.02 && rooms.between(...at(k), ...at(k + 1), floor, true))) return null;
       y = floor;
     }
   }
@@ -200,7 +200,7 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
       const y = straight(rooms, here, x, z, hit);
       if (y === null) return;
       settled.add(turn);
-      if (SIDES.some(([dx, dz]) => rooms.between(x, z, x + dx, z + dz, y))) {
+      if (SIDES.some(([dx, dz]) => rooms.between(x, z, x + dx, z + dz, y, true))) {
         // Another thing goes on where this one ends, as the boards of a rink do. Then there may be room straight in front of it.
         if (turn.thing) consider(turn.walls!.map(([wx, wz], i) => beside(turn.at, i ? -wz : wz, i ? wx : -wx, [[wx, wz], [-wx, -wz]])));
         return;
@@ -247,7 +247,7 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
     if (metres > most()) return;
     tries.add({ least: metres, go() {
       const y = straight(rooms, here, ...sill, hit);
-      if (y === null || rooms.between(...sill, wx + ox * SILL, wz + oz * SILL, y)) return;
+      if (y === null || rooms.between(...sill, wx + ox * SILL, wz + oz * SILL, y, true)) return;
       // The same spot upstairs has no door.
       if (ground && Math.abs(ground(wx + ox * SILL, wz + oz * SILL) - y) > 0.8) return;
       const out: XZ[] = [sill, [wx + ox * SILL, wz + oz * SILL]];

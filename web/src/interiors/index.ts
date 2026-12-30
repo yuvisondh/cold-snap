@@ -21,8 +21,8 @@ export interface Indoor {
   floorAt(x: number, z: number, y: number): number | null;
   /** Light at a person's place: red, green and blue of lamps and walls, and the share of the sky that gets in. */
   lightAt(x: number, y: number, z: number): Light;
-  /** The first solid wall across the straight way between two places, for feet at height y, or null. */
-  between(x1: number, z1: number, x2: number, z2: number, y: number): Barrier | null;
+  /** The first solid wall, or with `things` also the first piece of furniture, across the straight way between two places, for feet at height y, or null. */
+  between(x1: number, z1: number, x2: number, z2: number, y: number, things?: boolean): Barrier | null;
   /** The solid walls within `reach` metres of a place, for feet at height y. */
   near(x: number, z: number, y: number, reach: number): Barrier[];
 }

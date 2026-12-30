@@ -43,8 +43,8 @@ export class Barriers {
     }
   }
 
-  /** The first wall across the straight way from (x1, z1) to (x2, z2) for a person whose feet are at height y, or null. */
-  between = (x1: number, z1: number, x2: number, z2: number, y: number): Barrier | null => {
+  /** The first wall across the straight way from (x1, z1) to (x2, z2) for a person whose feet are at height y, or null. Furniture only counts when `things` is set. */
+  between = (x1: number, z1: number, x2: number, z2: number, y: number, things = false): Barrier | null => {
     const dx = x2 - x1;
     const dz = z2 - z1;
     let first: Barrier | null = null;
@@ -55,6 +55,7 @@ export class Barriers {
         if (!list) continue;
         for (let k = 0; k < list.length; k++) {
           const w = list[k]!;
+          if (w.thing && !things) continue;
           const ex = w.x2 - w.x1;
           const ez = w.z2 - w.z1;
           // On which side of the wall both places lie. Exactly on it counts as one side, so two steps cannot meet there and miss it.

@@ -10,6 +10,7 @@ import type { Walker } from "../player/walker";
 import { buildings, campus, nav, terrain } from "../player/walkers.testkit";
 import { followFloor } from "../ui/heights";
 import { openGround, STATION, type Wishes } from ".";
+import { lineOf, project } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
 /** Somebody stands anywhere in any building and asks for the way. It may use nothing but floors, doors, stairs and lifts. */
@@ -50,7 +51,7 @@ let walker: Walker;
 beforeAll(async () => {
   nav.rooms = rooms;
   nav.open = openGround(buildings, ground);
-  ({ walker } = await campus({ floorAt, solids: solidsOf(plan, things), interiors: true }));
+  ({ walker } = await campus({ floorAt, solids: solidsOf(plan, things), interiors: true, walls: rooms }));
 }, 60000);
 
 test.each<[string, number, Wishes]>([
@@ -98,6 +99,35 @@ test("from beside any building the way goes round its corners", { timeout: 60000
   expect(beside.length).toBeGreaterThan(1000);
   // A niche behind the Arts Building that no path leads to.
   expect(wrong.length).toBeLessThanOrEqual(1);
+});
+
+test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {
+  /** Things that stand on a line. The list may only get shorter. */
+  const blocked: typeof OPEN = [OPEN[0]!, ["ICT, west corridor: a ledge 0.8 m deep stands under the window, in a corridor 2.2 m wide.", -67.1, -262]];
+  const stuck: string[] = [];
+  let walked = 0;
+  for (const [i, edge] of nav.edges.entries()) {
+    // Nobody walks up a lift.
+    if (edge.in === undefined || edge.shut || edge.m < 0.3) continue;
+    const line = lineOf(nav.nodes, edge);
+    if (blocked.some(([, x, z]) => project(line, x, z).distance < 1)) continue;
+    for (const [from, to] of [[edge.a, edge.b], [edge.b, edge.a]] as const) {
+      const [begin, end] = [nav.nodes[from]!, nav.nodes[to]!];
+      const follow = new Follow((from === edge.a ? line : line.toReversed()).map(([x, z]) => ({ x, z })), 1);
+      walker.place(begin.x, begin.z, 0, begin.y);
+      let [ticks, rescued] = [0, 0];
+      for (let input = follow.next(walker.x, walker.z); input && ticks < 200 + edge.m * 40; input = follow.next(walker.x, walker.z), ticks++) {
+        walker.step(input, { speed: 1, sprint: true });
+        if (walker.teleported) rescued++;
+      }
+      walked++;
+      const left = Math.hypot(end.x - walker.x, end.z - walker.z);
+      if (left > 0.9 || Math.abs((end.y ?? walker.y) - walker.y) > 0.9 || rescued) stuck.push(`edge ${i} in ${edge.in}: stopped at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}, ${left.toFixed(1)} m before ${end.x}, ${end.z}, rescued ${rescued}`);
+    }
+  }
+  if (stuck.length) console.log(stuck.length, "of", walked, "lines:\n" + stuck.slice(0, 60).join("\n"));
+  expect(walked).toBeGreaterThan(1000);
+  expect(stuck.length).toBe(0);
 });
 
 test("a person can really walk from any spot inside to Engineering Block A, for the first 40 metres", { timeout: 200000 }, () => {
