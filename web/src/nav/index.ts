@@ -283,7 +283,13 @@ export class Nav {
       if (inside || ends.length) return ends;
     }
     return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
-      const metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
+      let metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
+      // Nobody goes to the nearest point of a path and turns there. They meet it at a slant, unless a wall is in the way.
+      const slant = cut(part, Math.min(distance, lengthOf(part)), Infinity);
+      if (edge.in === undefined && !edge.steps && spot.y !== undefined && !this.open?.between(x, z, ...slant[0]!, spot.y)) {
+        part = slant;
+        metres = lengthOf([[x, z], ...part]);
+      }
       const leg = this.legOf(edge, [[x, z], ...part], metres, true, options);
       return { node: i === 0 ? edge.a : edge.b, cost: metres / pace(edge, weighed(options)) + this.climb(edge, leg.line, options), legs: [leg] };
     });
