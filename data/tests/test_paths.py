@@ -23,12 +23,12 @@ ROADS = json.loads((DATA / "osm" / "roads.json").read_text())
 PLACES = json.loads((DATA / "campus" / "places.json").read_text())
 CITY = {b["id"]: b for b in json.loads((DATA / "city" / "buildings.json").read_text())}
 NODES, EDGES = GRAPH["nodes"], GRAPH["edges"]
-# Where a model is closed and nobody gets by. Every line there is shut. The list may only get shorter: spot and metres around it.
+# Where a model is closed and nobody gets by. Every line there is shut. The list may only get shorter: spot, metres around it and how many corners there.
 LOST = {
-    "Science Theatres, a small lift that the rooms leave out": (123.74, -147.91, 0.1),
-    "CCIT, a staircase that ends behind the walls of its porch": (-323.6, -220.5, 0.5),
-    "MacEwan, a walk above the outdoor stairs, inside the model": (-135, -31, 13),
-    "St. David's United Church, steps inside the City's shape of it": (435, -418, 4),
+    "Science Theatres, a small lift that the rooms leave out": (123.74, -147.91, 0.1, 2),
+    "CCIT, a staircase that ends behind the walls of its porch": (-323.6, -220.5, 0.5, 1),
+    "MacEwan, a walk above the outdoor stairs, inside the model": (-136, -31, 10.3, 6),
+    "St. David's United Church, steps inside the City's shape of it": (435, -418, 4, 3),
 }
 
 
@@ -66,8 +66,8 @@ def places_reached(place, usable):
 def test_graph_is_one_piece():
     assert len(NODES) > 1500 and len(EDGES) > 2000
     alone = set(range(len(NODES))) - {n for e in EDGES if not e.get("shut") for n in (e["a"], e["b"])}
-    named = {why: {n for n in alone if math.dist(xz(n), (x, z)) < metres} for why, (x, z, metres) in LOST.items()}
-    assert all(named.values()), f"open again, take it off the list: {[why for why, there in named.items() if not there]}"
+    named = {why: {n for n in alone if math.dist(xz(n), (x, z)) < metres} for why, (x, z, metres, _) in LOST.items()}
+    assert {why: len(there) for why, there in named.items()} == {why: corners for why, (*_, corners) in LOST.items()}
     assert not (more := alone - set().union(*named.values())), [xz(n) for n in more]
     assert len(reach(0)) == len(NODES) - len(alone)
 
