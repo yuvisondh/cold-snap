@@ -11,6 +11,8 @@ import type { DayRow, DoorRow, LessonRow, Refused, RoundRow, ScoreRow, Store, Ta
 const SLOT = RULES.boardMinutes * 60_000;
 const TOP = 10;
 const PAST_ROUNDS = 30;
+/** Days a list rests after it was played. As long as that, everybody can read its round. */
+export const REST = 28;
 
 // ---------------------------------------------------------------- one round
 
@@ -356,7 +358,7 @@ export async function planAhead(store: Store, lists: Question[], from: Day, many
     n++;
     if (await store.day(day)) continue;
     const word = String(weekday(day));
-    const open = [...sets].filter(([name, set]) => name === day || (!/^\d{4}-/.test(name) && usedOn(set) < addDays(day, -28)));
+    const open = [...sets].filter(([name, set]) => name === day || (!/^\d{4}-/.test(name) && usedOn(set) < addDays(day, -REST)));
     const rank = ([name, set]: [string, Question[]]) => (name === day ? "0" : `${usedOn(set) ? `2${usedOn(set)}` : "1"} ${name === word ? 0 : name === "spare" ? 1 : 2}`);
     const best = open.sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0]?.[1];
     if (!best) { missing.push(day); continue; }

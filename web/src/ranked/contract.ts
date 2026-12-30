@@ -94,7 +94,7 @@ export interface Round {
   /** false: "so far", the points still move. true: from nine the next morning. */
   final: boolean;
   points: number;
-  /** Among players with the same clock setting; null until the first board after the round is finished. */
+  /** Among players with the same clock setting: those on the last board, and this player. null while the round is played. */
   place: { place: number; players: number } | null;
   together: Together | null;
 }
