@@ -59,7 +59,7 @@ test("each thing on a wall is made once, with the square it stands in", { timeou
   const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
   const shell = make(plan);
   const f = [0, 0, 1, 1] as const, many = Array.from({ length: 60 }, () => f);
-  shell.sheet = { posters: many, menus: many, vending: many, rooms: many, screens: many, arrows: { left: f, up: f, right: f }, exit: f, frog: f, mural: f, name: () => ({ frame: f, wide: 8 }) } as unknown as Sheet;
+  shell.sheet = { posters: many, menus: many, vending: many, screens: many, arrows: { left: f, up: f, right: f }, exit: f, frog: f, mural: f, name: () => ({ frame: f, wide: 8 }) } as unknown as Sheet;
   const made = new Map<string, string>();
   const spots = new Map<string, [number, number][]>();
   const { cells, things } = shell as unknown as { cells: Map<string, unknown>; things: Map<number, { word: string; from: number }[]> };

@@ -69,7 +69,6 @@ export function thing(build: Builder, word: string, s: Spot, look: Look, sheet: 
       s.sheet(build, STEEL, a + 0.04, b - 0.04, 0.03, 0.24, 0.016, undefined, 0.35);
       if (roll(4) < 0.6) s.sheet(build, ["plastic", 0x1b2125], b - 0.27, b - 0.14, 1.1, 1.85, 0.016);
       s.box(build, STEEL, b - 0.12, b - 0.03, 1.0, 1.03, 0.012, 0.07, "fltb");
-      s.sheet(build, PRINT, b + 0.12, b + 0.32, 1.5, 1.6, 0.012, pick(sheet.rooms, 5));
       // The lock, the light switch of the room, three hinges and an arm that closes the door.
       s.sheet(build, STEEL, b - 0.1, b - 0.05, 0.86, 0.93, 0.016);
       s.box(build, ["plastic", 0xe9e6dc], b + 0.18, b + 0.26, 1.08, 1.2, 0, 0.008, "flrt");
@@ -107,8 +106,6 @@ export function thing(build: Builder, word: string, s: Spot, look: Look, sheet: 
         s.sheet(build, ["plastic", 0x1b2125], u + (side ? 0.12 : r - 0.24), u + (side ? 0.24 : r - 0.12), 1, 1.55, 0.02);
         s.box(build, STEEL, u + (side ? 0.04 : r - 0.07), u + (side ? 0.07 : r - 0.04), 0.9, 1.3, 0.016, 0.06, "flr");
       }
-      const { frame } = { frame: pick(sheet.rooms, 6) };
-      s.sheet(build, PRINT, middle + r * 1.14 + 0.06, middle + r * 1.14 + 0.26, 1.5, 1.6, 0.012, frame);
       return;
     }
     case "board": {
@@ -204,7 +201,7 @@ export function thing(build: Builder, word: string, s: Spot, look: Look, sheet: 
         const u = 0.17 + (k * (wide - 0.3)) / 15;
         s.sheet(build, ["paint", 0xeef0ee], u, u + 0.05, 1.42, 1.47, 0.034);
       }
-      return s.sheet(build, PRINT, right ? at - 0.36 : at + door + 0.1, right ? at - 0.14 : at + door + 0.32, 1.56, 1.67, 0.036, pick(sheet.rooms, 16));
+      return;
     }
     case "clock": {
       const face = (r: number): V3[] => Array.from({ length: 16 }, (_, k) => s.at(0.25 + Math.cos((k * Math.PI) / 8) * r, 2.3 + Math.sin((k * Math.PI) / 8) * r, r > 0.16 ? 0.03 : 0.034));

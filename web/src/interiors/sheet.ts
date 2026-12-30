@@ -40,7 +40,6 @@ export class Sheet {
   readonly posters: Frame[] = [];
   readonly menus: Frame[] = [];
   readonly vending: Frame[] = [];
-  readonly rooms: Frame[] = [];
   readonly screens: Frame[] = [];
   readonly arrows: Record<"left" | "up" | "right", Frame>;
   readonly exit: Frame;
@@ -73,7 +72,6 @@ export class Sheet {
       right: this.draw(pen, 64, 64, (p) => arrow(p, 0), 0.8),
     };
     this.exit = this.draw(pen, 200, 90, exit);
-    for (let i = 0; i < 40; i++) this.rooms.push(this.draw(pen, 90, 44, (p) => plate(p, String(100 + ((i * 37) % 300)))));
     for (const name of names) {
       pen.font = `600 38px ${SANS}`;
       const wide = Math.min(Math.ceil(pen.measureText(name).width) + 24, 760);
@@ -216,12 +214,6 @@ function exit(p: Pen): void {
   p.moveTo(82, 34);
   p.lineTo(64, 40);
   p.stroke();
-}
-
-function plate(p: Pen, text: string): void {
-  p.fillStyle = "#e9e6dd";
-  p.fillRect(0, 0, 90, 44);
-  write(p, text, 45, 24, `700 28px ${SANS}`, "#23282d");
 }
 
 /** Our own frog for the Social Sciences stairs, in thick wall paint. */
