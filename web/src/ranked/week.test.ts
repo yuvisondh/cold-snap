@@ -226,22 +226,23 @@ describe("unlikely entries", () => {
       for (let i = 0; i < many; i++) { const player = game.player(); await player.join(); await game.play(player, 1, text); game.time.now += minutes * MINUTE; }
     };
     await send(9, "zqfaraway", 1);
-    await send(12, "zqcommon", 1);
+    await send(12, "zqseldom", 1); // many, but not rare
     expect(await marks(game)).toEqual([]);
     await send(11, "zqunheard", 2);
     expect(await marks(game)).toEqual([{ kind: "wave", question: 0, answer: "zqunheard", people: 11 }]);
   });
 
-  test("far more points than in five earlier rounds", async () => {
+  test("far more points than in five earlier rounds, not a good day and not a beginner", async () => {
     const days = weekdays("2027-01-11", 6);
     const game = await newGame(memoryStore(), `${days[0]}T12:00:00`, days);
-    const [jumper, steady] = [game.player(), game.player()];
-    for (const day of days) {
+    const [jumper, steady, beginner] = [game.player(), game.player(), game.player()];
+    for (const [i, day] of days.entries()) {
       game.time.now = at(`${day}T12:00:00`);
       await jumper.join(); await steady.join();
-      await game.playAll(jumper, day === days[5] ? "zqunheard" : "zqcommon");
-      expect((await marks(game, day)).length).toBe(day === days[5] ? 1 : 0);
+      await game.playAll(jumper, i === 5 ? "zqunheard" : i === 3 ? "zqmiddling" : "zqcommon");
       await game.playAll(steady, "zqusual");
+      if (i > 3) { await beginner.join(); await game.playAll(beginner, i === 5 ? "zqfaraway" : "zqcommon"); }
+      expect((await marks(game, day)).length).toBe(i === 5 ? 1 : 0);
     }
     const { me, round } = await jumper.today();
     expect(await marks(game, days[5])).toEqual([{ kind: "jump", name: me!.name, points: round!.points, best: expect.any(Number) }]);
