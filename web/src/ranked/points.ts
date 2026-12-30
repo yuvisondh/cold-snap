@@ -28,6 +28,10 @@ export function pointsFor({ estimate, ai, gem }: Worth, others: number, players:
   return Math.round(Math.min(ai ? RULES.aiMost : RULES.most, Math.max(RULES.least, 10 * Math.log2(1 / share))));
 }
 
+/** Whether an answer would be worth more if no AI offered it. */
+export const limited = (answer: Worth, others: number, players: number): boolean =>
+  answer.ai && pointsFor({ ...answer, ai: false }, others, players) > pointsFor(answer, others, players);
+
 /** With the finder's floor: a friend who copies an answer cannot take more than a third of what was first shown. */
 export const kept = (points: number, first: number): number => Math.max(points, Math.ceil(first * RULES.floor - 1e-9));
 

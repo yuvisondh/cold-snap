@@ -54,7 +54,7 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
         door: i + 1, building: door.building,
         state: door.out ? "out" as const : !row ? "closed" as const : given ? "fits" as const : isOver(row) ? "nothing" as const : "open" as const,
         question: row ? door.question : null, answer: row?.answer ?? null, points, first: points, others: given?.people ?? 0, players: given ? door.players : 0,
-        gem: given?.gem ?? false, seconds: row?.seconds ?? 0, after: row && isOver(row) ? afterwards(door, row.answer) : null,
+        gem: given?.gem ?? false, aiIdea: false, seconds: row?.seconds ?? 0, after: row && isOver(row) ? afterwards(door, row.answer) : null,
       };
     });
     const open = doors.find((door) => door.state === "open"), row = open && rows[open.door - 1]!;
