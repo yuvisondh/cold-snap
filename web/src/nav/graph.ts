@@ -24,7 +24,7 @@ export interface PathEdge {
   pts?: [number, number][];
   /** The bends that people take instead, where a corner of the rooms sticks into the line they were drawn along. */
   walk?: [number, number][];
-  /** Leads to a door on the map that the building model has no opening for. Nobody is sent this way. */
+  /** On the map, but the building model has no opening or no room for it. Nobody is sent this way. */
   shut?: boolean;
   name?: string;
   /** Stairs: true when they climb from a to b. */

@@ -26,7 +26,6 @@ const ground = (x: number, z: number) => terrain.heightAt(x, z);
 const TO = ["ENA", "ST", "SS", "MSC", "TFDL", "ICT", "KNB", "CHC", "AB", "EEEL", STATION];
 /** Spots where the drawn rooms and the paths do not meet yet, each within 3 m. The list may only get shorter. */
 const OPEN: [string, number, number][] = [
-  ["Science Theatres, half floor by Social Sciences: a small lift stands on the map, and the rooms leave it out (see build_interiors.py).", 123.7, -147.7],
   ["Kinesiology A, half landing towards International House: a splinter of wall, 0.4 m long, stands in the corridor.", -286.9, 170.4],
 ];
 const near = ({ x, z }: Fault, [, ox, oz]: (typeof OPEN)[number]) => Math.hypot(x - ox, z - oz) < 3;
@@ -65,10 +64,7 @@ test.each<[string, number, Wishes]>([
     const route = wayFrom(start, to, wishes);
     if (!route) { if (!wishes.stepFree) wrong.push(`${start.place} ${start.x}, ${start.z} to ${to}: no way`); continue; }
     ways++;
-    const faults = judge.faults(route, start, ground);
-    // Behind the missing lift a way goes on upstairs, and the judge stays downstairs.
-    const lift = faults.findIndex((f) => near(f, OPEN[0]!));
-    const fault = faults.slice(0, lift < 0 ? undefined : lift).find((f) => !OPEN.some((spot) => near(f, spot)));
+    const fault = judge.faults(route, start, ground).find((f) => !OPEN.some((spot) => near(f, spot)));
     if (fault) wrong.push(say(start, to, fault));
   }
   if (wrong.length) console.log(wrong.length, "of", ways, "ways:\n" + wrong.slice(0, 60).join("\n"));
@@ -103,7 +99,7 @@ test("from beside any building the way goes round its corners", { timeout: 60000
 
 test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {
   /** Things that stand on a line. The list may only get shorter. */
-  const blocked: typeof OPEN = [OPEN[0]!, ["ICT, west corridor: a ledge 0.8 m deep stands under the window, in a corridor 2.2 m wide.", -67.1, -262]];
+  const blocked: typeof OPEN = [["ICT, west corridor: a ledge 0.8 m deep stands under the window, in a corridor 2.2 m wide.", -67.1, -262]];
   const stuck: string[] = [];
   let walked = 0;
   for (const [i, edge] of nav.edges.entries()) {

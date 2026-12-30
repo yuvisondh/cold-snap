@@ -228,6 +228,10 @@ def main():
     real_doors(paths, openings)
     for node, y in indoor["nodes"]:
         paths["nodes"][node]["y"] = y
+    for e in paths["edges"]:
+        # The rooms leave out what is too cramped to build, such as a small lift in Science Theatres.
+        if "in" in e and any("y" not in paths["nodes"][n] for n in (e["a"], e["b"])):
+            e["shut"] = True
     # Ramps with a few steps in the map stand among the flights, but are drawn as ramps.
     stepped = note_steps(paths, indoor, [f for f in load("osm/streets.json")["steps"] if not f.get("ramp")])
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
