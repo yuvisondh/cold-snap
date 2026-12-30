@@ -7,6 +7,8 @@ import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
+import { BRIGHT } from "./lightsheet";
+import { LAMPS } from "./looks";
 import { outside } from "./outside";
 import { Floors, sight, type Door, type Plan } from "./plan";
 import { Rooms, type Wish } from "./rooms";
@@ -96,6 +98,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     return family === SHADE ? new MeshBasicNodeMaterial() : world.material(`${family}#vertex`);
   };
 
+  const lamps = LAMPS.map((colour) => [16, 8, 0].map((shift) => (((colour >> shift) & 255) / 255) ** 2.2 * BRIGHT) as unknown as V3);
   const inner = new Group();
   const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
   void fitDoors(leaves, plan);
@@ -120,6 +123,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     mesh.visible = visible;
     mesh.geometry.dispose();
     mesh.geometry = geometry;
+    if (family !== SHADE) geometry.userData.rooms = { picture: shell.lights.texture, lamps };
     if (fresh) void world.prepare(mesh).then(() => ready.add(family));
   }, (family) => ready.has(family));
   const list = (near: string[], seen: string[], things: string[]): Wish[] => [

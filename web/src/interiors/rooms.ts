@@ -17,7 +17,7 @@ const SEARCH = 5_000;
 /** The first triangle of a part. */
 const sample = (p: Part): Part => ({
   position: p.position.slice(0, 9), normal: p.normal.slice(0, 9), uv: p.uv.slice(0, 6),
-  tint: p.tint.slice(0, 12), color: p.color.slice(0, 12), indoor: p.indoor.slice(0, 12), index: p.index.slice(0, 3),
+  tint: p.tint.slice(0, 12), color: p.color.slice(0, 12), sheet: p.sheet.slice(0, 6), index: p.index.slice(0, 3),
 });
 
 /**

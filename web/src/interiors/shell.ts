@@ -3,8 +3,9 @@ import { along, thing, THINGS } from "./dress";
 import { furnish, REACH } from "./furnish";
 import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
-import { BRIDGE, lookOf, type Look } from "./looks";
-import { boxOf, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
+import { LightSheet, STEP, type Tile, type Values } from "./lightsheet";
+import { BRIDGE, LAMPS, lookOf, type Look } from "./looks";
+import { boxOf, contains, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
 import type { Pane } from "./outside";
 import type { Sheet } from "./sheet";
@@ -15,10 +16,14 @@ export const CELL = 16;
 /** One ceiling tile, the measure of everything overhead. */
 const TILE = 0.61;
 const RISER = 0.165;
+/** Metres between two values of light up a wall. */
+const UP = 1.1;
+/** Metres off a wall at which floors and ceilings take their light, or it would come from behind the wall too. */
+const INSET = 0.05;
+/** Metres from a public door at which its slush can still be seen. */
+const SLUSH = 12;
 const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
-/** Metres of wall that are made in one go. */
-const PART = 6;
 /** Things a phone does without. */
 const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
 /** Things that people walk through or behind. */
@@ -50,6 +55,9 @@ export interface Options {
 /** Makes the rooms of one cell at a time. */
 export class Shell {
   readonly light: RoomLight;
+  /** The light of all rooms made so far. */
+  readonly lights = new LightSheet();
+  private readonly tiles = new Map<string, readonly Tile[]>();
   readonly lifts: LiftDoor[];
   /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
   sheet: Sheet | null = null;
@@ -131,16 +139,20 @@ export class Shell {
   private *hull(name: string, far: boolean): Generator<void, Baked> {
     const { pieces, walls, doors } = this.cells.get(name)!;
     const [column, row] = name.split(",").map(Number) as [number, number];
-    const build = new Builder(this.light.at, this.options.simple);
-    if (far) build.part = [6, 4];
-    // On a phone, wider parts make up for the triangles that keep the sun out.
-    else if (this.options.simple) build.part = [2, 1.1];
-    for (const i of pieces) yield* this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL], far);
+    const build = new Builder(this.options.simple);
+    build.part = [Infinity, Infinity];
+    for (const i of pieces) {
+      yield* this.lit(build, i, name);
+      yield* this.room(build, this.plan.pieces[i]!, [column * CELL, (column + 1) * CELL, row * CELL, (row + 1) * CELL], far);
+    }
     for (const n of walls) {
+      yield* this.litWall(build, n);
       yield* this.wall(build, n, far);
       yield;
     }
     for (const i of doors) {
+      const { x, y, z, ax, az } = this.plan.doors[i]!;
+      yield* this.litAt(build, x - ax * 0.5, y, z - az * 0.5);
       this.entrance(build, i);
       yield;
     }
@@ -149,8 +161,9 @@ export class Shell {
 
   private *details(name: string): Generator<void, Baked> {
     const { pieces, walls, signs, lifts } = this.cells.get(name)!;
-    const build = new Builder(this.light.at, this.options.simple, 2.5);
+    const build = new Builder(this.options.simple);
     for (const n of walls) {
+      if (this.things.has(n)) yield* this.litWall(build, n);
       const s = this.spot(this.plan.walls[n]!);
       const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
       for (const { word, from, up } of this.things.get(n) ?? []) {
@@ -160,17 +173,120 @@ export class Shell {
     }
     for (const i of pieces) for (const { use, spot } of this.furniture(this.plan.pieces[i]!)) {
       if (cellOf(spot.x, spot.z) !== name) continue;
+      yield* this.lit(build, i, name);
       furnish(build, use, spot, this.options.simple);
       yield;
     }
     if (!this.options.simple) for (const i of pieces) {
+      yield* this.lit(build, i, name);
       yield* this.overhead(build, this.plan.pieces[i]!, name);
       yield;
     }
-    for (const i of signs) this.sign(build, i);
-    for (const i of lifts) this.lift(build, i);
+    for (const i of signs) {
+      const { x, y, z } = this.plan.signs[i]!;
+      yield* this.litAt(build, x, y, z);
+      this.sign(build, i);
+    }
+    for (const i of lifts) {
+      const { x, y, z, ax, az, wall } = this.lifts[i]!;
+      if (wall < 0) yield* this.litAt(build, x + ax * 0.5, y, z + az * 0.5);
+      else yield* this.litWall(build, wall);
+      this.lift(build, i);
+    }
     yield;
     return build.done();
+  }
+
+  // --- Light -------------------------------------------------------------------------------------------------------
+
+  /** Gives what is built next the light of a wall. */
+  private *litWall(build: Builder, n: number): Generator<void> {
+    const [i, x1, z1, x2, z2] = this.plan.walls[n]!;
+    const piece = this.plan.pieces[i]!;
+    build.lamp = LAMPS.indexOf(this.look(piece).lamp);
+    let tiles = this.tiles.get(`${n}`);
+    if (!tiles) {
+      const m = Math.hypot(x2 - x1, z2 - z1);
+      const [ux, uz] = [(x2 - x1) / m, (z2 - z1) / m];
+      const count = (metres: number, step: number) => Math.max(Math.ceil(metres / step - 0.1), 1) + 1;
+      const [cols, rows] = [count(m, STEP), count(piece.h, UP)];
+      const tile = yield* this.lights.add({
+        cols, rows, normal: [-uz, 0, ux],
+        measure: ([x, y, z]) => [(((x - x1) * ux + (z - z1) * uz) / m) * (cols - 1), ((y - heightOf(piece, x, z)) / piece.h) * (rows - 1)],
+        light: (col, row): Values => {
+          const u = Math.min(Math.max((col / (cols - 1)) * m, INSET), Math.max(m - INSET, m / 2));
+          const [x, z] = [x1 + ux * u, z1 + uz * u];
+          return this.light.values(x, heightOf(piece, x, z) + (row / (rows - 1)) * piece.h, z, -uz, 0, ux);
+        },
+      });
+      this.tiles.set(`${n}`, (tiles = [tile]));
+    }
+    build.tiles = tiles;
+  }
+
+  /** The same for the floor under a place and the ceiling above it. */
+  private *litAt(build: Builder, x: number, y: number, z: number): Generator<void> {
+    const i = this.floors.under(x, z, y);
+    if (i >= 0) yield* this.lit(build, i, cellOf(x, z));
+  }
+
+  /** The same for the floor and the ceiling of a room, as far as they lie in a square. */
+  private *lit(build: Builder, i: number, name: string): Generator<void> {
+    const piece = this.plan.pieces[i]!;
+    build.lamp = LAMPS.indexOf(this.look(piece).lamp);
+    const key = `${i}/${name}`;
+    let tiles = this.tiles.get(key);
+    if (!tiles) {
+      const { to, back } = this.grid(piece.place);
+      const [column, row] = name.split(",").map(Number) as [number, number];
+      const inside = triangles(piece.rings).flatMap((t) => clip(clip(clip(clip(t, 1, 0, column * CELL), -1, 0, -(column + 1) * CELL), 0, 1, row * CELL), 0, -1, -(row + 1) * CELL));
+      // Places lie on one grid for the whole building, so that squares and rooms side by side agree where they meet.
+      const spread = (inside.length ? inside : [[(column + 0.5) * CELL, (row + 0.5) * CELL] as const]).map(([x, z]) => to([x, 0, z]));
+      const rink = this.rinks.get(piece);
+      // Light on a ceiling comes from far below and changes slowly.
+      const face = (up: 1 | -1, step: number) => {
+        const [c0, r0] = [0, 1].map((k) => Math.floor(Math.min(...spread.map((p) => p[k]!)) / step)) as [number, number];
+        const [c1, r1] = [0, 1].map((k) => Math.ceil(Math.max(...spread.map((p) => p[k]!)) / step)) as [number, number];
+        return {
+          cols: c1 - c0 + 1, rows: r1 - r0 + 1, normal: [0, up, 0] as V3,
+          measure: (p: V3): UV => {
+            const [u, v] = to(p);
+            return [u / step - c0, v / step - r0];
+          },
+          light: (col: number, line: number): Values => {
+            const [x, z] = this.indoors(piece, back((c0 + col) * step, (r0 + line) * step));
+            const floor = heightOf(piece, x, z);
+            return this.light.values(x, up > 0 ? floor : (rink?.roof(x, z) ?? floor + piece.h), z, 0, up, 0);
+          },
+        };
+      };
+      this.tiles.set(key, (tiles = [yield* this.lights.add(face(1, STEP)), yield* this.lights.add(face(-1, STEP * 2))]));
+    }
+    build.tiles = tiles;
+  }
+
+  /** The place itself if someone could stand there, coming from this room, or else the nearest one in the room, clear of its walls. */
+  private indoors(piece: Piece, [x, z]: XZ): XZ {
+    const inside = contains(piece.rings, x, z);
+    let [px, pz, ux, uz, least] = [x, z, 0, 0, inside ? INSET ** 2 : Infinity];
+    for (const ring of piece.rings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        const j = (i + 2) % ring.length;
+        const [ax, az, dx, dz] = [ring[i]!, ring[i + 1]!, ring[j]! - ring[i]!, ring[j + 1]! - ring[i + 1]!];
+        const m = Math.sqrt(dx * dx + dz * dz) || 1;
+        const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / m, Math.min(INSET, m / 2)), Math.max(m - INSET, m / 2)) / m;
+        const [nx, nz] = [ax + dx * t, az + dz * t];
+        const away = (nx - x) ** 2 + (nz - z) ** 2;
+        if (away >= least) continue;
+        [px, pz, ux, uz, least] = [nx, nz, dx / m, dz / m, away];
+      }
+    }
+    const side = contains(piece.rings, px - uz * INSET, pz + ux * INSET) ? INSET : -INSET;
+    const best: XZ = [px - uz * side, pz + ux * side];
+    if (inside) return best;
+    // Beyond an open passage the next room goes on.
+    const y = heightOf(piece, best[0], best[1]);
+    return this.floors.under(x, z, y) >= 0 && this.light.open(best[0], best[1], x, z, y + 1) ? [x, z] : best;
   }
 
   /** Every window, for walls that are seen from outside too. */
@@ -394,6 +510,7 @@ export class Shell {
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
     const stain = (p: V3) => (chance(p[0], p[2], 17) < 0.035 ? 0.75 : 0);
     const dirt = this.dirt(piece);
+    const slushy = this.options.slush() > 0 ? this.doorsNear(piece) : [];
     const rink = this.rinks.get(piece);
     const step = TILE * (rink || (far && !glass.length) ? 8 : 2);
     const doors = this.plan.doors.filter((d) => Math.abs(heightOf(piece, d.x, d.z) - d.y) < 1 && (within(d.x, d.z) || within(d.x + d.ax, d.z + d.az)));
@@ -413,8 +530,18 @@ export class Shell {
       }
       // The floor reaches a step out of a door, the ceiling does not.
       const covered = (part: XZ[]) => doors.reduce((parts, d) => parts.flatMap((p) => around(d, p)), [part]).filter((p) => p.length > 2);
-      if (!rink && !glass.length) for (const part of covered(area)) build.shade(part.map(top));
-      // Squares of two tiles, so that light and dirt can change across the floor.
+      const whole = !rink && !glass.length;
+      if (whole) for (const part of covered(area)) {
+        build.shade(part.map(top));
+        build.polygon(overhead, part.map(top), to);
+      }
+      const [x0, x1, z0, z1] = boxOf(area.flat());
+      if (whole && !slushy.some((d) => d.x > x0 - SLUSH && d.x < x1 + SLUSH && d.z > z0 - SLUSH && d.z < z1 + SLUSH)) {
+        build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, 0.13, 0.17);
+        yield;
+        continue;
+      }
+      // Squares of two tiles, so that slush can thin out across the floor, and for the holes in a glass roof.
       const flat = area.map((p) => to([p[0], 0, p[1]]));
       const [u0, u1] = [Math.min(...flat.map((p) => p[0])), Math.max(...flat.map((p) => p[0]))];
       for (let a = Math.floor(u0 / step); a * step < u1; a++) {
@@ -427,10 +554,10 @@ export class Shell {
           area = square.map((p) => back(p[0], p[1]));
           const m = [square.reduce((s, p) => s + p[0], 0) / square.length, square.reduce((s, p) => s + p[1], 0) / square.length] as const;
           build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirt, 0.35 * chance(m[0], m[1], 3));
-          if (open(m[0], m[1])) continue;
+          if (whole || open(m[0], m[1])) continue;
           for (const part of area.some(([x, z]) => doors.some((d) => beyond(d, x, z))) ? covered(area) : [area]) {
             build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
-            if (rink || glass.length) build.shade(part.map(top));
+            build.shade(part.map(top));
           }
         }
         yield;
@@ -508,13 +635,18 @@ export class Shell {
 
   /** Salt, slush and footprints: strong inside the doors, thinning out over some fifteen metres. */
   private dirt(piece: Piece): (p: V3) => number {
-    const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
-    const doors = this.plan.doors.filter((d) => Math.abs(d.y - (piece.y ?? piece.slope![2])) < 2 && d.x > x0 - 16 && d.x < x1 + 16 && d.z > z0 - 16 && d.z < z1 + 16);
+    const doors = this.doorsNear(piece);
     const slush = this.options.slush();
     return ([x, , z]) => {
       const near = doors.reduce((best, d) => Math.min(best, Math.hypot(d.x - x, d.z - z)), 99);
       return Math.min(0.08 + 0.1 * chance(x, z, 8) + slush * Math.exp(-near / 5.5) * (0.6 + 0.7 * chance(x, z, 9)), 1);
     };
+  }
+
+  /** Public doors whose slush reaches a room. */
+  private doorsNear(piece: Piece): Door[] {
+    const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
+    return this.plan.doors.filter((d) => Math.abs(d.y - (piece.y ?? piece.slope![2])) < 2 && d.x > x0 - 16 && d.x < x1 + 16 && d.z > z0 - 16 && d.z < z1 + 16);
   }
 
   /** Treads at half height above and below the smooth slope that feet follow, so a foot never sinks in far. */
@@ -597,37 +729,27 @@ export class Shell {
       const [p, q] = [s.at(a, 0, out), s.at(b, 0, out)];
       build.upright(surface, p[0], p[2], q[0], q[2], [p[1] + slope * a + from, p[1] + slope * b + from], [p[1] + slope * a + to, p[1] + slope * b + to], a, dirt);
     };
-    const smudge = (p: V3) => 0.05 + 0.18 * chance(p[0], p[2], 21) * (p[1] < s.y + 1.3 ? 1 : 0.3);
     // Walls reach a little below the skirting's edge, above the ceiling and past their corners, or light shows through the joints.
     const roof = piece.h + 0.02;
-    const cover = function* (a: number, b: number, from: number, to: number): Generator<void> {
-      // Light is slow to work out: a long wall takes several frames.
-      if (b - a > 2 * PART) {
-        yield* cover(a, a + PART, from, to);
-        yield* cover(a + PART, b, from, to);
-        return;
-      }
+    const cover = (a: number, b: number, from: number, to: number) => {
       const plain = piece.use === "food" || piece.use === "library";
       const split = look.split ?? 1;
       const layers: [Surface, number][] = plain ? [] : [[look.lower ?? look.wall, split]];
       if (look.band !== undefined && !plain) layers.push([["paint", look.band], split + 0.09]);
       let foot = from;
       for (const [surface, top] of [...layers, [look.wall, roof] as [Surface, number]]) {
-        strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, smudge);
+        strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, 0.1);
         foot = Math.max(foot, Math.min(top, to));
       }
-      yield;
     };
     const drop = piece.kind === "stairs" ? -RISER : 0;
     strip(["rubber", look.base], -0.008, m + 0.008, drop, 0.1, 0.008, 0.25);
     // Floor and ceiling can end two centimetres before the wall. A narrow ledge goes under and over them.
     if (piece.kind !== "stairs") {
       const ledge = (up: number, o0: number, o1: number) => [s.at(0, up, o1), s.at(m, up + slope * m, o1), s.at(m, up + slope * m, o0), s.at(0, up, o0)];
-      build.inward = [-s.uz * 0.05, s.ux * 0.05];
       build.polygon(["rubber", look.base], ledge(-0.003, -0.01, 0.05), (p) => [p[0], p[2]], 0.25);
       // Not of paint, which is drawn a little towards the viewer and would show through the ceiling as a line.
       if (!this.rinks.has(piece)) build.polygon(this.overheadOf(piece), ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
-      build.inward = [0, 0];
     }
     const list = this.windows.get(n) ?? [];
     const shut = (a: number, b: number, from: number, to: number) => {
@@ -638,16 +760,16 @@ export class Shell {
       shut(at, w.from, drop, piece.h);
       shut(w.from, w.to, drop, w.sill);
       shut(w.from, w.to, w.head, piece.h);
-      yield* cover(at, w.from, 0.07, roof);
+      cover(at, w.from, 0.07, roof);
       // Windows stay level on a ramp: the wall around them overlaps by as much as the floor rises along half of one.
       const over = (Math.abs(slope) * (w.to - w.from)) / 2;
-      yield* cover(w.from, w.to, 0.07, w.sill + over);
-      yield* cover(w.from, w.to, w.head - over, roof);
+      cover(w.from, w.to, 0.07, w.sill + over);
+      cover(w.from, w.to, w.head - over, roof);
       this.window(build, s.moved(0, (slope * (w.from + w.to)) / 2), w);
       at = w.to;
       yield;
     }
-    yield* cover(at, m, 0.07, roof);
+    cover(at, m, 0.07, roof);
     shut(at, m, drop, piece.h);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
