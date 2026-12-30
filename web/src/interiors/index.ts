@@ -3,6 +3,7 @@ import { attribute, texture, uv } from "three/tsl";
 import planUrl from "../../../data/osm/indoor.json?url";
 import type { SurfaceMaterial, V3 } from "../materials/surface";
 import type { Module, World } from "../world/world";
+import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
@@ -20,6 +21,10 @@ export interface Indoor {
   floorAt(x: number, z: number, y: number): number | null;
   /** Light at a person's place: red, green and blue of lamps and walls, and the share of the sky that gets in. */
   lightAt(x: number, y: number, z: number): Light;
+  /** The first solid wall across the straight way between two places, for feet at height y, or null. */
+  between(x1: number, z1: number, x2: number, z2: number, y: number): Barrier | null;
+  /** The solid walls within `reach` metres of a place, for feet at height y. */
+  near(x: number, z: number, y: number, reach: number): Barrier[];
 }
 
 /** From outside, rooms show only this close to a door. */
@@ -35,7 +40,7 @@ const JUMP = 8;
  */
 export async function create(world: World): Promise<Module> {
   const group = new Group();
-  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1] };
+  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [] };
   let update: ((dt: number) => void) | null = null;
   let asked = false;
   return {
@@ -62,7 +67,8 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush });
   await breathe();
   world.solids.push(...solidsOf(plan, shell.blocks()));
-  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0) };
+  const { between, near } = new Barriers(plan);
+  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
   for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
