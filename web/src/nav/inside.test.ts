@@ -77,6 +77,23 @@ test.each<[string, number, Wishes]>([
 test("from beside any building the way goes round its corners", { timeout: 60000 }, () => {
   const beside: { x: number; y: number; z: number }[] = [];
   const { between, near } = nav.open!;
+  /** Whether drawn walls ring a spot all round, as they do the glass gallery of the Spo'pi Solar House: nobody ever stands there. */
+  const closed = (x: number, z: number) => {
+    const seen = new Set(["0,0"]);
+    const todo: [number, number][] = [[0, 0]];
+    while (todo.length) {
+      const [i, j] = todo.pop()!;
+      if (Math.hypot(i, j) > 40) return false;
+      const [ax, az] = [x + i / 2, z + j / 2];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const name = `${i + di},${j + dj}`;
+        if (seen.has(name) || between(ax, az, ax + di / 2, az + dj / 2, ground(ax, az))) continue;
+        seen.add(name);
+        todo.push([i + di, j + dj]);
+      }
+    }
+    return true;
+  };
   for (let x = -520; x <= 260; x += 9) for (let z = -330; z <= 330; z += 9) {
     const y = ground(x, z);
     if (near(x, z, y, 14).length && !near(x, z, y, 0.4).length && !footprints.some((ring) => contains([ring], x, z))) beside.push({ x, y, z });
@@ -88,15 +105,14 @@ test("from beside any building the way goes round its corners", { timeout: 60000
     let last = start;
     for (const p of nav.route(start, "ENA", { preferIndoor: false, stepFree: false }, ground)!.steps.flatMap((s) => s.points)) {
       if (walked > distance - 0.3) break;
-      if (between(last.x, last.z, p.x, p.z, last.y)) { wrong.push(`${start.x}, ${start.z} at ${last.x.toFixed(1)}, ${last.z.toFixed(1)}`); break; }
+      if (between(last.x, last.z, p.x, p.z, last.y)) { if (!closed(start.x, start.z)) wrong.push(`${start.x}, ${start.z} at ${last.x.toFixed(1)}, ${last.z.toFixed(1)}`); break; }
       walked += Math.hypot(p.x - last.x, p.z - last.z);
       last = p;
     }
   }
   console.log(wrong.length, "of", beside.length, "spots beside buildings begin through a wall:", wrong.join("; "));
   expect(beside.length).toBeGreaterThan(1000);
-  // A niche behind the Arts Building that no path leads to.
-  expect(wrong.length).toBeLessThanOrEqual(1);
+  expect(wrong).toEqual([]);
 });
 
 test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {
