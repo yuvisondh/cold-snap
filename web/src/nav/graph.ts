@@ -58,6 +58,8 @@ export interface Entrance {
   /** A residence door that needs a key. */
   private?: boolean;
   guess?: boolean;
+  /** The building model has no way in here. */
+  closed?: boolean;
 }
 
 export interface PathsFile {

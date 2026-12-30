@@ -14,7 +14,8 @@ import { lineOf } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
 /** Somebody stands anywhere in any building and asks for the way. It may use nothing but floors, doors, stairs and lifts. */
-const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
+const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../data/${path}`, import.meta.url), "utf8"));
+const plan: Plan = read("osm/indoor.json");
 const judge = new Judge(plan);
 const { floorAt } = judge.floors;
 const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
@@ -50,7 +51,7 @@ const say = (start: Start, to: string, { cause, x, y, z, at }: Fault) =>
 let walker: Walker;
 beforeAll(async () => {
   nav.rooms = rooms;
-  nav.open = openGround(buildings, ground);
+  nav.open = openGround(buildings, ground, read("campus/fronts.json"));
   ({ walker } = await campus({ floorAt, solids: solidsOf(plan, things), interiors: true, walls: rooms }));
 }, 60000);
 

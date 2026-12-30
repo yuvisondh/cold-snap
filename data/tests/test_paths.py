@@ -23,6 +23,13 @@ ROADS = json.loads((DATA / "osm" / "roads.json").read_text())
 PLACES = json.loads((DATA / "campus" / "places.json").read_text())
 CITY = {b["id"]: b for b in json.loads((DATA / "city" / "buildings.json").read_text())}
 NODES, EDGES = GRAPH["nodes"], GRAPH["edges"]
+# Where a model is closed and nobody gets by. Every line there is shut. The list may only get shorter: spot and metres around it.
+LOST = {
+    "Science Theatres, a small lift that the rooms leave out": (123.74, -147.91, 0.1),
+    "CCIT, a staircase that ends behind the walls of its porch": (-323.6, -220.5, 0.5),
+    "MacEwan, a walk above the outdoor stairs, inside the model": (-135, -31, 13),
+    "St. David's United Church, steps inside the City's shape of it": (435, -418, 4),
+}
 
 
 def xz(node):
@@ -58,9 +65,10 @@ def places_reached(place, usable):
 
 def test_graph_is_one_piece():
     assert len(NODES) > 1500 and len(EDGES) > 2000
-    # The two stops of a small lift in Science Theatres that the rooms leave out. Every line there is shut.
     alone = set(range(len(NODES))) - {n for e in EDGES if not e.get("shut") for n in (e["a"], e["b"])}
-    assert all(math.dist(xz(n), (123.74, -147.91)) < 0.1 for n in alone)
+    named = {why: {n for n in alone if math.dist(xz(n), (x, z)) < metres} for why, (x, z, metres) in LOST.items()}
+    assert all(named.values()), f"open again, take it off the list: {[why for why, there in named.items() if not there]}"
+    assert not (more := alone - set().union(*named.values())), [xz(n) for n in more]
     assert len(reach(0)) == len(NODES) - len(alone)
 
 
@@ -181,7 +189,9 @@ def test_outdoor_lines_enter_buildings_through_the_middle_of_a_door():
     load = door_lines.load
     paths = load("osm/paths.json")
     before = json.dumps(paths)
-    changed, left = door_lines.through_doors(paths, load("osm/openings.json"), load("osm/indoor.json"), load("city/buildings.json"), door_lines.Terrain())
+    openings, ground = load("osm/openings.json"), door_lines.Terrain()
+    walls = door_lines.Walls(load("campus/fronts.json"), openings, load("city/buildings.json"), ground)
+    changed, left = door_lines.through_doors(paths, openings, load("osm/indoor.json"), walls, ground)
     assert not changed and json.dumps(paths) == before
     assert len(left) <= 2  # a stub at MSC and one at ST end in a room without a door
 
@@ -253,3 +263,34 @@ def test_no_outdoor_line_crosses_an_upright_side_of_a_ramp():
     lines = {i: LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])]) for i, e in enumerate(EDGES) if e["kind"] != "indoor"}
     crossed = [(EDGES[i]["a"], EDGES[i]["b"]) for i, line in lines.items() if len(tree.query(line, predicate="intersects"))]
     assert not crossed, crossed
+
+
+def test_leading_lines_round_walls_again_changes_nothing():
+    paths = json.loads(json.dumps(GRAPH))
+    openings, buildings, ground = door_lines.load("osm/openings.json"), list(CITY.values()), door_lines.Terrain()
+    walls = door_lines.Walls(door_lines.load("campus/fronts.json"), openings, buildings, ground)
+    rooms = door_lines.Rooms(door_lines.load("osm/indoor.json"), ground)
+    assert not any(door_lines.round_walls(paths, walls, rooms)) and not door_lines.cut_off(paths)
+
+
+def test_no_outdoor_line_goes_through_a_drawn_wall():
+    """The walls that the building models draw where people stand, cut open at every door, and the City's where there is no
+    model. Bridges pass over them. A line that ends at a closed door ends in front of it."""
+    fronts, ground = door_lines.load("campus/fronts.json"), door_lines.Terrain()
+    walls = [(LineString([row[1:3], row[3:5]]), *row[5:7]) for row in fronts["walls"]]
+    for b in CITY.values():
+        if "over" not in b and b["id"] not in fronts["shapes"]:
+            walls += [(LineString([(p[0], p[2]) for p in face]), min(p[1] for p in face), max(p[1] for p in face))
+                      for face in b["faces"] if Polygon([(p[0], p[2]) for p in face]).area < 0.01]
+    tree = STRtree([w for w, *_ in walls])
+    through = []
+    for e in EDGES:
+        if "in" in e or e.get("shut") or (e.get("layer") and e["on"] != "plaza"):
+            continue
+        line = LineString(walked(e))
+        for i in tree.query(line, predicate="intersects"):
+            wall, low, high = walls[i]
+            spot = line.intersection(wall).representative_point()
+            if low < ground(spot.x, spot.y) + 2 and high > ground(spot.x, spot.y) + 0.6:
+                through.append((e["on"], xz(e["a"]), xz(e["b"]), (round(spot.x, 1), round(spot.y, 1))))
+    assert not through, f"{len(through)}: {through[:20]}"
