@@ -462,6 +462,10 @@ def main():
     add_by_hand(graph, known["links"])
     for row in known["noWheels"]:
         next(e for e in graph.edges if {e["a"], e["b"]} == set(row["nodes"]))["noWheels"] = True
+    for row in known["bends"]:
+        edge = next(e for e in graph.edges if [e["a"], e["b"]] == row["nodes"])
+        edge["line"][1:-1] = row["points"]
+        edge["m"] = LineString(edge["line"]).length
     for e in graph.edges:
         if "in" not in e and {e["a"], e["b"]} & {d["node"] for d in known["notBuilt"]}:
             e["shut"] = True

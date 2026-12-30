@@ -419,6 +419,9 @@ def fences():
                 if math.dist(t["points"][0], (x, z)) < 0.5:
                     kind = style
             out.append({"k": kind if kind in ("chain_link", "tall_link", "railing", "metal", "wire", "guard", "hand") else "chain_link", "p": flat(LineString(t["points"]).simplify(0.1).coords)})
+    # People walk through a gate, unless it is locked, private or for emergencies.
+    gates = unary_union([Point(t["points"][0]).buffer(0.8) for t in read("osm/street.json") if t["kind"] == "barrier=gate"
+                         and t["tags"].get("access") not in ("private", "no") and "yes" not in (t["tags"].get("locked"), t["tags"].get("emergency"))])
     # What was measured by hand replaces the map's line beside it.
     by_hand = unary_union([LineString(p).buffer(2.5) for _, p, *_ in (*studied.RUNS, *studied.MAPPED_RUNS)])
     kept = []
@@ -426,7 +429,7 @@ def fences():
         line = LineString(list(zip(run["p"][::2], run["p"][1::2])))
         if not CORE.buffer(700).intersects(line):
             continue
-        rest = line.difference(by_hand)
+        rest = line.difference(by_hand | gates)
         kept += [{**run, "p": flat(part.coords)} for part in getattr(rest, "geoms", [rest]) if part.length > 1.5]
     return kept
 

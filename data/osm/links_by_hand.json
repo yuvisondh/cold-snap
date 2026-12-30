@@ -20,6 +20,9 @@
     {"node": 12215142012, "why": "MSC, east side. The floor behind lies 1.8 m over the ground outside, and no steps are drawn. Waits for the true floors of MacEwan."},
     {"node": 12215142007, "why": "MSC, east side, by MacEwan Hall. The same floor, 1.3 m over the ground."}
   ],
+  "bends": [
+    {"nodes": [12058737289, 6239510079], "points": [[84.3, 42.9]], "why": "From the raised walk to PF towards AD. The map goes straight over the walk's east parapet, which photographs show. The way goes round its lower end."}
+  ],
   "noWheelsNote": "Corridors without steps on the map that need a flight in the model, because doors at ground height hold both ends. The real corridor may well be step-free, but step-free routes must not lead over a flight.",
   "noWheels": [
     {"nodes": [279226416, 12255708724], "why": "CHE, from the bridge to the Arts Parkade down to the corridor, 2.2 m in 12 m."},
