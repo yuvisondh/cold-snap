@@ -103,7 +103,9 @@ def build(b):
     b.blocks.clear()
     upper = b.block(hall.outline, TOP, foot=FIRST, parapet=0.3, material=SILVER)
     cross = [abs(a[0] - c[0]) < 1 and 20 < abs(a[1] - c[1]) < 30 for a, c in zip(upper.outline, upper.outline[1:] + upper.outline[:1])]
-    lower = b.block(city.offset(upper.outline, [-2.2 if x else -0.7 for x in cross]), FIRST, parapet=0.0, material=DARK)
+    # A public walk runs under the south edge.
+    walk = [min(a[1], c[1]) > 352 for a, c in zip(upper.outline, upper.outline[1:] + upper.outline[:1])]
+    lower = b.block(city.offset(upper.outline, [-2.2 if x else -2.9 if w else -0.7 for x, w in zip(cross, walk)]), FIRST, parapet=0.0, material=DARK)
     lower.roofed = True
     lobby = b.block([(-577.0, 283.0), (-564.6, 283.0), (-564.6, 296.0), (-577.0, 296.0)], 3.85, parapet=0.0, material=DARK)
     # The long white canopy towards the turning circle.
