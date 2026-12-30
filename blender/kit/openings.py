@@ -10,6 +10,10 @@ from .city import ROOT, inside, newell
 FILE = ROOT / "data/osm/openings.json"
 INSIDE = 3.0  # Holes for public doors reach this far in, because many entrances are set back.
 HEAD = 2.1  # Whatever hangs higher than this over the way, such as a canopy, stays.
+STEP = 0.2  # A doorstep whose top is less than this above the sill is brought down to it, REACH metres out of the door.
+REACH = 2.0
+RIM = 0.06  # And that much wider than the hole, because our floor is as wide as the frame.
+FLUSH = 0.005  # That far below the floor of our room, or the two would flicker.
 
 
 def cut(building):
@@ -23,9 +27,10 @@ def cut(building):
     for o in rows:
         if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
             continue
-        faces, seen, metals = [], {}, {}
+        faces, seen, metals = _doorstep(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}
+        far = REACH if faces else o["depth"] / 2
         for face in building.mesh.faces:
-            kept = _outside(face, o)
+            kept = _outside(face, o, far if max(p[1] for p in face[1]) < o["y"] + STEP else o["depth"] / 2)
             faces += [face] if kept is None else kept
             if kept is not None and o["kind"] == "door":
                 _look(face[1], o, seen)
@@ -64,40 +69,99 @@ def _local(o, x, z):
     return dx * o["az"] - dz * o["ax"], dx * o["ax"] + dz * o["az"]
 
 
-def _outside(face, o):
-    """The pieces of a face outside the box, or None when they do not meet."""
-    material, points, uvs, edge, dirt, rnd, normals, body = face
+def _doorstep(faces, o):
+    """What replaces a doorstep that would stand up in the door or lie in one plane with our floor: the same surface as wide
+    as the hole and level with the sill, and the sides that show where the rest of the step goes on."""
+    levels = {}
+    for face in faces:
+        heights = [p[1] - o["y"] for p in face[1]]
+        if min(heights) > -FLUSH and max(heights) < STEP and newell(face[1])[0][1] > 0.9 and _near(face, o):
+            _, ring = _clip(_corners(face, o), _sides(o, REACH))
+            if ring:
+                levels.setdefault(round(heights[0], 3), []).append((face, ring))
+    out, done = [], []
+    for height, parts in sorted(levels.items(), reverse=True):
+        # Rails and thresholds are smaller than any step.
+        if sum(newell([tuple(c[3:6]) for c in ring])[1] for _, ring in parts) < 0.3:
+            continue
+        low = -FLUSH - 0.003 * len({h for h, _ in done})
+        for face, ring in parts:
+            middle = sum(ring) / len(ring)
+            if any(inside([(c[0], c[1]) for c in r], *middle[:2]) for _, r in done):
+                continue  # The bed under a slab.
+            out += _pieces(face, [np.array([*c[:2], low, c[3], o["y"] + low, *c[5:]]) for c in ring])
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                for axis, limit in ((0, -o["width"] / 2 - RIM), (0, o["width"] / 2 + RIM), (1, REACH)):
+                    if abs(a[axis] - limit) < 1e-5 and abs(b[axis] - limit) < 1e-5:
+                        out.append(_side(face, a, b, o["y"] + low, middle))
+        done += [(height, ring) for _, ring in parts]
+    return out
+
+
+def _side(face, a, b, y, middle):
+    """An upright face between the edge from a to b and the height y, turned towards the middle of the hole."""
+    along = math.hypot(b[3] - a[3], b[5] - a[5])
+    points, uvs = [(a[3], y, a[5]), (b[3], y, b[5]), tuple(b[3:6]), tuple(a[3:6])], [(0, y), (along, y), (along, b[4]), (0, a[4])]
+    normal, _ = newell(points)
+    if normal[0] * (middle[3] - a[3]) + normal[2] * (middle[5] - a[5]) < 0:
+        points, uvs = points[::-1], uvs[::-1]
+    return (face[0], points, uvs, 0.0, a[9], face[5], None, face[7])
+
+
+def _near(face, o):
+    """Whether a face may meet the hole."""
     reach = o["width"] / 2 + INSIDE
-    if all(abs(p[0] - o["x"]) > reach for p in points) and (min(p[0] for p in points) > o["x"] or max(p[0] for p in points) < o["x"]):
-        return None
-    if all(abs(p[2] - o["z"]) > reach for p in points) and (min(p[2] for p in points) > o["z"] or max(p[2] for p in points) < o["z"]):
-        return None
-    low, high = o["y"] + 0.03, o["y"] + o["height"]
-    bottom = min(p[1] for p in points)
-    if bottom >= high or max(p[1] for p in points) <= low:
-        return None
-    n = len(points)
-    flat = [_local(o, p[0], p[2]) for p in points]
-    if bottom > o["y"] + HEAD and max(abs(d) for _, d in flat) > 0.5 and max(d for _, d in flat) - min(d for _, d in flat) > 0.3:
-        return None
-    each = lambda v: list(v) if isinstance(v, (tuple, list)) else [v] * n
+    return all(min(p[k] for p in face[1]) < o[axis] + reach and max(p[k] for p in face[1]) > o[axis] - reach for k, axis in ((0, "x"), (2, "z")))
+
+
+def _corners(face, o):
+    """The outline of a face with everything that is blended along a cut: across, out, height, place, uv, edge, dirt, normal."""
+    _, points, uvs, edge, dirt, _, normals, _ = face
+    each = lambda v: list(v) if isinstance(v, (tuple, list)) else [v] * len(points)
     edge, dirt = each(edge), each(dirt)
-    # Corner: across, out, height, then everything that is blended along a cut.
-    ring = [np.array([*flat[i], points[i][1], *points[i], *uvs[i], edge[i], dirt[i], *(normals[i] if normals else ())], float) for i in range(n)]
+    return [np.array([*_local(o, p[0], p[2]), p[1], *p, *uvs[i], edge[i], dirt[i], *(normals[i] if normals else ())], float) for i, p in enumerate(points)]
+
+
+def _pieces(face, ring):
+    """An outline made into faces of at most four corners."""
+    material, *_, rnd, normals, body = face
+    parts = [[ring[0], *ring[i:i + 3]] for i in range(1, len(ring) - 1, 2)]
+    return [(material, [tuple(c[3:6]) for c in part], [tuple(c[6:8]) for c in part], tuple(c[8] for c in part), tuple(c[9] for c in part), rnd,
+             [tuple(c[10:13]) for c in part] if normals else None, body) for part in parts]
+
+
+def _sides(o, far):
+    side = o["width"] / 2 + (RIM if far == REACH else 0)
+    return (0, -side, -1), (0, side, 1), (1, -max(o["depth"] / 2, INSIDE if o["kind"] == "door" else 0), -1), (1, far, 1)
+
+
+def _clip(ring, limits):
+    """What lies beyond each limit, and what is left within all of them."""
     out = []
-    for axis, limit, sign in ((0, -o["width"] / 2, -1), (0, o["width"] / 2, 1), (1, -max(o["depth"] / 2, INSIDE if o["kind"] == "door" else 0), -1), (1, o["depth"] / 2, 1), (2, low, -1), (2, high, 1)):
+    for axis, limit, sign in limits:
         beyond, ring = _split(ring, axis, limit, sign)
         if len(beyond) > 2:
             out.append(beyond)
         if len(ring) < 3:
-            return None
-    pieces = []
-    for p in out:
-        for i in range(1, len(p) - 1, 2):
-            part = [p[0], *p[i:i + 3]]
-            pieces.append((material, [tuple(c[3:6]) for c in part], [tuple(c[6:8]) for c in part], tuple(c[8] for c in part),
-                           tuple(c[9] for c in part), rnd, [tuple(c[10:13]) for c in part] if normals else None, body))
-    return pieces
+            return out, []
+    return out, ring
+
+
+def _outside(face, o, far):
+    """The pieces of a face outside the box, or None when they do not meet."""
+    points = face[1]
+    if not _near(face, o):
+        return None
+    low, high = o["y"] + (-FLUSH if o["kind"] == "door" else 0.03), o["y"] + o["height"]
+    bottom = min(p[1] for p in points)
+    if bottom >= high or max(p[1] for p in points) <= low:
+        return None
+    ring = _corners(face, o)
+    outwards = [c[1] for c in ring]
+    if bottom > o["y"] + HEAD and max(map(abs, outwards)) > 0.5 and max(outwards) - min(outwards) > 0.3:
+        return None
+    out, ring = _clip(ring, (*_sides(o, far), (2, low, -1), (2, high, 1)))
+    return [piece for part in out for piece in _pieces(face, part)] if ring else None
 
 
 def _split(ring, axis, limit, sign):

@@ -1,0 +1,72 @@
+"""The holes cut into building models for public doors, tried on small made-up fronts."""
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[2] / "blender"))
+openings = pytest.importorskip("kit.openings")
+newell = openings.newell
+
+# A door that looks south: across is x, out is z, and its sill is at 0.
+DOOR = {"kind": "door", "x": 0, "y": 0, "z": 0, "ax": 0, "az": 1, "width": 2.4, "height": 2.5, "depth": 2.0}
+
+
+def face(material, points):
+    return (material, points, [(p[0], p[2]) for p in points], 0.0, 0.0, 0.5, None, False)
+
+
+def box(material, x0, x1, y0, y1, z0, z1):
+    a, b, c, d = (x0, z0), (x1, z0), (x1, z1), (x0, z1)
+    up = lambda p, q: [(p[0], y0, p[1]), (q[0], y0, q[1]), (q[0], y1, q[1]), (p[0], y1, p[1])]
+    level = lambda y, ring: [(x, y, z) for x, z in ring]
+    sides = [up(d, c), up(c, b), up(b, a), up(a, d)]
+    return [face(material, s) for s in (*sides, level(y1, (d, c, b, a)), level(y0, (a, b, c, d)))]
+
+
+def front(top=6):
+    return [face("glass#223344", [(-5, -1, 0), (5, -1, 0), (5, top, 0), (-5, top, 0)])]
+
+
+@pytest.fixture
+def cut(tmp_path, monkeypatch):
+    def run(faces):
+        file = tmp_path / "openings.json"
+        file.write_text(json.dumps([DOOR]))
+        monkeypatch.setattr(openings, "FILE", file)
+        building = SimpleNamespace(faces=[[(-9, -9, -9), (9, 9, 9)]], mesh=SimpleNamespace(faces=faces), frames=Counter())
+        doors = openings.cut(building)
+        return building.mesh.faces, doors
+    return run
+
+
+def level(faces, x, z, up=True):
+    """Heights of the level faces above or below a spot, highest first."""
+    return sorted((f[1][0][1] for f in faces if (newell(f[1])[0][1] > 0.9 if up else newell(f[1])[0][1] < -0.9) and openings.inside([(p[0], p[2]) for p in f[1]], x, z)), reverse=True)
+
+
+def test_helpers_face_outwards():
+    faces = box("precast#aaaaaa", -1, 1, 0, 1, 0, 1)
+    assert [round(newell(f[1])[0][k]) for f, k in zip(faces, (2, 0, 2, 0, 1, 1))] == [1, 1, -1, -1, 1, -1]
+
+
+def test_a_step_that_stands_too_high_is_brought_down_to_the_sill(cut):
+    faces, _ = cut(front() + box("precast#aaaaaa", -3, 3, -0.4, 0.08, 0, 1.4))
+    for z in (0.1, 0.9, 1.3):
+        assert level(faces, 0.1, z)[0] == pytest.approx(-0.005), z
+        assert level(faces, 1.5, z)[0] == pytest.approx(0.08), z
+    # The step has sides where it was cut, and nothing of it stands up in the way.
+    sides = [f for f in faces for x in (-1.26, 1.26) if all(abs(p[0] - x) < 1e-6 for p in f[1])]
+    assert sum(newell(f[1])[1] for f in sides) == pytest.approx(2 * 1.4 * 0.085, abs=1e-3)
+    assert all(newell(f[1])[0][0] * f[1][0][0] < 0 for f in sides)
+    assert not [f for f in faces if max(p[1] for p in f[1]) > 0 and min(abs(p[0]) for p in f[1]) < 1.19 and max(p[1] for p in f[1]) < 0.2 and abs(newell(f[1])[0][1]) < 0.1]
+
+
+def test_a_low_step_and_a_threshold_do_not_share_a_plane_with_our_floor(cut):
+    faces, _ = cut(front() + box("precast#aaaaaa", -2, 2, -0.4, -0.011, 0, 0.5) + box("metal#b4b6b6", -2, 2, -0.011, 0.013, 0, 0.1))
+    assert level(faces, 0.1, 0.05) == [pytest.approx(-0.011)]
+    faces, _ = cut(front() + box("precast#aaaaaa", -2, 2, -0.4, -0.001, 0, 0.5))
+    assert level(faces, 0.1, 0.05) == [pytest.approx(-0.005)]
