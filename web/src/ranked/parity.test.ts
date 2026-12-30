@@ -26,6 +26,8 @@ asked = json.load(sys.stdin)
 marks = {q.id: [score.mark(q, t) for t in asked["texts"][q.id]] for q in lists.values()}
 answers = {q.id: {e: [q.est[e], e in q.ai, e in q.gems] for e in q.group} for q in lists.values()}
 points = [score.points(*row) for row in asked["points"]]
+title = score.read_table(example)[0]
+for q in lists.values(): q.head["day"] = "1" if q.head["question"] in title else ""  # on whichever day they stand now
 qs = [q for q in lists.values() if q.head.get("day") == "1"]
 people, _ = score.read_answers(example, qs)
 score.lists = lambda: lists
