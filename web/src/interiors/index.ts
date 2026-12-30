@@ -148,7 +148,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     [last.x, last.z] = [x, z];
     const away = (d: Door) => Math.hypot(d.x - x, d.z - z);
     const door = inside ? null : plan.doors.reduce((a, b) => (away(b) < away(a) ? b : a));
-    if (door && !inner.visible && away(door) > PREPARE) return;
+    if (door && !inner.visible && away(door) > PREPARE) return rooms.update([], [], false);
     if (!shell.sheet) paint();
 
     // Snow on the ground means salt and slush on the floors. Rooms are made again when that changes.
