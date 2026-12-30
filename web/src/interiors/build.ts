@@ -18,7 +18,7 @@ export interface Part {
 export type Baked = Map<string, Part>;
 
 /** Families that a phone draws as plain paint, to save draws. */
-const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile", "floortile"]);
+const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile"]);
 
 /** The family of faces that nobody sees. They keep the sun out of the rooms. */
 export const SHADE = "shade";
