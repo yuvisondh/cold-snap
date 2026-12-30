@@ -42,7 +42,8 @@ class Entrance:
         for middle, side in ((west, 1), (east, -1)):
             nose = ring((middle, tip - half * way), half, turn + 90 * side * way, turn - 90 * side * way, 12)
             fin = block(b, [*nose, (middle + half * side, inner), (middle + (half + 1.55) * side, inner),
-                            (middle + (half + 1.55) * side, core), (middle - half * side, core)], 17.05, 0.25)
+                            (middle + (half + 1.55) * side, core), (middle - half * side, core)], 17.05, 0.25,
+                        0.5 - FLOOR if way > 0 else None)  # On the plaza side the ground lies lower than the City's survey says.
             fin.bend = 40
             self.fins.append((fin, abs(front - (tip - half * way)), abs(inner - (tip - half * way))))
 
