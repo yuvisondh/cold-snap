@@ -795,7 +795,9 @@ export class Shell {
     // A strip that leans back behind the foot of the wall, or the sun would draw a line of light along the skirting. Those of longer walls
     // cover the short walls beside them. Far away nobody sees that line, unless the wall is so long that its end is near.
     const strips = m > (far ? CELL : 2 * SEAL);
-    if (strips) build.shade([s.at(-SEAL, drop - SEAL - slope * SEAL, -SEAL), s.at(m + SEAL, slope * (m + SEAL) + drop - SEAL, -SEAL), s.at(m, slope * m + 0.3, 0), s.at(0, 0.3, 0)]);
+    // Phones keep far shadows in steps of 21 cm. There the strip reaches further into the wall, short of the facade.
+    const deep = this.options.simple ? (kind === Edge.Outer ? 0.2 : 0.3) : SEAL;
+    if (strips) build.shade([s.at(-SEAL, drop - SEAL - slope * SEAL, -deep), s.at(m + SEAL, slope * (m + SEAL) + drop - SEAL, -deep), s.at(m, slope * m + 0.3, 0), s.at(0, 0.3, 0)]);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
