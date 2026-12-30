@@ -1,5 +1,5 @@
-import { AnalyticLightNode, Light, type BufferGeometry, type NodeBuilder } from "three/webgpu";
-import { attribute, cameraViewMatrix, float, Fn, If, mix, normalWorld, normalWorldGeometry, positionWorld, property, vec4 } from "three/tsl";
+import { AnalyticLightNode, Light, type BufferGeometry, type NodeBuilder, type Texture, Vector3 } from "three/webgpu";
+import { attribute, cameraViewMatrix, float, Fn, If, mix, normalWorld, normalWorldGeometry, positionWorld, property, texture, uniformArray, varying, vec4 } from "three/tsl";
 import { shared } from "../world/shared";
 import type { Bounce } from "./bounce";
 import { mapUv, type CampusMap } from "./campus";
@@ -56,12 +56,37 @@ interface LightingContext {
   lightingModel: { indirectRadiance(at: Surroundings, builder: NodeBuilder): void };
 }
 
-/** Whether a surface carries light worked out for its room. */
-export const hasRoomLight = (builder: NodeBuilder): boolean => !!(builder as unknown as { geometry?: BufferGeometry }).geometry?.hasAttribute("indoor");
+/**
+ * What the geometry of rooms brings along in `userData.rooms`. Its `sheet` attribute says where in the picture a
+ * surface finds its light: red the lamps, green the share of the sky, each as a square root, blue and alpha the way
+ * (x, z) to the windows, shorter the more they lie around or above. The last byte of `tint` holds 63 times how much of
+ * that arrives, times four, plus the number of the lamps' colour.
+ */
+export interface RoomLight { picture: Texture; lamps: readonly (readonly [r: number, g: number, b: number])[] }
 
-/** Light inside a building: from the surface itself, or from the person's place for things standing under the same roof. */
-function indoorLight(builder: NodeBuilder, campus: CampusMap): Vec4 {
-  if (hasRoomLight(builder)) return attribute("indoor", "vec4") as unknown as Vec4;
+const roomLight = (builder: NodeBuilder) => (builder as unknown as { geometry?: BufferGeometry }).geometry?.userData.rooms as RoomLight | undefined;
+
+/** Whether a surface carries light worked out for its room. */
+export const hasRoomLight = (builder: NodeBuilder): boolean => !!roomLight(builder);
+
+/** Share of the sun that comes in through a window and is still there after its first bounce. */
+const BOUNCED = 0.35;
+
+/** Light in a room: lamps, sunlight thrown back by floor and walls, and the share of the sky. */
+function lightOfRoom({ picture, lamps }: RoomLight): Vec4 {
+  const packed = attribute<"vec4">("tint", "vec4").a.mul(255).round();
+  const share = packed.div(4).floor().div(63);
+  const colour = uniformArray(lamps.map((c) => new Vector3(...c)), "vec3").element(packed.mod(4).toInt()) as unknown as Vec3;
+  const arrives = varying(vec4(colour.mul(share), share)) as unknown as Vec4;
+  const kept = texture(picture, attribute<"vec2">("sheet", "vec2")).toVar();
+  const way = kept.ba.mul(2).sub(1).toVar();
+  const sky = kept.g.mul(kept.g).mul(arrives.a).toVar();
+  const sun = way.dot(shared.sunDirection.xz).max(0).add(way.length().oneMinus().max(0).mul(shared.sunDirection.y.max(0)));
+  return vec4(arrives.rgb.mul(kept.r.mul(kept.r)).add(shared.sunColour.mul(sun.mul(sky).mul(BOUNCED))), sky) as unknown as Vec4;
+}
+
+/** Light for things standing under a roof: that of the person's place. */
+function indoorLight(campus: CampusMap): Vec4 {
   const roof = campus.map.sample(mapUv(positionWorld.xz)).level(float(0)).b;
   return roof.greaterThan(positionWorld.y.add(0.5)).select(light.indoor, vec4(0, 0, 0, -1)) as unknown as Vec4;
 }
@@ -94,7 +119,9 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     sunPart.assign(directDiffuse.add(directSpecular));
 
     const normal = normalWorld as unknown as Vec3;
-    lamps.shine(
+    const room = roomLight(builder);
+    // Street lamps stay outside.
+    if (!room) lamps.shine(
       place,
       normal,
       (toLamp, colour) => lights.setupDirectLight(builder, this, { lightDirection: toLamp, lightColor: colour }),
@@ -102,9 +129,13 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     );
     directPart.assign(directDiffuse.add(directSpecular));
 
-    const outside = bounce ? bounce.at(place, normal) : vec4(mix(shared.groundLight, shared.skyLight, normal.y.mul(0.5).add(0.5)), 1);
-    const inside = indoorLight(builder, campus);
     const around = Fn(() => {
+      if (room) {
+        const inside = lightOfRoom(room);
+        return vec4(inside.rgb.add(shared.skyLight.mul(inside.a)), inside.a);
+      }
+      const outside = bounce ? bounce.at(place, normal) : vec4(mix(shared.groundLight, shared.skyLight, normal.y.mul(0.5).add(0.5)), 1);
+      const inside = indoorLight(campus);
       const found = vec4(0).toVar();
       // Under a roof the outdoor probes know nothing. Rooms bring their own light and a share of the sky.
       If(inside.a.lessThan(0), () => {
@@ -122,7 +153,7 @@ class CampusLightNode extends AnalyticLightNode<CampusLight> {
     };
     // Glass and puddles outdoors ask for more. A puddle lies near the viewer, and what stands beside it must join its
     // image there, so it first looks for what the ray strikes, once per pixel. Glass must above all keep lines straight.
-    const real = !mirror || hasRoomLight(builder) ? {} : (builder.material as { poolNode?: unknown }).poolNode ? {
+    const real = !mirror || room ? {} : (builder.material as { poolNode?: unknown }).poolNode ? {
       hit: (direction: Vec3) => mirror.hit(direction),
       mirror: (direction: Vec3, roughness: Float, hit: Vec4) => mirror.look(direction, roughness, hit),
     } : {

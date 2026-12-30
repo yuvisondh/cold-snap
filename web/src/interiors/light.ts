@@ -1,4 +1,5 @@
 import type { Light, V3 } from "./build";
+import type { Values } from "./lightsheet";
 import { boxOf, contains, Edge, heightOf, type Piece, type Plan } from "./plan";
 
 export interface Lamp { x: number; y: number; z: number; colour: V3; /** Strength against one ceiling panel. */ power: number }
@@ -68,14 +69,28 @@ export class RoomLight {
     this.openings.add(opening.x, opening.z, opening);
   }
 
-  at = (x: number, y: number, z: number, nx: number, ny: number, nz: number): Light => {
+  at = (x: number, y: number, z: number, nx: number, ny: number, nz: number): Light => this.gather(x, y, z, nx, ny, nz).light;
+
+  /** The same without the colour of the lamps, and with the way to the windows. */
+  values = (x: number, y: number, z: number, nx: number, ny: number, nz: number): Values => {
+    const { light, lamps, way } = this.gather(x, y, z, nx, ny, nz);
+    return [lamps, light[3], ...way];
+  };
+
+  /** Whether two places of about the same height see each other. */
+  open(x1: number, z1: number, x2: number, z2: number, y: number): boolean {
+    return !this.hidden(x1, z1, x2, z2, y);
+  }
+
+  private gather(x: number, y: number, z: number, nx: number, ny: number, nz: number): { light: Light; lamps: number; way: readonly [x: number, z: number] } {
     // Walls and floor give back about a third; ceilings see mostly the bright floor.
     let [r, g, b, sky] = [0.05, 0.05, 0.05, 0];
+    let [lamps, east, south] = [0.05, 0, 0];
     // Start a little off the surface, so a wall does not shade itself.
     const [px, pz] = [x + nx * 0.06, z + nz * 0.06];
     if (this.even.some(({ piece, box }) => px > box[0] && px < box[1] && pz > box[2] && pz < box[3] && y > piece.y! - 0.3 && contains(piece.rings, px, pz))) {
       const share = ny > 0.5 ? 1 : ny < -0.5 ? 0.62 : 0.8;
-      return [2.5 * share, 2.6 * share, 2.75 * share, 0.02];
+      return { light: [2.5 * share, 2.6 * share, 2.75 * share, 0.02], lamps: 2.6 * share, way: [0, 0] };
     }
     for (const lamp of this.lamps.near(x, z)) {
       const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
@@ -95,6 +110,7 @@ export class RoomLight {
       r += lamp.colour[0] * all;
       g += lamp.colour[1] * all;
       b += lamp.colour[2] * all;
+      lamps += all;
     }
     for (const o of this.openings.near(x, z)) {
       const [dx, dy, dz] = [o.x - x, o.y - y, o.z - z];
@@ -103,10 +119,13 @@ export class RoomLight {
       const from = Math.max(-(dx * o.nx + dy * o.ny + dz * o.nz) / d, 0);
       if (!from || Math.abs(dy) > 12 || this.hidden(px, pz, o.x + o.nx * 0.1, o.z + o.nz * 0.1, y)) continue;
       const onto = Math.max((dx * nx + dy * ny + dz * nz) / d, 0);
-      sky += (o.area * from * (onto + 0.12)) / (Math.PI * d2 + o.area);
+      const share = (o.area * from * (onto + 0.12)) / (Math.PI * d2 + o.area);
+      sky += share;
+      east -= o.nx * share;
+      south -= o.nz * share;
     }
-    return [r, g, b, Math.min(sky, 0.9)];
-  };
+    return { light: [r, g, b, Math.min(sky, 0.9)], lamps, way: sky ? [east / sky, south / sky] : [0, 0] };
+  }
 
   /** Whether a wall stands between two points of the same room height. */
   private hidden(x1: number, z1: number, x2: number, z2: number, y: number): boolean {

@@ -14,7 +14,7 @@ function* square(name: string, families = ["paint"]): Generator<void, Baked> {
   }
   const part = (): Part => ({
     position: new Float32Array(9).fill(Number(name)), normal: new Float32Array(9), uv: new Float32Array(6),
-    tint: new Uint8Array(12), color: new Uint8Array(12), indoor: new Float32Array(12), index: new Uint32Array([0, 1, 2]),
+    tint: new Uint8Array(12), color: new Uint8Array(12), sheet: new Uint16Array(6), index: new Uint32Array([0, 1, 2]),
   });
   return new Map(families.map((family) => [family, part()]));
 }

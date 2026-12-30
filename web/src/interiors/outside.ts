@@ -32,7 +32,7 @@ export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: 
 }
 
 function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
-  const build = new Builder(() => [0, 0, 0, 0]);
+  const build = new Builder();
   const flat = (p: V3): UV => [p[0], p[2]];
   for (const { y, h, ring, ends, frames, wall } of outsides) {
     // A connector is small: its walls and roof share one material, each with its own colour.
@@ -88,7 +88,7 @@ function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x:
   return [...build.done()].map(([material, part]) => {
     const geometry = whole(join([part]));
     // Only rooms carry their own light.
-    geometry.deleteAttribute("indoor");
+    geometry.deleteAttribute("sheet");
     return { material, geometry, seen: Infinity };
   });
 }
