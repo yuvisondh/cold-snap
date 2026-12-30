@@ -1,3 +1,4 @@
+import { Barriers } from "./barriers";
 import { Builder, chance, Spot, type Baked, type Surface, type UV, type V3, type XZ } from "./build";
 import { along, thing, THINGS } from "./dress";
 import { furnish, REACH } from "./furnish";
@@ -32,6 +33,8 @@ const SEAL = 0.12;
 const OVER = SEAL + 0.05;
 const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
+/** Metres that stay free in front of what stands along a wall. */
+const WAY = 2;
 /** Things a phone does without. */
 const SMALL = new Set(["clock", "safety", "radiator", "ledge"]);
 /** Things that people walk through or behind. */
@@ -75,6 +78,8 @@ export class Shell {
   /** The square being made. */
   private square = "";
   readonly lifts: LiftDoor[];
+  /** The walls alone, to see how wide a corridor is. */
+  private readonly barriers: Barriers;
   /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
   sheet: Sheet | null = null;
   private readonly cells = new Map<string, Cell>();
@@ -113,6 +118,7 @@ export class Shell {
     this.lifts.forEach((l, i) => this.cell(l.x, l.z).lifts.push(i));
     this.findBridges();
     this.findCorners();
+    this.barriers = new Barriers(plan);
     plan.walls.forEach((w, n) => this.arrange(w, n));
     for (const n of this.things.keys()) for (const name of new Set(this.thingsOf(n).map((t) => t.square))) this.cells.get(name)!.things.push(n);
     for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
@@ -459,6 +465,11 @@ export class Shell {
         const [x, , z] = s.at(u, 0, 0);
         return Math.hypot(d.x - x, d.z - z) > 2.5;
       })))
+      // Whoever walks by keeps a way: nothing deep stands in a narrow corridor.
+      .filter(({ word, from }) => piece.slope || THINGS[word]!.deep < 0.3 || [from, from + THINGS[word]!.wide].every((u) => {
+        const [[x, , z], [ex, , ez]] = [s.at(u, 0, 0.05), s.at(u, 0, THINGS[word]!.deep + WAY)];
+        return !this.barriers.between(x, z, ex, ez, piece.y!);
+      }))
       // Beside a ramp things hang level, above the rail.
       .map(({ word, from }) => (piece.slope ? { word, from, up: slope * (from + THINGS[word]!.wide / 2) + 0.12 } : { word, from }));
     if (free.length) this.things.set(n, free);
