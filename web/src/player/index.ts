@@ -93,8 +93,8 @@ export function onStep(listener: StepListener): () => void {
   return () => steppers.delete(listener);
 }
 
-/** Walks the person along a line of points at a jog. */
-export function walkTo(points: { x: number; z: number }[]): void {
+/** Walks the person along a line of points at a jog. Where the line goes up or down in one place it waits for the lift. */
+export function walkTo(points: { x: number; y?: number; z: number }[]): void {
   follow = points.length > 1 ? new Follow(points) : null;
 }
 
@@ -253,7 +253,8 @@ class Walk {
   move({ x, z, heading, y }: { x: number; z: number; heading: number; y?: number }): boolean {
     const { walker } = this;
     if (!walker) return false;
-    follow = null;
+    // A lift is part of the way.
+    if (!follow?.waiting) follow = null;
     walker.place(x, z, heading, y);
     this.asked = { x, z, y };
     this.rooms = this.world.indoor;
@@ -284,7 +285,7 @@ class Walk {
       this.owed = 0;
     } else {
       for (this.owed += dt; this.owed >= TICK; this.owed -= TICK) {
-        const guide = follow?.next(walker.x, walker.z);
+        const guide = follow?.next(walker.x, walker.z, walker.y);
         if (!guide) follow = null;
         this.tick(guide ?? wish);
         // One press is one jump.

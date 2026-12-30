@@ -86,6 +86,14 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
   return best;
 }
 
+/** Where the line goes up or down in one place: a lift. `from` and `to` are the heights of the floors. */
+interface Ride { along: number; from: number; to: number }
+
+/** Metres between two floors at least. */
+const STOREY = 1.5;
+/** Ticks that somebody stands before a lift before they go on without it. */
+const PATIENCE = 480;
+
 /** Walks a person along a line of points by producing the same inputs a player would. */
 export class Follow {
   private readonly line: Pick<Line, "points" | "along">;
@@ -100,13 +108,27 @@ export class Follow {
   /** Where the person walked, about every half metre, and how much of that to walk back. */
   private readonly trail: { x: number; z: number; at: number }[] = [];
   private back = 0;
+  /** Lifts still ahead, and ticks spent before the next one. */
+  private readonly rides: Ride[] = [];
+  private stood = 0;
 
-  constructor(points: { x: number; z: number }[], private readonly pace: 0 | 1 | 2 = 1) {
+  constructor(points: { x: number; y?: number; z: number }[], private readonly pace: 0 | 1 | 2 = 1) {
     const clean = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1]!.x, p.z - points[i - 1]!.z) > 0.01).map(({ x, z }) => ({ x, y: 0, z }));
     const along = [0];
     for (let i = 1; i < clean.length; i++) along.push(along[i - 1]! + Math.hypot(clean[i]!.x - clean[i - 1]!.x, clean[i]!.z - clean[i - 1]!.z));
     this.line = { points: clean, along };
     this.total = along.at(-1)!;
+    points.forEach(({ x, y = 0, z }, i) => {
+      const { x: ax, y: from = 0, z: az } = points[i - 1] ?? { x, y, z };
+      if (Math.hypot(x - ax, z - az) > 0.01 || Math.abs(y - from) < STOREY) return;
+      const past = points.slice(0, i).reduce((sum, p, k) => sum + (k ? Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) : 0), 0);
+      this.rides.push({ along: past, from, to: y });
+    });
+  }
+
+  /** Whether it stands before a lift. */
+  get waiting(): boolean {
+    return this.stood > 0;
   }
 
   /** Metres left. */
@@ -114,9 +136,25 @@ export class Follow {
     return this.total - this.at;
   }
 
-  /** The input for the next tick, or null when there, or when it cannot get any further. */
-  next(x: number, z: number): Input | null {
-    const here = nearest(this.line, x, z, this.at - 1, this.at + 5);
+  /** The input for the next tick, or null when there, or when it cannot get any further. With `y`, the height of the feet, it waits for lifts. */
+  next(x: number, z: number, y?: number): Input | null {
+    const [ride] = this.rides;
+    if (ride && y !== undefined) {
+      const there = Math.abs(y - ride.to) < Math.abs(y - ride.from);
+      if (there || this.stood > PATIENCE) {
+        // Somewhere on the same floor the line may come by again: only a lift that is near counts.
+        if (!there || this.at > ride.along - 4) {
+          this.rides.shift();
+          this.at = this.best = Math.max(this.at, ride.along);
+          this.stood = this.waited = this.tries = this.back = this.trail.length = 0;
+        }
+      } else if (this.at > ride.along - 0.5) {
+        // Up to the doors, which are in the wall between here and the shaft, until they open.
+        this.stood++;
+        return { ...this.towards(this.pointAt(ride.along), x, z, 0), push: 6 };
+      }
+    }
+    const here = nearest(this.line, x, z, this.at - 1, Math.min(this.at + 5, y === undefined ? Infinity : (this.rides[0]?.along ?? Infinity)));
     if (!this.back && here.off < 4) this.at = Math.max(this.at, here.along);
     const end = this.line.points.at(-1)!;
     const near = Math.hypot(end.x - x, end.z - z);
