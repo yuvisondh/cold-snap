@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { PAINTED, whole } from "./build";
-import { Floors, type Plan } from "./plan";
+import { PAINTED, SHADE, whole } from "./build";
+import { Edge, Floors, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
 import { Shell } from "./shell";
 
@@ -25,4 +25,31 @@ test("no floor, wall or ceiling has worn edges in a paint that leaves out spots"
     }
   }
   expect(drawn).toBeGreaterThan(100);
+});
+
+const room = {
+  pieces: [{ place: "A", kind: "floor", h: 2.8, y: 0, rings: [[2, 2, 10, 2, 10, 8, 2, 8]] }],
+  walls: [[0, 2, 2, 10, 2, Edge.Outer], [0, 10, 2, 10, 8, Edge.Outer], [0, 10, 8, 2, 8, Edge.Outer], [0, 2, 8, 2, 2, Edge.Outer]],
+  doors: [], lifts: [], signs: [], outsides: [], nodes: [],
+} as unknown as Plan;
+
+test("a wall begins at the floor, not behind the upper edge of the skirting", () => {
+  const heights = [...whole(make(room).make("shell", "0,0"))].flatMap(([family, { position, normal }]) =>
+    [...position].flatMap((x, i) => (family !== SHADE && i % 3 === 0 && x === 2 && normal[i]! > 0.9 ? [position[i + 1]!] : [])));
+  expect(Math.min(...heights)).toBe(0);
+  expect(Math.max(...heights)).toBeGreaterThan(2.8);
+});
+
+test("the faces that keep the sun out reach past every joint of a room", () => {
+  const { position } = whole(make(room).make("shell", "0,0")).get(SHADE)!;
+  const reach = [0, 1, 2].map((k) => position.filter((_, i) => i % 3 === k)).map((all) => [Math.min(...all), Math.max(...all)] as const);
+  for (const [[low, high], [from, to]] of [[reach[0]!, [2, 10]], [reach[1]!, [0, 2.8]], [reach[2]!, [2, 8]]] as const) {
+    expect(low).toBeLessThan(from - 0.1);
+    expect(high).toBeGreaterThan(to + 0.1);
+  }
+  // Under the ceiling nothing hangs in the way of the light from a window.
+  for (let i = 0; i < position.length; i += 3) {
+    const [x, y, z] = [position[i]!, position[i + 1]!, position[i + 2]!];
+    if (y > 0 && y < 2.8) expect(Math.min(x - 2, 10 - x, z - 2, 8 - z)).toBeLessThan(0.001);
+  }
 });

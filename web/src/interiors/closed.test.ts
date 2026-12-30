@@ -75,10 +75,10 @@ class Rooms {
   }
 
   /** Puts up what keeps the sun out of all rooms. */
-  shade(kind: "shell" | "far"): void {
+  shade(kind: "shell" | "far" | "mixed"): void {
     for (let c = -80; c < 60; c++) for (let r = -60; r < 70; r++) {
       const name = `${c},${r}`;
-      const part = this.shell.has(name) && whole(this.shell.make(kind, name)).get(SHADE);
+      const part = this.shell.has(name) && whole(this.shell.make(kind === "mixed" ? ((c + r) % 2 ? "far" : "shell") : kind, name)).get(SHADE);
       if (part) this.add(part.position, part.index);
     }
     this.physics.step();
@@ -145,7 +145,7 @@ for (const tier of ["laptop", "phone"] as const) {
 /** Where the sun stands on the longest and the shortest days: degrees from north, and above the ground. */
 const SUNS = [[92, 32], [161, 59], [262, 42], [150, 10], [183, 16], [215, 9]].map(([heading, pitch]) => toward((heading! * Math.PI) / 180, (pitch! * Math.PI) / 180));
 
-test.each(["shell", "far"] as const)("the sun reaches a floor only through glass and doors: %s rooms", { timeout: 120000 }, (kind) => {
+test.each(["shell", "far", "mixed"] as const)("the sun reaches a floor only through glass and doors: %s rooms", { timeout: 120000 }, (kind) => {
   const rooms = new Rooms("laptop");
   rooms.shade(kind);
   const wrong: string[] = [];
