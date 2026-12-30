@@ -41,7 +41,8 @@ export interface Look {
   fuzz?: number;
 }
 
-export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint";
+/** "room" has a shader of its own in room.ts. */
+export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint" | "room";
 
 const DIRT = vec3(0.105, 0.088, 0.066);
 
