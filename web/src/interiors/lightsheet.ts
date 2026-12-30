@@ -7,6 +7,8 @@ export const SIDE = 512;
 export const STEP = 1.5;
 /** Lamp light that fills a byte. Bytes hold square roots, because the eye sees small differences in the dark. */
 export const BRIGHT = 4;
+/** The same for the sky: more than one, because light under a glass roof comes from all sides. */
+export const SKY = 3;
 
 /** Light at a place: brightness of the lamps, share of the open sky, and the way (x, z) to the windows it comes from, shorter the more they lie around or above. */
 export type Values = readonly [lamps: number, sky: number, x: number, z: number];
@@ -49,7 +51,7 @@ export class LightSheet {
         const [lamps, sky, east, south] = face.light(col, row);
         const at = ((y + row) * SIDE + x + col) * 4;
         this.data[at] = 255 * Math.sqrt(Math.min(lamps / BRIGHT, 1)) + 0.5;
-        this.data[at + 1] = 255 * Math.sqrt(sky) + 0.5;
+        this.data[at + 1] = 255 * Math.sqrt(Math.min(sky / SKY, 1)) + 0.5;
         this.data[at + 2] = 127.5 * (1 + east) + 0.5;
         this.data[at + 3] = 127.5 * (1 + south) + 0.5;
       }

@@ -52,6 +52,9 @@ export interface Options {
   slush: () => number;
 }
 
+/** Light of day under a glass roof against that behind a window, where it comes from one side only. */
+const GLASS = 3;
+
 /** Makes the rooms of one cell at a time. */
 export class Shell {
   readonly light: RoomLight;
@@ -104,9 +107,9 @@ export class Shell {
     for (const piece of plan.pieces) {
       const { lamp, bright } = this.look(piece);
       const colour = [16, 8, 0].map((shift) => (((lamp >> shift) & 255) / 255) ** 2.2) as unknown as V3;
-      for (const { spot, power } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright });
+      for (const { spot, power, kind } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright, ...(kind === "pendant" && { up: piece.y! + piece.h - spot.y }) });
     }
-    for (const [x, y, z] of this.skies()) this.light.addOpening({ x, y, z, nx: 0, ny: -1, nz: 0, area: 6 });
+    for (const [x, y, z] of this.skies()) this.light.addOpening({ x, y, z, nx: 0, ny: -1, nz: 0, area: 6, strength: GLASS });
     for (const [n, list] of this.windows) {
       const [i, x1, z1, x2, z2] = plan.walls[n]!;
       const m = Math.hypot(x2 - x1, z2 - z1);

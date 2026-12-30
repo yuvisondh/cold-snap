@@ -64,3 +64,17 @@ test("all rooms of the campus fit into the picture", () => {
   expect(cells.length).toBeGreaterThan(700);
   expect(shell.lights.used).toBeLessThan(SIDE * SIDE);
 });
+
+test("a hall with glass in its roof is light up to the top, by day and by night", () => {
+  for (const place of ["ICT", "AD"]) {
+    const i = plan.pieces.findIndex((p) => p.place === place && p.use === "atrium");
+    const { y, h } = plan.pieces[i]!;
+    for (const [n, x1, z1, x2, z2] of plan.walls) {
+      const m = Math.hypot(x2 - x1, z2 - z1);
+      if (n !== i || m < 2) continue;
+      const [lamps, sky] = shell.light.values((x1 + x2) / 2, y! + h * 0.75, (z1 + z2) / 2, -(z2 - z1) / m, 0, (x2 - x1) / m);
+      expect(lamps).toBeGreaterThan(0.25);
+      expect(sky).toBeGreaterThan(0.1);
+    }
+  }
+});

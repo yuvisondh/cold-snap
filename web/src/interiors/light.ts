@@ -2,9 +2,13 @@ import type { Light, V3 } from "./build";
 import type { Values } from "./lightsheet";
 import { boxOf, contains, Edge, heightOf, type Piece, type Plan } from "./plan";
 
-export interface Lamp { x: number; y: number; z: number; colour: V3; /** Strength against one ceiling panel. */ power: number }
-/** An opening that lets daylight in: a window, a glass door or a glass roof. (nx, ny, nz) points into the room. */
-export interface Opening { x: number; y: number; z: number; nx: number; ny: number; nz: number; area: number }
+/** `power` is the strength against one ceiling panel, and `up` the metres above it to the ceiling, for lamps that hang. */
+export interface Lamp { x: number; y: number; z: number; colour: V3; power: number; up?: number }
+/**
+ * An opening that lets daylight in: a window, a glass door or a glass roof. (nx, ny, nz) points into the room, and
+ * `strength` is how much daylight falls through it, against 1 for a window.
+ */
+export interface Opening { x: number; y: number; z: number; nx: number; ny: number; nz: number; area: number; strength?: number }
 
 const CELL = 4;
 const REACH = 8;
@@ -85,7 +89,7 @@ export class RoomLight {
   private gather(x: number, y: number, z: number, nx: number, ny: number, nz: number): { light: Light; lamps: number; way: readonly [x: number, z: number] } {
     // Walls and floor give back about a third; ceilings see mostly the bright floor.
     let [r, g, b, sky] = [0.05, 0.05, 0.05, 0];
-    let [lamps, east, south] = [0.05, 0, 0];
+    let [lamps, seen, east, south] = [0.05, 0, 0, 0];
     // Start a little off the surface, so a wall does not shade itself.
     const [px, pz] = [x + nx * 0.06, z + nz * 0.06];
     if (this.even.some(({ piece, box }) => px > box[0] && px < box[1] && pz > box[2] && pz < box[3] && y > piece.y! - 0.3 && contains(piece.rings, px, pz))) {
@@ -94,8 +98,8 @@ export class RoomLight {
     }
     for (const lamp of this.lamps.near(x, z)) {
       const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
-      // Ceilings above hanging lamps get their light from the floor.
-      if (dy < (ny < -0.5 ? -6 : -0.4) || dy > 14) continue;
+      // What is above hanging lamps gets their light from the floor.
+      if (dy < (ny < -0.5 ? -6 : -(lamp.up ?? 0.4)) || dy > 14) continue;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (dx * dx + dz * dz > REACH * REACH || this.hidden(px, pz, lamp.x, lamp.z, y)) continue;
       const d = Math.sqrt(d2);
@@ -119,12 +123,15 @@ export class RoomLight {
       const from = Math.max(-(dx * o.nx + dy * o.ny + dz * o.nz) / d, 0);
       if (!from || Math.abs(dy) > 12 || this.hidden(px, pz, o.x + o.nx * 0.1, o.z + o.nz * 0.1, y)) continue;
       const onto = Math.max((dx * nx + dy * ny + dz * nz) / d, 0);
-      const share = (o.area * from * (onto + 0.12)) / (Math.PI * d2 + o.area);
-      sky += share;
+      // Light walls all round a glass roof throw much of its light to and fro.
+      const share = (o.area * from * (onto + (o.ny ? 0.35 : 0.12))) / (Math.PI * d2 + o.area);
+      seen += share;
+      sky += share * (o.strength ?? 1);
       east -= o.nx * share;
       south -= o.nz * share;
     }
-    return { light: [r, g, b, Math.min(sky, 0.9)], lamps, way: sky ? [east / sky, south / sky] : [0, 0] };
+    if (seen > 0.9) sky *= 0.9 / seen;
+    return { light: [r, g, b, sky], lamps, way: seen ? [east / seen, south / seen] : [0, 0] };
   }
 
   /** Whether a wall stands between two points of the same room height. */
