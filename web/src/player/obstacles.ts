@@ -1,9 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
 import type { Building } from "../world/buildings";
+import type { Fronts } from "../nav";
 import type { World } from "../world/world";
 import { PERSON } from "./walker";
-import { wallMesh, type Ways } from "./walls";
+import { wallMesh, type Drawn, type Front, type WallMesh, type Ways } from "./walls";
 
 /** Everything solid within this distance of the person is loaded; it is dropped again past `FAR`. */
 const NEAR = 24;
@@ -23,6 +24,8 @@ const FOR_DECKS = groups(0x7fff, THING);
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
 
+/** The person stops this far from a wall. */
+const SKIN = 0.02;
 /** Middle of the sweep shape above the feet. */
 const MIDDLE = PERSON.step + (PERSON.height - PERSON.step) / 2;
 const HALF = (PERSON.height - PERSON.step) / 2 - PERSON.radius;
@@ -69,24 +72,29 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
  * `userData.away = true` takes the whole mesh out, such as benches in winter. It may change at any time.
  */
 export class Obstacles {
-  static async load(source: Source, ways: Ways, skip: string[] = []): Promise<Obstacles> {
+  /** `fronts`: the walls that people see. Without them all City walls stand, opened wherever a walking line crosses. */
+  static async load(source: Source, ways: Ways, skip: string[] = [], fronts?: Fronts): Promise<Obstacles> {
     await RAPIER.init();
-    return new Obstacles(source, ways, skip);
+    return new Obstacles(source, ways, skip, fronts);
   }
 
   /** Set while the person is in a modelled interior: rooms and other `world.solids` count there, not City walls or posts. */
   indoors = false;
   private readonly physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  private readonly controller = this.physics.createCharacterController(0.02);
+  private readonly controller = this.physics.createCharacterController(SKIN);
   private readonly sweepShape: RAPIER.Collider;
   private readonly person: RAPIER.RigidBody;
   private readonly footBall = new RAPIER.Ball(PERSON.radius * 0.6);
   private readonly cameraBall = new RAPIER.Ball(0.2);
   /** Slightly thinner than the person, so touching a wall does not count as being inside it. */
   private readonly slim = new RAPIER.Capsule(HALF, PERSON.radius - 0.03);
+  /** As wide as the gaps that a person gets through. */
+  private readonly wide = new RAPIER.Capsule(HALF, PERSON.radius + SKIN);
   private readonly cells = new Map<number, Item[]>();
   private readonly loaded = new Map<Item, Loaded>();
   private readonly lights = new Set<Light>();
+  /** The outer walls among everything loaded, by the number of their collider. */
+  private readonly facades = new Map<number, WallMesh>();
   /** Things to load soon, nearest first. */
   private waiting: Item[] = [];
   private readonly unprepared: (() => void)[] = [];
@@ -96,7 +104,7 @@ export class Obstacles {
   private cellX = NaN;
   private cellZ = NaN;
 
-  private constructor(private readonly source: Source, ways: Ways, skip: string[]) {
+  private constructor(private readonly source: Source, ways: Ways, skip: string[], fronts?: Fronts) {
     this.physics.timestep = 1 / 60;
     this.sweepShape = this.physics.createCollider(RAPIER.ColliderDesc.capsule(HALF, PERSON.radius).setCollisionGroups(0));
     this.person = this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -105,8 +113,10 @@ export class Obstacles {
       this.person,
     );
     const nearby = indexWays(ways);
+    const drawn = new Map<string, Front[]>(Object.keys(fronts?.shapes ?? {}).map((id) => [id, []]));
+    for (const wall of fronts?.walls ?? []) drawn.get(wall[0])!.push(wall);
     for (const building of source.buildings) {
-      if (!skip.includes(building.id)) this.add(this.buildingItem(building, nearby));
+      if (!skip.includes(building.id)) this.add(this.buildingItem(building, nearby, fronts && (drawn.get(building.id) ?? null)));
     }
   }
 
@@ -174,9 +184,9 @@ export class Obstacles {
     if (this.lights.size) this.person.setNextKinematicTranslation({ x, y: y + PERSON.height / 2, z });
   }
 
-  /** Whether a person standing here would be stuck in something solid. */
-  blocked(x: number, y: number, z: number): boolean {
-    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, this.slim, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING) !== null;
+  /** Whether a person standing here would be stuck in something solid, or with `walks`, could not get here on foot. */
+  blocked(x: number, y: number, z: number, walks = false): boolean {
+    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, walks ? this.wide : this.slim, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING) !== null;
   }
 
   /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. */
@@ -191,6 +201,15 @@ export class Obstacles {
   clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, inRoom = this.indoors): number {
     const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, inRoom ? FOR_ROOMS : FOR_CAMERA);
     return hit ? hit.time_of_impact : max;
+  }
+
+  /** The first outer wall in a level direction: how far it is, and whether its inner side is what one sees. */
+  facade(x: number, y: number, z: number, dx: number, dz: number, max: number): { far: number; inner: boolean } | null {
+    const hit = this.physics.castRay(new RAPIER.Ray({ x, y, z }, { x: dx, y: 0, z: dz }), max, false, undefined, groups(0x7fff, WALL));
+    const mesh = hit && this.facades.get(hit.collider.handle);
+    if (!mesh) return null;
+    const far = hit.timeOfImpact;
+    return { far, inner: seenFromInside(mesh, x + dx * far, y, z + dz * far, dx, dz) };
   }
 
   /** How many things are loaded now. */
@@ -222,7 +241,10 @@ export class Obstacles {
       this.physics.removeRigidBody(light.body);
       this.lights.delete(light);
     }
-    for (const collider of colliders) this.physics.removeCollider(collider, false);
+    for (const collider of colliders) {
+      this.facades.delete(collider.handle);
+      this.physics.removeCollider(collider, false);
+    }
     this.loaded.delete(item);
   }
 
@@ -262,16 +284,17 @@ export class Obstacles {
     return changed;
   }
 
-  private buildingItem(building: Building, nearby: (box: Box) => Ways): Item {
-    const points = building.faces.flat();
+  private buildingItem(building: Building, nearby: (box: Box) => Ways, drawn?: Drawn): Item {
+    const points = [...building.faces.flat(), ...(drawn ?? []).flatMap(([, x1, z1, x2, z2]) => [[x1, 0, z1], [x2, 0, z2]] as const)];
     const xs = points.map((p) => p[0]);
     const zs = points.map((p) => p[2]);
     const box: Box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    let mesh: WallMesh;
     let shape: RAPIER.ColliderDesc | null | undefined;
     const prepare = () => {
       if (shape !== undefined) return;
-      const { vertices, indices } = wallMesh(building, nearby(box), (x, z) => this.source.terrain.heightAt(x, z));
-      shape = indices.length ? RAPIER.ColliderDesc.trimesh(vertices, indices).setCollisionGroups(groups(WALL, LIGHT)) : null;
+      mesh = wallMesh(building, nearby(box), (x, z) => this.source.terrain.heightAt(x, z), drawn);
+      shape = mesh.indices.length ? RAPIER.ColliderDesc.trimesh(mesh.vertices, mesh.indices).setCollisionGroups(groups(WALL, LIGHT)) : null;
     };
     this.unprepared.push(prepare);
     return {
@@ -279,7 +302,10 @@ export class Obstacles {
       load: () => {
         if (this.source.replaced?.includes(building.id)) return { colliders: [] };
         prepare();
-        return { colliders: shape ? [this.physics.createCollider(shape)] : [] };
+        if (!shape) return { colliders: [] };
+        const collider = this.physics.createCollider(shape);
+        this.facades.set(collider.handle, mesh);
+        return { colliders: [collider] };
       },
     };
   }
@@ -417,4 +443,26 @@ function indexWays({ lines, doors }: Ways): (box: Box) => Ways {
     for (const cell of cellsIn(box)) for (const line of cells.get(cell) ?? []) found.add(line);
     return { lines: [...found], doors: doors.filter((d) => d.x > minX - 5 && d.x < maxX + 5 && d.z > minZ - 5 && d.z < maxZ + 5) };
   };
+}
+
+/** Whether somebody who looks along (dx, dz) sees the inner side of the wall at a point on it. A screen with two outer sides has no inner one. */
+function seenFromInside({ vertices: v, indices }: WallMesh, x: number, y: number, z: number, dx: number, dz: number): boolean {
+  const near = 0.01;
+  let inside = false;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t]! * 3, indices[t + 1]! * 3, indices[t + 2]! * 3];
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [v[a]!, v[a + 1]!, v[a + 2]!, v[b]!, v[b + 1]!, v[b + 2]!, v[c]!, v[c + 1]!, v[c + 2]!];
+    if (x < Math.min(ax, bx, cx) - near || x > Math.max(ax, bx, cx) + near || z < Math.min(az, bz, cz) - near || z > Math.max(az, bz, cz) + near) continue;
+    if (y < Math.min(ay, by, cy) - near || y > Math.max(ay, by, cy) + near) continue;
+    const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+    const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const size = Math.hypot(nx, ny, nz);
+    const facing = nx * dx + nz * dz;
+    // At a corner the next wall is just as near, but seen from its end.
+    if (Math.abs(facing) < size * 0.05 || Math.abs((x - ax) * nx + (y - ay) * ny + (z - az) * nz) > near * size) continue;
+    if (facing > 0) return false;
+    inside = true;
+  }
+  return inside;
 }

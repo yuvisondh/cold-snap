@@ -57,10 +57,13 @@ test.each([0, 0.3])("people walk around the plaza of Murray Fraser Hall and the 
   const { walker } = await site(snow);
   expect(loops.map((loop) => loop.length > 40)).toEqual([true, true]);
   const sunk: string[] = [];
+  // In a few places the model of the Hall stands on the paving. Whoever is meant to be in its wall is put down beside it.
+  const walled = new Set<string>();
   for (const way of loops.flatMap((loop) => [loop, [...loop].reverse()])) {
     way.forEach((from, i) => {
       const to = way[(i + 1) % way.length]!;
       walker.place(from.x, from.z, 0, from.y);
+      if (Math.hypot(walker.x - from.x, walker.z - from.z) > 0.3) return void walled.add(at(from));
       let lowest = walker.y - from.y;
       for (let t = 0; t < 90 && Math.hypot(to.x - walker.x, to.z - walker.z) > 0.2; t++) {
         go(walker, to.x - walker.x, to.z - walker.z);
@@ -69,7 +72,9 @@ test.each([0, 0.3])("people walk around the plaza of Murray Fraser Hall and the 
       if (lowest < -0.2) sunk.push(`${at(from)}: ${lowest.toFixed(2)} m`);
     });
   }
+  if (process.env.TELL) console.log(`RUNS ${loops.flat().length} places, in a wall: ${[...walled].join("; ")}`);
   expect(sunk).toEqual([]);
+  expect(walled.size).toBeLessThan(15);
 }, 120_000);
 
 /** Places every half metre along both sides of the raised walks. */

@@ -1,5 +1,5 @@
 import { Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
-import { loadNav, type Nav } from "../nav";
+import { loadFronts, loadNav, type Nav } from "../nav";
 import type { Module, World } from "../world/world";
 import { PersonCamera } from "./camera";
 import { Controls } from "./controls";
@@ -12,7 +12,7 @@ import { Roofs } from "./roofs";
 import { Follow } from "./route";
 import { Stand } from "./stand";
 import { STAND, strideLength, TICK, Walker, type Footing, type Input, type Limits } from "./walker";
-import { waysFrom } from "./ways";
+import { doorsOutside, waysFrom } from "./ways";
 
 /*
  * Player: physics, walking and camera. What other modules may import from here:
@@ -25,11 +25,11 @@ import { waysFrom } from "./ways";
  *   lockPointer()       hides the mouse to look around. Call it from a click.
  *   routeProgress(route, x, z)   distance along a route, the next turn, and whether the person left it.
  *
- * Solid things: City walls (with doorways cut where the walking graph passes through), `world.solids`
- * (see obstacles.ts for `userData.collider`) and `world.posts`. The feet stand on `world.heightAt` or on
- * a solid mesh, or, wherever `world.indoor.floorAt(x, z, y)` answers, on that floor alone. There only
- * `world.solids` block, so rooms, tunnels and upper floors do not collide with City walls or the lawn.
- * Until interiors are loaded the ground is the floor of every building.
+ * Solid things: the walls of buildings as they are drawn (data/campus/fronts.json, or the City's shape where a building
+ * has no model), `world.solids` (see obstacles.ts for `userData.collider`) and `world.posts`. Nobody walks before those
+ * walls are loaded. The feet stand on `world.heightAt` or on a solid mesh, or, wherever `world.indoor.floorAt(x, z, y)`
+ * answers, on that floor alone. There only `world.solids` block, so rooms, tunnels and upper floors do not collide with
+ * the outer walls or the lawn. Until interiors are loaded the ground is the floor of every building.
  */
 export { routeProgress, type Progress } from "./route";
 export { PACE, TICK, TOP_SPEED, strideLength, type Input } from "./walker";
@@ -137,10 +137,11 @@ export async function create(world: World): Promise<Module> {
   // module exists, so `world.indoor` tells whether there are modelled interiors.
   let started = false;
   const start = () =>
-    Promise.all([import("./obstacles"), loadNav()])
-      .then(async ([{ Obstacles }, nav]) => {
+    Promise.all([import("./obstacles"), loadNav(), loadFronts()])
+      .then(async ([{ Obstacles }, nav, fronts]) => {
         ways = nav;
-        const obstacles = await Obstacles.load(world, waysFrom(nav, world.places, !!world.indoor), REPLACED);
+        const obstacles = await Obstacles.load(world, waysFrom(nav, world.places), REPLACED, world.indoor ? fronts : undefined);
+        footing.doorsNear = doorsOutside(nav, world.places);
         const walker = new Walker(obstacles, footing);
         walker.onFoot = (strength, left) => {
           const surface = soundUnder(world, footing, walker);

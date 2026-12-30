@@ -1,4 +1,6 @@
 import { ShapeUtils, Vector2 } from "three/webgpu";
+import { holesIn } from "../buildings/openings";
+import type { Fronts } from "../nav";
 import type { Building } from "../world/buildings";
 
 /** Lines people walk along, as [x1, z1, x2, z2], and the doors of buildings. */
@@ -8,6 +10,13 @@ export interface Ways {
   doors: { x: number; z: number; buildings: string[] }[];
 }
 
+/** An upright wall as a building's model draws it: the City shape it belongs to, its two ends, and from which height to which. */
+export type Front = Fronts["walls"][number];
+
+/** What is drawn in place of a City building: the walls of its model at the height of people, or null for the City's own shape. */
+export type Drawn = Front[] | null;
+
+/** The triangles of upright walls go round to the left for somebody who looks at them from inside the building. */
 export interface WallMesh {
   vertices: Float32Array;
   indices: Uint32Array;
@@ -37,14 +46,21 @@ interface Wall {
 /**
  * The walls of a City building as triangles, with a doorway cut wherever a walking line passes
  * through a wall or a known door stands in it. Without this, no building could be entered.
+ *
+ * With `drawn`, people are stopped by what they see and by nothing else. Where a model is drawn, its walls stand, and the City's
+ * only above everybody's head, for the camera. A City shape that is drawn itself is open only where its picture is.
  */
-export function wallMesh(building: Building, ways: Ways, groundAt: (x: number, z: number) => number): WallMesh {
+export function wallMesh(building: Building, ways: Ways, groundAt: (x: number, z: number) => number, drawn?: Drawn): WallMesh {
   const vertices: number[] = [];
   const indices: number[] = [];
   const add = (points: [number, number, number][], flat: Flat) => {
     const start = vertices.length / 3;
     for (const point of points) vertices.push(...point);
-    for (const t of ShapeUtils.triangulateShape(flat.map(([a, b]) => new Vector2(a, b)), [])) indices.push(start + t[0]!, start + t[1]!, start + t[2]!);
+    for (const [a, b, c] of ShapeUtils.triangulateShape(flat.map(([u, v]) => new Vector2(u, v)), []) as [number, number, number][]) {
+      const [p, q, r] = [flat[a]!, flat[b]!, flat[c]!];
+      const left = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]) > 0;
+      indices.push(start + a, start + (left ? b : c), start + (left ? c : b));
+    }
   };
 
   const walls: Wall[] = [];
@@ -52,25 +68,26 @@ export function wallMesh(building: Building, ways: Ways, groundAt: (x: number, z
     const wall = asWall(face);
     if (!wall) {
       // A roof within reach of the camera. Floors and low slabs are left out: the ground is the floor.
-      const lowest = Math.min(...face.map((p) => p[1] - groundAt(p[0], p[2])));
-      if (lowest > 2.2 && lowest < REACH) add(face, face.map(([x, , z]) => [x, z]));
+      const heights = face.map((p) => p[1] - groundAt(p[0], p[2]));
+      const lowest = Math.min(...heights);
+      // Where the City's shape is drawn, a roof may come down to the ground, such as the tennis dome.
+      const dome = drawn === null && facesUp(face) && Math.max(...heights) > 1.5;
+      if (lowest < REACH && (lowest > 2.2 || dome)) add(face, face.map(([x, , z]) => [x, z]));
     } else if (wall.bottom < groundAt(wall.x, wall.z) + REACH) {
       walls.push(wall);
     }
   }
 
-  const doorways = findDoorways(building, walls, ways, groundAt);
+  const doorways = drawn === undefined ? findDoorways(building, walls, ways, groundAt) : [];
+  let openings = doorways.length;
   for (const wall of walls) {
     let pieces: Flat[] = [wall.outline];
-    for (const { x, z, radius, top } of doorways) {
-      const away = (x - wall.x) * wall.nx + (z - wall.z) * wall.nz;
-      if (Math.abs(away) >= radius) continue;
-      const middle = (x - wall.x) * wall.dx + (z - wall.z) * wall.dz;
-      const half = Math.sqrt(radius * radius - away * away);
-      if (middle + half <= wall.from || middle - half >= wall.to || wall.bottom > top) continue;
+    const holes = drawn === undefined ? doorways.flatMap((doorway) => holeOf(doorway, wall)) : drawn ? [belowHead(wall, groundAt)] : drawnHoles(wall);
+    if (drawn === null) openings += holes.length;
+    for (const { from, to, top } of holes) {
       pieces = pieces.flatMap((piece) => {
-        const inside = clip(clip(piece, 0, -1, -(middle + half)), 0, 1, middle - half);
-        return [clip(piece, 0, -1, -(middle - half)), clip(piece, 0, 1, middle + half), clip(inside, 1, 1, top)].filter((p) => p.length > 2);
+        const inside = clip(clip(piece, 0, -1, -to), 0, 1, from);
+        return [clip(piece, 0, -1, -from), clip(piece, 0, 1, to), clip(inside, 1, 1, top)].filter((p) => p.length > 2);
       });
     }
     for (const piece of pieces) {
@@ -80,11 +97,40 @@ export function wallMesh(building: Building, ways: Ways, groundAt: (x: number, z
       }), piece);
     }
   }
-  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), openings: doorways.length };
+  for (const [, x1, z1, x2, z2, low, high] of drawn ?? []) {
+    const start = vertices.length / 3;
+    vertices.push(x1, low, z1, x2, low, z2, x2, high, z2, x1, high, z1);
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), openings };
 }
 
-function findDoorways(building: Building, walls: Wall[], ways: Ways, groundAt: (x: number, z: number) => number) {
-  const doorways: { x: number; z: number; radius: number; top: number }[] = [];
+/** A hole in a wall: from where to where along it, and up to which height. */
+interface Hole { from: number; to: number; top: number }
+
+/** The holes with which a City wall is drawn. */
+function drawnHoles({ x, z, dx, dz, from, to }: Wall): Hole[] {
+  return holesIn([x + dx * from, 0, z + dz * from], dx, dz, to - from).map(({ u0, u1, high }) => ({ from: from + u0, to: from + u1, top: high }));
+}
+
+/** All of a wall that somebody on foot could touch. */
+function belowHead({ x, z, dx, dz, from, to }: Wall, groundAt: (x: number, z: number) => number): Hole {
+  return { from, to, top: Math.max(...[from, (from + to) / 2, to].map((along) => groundAt(x + dx * along, z + dz * along))) + DOOR_HEIGHT };
+}
+
+interface Doorway { x: number; z: number; radius: number; top: number }
+
+function holeOf({ x, z, radius, top }: Doorway, wall: Wall): Hole[] {
+  const away = (x - wall.x) * wall.nx + (z - wall.z) * wall.nz;
+  if (Math.abs(away) >= radius) return [];
+  const middle = (x - wall.x) * wall.dx + (z - wall.z) * wall.dz;
+  const half = Math.sqrt(radius * radius - away * away);
+  if (middle + half <= wall.from || middle - half >= wall.to || wall.bottom > top) return [];
+  return [{ from: middle - half, to: middle + half, top }];
+}
+
+function findDoorways(building: Building, walls: Wall[], ways: Ways, groundAt: (x: number, z: number) => number): Doorway[] {
+  const doorways: Doorway[] = [];
   const open = (x: number, z: number, radius: number) => {
     if (doorways.some((d) => Math.hypot(d.x - x, d.z - z) < 0.3 && d.radius >= radius)) return;
     doorways.push({ x, z, radius, top: groundAt(x, z) + DOOR_HEIGHT });
@@ -128,6 +174,13 @@ function findDoorways(building: Building, walls: Wall[], ways: Ways, groundAt: (
     if (at) open(...at, DOOR_RADIUS);
   }
   return doorways;
+}
+
+function facesUp(face: Building["faces"][number]): boolean {
+  return face.reduce((sum, [ax, , az], i) => {
+    const [bx, , bz] = face[(i + 1) % face.length]!;
+    return sum + (az - bz) * (ax + bx);
+  }, 0) > 0;
 }
 
 function asWall(face: Building["faces"][number]): Wall | null {
