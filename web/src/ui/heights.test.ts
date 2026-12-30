@@ -30,7 +30,7 @@ test("a lift takes the route to the floor where it goes on", () => {
   const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
   const { floorAt } = new Floors(plan.pieces);
   const route = nav.route("AD", "MFH", { preferIndoor: true, stepFree: true }, heightAt)!;
-  const rides = followFloor(route, route.steps[0]!.points[0]!.y, { solids: [], indoor: { floorAt, lightAt: () => [1, 1, 1, 1] }, heightAt });
+  const rides = followFloor(route, route.steps[0]!.points[0]!.y, { solids: [], indoor: { floorAt, lightAt: () => [1, 1, 1, 1], between: () => null, near: () => [] }, heightAt });
   const ride = route.steps.findIndex((step) => /elevator/.test(step.text));
   expect(ride).toBeGreaterThan(0);
   // From the ground floor of Professional Faculties to the corridor below it.
