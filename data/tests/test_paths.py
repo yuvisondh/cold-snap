@@ -188,7 +188,7 @@ def test_step_free_routes_never_cross_a_modelled_flight():
     web/src/nav says which of them a step-free route may take."""
     rooms = [p for p in door_lines.load("osm/indoor.json")["pieces"] if p["kind"] == "stairs"]
     shapes = [Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2]))) for p in rooms]
-    outside = [(LineString(list(zip(s["p"][::2], s["p"][1::2]))), s["w"]) for s in door_lines.load("osm/streets.json")["steps"]]
+    outside = [(LineString(list(zip(s["p"][::2], s["p"][1::2]))), s["w"]) for s in door_lines.load("osm/streets.json")["steps"] if not s.get("ramp")]
     ways = [axis.buffer(w / 2, cap_style="flat") for axis, w in outside]
     indoors, outdoors = STRtree(shapes), STRtree(ways)
     found, unnamed = set(), []

@@ -37,7 +37,7 @@ let timer = 0;
  */
 export function showTimes(list: HTMLElement, pause = 200): void {
   clearTimeout(timer);
-  // Someone who has moved or changed the settings has other ways to go, and so has everybody once it turns cold.
+  // Someone who has moved or changed the settings has other ways to go, and so has everybody once it turns cold or snow lies.
   const key = JSON.stringify([origin(""), wishes()]);
   if (key !== timesFrom) times.clear();
   timesFrom = key;
@@ -111,14 +111,14 @@ function placeFace(spot: Spot): Face {
   return { name: "place", body, refresh: draw, closed: letGo };
 }
 
-/** Whether the way that shows was looked for indoors first. */
-let indoors = false;
+/** What the way that shows was looked for by. */
+let sought = wishes();
 export async function plan(): Promise<void> {
   const { to } = state;
   if (!to) return;
   const id = ++asked;
   const wish = wishes();
-  indoors = wish.preferIndoor;
+  sought = wish;
   Object.assign(state, { route: null, problem: null, step: 0 });
   refresh();
   try {
@@ -127,7 +127,7 @@ export async function plan(): Promise<void> {
     const from = origin(to.id);
     const route = nav.route(from, to.id, wish, ground());
     // Whoever turned the switch knows why the way is longer. Whom the weather sends inside does not.
-    const fastest = route && indoors && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }) : null;
+    const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }) : null;
     if (id !== asked) return;
     state.longer = route && fastest ? onFoot(route.seconds) - onFoot(fastest.seconds) : 0;
     if (route && world) {
@@ -287,9 +287,11 @@ function replan(): void {
 }
 /** Looks again when the weather has turned since the way was found, by itself or by somebody's hand. */
 export function turnWithWeather(): void {
-  if (!state.route || wishes().preferIndoor === indoors) return;
-  if (state.following) replan();
-  else void plan();
+  const { preferIndoor, snow } = wishes();
+  if (!state.route) return;
+  // Snow alone changes the minutes, but hardly ever the way. Nobody is turned round for that.
+  if (state.following) { if (preferIndoor !== sought.preferIndoor) replan(); }
+  else if (preferIndoor !== sought.preferIndoor || snow !== sought.snow) void plan();
 }
 /** Looks where the person is on the way. Called a few times a second while 3D runs. */
 export function follow(seconds: number): Where | "arrived" | null {

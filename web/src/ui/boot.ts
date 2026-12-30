@@ -26,7 +26,10 @@ function finder(): Face {
     reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
     showTimes(body);
     clearTimeout(announced);
-    announced = window.setTimeout(() => say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found"), 600);
+    announced = window.setTimeout(() => {
+      // Whoever has picked a place by then hears about that one.
+      if (opened()?.name === "search") say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found");
+    }, 600);
   };
   refresh();
   return { name: "search", pill: true, body, refresh };
