@@ -426,14 +426,7 @@ def north_theatre(b, at, base):
     for wall in link.walls:
         low, pane, cap = wall.cell.rows(0.2 - wall.bottom, None, 0.8)
         low.fill(STONE)
-        if wall.facing == "E" and wall.width > 7:
-            door, rest = pane.cols(2.2, None)
-            leaves, above = door.rows(3.0, None)
-            leaves.doors(SILVER, TEAL)
-            above.window(TEAL, DARK, bar=0.05, inset=0)
-            rest.curtain(TEAL, DARK, cols=1.5, rows=(2.6, 5.0))
-        else:
-            pane.curtain(TEAL, DARK, cols=1.5, rows=(2.6, 5.0))
+        pane.curtain(TEAL, DARK, cols=1.5, rows=(2.6, 5.0))
         cap.fill(DARK)
     link.roof(LIGHT, coping=DARK)
 
