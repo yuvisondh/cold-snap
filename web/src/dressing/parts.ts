@@ -34,6 +34,8 @@ export interface Kind {
   /** Solid for people: a box (width, height, depth) or a round post (radius). Nothing means walk-through. */
   box?: (thing: Thing) => [number, number, number];
   post?: (thing: Thing) => number;
+  /** Width and depth of the floor that people in the crowd leave free, where that is not the box. */
+  floor?: (thing: Thing) => [number, number];
   /** Can be knocked over: kilograms. */
   push?: number;
   /** Still drawn, simplified, this many metres away. */

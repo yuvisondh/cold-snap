@@ -47,9 +47,14 @@ function bicycle(s: Shape, x: number, z: number, turn: number, lean: number): vo
   for (const e of [1, -1]) s.tube([[-0.06, 0.29, e * 0.06], [-0.06 + e * 0.13, 0.29 - e * 0.1, e * 0.075], [-0.06 + e * 0.13, 0.29 - e * 0.1, e * 0.17]], 0.012, 5);
 }
 
+/** Metres from hoop to hoop, and how long the bicycles between them are. */
+const hoops = ({ c }: Thing) => (c === "coil" ? 0.62 : 0.8);
+const LONG = 1.7;
+
 /** Hoops of round steel, some with bicycles; in deep winter few people ride, but some never fetch theirs. */
-function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
-  const gap = c === "coil" ? 0.62 : 0.8;
+function rack(s: Shape, thing: Thing, season: Season): void {
+  const { n = 5, c } = thing;
+  const gap = hoops(thing);
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * gap;
     if (c === "black") iron(s).at(x);
@@ -225,7 +230,7 @@ export const THINGS: Record<string, Kind> = {
       cap(s, 0, 0.83, 0.01, 0.31, 0.28, 0, 0.7);
     },
   },
-  rack: { far: 150, turns: true, make: rack },
+  rack: { far: 150, turns: true, floor: (thing) => [(thing.n ?? 5) * hoops(thing), LONG], make: rack },
   bollard: {
     far: 170, post: () => 0.11,
     make(s, { c = "steel" }) {
