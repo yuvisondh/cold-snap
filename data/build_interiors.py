@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 from shapely import STRtree, clip_by_rect, set_precision
+from shapely.affinity import translate
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import linemerge, nearest_points, substring, unary_union
@@ -758,6 +759,28 @@ def open_halls(pieces, inner, lifts):
     return done
 
 
+def a_few_steps(p):
+    return p.kind == "stairs" and abs(p.y1 - p.y0) < 0.6
+
+
+def without_trenches(pieces):
+    """Where the floor beyond one end of a few steps is the one they came from, those steps lead nowhere and would lie in it as a trench."""
+    for flight in filter(a_few_steps, pieces):
+        for (a, b), came in ((flight.line, flight.y0), (flight.line[::-1], flight.y1)):
+            m = math.dist(a, b)
+            ux, uz = (b[0] - a[0]) / m, (b[1] - a[1]) / m
+            across = LineString([(b[0] + 0.06 * ux - 9 * uz, b[1] + 0.06 * uz + 9 * ux), (b[0] + 0.06 * ux + 9 * uz, b[1] + 0.06 * uz - 9 * ux)])
+            beyond = across.intersection(flight.shape.buffer(0.1, join_style="mitre"))
+            for floor in [p for p in pieces if p.y1 is None and abs(p.y0 - came) < 0.02 and p.shape.intersection(beyond).length > 0.1]:
+                same = floor.shape.intersection(beyond)
+                back = unary_union([unary_union([g, translate(g, -(m + 0.3) * ux, -(m + 0.3) * uz)]).convex_hull for g in getattr(same, "geoms", [same])])
+                kept = max(parts(flight.shape.difference(back)), key=lambda g: g.area)
+                trench = flight.shape.difference(kept).buffer(0.002, join_style="mitre")
+                flight.shape = set_precision(kept, 0.001)
+                floor.shape = set_precision(max(parts(unary_union([floor.shape, trench])), key=lambda g: g.area), 0.001)
+    return pieces
+
+
 def signs(graph, nodes, edges, y, pieces):
     """Direction signs: at every place where corridors meet, what lies that way. [arrow, place] per line.
     The back is for people who walk away from there."""
@@ -840,6 +863,12 @@ def hang_lamps(pieces, lines):
     return out
 
 
+def along_run(flight, a, b):
+    """Whether an edge runs up beside the steps, not across them."""
+    (ax, az), (bx, bz) = flight.line
+    return abs((bx - ax) * (b[0] - a[0]) + (bz - az) * (b[1] - a[1])) > 0.9 * math.dist(*flight.line) * math.dist(a, b)
+
+
 def raise_walls(pieces, land, doors):
     """[piece, x1, z1, x2, z2, kind]: 0 wall inside a building, 1 wall to the outside, 2 a step between two floors,
     4 the wall above a lower ceiling next door. Only the floor reaches out of a public door."""
@@ -847,6 +876,7 @@ def raise_walls(pieces, land, doors):
     ends = [LineString([(d["x"] + d["ax"] * PORCH + d["az"] * s, d["z"] + d["az"] * PORCH - d["ax"] * s) for s in (-2, 2)]).buffer(0.02) for d in doors]
     porches = [strip([(d["x"], d["z"]), (d["x"] + d["ax"] * PORCH, d["z"] + d["az"] * PORCH)], DOOR + 0.05) for d in doors]
     open_air = STRtree(porches)
+    few = [p for p in pieces if a_few_steps(p)]
     walls = []
     for i, p in enumerate(pieces):
         rest = p.shape.boundary
@@ -857,17 +887,20 @@ def raise_walls(pieces, land, doors):
             q = pieces[j]
             if j == i:
                 continue
+            joining = [f for f in few if f.shape.distance(p.shape) < 0.03 and f.shape.distance(q.shape) < 0.03 and {round(f.y0, 2), round(f.y1, 2)} == {round(p.y0, 2), round(q.y0, 2)}] if p.y1 is None and q.y1 is None and abs(p.y0 - q.y0) > 0.03 else []
             shared = rest.intersection(q.shape.buffer(0.012, join_style="mitre"))
             for line in lines_of(shared):
                 for a, b in zip(line.coords, line.coords[1:]):
                     if faces_in(p, a, b):
                         a, b = b, a
+                    # Beside a few steps stands a wall, however little the floor next to them lies higher or lower. Longer flights are open there for their first steps.
+                    side = any(f.shape.distance(LineString([a, b])) < 0.6 for f in joining) or any(f in few and o.y1 is None and along_run(f, a, b) for f, o in ((p, q), (q, p)))
                     count = max(1, math.ceil(math.dist(a, b) / 0.3)) if p.y1 is not None or q.y1 is not None else 1
                     for k in range(count):
                         u = [a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count]
                         v = [a[0] + (b[0] - a[0]) * (k + 1) / count, a[1] + (b[1] - a[1]) * (k + 1) / count]
                         low, high = q.y(*u) - p.y(*u), q.y(*v) - p.y(*v)
-                        if max(abs(low), abs(high)) > SAME + 0.1:
+                        if max(abs(low), abs(high)) > (0.03 if side else SAME + 0.1):
                             continue
                         rest = rest.difference(LineString([u, v]).buffer(0.006, cap_style="flat"))
                         if max(low, high) > 0.01:
@@ -1194,7 +1227,7 @@ def build(graph, buildings, ground):
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
-    pieces = end_at_walls(open_halls(pieces, inner, list_lifts(nodes, edges, y)), open_ground, ground)
+    pieces = without_trenches(end_at_walls(open_halls(pieces, inner, list_lifts(nodes, edges, y)), open_ground, ground))
     for p in pieces:
         if p.use:  # Leaves out slivers of a few centimetres, whose walls would face the wrong way.
             p.shape = max(parts(p.shape.buffer(-0.02, join_style="mitre").buffer(0.02, join_style="mitre").intersection(p.shape)), key=lambda g: g.area)
