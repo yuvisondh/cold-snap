@@ -81,7 +81,7 @@ def test_nothing_hangs_before_the_frame_and_a_recess_keeps_its_ceiling(cut):
     assert level(faces, 0.1, -0.3, up=False) == [pytest.approx(2.5)]
     assert level(faces, 1.5, -0.3, up=False) == [pytest.approx(2.22)]
     assert not [f for f in faces if any(abs(p[0]) < 1.19 and p[1] < 2.499 for p in f[1])]
-    assert doors[0][2] == pytest.approx(0.6)
+    assert doors[0][2] == pytest.approx(0.606)
     # A band under the windows, 24 cm high and 10 cm thick, does not hang before the frame either.
     faces, _ = cut(front() + box("precast#aaaaaa", -5, 5, 2.14, 2.38, 0, 0.1))
     assert level(faces, 0.1, 0.05, up=False) == level(faces, 0.1, 0.05) == []
@@ -98,3 +98,44 @@ def test_a_roof_just_under_the_head_of_the_frame_stays_whole(cut):
     roof = [face("gravel#a2907a", [(-5, 2.49, 0), (5, 2.49, 0), (5, 2.49, -6), (-5, 2.49, -6)])]
     faces, _ = cut(front() + roof)
     assert level(faces, 0.1, -1) == [pytest.approx(2.49)]
+
+
+def test_the_outer_wall_beside_a_door_at_a_corner_stays(cut):
+    side = [face("glass#223344", [(1.05, 0, 0), (1.05, 0, -4), (1.05, 5, -4), (1.05, 5, 0)])]
+    assert newell(side[0][1])[0][0] == 1
+    faces, _ = cut(front() + side)
+    assert side[0] in faces
+    # A post in the way has four sides that face away, and goes.
+    faces, _ = cut(front() + box("metal#4a4541", 0.9, 1.05, 0, 2.4, -0.1, 0.05))
+    assert not [f for f in faces if f[0] == "metal#4a4541"]
+
+
+def test_the_frame_keeps_clear_of_bars_five_centimetres_thick(cut):
+    _, doors = cut([face("glass#223344", [(-5, -1, -0.26), (5, -1, -0.26), (5, 6, -0.26), (-5, 6, -0.26)])])
+    assert doors[0][:3] == [0, 0, 0.266]
+
+
+def test_the_wall_reaches_the_frame_on_all_sides(cut):
+    # A niche of 20 cm, narrower and lower than the hole, which takes the niche's own sides away.
+    wall = [face("concrete#aaaaaa", p) for p in ([(-5, 0, 0), (-1, 0, 0), (-1, 5, 0), (-5, 5, 0)], [(1, 0, 0), (5, 0, 0), (5, 5, 0), (1, 5, 0)], [(-1, 2.4, 0), (1, 2.4, 0), (1, 5, 0), (-1, 5, 0)])]
+    faces, doors = cut(wall + [face("metal#4a4541", [(-1, 0, -0.2), (1, 0, -0.2), (1, 2.4, -0.2), (-1, 2.4, -0.2)])])
+    assert doors[0][2] == 0.206
+    deep = 0.206 + 0.14  # To the back of the frame.
+    for x in (-1.21, 1.21):
+        sides = [f for f in faces if all(abs(p[0] - x) < 1e-6 for p in f[1])]
+        assert sum(newell(f[1])[1] for f in sides) == pytest.approx(2.5 * deep, abs=0.02)
+        assert all(newell(f[1])[0][0] * x < 0 for f in sides)
+    head = [f for f in faces if all(abs(p[1] - 2.51) < 1e-6 for p in f[1])]
+    assert sum(newell(f[1])[1] for f in head) == pytest.approx(2.4 * deep, abs=0.01)
+    assert all(newell(f[1])[0][1] < 0 for f in head)
+
+
+def test_a_slanting_wall_reaches_a_frame_that_stands_before_it(cut):
+    # From 40 cm behind the door's place on the left to 40 cm before it on the right, over the hole.
+    faces, doors = cut([face("concrete#aaaaaa", [(-3.6, -1, -1.2), (3.6, -1, 1.2), (3.6, 5, 1.2), (-3.6, 5, -1.2)])])
+    assert doors[0][2] == 0.006
+    left = [f for f in faces if all(abs(p[0] + 1.21) < 1e-6 for p in f[1])]
+    right = [f for f in faces if all(abs(p[0] - 1.21) < 1e-6 for p in f[1])]
+    assert left and right and all(newell(f[1])[0][0] < 0 for f in left + right)
+    assert min(p[2] for f in left for p in f[1]) == pytest.approx(-0.4) and max(p[2] for f in left for p in f[1]) >= -0.15
+    assert max(p[2] for f in right for p in f[1]) == pytest.approx(0.4) and min(p[2] for f in right for p in f[1]) <= 0.05

@@ -12,6 +12,7 @@ INSIDE = 3.0  # Holes for public doors reach this far in, because many entrances
 HEAD = 2.3  # Canopies and roofs higher than the open leaves stay.
 STEP = 0.2  # A doorstep whose top is less than this above the sill is brought down to it, REACH metres out of the door.
 REACH = 2.0
+CLEAR = 0.006  # The front of the frame stands 5 cm before the wall, as many window bars do. That much less, and they do not flicker.
 RIM = 0.06  # And that much wider than the hole, because our floor is as wide as the frame.
 FLUSH = 0.005  # That far below the floor of our room, or the two would flicker.
 
@@ -27,19 +28,23 @@ def cut(building):
     for o in rows:
         if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
             continue
-        faces, seen, metals = _levels(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}
+        levels, seen, metals, edges = _levels(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}, []
+        faces = [*levels]
         for face in building.mesh.faces:
             kept = _outside(face, o)
             faces += [face] if kept is None else kept
             if kept is not None and o["kind"] == "door":
                 _look(face[1], o, seen)
+                edges += [k for k in kept if np.dot(newell(k[1])[0], (o["ax"], 0, o["az"])) > 0.5]
                 if face[0] in building.frames:
                     metals[face[0]] = metals.get(face[0], 0) + newell(face[1])[1] - sum(newell(k[1])[1] for k in kept)
         building.mesh.faces = faces
         if seen:
             choice = metals or building.frames
             frame = [m for m in sorted(choice, key=choice.get, reverse=True) if m.startswith("metal#")][:1]
-            doors.append([o["x"], o["z"], round(sorted(seen.values())[len(seen) // 2], 1) + 0.0, *frame])
+            depth = round(sorted(seen.values())[len(seen) // 2] + CLEAR, 3)
+            faces += _jambs(edges, levels, o, depth)
+            doors.append([o["x"], o["z"], depth, *frame])
     return doors
 
 
@@ -121,6 +126,43 @@ def _side(face, a, b, y, middle):
     return (face[0], points, uvs, 0.0, a[9], face[5], None, face[7])
 
 
+def _jambs(faces, levels, o, depth):
+    """The sides of the hole between the edge of the wall and the frame, `depth` behind the door's place. A wall that slants,
+    or a niche narrower than the hole, leaves a slit there that one can look into. `levels` closes some of it already."""
+    out, side, sill, head = [], o["width"] / 2, o["y"], o["y"] + o["height"]
+    there = [_corners(f, o) for f in levels]
+    for axis, limit, along, start, stop in ((0, -side, 2, sill, head), (0, side, 2, sill, head), (2, head, 0, -side, side)):
+        edges, covered = [], []
+        for face in faces:
+            ring = _corners(face, o)
+            edges += [(face, *sorted((a, b), key=lambda c: c[along])) for a, b in zip(ring, ring[1:] + ring[:1]) if abs(a[axis] - limit) < 1e-5 and abs(b[axis] - limit) < 1e-5]
+        for face, a, b in sorted(edges, key=lambda e: -e[1][1] - e[2][1]):
+            free = [(max(a[along], start), min(b[along], stop))]
+            for low, high in covered:  # Only what stands foremost is seen.
+                free = [(p, q) for f, t in free for p, q in ((f, min(t, low)), (max(f, high), t))]
+            free = [(p, q) for p, q in free if q - p > 1e-3]
+            covered.append((a[along], b[along]))
+            for low, high in free:
+                p, q = (a + (b - a) * (v - a[along]) / (b[along] - a[along]) for v in (low, high))
+                gap = (p[1] + q[1]) / 2 + depth
+                if not (0.05 < gap < 1.2 or -0.5 < gap < -0.05):
+                    continue
+                middle = (p[1] + q[1]) / 4 - depth / 2, (low + high) / 2
+                if any(all(abs(c[axis] - limit) < 1e-4 for c in ring) and inside([(c[1], c[along]) for c in ring], *middle) for ring in there):
+                    continue
+                # A centimetre behind the walls of our room, which reach out to the door's place, and to the back of the frame.
+                outwards = np.array([o["az"], 0, -o["ax"]]) * math.copysign(1, limit) if axis == 0 else np.array([0, 1, 0])
+                back = depth + (0.14 if gap > 0 else 0)
+                far = [(p, 0), (q, 0), (q, q[1] + back), (p, p[1] + back)]
+                points = [tuple(c[3:6] + outwards * 0.01 - np.array([o["ax"], 0, o["az"]]) * d) for c, d in far]
+                uvs = [(c[along], d) for c, d in far]
+                # Turned into the hole, or away from it where the frame stands before the wall.
+                if np.dot(newell(points)[0], outwards) * gap > 0:
+                    points, uvs = points[::-1], uvs[::-1]
+                out.append((face[0], points, uvs, 0.0, face[4] if isinstance(face[4], float) else a[9], face[5], None, face[7]))
+    return out
+
+
 def _near(face, o):
     """Whether a face may meet the hole."""
     reach = o["width"] / 2 + INSIDE
@@ -171,9 +213,17 @@ def _outside(face, o):
     # A doorstep goes over its whole depth.
     far, side = (REACH, o["width"] / 2 + RIM) if o["kind"] == "door" and top < o["y"] + STEP else (o["depth"] / 2, o["width"] / 2)
     out, ring = _clip(_corners(face, o), (*_sides(o, far, side), (2, low, -1), (2, high, 1)))
-    if not ring or _stays(ring, o):
+    if not ring or _stays(ring, o) or o["kind"] == "door" and _outer_side(face, ring, o):
         return None
     return [piece for part in out for piece in _pieces(face, part)]
+
+
+def _outer_side(face, ring, o):
+    """Whether a face is the building's outer wall beside the way in, turned away from it: where a door stands at a corner."""
+    (nx, _, nz), _ = newell(face[1])
+    across, out = [sum(c[k] for c in ring) / len(ring) for k in (0, 1)]
+    away = (nx * o["az"] - nz * o["ax"]) * math.copysign(1, across)
+    return away > 0.9 and abs(across) > 0.8 and out < -0.5 and max(c[1] for c in ring) - min(c[1] for c in ring) > 1
 
 
 def _split(ring, axis, limit, sign):
