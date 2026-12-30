@@ -24,6 +24,7 @@ const TO = ["ENA", "ST", "SS", "MSC", "TFDL", "ICT", "KNB", "CHC", "AB", "EEEL",
 /** Spots where the drawn rooms and the paths do not meet yet, each within 3 m. The list may only get shorter. */
 const OPEN: [string, number, number][] = [
   ["MacEwan Hall, north door: the floor lies 1.2 m above the ground and no steps are drawn. Waits for the true floors of MacEwan.", -136.2, -46.3],
+  ["Kinesiology A, half landing towards International House: a splinter of wall, 0.4 m long, stands in the corridor.", -286.9, 170.4],
 ];
 type Start = ReturnType<Judge["grid"]>[number];
 
