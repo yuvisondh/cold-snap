@@ -80,8 +80,9 @@ export function memoryStore(): Store {
       const { door, tally } = at(round, question);
       if (door.ended !== null) return null;
       Object.assign(door, { ended, answer, seconds });
-      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === ended));
       if (answer === null) return { people: 0, players: tally.players };
+      // A yes to "do you mean": the text that was asked about needs no person any more.
+      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === ended));
       if (!door.counted) { door.counted = true; tally.players++; }
       add(tally, answer, 1);
       return { people: tally.people.get(answer)!, players: tally.players };

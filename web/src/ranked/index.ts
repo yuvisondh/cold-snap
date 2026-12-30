@@ -1,6 +1,6 @@
 /** Five Doors: the rules of the daily round. Plain logic without 3D, page or Node. `contract.ts` says how page and server talk. */
 export * from "./contract";
-export { addDays, closesAt, dayOf, finalAt, isDay, LATE_FINISH, mondayOf, momentOf, weekday } from "./calendar";
+export { addDays, closesAt, dayOf, finalAt, isDay, LATE_FINISH, mondayOf, momentOf, termOf, weekday } from "./calendar";
 export { added, readList, taught, type Answer, type Lesson, type Question } from "./lists";
 export { drawName } from "./names";
 export { afterwards, ahead, endOfClock, foundIn, GRACE, practice, secondsUsed, YES } from "./past";

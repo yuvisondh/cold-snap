@@ -54,7 +54,11 @@ export interface Refused { round: string; question: number; text: string; note: 
 /** What was given at one door: how many players answered there, and how many gave each answer. */
 export interface Tally { players: number; people: Map<string, number> }
 
-export interface ScoreRow { day: Day; player: string; points: number; seconds: number; clock: boolean }
+/**
+ * A finished round of a day that is final. Every door is kept, by question, so that a wrong question can be taken out
+ * long after the round itself is forgotten. `points` and `seconds` are the sums of the doors that count.
+ */
+export interface ScoreRow { day: Day; player: string; clock: boolean; doors: [points: number, seconds: number][]; points: number; seconds: number }
 
 /** What a list keeps for its next day. `no`: a text that a person refused, so nobody is asked again. */
 export type LessonRow = Partial<Lesson> & { answer: string; no?: boolean };
@@ -121,7 +125,7 @@ export interface Store {
   scores(from: Day, to: Day): Promise<ScoreRow[]>;
   scoresOf(player: string): Promise<ScoreRow[]>;
 
-  // Files made from the rows above
+  // Files made from the rows above. "round/<day>" is what everybody may read; "board" and "standings" hold more than the page gets
   file(name: string): Promise<string | null>;
   putFile(name: string, text: string): Promise<void>;
   /** Names of the files that begin so, last in the alphabet first. */

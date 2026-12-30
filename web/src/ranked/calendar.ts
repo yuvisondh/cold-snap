@@ -37,4 +37,11 @@ export const finalAt = (day: Day, table = OFFSETS): number => momentOf(addDays(d
 /** 1 Monday to 7 Sunday. */
 export const weekday = (day: Day): number => new Date(day).getUTCDay() || 7;
 export const mondayOf = (day: Day): Day => addDays(day, 1 - weekday(day));
+/** A week belongs to the term in which its Monday lies. */
+const TERMS = ["01-01", "05-01", "09-01"];
+/** The first Monday of the term that this day belongs to. */
+export function termOf(day: Day): Day {
+  const monday = mondayOf(day), year = monday.slice(0, 5);
+  return mondayOf(addDays(TERMS.map((start) => year + start).findLast((start) => start <= monday)!, 6));
+}
 export const isDay = (text: string): boolean => /^20\d\d-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text)) && addDays(text, 0) === text;
