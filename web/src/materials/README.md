@@ -54,9 +54,9 @@ Vertex red of 0.2 or less means indoors or fully covered: no rain, snow or frost
 `wallpaint`, `floortile` and `ceiling` are made for rooms. They share one shader (`room.ts`), which knows no rain, snow or frost, so do not use them outdoors. They show no wear unless the mesh asks for it:
 
 - **Foot of a wall:** blue 1 at the corners on the floor, 0 at the next ones above. The shader works out the metres from the slope, so the wall may be cut at any height.
-- **Edge of a wall:** green 1 at the corner that people brush against, 0 at the next one along the wall. `u` runs along the wall in metres.
+- **Edge of a wall:** green 1 at the corner that people brush against, 0 at the next one along the wall. `u` runs along the wall in metres. A piece with such corners at both ends needs one more in between, or its green is even.
 - **Floors and ceilings:** blue over 0.2 is slush or a water stain. Less is not shown.
-- Blue or green that is the same all over a wall is not shown either.
+- Blue or green that is the same all over a wall is not shown, not even 1.
 
 ## What a copy can change
 

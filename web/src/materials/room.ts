@@ -12,8 +12,8 @@ const growth = (value: F, along: F): F => {
   const [across, down] = [dFdx(vec2(value, along)).toVar(), dFdy(vec2(value, along)).toVar()];
   return across.x.mul(across.y).add(down.x.mul(down.y)).div(across.y.mul(across.y).add(down.y.mul(down.y)).max(1e-9)) as F;
 };
-/** Metres to where a value that grows this fast reaches 1. */
-const metresTo = (value: F, slope: F): F => value.oneMinus().div(slope.max(1e-4)) as F;
+/** Metres to where a value that grows this fast reaches 1. Far away if it does not grow, even if it is 1 already. */
+const metresTo = (value: F, slope: F): F => value.oneMinus().add(step(slope, 0.002)).div(slope.max(1e-4)) as F;
 
 /**
  * Painted walls, ceilings and floor tiles inside: one even colour, worn only at the foot of walls (blue) and at corners (green), see README.
