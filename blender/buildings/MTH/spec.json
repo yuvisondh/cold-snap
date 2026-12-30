@@ -155,7 +155,7 @@
       "note": "Main door from the plaza"
     },
     {"side": "NE", "type": "doors in the link", "canopy": "", "note": "Towards Scurfield Hall"},
-    {"side": "SW", "type": "glass doors in the set-back ground storey", "canopy": "", "note": ""}
+    {"side": "SW", "type": "glass doors in the set-back ground storey", "canopy": "the upper floors over the open south corner", "note": ""}
   ],
   "ground_floor": "Clear glass and black brick set back under the box; warm wood ceiling.",
   "surroundings": [
@@ -176,6 +176,7 @@
   "assumptions": [
     "The roof material is not visible; the plant screen colour is used.",
     "MTH.jpg is an architect's rendering. The real photos show the same shapes with less light and more reflections.",
+    "The ground floor is open below the south corner, 7.1 by 6.2 m, because OpenStreetMap has covered walks there that lead to a door 4.5 m inside. Its ceiling and glass repeat the other sides.",
     "Which panels are metal and which are glass is random; about half are metal on the box and 28 percent on the bronze wall."
   ],
   "unseen": ["roof", "north-west wall"]
