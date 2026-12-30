@@ -15,7 +15,8 @@ export const endOfClock = (opened: number): number => opened + FREE + RULES.seco
 export const secondsUsed = (opened: number, at: number): number => Math.max(0, Math.floor((at - opened) / 1000) - RULES.free);
 
 /** The gem, unless the player had it, and the answer that stood just above the player's. */
-export function afterwards({ answers }: PastDoor, answer: string | null): After {
+export function afterwards({ answers, out }: PastDoor, answer: string | null): After | null {
+  if (out) return null;
   const gems = answers.filter((other) => other.gem);
   const gem = gems.some((other) => other.names[0] === answer) ? undefined : (gems.find((other) => other.people > 0) ?? gems[0]);
   const others = answers.filter((other) => !other.gem || other.names[0] === answer);
@@ -41,7 +42,8 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
   interface Row { opened: number; offer: { words: string; at: number } | null; done: boolean; answer: string | null; seconds: number }
   const rows: (Row | null)[] = past.doors.map(() => null);
   const marks = past.doors.map((door) => marker(door));
-  const isDone = (row: Row | null | undefined): boolean => !!row && (row.done || (clock && now() > endOfClock(row.opened) + GRACE));
+  const isOver = (row: Row): boolean => row.done || (clock && now() > endOfClock(row.opened) + GRACE);
+  const isDone = (door: number): boolean => past.doors[door]!.out || (!!rows[door] && isOver(rows[door]));
   const entryOf = (door: number, answer: string) => past.doors[door]!.answers.find((other) => other.names[0] === answer)!;
   const rowOf = (door: number): Row => { const row = rows[door - 1]; if (!row) throw new RankedError("unknown"); return row; };
 
@@ -49,15 +51,16 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
     const doors = past.doors.map((door, i) => {
       const row = rows[i], given = row?.answer ? entryOf(i, row.answer) : null, points = given?.points ?? 0;
       return {
-        door: i + 1, building: door.building, state: !row ? "closed" as const : given ? "fits" as const : isDone(row) ? "nothing" as const : "open" as const,
+        door: i + 1, building: door.building,
+        state: door.out ? "out" as const : !row ? "closed" as const : given ? "fits" as const : isOver(row) ? "nothing" as const : "open" as const,
         question: row ? door.question : null, answer: row?.answer ?? null, points, first: points, others: given?.people ?? 0, players: given ? door.players : 0,
-        gem: given?.gem ?? false, seconds: row?.seconds ?? 0, after: isDone(row) ? afterwards(door, row!.answer) : null,
+        gem: given?.gem ?? false, seconds: row?.seconds ?? 0, after: row && isOver(row) ? afterwards(door, row.answer) : null,
       };
     });
     const open = doors.find((door) => door.state === "open"), row = open && rows[open.door - 1]!;
-    const finished = rows.every((other) => isDone(other));
+    const finished = rows.every((_, i) => isDone(i));
     const points = doors.reduce((sum, door) => sum + door.points, 0);
-    const seconds = doors.reduce((sum, door) => sum + (door.answer ? door.seconds : RULES.seconds), 0);
+    const seconds = doors.reduce((sum, door) => sum + (door.state === "out" ? 0 : door.answer ? door.seconds : RULES.seconds), 0);
     const results = clock ? past.results : past.noClock.map((sum): [number, number] => [sum, 0]);
     return {
       day: past.day, clock, doors, finished, final: true, points,
@@ -73,16 +76,17 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
   return {
     async round() { return view(); },
     async open(door) {
-      if (!past.doors[door - 1] || rows.slice(0, door - 1).some((row) => !isDone(row))) throw new RankedError("unknown");
-      rows[door - 1] ??= { opened: now(), offer: null, done: false, answer: null, seconds: 0 };
+      if (!past.doors[door - 1] || rows.slice(0, door - 1).some((_, i) => !isDone(i))) throw new RankedError("unknown");
+      if (!past.doors[door - 1]!.out) rows[door - 1] ??= { opened: now(), offer: null, done: false, answer: null, seconds: 0 };
       return view();
     },
     async answer(door, text): Promise<Reply> {
-      const row = rowOf(door), typed = text.trim();
       if ([...text].length > RULES.text) throw new RankedError("form");
+      if (past.doors[door - 1]?.out) return { kind: "already", round: view() };
+      const row = rowOf(door), typed = text.trim();
       if (row.done) return { kind: "already", round: view() };
       const yes = row.offer !== null && typed === row.offer.words && now() <= row.offer.at + YES;
-      if (!yes && isDone(row)) return { kind: "late", round: view() };
+      if (!yes && isOver(row)) return { kind: "late", round: view() };
       const when = yes ? row.offer!.at : clock ? Math.min(now(), endOfClock(row.opened)) : now();
       const mark: Mark = yes ? { state: "right", entry: typed, note: "", guess: false } : marks[door - 1]!(typed);
       row.offer = mark.guess ? { words: mark.entry!, at: when } : null;
@@ -94,14 +98,15 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
     },
     async hint(door): Promise<Hint> {
       const row = rowOf(door);
-      if (isDone(row)) throw new RankedError("unknown");
+      if (isOver(row)) throw new RankedError("unknown");
       if (now() < row.opened + RULES.hintAfter * 1000) throw new RankedError("early");
       const best = past.doors[door - 1]!.answers.filter((other) => other.group !== "general word").sort((a, b) => a.points - b.points)[0]!;
       return { letter: [...best.names[0]!][0]!.toUpperCase() };
     },
     async pass(door) {
+      if (past.doors[door - 1]?.out) return view();
       const row = rowOf(door);
-      if (!isDone(row)) row.done = true;
+      if (!isOver(row)) row.done = true;
       return view();
     },
   };

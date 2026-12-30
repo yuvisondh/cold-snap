@@ -5,7 +5,7 @@
  *   const handler = createRanked({ store: hostedStore(), signIn: codeByMail(), address });
  */
 import { addDays, dayOf, SAMPLE } from "../../web/src/ranked";
-import { demo } from "./demo";
+import { demo, RARE } from "./demo";
 import { addPlan, planAhead } from "./days";
 import { DATABASE, hasLists, readLists } from "./local";
 import { memoryStore } from "./memory";
@@ -16,10 +16,11 @@ import type { Store } from "./store";
 let local: Promise<{ store: Store; handler: (request: Request) => Promise<Response>; real: boolean }> | null = null;
 
 async function start(): Promise<NonNullable<Awaited<typeof local>>> {
-  const real = hasLists();
+  const rare = RARE.find((name) => name === process.env.FIVE_DOORS_DEMO);
+  const real = !rare && hasLists();
   const store = real ? sqliteStore(DATABASE) : memoryStore();
-  if (!real) await demo(store, dayOf(Date.now()), Date.now());
-  console.log(real ? `Five Doors: questions and rounds from ${DATABASE}` : "Five Doors: no private lists here, so the five made-up questions and invented players");
+  if (!real) await demo(store, dayOf(Date.now()), Date.now(), rare);
+  console.log(real ? `Five Doors: questions and rounds from ${DATABASE}` : `Five Doors: the five made-up questions and invented players${rare ? `, a rare day (${rare})` : ""}`);
   return { store, handler: createRanked({ store }), real };
 }
 

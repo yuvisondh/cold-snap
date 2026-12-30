@@ -4,7 +4,7 @@
  */
 import { addDays, momentOf, SAMPLE, type Day, type Me, type Question, type Round } from "../../web/src/ranked";
 import { seeded } from "../../web/src/world/random";
-import { wordsOf } from "./days";
+import { takeOut, wordsOf } from "./days";
 import { createRanked } from "./server";
 import type { Store } from "./store";
 
@@ -45,11 +45,20 @@ export async function crowd(store: Store, day: Day, players: number, from: numbe
   }
 }
 
+/** Rare days, to look at with `FIVE_DOORS_DEMO=out npm run dev`: a question taken out, a cancelled day, nobody yet since four days. */
+export const RARE = ["out", "cancelled", "quiet"] as const;
+
 /** Fills an empty store so that every screen has something to show, whatever the hour. */
-export async function demo(store: Store, today: Day, now: number): Promise<void> {
-  const yesterday = addDays(today, -1);
-  for (const day of [yesterday, today]) await store.addDay({ day, questions: SAMPLE, final: false });
-  await crowd(store, yesterday, 24, momentOf(yesterday, 8), momentOf(yesterday, 20));
+export async function demo(store: Store, today: Day, now: number, rare?: string): Promise<void> {
+  const quiet = rare === "quiet";
+  const played = addDays(today, quiet ? -4 : -1);
+  for (let day = played; day <= today; day = addDays(day, 1)) await store.addDay({ day, questions: SAMPLE, final: false });
+  await crowd(store, played, quiet ? 3 : 24, momentOf(played, 8), momentOf(played, 20));
+  if (!quiet) await soFar(store, today, now);
+  for (const day of [played, today]) for (const q of rare === "out" ? [1] : rare === "cancelled" ? [0, 1, 2, 3, 4] : []) await takeOut(store, day, q, true, now);
+}
+
+async function soFar(store: Store, today: Day, now: number): Promise<void> {
   const end = now - 10 * 60_000, start = Math.max(momentOf(today), end - 5 * HOUR);
   if (end > start) await crowd(store, today, 9, start, end);
 }

@@ -15,7 +15,7 @@ const TABLES = `
     offer text, offered integer, ended integer, answer text, seconds integer not null default 0, first integer, primary key (round, question));
   create table if not exists refused (round text not null, question integer not null, text text not null, note text not null, at integer not null, seconds integer not null);
   create table if not exists lesson (list text, answer text, estimate real, names text, no integer, primary key (list, answer));
-  create table if not exists score (day text, player text, points integer not null, seconds integer not null, clock integer not null, primary key (day, player));
+  create table if not exists day_score (day text, player text, clock integer not null, doors text not null, points integer not null, seconds integer not null, primary key (day, player));
   create table if not exists file (name text primary key, body text not null);
   create table if not exists counter (key text primary key, until integer not null, tries integer not null);
 `;
@@ -100,7 +100,7 @@ export function sqliteStore(path: string): Store & { close(): void } {
         run("delete from door where round in (select id from round where player = ?)", id);
         run("delete from round where player = ?", id);
         run("delete from session where player = ?", id);
-        run("update score set player = 'gone-' || lower(hex(randomblob(8))) where player = ?", id);
+        run("update day_score set player = 'gone-' || lower(hex(randomblob(8))) where player = ?", id);
         run("delete from player where id = ?", id);
       });
     },
@@ -143,9 +143,10 @@ export function sqliteStore(path: string): Store & { close(): void } {
     async end(round, question, { at, answer, seconds }) {
       return together(() => {
         if (!run("update door set ended = ?, answer = ?, seconds = ? where round = ? and question = ? and ended is null", at, answer, seconds, round, question)) return null;
-        run("delete from refused where round = ? and question = ? and at = ?", round, question, at);
         const day = dayOfRound(round);
         if (answer !== null) {
+          // A yes to "do you mean": the text that was asked about needs no person any more.
+          run("delete from refused where round = ? and question = ? and at = ?", round, question, at);
           countIn(round, question);
           give(day, question, answer, 1);
         }
@@ -194,8 +195,8 @@ export function sqliteStore(path: string): Store & { close(): void } {
     },
     async finish(day, scores, keep) {
       together(() => {
-        run("delete from score where day = ? or day < ?", day, keep.scores);
-        for (const row of scores) run("insert into score values (?, ?, ?, ?, ?)", row.day, row.player, row.points, row.seconds, Number(row.clock));
+        run("delete from day_score where day = ? or day < ?", day, keep.scores);
+        for (const row of scores) run("insert into day_score values (?, ?, ?, ?, ?, ?)", row.day, row.player, Number(row.clock), JSON.stringify(row.doors), row.points, row.seconds);
         run("delete from door where round in (select id from round where day < ?)", keep.rounds);
         run("delete from round where day < ?", keep.rounds);
         run("delete from refused where round not in (select id from round where day >= ?)", keep.refused);
@@ -204,8 +205,8 @@ export function sqliteStore(path: string): Store & { close(): void } {
         run("update day set final = 1 where day = ?", day);
       });
     },
-    async scores(from, to) { return all("select * from score where day between ? and ?", from, to).map(scoreFrom); },
-    async scoresOf(player) { return all("select * from score where player = ? order by day desc", player).map(scoreFrom); },
+    async scores(from, to) { return all("select * from day_score where day between ? and ?", from, to).map(scoreFrom); },
+    async scoresOf(player) { return all("select * from day_score where player = ? order by day desc", player).map(scoreFrom); },
 
     async file(name) { return (one("select body from file where name = ?", name)?.body ?? null) as string | null; },
     async putFile(name, text) { run("insert into file values (?, ?) on conflict do update set body = excluded.body", name, text); },
@@ -220,4 +221,4 @@ export function sqliteStore(path: string): Store & { close(): void } {
   };
 }
 
-const scoreFrom = (row: Row): ScoreRow => ({ ...(row as unknown as ScoreRow), clock: row.clock === 1 });
+const scoreFrom = (row: Row): ScoreRow => ({ ...(row as unknown as ScoreRow), clock: row.clock === 1, doors: JSON.parse(row.doors as string) });

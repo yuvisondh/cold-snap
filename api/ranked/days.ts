@@ -3,8 +3,8 @@
  * answers, and the days ahead. The server and the evening command both use these. Doing any of it twice changes nothing.
  */
 import {
-  addDays, ADDED, added, closesAt, endOfClock, finalAt, GRACE, kept, LATE_FINISH, learned, mondayOf, pointsFor, ranked, RULES, SAMPLE, taught, weekday,
-  type Answer, type Day, type DayBoard, type Line, type PastRound, type Question, type Together,
+  addDays, ADDED, added, ahead, closesAt, endOfClock, finalAt, GRACE, kept, LATE_FINISH, learned, mondayOf, pointsFor, ranked, RULES, SAMPLE, taught, termOf, weekday,
+  type Answer, type Day, type DayBoard, type Line, type LongBoard, type PastRound, type Question, type Standing, type Together,
 } from "../../web/src/ranked";
 import type { DayRow, DoorRow, LessonRow, Refused, RoundRow, ScoreRow, Store, Tally } from "./store";
 
@@ -21,10 +21,12 @@ const overAt = (round: RoundRow, door: DoorRow): number => door.ended ?? endOf(r
 export const isDone = (round: RoundRow, door: DoorRow | null | undefined, now: number): boolean =>
   !!door && (door.ended !== null || now > overAt(round, door));
 
-/** When the round was over, or null while it can still be played. */
-export function finishedAt(round: RoundRow, now: number): number | null {
+/** When the round was over, or null while it can still be played. A door that was taken out keeps nobody waiting. */
+export function finishedAt(round: RoundRow, { questions }: DayRow, now: number): number | null {
   const limit = round.doors.some(Boolean) ? closesAt(round.day) + LATE_FINISH : closesAt(round.day);
-  if (round.doors.every((door) => isDone(round, door, now))) return Math.max(...round.doors.map((door) => overAt(round, door!)));
+  if (round.doors.every((door, q) => questions[q]!.out || isDone(round, door, now))) {
+    return Math.max(round.started, ...round.doors.flatMap((door, q) => (door && !questions[q]!.out ? [overAt(round, door)] : [])));
+  }
   return now >= limit ? limit : null;
 }
 
@@ -36,15 +38,23 @@ export const answerOf = (question: Question, words: string): Answer => question.
 export const worth = (answer: Answer, door: DoorRow, people: number, players: number): number =>
   kept(pointsFor(answer, people - 1, players - 1), door.first ?? 0);
 
-function scoreOf(round: RoundRow, day: DayRow, tally: Tally[]): ScoreRow {
-  let points = 0, seconds = 0;
-  day.questions.forEach((question, q) => {
-    const door = round.doors[q];
-    if (door?.answer) points += worth(answerOf(question, door.answer), door, tally[q]!.people.get(door.answer)!, tally[q]!.players);
-    seconds += door?.answer ? door.seconds : RULES.seconds;
-  });
-  return { day: round.day, player: round.player, points, seconds, clock: round.clock };
+const sum = (numbers: number[]): number => numbers.reduce((all, one) => all + one, 0);
+/** The sums of the doors that count. */
+function addedUp(row: Omit<ScoreRow, "points" | "seconds">, { questions }: DayRow): ScoreRow {
+  const doors = row.doors.filter((_, q) => !questions[q]!.out);
+  return { ...row, points: sum(doors.map(([points]) => points)), seconds: sum(doors.map(([, seconds]) => seconds)) };
 }
+function scoreOf(round: RoundRow, day: DayRow, tally: Tally[]): ScoreRow {
+  const doors = day.questions.map((question, q): [number, number] => {
+    const door = round.doors[q];
+    if (!door?.answer) return [0, RULES.seconds];
+    return [worth(answerOf(question, door.answer), door, tally[q]!.people.get(door.answer)!, tally[q]!.players), door.seconds];
+  });
+  return addedUp({ day: round.day, player: round.player, clock: round.clock, doors }, day);
+}
+
+/** The scores that count. On a cancelled day no door does, so neither points nor time are left; every other round has some. */
+const counting = (scores: ScoreRow[]): ScoreRow[] => scores.filter((row) => row.points > 0 || row.seconds > 0);
 
 // ---------------------------------------------------------------- the board
 
@@ -53,14 +63,15 @@ export interface KeptBoard {
   made: number;
   today: DayBoard | null;
   before: (DayBoard & { final: boolean; nobody: string[] }) | null;
-  week: { from: Day; lines: Line[]; noClock: Line[] } | null;
+  week: LongBoard | null;
+  term: LongBoard | null;
   results: { day: Day; clock: [points: number, seconds: number][]; noClock: [points: number, seconds: number][] }[];
 }
 
 const found = (tally: Tally): number => [...tally.people.values()].filter((people) => people > 0).length;
 function togetherOf(day: DayRow, tally: Tally[]): Together {
-  const doors = day.questions.map(({ building, answers }, q) => ({ building, found: found(tally[q]!), of: answers.length }));
-  return { found: doors.reduce((sum, door) => sum + door.found, 0), of: doors.reduce((sum, door) => sum + door.of, 0), doors };
+  const doors = day.questions.map(({ building, answers, out }, q) => (out ? { building, found: 0, of: 0 } : { building, found: found(tally[q]!), of: answers.length }));
+  return { found: sum(doors.map((door) => door.found)), of: sum(doors.map((door) => door.of)), doors };
 }
 
 async function linesOf(store: Store, scores: { player: string; points: number; seconds: number }[], clock: boolean): Promise<Line[]> {
@@ -69,30 +80,80 @@ async function linesOf(store: Store, scores: { player: string; points: number; s
   return top.map(({ place, player, points }) => ({ place, name: names.get(player) ?? null, points }));
 }
 
-async function boardOf(store: Store, day: DayRow, scores: ScoreRow[]): Promise<DayBoard> {
+async function boardOf(store: Store, day: DayRow, all: ScoreRow[]): Promise<DayBoard> {
+  const scores = counting(all);
   return {
     day: day.day, players: scores.length, together: togetherOf(day, await store.tally(day.day)),
     lines: await linesOf(store, scores.filter((row) => row.clock), true), noClock: await linesOf(store, scores.filter((row) => !row.clock), false),
+    out: day.questions.filter((question) => question.out).map((question) => question.building),
   };
 }
 
 async function liveScores(store: Store, day: DayRow, now: number): Promise<ScoreRow[]> {
   const tally = await store.tally(day.day);
-  return (await store.rounds(day.day)).filter((round) => round.doors.some(Boolean) && finishedAt(round, now) !== null).map((round) => scoreOf(round, day, tally));
+  return (await store.rounds(day.day)).filter((round) => round.doors.some(Boolean) && finishedAt(round, day, now) !== null).map((round) => scoreOf(round, day, tally));
 }
 
-/** Best four of the five days for each player. */
-async function weekOf(store: Store, day: Day): Promise<KeptBoard["week"]> {
-  const from = mondayOf(day);
-  const scores = await store.scores(from, addDays(from, 6));
-  const lines = (clock: boolean) => {
-    const mine = Map.groupBy(scores.filter((row) => row.clock === clock), (row) => row.player);
-    return linesOf(store, [...mine].map(([player, rows]) => {
-      const best = ranked(rows, clock).slice(0, 4);
-      return { player, points: best.reduce((sum, row) => sum + row.points, 0), seconds: best.reduce((sum, row) => sum + row.seconds, 0) };
-    }), clock);
+/** Everybody's score of a day: kept ones once it is final, before that the finished rounds as they stand now. */
+export const scoresOfDay = (store: Store, day: DayRow, now: number): Promise<ScoreRow[]> => (day.final ? store.scores(day.day, day.day) : liveScores(store, day, now));
+
+/** The last round that somebody has played. A day without players is passed over, so that the board always has somebody to show. */
+async function lastPlayed(store: Store, today: Day, now: number): Promise<{ day: DayRow; scores: ScoreRow[] } | null> {
+  for (let day = await store.dayBefore(today), i = 0; day && i < PAST_ROUNDS; day = await store.dayBefore(day), i++) {
+    const row = (await store.day(day))!;
+    const scores = await scoresOfDay(store, row, now);
+    if (scores.length) return { day: row, scores };
+  }
+  return null;
+}
+
+/** Everybody's place on the boards that run longer than a day, best first. Kept as the file "standings": it holds players, so it is never sent. */
+interface Standings { day: Day; week: LongStanding; term: LongStanding }
+interface LongStanding { from: Day; clock: [player: string, points: number, seconds: number][]; noClock: [player: string, points: number, seconds: number][] }
+
+/** Made when a day becomes final or is counted again; between two mornings nothing changes. */
+async function keepStandings(store: Store, played: Day): Promise<void> {
+  const old = await standingsOf(store);
+  const day = old && old.day > played ? old.day : played;
+  const scores = counting(await store.scores(termOf(day), day)).filter((row) => !row.player.startsWith("gone-"));
+  const best = (rows: { points: number; seconds: number }[], many: number, clock: boolean) => {
+    const top = ranked(rows, clock).slice(0, many);
+    return { points: sum(top.map((row) => row.points)), seconds: sum(top.map((row) => row.seconds)) };
   };
-  return { from, lines: await lines(true), noClock: await lines(false) };
+  const long = (from: Day, total: (rows: ScoreRow[], clock: boolean) => { points: number; seconds: number }): LongStanding => {
+    const list = (clock: boolean) => {
+      const mine = Map.groupBy(scores.filter((row) => row.clock === clock && row.day >= from), (row) => row.player);
+      return ranked([...mine].map(([player, rows]) => ({ player, ...total(rows, clock) })), clock).map((row): [string, number, number] => [row.player, row.points, row.seconds]);
+    };
+    return { from, clock: list(true), noClock: list(false) };
+  };
+  const week = (rows: ScoreRow[], clock: boolean) => best(rows, RULES.bestDays, clock);
+  const term = (rows: ScoreRow[], clock: boolean) => best([...Map.groupBy(rows, (row) => mondayOf(row.day)).values()].map((one) => week(one, clock)), RULES.bestWeeks, clock);
+  await store.putFile("standings", JSON.stringify({ day, week: long(mondayOf(day), week), term: long(termOf(day), term) } satisfies Standings));
+}
+const standingsOf = async (store: Store): Promise<Standings | null> => JSON.parse((await store.file("standings")) ?? "null");
+
+/** One player's own place on those boards. */
+export async function standingOf(store: Store, player: string): Promise<{ week: Standing | null; term: Standing | null }> {
+  const all = await standingsOf(store);
+  const place = (long: LongStanding | undefined): Standing | null => {
+    for (const [rows, clock] of long ? [[long.clock, true], [long.noClock, false]] as const : []) {
+      const mine = rows.find(([other]) => other === player);
+      if (mine) return { place: ahead(rows.map(([, points, seconds]) => [points, seconds]), mine[1], mine[2], clock) + 1, players: rows.length, points: mine[1] };
+    }
+    return null;
+  };
+  return { week: place(all?.week), term: place(all?.term) };
+}
+/** Somebody has left: they no longer run for the week or the term. Their single days stay, without an owner. */
+export async function forgetStanding(store: Store, player: string): Promise<void> {
+  const all = await standingsOf(store);
+  if (!all) return;
+  for (const long of [all.week, all.term]) {
+    long.clock = long.clock.filter(([other]) => other !== player);
+    long.noClock = long.noClock.filter(([other]) => other !== player);
+  }
+  await store.putFile("standings", JSON.stringify(all));
 }
 
 /** The board of this quarter of an hour. Whoever asks first makes it, and everybody gets the same until the next one. */
@@ -101,11 +162,11 @@ export async function board(store: Store, today: Day, now: number): Promise<Kept
   const old = JSON.parse((await store.file("board")) ?? "null") as KeptBoard | null;
   if (old && old.made >= slot) return old;
 
-  const made: KeptBoard = { made: now, today: null, before: null, week: null, results: [] };
+  const made: KeptBoard = { made: now, today: null, before: null, week: null, term: null, results: [] };
   const keep = (day: Day, scores: ScoreRow[]) => made.results.push({
     day,
-    clock: ranked(scores.filter((row) => row.clock), true).map((row) => [row.points, row.seconds]),
-    noClock: ranked(scores.filter((row) => !row.clock), false).map((row) => [row.points, 0]),
+    clock: ranked(counting(scores).filter((row) => row.clock), true).map((row) => [row.points, row.seconds]),
+    noClock: ranked(counting(scores).filter((row) => !row.clock), false).map((row) => [row.points, 0]),
   });
   const now_ = await store.day(today);
   if (now_) {
@@ -113,16 +174,17 @@ export async function board(store: Store, today: Day, now: number): Promise<Kept
     made.today = await boardOf(store, now_, scores);
     keep(today, scores);
   }
-  const last = await store.dayBefore(today);
-  const before = last && (await store.day(last));
-  if (before) {
-    const scores = before.final ? await store.scores(before.day, before.day) : await liveScores(store, before, now);
-    const past = before.final ? await pastRound(store, before.day) : null;
-    made.before = { ...(await boardOf(store, before, scores)), final: before.final, nobody: past?.doors.flatMap((door) => door.nobody ?? []) ?? [] };
-    if (!before.final) keep(before.day, scores);
-    const newest = before.final ? before.day : await store.dayBefore(before.day);
-    if (newest) made.week = await weekOf(store, newest);
+  const last = await lastPlayed(store, today, now);
+  if (last) {
+    const { day, scores } = last;
+    const past = day.final ? await pastRound(store, day.day) : null;
+    made.before = { ...(await boardOf(store, day, scores)), final: day.final, nobody: past?.doors.flatMap((door) => door.nobody ?? []) ?? [] };
+    if (!day.final) keep(day.day, scores);
   }
+  const all = await standingsOf(store);
+  const lines = (rows: LongStanding["clock"], clock: boolean) => linesOf(store, rows.slice(0, TOP * 2).map(([player, points, seconds]) => ({ player, points, seconds })), clock);
+  const long = async ({ from, clock, noClock }: LongStanding): Promise<LongBoard> => ({ from, lines: await lines(clock, true), noClock: await lines(noClock, false) });
+  if (all) [made.week, made.term] = [await long(all.week), await long(all.term)];
   await store.putFile("board", JSON.stringify(made));
   return made;
 }
@@ -132,11 +194,13 @@ export async function board(store: Store, today: Day, now: number): Promise<Kept
 export const pastRound = async (store: Store, day: Day): Promise<PastRound | null> => JSON.parse((await store.file(`round/${day}`)) ?? "null");
 
 /** A finished day with its lists, as everybody may read it. No player in it. */
-export function publish(day: DayRow, tally: Tally[], scores: ScoreRow[], sample = false): PastRound {
+export function publish(day: DayRow, tally: Tally[], all: ScoreRow[], sample = false): PastRound {
+  const scores = counting(all);
   const sorted = (clock: boolean) => ranked(scores.filter((row) => row.clock === clock), clock);
   return {
     day: day.day, sample, players: scores.length,
     doors: day.questions.map((question, q) => {
+      if (question.out) return { building: question.building, question: question.text, counts: question.counts, players: 0, answers: [], wrong: [], drop: [], nobody: null, out: true };
       const { players, people } = tally[q]!;
       const answers = question.answers.map((answer) => {
         const many = people.get(wordsOf(answer)) ?? 0;
@@ -147,7 +211,7 @@ export function publish(day: DayRow, tally: Tally[], scores: ScoreRow[], sample 
       const best = missed.find((answer) => answer.gem) ?? missed.toSorted((a, b) => a.points - b.points)[0];
       return {
         building: question.building, question: question.text, counts: question.counts, players, answers,
-        wrong: question.wrong, drop: question.drop, nobody: best?.names[0] ?? null,
+        wrong: question.wrong, drop: question.drop, nobody: best?.names[0] ?? null, out: false,
       };
     }),
     results: sorted(true).map((row) => [row.points, row.seconds]),
@@ -155,17 +219,37 @@ export function publish(day: DayRow, tally: Tally[], scores: ScoreRow[], sample 
   };
 }
 
-/** Counts a day for good. Everything is worked out from the same facts, so doing it twice gives the same. */
+/** What a day taught about one list. What people said to a wrong question teaches nothing. */
+const learn = (store: Store, { list, answers, out }: Question, { players, people }: Tally): Promise<void> =>
+  store.teach(list, answers.map((answer) => ({ answer: wordsOf(answer), estimate: out ? answer.estimate : learned(answer.estimate, people.get(wordsOf(answer)) ?? 0, players) })));
+
+/** Counts a day for good, or again after a question was taken out. Everything is worked out from the same facts, so doing it twice gives the same. */
 export async function finish(store: Store, day: Day, now: number): Promise<void> {
   const row = (await store.day(day))!;
   const [rounds, tally] = [await store.rounds(day), await store.tally(day)];
-  const scores = rounds.filter((round) => round.doors.some(Boolean)).map((round) => scoreOf(round, row, tally));
-  for (const [q, question] of row.questions.entries()) {
-    const { players, people } = tally[q]!;
-    await store.teach(question.list, question.answers.map((answer) => ({ answer: wordsOf(answer), estimate: learned(answer.estimate, people.get(wordsOf(answer)) ?? 0, players) })));
-  }
+  // Once a day is final its kept scores are the facts: rounds may be forgotten by then, and players may have left.
+  const scores = row.final
+    ? (await store.scores(day, day)).map((score) => addedUp(score, row))
+    : rounds.filter((round) => round.doors.some(Boolean)).map((round) => scoreOf(round, row, tally));
+  if (!row.final) for (const [q, question] of row.questions.entries()) await learn(store, question, tally[q]!);
   await store.putFile(`round/${day}`, JSON.stringify(publish(row, tally, scores, isSample(row))));
   await store.finish(day, scores, { rounds: addDays(day, -30), refused: addDays(day, -7), scores: addDays(day, -365), pastRounds: PAST_ROUNDS, now });
+  if (scores.length) await keepStandings(store, day);
+}
+
+/**
+ * A question that was wrong counts for nobody: everybody's day is counted again without it, whether it is still running
+ * or long final. `out` false puts it back. The board is made anew at once.
+ */
+export async function takeOut(store: Store, day: Day, question: number, out: boolean, now: number): Promise<void> {
+  const row = (await store.day(day))!;
+  const changed = { ...row.questions[question]!, out };
+  await store.replaceQuestion(day, question, changed);
+  if (row.final) {
+    await learn(store, changed, (await store.tally(day))[question]!);
+    await finish(store, day, now);
+  }
+  await store.putFile("board", "null");
 }
 
 /** Closes every day whose nine o'clock has passed. */
@@ -185,7 +269,8 @@ export interface Doubt { question: number; text: string; note: string; times: nu
 export const loose = (text: string): string => text.trim().toLowerCase().replace(/\s+/g, " ");
 
 export async function doubts(store: Store, day: Day): Promise<Doubt[]> {
-  const groups = Map.groupBy(await store.refused(day), (row) => `${row.question} ${loose(row.text)}`);
+  const { questions } = (await store.day(day))!;
+  const groups = Map.groupBy((await store.refused(day)).filter((row) => !questions[row.question]!.out), (row) => `${row.question} ${loose(row.text)}`);
   return [...groups.values()]
     .map((rows) => ({ question: rows[0]!.question, text: rows[0]!.text.trim(), note: rows[0]!.note, times: new Set(rows.map((row) => row.round)).size, typed: [...new Set(rows.map((row) => row.text))] }))
     .sort((a, b) => a.question - b.question || b.times - a.times);

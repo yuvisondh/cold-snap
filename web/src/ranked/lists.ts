@@ -28,6 +28,8 @@ export interface Question extends Key {
   /** The day of the week it is meant for, or "spare". */
   day: string;
   answers: Answer[];
+  /** Taken out of its day by a person, because it was wrong. It counts for nobody. */
+  out?: boolean;
   /** Texts that a person has refused before. They are not on the list, and nobody is asked about them again. */
   no?: string[];
 }

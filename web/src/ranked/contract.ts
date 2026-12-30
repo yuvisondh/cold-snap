@@ -43,6 +43,9 @@ export const RULES = {
   /** Longest answer, in characters. */
   text: 60,
   boardMinutes: 15,
+  /** A week counts the best four days, a term the best eight weeks. */
+  bestDays: 4,
+  bestWeeks: 8,
 } as const;
 
 /** A date in Calgary, such as "2027-01-15". */
@@ -71,7 +74,12 @@ export interface Today {
   round: Round | null;
   /** This player's round before that. Final from nine in the morning. */
   before: Round | null;
+  /** Where this player stands on the week's and the term's board; null without a final day in it. */
+  week: Standing | null;
+  term: Standing | null;
 }
+
+export interface Standing { place: number; players: number; points: number }
 
 /** One player's round, the same shape while it is played, "so far", and when it is final. */
 export interface Round {
@@ -95,7 +103,8 @@ export interface Door {
   /** 1 to 5, in this player's order. */
   door: number;
   building: string;
-  state: "closed" | "open" | "fits" | "nothing";
+  /** "out": the question was wrong, so this door counts for nobody. It can happen at any time, also days later. */
+  state: "closed" | "open" | "fits" | "nothing" | "out";
   /** null until the door has been opened. */
   question: string | null;
   /** In our words, never as typed. */
@@ -140,7 +149,7 @@ export type Reply =
   | { kind: "mean"; words: string }
   /** The clock had run out. */
   | { kind: "late"; round: Round }
-  /** This door was done before; the first right answer stands. Also when an answer arrives twice. */
+  /** This door was done before; the first right answer stands. Also when an answer arrives twice, or the door was taken out. */
   | { kind: "already"; round: Round };
 
 /** The first letter of a common answer. */
@@ -169,11 +178,15 @@ export interface Board {
   next: Left;
   /** null on a day without a round. */
   today: DayBoard | null;
-  /** The round before. Final from nine in the morning. */
+  /** The last round that somebody played, usually yesterday's. Final from nine in the morning. */
   before: (DayBoard & { final: boolean; /** One answer for each door that nobody found; empty until final. */ nobody: string[] }) | null;
   /** Best four of the five days, counted from final days. null before the first one. */
-  week: { from: Day; lines: Line[]; noClock: Line[] } | null;
+  week: LongBoard | null;
+  /** Best eight weeks since `from`. A new term begins in January, May and September. */
+  term: LongBoard | null;
 }
+
+export interface LongBoard { from: Day; lines: Line[]; noClock: Line[] }
 
 export interface DayBoard {
   day: Day;
@@ -183,6 +196,8 @@ export interface DayBoard {
   noClock: Line[];
   players: number;
   together: Together;
+  /** Buildings whose question was wrong. The day was counted again without them, and the board says so. */
+  out: string[];
 }
 
 export interface Rounds { days: Day[] }
@@ -214,6 +229,8 @@ export interface PastDoor {
   /** Words that make no difference, such as "paper". */
   drop: string[];
   nobody: string | null;
+  /** The question was wrong and counts for nobody. Its list is empty. */
+  out: boolean;
 }
 
 export interface PastAnswer {
