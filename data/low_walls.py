@@ -43,6 +43,11 @@ HALF, STEP, HEAD = 0.25, 1.1, 1.9
 BESIDE = 1.5
 # So far an outer wall may stand inside the outline of its room.
 EDGE = 0.45
+# No body fits through between two rows as close as CRACK. Rows whose ends are so close meet at the corner, and what is
+# still wider than SLIT and leads inside is closed.
+CRACK, SLIT = 0.5, 0.3
+# Where the ground of the page does not know a ledge that a model draws, people would walk down into it at its buried end.
+LEDGES = [["1557609", 25.07, -265.33, 26.36, -265.33, 1.2, 4.5], ["1557609", 26.36, -265.33, 26.36, -262.5, 0.0, 4.5]]  # Earth Sciences, east side.
 # City shapes that another part of the page draws and closes: they have no walls here.
 ELSEWHERE = {"1371864": "STATION"}  # web/src/vehicles/station.ts
 
@@ -205,6 +210,72 @@ def hidden(rows, levels):
     return gone
 
 
+def open_air(area, roofs):
+    """The parts of an area with room to stand under the open sky. Strips between our walls and the City's roof edge are none."""
+    return union_all([p for p in shapely.get_parts(area) if p.difference(roofs).buffer(-0.6).area > 1])
+
+
+def cornered(rows):
+    """Rows that nearly meet at a corner run on to the point where their lines cross."""
+    line = np.array([r[1:5] for r in rows])
+    ends = np.r_[line[:, :2], line[:, 2:]]
+    n = len(rows)
+    way = (line[:, 2:] - line[:, :2]) / np.linalg.norm(line[:, 2:] - line[:, :2], axis=1)[:, None]
+    done = np.zeros(2 * n, bool)
+    tree = STRtree(shapely.points(ends))
+    pairs = tree.query(shapely.points(ends), "dwithin", CRACK)
+    apart = np.linalg.norm(ends[pairs[0]] - ends[pairs[1]], axis=1)
+    for i, j in pairs[:, np.argsort(apart)].T:
+        a, b = i % n, j % n
+        turn = way[a, 0] * way[b, 1] - way[a, 1] * way[b, 0]
+        if i >= j or a == b or done[i] or done[j] or abs(turn) < 0.3 or min(rows[a][6], rows[b][6]) - max(rows[a][5], rows[b][5]) < 0.5:
+            continue
+        gap = ends[j] - ends[i]
+        cross = ends[i] + way[a] * (gap[0] * way[b, 1] - gap[1] * way[b, 0]) / turn
+        long = min((cross - ends[(k + n) % (2 * n)]) @ way[k % n] * (1 if k >= n else -1) for k in (i, j))
+        if max(math.dist(cross, ends[i]), math.dist(cross, ends[j])) < CRACK and long > LEAST:
+            ends[i] = ends[j] = cross
+            done[i] = done[j] = True
+    return [[r[0], *(round(float(v), 2) for v in (*ends[k], *ends[k + n])), *r[5:]] for k, r in enumerate(rows)]
+
+
+def cracks(rows, ground, blocks, shut):
+    """Short rows over the gaps through which a point, but no body, gets from the open into a hollow. `shut` are doors and rooms."""
+    line = np.array([r[1:5] for r in rows])
+    a, b, low, high = line[:, :2], line[:, 2:], *np.array([r[5:7] for r in rows]).T
+    lines = shapely.linestrings(np.stack([a, b], 1))
+    ends, own = np.r_[a, b], np.r_[np.arange(len(rows)), np.arange(len(rows))]
+    level = ground(ends)[1]
+    first = level[:len(rows)]
+    holds = np.minimum(high - first, high - level[len(rows):]) > STEP
+    tree, closed, roofs = STRtree(lines[holds]), STRtree(shut), lay_ground.buildings()
+    held = np.flatnonzero(holds)
+    found = {}
+    for block in blocks:
+        near, others = lines[held[tree.query(block, "intersects")]], shut[closed.query(block, "intersects")]
+        reach = []
+        for half in (HALF, SLIT / 2):
+            free = block.difference(union_all(np.r_[shapely.buffer(near, half, quad_segs=2), shapely.buffer(others, SLIT / 2)]))
+            reach.append(open_air(free, roofs))
+        # Only where somebody could stand, not the slots within the walls.
+        hollow = [p for p in shapely.get_parts(reach[1].difference(reach[0].buffer(HALF + 0.1)).intersection(roofs).buffer(-HALF)) if p.area > 0.5]
+        if not hollow:
+            continue
+        inside = union_all(hollow).buffer(2 * HALF + 0.1)
+        shapely.prepare(inside)
+        for k in np.flatnonzero(holds[own] & shapely.contains_xy(inside, ends)):
+            point = shapely.Point(ends[k])
+            beside = [(point.distance(lines[j]), 1, j) for j in held[tree.query(point.buffer(CRACK), "intersects")] if j != own[k] and low[j] < level[k] + HEAD - 0.4]
+            beside += [(point.distance(shut[j]), 0, j) for j in closed.query(point.buffer(CRACK), "intersects")]
+            gap, wall, j = min(beside, default=(9, 0, 0))
+            if SLIT <= gap < CRACK:
+                over = [ends[k], np.array(shapely.shortest_line(point, lines[j] if wall else shut[j]).coords[1])][:: 1 if k >= len(rows) else -1]
+                heights = (max(low[own[k]], low[j]), min(high[own[k]], high[j])) if wall else (low[own[k]], high[own[k]])
+                if heights[1] > level[k] + STEP and heights[0] < level[k] + HEAD - 0.4:
+                    found[k] = [rows[own[k]][0], *(round(float(v), 2) for v in np.r_[over[0], over[1]]), *heights]
+    return [r for r in found.values() if r[1:3] != r[3:5]]
+
+
 def main(only):
     ground = Ground()
     shapes = {b["id"]: b for b in lay_ground.read("city/buildings.json")}
@@ -252,18 +323,19 @@ def main(only):
     for d in doors:
         low, high = (v[0] for v in ground([(d["x"] + d["ax"] * 0.5, d["z"] + d["az"] * 0.5)]))
         if d["y"] < high + STEP and d["y"] + d["height"] > low + STEP:
-            plugs += [[(d["x"] - d["az"] * s - d["ax"] * o, d["z"] + d["ax"] * s - d["az"] * o) for s in (-d["width"] / 2 - 0.4, d["width"] / 2 + 0.4)] for o in (0, 0.3)]
+            plugs += [[(d["x"] - d["az"] * s - d["ax"] * o, d["z"] + d["ax"] * s - d["az"] * o) for s in (-d["width"] / 2 - 0.05, d["width"] / 2 + 0.05)] for o in (0, 0.3)]
     plugs = shapely.linestrings(plugs)
     closed = STRtree(plugs)
     roofs = lay_ground.buildings()
-    out = []
+    out, blocks = [], []
     for model in models:
         mine = [i for i, (s, _) in enumerate(rows) if s in model["shapes"]]
         if not mine:
             continue
         block = box(*shapely.total_bounds(lines[mine])).buffer(3, join_style="mitre")
+        blocks.append(block)
         solid = union_all(shapely.buffer(np.r_[stops[walls.query(block, "intersects")], plugs[closed.query(block, "intersects")]], HALF, quad_segs=2))
-        reached = union_all([p for p in shapely.get_parts(block.difference(solid)) if p.difference(roofs).area > 1]).buffer(0.1)
+        reached = open_air(block.difference(solid), roofs).buffer(0.1)
         shapely.prepare(reached)
         kept = []
         for i in mine:
@@ -282,6 +354,13 @@ def main(only):
             twice = hidden(np.array([w[1:] for w in out[-len(kept):]]), [levels[i] for i in kept])
             out[-len(kept):] = [w for w, t in zip(out[-len(kept):], twice) if not t]
 
+    out += [r for r in LEDGES if any(r[0] in m["shapes"] for m in models if not only or m["id"] in only)]
+    out = cornered(out)
+    level = ground([r[0].representative_point().coords[0] for r in rooms])[1] + 1
+    inside = [r[0] for r, y in zip(rooms, level) if r[1] < y < r[2]]
+    added = cracks(out, ground, blocks, np.array([*plugs, *inside]))
+    print(f"{len(added)} cracks closed")
+    out += added
     whole = {
         "about": ABOUT,
         "models": {m["id"]: drawn[m["id"]]["mark"] for m in models},
