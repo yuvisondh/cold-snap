@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import re
+import sys
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import requests
 
-from geo import CAMPUS, grid_to_world, lonlat_to_world
+from geo import CAMPUS, ask_first, grid_to_world, lonlat_to_world
 
 URL = "https://data.calgary.ca/download/npk7-z3bj/application%2Fx-zip-compressed"
 ZIP = Path(__file__).parent / "raw" / "gtfs" / "static.zip"
@@ -146,8 +147,10 @@ def differences(values):
 
 
 def download():
-    if ZIP.exists() and time.time() - ZIP.stat().st_mtime < 86400:
+    # Without the switch a kept timetable is good enough, however old.
+    if ZIP.exists() and ("--download" not in sys.argv or time.time() - ZIP.stat().st_mtime < 86400):
         return
+    ask_first(URL)
     response = requests.get(URL, timeout=120)
     response.raise_for_status()
     ZIP.parent.mkdir(parents=True, exist_ok=True)

@@ -21,7 +21,7 @@ from shapely.ops import nearest_points, unary_union
 
 import dressing_places as studied
 from fetch_paths import SHIFT_X, SHIFT_Z, URL
-from geo import campus_lonlat_bounds, lonlat_to_world
+from geo import ask_first, campus_lonlat_bounds, lonlat_to_world
 
 HERE = Path(__file__).parent
 RAW = HERE / "raw" / "dressing.json"
@@ -46,6 +46,7 @@ PRAIRIE = {666661612, 666439763, 1323366083, 1323366084, 1323366085, 1323366086,
 def elements():
     """OpenStreetMap elements around campus with their shapes. Cached in data/raw (not in git)."""
     if not RAW.exists():
+        ask_first(URL)
         reply = requests.post(URL, data={"data": QUERY.format(*campus_lonlat_bounds())}, headers={"User-Agent": "campus-map/1.0"}, timeout=55)
         reply.raise_for_status()
         RAW.parent.mkdir(exist_ok=True)

@@ -21,7 +21,7 @@ from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import linemerge
 
 import lay_ground
-from geo import campus_lonlat_bounds, lonlat_to_world
+from geo import ask_first, campus_lonlat_bounds, lonlat_to_world
 
 HERE = Path(__file__).parent
 OUT = HERE / "city" / "streets.json"
@@ -58,15 +58,15 @@ def city(dataset, geo=None):
     cached = RAW / f"{dataset}.json"
     if cached.exists():
         return json.loads(cached.read_text())
+    url = f"https://data.calgary.ca/resource/{dataset}.json"
+    ask_first(url)
     west, south, east, north = campus_lonlat_bounds()
     where = (
         f"within_box({geo},{north},{west},{south},{east})"
         if geo
         else f"latitude between '{south}' and '{north}' and longitude between '{east}' and '{west}'"
     )
-    reply = requests.get(
-        f"https://data.calgary.ca/resource/{dataset}.json", params={"$where": where, "$limit": 9000}, timeout=50
-    )
+    reply = requests.get(url, params={"$where": where, "$limit": 9000}, timeout=50)
     reply.raise_for_status()
     RAW.mkdir(parents=True, exist_ok=True)
     cached.write_text(reply.text)

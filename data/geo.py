@@ -3,6 +3,8 @@
 City grid: NAD83 / Alberta 3TM, reference meridian 114 W (EPSG:3776), metres.
 World: +X east, +Y up, +Z south, metres, origin on Swann Mall.
 """
+import sys
+
 from pyproj import Transformer
 
 GRID = "EPSG:3776"
@@ -15,6 +17,12 @@ CAMPUS = {"min_e": -10300.0, "max_e": -8450.0, "min_n": 5659350.0, "max_n": 5660
 
 _to_grid = Transformer.from_crs("EPSG:4326", GRID, always_xy=True)
 _to_lonlat = Transformer.from_crs(GRID, "EPSG:4326", always_xy=True)
+
+
+def ask_first(url):
+    """Called before every download. A script that misses a kept file in data/raw must not ask a server on its own."""
+    if "--download" not in sys.argv:
+        raise SystemExit(f"Nothing was downloaded. A kept file is missing in data/raw, or this script keeps none. Add --download to ask {url}")
 
 
 def lonlat_to_grid(lon, lat):

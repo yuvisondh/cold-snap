@@ -17,7 +17,7 @@ import shapely
 from shapely import STRtree, make_valid, transform
 from shapely.geometry import Polygon, shape
 
-from geo import ORIGIN_E, ORIGIN_N, campus_lonlat_bounds, lonlat_to_grid
+from geo import ORIGIN_E, ORIGIN_N, ask_first, campus_lonlat_bounds, lonlat_to_grid
 
 HERE = Path(__file__).parent
 OUT = HERE / "city" / "trees.json"
@@ -58,6 +58,7 @@ def to_world(lon, lat):
 
 
 def get(url, **params):
+    ask_first(url)
     response = requests.get(url, params={"$limit": 50000, **params}, timeout=100)
     response.raise_for_status()
     return response.json()
@@ -318,6 +319,7 @@ def beds(ground, trunks, random):
 
 
 def osm_trees(box):
+    ask_first(OVERPASS)
     west, south, east, north = box
     query = f'[out:json][timeout:30];node["natural"="tree"]({south},{west},{north},{east});out;'
     response = requests.post(OVERPASS, data={"data": query}, headers={"User-Agent": "campus-map-data"}, timeout=60)

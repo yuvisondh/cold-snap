@@ -12,7 +12,7 @@ import requests
 from shapely import make_valid
 from shapely.geometry import Polygon
 
-from geo import CAMPUS, lonlat_to_grid, grid_to_world
+from geo import CAMPUS, ask_first, lonlat_to_grid, grid_to_world
 
 URL = "https://data.calgary.ca/resource/cchr-krqg.json"
 OUT = Path(__file__).parent / "city" / "buildings.json"
@@ -37,6 +37,7 @@ def parse_faces(wkt):
 
 
 def fetch():
+    ask_first(URL)
     where = (
         f"rooftop_elev_x::number between {CAMPUS['min_e']} and {CAMPUS['max_e']} "
         f"and rooftop_elev_y::number between {CAMPUS['min_n']} and {CAMPUS['max_n']} "

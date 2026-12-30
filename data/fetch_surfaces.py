@@ -10,7 +10,7 @@ import requests
 from shapely import make_valid, transform
 from shapely.geometry import Polygon, box, shape
 
-from geo import CAMPUS, ORIGIN_E, ORIGIN_N, lonlat_to_grid
+from geo import CAMPUS, ORIGIN_E, ORIGIN_N, ask_first, lonlat_to_grid
 
 URL = "https://data.calgary.ca/resource/rgsu-3v7u.json"
 SECTIONS = ("2524025", "3024015", "3124015", "3624025")
@@ -38,6 +38,7 @@ KINDS = {
 
 
 def fetch():
+    ask_first(URL)
     quoted = lambda values: ",".join(f"'{v}'" for v in values)  # noqa: E731
     where = f"ats_sectno in ({quoted(SECTIONS)}) and surface_desc in ({quoted(KINDS)})"
     params = {"$select": "surface_desc,multipolygon", "$where": where, "$limit": 50000}

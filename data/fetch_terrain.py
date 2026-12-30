@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import requests
 
-from geo import CAMPUS, ORIGIN_ELEV, grid_to_world
+from geo import CAMPUS, ORIGIN_ELEV, ask_first, grid_to_world
 
 URL = (
     "https://data.calgary.ca/api/views/eink-tu9p/files/6eacea69-c7bf-487e-8c2d-f16768ffcda4"
@@ -27,6 +27,7 @@ class HttpFile(io.RawIOBase):
     """Read-only remote file. The City's server needs explicit start-end byte ranges."""
 
     def __init__(self, url):
+        ask_first(url)
         self.url, self.pos, self.session = url, 0, requests.Session()
         self.size = int(self._get(0, 0).headers["Content-Range"].split("/")[1])
 

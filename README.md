@@ -22,7 +22,7 @@ npm run dev
 Needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
-npm run data
+npm run data -- --download
 npm run test:data
 ```
 

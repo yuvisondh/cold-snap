@@ -26,7 +26,7 @@ from shapely import STRtree
 from shapely.geometry import LineString, Point, shape
 
 import distance_near
-from geo import CAMPUS, GRID, ORIGIN_E, ORIGIN_ELEV, ORIGIN_N
+from geo import CAMPUS, GRID, ORIGIN_E, ORIGIN_ELEV, ORIGIN_N, ask_first
 
 HERE = Path(__file__).parent
 RAW, OUT = HERE / "raw" / "distance", HERE / "distance"
@@ -60,6 +60,7 @@ TIERS = {
 def download(url, name, params):
     path = RAW / name
     if not path.exists():
+        ask_first(url)
         response = requests.get(url, params=params, timeout=170)
         response.raise_for_status()
         path.write_bytes(response.content)
@@ -70,6 +71,7 @@ def window(url, name, bounds, step=1, kind=None):
     """Part of a remote picture; `step` averages that many pixels into one, `kind` rounds the values to a smaller type."""
     path = RAW / name
     if not path.exists():
+        ask_first(url)
         with rasterio.open(url) as source:
             box = from_bounds(*transform_bounds(GRID, source.crs, *bounds, densify_pts=51), source.transform).round_offsets().round_lengths()
             rows, cols = int(box.height // step), int(box.width // step)

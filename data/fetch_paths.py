@@ -22,7 +22,7 @@ from shapely.ops import nearest_points, polygonize, unary_union
 
 import door_lines
 import fetch_streets
-from geo import CAMPUS, campus_lonlat_bounds, grid_to_world, lonlat_to_world
+from geo import CAMPUS, ask_first, campus_lonlat_bounds, grid_to_world, lonlat_to_world
 
 HERE = Path(__file__).parent
 RAW = HERE / "raw" / "osm.json"
@@ -67,6 +67,7 @@ OSM_NAMES = {
 def fetch():
     """The raw Overpass reply, kept in data/raw/ so that rebuilding does not ask the server again."""
     if not RAW.exists():
+        ask_first(URL)
         query = QUERY.format(*campus_lonlat_bounds())
         reply = requests.post(URL, data={"data": query}, headers={"User-Agent": "cold-snap-data/1.0"}, timeout=55)
         reply.raise_for_status()
