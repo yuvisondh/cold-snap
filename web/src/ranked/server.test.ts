@@ -17,7 +17,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
   test("can be played from start to end", async () => {
     const game = await newGame(make());
     const one = game.player();
-    expect(await one.today()).toEqual({ day: DAY, buildings: ["MSC", "BI", "SS", "ES", "AB"], closes: 12 * 60 * MINUTE, next: null, me: null, round: null, before: null });
+    expect(await one.today()).toEqual({ day: DAY, buildings: ["MSC", "BI", "SS", "ES", "AB"], closes: 12 * 60 * MINUTE, next: null, me: null, round: null, before: null, week: null, term: null });
     const me = await one.post<Me>("player");
     expect(me).toEqual({ name: expect.stringMatching(/^[A-Z][a-z]+ [A-Z][a-z]+ \d+$/), show: null });
 
@@ -486,7 +486,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
 
   test("a person decides about refused answers, and everybody who typed them is paid", async () => {
     const game = await newGame(make());
-    const words = [["Telescope", "zqcommon"], ["telescope", null], ["nonsense", null], ["usuals", "zqunheard"], ["zqgem0", null]] as const;
+    const words = [["Periscope", "zqcommon"], ["periscope", null], ["nonsense", null], ["usuals", "zqunheard"], ["zqgem0", null]] as const;
     const crowd: Player[] = [];
     for (const [first, then] of words) {
       const one = game.player();
@@ -502,13 +502,13 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const doorOf = async (i: number) => (await crowd[i]!.today()).round!.doors[0]!;
     const before = await doorOf(0);
     const open = await doubts(game.store, DAY);
-    expect(open.map(({ text, times }) => [text, times])).toEqual([["Telescope", 2], ["nonsense", 1], ["usuals", 1]]);
+    expect(open.map(({ text, times }) => [text, times])).toEqual([["Periscope", 2], ["nonsense", 1], ["usuals", 1]]);
     expect(JSON.stringify(open)).not.toMatch(/round|player/);
 
     expect(await decide(game.store, DAY, open[0]!, "yes")).toBe(2);
-    expect(await doorOf(0)).toMatchObject({ answer: "Telescope", others: 1, seconds: 7 });
+    expect(await doorOf(0)).toMatchObject({ answer: "Periscope", others: 1, seconds: 7 });
     expect((await doorOf(0)).points).toBeGreaterThan(before.points);
-    expect(await doorOf(1)).toMatchObject({ state: "fits", answer: "Telescope", others: 1 });
+    expect(await doorOf(1)).toMatchObject({ state: "fits", answer: "Periscope", others: 1 });
     expect(await decide(game.store, DAY, open[1]!, "no")).toBe(0);
     expect((await doorOf(2)).state).toBe("nothing");
     // "usuals" is only another word for zqusual: worth less than what this player found, so the better one stays.
@@ -516,12 +516,12 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect((await doorOf(3)).answer).toBe("zqunheard");
     expect(await doubts(game.store, DAY)).toEqual([]);
     const { players, people } = (await game.store.tally(DAY))[0]!;
-    expect([players, ["Telescope", "zqunheard", "zqgem0", "zqcommon"].map((word) => people.get(word))]).toEqual([5, [2, 1, 1, 0]]);
+    expect([players, ["Periscope", "zqunheard", "zqgem0", "zqcommon"].map((word) => people.get(word))]).toEqual([5, [2, 1, 1, 0]]);
 
     // From now on it counts at once, and nobody is asked about a refused word again.
     const late = game.player();
     await late.join();
-    expect(fits(await game.play(late, 1, "telescopes")).answer).toBe("Telescope");
+    expect(fits(await game.play(late, 1, "periscopes")).answer).toBe("Periscope");
     const other = game.player();
     await other.join();
     await game.play(other, 1, "Nonsense");
@@ -531,7 +531,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     game.time.now = at("2027-01-16T09:00:00");
     await finish(game.store, DAY, game.time.now);
     const next = await prepared(game.store, SECRET[0]!);
-    expect(next.answers.find((answer) => answer.names[0] === "Telescope")!.estimate).toBeGreaterThan(0.1);
+    expect(next.answers.find((answer) => answer.names[0] === "Periscope")!.estimate).toBeGreaterThan(0.1);
     expect(next.answers.find((answer) => answer.names[0] === "zqusual")!.names).toContain("usuals");
     expect(next.no).toEqual(["nonsense"]);
     expect(SECRET[0]!.answers.length).toBe(9);
@@ -680,24 +680,24 @@ describe("the days ahead", () => {
 test("the owner's evening is a short talk in plain words", async () => {
   const game = await newGame(memoryStore(), "2027-01-15T12:00:00", [DAY]);
   const one = game.player(), two = game.player();
-  for (const player of [one, two]) { await player.join(); await game.play(player, 1, "telescope\u0007"); await player.post("pass", { door: 1 }); }
+  for (const player of [one, two]) { await player.join(); await game.play(player, 1, "periscope\u0007"); await player.post("pass", { door: 1 }); }
   await game.play(one, 2, "the usual one");
   await game.play(two, 2, "rubbish");
-  const said: string[] = [], replies = ["perhaps", "yes", "= nowhere", "= zqusual", "no", "yes"];
+  const said: string[] = [], replies = ["perhaps", "yes", "= nowhere", "= zqusual", "no", ""];
   const ask = async (line: string) => { said.push(line); return replies.shift() ?? ""; };
   const lists = ["1", "2", "3", "4"].flatMap((day) => SECRET.map((question) => ({ ...question, day, list: `${day}-${question.list}` })));
   game.time.now = at("2027-01-16T08:00:00");
   await night({ store: game.store, lists, now: game.time.now, say: (line) => said.push(line), ask });
   const talk = said.join("\n");
   expect(talk).toContain("2 people played, 3 answers to look at");
-  expect(talk).toContain('"telescope", 2 people');
+  expect(talk).toContain('"periscope", 2 people');
   expect(talk).toContain("2 people got the points.");
   expect(talk).toContain("That one is not on the list.");
   expect(talk).toContain("Counted as: zqusual");
-  expect(talk).toMatch(/Friday, January 22: no round yet/);
+  expect(talk).toContain("6 of the next 10 weekdays have no round yet, the first is Friday, January 22.");
   expect(talk).toContain("Done.");
-  expect(replies.length).toBe(1);
-  expect((await one.today()).before!.doors[0]).toMatchObject({ answer: "Telescope", others: 1 });
+  expect(replies.length).toBe(0);
+  expect((await one.today()).before!.doors[0]).toMatchObject({ answer: "Periscope", others: 1 });
   expect(await game.store.pending()).toEqual([DAY, "2027-01-18", "2027-01-19", "2027-01-20", "2027-01-21"]);
   // Run again: nothing left to ask, nothing planned twice.
   said.length = 0;
