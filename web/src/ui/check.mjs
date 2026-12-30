@@ -235,6 +235,8 @@ try {
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
+        // Snow outside makes every walk longer, so today's weather must be here before two numbers are compared.
+        if (!(flow in WORLD)) await page.waitForLoadState("networkidle");
         await page.waitForTimeout(900);
         await { ...FLOWS, ...WORLD }[flow](page, see);
       } catch (error) {
