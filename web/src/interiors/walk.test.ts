@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
-import type { Weather } from "../contracts";
-import { raceBetween, startRun, type Run } from "../game";
-import { checkRun } from "../game/check";
-import { openSave } from "../game/save";
 import { isIndoors, STATION, type Nav } from "../nav";
 import { lineOf } from "../nav/graph";
+import { hasReached } from "../nav/reached";
+import { BESIDE } from "../nav/walks.testkit";
 import { campus, nav, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import { STAND, type Walker } from "../player/walker";
-import { liftDoors, Lifts, rideTime } from "./lifts";
+import { liftDoors, Lifts, WAIT } from "./lifts";
 import { Builder, join, whole } from "./build";
 import { Edge, Floors, heightOf, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
@@ -194,13 +192,13 @@ test("the light of a room reaches the picture as it was worked out", () => {
   expect([light.getX(0), light.getY(0), light.getZ(0), light.getW(0)]).toEqual([2, 1.5, 1, 0.25]);
 });
 
-test("no lift ride moves anyone further aside than a race allows", () => {
+test("no lift ride moves anyone further aside than 1.6 m", () => {
   const doors = liftDoors(plan);
   const wrong: string[] = [];
   for (const door of doors) for (const side of [-0.7, 0, 0.7]) for (const front of [0.35, 0.45, 0.8]) {
     if (Math.hypot(side, front) >= 0.85) continue;
     const from = { x: door.x + door.ax * front - door.az * side, y: door.y, z: door.z + door.az * front + door.ax * side, indoors: true };
-    const out = new Lifts(plan, floors, doors).update(60, from, [], true)!;
+    const out = new Lifts(plan, floors, doors).update(60, from)!;
     walker.place(out.x, out.z, out.heading, out.y);
     const aside = Math.hypot(walker.x - from.x, walker.z - from.z);
     if (aside > 1.6 || Math.abs(walker.y - out.y) > 0.3 || !walker.indoors) wrong.push(`lift ${door.lift} from ${door.y} to ${out.y}: ${aside.toFixed(2)} m aside, at height ${walker.y.toFixed(2)}`);
@@ -208,33 +206,20 @@ test("no lift ride moves anyone further aside than a race allows", () => {
   expect(wrong).toEqual([]);
 });
 
-test("in a race a ride takes longer than the stairs", () => {
-  // One floor is about 4 m: stairs take some 8 s at a jog.
-  expect(rideTime(0, 4, false)).toBe(1);
-  expect(rideTime(0, 4, true)).toBe(7);
-  expect(rideTime(8.9, 0, true)).toBe(10);
-});
-
-test("a race with a lift ride is recorded honestly and accepted", { timeout: 60000 }, () => {
-  const race = raceBetween("AD", "MFH")!;
-  const weather: Weather = { temperature: -25, feelsLike: -33, windSpeed: 4, windFrom: 270, cloudCover: 0.3, precipitation: "none", intensity: 0, snowDepth: 0.2, wetness: 0 };
-  const points = nav.route({ x: race.from.x, z: race.from.z }, "MFH", { preferIndoor: true, stepFree: false }, (x, z) => terrain.heightAt(x, z))!.steps.flatMap((s) => s.points);
+test("a walk with a lift ride gets to its place", { timeout: 60000 }, () => {
+  const [x, z] = BESIDE.AD!;
+  const points = nav.route({ x, z }, "MFH", { preferIndoor: true, stepFree: false }, (px, pz) => terrain.heightAt(px, pz))!.steps.flatMap((s) => s.points);
   const doors = liftDoors(plan);
   const lifts = new Lifts(plan, floors, doors);
   const at = points.findIndex((p) => plan.lifts.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < 0.3));
   const shaft = plan.lifts.findIndex((l) => Math.hypot(l.x - points[at]!.x, l.z - points[at]!.z) < 0.3);
   const upper = doors.filter((d) => d.lift === shaft).at(-1)!;
 
-  const run: Run = startRun(race, weather, "practice", openSave(null));
-  const tick = () => run.tick({ x: walker.x, y: walker.y, z: walker.z, indoors: walker.indoors, teleported: walker.teleported });
   const go = (line: { x: number; z: number }[]) => {
     const follow = new Follow(line);
-    for (let input = follow.next(walker.x, walker.z); input && run.state === "running"; input = follow.next(walker.x, walker.z)) {
-      walker.step(input, FULL);
-      tick();
-    }
+    for (let input = follow.next(walker.x, walker.z); input && !hasReached("MFH", walker.x, walker.z); input = follow.next(walker.x, walker.z)) walker.step(input, FULL);
   };
-  walker.place(race.from.x, race.from.z, 0);
+  walker.place(x, z, 0);
   // Up to the lift, half a metre before its doors.
   const before = { x: upper.x + upper.ax * 0.5, z: upper.z + upper.az * 0.5 };
   go([...points.slice(0, at), before]);
@@ -242,17 +227,15 @@ test("a race with a lift ride is recorded honestly and accepted", { timeout: 600
   for (; waited < 60 * 60; waited++) {
     const [dx, dz] = [before.x - walker.x, before.z - walker.z];
     walker.step(Math.hypot(dx, dz) > 0.2 ? { angle: Math.round((Math.atan2(dx, -dz) * 128) / Math.PI) & 255, push: 8, pace: 0, jump: false } : STAND, FULL);
-    const out = lifts.update(1 / 60, walker, points, true);
+    const out = lifts.update(1 / 60, walker, points);
     if (out) walker.place(out.x, out.z, out.heading, out.y);
-    tick();
     if (out) break;
   }
   const lower = doors.filter((d) => d.lift === shaft)[0]!;
   const near = Math.hypot(before.x - walker.x, before.z - walker.z);
-  expect(waited / 60, `${near.toFixed(1)} m from the lift at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`).toBeCloseTo(rideTime(upper.y, lower.y, true), 0);
+  expect(waited / 60, `${near.toFixed(1)} m from the lift at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`).toBeCloseTo(WAIT, 0);
   expect(walker.y).toBeCloseTo(lower.y, 1);
+  expect(hasReached("MFH", walker.x, walker.z)).toBe(false);
   go(points.slice(at + 1));
-  expect([run.state, run.stoppedBy]).toEqual(["finished", null]);
-  const check = checkRun(race, weather, run.recording);
-  expect(check.ok ? "" : check.reason).toBe("");
+  expect(hasReached("MFH", walker.x, walker.z), `${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`).toBe(true);
 });

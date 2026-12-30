@@ -174,3 +174,16 @@ export function vent(random: Random): Float32Array {
   for (let i = 0; i < x.length; i++) x[i]! += size * (Math.sin((2 * Math.PI * 120 * i) / RATE) + 0.35 * Math.sin((2 * Math.PI * 240 * i) / RATE + 1));
   return x;
 }
+
+/** What a corridor gives back: many small echoes that die within a second, the high ones first. One for each ear. */
+export function echo(random: Random): Float32Array {
+  const x = noise(RATE * 0.95, random);
+  let dull = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / RATE;
+    dull += (x[i]! - dull) * (0.1 + 0.7 * Math.exp(-t * 5.5));
+    // The first echoes come from walls 2 m away.
+    x[i] = dull * Math.exp(-t * 7.6) * Math.min(t / 0.012, 1);
+  }
+  return shaped(filter(x, "high", 160), [0, 1], [0.8, 1], [0.94, 0]);
+}

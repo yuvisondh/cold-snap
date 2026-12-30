@@ -98,4 +98,3 @@ export function wishes(): Wishes {
 /** Somebody turned the switch. Back where the weather has it, the weather decides again. */
 export const wantIndoors = (on: boolean): void => save({ options: { ...saved.options, indoors: on === coldOut() ? null : on } });
 export const startPoint = (): { x: number; z: number } => (state.from === "here" ? here() ?? STATION : state.from);
-export const startName = (): string => (state.from === "here" ? (here() ? "Where you are" : STATION.name) : state.from.name);

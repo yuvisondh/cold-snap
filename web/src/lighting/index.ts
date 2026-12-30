@@ -198,8 +198,8 @@ export async function create(world: World): Promise<Module> {
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
       if (frame === 1 && bounce) cover.draw(renderer, scene);
-      // The first pictures come first, and nothing may disturb the seconds before a race.
-      if (frame > SETTLED && !now && world.race?.phase !== "countdown") ahead?.update(scene);
+      // The first pictures come first.
+      if (frame > SETTLED && !now) ahead?.update(scene);
       // After a cut the whole sky is painted at once, as soon as the weather has followed, because everything is lit by it.
       const whole = now && (frame < RUSH || rush === RUSH - 2 || (dragged > 0 && dragged % 4 === 0));
       // No piece in the frame before: the whole sky would take it for a sky of the same light, and keep half of the old one.

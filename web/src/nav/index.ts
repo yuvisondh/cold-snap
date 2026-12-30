@@ -9,8 +9,8 @@
 import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
-import { hasReached } from "../game";
 import { IndoorMap, lineOf, project, reaches, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
+import { hasReached } from "./reached";
 import { describe, type Context, type Leg } from "./words";
 
 export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
@@ -203,7 +203,7 @@ export class Nav {
   }
 
   /**
-   * The ends at which a walk to a place is over: those a race counts as reached. The joint with a joined building can
+   * The ends at which a walk to a place is over: those that count as reached. The joint with a joined building can
    * lie far inside the neighbour (120 m before ICT, coming from Engineering), so a walk goes on from there.
    */
   private arrivals(spot: Spot, ends: End[]): End[] {

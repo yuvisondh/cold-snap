@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { nearestSpot, search, slips, SPOTS, STATION } from "./search";
+import { search, slips, SPOTS } from "./search";
 
 const first = (query: string) => search(query)[0]?.spot.id;
 const ids = (query: string) => search(query).map((h) => h.spot.id);
@@ -31,13 +31,31 @@ test("typos are forgiven", () => {
   expect(first("rosza")).toBe("RC");
 });
 
-test("a room number keeps the building and the room", () => {
-  expect(search("ICT 121")[0]).toMatchObject({ spot: { id: "ICT" }, room: "121" });
-  expect(search("st140")[0]).toMatchObject({ spot: { id: "ST" }, room: "140" });
+test("a room is found however it is written", () => {
+  const ways = [
+    "ST 148", "st148", "ST-148", "ST room 148", "st rm148", "room 148 ST", "Science Theatres 148", "science theatres148", "Science Theatres, Room 148",
+    "Lecture Theatres 148", "sci theatres 148", "sience theatres 148",
+  ];
+  for (const query of ways) expect(search(query)[0], query).toMatchObject({ spot: { id: "ST" }, room: "148" });
+  for (const query of ["MFH 2370a", "Murray Fraser Hall 2370A", "law 2370a"]) expect(search(query)[0], query).toMatchObject({ spot: { id: "MFH" }, room: "2370A" });
+  expect(ids("ST 148"), "a whole code means one place").toEqual(["ST"]);
+  expect(search("Engineering Block A 201")[0]).toMatchObject({ spot: { id: "ENA" }, room: "201" });
+});
+
+test("every place takes a room, after its code and after its name", () => {
+  for (const spot of SPOTS) for (const query of [`${spot.id} 148`, `${spot.name} room 148`]) expect(search(query)[0], query).toMatchObject({ spot: { id: spot.id }, room: "148" });
+});
+
+test("the place stays while the number is being typed", () => {
+  for (const typed of ["science theatres ", "science theatres 1", "science theatres 14"]) expect(first(typed), typed).toBe("ST");
+});
+
+test("a number that belongs to a name is no room", () => {
+  for (const query of ["Electrical Switch Station 2", "SW68", "sw 68"]) expect(search(query)[0], query).toMatchObject({ spot: { id: "SW68" }, room: null });
 });
 
 test("nonsense and empty text find nothing", () => {
-  for (const query of ["", "  -- ", "zzxqw", "((("]) expect(search(query)).toEqual([]);
+  for (const query of ["", "  -- ", "zzxqw", "(((", "148", "room 148", "zzxqw 148"]) expect(search(query)).toEqual([]);
 });
 
 test("nearer places come first when the match is equal", () => {
@@ -47,9 +65,4 @@ test("nearer places come first when the match is equal", () => {
 test("a swap of two letters counts as one slip", () => {
   expect(slips("rosza", "rozsa")).toBe(1);
   expect(slips("sci", "science")).toBe(0);
-});
-
-test("nearest place", () => {
-  expect(nearestSpot(STATION.x + 5, STATION.z)).toBe(STATION);
-  expect(nearestSpot(5000, 5000, 100)).toBeNull();
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ago, calgaryAt, clock, compass, day, degrees, due, gap, metres, minutes, raceTime, thenDue } from "./format";
+import { ago, calgaryAt, clock, compass, day, degrees, due, metres, minutes, thenDue } from "./format";
 
 const noon = Date.parse("2026-12-25T12:00:00-06:00");
 
@@ -22,14 +22,6 @@ test("walking time and distance are rounded the way people say them", () => {
   expect(metres(0.4)).toBe("1 m");
   expect(metres(733)).toBe("730 m");
   expect(metres(996)).toBe("1.0 km");
-});
-
-test("race times are cut to tenths and gaps carry a sign", () => {
-  expect(raceTime(108_399)).toBe("1:48.3");
-  expect(raceTime(59_999)).toBe("0:59.9");
-  expect(raceTime(-5)).toBe("0:00.0");
-  expect(gap(840)).toBe("+0.8");
-  expect(gap(-1250)).toBe("−1.2");
 });
 
 test("temperatures use a real minus sign and never show minus zero", () => {

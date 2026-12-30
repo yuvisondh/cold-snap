@@ -35,7 +35,7 @@ function walkIn([x, z]: readonly [number, number], side: (half: number) => numbe
   });
 }
 
-/** Frames, 60 a second, that something may be between the camera and the person, and metres the camera may move in one, as in races.test.ts. */
+/** Frames, 60 a second, that something may be between the camera and the person, and metres the camera may move in one, as in walks.test.ts. */
 const [HIDDEN, JUMP] = [6, 0.3];
 
 /** From the person to the camera, as the view sees it: turning the view with the mouse is not a jump. */

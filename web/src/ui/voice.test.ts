@@ -35,7 +35,7 @@ test("the same line twice is read once more, not twice in a row", () => {
   expect(polite.textContent).toBe("Turn left");
 });
 
-test("in a race only the newest line counts", () => {
+test("an urgent line takes the place of the one before it", () => {
   say("1", true);
   wait(300);
   say("Go", true);

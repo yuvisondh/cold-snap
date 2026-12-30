@@ -88,27 +88,11 @@ const SCENES: Record<string, Setting> = {
       world.surface = t > 5 ? "tile" : "concrete";
     },
   },
-  "race-cold": {
-    seconds: 24, from: 13, season: "january", weather: { temperature: -24, feelsLike: -33 }, at: [-60, 0], walk: [3.8, "snow"],
-    each: (world, t) => { world.race = { phase: "running", count: 0, warmth: Math.max(0.62 - t * 0.028, 0.02) }; },
-  },
-  "race-heat": {
-    seconds: 24, from: 13, season: "july", weather: { temperature: 33, feelsLike: 36 }, at: [-60, 0], walk: [3.8, "concrete"],
-    each: (world, t) => { world.race = { phase: "running", count: 0, warmth: Math.max(0.62 - t * 0.028, 0.02) }; },
-  },
-  "race-start-finish": {
-    seconds: 12, season: "january", at: [-60, 0], walk: [0, "snow"],
-    each: (world, t) => {
-      world.race = t < 0.5 ? null : t < 3.5 ? { phase: "countdown", count: 3.5 - t, warmth: 1 } : t < 8 ? { phase: "running", count: 0, warmth: 0.9 } : { phase: "finished", count: 0, warmth: 0.9 };
-      world.speed = t > 3.5 && t < 8 ? 3.8 : 0;
-    },
-  },
   storm: {
     // Everything at once at full volume: the hardest case for the ceiling.
     seconds: 14, season: "october", weather: { intensity: 1, windSpeed: 15 }, wind: 15, at: [430, -205], walk: [5.8, "gravel"], kind: "building",
     each: (world, t, dt) => {
       drive(world, t, dt, 435, -200);
-      world.race = { phase: "running", count: 0, warmth: 0.05 };
       if (!world.trains.length) world.trains = [0, 1].map((i) => ({ id: `${i}`, x: 440 + i * 4, y: 4, z: -215, heading: 153, length: 104, speed: 18, doors: 0 }));
     },
   },
@@ -139,7 +123,7 @@ async function render(name: string, volume: number): Promise<{ sound: string; vo
   const world: Live = {
     camera: { position: { x: at[0], y: 1.7, z: at[1] }, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } },
     player: { x: at[0], y: 0, z: at[1], heading: 90, speed: 0, indoors: false },
-    weather: { ...{ july, january, october }[season], ...weather }, time: Date.parse(TIME[season]), traffic: [], trains: [], doors: [], platform: null, race: null,
+    weather: { ...{ july, january, october }[season], ...weather }, time: Date.parse(TIME[season]), traffic: [], trains: [], doors: [], platform: null,
     ground: { kindAt: () => kind }, surface: walk[1], speed: walk[0], air: { ...AIR[season], wind: wind ?? AIR[season].wind },
   };
   if (name === "train") world.platform = { start: 0, end: 0, west: 0, east: 0, point: () => ({ x: TRACK.x, y: 5, z: TRACK.z }), things: [], closed: [] };

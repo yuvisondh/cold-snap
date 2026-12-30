@@ -1,4 +1,4 @@
-"""Passport facts and services point at real places and name a public source."""
+"""Facts and services point at real places and name a public source."""
 import json
 from pathlib import Path
 

@@ -47,7 +47,7 @@ test("from far away the map shows codes only where they fit, and more of them cl
   const codes = (scale: number) => {
     const seen: string[] = [];
     const g = new Proxy({ measureText: (text: string) => ({ width: text.length * 9 }), fillText: (text: string) => void seen.push(text) } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? (() => {}) });
-    paintLabels({ g, w: 1e5, h: 1e5, c: COLOURS.day, scale, mini: false, width: (id: string) => widths.get(id) ?? 0, state: { selected: null, found: new Set() }, at: (x: number, z: number) => [5e4 + x * scale, 5e4 + z * scale] } as unknown as Painter);
+    paintLabels({ g, w: 1e5, h: 1e5, c: COLOURS.day, scale, mini: false, width: (id: string) => widths.get(id) ?? 0, state: { selected: null }, at: (x: number, z: number) => [5e4 + x * scale, 5e4 + z * scale] } as unknown as Painter);
     return seen.filter((text) => widths.has(text));
   };
   expect(codes(0.6)).toEqual(expect.arrayContaining(["OO", "TFDL", "ICT"]));

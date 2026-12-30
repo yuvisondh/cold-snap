@@ -12,9 +12,9 @@ import type { Answer, Ask } from "./worker";
  * Sound: what campus sounds like. worker.ts makes it in code, each sound when it is first needed.
  *   scene.ts    decides what can be heard here, in dB(A) as in real life
  *   mixer.ts    turns that into at most 24 voices with a volume, a side and a dullness
- *   recipes.ts  names every sound; air, steps, life, machines and body make them
- *   recorded.ts a few seconds of real breath, train door and hall talk, laid over the made ones
- * Reads: `settings.sound` (0 is off), weather, player steps, traffic, `trains`, doors, race. Writes nothing.
+ *   recipes.ts  names every sound; air, steps, life and machines make them
+ *   recorded.ts a few seconds of a real train door and hall talk, laid over the made ones
+ * Reads: `settings.sound` (0 is off), weather, player steps, traffic, `trains`, doors. Writes nothing.
  * The sound system is made while the campus loads and stands still until the first tap or key. No sound is made before
  * that, and nothing plays in a hidden tab.
  */

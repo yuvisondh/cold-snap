@@ -36,7 +36,7 @@ try {
     const third = bands(sides[0], 48000);
     const strongest = Math.max(...third);
     const quiet = rests(sides[0].slice(from * 48000), 48000);
-    const problems = [top > -3 && "too loud", voices > 24 && "too many voices", total < -60 && "silent", updating > 0.3 && "slow", name === "race-cold" && quiet < 0.35 && "no rests between steps and breath"].filter(Boolean);
+    const problems = [top > -3 && "too loud", voices > 24 && "too many voices", total < -60 && "silent", updating > 0.3 && "slow"].filter(Boolean);
     failed ||= problems.length > 0;
     console.log(`${problems.length ? `FAIL ${problems.join(", ")}` : "ok  "} ${name}: ${total.toFixed(1)} LUFS, true peak ${top.toFixed(1)} dBFS, ${voices} voices, ${updating.toFixed(3)} ms a frame, ${Math.round(cooking)} ms to make ${made.length} sounds, ${Math.round(quiet * 100)} % rests`);
     console.log(`     each second ${curve.join(" ")}`);

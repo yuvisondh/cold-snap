@@ -3,12 +3,12 @@ import { beforeEach, beforeAll, expect, test, vi } from "vitest";
 import type { Weather } from "../contracts";
 import { seasonFor } from "../crowd/figures";
 import { makeNav } from "../nav";
-import { anew, choose, clearRoute, plan, startGuide, turnWithWeather, walker, walkForMe, wayWithRides } from "./guide";
+import { anew, choose, clearRoute, plan, startGuide, turnWithWeather, walker, walkForMe } from "./guide";
 import { fakePage, Tag } from "./page.testkit";
 import type { Face } from "./screen";
 import { STATION, spotById } from "./search";
 import { placeSheet } from "./sheets/place";
-import { saved, state, wantIndoors, wishes } from "./state";
+import { saved, state } from "./state";
 import { isCold, isSnowy } from "./words";
 
 const shown = vi.hoisted(() => ({ face: null as unknown, said: "" }));
@@ -163,20 +163,4 @@ test("the weather somebody picks counts at once, for a way on the card and for o
   expect(state.route!.seconds).toBe(fast);
   expect(walked).not.toEqual(old);
   expect(walked).toEqual(state.route!.steps.flatMap((s) => s.points));
-});
-
-test("a race follows only what somebody chose, never the weather", async () => {
-  const world = { player: { x: 0, y: 0, z: 0 }, heightAt: () => 0, weather: { ...WINTER, snowDepth: 0.2 }, weatherWish: null, settings: {} };
-  state.world = world as never;
-  const points = async () => (await wayWithRides(STATION.id, DC.id))!.points.length;
-  expect(wishes()).toMatchObject({ preferIndoor: true, snow: true });
-  const cold = await points();
-  // Between these two, snow makes another way the fastest. The race keeps the one it had.
-  const between = (snow: boolean) => nav.route("AB", "CHF", { preferIndoor: false, stepFree: false, snow })!.steps.flatMap((s) => s.points);
-  expect(between(true)).not.toEqual(between(false));
-  expect((await wayWithRides("AB", "CHF"))!.points).toEqual(between(false));
-  world.weather = { ...SUMMER, snowDepth: 0 };
-  expect(await points()).toBe(cold);
-  wantIndoors(true);
-  expect(await points()).not.toBe(cold);
 });

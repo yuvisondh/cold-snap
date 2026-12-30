@@ -7,7 +7,7 @@
  */
 import { preview } from "vite";
 import { chromium } from "playwright-core";
-import { dayOf, setScene } from "./scene.mjs";
+import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,laptop"] = process.argv.slice(2);
 /** `wide` is a phone on its side, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. */
@@ -43,12 +43,8 @@ const FLOWS = {
     await p.getByText("Buses", { exact: true }).click(); await see("buses"); await p.getByText("Getting to campus").click();
     await p.fill("#origin", "Chinook"); await press(p, "Show"); await p.locator("#surface [role=status] b").first().scrollIntoViewIfNeeded(); await see("campus");
   },
-  race: async (p, see) => { await p.keyboard.press("r"); await face(p, "today"); await see("today"); await press(p, "Ranks"); await face(p, "board"); await p.waitForTimeout(600); await see("board"); },
   menu: async (p, see) => {
-    await press(p, "Menu"); await see("menu"); await press(p, "Passport"); await face(p, "passport"); await see("passport");
-    await p.getByText("All places").click(); await see("places");
-    await p.locator(".stamps button", { hasText: "TFDL" }).click(); await face(p, "place"); await p.keyboard.press("Escape");
-    await press(p, "Menu"); await press(p, "Settings"); await face(p, "settings"); await see("settings");
+    await press(p, "Menu"); await see("menu"); await press(p, "Settings"); await face(p, "settings"); await see("settings");
     await p.getByText("Picture and sound").click(); await see("picture"); await p.getByText("Credits and data").click(); await see("credits");
   },
 };
@@ -95,12 +91,12 @@ FLOWS.keys = async (p, see) => {
   if (!/^(arrive|rest)$/.test(await p.evaluate(() => document.querySelector("#ui").dataset.face))) throw new Error("Escape did not close the panel");
   await tabTo(p, "Menu");
   await p.keyboard.press("Enter");
-  await tabTo(p, "Passport");
+  await tabTo(p, "Settings");
   await p.keyboard.press("Enter");
-  await face(p, "passport");
-  await tabTo(p, "All places");
+  await face(p, "settings");
+  await tabTo(p, "Picture and sound");
   await p.keyboard.press("Enter");
-  await tabTo(p, "Biological Sciences");
+  await tabTo(p, "Less movement");
   await p.keyboard.press("t");
   await face(p, "trains");
   await tabTo(p, "Buses");
@@ -163,8 +159,7 @@ const WORLD = {
     await stand(p, 442.1, -221.3, 200, 5); await face(p, "rest"); await see("station");
   },
   panels: async (p, see) => {
-    await p.keyboard.press("r"); await face(p, "today"); await p.waitForTimeout(800); await see("today");
-    await p.keyboard.press("Escape"); await p.waitForTimeout(2300); await press(p, "Menu"); await see("menu");
+    await p.waitForTimeout(2300); await press(p, "Menu"); await see("menu");
     await press(p, "Settings"); await face(p, "settings"); await see("settings");
     await p.locator("summary", { hasText: "More weather" }).click(); await see("weather");
     await p.keyboard.press("Escape"); await p.keyboard.press("m"); await p.waitForTimeout(900); await see("map");
@@ -193,7 +188,7 @@ function audit() {
     if (top && !e.contains(top) && !top.contains(e)) problems.push(`covered: ${name} by ${top.className || top.tagName}`);
     if (r.left < -1 || r.right > innerWidth + 1) problems.push(`outside the screen: ${name}`);
   }
-  // The thumb controls are free of the surface, and nothing drawn over the campus lies on them.
+  // The thumb controls are free of the surface.
   const surface = document.querySelector("#surface").getBoundingClientRect();
   for (const e of document.querySelectorAll(".pad-ring, .pad-button")) {
     const r = e.getBoundingClientRect(), name = e.textContent || "the thumb ring";
@@ -201,7 +196,6 @@ function audit() {
     if (ui.dataset.view === "map") problems.push(`${name} over the map`);
     if (ui.dataset.away !== "true" && r.left < surface.right && r.right > surface.left && r.top < surface.bottom && r.bottom > surface.top) problems.push(`${name} touches the surface`);
     if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} leaves the screen`);
-    if (Number(getComputedStyle(e).zIndex) <= Math.max(...[...document.querySelectorAll(".frost, .chill, .breath")].map((x) => Number(getComputedStyle(x).zIndex) || 0))) problems.push(`${name} under the ice`);
   }
   const limit = ui.dataset.face === "search" ? 5 : 3;
   if (document.querySelector("#surface").dataset.sheet !== "true" && seen.length > limit) problems.push(`${seen.length} choices at once in "${ui.dataset.face}"`);
@@ -237,11 +231,12 @@ try {
         await page.screenshot({ path: `${folder}/${flow}-${size}-${++shots}-${what}.jpg`, type: "jpeg", quality: 88, timeout: 60000 });
       };
       try {
-        await dayOf(page, process.env.SCENE);
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}` : "3d=off"}`);
         await page.waitForSelector("#ui");
         if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
+        // Snow outside makes every walk longer, so today's weather must be here before two numbers are compared.
+        if (!(flow in WORLD)) await page.waitForLoadState("networkidle");
         await page.waitForTimeout(900);
         await { ...FLOWS, ...WORLD }[flow](page, see);
       } catch (error) {

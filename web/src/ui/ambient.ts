@@ -1,5 +1,4 @@
 import type { Departure } from "../contracts";
-import { challengeFor } from "../game";
 import { nextDepartures, stopsNear, vehiclesAt, watchLive, type Stop } from "../transit";
 import { liveWeather } from "../weather/live";
 import { h, setText } from "./dom";
@@ -8,10 +7,8 @@ import { due, metres, walk } from "./format";
 import { anew, choose, clearRoute, cueAt, follow, newHints, setStep, turnTo, turnWithWeather, walkForMe, walker, type Where } from "./guide";
 import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
-import { openToday, raceFace } from "./race";
-import { save as record } from "./saves";
 import { bring, close, inWorld, map, open, opened, reshape, say, sheet, type Face } from "./screen";
-import { STATION, type Spot } from "./search";
+import { STATION } from "./search";
 import { now, save, saved, state, touch } from "./state";
 import { across, PLATFORM } from "../vehicles/place";
 
@@ -29,18 +26,18 @@ export const nextTrains = (): Departure[] => ["6816", "8566"].flatMap((id) => ne
 const openTrain = () => void choose(STATION);
 
 /** What the empty search field offers. */
-export const openers = (): HTMLElement =>
-  faces.openers({ race: challengeFor(Date.now()), next: nextTrains()[0] ?? null, now: now(), openRace: openToday, openTrain });
+export function openers(): HTMLElement | false {
+  const [next] = nextTrains();
+  return !!next && faces.departure({ next, now: now(), open: openTrain });
+}
 
 /* ---- Notes that leave by themselves ---- */
 
 let note: { face: Face; until: number } | null = null;
 const waiting: { face: () => Face; seconds: number }[] = [];
-export function tell(face: () => Face, seconds = 3.5): void {
+function tell(face: () => Face, seconds = 3.5): void {
   waiting.push({ face, seconds });
 }
-const plainNote = (body: HTMLElement) => (): Face => ({ name: "note", body });
-export const tellStamp = (spot: Spot): void => tell(plainNote(faces.stamp(spot, () => void sheet("place", spot))), 3);
 
 let loud = saved.sound || 0.6;
 /** Turns all sound off, or back to where it was. */
@@ -49,7 +46,7 @@ export function mute(): void {
   save({ sound: saved.sound ? 0 : loud });
   const text = saved.sound ? "Sound on" : "Sound off";
   say(text);
-  tell(plainNote(faces.plain(text)), 1.5);
+  tell(() => ({ name: "note", body: faces.plain(text) }), 1.5);
 }
 
 /* ---- The beat ---- */
@@ -63,7 +60,6 @@ export function startAmbient(): void {
   void liveWeather().then(({ weather }) => { state.weather = weather; });
   setInterval(beat, BEAT * 1000);
   setInterval(() => {
-    map.state.found = new Set(record.stamps.map((s) => s.placeId));
     if (document.hidden || inWorld()) return;
     map.state.vehicles = vehiclesAt(now());
     map.draw();
@@ -90,7 +86,7 @@ function beat(): void {
   last = me ? { x: me.x, z: me.z } : null;
   if (moving && !saved.hinted && walked > 3) save({ hinted: true });
 
-  // Something small that a person opened leaves when they walk on. After a sprint to the finish they stop first.
+  // Something small that a person opened leaves when they walk on. Whoever opens it while walking stops first.
   const held = opened();
   openFor = held ? openFor + BEAT : 0;
   if (!held) paused = false;
@@ -113,21 +109,19 @@ function beat(): void {
   if (state.following && !state.route) return;
   const read = where && !anew.metres && current?.body.querySelector("p.quiet");
   if (read) reshape(() => read.remove());
-  const race = raceFace();
-  // "Run" and "Jump" are there for as long as someone walks or races. Beside a question even the ring leaves, until a thumb is put down.
+  // "Run" and "Jump" are there for as long as someone walks. Beside a question even the ring leaves, until a thumb is put down.
   // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
   document.body.dataset.stick = walked < 3 ? "resting" : "away";
-  document.body.dataset.thumbs = race ? "walking" : held && !moving ? "away" : still < 3 ? "walking" : "resting";
+  document.body.dataset.thumbs = held && !moving ? "away" : still < 3 ? "walking" : "resting";
   if (note && note.until < Date.now()) note = null;
-  if (!note && waiting.length && !race && !held && !state.following) {
+  if (!note && waiting.length && !held && !state.following) {
     const { face, seconds } = waiting.shift()!;
     note = { face: face(), until: Date.now() + seconds * 1000 };
   }
   const moment = momentOf({
-    racing: race !== null, ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
+    ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
     guided: state.following, gone: gone > 1, byHand: !world, still: !inWorld() || (touched > Date.now() && !state.following) ? 99 : still, stepped: walked > 1, stop: stop !== null,
   });
-  if (moment === "race") return bring(race!.name, () => race!);
   show(moment, where);
   if (where && !where.ride) steer(where);
 }

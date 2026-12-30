@@ -35,10 +35,10 @@ export function settingsSheet(): Face {
     part("Controls",
       touch()
         ? keys(["Left thumb", "Walk"], ["Right thumb", "Look around"], ["Tap the ground", "Walk to that spot"])
-        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["R", "Race"], ["T", "Trains"], ["P", "Passport"], ["N", "Sound on or off"], ["Esc", "Close"])),
+        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["T", "Trains"], ["N", "Sound on or off"], ["Esc", "Close"])),
     part("Privacy",
       h("p", {}, "No account, no ads and no tracking. The page never asks where you are."),
-      h("p", {}, "Your passport, best times and settings stay in this browser. If you put a race on the leaderboard, your nickname, your time and the path you ran are sent. Clearing this site's data in your browser removes everything kept here."),
+      h("p", {}, "Your settings stay in this browser. Clearing this site's data removes them."),
       h("p", {}, "Weather comes straight from Open-Meteo and Environment Canada, which see your internet address as any website does.")),
     part("Credits and data",
       h("p", {}, "Cold Snap is an unofficial student project. It is not run or endorsed by the University of Calgary, the City of Calgary or Calgary Transit."),
