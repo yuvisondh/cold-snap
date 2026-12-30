@@ -1,9 +1,9 @@
-import { add, between, RATE, silence, type Random } from "./dsp";
+import { add, between, RATE, type Random } from "./dsp";
 import index from "./recorded.json";
 
 /*
- * A few seconds of real sound, cut by cut.py from three free recordings (see ASSETS.md): a train door that shuts, somebody
- * out of breath, a university hall. They give grain to the sounds made in code, which play alone if this file cannot load.
+ * A few seconds of real sound, cut by cut.py from two free recordings (see ASSETS.md): a train door that shuts and a
+ * university hall. They give grain to the sounds made in code, which play alone if this file cannot load.
  */
 export type Cuts = Record<keyof typeof index, Float32Array[]>;
 
@@ -23,18 +23,6 @@ export function faster(x: Float32Array, speed: number): Float32Array {
   for (let i = 0; i < y.length; i++) {
     const at = Math.floor(i * speed);
     y[i] = x[at]! + (x[at + 1]! - x[at]!) * (i * speed - at);
-  }
-  return y;
-}
-
-/** Makes a rushing sound such as a breath longer and keeps its pitch: small pieces, each taken from a little beside
- * its place. The start is stretched less than the end, so that it stays as quick as it was. */
-export function longer(x: Float32Array, seconds: number, random: Random): Float32Array {
-  const y = silence(seconds);
-  const piece = Math.round(0.06 * RATE);
-  for (let at = -piece / 2; at < y.length; at += piece / 2) {
-    const from = Math.round(((at + piece / 2) / y.length) ** 0.75 * x.length - piece / 2 + (random() - 0.5) * 0.02 * RATE);
-    for (let i = Math.max(0, -at); i < piece && at + i < y.length; i++) y[at + i]! += (x[from + i] ?? 0) * Math.sin((Math.PI * (i + 0.5)) / piece);
   }
   return y;
 }

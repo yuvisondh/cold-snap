@@ -210,7 +210,8 @@ def main():
     real_doors(paths, openings)
     for node, y in indoor["nodes"]:
         paths["nodes"][node]["y"] = y
-    stepped = note_steps(paths, indoor, load("osm/streets.json")["steps"])
+    # Ramps with a few steps in the map stand among the flights, but are drawn as ramps.
+    stepped = note_steps(paths, indoor, [f for f in load("osm/streets.json")["steps"] if not f.get("ramp")])
     path.write_text(json.dumps(paths, separators=(",", ":")) + "\n")
     print(f"{len(changed)} lines led through their door, {len(left)} end in a room without one, {stepped} run over steps")
     return changed, left

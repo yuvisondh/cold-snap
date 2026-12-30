@@ -6,7 +6,8 @@ import json
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
+from scipy.ndimage import binary_dilation, binary_opening, binary_propagation, distance_transform_edt, gaussian_filter, median_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -157,6 +158,42 @@ def blend(mesh, skin, small=40):
     return out[place]
 
 
+def cover_scalp(mesh, rgba):
+    """Where short hair is thin, a scan shows the scalp in blotches, which look like holes from a metre away. Islands of it get the
+    brightness and colour of the hair around them. What hangs together with the face stays as it was seen, and so does the hairline.
+    Fair hair is left alone: a light strand in it is hair."""
+    size = len(rgba)
+
+    def drawn(least):
+        """The part of the picture on triangles with at least so many corners of hair."""
+        image = Image.new("L", (size, size))
+        pen = ImageDraw.Draw(image)
+        for corners in np.mod(mesh.uv, 1)[mesh.tri[(mesh.slot[mesh.tri] == SLOT["hair"]).sum(1) >= least]] * size:
+            # One that reaches over the edge of the picture would cover all of it.
+            if np.ptp(corners, 0).max() < size / 2:
+                pen.polygon([*map(tuple, corners)], fill=255)
+        return np.asarray(image) > 0
+
+    hair, near = drawn(3), drawn(1)
+    # Beyond the edge the nearest hair goes on, or the median would take skin for hair.
+    nearest = distance_transform_edt(~hair, return_distances=False, return_indices=True)
+    seen = to_linear(rgba[..., :3] / 255)
+    around = np.stack([median_filter(seen[..., i][tuple(nearest)], 31) for i in range(3)], -1)
+    skin = np.median(sample(rgba, mesh.uv[mesh.slot == SLOT["skin"]]), 0)
+    light, usual = wd.lum(seen), np.maximum(wd.lum(around), 1e-3)
+    dark = np.clip(wd.lum(skin) / light[hair].mean() - 4, 0, 1)
+    # Scalp is far brighter than the hair next to it, and nearly as bright as the face. Shine on dark hair is not.
+    bright = (light > usual * 1.3) & (light > wd.lum(skin) / 5)
+    # A bridge of a few points, under a centimetre, does not make an island part of the face.
+    wide = binary_opening(bright | ~near, np.ones((6, 6)))
+    face = binary_dilation(binary_propagation(~near & wide, mask=wide), np.ones((3, 3)))
+    much = dark * np.clip(light / usual - 1.3, 0, 1) * np.clip(light / wd.lum(skin) * 6 - 1, 0, 1) * gaussian_filter((near & ~face).astype(float), 0.7)
+    calm = around * np.minimum(light / usual, 1.3)[..., None]
+    changed = much > 0.01
+    rgba[changed, :3] = (to_srgb(seen + (calm - seen) * much[..., None])[changed] * 255).round().astype(np.uint8)
+    print(f"  scalp covered: {100 * (much > 0.5).sum() / hair.sum():.1f} % of the hair, which is {wd.lum(skin) / light[hair].mean():.1f} times darker than the skin", flush=True)
+
+
 def main():
     sheet, parts = Sheet(), []
 
@@ -181,6 +218,8 @@ def main():
         if name in COVERED:  # one long dress, so one colour
             body.slot = np.where(body.slot == SLOT["bottom"], SLOT["top"], body.slot)
         face(head, sheet.colour[-1], joints, name in COVERED, plan.get("bald", False))
+        if name not in COVERED and not plan.get("bald", False):
+            cover_scalp(head, sheet.colour[-1])
         hair = meshes.get("opacity")
         if hair:
             size = TILE // 2

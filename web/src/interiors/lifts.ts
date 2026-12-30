@@ -8,13 +8,11 @@ const HALF = 0.75;
 const CLOSE = 0.85;
 /** Metres in front of the doors where people come out. */
 const OUT = 1.1;
-/** Most metres a ride moves anyone sideways. The race takes 1.7 m between two samples for a jump. */
+/** Most metres a ride moves anyone sideways. */
 const ASIDE = 1.4;
 
-/** Seconds from stepping up to a lift until one comes out. In a race a ride must never beat the stairs: four for the doors, three for every floor. */
-export function rideTime(from: number, to: number, racing: boolean): number {
-  return racing ? 4 + 3 * Math.max(1, Math.round(Math.abs(to - from) / 4)) : 1;
-}
+/** Seconds from stepping up to a lift until one comes out. */
+export const WAIT = 1;
 
 /** The map knows where lifts are, not where their doors look. They stand in a wall close by, one above the other. */
 export function liftDoors(plan: Plan): LiftDoor[] {
@@ -73,7 +71,7 @@ export class Lifts {
   constructor(private readonly plan: Plan, private readonly floors: Floors, private readonly doors: LiftDoor[]) {}
 
   /** Where the person comes out, or null while there is no ride. */
-  update(dt: number, person: { x: number; y: number; z: number; indoors: boolean }, route: readonly Point[] = [], racing = false): { x: number; y: number; z: number; heading: number } | null {
+  update(dt: number, person: { x: number; y: number; z: number; indoors: boolean }, route: readonly Point[] = []): { x: number; y: number; z: number; heading: number } | null {
     const here = person.indoors ? this.doors.find((d) => Math.abs(d.y - person.y) < 0.6 && Math.hypot(d.x - person.x, d.z - person.z) < CLOSE) : undefined;
     if (!here) {
       this.waited = 0;
@@ -83,7 +81,7 @@ export class Lifts {
     const goal = stopOnRoute(this.floors, this.plan.lifts[here.lift]!, route, here.y);
     const next = stops.find((d) => d.y === goal && d !== here) ?? stops[(stops.indexOf(here) + 1) % stops.length]!;
     this.waited += dt;
-    if (next === here || this.waited < rideTime(here.y, next.y, racing)) return null;
+    if (next === here || this.waited < WAIT) return null;
     this.waited = 0;
     const [dx, dz] = [next.x + next.ax * OUT - person.x, next.z + next.az * OUT - person.z];
     const share = Math.min(1, ASIDE / Math.hypot(dx, dz));

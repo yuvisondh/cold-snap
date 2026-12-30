@@ -28,12 +28,18 @@ export const STAND: Input = { angle: 0, push: 0, pace: 1, jump: false };
 /** What the ground is like. All in metres and 0 to 1. */
 /** The middle of a vehicle, metres, m/s and compass degrees. */
 export interface Vehicle { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }
+/** An indoor wall and the height of its foot at both ends. */
+interface RoomWall { x1: number; z1: number; y1: number; x2: number; z2: number; y2: number }
 
 export interface Footing {
   /** The ground with everything on it that carries a person, ploughed heaps included. */
   heightAt(x: number, z: number): number;
   /** How much of that height is a ploughed heap. Steep as they are, people climb over them. */
   heapAt?(x: number, z: number): number;
+  /** The indoor wall across the straight way between two points, for somebody whose feet are at height y, or null. */
+  wallBetween?(x1: number, z1: number, x2: number, z2: number, y: number): RoomWall | null;
+  /** The indoor walls within `reach` metres, for somebody whose feet are at height y. */
+  wallsNear?(x: number, z: number, y: number, reach: number): RoomWall[];
   /** The ground as surveyed. The drawn one has a trench under the stones of the tracks. */
   surveyAt?(x: number, z: number): number;
   /** Depth of loose snow. */
@@ -62,6 +68,10 @@ const GRAVITY = 10.5;
 /** Feet stay on the ground over drops up to this, so stairs and slopes do not turn into little falls. */
 const SNAP = 0.4;
 const EDGE = 4;
+/** Somebody outdoors is stopped by the walls of rooms whose floor is at most this far above the feet. The lowest passage below one has 1.28 m. */
+const ABOVE = 1.2;
+/** `floorAt` finds a floor up to 0.4 m above the feet and 1 m below them. This often it is asked again further down for somebody in the air. */
+const LEVELS = 6;
 
 // Rounded, because Math.sin may differ in its last digit between browsers and runs must match.
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
@@ -127,6 +137,21 @@ export class Walker {
     this.lookAround();
     this.safe = { x: this.x, y: this.y, z: this.z };
     this.teleported = true;
+  }
+
+  /**
+   * Call when the rooms are there, which can be after the person. Who was put down in a building that had no floors yet stands
+   * on the ground under or above them, where no indoor wall would stop them. `asked` is where they were meant to be.
+   */
+  roomsOpened(asked: { x: number; z: number; y?: number } | null): void {
+    const { floorAt } = this.footing;
+    const { x, y, z } = this;
+    this.teleported = false;
+    if (floorAt(x, z, y) !== null) return this.lookAround();
+    const stayed = asked && Math.hypot(asked.x - x, asked.z - z) < 1 ? asked : null;
+    // Whoever has walked on is only lifted when a floor cuts through them.
+    const floor = (stayed && floorAt(stayed.x, stayed.z, stayed.y ?? this.standAt(stayed.x, stayed.z))) ?? floorAt(x, z, y + 1.3);
+    if (floor !== null) this.place(stayed?.x ?? x, stayed?.z ?? z, this.heading, floor);
   }
 
   /** Stops at once, for countdowns and full panels. */
@@ -207,10 +232,17 @@ export class Walker {
     const fromX = this.x;
     const fromZ = this.z;
     const fromY = this.y;
+    if (!obstacles.indoors) this.keepOut();
+    // Rapier stops a body before a wall. Where that fails, at the sill of a door or in a gap, nobody steps across one either.
+    if (this.crosses(moved.x, moved.z)) {
+      if (!this.crosses(moved.x, 0)) moved.z = 0;
+      else if (!this.crosses(0, moved.z)) moved.x = 0;
+      else moved.x = moved.z = 0;
+    }
     this.x = clamp(this.x + moved.x, CAMPUS.minX + EDGE, CAMPUS.maxX - EDGE);
     this.z = clamp(this.z + moved.z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
     const y = this.y + moved.y;
-    const floor = this.footing.floorAt(this.x, this.z, y) ?? Math.max(this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP));
+    const floor = this.roomBelow(this.x, this.z, y) ?? Math.max(this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP));
 
     if (this.grounded ? floor >= y - SNAP : floor >= y) {
       if (!this.grounded) this.land();
@@ -239,6 +271,43 @@ export class Walker {
     this.count(step);
     if (this.speed > 0.25) this.heading += turn(this.heading, (Math.atan2(stepX, -stepZ) * 180) / Math.PI) * 0.18;
     this.heading = (this.heading + 360) % 360;
+  }
+
+  /**
+   * Stops a body outdoors before the walls of rooms, which only count for the physics once somebody is inside. A room can reach
+   * out of the City's building, and a doorway cut into the City's wall is wider than the door in the wall of the room behind it.
+   * It never pushes: whoever is closer to a wall than a body has room, after a jump on the map for example, can walk away from it.
+   */
+  private keepOut(): void {
+    const { moved, x, y, z } = this;
+    const walls = this.footing.wallsNear?.(x + moved.x, z + moved.z, y, PERSON.radius).filter((wall) => this.stops(wall));
+    if (!walls?.length) return;
+    const rooms = walls.map((wall) => Math.min(offWall(wall, x, z).away, PERSON.radius));
+    let [toX, toZ] = [x + moved.x, z + moved.z];
+    const hold = () => walls.forEach((wall, i) => {
+      const { dx, dz, away } = offWall(wall, toX, toZ);
+      if (away >= rooms[i]! || away < 1e-6) return;
+      toX += dx * (rooms[i]! / away - 1);
+      toZ += dz * (rooms[i]! / away - 1);
+    });
+    hold();
+    this.obstacles.sweep(x, y, z, toX - x, this.grounded ? 0 : moved.y, toZ - z, moved);
+    // Between a wall of the City and one of a room there may be no space for a body.
+    if (walls.some((wall, i) => offWall(wall, x + moved.x, z + moved.z).away < rooms[i]! - 0.001)) moved.x = moved.z = 0;
+    // The physics rounds. Without this last hair's breadth somebody could creep in there while a key is held.
+    [toX, toZ] = [x + moved.x, z + moved.z];
+    hold();
+    [moved.x, moved.z] = [toX - x, toZ - z];
+  }
+
+  /** Outdoors some paths lead below a room, whose floor is then higher than anybody can step. */
+  private stops({ y1, y2 }: RoomWall): boolean {
+    return this.obstacles.indoors || Math.min(y1, y2) <= this.y + ABOVE;
+  }
+
+  private crosses(dx: number, dz: number): boolean {
+    const wall = this.footing.wallBetween?.(this.x, this.z, this.x + dx, this.z + dz, this.y);
+    return !!wall && this.stops(wall);
   }
 
   /** Whether the ground rises too much for a step this way: more than 0.35 m, or steeper than about 48 degrees. */
@@ -293,9 +362,19 @@ export class Walker {
     return Math.abs(sx) + Math.abs(sz) > 1e-6 && !this.tooSteep(sx, sz) ? [sx, sz] : [0, 0];
   }
 
+  /**
+   * The floor of the room under the feet, or null outside one. Somebody who jumps down a staircase is further above the next
+   * floor than `floorAt` looks, and still inside: without this the walls would let them through until they land.
+   */
+  private roomBelow(x: number, z: number, y: number): number | null {
+    let floor = this.footing.floorAt(x, z, y);
+    if (!this.grounded && this.obstacles.indoors) for (let i = 1; floor === null && i <= LEVELS; i++) floor = this.footing.floorAt(x, z, y - i * 1.3);
+    return floor;
+  }
+
   /** Updates what depends on being inside. */
   private lookAround(): void {
-    const inside = this.footing.floorAt(this.x, this.z, this.y) !== null;
+    const inside = this.roomBelow(this.x, this.z, this.y) !== null;
     this.obstacles.indoors = inside;
     this.indoors = inside || this.footing.roofedAt(this.x, this.z);
   }
@@ -343,17 +422,31 @@ export class Walker {
   }
 
   private freeSpot(x: number, z: number, y?: number): [number, number] {
-    for (let ring = 0; ring <= 24; ring++) {
-      for (let i = 0; i < (ring ? 12 : 1); i++) {
-        const px = x + EAST[Math.floor((i / 12) * 256)]! * ring * 0.4;
-        const pz = z + SOUTH[Math.floor((i / 12) * 256)]! * ring * 0.4;
-        const py = this.standAt(px, pz, y);
-        this.obstacles.indoors = this.footing.floorAt(px, pz, py) !== null;
-        if (!this.obstacles.blocked(px, py, pz)) return [px, pz];
+    const { footing, obstacles } = this;
+    const level = y ?? footing.heightAt(x, z);
+    // Who belongs in a room is only put behind its wall when there is no place in it.
+    for (const sameRoom of footing.floorAt(x, z, level) === null ? [false] : [true, false]) {
+      for (let ring = 0; ring <= 24; ring++) {
+        for (let i = 0; i < (ring ? 12 : 1); i++) {
+          const px = x + EAST[Math.floor((i / 12) * 256)]! * ring * 0.4;
+          const pz = z + SOUTH[Math.floor((i / 12) * 256)]! * ring * 0.4;
+          if (sameRoom && (footing.floorAt(px, pz, level) === null || footing.wallBetween?.(x, z, px, pz, level))) continue;
+          const py = this.standAt(px, pz, y);
+          obstacles.indoors = footing.floorAt(px, pz, py) !== null;
+          if (!obstacles.blocked(px, py, pz)) return [px, pz];
+        }
       }
     }
     return [x, z];
   }
+}
+
+/** The way to a place from the closest point of a wall. */
+function offWall({ x1, z1, x2, z2 }: RoomWall, x: number, z: number): { dx: number; dz: number; away: number } {
+  const [ex, ez] = [x2 - x1, z2 - z1];
+  const t = clamp(((x - x1) * ex + (z - z1) * ez) / (ex * ex + ez * ez), 0, 1);
+  const [dx, dz] = [x - x1 - ex * t, z - z1 - ez * t];
+  return { dx, dz, away: Math.sqrt(dx * dx + dz * dz) };
 }
 
 /** Metres covered by two steps at a speed. The drawn character must use the same, or its feet slide. */

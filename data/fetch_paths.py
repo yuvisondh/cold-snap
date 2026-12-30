@@ -46,6 +46,8 @@ ROADS = QUIET_ROADS | {
 }
 CLOSED = {"no", "private", "delivery"}
 STATION_BUILDING = 197609299
+# Mapped as steps with a ramp, but drawn as a ramp under 1:12 all along, which wheels.test.ts checks: north of CCIT.
+RAMPS = {270494998}
 DOOR_ORDER = ("main", "yes", "secondary", "shop", "parking", "staircase", "inside", "service")
 
 # OpenStreetMap names that differ from ours. The others match by name or by the City shape.
@@ -318,6 +320,8 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
         ns, about, floor = way["nodes"], describe(way["tags"]), levels(way["tags"])
         if way["id"] in enclosed:
             about = by_hand(enclosed[way["id"]])
+        if way["id"] in RAMPS:
+            about = {k: v for k, v in about.items() if k != "up"} | {"kind": "outdoor"}
         curbs = raised if about["on"] == "crossing" else raised - crossed
 
         def node(n):

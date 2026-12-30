@@ -20,7 +20,6 @@ export interface Heard {
   trains?: Train[];
   doors: World["doors"];
   platform: World["platform"];
-  race: World["race"];
   ground: { kindAt: (x: number, z: number) => GroundKind };
 }
 
@@ -77,13 +76,6 @@ export class Scene {
   /** Metres of the camera above a person's head, 0 while following someone. */
   private height = 0;
   private sinceWall = 9;
-  private count = -1;
-  private phase = "";
-  /** Steps so far, and at which one the next breath starts. */
-  private strides = 0;
-  private breathAt = 0;
-  private sinceBreath = 9;
-  private toBeat = 0;
   private toDrip = 1;
   /** Cosine and sine of where the right ear points: along east and south. */
   private rightEast = 1;
@@ -108,7 +100,6 @@ export class Scene {
     const { weather } = this.world;
     const [name, level] = footfall(surface, weather, air);
     const run = strength > 0.74;
-    this.strides++;
     // Nobody walks like a clock: the time between steps varies by 3 to 4 percent, and one foot is a little heavier.
     this.mixer.play(run ? `${name}+` : name, "self", {
       level: level + 14 * Math.log10(strength / 0.56) + (left ? 0.5 : -0.5) + 5 * (this.random() - 0.5), pan: (left ? -1 : 1) * (0.07 + 0.05 * this.random()),
@@ -145,7 +136,6 @@ export class Scene {
     this.vehicles(dt, air);
     this.railway(dt);
     this.drips(dt);
-    this.race(dt);
     const { here } = this;
     here.x = x, here.z = z, here.rightEast = this.rightEast, here.rightSouth = this.rightSouth, here.time = world.time;
     here.night = air.night, here.wind = air.wind, here.inside = this.inside, here.green = around.leafy + around.needles, here.weather = world.weather;
@@ -361,41 +351,6 @@ export class Scene {
     this.toDrip = -Math.log(1 - this.random() * 0.99) + 0.05;
     const away = 2.5 + 6 * this.random();
     this.mixer.play("drip", "self", { level: 47 - 20 * Math.log10(away / 3) + 5 * (this.random() - 0.5), pan: (this.random() - 0.5) * 1.5, rate: 0.8 + 0.45 * this.random(), cut: 9000, rank: 2 });
-  }
-
-  private race(dt: number): void {
-    const { race, player, weather } = this.world;
-    const phase = race?.phase ?? "";
-    const count = phase === "countdown" ? Math.ceil(race!.count) : 0;
-    if (count !== this.count && count > 0) this.mixer.play("tick", "self", { level: 54, rank: 8 });
-    if (phase !== this.phase) {
-      if (phase === "running") this.mixer.play("tick", "self", { level: 56, rate: 1.5, rank: 8 });
-      if (phase === "finished") this.mixer.play("finish", "self", { level: 60, rank: 8 });
-    }
-    this.count = count;
-    this.phase = phase;
-    if (phase !== "running") return;
-    const tired = clamp((0.55 - race!.warmth) / 0.55, 0, 1);
-    this.sinceBreath += dt;
-    // Runners mostly take one breath in two strides, which is four steps, and less often in five or six.
-    if (tired > 0 && this.sinceBreath > 0.9 && (this.strides >= this.breathAt || this.sinceBreath > 3.2)) {
-      const chance = this.random();
-      this.breathAt = this.strides + (chance < 0.5 ? 4 : chance < 0.85 ? 5 : 6);
-      this.sinceBreath = 0;
-      const level = 34 + 20 * tired + (player.speed > 4 ? 2 : 0) + 3 * (this.random() - 0.5);
-      const rate = 1 + 0.12 * tired + 0.1 * (this.random() - 0.5);
-      const drawn = this.mixer.play("breathin", "self", { level: level - 5, rate, rank: 7 });
-      // Only somebody who freezes shivers, and not in every breath.
-      const caught = weather.feelsLike < 12 && race!.warmth < 0.3 && this.random() < 0.45;
-      this.mixer.play(caught ? "shiver" : "breathout", "self", { level, rate, delay: drawn + 0.03 + 0.07 * this.random(), rank: 7 });
-    }
-    // The heart comes up only at the very end.
-    const heavy = clamp((0.2 - race!.warmth) / 0.2, 0, 1);
-    this.toBeat -= dt;
-    if (heavy > 0 && this.toBeat <= 0) {
-      this.toBeat = (60 / (100 + 45 * heavy)) * (0.97 + 0.06 * this.random());
-      this.mixer.play("heart", "self", { level: 34 + 12 * heavy, rate: 0.98 + 0.04 * this.random() + 0.1 * heavy, rank: 7 });
-    }
   }
 }
 

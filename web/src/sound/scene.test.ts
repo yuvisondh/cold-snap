@@ -37,7 +37,7 @@ beforeEach(() => {
   world = {
     camera: { position: { x: 20, y: 1.7, z: 20 }, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } },
     player: { x: 20, y: 0, z: 17, heading: 0, speed: 0, indoors: false },
-    weather: { ...calm }, time: JULY, traffic: [], trains: [], doors: [], platform: null, race: null, ground: { kindAt: () => kinds.kind },
+    weather: { ...calm }, time: JULY, traffic: [], trains: [], doors: [], platform: null, ground: { kindAt: () => kinds.kind },
   };
   kinds.kind = "concrete";
   const random = seeded(4);
@@ -191,61 +191,8 @@ test("indoors the outside is dull and soft, and a corridor hums", () => {
   expect(Math.min(...filters.map((n) => n.frequency.value))).toBeLessThan(1500);
 });
 
-test("the race: one tick a second, breath and heart only when warmth is low, shivering only in the cold", () => {
-  world.race = { phase: "countdown", count: 3, warmth: 1 };
-  let ticks = 0;
-  let before = false;
-  listen(3.5, airs.january!, () => {
-    world.race!.count = Math.max(world.race!.count - 1 / 60, 0);
-    if (world.race!.count === 0) world.race!.phase = "running";
-    const now = studio.heard().has("tick");
-    if (now && !before) ticks++;
-    before = now;
-  });
-  expect(ticks).toBe(4);
-  world.weather = cold;
-  world.race.warmth = 0.9;
-  let heard = listen(5, airs.january!);
-  expect(heard.has("breathin") || heard.has("heart")).toBe(false);
-  world.race.warmth = 0.25;
-  heard = listen(8, airs.january!);
-  expect(heard.has("breathout") || heard.has("shiver")).toBe(true);
-  expect(heard.has("heart")).toBe(false);
-  world.race.warmth = 0.1;
-  heard = listen(40, airs.january!);
-  for (const name of ["shiver", "breathout", "breathin", "heart"]) expect(heard.has(name), name).toBe(true);
-  world.weather = { ...calm, temperature: 33, feelsLike: 36 };
-  studio.currentTime += 3;
-  heard = listen(12, airs.july!);
-  expect(heard.has("shiver")).toBe(false);
-  expect(heard.has("breathout") && heard.has("heart")).toBe(true);
-  world.race.phase = "finished";
-  expect(listen(1, airs.july!).has("finish")).toBe(true);
-});
-
-test("a runner breathes once in 4 to 6 steps, and nothing chops the breath into a beat", () => {
-  world.weather = cold;
-  world.race = { phase: "running", count: 0, warmth: 0.1 };
-  let steps = 0;
-  const at: number[] = [];
-  let seen = 0;
-  listen(40, airs.january!, (t) => {
-    if (Math.floor(t * 3) !== Math.floor((t - 1 / 60) * 3)) scene.step("snow", 0.85, steps++ % 2 === 0, airs.january!);
-    const count = studio.begun.filter((b) => b.name === "breathin").length;
-    if (count > seen) at.push(steps), seen = count;
-  });
-  const gaps = at.slice(1).map((s, i) => s - at[i]!);
-  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4);
-  expect(Math.max(...gaps)).toBeLessThanOrEqual(6);
-  expect(new Set(gaps).size).toBeGreaterThan(1);
-  const [plain, caught] = ["breathout", "shiver"].map((name) => studio.begun.filter((b) => b.name === name).length) as [number, number];
-  expect(plain).toBeGreaterThan(caught * 0.5);
-  expect(caught).toBeGreaterThan(2);
-});
-
-test("a storm with buses, cars, trains and a race stays within the voices, and steps are never dropped", () => {
+test("a storm with buses, cars and trains stays within the voices, and steps are never dropped", () => {
   world.weather = { ...rainy, windSpeed: 14 }, world.time = OCTOBER;
-  world.race = { phase: "running", count: 0, warmth: 0.1 };
   kinds.kind = "building";
   stand(430, -200);
   world.traffic = Array.from({ length: 30 }, (_, i) => ({ x: 440 + i * 6, y: 0, z: -200 + i, heading: 150, length: i % 5 ? 4.6 : 12, width: 2, speed: 12 }));

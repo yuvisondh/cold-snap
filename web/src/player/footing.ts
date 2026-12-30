@@ -27,6 +27,8 @@ export function footingOf(world: World, roofs: Roofs): Footing {
     },
     traffic: () => world.traffic,
     floorAt: (x, z, y) => world.indoor?.floorAt(x, z, y) ?? null,
+    wallBetween: (x1, z1, x2, z2, y) => world.indoor?.between(x1, z1, x2, z2, y) ?? null,
+    wallsNear: (x, z, y, reach) => world.indoor?.near(x, z, y, reach) ?? [],
     // With modelled interiors, indoors means inside one of them. Without, any City roof will do.
     roofedAt: (x, z) => !world.indoor && (roofs.at(x, z)?.top ?? -Infinity) > world.heightAt(x, z) + 2.2,
   };

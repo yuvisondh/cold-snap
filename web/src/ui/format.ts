@@ -37,24 +37,10 @@ export function minutes(seconds: number): string {
 export const onFoot = (seconds: number): number => Math.round(Math.max(60, seconds) / 60);
 /** Walking time in as few letters as possible. */
 export const walk = (seconds: number): string => (seconds < 20 ? "Here" : minutes(Math.max(60, seconds)));
-/** 1st, 2nd, 3rd, 11th. */
-export const ordinal = (n: number): string => `${n}${(n % 100 > 10 && n % 100 < 14) || n % 10 > 3 ? "th" : ["th", "st", "nd", "rd"][n % 10]}`;
 
 export function metres(m: number): string {
   if (m < 20) return `${Math.max(1, Math.round(m))} m`;
   return m < 995 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
-}
-
-/** 1:48.3, as on a finish board. Cut, never rounded up. */
-export function raceTime(ms: number): string {
-  const tenths = Math.max(0, Math.floor(ms / 100));
-  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, "0")}.${tenths % 10}`;
-}
-
-/** Behind is +0.8, ahead is −0.8. */
-export function gap(ms: number): string {
-  const tenths = Math.trunc(ms / 100) / 10;
-  return `${tenths < 0 ? "−" : "+"}${Math.abs(tenths).toFixed(1)}`;
 }
 
 export function degrees(t: number): string {
@@ -87,4 +73,3 @@ export const compass = (from: number): string => WINDS[Math.round((((from % 360)
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 /** Metres per second as km/h, the unit on Canadian forecasts. */
 export const wind = (speed: number): string => `${Math.round(speed * 3.6)} km/h`;
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;

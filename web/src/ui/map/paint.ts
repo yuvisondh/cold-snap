@@ -122,7 +122,6 @@ export function paintLabels({ g, w, h, c, scale, mini, width, state, at }: Paint
       if (!claim(x - half - 2, y - size / 2 - 2, x + half + 2, y + size / 2 + 2)) continue;
       g.lineWidth = 3;
       write(spot.id, x, y + 1, c.code, chosen ? c.outside : c.campus);
-      if (state.found.has(spot.id) && !mini) g.fillRect(x - half + 2, y + size / 2 + 1, half * 2 - 4, 2);
     }
     if (!mini && (scale > 1.5 || chosen)) names.push([spot.name, x, y + size + 9, chosen]);
   }
@@ -149,7 +148,7 @@ function stationSign(g: CanvasRenderingContext2D, x: number, y: number, r: numbe
   g.fillText("C", x, y + 1);
 }
 
-export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles, ghosts }, at }: Painter): void {
+export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles }, at }: Painter): void {
   const turned = (x: number, z: number, heading: number, shape: () => void, fill: string) => {
     g.save();
     g.translate(...at(x, z));
@@ -167,7 +166,6 @@ export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles, g
     const half = v.kind === "train" ? 14 : 7;
     turned(v.x, v.z, v.heading, () => g.roundRect(-3.5, -half, 7, half * 2, 2), v.kind === "train" ? LINE_RED : c.name);
   }
-  for (const ghost of ghosts) turned(ghost.x, ghost.z, 0, () => g.arc(0, 0, 5, 0, 7), "#6f8593");
   // On the small map a goal out of sight becomes an arrow at the edge.
   if (mini && selected && me) {
     const [x, y] = at(selected.x, selected.z);

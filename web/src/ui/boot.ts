@@ -1,4 +1,5 @@
 import "./style.css";
+import { replace } from "./dom";
 import * as faces from "./faces";
 import { choose, showTimes } from "./guide";
 import { search, spotById } from "./search";
@@ -15,18 +16,21 @@ const address = new URLSearchParams(location.search);
 const picture = address.has("at") && !address.has("ui");
 const with3d = address.get("3d") !== "off";
 
-/** Before a letter is typed: today's race and the next train. After that, the four best places. */
+/** Before a letter is typed: the next train. After that, the four best places. */
 function finder(): Face {
   const body = document.createElement("div");
   let announced = 0;
   const refresh = () => {
     const text = query().trim();
-    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) reshape(() => body.replaceChildren(m.openers())); });
+    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) reshape(() => replace(body, m.openers())); });
     const found = search(text, startPoint());
     reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
     showTimes(body);
     clearTimeout(announced);
-    announced = window.setTimeout(() => say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found"), 600);
+    announced = window.setTimeout(() => {
+      // Whoever has picked a place by then hears about that one.
+      if (opened()?.name === "search") say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found");
+    }, 600);
   };
   refresh();
   return { name: "search", pill: true, body, refresh };
@@ -35,16 +39,13 @@ function finder(): Face {
 /** The campus is a large download, so it waits until the map is on screen. */
 let shown = Promise.resolve();
 if (!picture) {
-  const race = () => import("./race");
   start({
     search: finder,
     enter: () => { const [hit] = search(query(), startPoint(), 1); if (hit) void choose(hit.spot, hit.room); },
     pick: (spot) => void choose(spot),
-    escape: () => void race().then((m) => m.askToStop()),
     keys: {
-      m: () => { close(); view(inWorld() ? "map" : "world"); }, p: () => void sheet("passport"), t: () => void sheet("trains"),
+      m: () => { close(); view(inWorld() ? "map" : "world"); }, t: () => void sheet("trains"),
       n: () => void import("./ambient").then((m) => m.mute()),
-      r: () => void race().then((m) => m.openToday()),
     },
   });
   bring("arrive", () => ({ name: "arrive", pill: true, body: faces.arrive(false) }));
@@ -52,7 +53,7 @@ if (!picture) {
   void document.fonts.ready.then(() => map.draw());
   const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());
   if (linked) void choose(linked);
-  // The race and the trains need the timetable and the save, which can wait until the page is up.
+  // The trains need the timetable, which can wait until the page is up.
   setTimeout(() => void import("./ambient").then((m) => m.startAmbient()), 300);
 }
 if (with3d) void shown.then(load3d);

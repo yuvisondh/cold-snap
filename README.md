@@ -1,6 +1,6 @@
 # Cold Snap
 
-A realistic 3D twin of the University of Calgary main campus that runs in the browser. Use it to find your way from the C-Train to any building, or race across campus before you freeze.
+A realistic 3D twin of the University of Calgary main campus that runs in the browser. Use it to find your way from the C-Train to any building.
 
 **Status:** early foundation work. The site currently shows a speed test on one real campus block, with placeholder building walls. Nothing is playable yet.
 

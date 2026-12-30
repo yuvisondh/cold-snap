@@ -178,7 +178,7 @@ export async function create(world: World): Promise<Module> {
         if (wish.push) follow = null;
         if (tap) walkToTap(tap);
       }
-      walk.update(dt, flight ? STAND : wish);
+      if (walk.update(dt, flight ? STAND : wish)) view.snap({ ...feet(), heading: degrees(view.yaw) });
       sincePlanted += world.paused ? 0 : dt;
       world.player.heading = settings.camera === "first" ? degrees(view.yaw) : body.heading;
 
@@ -229,6 +229,9 @@ export async function create(world: World): Promise<Module> {
 class Walk {
   obstacles: Obstacles | null = null;
   private walker: Walker | null = null;
+  /** Where the person was last put, and the rooms there were then: the page replaces them once they have loaded. */
+  private asked: { x: number; z: number; y?: number } | null = null;
+  private rooms: World["indoor"] = null;
   private owed = 0;
   private ticks = 0;
   /** Feet and top of the snow after the last two ticks. */
@@ -251,17 +254,30 @@ class Walk {
     if (!walker) return false;
     follow = null;
     walker.place(x, z, heading, y);
+    this.asked = { x, z, y };
+    this.rooms = this.world.indoor;
+    this.arrive();
+    return true;
+  }
+
+  /** Shows the person at once where they are now. */
+  private arrive(): void {
     this.owed = 0;
     stand!.tick();
     this.before = this.now = this.spot();
     this.report(STAND);
     this.show();
-    return true;
   }
 
-  update(dt: number, wish: Input): void {
+  /** Returns true when the person had to be put into a room that has just loaded. */
+  update(dt: number, wish: Input): boolean {
     const { walker } = this;
-    if (!walker) return;
+    if (!walker) return false;
+    if (this.world.indoor !== this.rooms) {
+      this.rooms = this.world.indoor;
+      walker.roomsOpened(this.asked);
+      if (walker.teleported) return this.arrive(), true;
+    }
     if (this.world.paused) {
       walker.halt();
       this.owed = 0;
@@ -276,6 +292,7 @@ class Walk {
     }
     this.show();
     this.obstacles!.prepare();
+    return false;
   }
 
   private tick(wish: Input): void {

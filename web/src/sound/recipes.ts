@@ -1,6 +1,5 @@
 import { seeded } from "../world/random";
 import * as air from "./air";
-import * as body from "./body";
 import { levelled, type Random } from "./dsp";
 import * as life from "./life";
 import * as machines from "./machines";
@@ -31,10 +30,7 @@ export const RECIPES: Record<string, Recipe> = {
   gong: { make: machines.gong }, chime: { make: machines.chime }, dooropen: { variants: 4, recorded: true, make: (r, _, _run, cuts) => machines.trainDoor(false, r, cuts) },
   doorshut: { variants: 4, recorded: true, make: (r, _, _run, cuts) => machines.trainDoor(true, r, cuts) }, glide: { variants: 3, make: (r) => machines.houseDoor(false, r) },
   glideshut: { variants: 3, make: (r) => machines.houseDoor(true, r) }, air: { variants: 3, make: machines.air },
-  breathin: { variants: 6, recorded: true, make: (r, _, _run, cuts, i) => body.breath(false, false, r, cuts?.in[i]) },
-  breathout: { variants: 6, recorded: true, make: (r, _, _run, cuts, i) => body.breath(true, false, r, cuts?.out[i]) },
-  shiver: { variants: 6, recorded: true, make: (r, _, _run, cuts, i) => body.breath(true, true, r, cuts?.out[i]) },
-  heart: { make: body.heart }, tick: { make: body.tick }, finish: { make: body.finish }, echo: { variants: 2, make: body.echo },
+  echo: { variants: 2, make: air.echo },
   snow: { variants: 7, make: (r, value, run) => snow(value, run, r) },
   ...Object.fromEntries(GROUNDS.map((g: Ground): [string, Recipe] => [g, { variants: 6, make: (r, _, run) => step(g, run, r) }])),
 };

@@ -26,6 +26,8 @@ export interface Ground {
   /** Upright round things: x, z, radius. */
   posts: [number, number, number][];
   seats: Seat[];
+  /** Whether a bench, a rack or the like stands less than `more` metres away. */
+  near?: (x: number, z: number, more: number) => boolean;
 }
 
 export interface Scene {
@@ -227,6 +229,20 @@ export class Crowd {
     }
   }
 
+  /** New things stand on the ground. Walks lead round them from now on; whoever is in one, or on a walk through one, makes room for others. */
+  makeWay(): void {
+    const { near } = this.ground;
+    this.ways.forget();
+    if (!near) return;
+    const through = ({ x, z }: Track) => x.some((_, i) => near(x[i]!, z[i]!, 0.3));
+    for (let i = this.people.length - 1; i >= 0; i--) {
+      const p = this.people[i]!;
+      if (rides(p) || p.seated || p.sweeping) continue;
+      if (near(p.pose.x, p.pose.z, 0.2) || (p.track && through(p.track))) this.remove(i);
+    }
+    this.lastTime = 0;
+  }
+
   /** People other than those who wait for or leave a train or bus. */
   private get strollers(): number {
     let n = 0;
@@ -294,7 +310,7 @@ export class Crowd {
     const to = this.pickPlace(scene, moment, true);
     if (!from || !to) return;
     const indoors = scene.weather.feelsLike < -14 && this.random() < 0.7;
-    const tracks = this.ways.between(from, to, Math.floor(this.random() * 12), indoors);
+    const tracks = this.ways.between(from, to, Math.floor(this.random() * 12), indoors, scene.x, scene.z, scene.reach);
     const track = tracks[Math.floor(this.random() * tracks.length)];
     if (!track) return;
     const inside = (s: number) => {
@@ -357,6 +373,7 @@ export class Crowd {
     }
     if (this.people.some((p) => Math.hypot(p.pose.x - x, p.pose.z - z) < 2.2)) return 0;
     if (this.postsNear(x, z).some(([px, pz, r]) => Math.hypot(px - x, pz - z) < r + 1.1)) return 0;
+    if (this.ground.near?.(x, z, 1.1)) return 0;
     const size = this.random() < 0.4 ? 1 : 2 + Math.floor(this.random() * this.random() * 3);
     if (this.free.length < size) return 0;
     const group: Group | null = size > 1 ? { members: [], speaker: 0, until: 0 } : null;
@@ -692,7 +709,7 @@ export class Crowd {
     p.until = this.clock + 4;
     const from = this.pickPlace(scene, moment, false), to = this.pickPlace(scene, moment, true);
     if (!from || !to) return;
-    for (const track of this.ways.between(from, to, Math.floor(this.random() * 12), false)) {
+    for (const track of this.ways.between(from, to, Math.floor(this.random() * 12), false, p.pose.x, p.pose.z, 6)) {
       let [best, at] = [6, -1];
       for (let i = 2; i < track.x.length - 12; i++) {
         const d = Math.hypot(track.x[i]! - p.pose.x, track.z[i]! - p.pose.z);

@@ -3,13 +3,13 @@ import { beforeEach, beforeAll, expect, test, vi } from "vitest";
 import type { Weather } from "../contracts";
 import { seasonFor } from "../crowd/figures";
 import { makeNav } from "../nav";
-import { anew, choose, clearRoute, plan, startGuide, turnWithWeather, walker, walkForMe, wayWithRides } from "./guide";
+import { anew, choose, clearRoute, plan, startGuide, turnWithWeather, walker, walkForMe } from "./guide";
 import { fakePage, Tag } from "./page.testkit";
 import type { Face } from "./screen";
 import { STATION, spotById } from "./search";
 import { placeSheet } from "./sheets/place";
-import { saved, state, wantIndoors, wishes } from "./state";
-import { isCold } from "./words";
+import { saved, state } from "./state";
+import { isCold, isSnowy } from "./words";
 
 const shown = vi.hoisted(() => ({ face: null as unknown, said: "" }));
 vi.mock("./screen", () => ({
@@ -25,7 +25,7 @@ const [WINTER, CHINOOK, SUMMER] = [sky(-14, "snow"), sky(4), sky(26)];
 const every = (tag: Tag): Tag[] => tag.children.flatMap((c) => (c instanceof Tag ? [c, ...every(c)] : []));
 const text = (face: unknown) => ((face as Face).body as unknown as Tag).textContent;
 const DC = spotById("DC")!;
-const way = (preferIndoor: boolean) => nav.route(STATION.id, DC.id, { preferIndoor, stepFree: false })!;
+const way = (preferIndoor: boolean, snow = false) => nav.route(STATION.id, DC.id, { preferIndoor, stepFree: false, snow })!;
 const clicks = new WeakMap<Tag, () => void>();
 const LONGER = /(\d+) min longer to stay warm\./;
 
@@ -75,6 +75,34 @@ test("a way that is no longer than the fastest says nothing about it", async () 
     const [warm, fast] = [true, false].map((preferIndoor) => Math.round(nav.route(STATION.id, to, { preferIndoor, stepFree: false })!.seconds / 60));
     expect(LONGER.exec(shown.said)?.[1], to).toBe(warm! > fast! ? String(warm! - fast!) : undefined);
   }
+});
+
+test("snow on the ground slows both ways down, so that staying warm costs less", async () => {
+  expect([0, 0.01, 0.02, 0.2].map((snowDepth) => isSnowy({ snowDepth }))).toEqual([false, false, true, true]);
+  state.weather = { ...WINTER, snowDepth: 0.16 };
+  await choose(DC);
+  const [warm, fast] = [way(true, true).seconds, way(false, true).seconds];
+  expect(state.route!.seconds).toBe(warm);
+  expect(warm).toBeGreaterThan(way(true).seconds);
+  expect(warm - fast).toBeLessThan(way(true).seconds - way(false).seconds);
+  expect(LONGER.exec(shown.said)?.[1]).toBe(String(Math.round(warm / 60) - Math.round(fast / 60)));
+
+  // It melts, and the card counts again.
+  state.weather = WINTER;
+  turnWithWeather();
+  await vi.waitFor(() => expect(state.route?.seconds).toBe(way(true).seconds));
+});
+
+test("snow alone turns nobody round who is on the way", async () => {
+  const world = { player: { x: 340, y: 0, z: -240, speed: 0 }, heightAt: () => 0, weather: CHINOOK, weatherWish: null as Weather | null, settings: {} };
+  state.world = world as never;
+  state.from = "here";
+  await choose(DC);
+  startGuide();
+  const { route } = state;
+  world.weatherWish = { ...CHINOOK, snowDepth: 0.05 };
+  turnWithWeather();
+  expect(state.route).toBe(route);
 });
 
 test("what somebody chose wins over the weather, both ways, and gives no reasons", async () => {
@@ -135,16 +163,4 @@ test("the weather somebody picks counts at once, for a way on the card and for o
   expect(state.route!.seconds).toBe(fast);
   expect(walked).not.toEqual(old);
   expect(walked).toEqual(state.route!.steps.flatMap((s) => s.points));
-});
-
-test("a race follows only what somebody chose, never the weather", async () => {
-  const world = { player: { x: 0, y: 0, z: 0 }, heightAt: () => 0, weather: WINTER, weatherWish: null, settings: {} };
-  state.world = world as never;
-  const points = async () => (await wayWithRides(STATION.id, DC.id))!.points.length;
-  expect(wishes().preferIndoor).toBe(true);
-  const cold = await points();
-  world.weather = SUMMER;
-  expect(await points()).toBe(cold);
-  wantIndoors(true);
-  expect(await points()).not.toBe(cold);
 });

@@ -56,7 +56,6 @@ const ICONS = {
   menu: "M4 9h16M4 15h16",
   campus: "M4 8l8-4.500L20 8v8.500L12 21l-8-4.500ZM4 8l8 4.500L20 8M12 12.500V21",
   link: "M9 5H4v15h15v-5M13 4h7v7M20 4 11 13",
-  flag: "M5 21V4M5 4.500c5-2.500 8 2.500 14 0v9c-6 2.500-9-2.500-14 0",
   done: "M5 12.500l4.500 4.500L19 7.500",
 } as const;
 export type Icon = keyof typeof ICONS;

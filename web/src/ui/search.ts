@@ -34,17 +34,13 @@ const USE_WORDS: Record<Spot["use"], string> = {
 };
 /** What only some buildings of a kind have. */
 const EXTRA_WORDS: Record<string, string> = { OO: "ice rink", AB: "parking parkade", MTH: "commerce" };
-export const USE_NAMES: Record<Spot["use"], string> = {
-  academic: "Classes", arts: "Arts", athletics: "Sport", food: "Food", library: "Library", residence: "Residence",
-  services: "Services", transit: "C-Train",
-};
 
 export interface Hit {
   spot: Spot;
   score: number;
   /** The nickname that matched, when the name itself did not. */
   via: string | null;
-  /** A room number typed after the code, as in "ICT 121". */
+  /** The number of a room, when one was typed with the place. */
   room: string | null;
 }
 
@@ -85,18 +81,33 @@ function fit(typed: string, word: string): number {
 }
 const best = (typed: string, words: string[]): number => Math.max(0, ...words.map((w) => fit(typed, w)));
 
-/** Best matches first. Every typed word has to match something about the place. */
+const CODES = new Set(ENTRIES.map((e) => e.code));
+
+/** Best matches first. A number means a room, however it is written: "ST 148", "st148", "Science Theatres room 148". */
 export function search(query: string, near?: { x: number; z: number }, limit = 4): Hit[] {
-  const text = fold(query);
-  if (!text) return [];
-  const words = text.split(" ");
+  const words = fold(query).split(" ").flatMap((word) => (CODES.has(word) ? word : word.replace(/^([a-z]{2,})(\d+[a-z]?)$/, "$1 $2").split(" "))).filter(Boolean);
+  const room = words.findLast((word) => /^\d+[a-z]?$/.test(word));
+  const found = find(words, near, limit);
+  if (!room) return found;
+  // "Switch Station 2" and "SW 68" are places, not rooms.
+  const named = found.filter(({ spot }) => fold(spot.name).split(" ").includes(room) || fold(spot.id) === words.join(""));
+  if (named.length) return named;
+  const hits = find(words.filter((word) => word !== room && word !== "room" && word !== "rm"), near, limit);
+  // Whoever types a whole code means that place and no other.
+  return hits.filter((hit) => hit.score === hits[0]!.score || hits[0]!.score < CODE).map((hit) => ({ ...hit, room: room.toUpperCase() }));
+}
+
+/** How well a whole code fits: better than any name. */
+const CODE = 10;
+
+/** Every word has to match something about the place. */
+function find(words: string[], near: { x: number; z: number } | undefined, limit: number): Hit[] {
+  if (!words.length) return [];
   const joined = words.join("");
   const hits: Hit[] = [];
   for (const { spot, code, name, also, use } of ENTRIES) {
-    // "ICT 121" and "ict121" mean a room in ICT.
-    const room = new RegExp(`^${code} ?(\\d+[a-z]?)$`).exec(text)?.[1]?.toUpperCase() ?? null;
-    if (room || text === code) {
-      hits.push({ spot, score: 10, via: null, room });
+    if (joined === code) {
+      hits.push({ spot, score: CODE, via: null, room: null });
       continue;
     }
     let score = 0;
@@ -120,15 +131,4 @@ export function search(query: string, near?: { x: number; z: number }, limit = 4
   return hits
     .sort((a, b) => (Math.abs(a.score - b.score) > 0.04 ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)))
     .slice(0, limit);
-}
-
-/** The place whose centre is closest. */
-export function nearestSpot(x: number, z: number, within = Infinity): Spot | null {
-  let found: Spot | null = null;
-  let closest = within;
-  for (const spot of SPOTS) {
-    const d = Math.hypot(spot.x - x, spot.z - z);
-    if (d < closest) [closest, found] = [d, spot];
-  }
-  return found;
 }

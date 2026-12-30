@@ -10,8 +10,8 @@ import { follow } from "./avatar";
 import { lineUp } from "./board";
 import { Breath } from "./breath";
 import { calgary } from "./schedule";
+import { Clutter } from "./clutter";
 import { chooseColours, chooseFigures, seasonFor, Wardrobe, type Season } from "./figures";
-import { offerGhost } from "./ghost";
 import { Library, SLOTS } from "./library";
 import { Marks } from "./marks";
 import { Motion } from "./motion";
@@ -21,8 +21,6 @@ import { Riders } from "./riders";
 import { Crowd, type Cast, type Scene } from "./sim";
 import { visitorColours, visitorFigure, visitorSeed } from "./visitor";
 import { Ways } from "./ways";
-
-export { ghostFigure, strideMetres, type GhostFigure } from "./ghost";
 
 /** Most people at once, how far around the visitor they live, and how many different figures they are made from. */
 const SIZE = {
@@ -74,7 +72,9 @@ export async function create(world: World): Promise<Module> {
 
   const station = nav.entrances(STATION)[0];
   const goals = [...world.places.map(({ id, use, x, z }) => ({ id, use: use as string, x, z })), ...(station ? [{ id: STATION, use: "station", x: station.x, z: station.z }] : [])];
-  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), snowAt: (x: number, z: number) => world.snowAt(x, z), posts: world.posts, seats: world.seats };
+  const clutter = new Clutter(world.clutter, (x, z) => world.ground.kindAt(x, z));
+  clutter.grown();
+  const ground = { kindAt: clutter.kindAt, near: clutter.near, heightAt: (x: number, z: number) => world.heightAt(x, z), snowAt: (x: number, z: number) => world.snowAt(x, z), posts: world.posts, seats: world.seats };
   const crowd = new Crowd(new Ways(nav, ground.kindAt, goals.map((p) => p.id)), goals, ground, cast(), places, random);
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
@@ -89,8 +89,6 @@ export async function create(world: World): Promise<Module> {
   };
   dressSelf();
   const everybody: Actor[] = [];
-  const runner = wardrobe.figures.find((f) => f.sex === "m" && !f.bag && !f.umbrella) ?? wardrobe.figures[0]!;
-  offerGhost({ library, motion, outline: wardrobe.outline(runner) });
   // The finest shapes follow once the campus is on screen. Phones do without them.
   if (laptop) void library.loadDetail().then(() => wardrobe.compose(0)).catch((error: unknown) => console.error("People keep their simpler shapes", error));
 
@@ -139,6 +137,7 @@ export async function create(world: World): Promise<Module> {
       }
       renderer.snowing.value = world.weather.precipitation === "snow" ? world.weather.intensity : 0;
       dt = Math.min(dt, 0.1);
+      if (clutter.grown()) crowd.makeWay();
       riders.update(scene, world.platform, world.doors);
       crowd.update(dt, scene);
       world.walkers = crowd.walkers;

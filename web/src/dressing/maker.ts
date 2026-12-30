@@ -46,6 +46,7 @@ export interface Stock {
 
 export interface Plan extends Stock {
   posts: World["posts"];
+  clutter: World["clutter"];
   lamps: World["lamps"];
   hangings: Hanging[];
   /** What is only out for a part of the year. */
@@ -174,7 +175,7 @@ export class Maker {
   /** What the other modules need to know. */
   plan(): Plan {
     const stock = (): Stock => ({ blocks: [], seats: [], loose: [] });
-    const plan: Plan = { ...stock(), posts: [], lamps: [], hangings: [], out: { winter: stock(), warm: stock() }, chunks: [...this.squares.keys()], tall: [], changing: [] };
+    const plan: Plan = { ...stock(), posts: [], clutter: [], lamps: [], hangings: [], out: { winter: stock(), warm: stock() }, chunks: [...this.squares.keys()], tall: [], changing: [] };
     const loose = new Map<string, Stock["loose"][number]>();
     const at = new Vector3();
     const spin = new Matrix4();
@@ -188,6 +189,8 @@ export class Maker {
       const round = kind.post?.(thing) ?? 0;
       if (round && thing.s) own.blocks.push([thing.x, y + 0.5, thing.z, round * 2, 1, round * 2, turn]);
       else if (round) plan.posts.push([thing.x, thing.z, round]);
+      const size = kind.box?.(thing), floor = kind.floor?.(thing) ?? (size && [size[0], size[2]]);
+      if (floor) plan.clutter.push([thing.x, thing.z, floor[0]! / 2, floor[1]! / 2, turn]);
       if (kind.light) {
         at.set(0, kind.light.y, kind.light.z).applyMatrix4(spin);
         plan.lamps.push({ x: at.x, y: at.y, z: at.z, colour: kind.light.colour });
