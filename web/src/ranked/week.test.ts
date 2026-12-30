@@ -1,6 +1,6 @@
 /** What happens around the rounds: a question that was wrong, the week and the term, unlikely entries, days with few players, the owner's evening. */
 import { describe, expect, test } from "vitest";
-import { finish, planAhead, takeOut } from "../../../api/ranked/days";
+import { finish, pastRound, planAhead, takeOut } from "../../../api/ranked/days";
 import { crowd, demo } from "../../../api/ranked/demo";
 import { memoryStore } from "../../../api/ranked/memory";
 import { night } from "../../../api/ranked/night";
@@ -18,10 +18,10 @@ const weekdays = (from: string, many: number): string[] => {
   return days;
 };
 const morningAfter = (day: string): number => momentOf(addDays(day, 1), 10);
-/** Everything a player and the public can read about a day that is over. */
-const everything = async (players: Player[], day: string) => ({
+/** Everything that is shown or kept about a day that is over. */
+const everything = async ({ store }: Game, players: Player[], day: string) => ({
   board: { ...(await players[0]!.board()), version: 0, next: 0 },
-  past: await players[0]!.get<PastRound>(`rounds/${day}`),
+  past: (await pastRound(store, day))!,
   mine: await Promise.all(players.map(async (player) => ({ kept: await player.get<Kept>("me"), today: { ...(await player.today()), closes: 0, next: 0 } }))),
 });
 
@@ -80,11 +80,11 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await one.today();
     await gone.raw("DELETE", "me");
     expect((await game.store.rounds(days[1]!)).length).toBe(0);
-    const before = await everything([one, two], days[1]!);
+    const before = await everything(game, [one, two], days[1]!);
     expect(before.past.results[0]![0]).toBeGreaterThan(before.past.results[1]![0]);
 
     await takeOut(game.store, days[1]!, 0, true, game.time.now);
-    const after = await everything([one, two], days[1]!);
+    const after = await everything(game, [one, two], days[1]!);
     expect(after.past.doors[0]).toMatchObject({ out: true, players: 0, answers: [], nobody: null });
     expect(after.past.doors[1]).toEqual(before.past.doors[1]);
     expect(after.past.results.length).toBe(2);
@@ -101,7 +101,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect((await alone.open(2)).open!.door).toBe(2);
 
     await takeOut(game.store, days[1]!, 0, false, game.time.now);
-    expect(await everything([one, two], days[1]!)).toEqual(before);
+    expect(await everything(game, [one, two], days[1]!)).toEqual(before);
   });
 
   test("all five taken out cancel the day: no half results, and it spoils nobody's week", async () => {
@@ -335,7 +335,7 @@ describe("the owner's evening", () => {
     game.time.now = morningAfter(DAY);
     const { points, place } = (await program.today()).before!;
     expect([points > 50, place]).toEqual([true, { place: 1, players: 1 }]);
-    const all = await everything([program], DAY);
+    const all = await everything(game, [program], DAY);
     expect(JSON.stringify(all)).not.toMatch(/fast|unusual|odd|mark/i);
   });
 
