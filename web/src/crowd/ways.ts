@@ -153,8 +153,13 @@ export class Ways {
   private bent = new Uint8Array(512);
   private readonly under = new Uint8Array(SLICES);
   private readonly found = new Float64Array(2);
-  /** Where a stretch of a walk comes closest to a wall: the distance, that point of the walk, and how far along the wall it is. */
-  private readonly gap = new Float64Array(4);
+  // Fractions go from one function to the next through these lists: handed over as such, each could leave a small object behind.
+  /** A stretch of a walk: x and z of both ends. */
+  private readonly ends = new Float64Array(4);
+  /** Where that stretch comes closest to a wall: the distance, that point of the walk, and how far along the wall it is. Last the least of several distances. */
+  private readonly gap = new Float64Array(5);
+  /** The walls that matter at a point. */
+  private readonly close: Wall[] = [];
   private readonly spot = { x: 0, z: 0, dx: 0, dz: 0 };
   /** Cost of each path per metre: people keep off lawns unless the way round is much longer. */
   private readonly effort: Float32Array;
@@ -349,7 +354,7 @@ export class Ways {
   private round(track: Track): boolean {
     const { x, z } = track;
     const last = x.length - 3;
-    const { gap } = this;
+    const { gap, ends } = this;
     let any = false;
     for (let tries = 0, moved = true; moved && tries < TRIES; tries++) {
       moved = false;
@@ -359,7 +364,9 @@ export class Ways {
         let mx = 0, mz = 0, pushes = 0;
         for (let k = 0; k < near.length; k++) {
           const w = near[k]!;
-          this.approach(x[i]!, z[i]!, x[i + 1]!, z[i + 1]!, w);
+          ends[0] = x[i]!, ends[1] = z[i]!, ends[2] = x[i + 1]!, ends[3] = z[i + 1]!;
+          if (this.far(w)) continue;
+          this.approach(w);
           if (gap[0]! >= WIDE) continue;
           // The points in a doorway stay where they are, so there is nothing to gain when one of those is the nearest.
           if ((i === 1 && Math.abs(gap[1]! - x[1]!) + Math.abs(gap[2]! - z[1]!) < 0.05) || (i === last && Math.abs(gap[1]! - x[i + 1]!) + Math.abs(gap[2]! - z[i + 1]!) < 0.05)) continue;
@@ -438,10 +445,19 @@ export class Ways {
     }
   }
 
-  /** Fills `gap` for the stretch from a to b and a wall. */
-  private approach(ax: number, az: number, bx: number, bz: number, w: Wall): void {
-    const { gap } = this;
-    const wide = bx - ax, deep = bz - az;
+  /** Whether the stretch between `ends` is clearly further than WIDE from a wall. */
+  private far(w: Wall): boolean {
+    const { ends } = this;
+    const more = WIDE + 0.01;
+    return Math.min(ends[0]!, ends[2]!) - more > Math.max(w.x, w.x + w.dx) || Math.max(ends[0]!, ends[2]!) + more < Math.min(w.x, w.x + w.dx)
+      || Math.min(ends[1]!, ends[3]!) - more > Math.max(w.z, w.z + w.dz) || Math.max(ends[1]!, ends[3]!) + more < Math.min(w.z, w.z + w.dz);
+  }
+
+  /** Fills `gap` for the stretch between `ends` and a wall. */
+  private approach(w: Wall): void {
+    const { gap, ends } = this;
+    const ax = ends[0]!, az = ends[1]!;
+    const wide = ends[2]! - ax, deep = ends[3]! - az;
     const across = wide * w.dz - deep * w.dx;
     if (Math.abs(across) > 1e-6) {
       const t = ((w.x - ax) * w.dz - (w.z - az) * w.dx) / across, on = ((w.x - ax) * deep - (w.z - az) * wide) / across;
@@ -471,19 +487,40 @@ export class Ways {
     }
   }
 
-  /** How close somebody `lane` metres right of the middle comes to a wall between the points beside this one. */
-  private clear(track: Track, i: number, lane: number, near: Wall[]): number {
-    const { x, z } = track;
-    const { rights } = this;
+  /** Fills `close` with the walls that somebody could touch in any lane between the points beside this one. Returns how many. */
+  private gather({ x, z }: Track, i: number, near: Wall[]): number {
+    const { rights, close } = this;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (let a = Math.max(i - 1, 0); a <= i + 1 && a < x.length; a++) {
+      const wide = Math.abs(rights[a * 2]!) * (REACH + FINE) + CLEAR + 0.01, deep = Math.abs(rights[a * 2 + 1]!) * (REACH + FINE) + CLEAR + 0.01;
+      left = Math.min(left, x[a]! - wide), right = Math.max(right, x[a]! + wide);
+      top = Math.min(top, z[a]! - deep), bottom = Math.max(bottom, z[a]! + deep);
+    }
+    let many = 0;
+    for (let k = 0; k < near.length; k++) {
+      const w = near[k]!;
+      if (Math.max(w.x, w.x + w.dx) > left && Math.min(w.x, w.x + w.dx) < right && Math.max(w.z, w.z + w.dz) > top && Math.min(w.z, w.z + w.dz) < bottom) close[many++] = w;
+    }
+    return many;
+  }
+
+  /** Puts last in `gap` how close somebody `lane` times FINE right of the middle comes to the first `many` walls of `close`, between the points beside this one. */
+  private clear({ x, z }: Track, i: number, lane: number, many: number): void {
+    const { rights, close, ends, gap } = this;
+    const off = lane * FINE;
     let least = Infinity;
     for (let a = Math.max(i - 1, 0); a <= i && a + 1 < x.length; a++) {
       const b = a + 1;
-      for (let k = 0; k < near.length; k++) {
-        this.approach(x[a]! + rights[a * 2]! * lane, z[a]! + rights[a * 2 + 1]! * lane, x[b]! + rights[b * 2]! * lane, z[b]! + rights[b * 2 + 1]! * lane, near[k]!);
-        if (this.gap[0]! < least) least = this.gap[0]!;
+      ends[0] = x[a]! + rights[a * 2]! * off;
+      ends[1] = z[a]! + rights[a * 2 + 1]! * off;
+      ends[2] = x[b]! + rights[b * 2]! * off;
+      ends[3] = z[b]! + rights[b * 2 + 1]! * off;
+      for (let k = 0; k < many; k++) {
+        this.approach(close[k]!);
+        if (gap[0]! < least) least = gap[0]!;
       }
     }
-    return least;
+    gap[4] = least;
   }
 
   private measure(track: Track): boolean {
@@ -550,21 +587,31 @@ export class Ways {
 
   /** Pulls `low` and `high` in to where walls let people through, as near to the middle as possible. False when nobody fits. */
   private squeeze(track: Track, i: number, near: Wall[]): boolean {
-    const { low, high } = this;
+    const { low, high, gap } = this;
+    const many = this.gather(track, i, near);
+    if (!many) return true;
+    // Lanes are counted here in whole steps of FINE.
     let free = 0, best = -1;
-    for (let lane = 0; Math.abs(lane) < 1.6; lane = lane > 0 ? -lane : FINE - lane) {
-      const c = this.clear(track, i, lane, near);
-      if (c > best) best = c, free = lane;
-      if (c >= CLEAR) break;
+    for (let lane = 0; Math.abs(lane) * FINE < 1.6; lane = lane > 0 ? -lane : 1 - lane) {
+      this.clear(track, i, lane, many);
+      if (gap[4]! > best) best = gap[4]!, free = lane;
+      if (best >= CLEAR) break;
     }
     if (best < CLEAR) {
       // Too narrow for anybody to keep clear: one after the other, where it is widest.
-      low[i] = high[i] = free;
+      low[i] = high[i] = free * FINE;
       return best >= TIGHT;
     }
-    let left = free, right = free;
-    while (left > low[i]! && this.clear(track, i, left - FINE, near) >= CLEAR) left -= FINE;
-    while (right < high[i]! && this.clear(track, i, right + FINE, near) >= CLEAR) right += FINE;
+    let from = free, to = free;
+    for (; from * FINE > low[i]!; from--) {
+      this.clear(track, i, from - 1, many);
+      if (gap[4]! < CLEAR) break;
+    }
+    for (; to * FINE < high[i]!; to++) {
+      this.clear(track, i, to + 1, many);
+      if (gap[4]! < CLEAR) break;
+    }
+    const left = from * FINE, right = to * FINE;
     const a = Math.max(low[i]!, left), b = Math.min(high[i]!, right);
     low[i] = a <= b ? a : left > high[i]! ? left : right;
     high[i] = a <= b ? b : low[i]!;
