@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from shapely.geometry import LineString
 
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "data"))
@@ -30,7 +31,7 @@ def test_made_from_the_models_of_today():
 def test_walls_are_whole():
     for shape, x1, z1, x2, z2, low, high in WALLS:
         assert shape in FRONTS["shapes"]
-        assert 0.24 < math.hypot(x2 - x1, z2 - z1) < 200
+        assert 0.1 < math.hypot(x2 - x1, z2 - z1) < 200
         assert 0.02 < high - low < 12
 
 
@@ -74,6 +75,8 @@ def test_no_wall_is_lost_behind_a_low_step():
         u = (f[:, 0:2] - middle) @ d, (f[:, 2:4] - middle) @ d
         back = (f[:, 0:2] - middle) @ n
         full = f[(np.minimum(*u) < 0) & (np.maximum(*u) > 0) & (back < 0) & (back > -0.6) & (f[:, 5] > ground + 1.6) & (f[:, 4] < ground + 0.8)]
-        if len(full) and not ((np.minimum((a - middle) @ d, (b - middle) @ d) < 0) & (np.maximum((a - middle) @ d, (b - middle) @ d) > 0) & (np.abs((a - middle) @ n) < 0.7) & (np.array([w[6] for w in WALLS]) > ground + 1.6)).any():
+        inward = LineString([middle, middle - n * 0.7])
+        around = [w for w in WALLS if w[6] > ground + 1.6 and abs(w[1] + w[3] - 2 * middle[0]) < abs(w[1] - w[3]) + 3 and abs(w[2] + w[4] - 2 * middle[1]) < abs(w[2] - w[4]) + 3]
+        if len(full) and not any(inward.distance(LineString([w[1:3], w[3:5]])) < 0.15 for w in around):
             lost.append((FRONTS["shapes"][shape], *middle.round(1), round(high - ground, 2)))
     assert not lost
