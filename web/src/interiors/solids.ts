@@ -36,9 +36,9 @@ export function solidsOf({ pieces, walls }: Plan, things: Iterable<Block> = []):
       add((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, ...[a, b, c].flatMap(([x, z]) => [x, heightOf(piece, x, z) + piece.h, z]));
     }
   }
-  for (const { x, y, z, ux, uz, wide, deep, tall } of things) {
-    const corner = (a: number, b: number): XZ => [x + ux * wide * a - uz * deep * b, z + uz * wide * a + ux * deep * b];
-    const ring = [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)];
+  for (const block of things) {
+    const { x, y, z, tall } = block;
+    const ring = corners(block);
     ring.forEach(([ax, az], k) => {
       const [bx, bz] = ring[(k + 1) % 4]!;
       add(x, z, ax, y, az, bx, y, bz, bx, y + tall, bz, ax, y, az, bx, y + tall, bz, ax, y + tall, az);
@@ -57,6 +57,12 @@ export function solidsOf({ pieces, walls }: Plan, things: Iterable<Block> = []):
 }
 
 type XZ = [number, number];
+
+/** The four corners of a block on the floor. */
+export function corners({ x, z, ux, uz, wide, deep }: Block): XZ[] {
+  const corner = (a: number, b: number): XZ => [x + ux * wide * a - uz * deep * b, z + uz * wide * a + ux * deep * b];
+  return [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)];
+}
 
 /** A floor area as triangles, seen from above. */
 export function triangles(rings: Piece["rings"]): [XZ, XZ, XZ][] {

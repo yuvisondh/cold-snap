@@ -149,6 +149,16 @@ test("routes start and end at any position", () => {
   expect(nav.route({ x: 60, z: -20 }, { x: 62, z: -22 }, plain)!.metres).toBeLessThan(12);
 });
 
+test("from beside a path people meet it at a slant, and do not turn back on it", () => {
+  // On the open paving of the mall, 3 m from the middle of a path. The way to its nearest point stands square on it.
+  const start = { x: 88, y: terrain.heightAt(88, -78), z: -78 };
+  const route = nav.route(start, "ST", plain)!;
+  const [a, b, c] = route.steps.flatMap((s) => s.points).filter((p, i, all) => !i || Math.hypot(p.x - all[i - 1]!.x, p.z - all[i - 1]!.z) > 0.1);
+  const turn = Math.abs(Math.atan2(c!.x - b!.x, c!.z - b!.z) - Math.atan2(b!.x - a!.x, b!.z - a!.z)) * (180 / Math.PI);
+  expect(Math.min(turn, 360 - turn)).toBeLessThan(50);
+  expect(nav.route({ x: 88, z: -78 }, "ST", plain)!.metres).toBeGreaterThan(route.metres);
+});
+
 test("heights follow the ground, and bridge decks stay above the road", () => {
   const route = nav.route(STATION, "ICT", plain, (x, z) => terrain.heightAt(x, z))!;
   const points = route.steps.flatMap((s) => s.points);

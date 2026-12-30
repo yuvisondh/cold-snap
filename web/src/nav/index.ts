@@ -10,16 +10,21 @@ import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
 import { IndoorMap, lineOf, project, reaches, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
+import { leads, lengthOf, straight, type Exit, type Lead, type Rooms } from "./inside";
 import { hasReached } from "./reached";
 import { describe, type Context, type Leg } from "./words";
 
+export type { Rooms } from "./inside";
+export { openGround } from "./outside";
 export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
 
 /** Place id of University station, on the C-Train Red Line. */
 export const STATION = "STATION";
 
+/** A position on campus. With the height of the feet, `Nav.rooms` tells which floor it is on. */
+export interface Position { x: number; z: number; y?: number }
 /** A place id, STATION, or any position on campus. */
-export type Spot = string | { x: number; z: number };
+export type Spot = string | Position;
 
 /** Metres per second on the flat and on stairs (along the ground), and seconds for one floor by elevator. */
 const WALK = 1.35;
@@ -50,11 +55,11 @@ interface Rules extends Wishes {
   steep: number;
 }
 
-/** Where a walk can begin or end: a node, the cost to use it, and the piece of edge or doorway that leads to it. */
+/** Where a walk can begin or end: a node, the cost to use it, and the legs that lead to it from a free position. */
 interface End {
   node: number;
   cost: number;
-  leg: Leg | null;
+  legs: Leg[];
 }
 
 export class Nav {
@@ -65,6 +70,16 @@ export class Nav {
   private readonly doors: Map<string, Entrance[]>;
   private readonly inside = new Map<string, Set<number>>();
   private readonly indoors: IndoorMap;
+  /** The drawn rooms, once they are there. Without them a way from inside begins straight at the closest corridor. */
+  rooms: Rooms | null = null;
+  /** The open ground with the walls of all buildings. Without it a way that begins outside may cut the corner of one. */
+  open: Rooms | null = null;
+  private readonly roofed: PathEdge[];
+  private readonly unroofed: PathEdge[];
+  private ground: ((x: number, z: number) => number) | undefined;
+  private readonly exits: Exit[];
+  /** Where the last person in a room could go first: one is asked about many places in a row. */
+  private lastLeads = { key: "", found: [] as Lead[] };
 
   constructor(file: PathsFile) {
     this.nodes = file.nodes;
@@ -83,6 +98,12 @@ export class Nav {
         ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z, ...(door && { wall: [door[0], door[1]] as [number, number], facing: door[2] }),
       }))]));
     this.indoors = new IndoorMap(this.nodes, this.edges);
+    this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator");
+    this.unroofed = this.edges.filter((e) => e.in === undefined && !e.shut);
+    this.exits = [...this.doors].flatMap(([place, doors]) => doors.flatMap((door) => {
+      const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined && !e.shut);
+      return edge && door.kind !== "inside" ? [{ door, edge, place }] : [];
+    }));
   }
 
   /** Doors of a place, best one first. */
@@ -106,6 +127,7 @@ export class Nav {
   /** The fastest walk, or null when no way fits the options. Heights are 0 without `heightAt`. */
   route(from: Spot, to: Spot, options: Wishes, heightAt?: (x: number, z: number) => number): Route | null {
     if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
+    this.ground = heightAt;
     const best = options.stepFree
       ? this.walk(from, to, { ...options, steep: Infinity }) ?? this.walk(from, to, { ...options, steep: STEEP })
       : this.walk(from, to, { ...options, steep: 0 });
@@ -131,7 +153,7 @@ export class Nav {
       const joints = new Set(all.map((g) => g.node));
       legs = this.search(starts.filter((s) => !joints.has(s.node)), all, this.middle(to), options);
     }
-    const direct = typeof from === "object" && typeof to === "object" ? this.sameEdge(from, to, options) : null;
+    const direct = typeof from === "object" && typeof to === "object" ? this.across(from, to, options) : null;
     const time = (list: Leg[]) => list.reduce((sum, l) => sum + l.seconds + this.climb(l.edge, l.line, options), 0);
     return direct && time(direct) < Infinity && (!legs || time(direct) <= time(legs)) ? direct : legs;
   }
@@ -163,7 +185,7 @@ export class Nav {
     return place === STATION ? "University station" : (places.get(place)?.name ?? place);
   }
 
-  private middle(spot: Spot): { x: number; z: number } {
+  private middle(spot: Spot): Position {
     if (typeof spot === "object") return spot;
     const place = places.get(spot);
     if (place) return place;
@@ -173,7 +195,7 @@ export class Nav {
 
   private usable(e: PathEdge, options: RouteOptions): boolean {
     // Nobody has checked the hand-added links for steps, so step-free walks leave them out.
-    return !options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand);
+    return !e.shut && (!options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand));
   }
 
   /** What the steep parts of an edge, or of the piece of it that is walked, add to the seconds. */
@@ -198,7 +220,7 @@ export class Nav {
     const middle = this.middle(spot);
     return [...new Set([...open.map((d) => d.node), ...(this.inside.get(spot) ?? [])])].map((node) => {
       const n = this.nodes[node]!;
-      return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK, leg: null };
+      return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK, legs: [] };
     });
   }
 
@@ -212,8 +234,9 @@ export class Nav {
     return reached.length ? reached : ends;
   }
 
-  private closestEdge(x: number, z: number, options: RouteOptions): { edge: PathEdge; distance: number; along: number } {
-    const indoors = this.isIndoors(x, z, false);
+  private closestEdge({ x, z, y }: Position, options: RouteOptions): { edge: PathEdge; distance: number; along: number } {
+    // Where the rooms are known, nobody beside a wall counts as being behind it.
+    const indoors = this.rooms && y !== undefined ? this.inRoom({ x, z, y }) : this.isIndoors(x, z, false);
     let best = { edge: this.edges[0]!, distance: Infinity, along: 0 };
     for (const edge of this.edges) {
       if (edge.on === "elevator" || edge.kind === "stairs" || (edge.in !== undefined) !== indoors || !this.usable(edge, options)) continue;
@@ -223,20 +246,66 @@ export class Nav {
     return best;
   }
 
-  /** From a free position: straight to the closest path, then along it either way. */
-  private endsNear({ x, z }: { x: number; z: number }, options: Rules): End[] {
-    const { edge, along, distance } = this.closestEdge(x, z, options);
-    const line = lineOf(this.nodes, edge);
-    return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
-      const metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
-      const leg = this.legOf(edge, [[x, z], ...part], metres, true, options);
-      return { node: i === 0 ? edge.a : edge.b, cost: metres / pace(edge, weighed(options)) + this.climb(edge, leg.line, options), leg };
+  /** Whether the rooms are drawn and this position is in one. */
+  private inRoom(spot: Position): spot is Required<Position> {
+    return !!this.rooms && spot.y !== undefined && this.rooms.floorAt(spot.x, spot.z, spot.y) !== null;
+  }
+
+  /** From a position in a room, or beside a building: round the walls to every path that can be reached. */
+  private endsRound({ x, y, z }: Required<Position>, options: Rules, inside: boolean): End[] {
+    const key = [x, y, z, options.stepFree, inside].join();
+    if (this.lastLeads.key !== key) {
+      const look = (edges: PathEdge[]) => leads(inside ? this.rooms! : this.open!, { x, y, z }, this.nodes, edges, inside ? this.exits : [], this.ground);
+      const all = inside ? this.roofed : this.unroofed;
+      let found = look(all.filter((e) => this.usable(e, options)));
+      // Somebody on a flight of stairs has to leave it first, whatever they asked for.
+      if (!found.length && options.stepFree) found = look(all);
+      this.lastLeads = { key, found };
+    }
+    return this.lastLeads.found.map(({ node, edge, place, free, on }) => {
+      // Over the floor nobody follows a path: no stairs, no slope, no name.
+      const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
+      const legs = [this.legOf(floor, free, lengthOf(free), true, options), ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
+      const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), 0);
+      return { node, cost, legs };
     });
   }
 
-  private sameEdge(from: { x: number; z: number }, to: { x: number; z: number }, options: Wishes): Leg[] | null {
-    const a = this.closestEdge(from.x, from.z, options);
-    const b = this.closestEdge(to.x, to.z, options);
+  /** From a free position: straight to the closest path, then along it either way. */
+  private endsNear(spot: Position, options: Rules): End[] {
+    const { x, z } = spot;
+    const inside = this.inRoom(spot);
+    const { edge, along, distance } = this.closestEdge(spot, options);
+    const line = lineOf(this.nodes, edge);
+    if (inside || (spot.y !== undefined && this.open?.between(x, z, ...cut(line, along, Infinity)[0]!, spot.y))) {
+      const ends = this.endsRound({ x, z, y: spot.y! }, options, inside);
+      // From a room without a way out there is no way. Outside, the walls of a niche may only be the City's outline.
+      if (inside || ends.length) return ends;
+    }
+    return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
+      let metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
+      // Nobody goes to the nearest point of a path and turns there. They meet it at a slant, unless a wall is in the way.
+      const slant = cut(part, Math.min(distance, lengthOf(part)), Infinity);
+      if (edge.in === undefined && !edge.steps && spot.y !== undefined && !this.open?.between(x, z, ...slant[0]!, spot.y)) {
+        part = slant;
+        metres = lengthOf([[x, z], ...part]);
+      }
+      const leg = this.legOf(edge, [[x, z], ...part], metres, true, options);
+      return { node: i === 0 ? edge.a : edge.b, cost: metres / pace(edge, weighed(options)) + this.climb(edge, leg.line, options), legs: [leg] };
+    });
+  }
+
+  /** The way between two positions that needs no node of the graph. */
+  private across(from: Position, to: Position, options: Wishes): Leg[] | null {
+    if (!this.inRoom(from) || !this.inRoom(to)) return this.sameEdge(from, to, options);
+    const y = straight(this.rooms!, from, to.x, to.z);
+    if (y === null || Math.abs(y - to.y) > 0.6) return null;
+    return [this.legOf(this.closestEdge(from, options).edge, [[from.x, from.z], [to.x, to.z]], Math.hypot(to.x - from.x, to.z - from.z), true, options)];
+  }
+
+  private sameEdge(from: Position, to: Position, options: Wishes): Leg[] | null {
+    const a = this.closestEdge(from, options);
+    const b = this.closestEdge(to, options);
     if (a.edge !== b.edge) return null;
     const between = cut(lineOf(this.nodes, a.edge), Math.min(a.along, b.along), Math.max(a.along, b.along));
     const line: XZ[] = [[from.x, from.z], ...(a.along <= b.along ? between : between.toReversed()), [to.x, to.z]];
@@ -244,7 +313,7 @@ export class Nav {
   }
 
   /** A* over seconds. Outdoor time is stretched by the options, so the plain straight-line guess stays safe. */
-  private search(starts: End[], goals: End[], middle: { x: number; z: number }, options: Rules): Leg[] | null {
+  private search(starts: End[], goals: End[], middle: Position, options: Rules): Leg[] | null {
     // 0.7 is the smallest weight in ends(), so the guess is never too high.
     const guess = 0.7 / WALK;
     const best = new Float64Array(this.nodes.length).fill(Infinity);
@@ -291,7 +360,7 @@ export class Nav {
 
     const legs: Leg[] = [];
     const goal = last.get(end)!;
-    if (goal.leg) legs.push({ ...goal.leg, line: goal.leg.line.toReversed() });
+    for (const leg of goal.legs) legs.push({ ...leg, line: leg.line.toReversed(), forward: !leg.forward });
     let node = end;
     while (!first.has(node)) {
       const e = this.edges[came[node]!]!;
@@ -301,7 +370,7 @@ export class Nav {
       legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward, options), choice, whole: true });
     }
     const start = first.get(node)!;
-    if (start.leg) legs.push(start.leg);
+    legs.push(...start.legs.toReversed());
     return legs.reverse();
   }
 

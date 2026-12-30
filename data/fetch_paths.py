@@ -358,7 +358,7 @@ def build_graph(at, tags, ways, relations, walls, enclosed):
 def by_hand(link):
     """What an edge says when we, not the map, know that it is indoors."""
     about = {"kind": "indoor", "on": link.get("on", "corridor"), "in": None, "byHand": True}
-    return about | ({"layer": link["layer"]} if "layer" in link else {})
+    return about | {k: link[k] for k in ("layer", "walk") if k in link}
 
 
 def add_by_hand(graph, links):
@@ -463,6 +463,13 @@ def main():
     add_by_hand(graph, known["links"])
     for row in known["noWheels"]:
         next(e for e in graph.edges if {e["a"], e["b"]} == set(row["nodes"]))["noWheels"] = True
+    for row in known["bends"]:
+        edge = next(e for e in graph.edges if [e["a"], e["b"]] == row["nodes"])
+        edge["line"][1:-1] = row["points"]
+        edge["m"] = LineString(edge["line"]).length
+    for e in graph.edges:
+        if "in" not in e and {e["a"], e["b"]} & {d["node"] for d in known["notBuilt"]}:
+            e["shut"] = True
 
     joined, *loose = graph.pieces()
     lost = [e for e in graph.edges if e["a"] not in joined]
@@ -503,6 +510,8 @@ def write_paths(raw, graph, doors, buildings, station):
         edge |= {k: v for k, v in e.items() if k not in ("a", "b", "m", "line")}
         if len(e["line"]) > 2:
             edge["pts"] = [[round(x, 2), round(z, 2)] for x, z in e["line"][1:-1]]
+        if "walk" in e:
+            edge["m"] = round(LineString([e["line"][0], *e["walk"], e["line"][-1]]).length, 2)
         edges.append(edge)
 
     entries = {}

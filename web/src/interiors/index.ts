@@ -23,8 +23,8 @@ export interface Indoor {
   floorAt(x: number, z: number, y: number): number | null;
   /** Light at a person's place: red, green and blue of lamps and walls, and the share of the sky that gets in. */
   lightAt(x: number, y: number, z: number): Light;
-  /** The first solid wall across the straight way between two places, for feet at height y, or null. */
-  between(x1: number, z1: number, x2: number, z2: number, y: number): Barrier | null;
+  /** The first solid wall, or with `things` also the first piece of furniture, across the straight way between two places, for feet at height y, or null. */
+  between(x1: number, z1: number, x2: number, z2: number, y: number, things?: boolean): Barrier | null;
   /** The solid walls within `reach` metres of a place, for feet at height y. */
   near(x: number, z: number, y: number, reach: number): Barrier[];
 }
@@ -68,8 +68,9 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   let slush = 0;
   const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush });
   await breathe();
-  world.solids.push(...solidsOf(plan, shell.blocks()));
-  const { between, near } = new Barriers(plan);
+  const things = [...shell.blocks()];
+  world.solids.push(...solidsOf(plan, things));
+  const { between, near } = new Barriers(plan, things);
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];

@@ -95,7 +95,7 @@ async function stray(stepFree: boolean, turn = 100) {
   const { saved, state } = await import("./state");
   saved.options = { indoors: null, stepFree };
   const player = { x: 340, y: 0, z: -240, speed: 0 };
-  state.world = { player, heightAt: () => 0, teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
+  state.world = { player, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
   state.from = "here";
   let offRoute = false;
   let first: typeof state.route = null;

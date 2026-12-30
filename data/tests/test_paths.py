@@ -1,6 +1,7 @@
 """The walking graph must be one connected piece that agrees with the City's own maps."""
 import collections
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -28,11 +29,16 @@ def xz(node):
     return NODES[node]["x"], NODES[node]["z"]
 
 
+def walked(e):
+    """The line that people follow along an edge."""
+    return [xz(e["a"]), *map(tuple, e.get("walk", e.get("pts", []))), xz(e["b"])]
+
+
 def reach(start, usable=lambda e: True):
     """Every node that can be walked to from `start` using only usable edges."""
     near = collections.defaultdict(list)
     for e in EDGES:
-        if usable(e):
+        if usable(e) and not e.get("shut"):
             near[e["a"]].append(e["b"])
             near[e["b"]].append(e["a"])
     seen, todo = {start}, [start]
@@ -52,13 +58,16 @@ def places_reached(place, usable):
 
 def test_graph_is_one_piece():
     assert len(NODES) > 1500 and len(EDGES) > 2000
-    assert len(reach(0)) == len(NODES)
+    # The two stops of a small lift in Science Theatres that the rooms leave out. Every line there is shut.
+    alone = set(range(len(NODES))) - {n for e in EDGES if not e.get("shut") for n in (e["a"], e["b"])}
+    assert all(math.dist(xz(n), (123.74, -147.91)) < 0.1 for n in alone)
+    assert len(reach(0)) == len(NODES) - len(alone)
 
 
 def test_edges_are_as_long_as_their_drawing():
     for e in EDGES:
         assert e["kind"] in ("outdoor", "indoor", "stairs") and e["a"] != e["b"]
-        line = np.array([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        line = np.array(walked(e))
         length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
         assert e["m"] == pytest.approx(length, abs=0.1 + 0.01 * len(line)), e
 
@@ -142,7 +151,7 @@ def test_hand_added_links_are_marked_and_stay_inside_buildings():
     assert len(hand) >= len(listed["links"]) + len(listed["enclosedWays"]) and "not verified on site" in GRAPH["about"]["byHand"]
     inside = unary_union([footprint(b) for b in CITY.values()]).buffer(0.5)
     for e in hand:
-        line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        line = LineString(walked(e))
         assert e["kind"] == "indoor" and line.length - line.intersection(inside).length < 1.5, e
 
 
@@ -205,7 +214,7 @@ def test_step_free_routes_never_cross_a_modelled_flight():
     for e in EDGES:
         if e["kind"] == "stairs" or e["on"] == "elevator":
             continue
-        line = LineString([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
+        line = LineString(walked(e))
         floors = [NODES[e[k]]["y"] for k in "ab" if "y" in NODES[e[k]]] or [-99, 99]
         # Only flights that begin or end on the floors of this line, not those one storey away.
         near = lambda i: min(rooms[i]["slope"][2::3]) < max(floors) + 0.3 and max(rooms[i]["slope"][2::3]) > min(floors) - 0.3

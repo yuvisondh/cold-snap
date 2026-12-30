@@ -19,10 +19,24 @@ export const walker = {
   progress: null as ((x: number, z: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
 };
 
-const loadNav = () => import("../nav").then((m) => m.loadNav());
+const loadNav = async () => {
+  const { loadNav: load, openGround } = await import("../nav");
+  const nav = await load();
+  const { world } = state;
+  if (world) {
+    // Rooms come later than the paths. With them a way from inside keeps to its floor and goes round the walls.
+    nav.rooms = world.indoor;
+    nav.open ??= openGround(world.buildings, (x, z) => world.terrain.heightAt(x, z));
+  }
+  return nav;
+};
 const ground = () => (state.world ? (x: number, z: number) => state.world!.heightAt(x, z) : undefined);
 /** Where a way begins: a chosen place, where the person stands, or the station before 3D has started. */
-const origin = (to: string) => (state.from !== "here" && state.from.id !== to ? state.from.id : here() ? { x: here()!.x, z: here()!.z } : STATION.id);
+const origin = (to: string) => {
+  if (state.from !== "here" && state.from.id !== to) return state.from.id;
+  const me = here();
+  return me ? { x: me.x, y: me.y, z: me.z } : STATION.id;
+};
 let asked = 0;
 
 /** Seconds to each place from one origin with one set of options. Null where no way is known. */
@@ -112,7 +126,7 @@ export async function plan(): Promise<void> {
     const from = origin(to.id);
     const route = nav.route(from, to.id, wish, ground());
     // Whoever turned the switch knows why the way is longer. Whom the weather sends inside does not.
-    const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }) : null;
+    const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }, ground()) : null;
     if (id !== asked) return;
     state.longer = route && fastest ? onFoot(route.seconds) - onFoot(fastest.seconds) : 0;
     if (route && world) rides = walker.followFloor(route, state.from === "here" ? world.player.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);

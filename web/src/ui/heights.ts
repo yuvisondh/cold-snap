@@ -1,5 +1,6 @@
 import { Raycaster, Vector3, type Mesh } from "three/webgpu";
 import type { Route } from "../contracts";
+import type { Indoor } from "../interiors";
 import type { World } from "../world/world";
 
 const DOWN = new Vector3(0, -1, 0);
@@ -44,7 +45,7 @@ export function rideWords(from: number, to: number): string {
  * The map knows only the ground, which is wrong on the station's bridge: the way crosses under itself there.
  * Returns the lifts on the way, and says in their steps where they go.
  */
-export function followFloor(route: Route, start: number, world: Pick<World, "solids" | "indoor" | "heightAt">): Ride[] {
+export function followFloor(route: Route, start: number, world: Pick<World, "solids" | "heightAt"> & { indoor: Pick<Indoor, "floorAt"> | null }): Ride[] {
   const rides: Ride[] = [];
   const ray = new Raycaster();
   const solids = world.solids.filter((mesh: Mesh) => !["push", "room", "wall"].includes(mesh.userData.collider));
@@ -64,11 +65,17 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
   for (const [i, step] of route.steps.entries()) {
     // A lift has no length but takes a while. It goes to the other floor that carries the next metres of the way.
     if (step.kind === "indoor" && step.metres < 1 && step.seconds > 20 && world.indoor) {
-      const next = metresOf(route.steps.slice(i + 1).flatMap((s) => s.points), 8);
-      const floors = new Set(next.flatMap((p) => HEIGHTS.map((h) => world.indoor!.floorAt(p.x, p.z, y + h))));
-      const carries = (floor: number) => next.filter((p) => world.indoor!.floorAt(p.x, p.z, floor) !== null).length;
       const from = y;
-      y = [...floors].filter((f) => f !== null && Math.abs(f - from) > 1).reduce<number>((best, f) => (best === from || carries(f!) > carries(best) ? f! : best), from);
+      // The graph knows the floor on which the next step begins. Only where it does not, the way itself has to tell.
+      const [after] = route.steps[i + 1]?.points ?? [];
+      const known = after ? world.indoor.floorAt(after.x, after.z, after.y) : null;
+      if (known !== null && Math.abs(known - from) > 1) y = known;
+      else {
+        const next = metresOf(route.steps.slice(i + 1).flatMap((s) => s.points), 8);
+        const floors = new Set(next.flatMap((p) => HEIGHTS.map((h) => world.indoor!.floorAt(p.x, p.z, y + h))));
+        const carries = (floor: number) => next.filter((p) => world.indoor!.floorAt(p.x, p.z, floor) !== null).length;
+        y = [...floors].filter((f) => f !== null && Math.abs(f - from) > 1).reduce<number>((best, f) => (best === from || carries(f!) > carries(best) ? f! : best), from);
+      }
       // One steps in on the old floor; the next step begins on the new one.
       for (const p of step.points) p.y = from;
       last = step.points.at(-1) ?? last;
@@ -78,10 +85,14 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
       }
       continue;
     }
+    // A door can lie at the end of a deck that is not drawn yet. The graph knows the floor behind it.
+    const [door] = step.points;
+    if (door && step.kind !== "outdoor" && route.steps[i - 1]?.kind === "outdoor" && world.indoor?.floorAt(door.x, door.z, y) === null) y = world.indoor.floorAt(door.x, door.z, door.y) ?? y;
     for (const p of step.points) {
       const from = last ?? p;
       const metres = Math.hypot(p.x - from.x, p.z - from.z);
-      const looks = Math.max(1, Math.ceil(metres));
+      // Stairs rise by more in a metre than a foot reaches, and the floor would be lost.
+      const looks = Math.max(1, Math.ceil(step.kind === "outdoor" ? metres : metres * 2));
       for (let k = 1; k <= looks; k++) p.y = look(from.x + ((p.x - from.x) * k) / looks, from.z + ((p.z - from.z) * k) / looks, step.kind !== "outdoor", metres / looks);
       last = p;
     }

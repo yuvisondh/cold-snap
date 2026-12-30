@@ -94,7 +94,7 @@ test("snow on the ground slows both ways down, so that staying warm costs less",
 });
 
 test("snow alone turns nobody round who is on the way", async () => {
-  const world = { player: { x: 340, y: 0, z: -240, speed: 0 }, heightAt: () => 0, weather: CHINOOK, weatherWish: null as Weather | null, settings: {} };
+  const world = { player: { x: 340, y: 0, z: -240, speed: 0 }, heightAt: () => 0, buildings: [], weather: CHINOOK, weatherWish: null as Weather | null, settings: {} };
   state.world = world as never;
   state.from = "here";
   await choose(DC);
@@ -133,11 +133,11 @@ test("what somebody chose wins over the weather, both ways, and gives no reasons
 
 test("the weather somebody picks counts at once, for a way on the card and for one that is being walked", async () => {
   const player = { x: 340, y: 0, z: -240, speed: 0 };
-  const world = { player, heightAt: () => 0, weather: SUMMER, weatherWish: null as Weather | null, settings: {} };
+  const world = { player, heightAt: () => 0, buildings: [], weather: SUMMER, weatherWish: null as Weather | null, settings: {} };
   state.world = world as never;
   state.from = "here";
   await choose(DC);
-  const [fast, warm] = [false, true].map((preferIndoor) => nav.route({ x: player.x, z: player.z }, DC.id, { preferIndoor, stepFree: false }, () => 0)!.seconds);
+  const [fast, warm] = [false, true].map((preferIndoor) => nav.route({ x: player.x, y: player.y, z: player.z }, DC.id, { preferIndoor, stepFree: false }, () => 0)!.seconds);
   expect(warm).toBeGreaterThan(fast!);
   expect(state.route!.seconds).toBe(fast);
   const same = state.route;
