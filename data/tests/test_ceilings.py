@@ -1,0 +1,35 @@
+"""Rooms must fit under the roofs of the City's shapes."""
+import json
+from pathlib import Path
+
+import pytest
+from shapely import STRtree
+from shapely.geometry import Point, Polygon
+
+DATA = Path(__file__).parents[1]
+PIECES = json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]
+FACES = [(Polygon([(x, z) for x, _, z in face]).buffer(0), sum(p[1] for p in face) / len(face))
+         for b in json.loads((DATA / "city" / "buildings.json").read_text()) for face in b["faces"]]
+LEVEL = [(shape, y) for shape, y in FACES if shape.area > 0.05]
+TREE = STRtree([shape for shape, _ in LEVEL])
+
+
+def floor_at(piece, x, z):
+    if not piece.get("slope"):
+        return piece["y"]
+    ax, az, ay, bx, bz, by = piece["slope"]
+    t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)
+    return ay + min(max(t, 0), 1) * (by - ay)
+
+
+@pytest.mark.parametrize("place", ["AD", "SS"])
+def test_ceilings_of_the_administration_bridge_stay_under_its_roof(place):
+    checked = 0
+    for piece in (p for p in PIECES if p["place"] == place):
+        ring = piece["rings"][0]
+        for x, z in Polygon(list(zip(ring[::2], ring[1::2]))).buffer(-0.1).exterior.coords:
+            roofs = [LEVEL[k][1] for k in TREE.query(Point(x, z), predicate="within")]
+            if roofs:
+                checked += 1
+                assert floor_at(piece, x, z) + piece["h"] <= max(roofs), f"{piece['kind']} at {x:.1f}, {z:.1f}"
+    assert checked > 10

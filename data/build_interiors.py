@@ -87,6 +87,17 @@ def footprint(building):
     return unary_union([f for f in faces if f.area > 0.05])
 
 
+def flat_faces(buildings):
+    return [(Polygon([(x, z) for x, _, z in face]).buffer(0), sum(p[1] for p in face) / len(face)) for b in buildings for face in b["faces"] if not is_wall(face)]
+
+
+def headroom(piece, roofs):
+    """The least height from a floor to the top of the City shape over it, or None in the open."""
+    spots = [Point(c) for c in piece.shape.buffer(-0.1).exterior.coords]
+    over = [(s, [y for shape, y in roofs if shape.contains(s)]) for s in spots]
+    return min((max(ys) - piece.y(s.x, s.y) for s, ys in over if ys), default=None)
+
+
 def deck_floor(roofs, line):
     """Floor of an enclosed bridge: just above the underside of the City shape that spans it, or None."""
     a, b = max(zip(line, line[1:]), key=lambda s: math.dist(*s))
@@ -396,8 +407,7 @@ def heights(graph, buildings, ground):
     for x, z in SKIP_LIFTS:
         stop = {n for e in edges if e["kind"] == "lift" and math.dist(nodes[e["a"]][:2], (x, z)) < 2 for n in (e["a"], e["b"])}
         edges = [e for e in edges if not {e["a"], e["b"]} & stop]
-    roofs = [(Polygon([(x, z) for x, _, z in face]).buffer(0), sum(p[1] for p in face) / len(face))
-             for b in buildings for face in b["faces"] if not is_wall(face)]
+    roofs = flat_faces(buildings)
     prints = unary_union([footprint(b) for b in buildings])
     ids = {n for e in edges for n in (e["a"], e["b"])}
     outside = {n for e in graph["edges"] if "in" not in e for n in (e["a"], e["b"])}
@@ -740,6 +750,11 @@ def open_halls(pieces, inner, lifts):
         done.remove(scrap)
         beside = max(done, key=lambda p: p.shape.intersection(scrap.shape.buffer(0.01)).area if p.y1 == scrap.y1 is None and abs(p.y0 - scrap.y0) < 0.02 else 0)
         beside.shape = set_precision(max(parts(unary_union([beside.shape, scrap.shape.buffer(0.002, join_style="mitre")])), key=lambda g: g.area), 0.001)
+    # A hole the size of a hand between two shapes would stand in the way as a splinter of wall.
+    for p in done:
+        kept = [ring for ring in p.shape.interiors if Polygon(ring).area > 0.1]
+        if len(kept) < len(p.shape.interiors):
+            p.shape = set_precision(Polygon(p.shape.exterior, kept), 0.001)
     return done
 
 
@@ -1159,6 +1174,13 @@ def build(graph, buildings, ground):
         upper = p.y0 if p.y1 is None else max(p.y0, p.y1)
         if lawn is not None and lawn > upper + 1:
             p.h = round(min(p.h, lawn - upper - SLAB), 2)
+    # The ceiling of a bridge stays under its roof, where that leaves a room to walk in.
+    roofs = flat_faces(buildings)
+    for p in pieces:
+        if any(e["kind"] == "bridge" and p.shape.intersects(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]])) for e in edges):
+            room = headroom(p, roofs)
+            if room and 2.4 + SLAB <= room < p.h:
+                p.h = round(20 * (room - SLAB)) / 20
     for a, b, _ in SUNK:
         below = strip([a, b], 2 * WIDE)
         roof = min(ground(*along(a, b, m / 2)) for m in range(int(2 * math.dist(a, b)) + 1)) - SLAB
