@@ -14,6 +14,12 @@
     {"node": 1958821679, "why": "SH, south side. The door is in the link to Mathison Hall, which has no rooms in the model, so nobody could go in."},
     {"node": 12075938273, "why": "SH, south side, the second door in that link."}
   ],
+  "notBuiltNote": "Doors on the map that our building model has no opening for. No way leads through them, or it would go through a drawn wall. Take a row out when its door is built.",
+  "walkNote": "`walk` holds the bends that people take, where a corner of the finished rooms sticks into the line the rooms are drawn along.",
+  "notBuilt": [
+    {"node": 12215142012, "why": "MSC, east side. The floor behind lies 1.8 m over the ground outside, and no steps are drawn. Waits for the true floors of MacEwan."},
+    {"node": 12215142007, "why": "MSC, east side, by MacEwan Hall. The same floor, 1.3 m over the ground."}
+  ],
   "noWheelsNote": "Corridors without steps on the map that need a flight in the model, because doors at ground height hold both ends. The real corridor may well be step-free, but step-free routes must not lead over a flight.",
   "noWheels": [
     {"nodes": [279226416, 12255708724], "why": "CHE, from the bridge to the Arts Parkade down to the corridor, 2.2 m in 12 m."},
@@ -27,10 +33,10 @@
   "links": [
     {"from": "ST", "to": "BI", "on": "bridge", "layer": 1, "level": 1, "points": [[170.83, -165.11], [183.5, -164], [223.5, -186.5], [232, -196]]},
     {"from": "BI", "to": "BI", "points": [[232, -196], [243.23, -180.47]]},
-    {"from": "MT", "to": "HNSC", "points": [[16.72, 47.35], [16, 36], [12, 28], [11.94, 15.85]]},
+    {"from": "MT", "to": "HNSC", "points": [[16.72, 47.35], [16, 36], [12, 28], [11.94, 15.85]], "walk": [[16, 36], [12, 28], [11, 18.2]]},
     {"from": "HNSC", "to": "TFDL", "on": "bridge", "layer": 1, "level": 1, "points": [[-1.5, 28.2], [-41.67, 46.9]]},
     {"from": "HNSC", "to": "HNSC", "points": [[0.87, 21.68], [6.6, 32.8], [-1.5, 28.2]]},
-    {"from": "TFDL", "to": "TFDL", "points": [[-41.67, 46.9], [-53, 58.5], [-64.71, 54.61]]},
+    {"from": "TFDL", "to": "TFDL", "points": [[-41.67, 46.9], [-53, 58.5], [-64.71, 54.61]], "walk": [[-53, 58.5], [-61.55, 53.3]]},
     {"from": "ENA", "to": "ENB", "points": [[-158.3, -268.2], [-158, -302]]},
     {"from": "ENB", "to": "ENB", "points": [[-158, -302], [-145.08, -304.89]]},
     {"from": "ENB", "to": "ENC", "points": [[-158, -302], [-172, -306], [-172, -330]]},

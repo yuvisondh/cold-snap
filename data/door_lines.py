@@ -21,7 +21,7 @@ BESIDE = 0.6  # a line this close to the middle needs no change
 CLEAR = 1.0  # room to walls on the way round, for a person and the camera behind
 LEVEL = 1.4  # metres a floor may differ from the ground outside and still be on it
 DETOUR = 15.0  # a longer way round means that the line does not belong to this door
-SAME = 3.0  # metres between the spot on the map and the modelled door of one entrance
+SAME = 3.5  # metres between the spot on the map and the modelled door of one entrance
 REACH = 9.0  # metres from a door to the place indoors where its path ends
 CLIMB = 0.2  # share of a flight that a line must cover to climb it, and not only touch its end from the side
 
@@ -45,6 +45,11 @@ class Rooms:
         here = Point(x, z)
         found = self.tree.query(here.buffer(reach), predicate="intersects") if reach else self.tree.query(here, predicate="within")
         return [self.shapes[i] for i in found if min(self.levels[i]) - LEVEL < level < max(self.levels[i]) + LEVEL]
+
+    def cut(self, line):
+        """A spot where a line crosses one of them, or None."""
+        spots = (line.intersection(self.shapes[i]).centroid for i in self.tree.query(line, predicate="crosses"))
+        return next((p for p in spots if self.near(p.x, p.y, 0)), None)
 
 
 def around(start, goal, solid):
@@ -100,6 +105,15 @@ def through_doors(paths, openings, indoor, buildings, ground):
         line = [ends[0], *map(tuple, edge.get("pts", [])), ends[1]]
         inside = [bool(rooms.near(*p, 0)) for p in ends]
         if inside[0] == inside[1]:
+            # A line between two spots outside that cuts a corner of a room, away from its door, goes round the building.
+            spot = None if inside[0] else rooms.cut(LineString(line))
+            if spot and min(math.dist((d["x"], d["z"]), (spot.x, spot.y)) for d in doors) > 2:
+                solid = unary_union([*(prints[i] for i in houses.query(spot.buffer(30))), *rooms.near(spot.x, spot.y, 30)])
+                ways = around(*ends, solid.buffer(CLEAR, join_style="mitre").difference(unary_union([Point(p).buffer(CLEAR + 0.4) for p in ends])))
+                old, length = edge["m"], round(sum(map(math.dist, ways, ways[1:])), 2) if ways else math.inf
+                if length < old + DETOUR:
+                    edge["pts"], edge["m"] = [[round(x, 2), round(z, 2)] for x, z in ways[1:-1]], length
+                    changed.append((index, "round a building", (spot.x, spot.y), old, length))
             continue
         walk = line if inside[0] else line[::-1]  # from indoors to outdoors
         room = unary_union(rooms.near(*walk[0], 3))
@@ -173,7 +187,7 @@ def note_steps(paths, indoor, flights):
         if edge["kind"] == "stairs" or edge["on"] == "elevator":
             continue
         a, b = nodes[edge["a"]], nodes[edge["b"]]
-        line = LineString([(a["x"], a["z"]), *map(tuple, edge.get("pts", [])), (b["x"], b["z"])])
+        line = LineString([(a["x"], a["z"]), *map(tuple, edge.get("walk", edge.get("pts", []))), (b["x"], b["z"])])
         on = []
         floors = [n["y"] for n in (a, b) if "y" in n] or [-math.inf, math.inf]
         for i in indoors.query(line, predicate="intersects"):

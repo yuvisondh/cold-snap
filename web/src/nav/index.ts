@@ -99,9 +99,9 @@ export class Nav {
       }))]));
     this.indoors = new IndoorMap(this.nodes, this.edges);
     this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator");
-    this.unroofed = this.edges.filter((e) => e.in === undefined);
+    this.unroofed = this.edges.filter((e) => e.in === undefined && !e.shut);
     this.exits = [...this.doors].flatMap(([place, doors]) => doors.flatMap((door) => {
-      const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined);
+      const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined && !e.shut);
       return edge && door.kind !== "inside" ? [{ door, edge, place }] : [];
     }));
   }
@@ -195,7 +195,7 @@ export class Nav {
 
   private usable(e: PathEdge, options: RouteOptions): boolean {
     // Nobody has checked the hand-added links for steps, so step-free walks leave them out.
-    return !options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand);
+    return !e.shut && (!options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand));
   }
 
   /** What the steep parts of an edge, or of the piece of it that is walked, add to the seconds. */

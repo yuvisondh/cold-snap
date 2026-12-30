@@ -22,6 +22,10 @@ export interface PathEdge {
   in?: string | null;
   /** Bends between a and b, as x and z. */
   pts?: [number, number][];
+  /** The bends that people take instead, where a corner of the rooms sticks into the line they were drawn along. */
+  walk?: [number, number][];
+  /** Leads to a door on the map that the building model has no opening for. Nobody is sent this way. */
+  shut?: boolean;
   name?: string;
   /** Stairs: true when they climb from a to b. */
   up?: boolean;
@@ -69,7 +73,7 @@ export type XZ = [number, number];
 export function lineOf(nodes: PathNode[], e: PathEdge): XZ[] {
   const a = nodes[e.a]!;
   const b = nodes[e.b]!;
-  return [[a.x, a.z], ...(e.pts ?? []), [b.x, b.z]];
+  return [[a.x, a.z], ...(e.walk ?? e.pts ?? []), [b.x, b.z]];
 }
 
 /** Distance from a point to a line, and how far along the line the nearest spot is. */
