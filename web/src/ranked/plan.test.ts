@@ -70,6 +70,18 @@ describe("putting days together", () => {
     expect(await planAhead(memoryStore(), some(12), MONDAY, 1, [Array.from({ length: 72 }, (_, i) => i + 1)])).toMatchObject({ plans: [], missing: [MONDAY] });
   });
 
+  test("two questions with a common answer in common share a day only if there is no other way", async () => {
+    // Nature 1 and Making 3 have the same common answer, only written differently; so have Nature 2 and Making 4.
+    const answer = (question: Question, name: string, group: "common" | "rare" = "common"): Question => ({ ...question, answers: [{ names: [name], group, estimate: 9, ai: false, gem: false }] });
+    const lists = some(2, 2).map((question, i) => answer(question, ["Zq word", "Zqother", "zq WORD", "zqother"][i] ?? `zq${i}`));
+    const { plans } = await planAhead(memoryStore(), lists, MONDAY, 2);
+    expect(plans.map(({ questions }) => numbers(questions).slice(0, 2))).toEqual([[1, 4], [2, 3]]);
+    // A rare answer may be shared. And where every pair shares one, there is still a day.
+    const rare = await planAhead(memoryStore(), lists.with(2, answer(lists[2]!, "Zq word", "rare")), MONDAY, 1);
+    expect(numbers(rare.plans[0]!.questions).slice(0, 2)).toEqual([1, 3]);
+    expect((await planAhead(memoryStore(), some(3), MONDAY, 3)).missing).toEqual([]);
+  });
+
   test("a new list goes before one that was played, even if another one has to step aside for it", async () => {
     const store = memoryStore(), lists = some(2);
     // 1 and 2 are Nature, 11 and 12 are Home. 12 has been played, and 11 must not meet 1.

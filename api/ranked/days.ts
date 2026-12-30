@@ -3,7 +3,7 @@
  * answers, and the days ahead. The server and the evening command both use these. Doing any of it twice changes nothing.
  */
 import {
-  addDays, ADDED, added, ahead, closesAt, endOfClock, enough, finalAt, GRACE, isDay, kept, LATE_FINISH, learned, mondayOf, pointsFor, ranked, RULES, SAMPLE, summed, taught, termOf, TYPES, weekday,
+  addDays, ADDED, added, ahead, closesAt, endOfClock, enough, finalAt, GRACE, isDay, kept, LATE_FINISH, learned, mondayOf, plain, pointsFor, ranked, RULES, SAMPLE, summed, taught, termOf, TYPES, weekday,
   type Answer, type Day, type DayBoard, type Line, type LongBoard, type PastRound, type Question, type Standing, type Together, type Type,
 } from "../../web/src/ranked";
 import type { DayRow, DoorRow, LessonRow, Refused, RoundRow, ScoreRow, Store, Tally } from "./store";
@@ -394,6 +394,10 @@ const usesOf = async (store: Store): Promise<Map<string, Day[]>> =>
 /** Whether a list with these days may be played on that one, too. */
 const rested = (uses: Day[] | undefined, day: Day): boolean => (uses ?? []).every((other) => other < addDays(day, -REST) || other > addDays(day, REST));
 
+/** The answers many people think of. Two questions of one day should have none of them in common. */
+const oftenIn = ({ answers }: Question): Set<string> =>
+  new Set(answers.filter(({ group }) => group === "first thought" || group === "common").flatMap(({ names }) => names.map(plain)));
+
 /** One list out of each row, no two that `clash`, and at most `again` of the old ones, which stand last in their rows. */
 function pick(rows: Question[][], clash: (one: Question, two: Question) => boolean, old: (question: Question) => boolean, again: number): Question[] | null {
   if (rows.some((row) => !row.length) || rows.filter((row) => old(row[0]!)).length > again) return null;
@@ -409,12 +413,15 @@ function pick(rows: Question[][], clash: (one: Question, two: Question) => boole
 
 /**
  * Rounds for those of the next `many` weekdays that have none yet. Each has one list of each type that has rested, and as
- * few as possible that were played before; whole sets go before mixed days. The same lists always give the same days.
+ * few as possible that were played before; whole sets go before mixed days. Two questions with a common answer in common
+ * share a mixed day only if there is no other way. The same lists always give the same days.
  */
 export async function planAhead(store: Store, lists: Question[], from: Day, many: number, apart: number[][] = []): Promise<{ plans: Planned[]; missing: Day[]; broken: string[] }> {
   const uses = await usesOf(store), { sets, pool, broken } = sorted(lists, apart);
   const last = ({ list }: Question): Day => uses.get(list)?.at(-1) ?? "", old = (question: Question): boolean => uses.has(question.list);
   const barred = (one: Question, two: Question): boolean => clash(apart, one, two);
+  const often = new Map(pool.map((question) => [question, oftenIn(question)]));
+  const alike = (one: Question, two: Question): boolean => [...often.get(one)!].some((word) => often.get(two)!.has(word));
   const olds = (questions: Question[]): number => questions.filter(old).length;
 
   const plans: Planned[] = [], missing: Day[] = [];
@@ -428,7 +435,7 @@ export async function planAhead(store: Store, lists: Question[], from: Day, many
       // The type with the fewest new lists chooses first.
       rows.sort((a, b) => a.length - olds(a) - (b.length - olds(b)));
       for (let again = 0; again < (best ? olds(best) : rows.length + 1); again++) {
-        const mixed = pick(rows, barred, old, again);
+        const mixed = pick(rows, (one, two) => barred(one, two) || alike(one, two), old, again) ?? pick(rows, barred, old, again);
         if (mixed) { best = mixed.sort((a, b) => (a.list < b.list ? -1 : 1)); break; }
       }
     }
