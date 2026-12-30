@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { Edge, heightOf } from "../interiors/plan";
 import { floors, heightAt, plan, site, walls } from "./site.testkit";
 import { nav, places, roofs } from "./walkers.testkit";
-import { PACE, type Walker } from "./walker";
+import { PACE, STAND, type Walker } from "./walker";
 
 /** Indoor walls stop people wherever they come from: outdoors, a door, a staircase, or a jump on the map. */
 
@@ -148,9 +148,11 @@ test("somebody put down before the rooms have loaded stands in the room afterwar
         tried++;
         show(false);
         walker.place(end.x, end.z, 0, end.y);
-        for (let t = 0; t < 30; t++) walker.step({ angle: 0, push: 0, pace: 1, jump: false }, FULL);
+        for (let t = 0; t < 30; t++) walker.step(STAND, FULL);
         show(true);
         walker.roomsOpened(end);
+        // Where the floor lies on the ground, the next step alone finds it.
+        walker.step(STAND, FULL);
         if (!walker.indoors) wrong.push(`${id} not in the room at ${spot(walker)}`);
         for (let angle = 0; angle < 256; angle += 64) {
           const leak = sprint(walker, angle, 60);
