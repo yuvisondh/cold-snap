@@ -167,6 +167,8 @@ function tidy(pieces: Piece[]): Piece[] {
     const at = list.findIndex((p, i) => {
       if (p.how === "stairs" || p.how === "elevator" || list.length < 2) return false;
       const metres = sum(p.bits, "metres");
+      // Nobody walks inside a lift: what lies between here and one has to keep its own floor.
+      if (metres >= 1 && [list[i - 1], list[i + 1]].every((beside) => !beside || beside.how === "elevator")) return false;
       return metres < TINY || (metres < LANDING && list[i - 1]?.how === "stairs" && list[i + 1]?.how === "stairs");
     });
     if (at < 0) return list;
