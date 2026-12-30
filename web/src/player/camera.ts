@@ -126,6 +126,12 @@ export class PersonCamera {
     const turning = clamp((this.yaw - before.yaw) * perSecond, -3, 3) * AHEAD;
     const there = this.open(pivot, soon) ? this.room(soon, this.yaw + this.swing + turning, this.shoulder, this.rise) : this.distance;
     let [swing, rise] = Math.min(flat, there) < NEED ? this.wayOut(flat) : [0, 0];
+    // At the frame of a door the room behind the person ends from one picture to the next. So the camera begins to swing before that.
+    if (flat >= NEED) {
+      const next = { x: (pivot.x + soon.x) / 2, y: pivot.y, z: (pivot.z + soon.z) / 2 };
+      const behind = this.open(pivot, next) ? this.room(next, this.yaw + turning / 2, this.shoulder, 0, LOOK) : NEED;
+      if (behind < NEED) [swing, rise] = this.wayOut(behind, this.yaw + turning / 2, this.trail.at(-1) ?? null, next);
+    }
     // A hand turns the view faster than the camera rises by itself. Then it rises as fast as that, and starts before the wall is behind the person.
     const spin = Math.abs(look.turn) * perSecond;
     // Not in rooms: there the view would look down and up again at every corner of a corridor. Nor for a post, which is only in one of the two looks.
@@ -202,17 +208,17 @@ export class PersonCamera {
     return [x / length, y / length, z / length];
   }
 
-  /** How far to swing and rise when there is only `flat` metres of room behind the person. The way they came is free, so that goes first. */
-  private wayOut(flat: number, yaw = this.yaw, old = this.trail.at(-1) ?? null): [swing: number, rise: number] {
+  /** How far to swing and rise when there is only `flat` metres of room behind a person at `from`. The way they came is free, so that goes first. */
+  private wayOut(flat: number, yaw = this.yaw, old = this.trail.at(-1) ?? null, from: { x: number; y: number; z: number } = this.pivot): [swing: number, rise: number] {
     let best: [number, number] = [0, 0];
     let most = flat;
     const attempt = (swing: number, rise: number) => {
       if (most >= NEED) return;
-      const room = this.room(this.pivot, yaw + swing, this.shoulder, rise, LOOK);
+      const room = this.room(from, yaw + swing, this.shoulder, rise, LOOK);
       if (room > most + 0.1) [best, most] = [[swing, rise], room];
     };
     if (old) {
-      const [x, z] = [this.pivot.x - old.x, this.pivot.z - old.z];
+      const [x, z] = [from.x - old.x, from.z - old.z];
       if (Math.hypot(x, z) > 0.8) attempt(clamp(turn(yaw / DEGREES, Math.atan2(x, -z) / DEGREES) * DEGREES, -SWING, SWING), 0);
     }
     for (const rise of RISES) attempt(0, rise);
