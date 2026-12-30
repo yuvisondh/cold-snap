@@ -70,22 +70,23 @@ export function memoryStore(): Store {
     async open(round, question, opened, known) {
       const { doors } = rounds.get(round)!;
       if (doors.some((door, q) => door && !known.includes(q))) return;
-      doors[question] = { opened, tries: 0, counted: false, offer: null, ended: null, answer: null, seconds: 0, first: null };
+      doors[question] = { opened, tries: 0, counted: false, offer: null, asked: false, ended: null, answer: null, seconds: 0, first: null };
     },
-    async attempt(round, question, { real, offer, refused: text }) {
+    async attempt(round, question, { real, offer, once, refused: text }) {
       const { door, tally } = at(round, question);
       door.tries++;
-      door.offer = offer;
+      door.offer = once && door.asked && offer?.words !== door.offer?.words ? null : offer;
+      if (once && door.offer) door.asked = true;
       if (real && !door.counted) { door.counted = true; tally.players++; }
       if (text) refused.push({ round, question, ...text });
+      return door.offer !== null;
     },
-    async end(round, question, { at: ended, answer, seconds }) {
+    async end(round, question, { at: ended, answer, seconds, offered }) {
       const { door, tally } = at(round, question);
       if (door.ended !== null) return null;
       Object.assign(door, { ended, answer, seconds });
       if (answer === null) return { people: 0, players: tally.players };
-      // A yes to "do you mean": the text that was asked about needs no person any more.
-      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === ended));
+      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === offered));
       if (!door.counted) { door.counted = true; tally.players++; }
       add(tally, answer, 1);
       return { people: tally.people.get(answer)!, players: tally.players };

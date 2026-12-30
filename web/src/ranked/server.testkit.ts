@@ -51,6 +51,8 @@ export class Player {
   async join(clock = true): Promise<Round> { await this.post("player"); return this.post("round", { clock }); }
   open(door: number) { return this.post("open", { door }); }
   say(door: number, text: string) { return this.post<Reply>("answer", { door, text }); }
+  /** Yes or no to "Do you mean ...?". */
+  mean(door: number, yes: boolean) { return this.post<Reply>("mean", { door, yes }); }
   today() { return this.get<Today>("today"); }
   board() { return this.get<Board>("board"); }
 }

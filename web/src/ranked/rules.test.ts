@@ -89,7 +89,7 @@ describe("marking", () => {
   test("never guesses between two entries", () => {
     const mark = marker({ answers: [{ names: ["marten"], group: "rare" }, { names: ["martin"], group: "rare" }], wrong: [], drop: [] });
     expect(mark("martenn")).toMatchObject({ state: "right", entry: "marten", guess: true });
-    expect(mark("martan")).toEqual({ state: "unsure", entry: null, note: "near: marten / martin", guess: false });
+    expect(mark("martan")).toEqual({ state: "unsure", entry: null, note: "near: marten / martin", guess: false, inside: null });
   });
 
   test("random letters do not land on an answer", () => {
@@ -190,7 +190,7 @@ describe("lists", () => {
       expect(question.answers.filter((answer) => answer.gem).length).toBeGreaterThan(0);
       expect(question.answers.filter((answer) => answer.gem && answer.ai)).toEqual([]);
       const mark = marker(question);
-      for (const { names } of question.answers) for (const name of names) expect([name, mark(name)]).toEqual([name, { state: "right", entry: names[0], note: "", guess: false }]);
+      for (const { names } of question.answers) for (const name of names) expect([name, mark(name)]).toEqual([name, { state: "right", entry: names[0], note: "", guess: false, inside: null }]);
     }
   });
 

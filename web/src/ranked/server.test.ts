@@ -189,17 +189,21 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     };
     const quick = await ask(42_000);
     game.time.now += 5900; // the clock has run out, but the question came before
-    expect(fits(await quick.say(1, "zqunheard")).round.doors[0]!.seconds).toBe(39);
+    expect(fits(await quick.mean(1, true)).round.doors[0]!.seconds).toBe(39);
     expect(await doubts(game.store, DAY)).toEqual([]); // nobody needs to look at a mistake that was cleared up
 
     const slow = await ask(42_000);
     game.time.now += 6001;
-    expect(await slow.say(1, "zqunheard")).toMatchObject({ kind: "late" });
+    expect(await slow.mean(1, true)).toMatchObject({ kind: "late" });
+    const typing = await ask(42_000);
+    game.time.now += 3000;
+    expect(await typing.say(1, "zqunheard")).toMatchObject({ kind: "late" }); // typed again, not a yes
     const other = await ask(42_000);
     game.time.now += 3000;
     expect(await other.say(1, "zqfaraway")).toMatchObject({ kind: "late" });
     // A no: the typed word waits for a person, and playing goes on.
     const no = await ask(10_000);
+    expect(await no.mean(1, false)).toEqual({ kind: "again" });
     expect(fits(await no.say(1, "zqseldom")).answer).toBe("zqseldom");
     expect((await doubts(game.store, DAY)).map(({ text, note }) => [text, note])).toEqual([["zqunhaerd", "looks like zqunheard"]]);
   });

@@ -28,6 +28,8 @@ export interface DoorRow {
   counted: boolean;
   /** "Do you mean ...?", and when it was asked. */
   offer: { words: string; at: number } | null;
+  /** It was asked for an answer that stood inside a longer text. That comes once a door. */
+  asked: boolean;
   /** When the door was answered or passed; null while it is open, and when only the clock ended it. */
   ended: number | null;
   answer: string | null;
@@ -104,13 +106,18 @@ export interface Store {
    * faster, and two questions must never be open at once.
    */
   open(round: string, question: number, at: number, known: number[]): Promise<void>;
-  /** Something was sent that does not count (yet). `real`: the player counts at this door from now on. */
-  attempt(round: string, question: number, what: { real: boolean; offer: DoorRow["offer"]; refused: Omit<Refused, "round" | "question"> | null }): Promise<void>;
+  /**
+   * Something was sent that does not count (yet). `real`: the player counts at this door from now on. An offer that comes
+   * `once` stands only if the door was not `asked` before, or if the same words are on offer now; looked at and written in one
+   * step, because many texts may arrive at the same moment. Gives whether there is an offer now.
+   */
+  attempt(round: string, question: number, what: { real: boolean; offer: DoorRow["offer"]; once: boolean; refused: Omit<Refused, "round" | "question"> | null }): Promise<boolean>;
   /**
    * Ends a door, once. With an answer it is counted in the same step, and the counts at that moment come back, this
    * player included. null: the door had ended before, and nothing has changed.
+   * `offered`: a yes to the "Do you mean ...?" of that moment, so the text it was asked for needs no person any more.
    */
-  end(round: string, question: number, how: { at: number; answer: string | null; seconds: number }): Promise<{ people: number; players: number } | null>;
+  end(round: string, question: number, how: { at: number; answer: string | null; seconds: number; offered?: number }): Promise<{ people: number; players: number } | null>;
   setFirst(round: string, question: number, points: number): Promise<void>;
   /** Counts for some answers of a day, in the order asked. */
   counts(day: Day, picks: { question: number; answer: string }[]): Promise<{ people: number; players: number }[]>;

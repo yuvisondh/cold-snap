@@ -10,6 +10,8 @@ export interface Play {
   round(): Promise<Round>;
   open(door: number): Promise<Round>;
   answer(door: number, text: string): Promise<Reply>;
+  /** Yes or no to "Do you mean ...?". */
+  mean(door: number, yes: boolean): Promise<Reply>;
   hint(door: number): Promise<Hint>;
   pass(door: number): Promise<Round>;
 }
@@ -31,6 +33,7 @@ export const live: Play = {
   round: () => ask("GET", "round"),
   open: (door) => ask("POST", "open", { door }),
   answer: (door, text) => ask("POST", "answer", { door, text }),
+  mean: (door, yes) => ask("POST", "mean", { door, yes }),
   hint: (door) => ask("POST", "hint", { door }),
   pass: (door) => ask("POST", "pass", { door }),
 };

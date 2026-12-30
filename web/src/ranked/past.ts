@@ -2,7 +2,7 @@
 import { RULES, type After, type Hint, type PastDoor, type PastRound, type Reply, type Round, type Together } from "./contract";
 import { justAbove, summed } from "./points";
 import { RankedError, type Play } from "./play";
-import { marker, type Mark } from "./words";
+import { marker } from "./words";
 
 const FREE = RULES.free * 1000;
 /** The clock forgives this much of a slow connection. */
@@ -42,13 +42,20 @@ export const ahead = (results: [points: number, seconds: number][], points: numb
  * The place at the end is where this player would have stood.
  */
 export function practice(past: PastRound, clock: boolean, now: () => number = Date.now): Play {
-  interface Row { opened: number; offer: { words: string; at: number } | null; done: boolean; answer: string | null; seconds: number }
+  interface Row { opened: number; offer: { words: string; at: number } | null; /** Asked for an answer inside a longer text. */ asked: boolean; done: boolean; answer: string | null; seconds: number }
   const rows: (Row | null)[] = past.doors.map(() => null);
   const marks = past.doors.map((door) => marker(door));
   const isOver = (row: Row): boolean => row.done || (clock && now() > endOfClock(row.opened) + GRACE);
+  const nowOf = (row: Row): number => (clock ? Math.min(now(), endOfClock(row.opened)) : now());
   const isDone = (door: number): boolean => past.doors[door]!.out || (!!rows[door] && isOver(rows[door]));
   const entryOf = (door: number, answer: string) => past.doors[door]!.answers.find((other) => other.names[0] === answer)!;
   const rowOf = (door: number): Row => { const row = rows[door - 1]; if (!row) throw new RankedError("unknown"); return row; };
+
+  function fits(door: number, row: Row, answer: string, when: number): Reply {
+    Object.assign(row, { done: true, answer, seconds: secondsUsed(row.opened, when) });
+    const { points, people, gem } = entryOf(door - 1, answer);
+    return { kind: "fits", answer, points, others: people, players: past.doors[door - 1]!.players, gem, round: view() };
+  }
 
   function view(): Round {
     const { points: sum, seconds, counts } = summed(past.doors.map((door, i) => {
@@ -83,24 +90,31 @@ export function practice(past: PastRound, clock: boolean, now: () => number = Da
     async round() { return view(); },
     async open(door) {
       if (!past.doors[door - 1] || rows.some((row, i) => row && i !== door - 1 && !isDone(i))) throw new RankedError("unknown");
-      if (!past.doors[door - 1]!.out) rows[door - 1] ??= { opened: now(), offer: null, done: false, answer: null, seconds: 0 };
+      if (!past.doors[door - 1]!.out) rows[door - 1] ??= { opened: now(), offer: null, asked: false, done: false, answer: null, seconds: 0 };
       return view();
     },
     async answer(door, text): Promise<Reply> {
       if ([...text].length > RULES.text) throw new RankedError("form");
       if (past.doors[door - 1]?.out) return { kind: "already", round: view() };
-      const row = rowOf(door), typed = text.trim();
+      const row = rowOf(door);
       if (row.done) return { kind: "already", round: view() };
-      const yes = row.offer !== null && typed === row.offer.words && now() <= row.offer.at + YES;
-      if (!yes && isOver(row)) return { kind: "late", round: view() };
-      const when = yes ? row.offer!.at : clock ? Math.min(now(), endOfClock(row.opened)) : now();
-      const mark: Mark = yes ? { state: "right", entry: typed, note: "", guess: false } : marks[door - 1]!(typed);
-      row.offer = mark.guess ? { words: mark.entry!, at: when } : null;
-      if (mark.state !== "right") return { kind: "again" };
-      if (mark.guess) return { kind: "mean", words: mark.entry! };
-      Object.assign(row, { done: true, answer: mark.entry, seconds: secondsUsed(row.opened, when) });
-      const { points, people, gem } = entryOf(door - 1, mark.entry!);
-      return { kind: "fits", answer: mark.entry!, points, others: people, players: past.doors[door - 1]!.players, gem, round: view() };
+      if (isOver(row)) return { kind: "late", round: view() };
+      const when = nowOf(row), { state, entry, guess, inside } = marks[door - 1]!(text);
+      if (state === "right" && !guess) return fits(door, row, entry!, when);
+      const words = guess ? entry : row.asked && inside !== row.offer?.words ? null : inside;
+      row.asked ||= !guess && words !== null;
+      row.offer = words === null ? null : { words, at: when };
+      return words === null ? { kind: "again" } : { kind: "mean", words };
+    },
+    async mean(door, yes): Promise<Reply> {
+      if (past.doors[door - 1]?.out) return { kind: "already", round: view() };
+      const row = rowOf(door), { offer } = row;
+      if (row.done) return { kind: "already", round: view() };
+      const still = yes && offer !== null && now() <= offer.at + YES;
+      if (!still && isOver(row)) return { kind: "late", round: view() };
+      if (yes && offer) return fits(door, row, offer.words, still ? offer.at : nowOf(row));
+      row.offer = null;
+      return { kind: "again" };
     },
     async hint(door): Promise<Hint> {
       const row = rowOf(door);

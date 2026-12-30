@@ -13,6 +13,7 @@
  * GET    /api/ranked/round              -> Round   the same, with the points as they stand now
  * POST   /api/ranked/open     {door}    -> Round   shows the question of a door and starts its clock, unless another one is open
  * POST   /api/ranked/answer   {door, text} -> Reply
+ * POST   /api/ranked/mean     {door, yes}  -> Reply  yes or no to "Do you mean ...?". The server remembers what it offered
  * POST   /api/ranked/hint     {door}    -> Hint
  * POST   /api/ranked/pass     {door}    -> Round   goes on without an answer (the only way on when the clock is off)
  *
@@ -171,7 +172,10 @@ export type Reply =
   | { kind: "fits"; answer: string; points: number; others: number; players: number; gem: boolean; round: Round }
   /** Not on the list. Try another, as often as the clock allows. */
   | { kind: "again" }
-  /** "Do you mean ...?" Yes: send these words as the answer. The clock stood still for a yes. */
+  /**
+   * "Do you mean ...?" Ask, and send yes or no to `mean`. It comes for a spelling mistake, and once a door for a longer text
+   * with one known answer in it. The clock stood still for a yes. Another text instead of an answer is a no.
+   */
   | { kind: "mean"; words: string }
   /** The clock had run out. */
   | { kind: "late"; round: Round }

@@ -7,7 +7,7 @@
  */
 import {
   addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, limited, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, summed, YES,
-  type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Reply, type Round, type Rounds, type Today,
+  type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Question, type Reply, type Round, type Rounds, type Today,
 } from "../../web/src/ranked";
 import { answerOf, board, cancelled, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, placedAt, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
 import type { DayRow, DoorRow, PlayerRow, RoundRow, Store } from "./store";
@@ -216,32 +216,55 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const row = need(found, "unknown");
     if (row.ended !== null) return { kind: "already", round: await view(round, now) };
 
+    if (isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
+    if (row.tries >= TRIES) throw new Refusal("slow");
+
     const list = day.questions[question]!;
     const typed = text.replace(/\p{C}/gu, " ").trim();
-    // The clock stood still for a yes, but only for a few seconds and only for a yes.
-    const yes = row.offer !== null && typed === row.offer.words && now <= row.offer.at + YES;
-    if (!yes && isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
-    if (row.tries >= TRIES) throw new Refusal("slow");
-    const when = yes ? row.offer!.at : Math.min(now, endOf(round, row));
-    const seconds = secondsUsed(row.opened, when);
-
-    const mark = yes ? { state: "right" as const, entry: typed, note: "", guess: false } : marker(list)(typed);
-    if (mark.state === "right" && !mark.guess) {
-      const counted = await store.end(round.id, question, { at: when, answer: mark.entry!, seconds });
-      if (!counted) return { kind: "already", round: await again(round, now) };
-      const entry = answerOf(list, mark.entry!);
-      const points = pointsFor(entry, counted.people - 1, counted.players - 1);
-      await store.setFirst(round.id, question, points);
-      return { kind: "fits", answer: mark.entry!, points, others: counted.people - 1, players: counted.players - 1, gem: points === RULES.gem, round: await again(round, now) };
-    }
+    const when = Math.min(now, endOf(round, row));
+    const mark = marker(list)(typed);
+    if (mark.state === "right" && !mark.guess) return fits(round, question, list, mark.entry!, { at: when, seconds: secondsUsed(row.opened, when) }, now);
+    // A person has refused this text before: then it is known, and nobody is asked about it, neither the player nor the owner.
+    const refused = list.no?.includes(loose(typed)) ?? false;
     const doubtful = mark.state === "unsure" || mark.state === "right";
-    await store.attempt(round.id, question, {
+    const words = mark.guess ? mark.entry : refused ? null : mark.inside;
+    const offered = await store.attempt(round.id, question, {
       real: mark.state !== "nothing",
-      offer: mark.state === "right" ? { words: mark.entry!, at: when } : null,
-      refused: doubtful && !list.no?.includes(loose(typed))
-        ? { text: typed, note: mark.entry ? `looks like ${mark.state === "right" ? "" : "the wrong answer "}${mark.entry}` : mark.note, at: when, seconds } : null,
+      offer: words === null ? null : { words, at: when }, once: !mark.guess,
+      refused: doubtful && !refused
+        ? { text: typed, note: mark.entry ? `looks like ${mark.state === "right" ? "" : "the wrong answer "}${mark.entry}` : mark.note, at: when, seconds: secondsUsed(row.opened, when) } : null,
     });
-    return mark.state === "right" ? { kind: "mean", words: mark.entry! } : { kind: "again" };
+    return offered ? { kind: "mean", words: words! } : { kind: "again" };
+  }
+
+  /** It counts: the door is done, and now the player sees what the answer is worth. */
+  async function fits(round: RoundRow, question: number, list: Question, answer: string, how: { at: number; seconds: number; offered?: number }, now: number): Promise<Reply> {
+    const counted = await store.end(round.id, question, { answer, ...how });
+    if (!counted) return { kind: "already", round: await again(round, now) };
+    const points = pointsFor(answerOf(list, answer), counted.people - 1, counted.players - 1);
+    await store.setFirst(round.id, question, points);
+    return { kind: "fits", answer, points, others: counted.people - 1, players: counted.players - 1, gem: points === RULES.gem, round: await again(round, now) };
+  }
+
+  /** Yes or no to "Do you mean ...?". What was offered stands in the store, so the page cannot say yes to anything else. */
+  async function mean(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Reply> {
+    const { yes } = body;
+    if (typeof yes !== "boolean") throw new Refusal("form");
+    const { round, day } = await current(player, now);
+    const { question, row: found, out } = at(round, day, body);
+    if (out) return { kind: "already", round: await view(round, now) };
+    const row = need(found, "unknown"), { offer } = row;
+    if (row.ended !== null) return { kind: "already", round: await view(round, now) };
+    // The clock stood still for a yes, but only for a few seconds.
+    const still = yes && offer !== null && now <= offer.at + YES;
+    if (!still && isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
+    if (yes && offer) {
+      const when = still ? offer.at : Math.min(now, endOf(round, row));
+      return fits(round, question, day.questions[question]!, offer.words, { at: when, seconds: secondsUsed(row.opened, when), offered: offer.at }, now);
+    }
+    // The text was written down when it came, so after a no it waits for a person like any other.
+    if (offer) await store.attempt(round.id, question, { real: true, offer: null, once: false, refused: null });
+    return { kind: "again" };
   }
 
   async function hint(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Hint> {
@@ -336,6 +359,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
       case "GET round": return reply(200, await view((await current(me, now)).round, now));
       case "POST open": return reply(200, await open(me, body, now));
       case "POST answer": return reply(200, await answer(me, body, now));
+      case "POST mean": return reply(200, await mean(me, body, now));
       case "POST hint": return reply(200, await hint(me, body, now));
       case "POST pass": return reply(200, await pass(me, body, now));
       default: throw new Refusal("unknown");
