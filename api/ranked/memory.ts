@@ -57,6 +57,7 @@ export function memoryStore(): Store {
     async dayBefore(day) { return [...days.keys()].filter((other) => other < day).sort().at(-1) ?? null; },
     async used() { return [...days.values()].flatMap(({ day, questions }) => questions.map(({ list }) => ({ list, day }))); },
     async replaceQuestion(day, question, to: Question) { days.get(day)!.questions[question] = copy(to); },
+    async exchange(one, two) { const [a, b] = [days.get(one)!, days.get(two)!]; [a.questions, b.questions] = [b.questions, a.questions]; },
 
     async begin(row) {
       const first = [...rounds.values()].find((other) => other.player === row.player && other.day === row.day);

@@ -90,6 +90,8 @@ export interface Store {
   /** Which lists were used when. */
   used(): Promise<{ list: string; day: Day }[]>;
   replaceQuestion(day: Day, question: number, to: Question): Promise<void>;
+  /** Two days that nobody has played change their questions with each other, in one step. */
+  exchange(one: Day, two: Day): Promise<void>;
 
   // Rounds
   /** Keeps the first round of a player and day, and gives the one that is kept. */
@@ -128,7 +130,7 @@ export interface Store {
   scores(from: Day, to: Day): Promise<ScoreRow[]>;
   scoresOf(player: string): Promise<ScoreRow[]>;
 
-  // Files made from the rows above. "round/<day>" is what everybody may read; "board" and "standings" hold more than the page gets
+  // Files made from the rows above. "round/<day>" is what everybody may read; "board", "standings" and "told" (what the evening has said once) hold more than the page gets
   file(name: string): Promise<string | null>;
   putFile(name: string, text: string): Promise<void>;
   /** Names of the files that begin so, last in the alphabet first. */

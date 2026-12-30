@@ -101,12 +101,13 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const counts = new Map((await store.counts(round.day, given)).map((count, i) => [given[i]!.question, count]));
 
     const doors = round.order.map((question, turn): Door => {
-      const row = round.doors[question], { type, text, out } = day.questions[question]!;
+      const row = round.doors[question], { type, text, remark, out } = day.questions[question]!;
       const door: Door = {
-        door: turn + 1, type, state: "closed", question: null, answer: null, points: 0, counts: false, first: 0, others: 0, players: 0, gem: false, aiIdea: false, seconds: 0, after: null,
+        door: turn + 1, type, state: "closed", question: null, remark: null, answer: null, points: 0, counts: false, first: 0, others: 0, players: 0, gem: false, aiIdea: false, seconds: 0, after: null,
       };
       if (row) {
         door.question = text;
+        door.remark = remark ?? null;
         door.state = row.answer ? "fits" : isDone(round, row, now) ? "nothing" : "open";
       }
       if (out) return { ...door, state: "out" };

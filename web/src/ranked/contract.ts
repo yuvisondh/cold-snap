@@ -127,6 +127,8 @@ export interface Door {
   state: "closed" | "open" | "fits" | "nothing" | "out";
   /** null until the door has been opened. */
   question: string | null;
+  /** One short line that says what counts, to show under the question: "Small things count too." null before that, and where there is none. Not the letter one may ask for (Hint). */
+  remark: string | null;
   /** In our words, never as typed. */
   answer: string | null;
   points: number;
@@ -244,6 +246,8 @@ export interface PastRound {
 export interface PastDoor {
   type: Type;
   question: string;
+  /** As in Door. Rounds from before 31 December 2026 have none. */
+  remark?: string | null;
   /** What counted, in a sentence. */
   counts: string;
   players: number;

@@ -8,6 +8,7 @@ const FILES: Record<string, string> = {
   "s1-month": `
 question: Name a month of the year
 type: Words
+hint: In any language.
 counts: the twelve months, in any language.
 gems: February
 ai picks: September
@@ -210,6 +211,7 @@ pencil = pen
   "s6-body": `
 question: Name a part of the body
 type: Body
+hint: Inside counts too.
 counts: any part that has a name, outside or inside.
 drop: my, your, left, right
 gems: earlobe; armpit

@@ -7,7 +7,6 @@ import places from "../../../data/campus/places.json";
 import { addPlan, planAhead, refresh, takeOut } from "../../../api/ranked/days";
 import { readApart } from "../../../api/ranked/local";
 import { memoryStore } from "../../../api/ranked/memory";
-import { night } from "../../../api/ranked/night";
 import { sqliteStore } from "../../../api/ranked/sqlite";
 import type { Store } from "../../../api/ranked/store";
 import { seeded } from "../world/random";
@@ -226,33 +225,11 @@ describe("planning days of six", () => {
     }
   });
 
-  test("a set without one list of each type is refused in plain words, never played with five", async () => {
-    const five = set("1").slice(0, 5), twice = set("2").with(5, { ...set("2")[0]!, list: "2-more" }), dated = set(DAY).slice(1), loose = { ...set("x")[0]!, day: "" };
-    const { plans, missing, refused } = await planAhead(memoryStore(), [...five, ...twice, ...dated, loose, ...set("spare")], DAY, 2);
-    expect(plans.map(({ day, questions }) => [day, questions[0]!.day])).toEqual([[DAY, "spare"]]);
-    expect(missing).toEqual(["2027-01-18"]);
-    expect(refused.sort()).toEqual([
-      'The lists with "day: 1" make no day: none for Body.',
-      'The lists with "day: 2" make no day: none for Body, 2 for Home.',
-      `The lists with "day: ${DAY}" make no day: none for Home.`,
-    ]);
-    const store = memoryStore();
-    await expect(addPlan(store, { day: DAY, questions: five, again: [] })).rejects.toThrow(`${DAY} is no day: none for Body`);
-    expect(await store.pending()).toEqual([]);
-
-    const said: string[] = [];
-    await night({ store, lists: [...five, ...twice], now: at(`${DAY}T18:00:00`), say: (line) => said.push(line), ask: async () => "" });
-    const talk = said.join("\n");
-    expect(talk).toContain('The lists with "day: 1" make no day: none for Body.');
-    expect(talk).toContain('Each needs 6 new lists, one of each type, that share one word behind "day:".');
-    expect(await store.pending()).toEqual([]);
-  });
-
-  test("lists that must not meet never share a day", async () => {
+  test("a set with lists that must not meet is no set", async () => {
     const lists = [...set("1"), ...set("2")].map((question, i) => ({ ...question, list: `${String(i + 1).padStart(2, "0")}-zq` }));
-    const { plans, refused } = await planAhead(memoryStore(), lists, DAY, 1, [[1, 7], [9, 3, 11, 12]]);
+    const { plans, broken } = await planAhead(memoryStore(), lists, DAY, 1, [[1, 7], [9, 3, 11, 12]]);
     expect(plans[0]!.questions.map(({ list }) => list)).toEqual(["01-zq", "02-zq", "03-zq", "04-zq", "05-zq", "06-zq"]);
-    expect(refused).toEqual(['The lists with "day: 2" make no day: 9, 11, 12 must not meet.']);
+    expect(broken).toEqual(["2: 9, 11, 12 must not meet"]);
 
     const folder = mkdtempSync(join(tmpdir(), "five-doors-"));
     try {

@@ -124,6 +124,9 @@ export function sqliteStore(path: string): Store & { close(): void } {
     async dayBefore(day) { return (one("select max(day) as day from day where day < ?", day)?.day ?? null) as string | null; },
     async used() { return all("select list, day from question order by day, number") as unknown as { list: string; day: string }[]; },
     async replaceQuestion(day, question, to) { run("update question set list = ?, body = ? where day = ? and number = ?", to.list, JSON.stringify(to), day, question); },
+    async exchange(one, two) {
+      together(() => { for (const [from, to] of [[one, ""], [two, one], ["", two]]) run("update question set day = ? where day = ?", to!, from!); });
+    },
 
     async begin(row) {
       run("insert into round values (?, ?, ?, ?, ?, ?) on conflict (player, day) do nothing", row.id, row.player, row.day, Number(row.clock), JSON.stringify(row.order), row.started);

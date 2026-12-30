@@ -3,6 +3,7 @@
  *
  *   question: Name a month of the year
  *   type: Words
+ *   hint: In any language.
  *   gems: February
  *
  *   [first thought]
@@ -23,10 +24,12 @@ export interface Question extends Key {
   /** Every building of this type asks it. */
   type: Type;
   text: string;
+  /** From the line "hint:", at most REMARK characters for the player, shown under the question. */
+  remark?: string;
   /** What counts, in a sentence, and what to do in doubt. */
   counts: string;
   doubt: string;
-  /** A word that it shares with five others, one of each type: together they are a day. See planAhead in api/ranked/days.ts. */
+  /** A word that it may share with five others, one of each type: then they stay together as one day. See planAhead in api/ranked/days.ts. */
   day: string;
   answers: Answer[];
   /** Taken out of its day by a person, because it was wrong. It counts for nobody. */
@@ -45,6 +48,8 @@ export interface Lesson {
 }
 
 const GROUPS: Group[] = ["first thought", "common", "less common", "rare", "general word"];
+/** One line of a phone. */
+const REMARK = 45;
 const cut = (text: string | undefined, at: string): string[] => (text ?? "").split(at).map((part) => part.trim()).filter(Boolean);
 
 /** Throws in plain words when the file cannot be played, because a person has to mend it. */
@@ -75,6 +80,8 @@ export function readList(list: string, file: string): Question {
   }
   if (!head.question || !head.type) return fail("it needs a line with question: and one with type:");
   if (!Object.hasOwn(TYPES, head.type)) return fail(`the type "${head.type}" does not exist`);
+  const long = [...(head.hint ?? "")].length;
+  if (long > REMARK) return fail(`the hint has ${long} characters, ${REMARK} are the most`);
   if (!answers.size) return fail("it has no answers");
 
   const all = [...answers.values()];
@@ -85,7 +92,7 @@ export function readList(list: string, file: string): Question {
   }
   const question: Question = {
     list, type: head.type as Type, text: head.question, counts: head.counts ?? "", doubt: head.doubt ?? "", day: head.day ?? "",
-    answers: all, wrong, drop: cut(head.drop, ","),
+    answers: all, wrong, drop: cut(head.drop, ","), ...(head.hint ? { remark: head.hint } : {}),
   };
   const drop = new Set(question.drop.map(plain));
   for (const pick of cut(head["ai picks"], ";")) {

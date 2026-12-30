@@ -346,7 +346,7 @@ describe("the owner's evening", () => {
     const { points, place } = (await program.today()).before!;
     expect([points > 50, place]).toEqual([true, { place: 1, players: 1 }]);
     const all = await everything(game, [program], DAY);
-    expect(JSON.stringify(all)).not.toMatch(/fast|unusual|odd|mark/i);
+    expect(JSON.stringify(all)).not.toMatch(/fast|unusual|odd|\bmark/i);
   });
 
   test("two weeks can be planned, and it says how long the game runs alone", async () => {
