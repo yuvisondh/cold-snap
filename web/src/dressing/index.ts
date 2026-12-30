@@ -25,7 +25,7 @@ const BUDGET = 1.5;
 
 export async function create(world: World): Promise<Module> {
   if (typeof Worker === "undefined") return {};
-  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: world.tier });
   const ask = (wish: Ask) => worker.postMessage(wish);
   const stage = new Stage(world, (mesh) => show(world, mesh));
   let asked = "";

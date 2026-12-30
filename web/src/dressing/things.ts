@@ -1,6 +1,6 @@
 import { KINDS as LAMPS } from "../streets/furniture";
 import type { Shape } from "../streets/shape";
-import { board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
+import { bend, board, brushed, cast, DARK, INK, iron, PALE, rect, TAU, type Kind, type P3, type Thing } from "./parts";
 import type { Season } from "./season";
 import { cap, roundCap } from "./snow";
 
@@ -57,9 +57,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
     if (c === "coil") {
       s.tube([[-0.31, -0.02, 0], [-0.31, 0.62, 0], [-0.22, 0.78, 0], [0, 0.84, 0], [0.22, 0.78, 0], [0.31, 0.62, 0], [0.31, -0.02, 0]], 0.03, 9);
     } else {
-      const bends = s.near ? 10 : 6;
+      const bends = s.near ? 8 : 6;
       const bow = Array.from({ length: bends + 1 }, (_, k): P3 => [0, 0.5 + Math.sin((k / bends) * Math.PI) * 0.36, Math.cos((k / bends) * Math.PI) * -0.38]);
-      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 8);
+      s.tube([[0, -0.02, -0.38], ...bow, [0, -0.02, 0.38]], 0.024, 7);
       if (s.near) for (const z of [-0.38, 0.38]) s.at(x, 0, z).lathe([[0.065, 0], [0.065, 0.008], [0.03, 0.012]], 10);
     }
     const [here, slide, flip, skew] = [s.chance(), s.chance(), s.chance(), s.chance()];
@@ -68,9 +68,9 @@ function rack(s: Shape, { n = 5, c }: Thing, season: Season): void {
 }
 
 /** A steel box for one kind of waste, with a slanted hood, door, lock and label. */
-function wasteBox(s: Shape, x: number, w: number, high: number, body: string, tone: string, label: string): void {
+function wasteBox(s: Shape, x: number, w: number, high: number, body: string, tone: string, label: string, lid = body): void {
   s.use("tinted", body, { rough: 0.68, metal: 0.1, dirt: 0.07 }).at(x, 0.06, 0).box(w - 0.012, high - 0.2, 0.56, 0.012);
-  s.at(x, high - 0.16, -0.01).box(w - 0.004, 0.035, 0.6, 0.01);
+  s.use("tinted", lid, { rough: 0.6, metal: 0.1, dirt: 0.1 }).at(x, high - 0.16, -0.01).box(w - 0.004, 0.035, 0.6, 0.01);
   s.at(x, high - 0.125, -0.12).box(w - 0.02, 0.125, 0.32, 0.03);
   s.use("tinted", tone, { rough: 0.45, dirt: 0.05 }).at(x, high - 0.3, 0.2815).sheet(rect(-w / 2 + 0.04, 0, w - 0.08, 0.1), 0);
   // The opening: a dark round or wide mouth below the hood.
@@ -83,10 +83,10 @@ function wasteBox(s: Shape, x: number, w: number, high: number, body: string, to
   brushed(s).at(x + w / 2 - 0.09, 0.5, 0.281, 0, Math.PI / 2).lathe([[0.016, 0], [0.016, 0.008], [0, 0.009]], 10);
 }
 
-const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][] }> = {
+const STATIONS: Record<string, { body: string; high: number; boxes: [string, string][]; lid?: string }> = {
   black: { body: "#17191c", high: 1.22, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "BOTTLES"], ["#2b5b86", "PAPER"], ["#4b7a3f", "COMPOST"]] },
   blue: { body: "#56636f", high: 1.2, boxes: [["#2d3033", "LANDFILL"], ["#2b5b86", "MIXED"], ["#4b7a3f", "COMPOST"]] },
-  pair: { body: "#1c2534", high: 1.18, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "MIXED"]] },
+  pair: { body: "#1c2534", lid: "#c1c3be", high: 1.18, boxes: [["#8d9396", "LANDFILL"], ["#2b5b86", "MIXED"]] },
 };
 
 function poster(s: Shape, x: number, y: number, z: number, turn: number, w: number, h: number): void {
@@ -171,6 +171,11 @@ export const THINGS: Record<string, Kind> = {
         roundCap(s, 0, 0.735, 0, 0.25, 0.6);
         return;
       }
+      if (c === "drum") {
+        // A blue plastic barrel without a lid, by the sports courts.
+        s.use("tinted", "#1d3f7a", { rough: 0.5, dirt: 0.25 }).at().lathe([[0.27, -0.03], [0.285, 0.03], [0.29, 0.28], [0.298, 0.3], [0.29, 0.32], [0.29, 0.57], [0.298, 0.59], [0.29, 0.61], [0.285, 0.87], [0.268, 0.88], [0.262, 0.86], [0.262, 0.4], [0, 0.39]], 24);
+        return;
+      }
       // A black drum of upright bars round a liner, with a domed lid.
       iron(s, "#17191b").at().lathe([[0.2, 0.02], [0.24, 0.03], [0.24, 0.8], [0.2, 0.82]], 20);
       iron(s, "#232628", { rough: 0.5 });
@@ -185,10 +190,10 @@ export const THINGS: Record<string, Kind> = {
   bins: {
     far: 190, box: ({ c = "blue" }) => [STATIONS[c]!.boxes.length * 0.56, 1.2, 0.6],
     make(s, { c = "blue" }) {
-      const { body, high, boxes } = STATIONS[c] ?? STATIONS.blue!;
+      const { body, high, boxes, lid } = STATIONS[c] ?? STATIONS.blue!;
       const w = 0.56;
       iron(s, "#17191b").at(0, -0.03, 0).box(boxes.length * w - 0.04, 0.09, 0.5, 0.006);
-      boxes.forEach(([tone, label], i) => wasteBox(s, (i - (boxes.length - 1) / 2) * w, w, high, body, tone, label));
+      boxes.forEach(([tone, label], i) => wasteBox(s, (i - (boxes.length - 1) / 2) * w, w, high, body, tone, label, lid));
       cap(s, 0, high, -0.12, boxes.length * w - 0.04, 0.3, 0, 0.9);
     },
   },
@@ -263,10 +268,22 @@ export const THINGS: Record<string, Kind> = {
       roundCap(s, 0, 0.57, 0, 0.46, 0.9);
     },
   },
-  /** Square tubs by the science doors. */
+  /** Square tubs by the science doors; "steel" is a dark metal one on timber blocks, narrower at its foot. */
   tub: {
     far: 180, box: ({ n = 1.1 }) => [n, 0.7, n], turns: true,
-    make(s, { n = 1.1 }, season) {
+    make(s, { n = 1.1, c }, season) {
+      if (c === "steel") {
+        for (const x of [-0.27, 0.27]) board(s, "grey", x * n, 0, 0, 0.1, 0.1, n * 0.72);
+        s.use("tinted", "#2c3138", { rough: 0.5, metal: 0.3, dirt: 0.12 }).at();
+        bend(s, "tinted", () => s.box(n, 0.6, n, 0.008, 0.1), ([x, y, z]) => {
+          const k = 0.76 + 0.4 * (y - 0.1);
+          return [x * k, y, z * k];
+        });
+        s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.1, 0.006, n - 0.1, 0);
+        growing(s, 0.705, n * 0.4, season, "gold");
+        cap(s, 0, 0.7, 0, n, n);
+        return;
+      }
       cast(s, n, 0.75, n, -0.03, "#b7b0a3", -0.05);
       s.use("tinted", "#33281e", { rough: 0.95 }).at(0, 0.7005, 0).box(n - 0.16, 0.006, n - 0.16, 0);
       growing(s, 0.705, n * 0.4, season, "purple");
@@ -286,6 +303,18 @@ export const THINGS: Record<string, Kind> = {
           poster(s, -0.58 + (i % 5) * 0.23 + s.chance() * 0.04, 0.85 + Math.floor(i / 5) * 0.32 + s.chance() * 0.05, 0.032 + i * 0.0004, turn, w, h);
         }
       }
+    },
+  },
+  /** Pale board on one foot before a residence: its name on top, house notes below too small to read in the photograph. */
+  panel: {
+    far: 200, box: () => [1.1, 1.36, 0.12],
+    make(s, { t = "" }) {
+      s.use("tinted", "#cfc9b4", { rough: 0.55, dirt: 0.12 }).at().box(0.3, 0.32, 0.1, 0.006, -0.05).at(0, 0.25, 0).box(1.1, 1.1, 0.12, 0.008);
+      s.use("tinted", "#a9a294", { rough: 0.6, dirt: 0.1 }).at(0, 0.31, 0.0605).sheet(rect(-0.47, 0, 0.94, 0.5), 0.002);
+      cap(s, 0, 1.35, 0, 1.08, 0.12, 0, 0.6);
+      if (!s.near) return;
+      s.use("tinted", "#4c5a50").at(0, 1.1, 0.0625).text(t, 0.085, "centre", 0.23);
+      for (let i = 0; i < 3; i++) s.at(-0.42, 0.98 - i * 0.055, 0.0625).sheet(rect(0, 0, 0.5 + s.chance() * 0.3, 0.018), 0);
     },
   },
   /** Folding board on the ground in front of a door. */
