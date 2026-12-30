@@ -247,7 +247,8 @@ MOVED = [
     # Mapped on a corner, where half the door would hang in the air.
     ("CD", (-584.51, 224.44), (-582.5, 224.45), 180),
     ("CD", (-541.84, 217.05), (-542.2, 217.45), 135),
-    ("MTH", (313.77, 170.79), (312.04, 171.79), 150),
+    # Under the covered south corner, where the map has the entrance.
+    ("MTH", (313.77, 170.79), (311.62, 166.89), 241),
     # Guessed on a corner. The building models have their doors here.
     ("GR", (-787.85, -145.92), (-790.4, -145.9), 180),
     ("PP", (-983.33, 341.67), (-980.9, 341.7), 180),
