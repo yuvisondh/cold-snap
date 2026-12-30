@@ -31,11 +31,14 @@ export interface Look {
   /** Large soft blotches and run-off streaks. */
   blotch: number;
   streak: number;
-  /** 1: indoors, where openness is 0.2 or less, it looks freshly painted: no run-off, few blotches, little grain. */
+  /**
+   * 1: indoors, where openness is 0.2 or less, it looks freshly painted: no run-off, few blotches, little grain.
+   * 2: made for rooms. One even colour; walls wear only at the foot (blue) and at corners (green), see README. Kind "plain" only.
+   */
   tidy?: number;
   /** Colour under the surface where edges wear through. Without one, worn edges are only paler. */
   edge?: number;
-  /** Colour of mortar or joint sand in the deepest parts. */
+  /** Colour of mortar or joint sand in the deepest parts. In looks made for rooms: twice this, times the unit's own colour. */
   fill?: number;
   /** Fuzz seen at grazing angles. */
   fuzz?: number;
@@ -44,6 +47,16 @@ export interface Look {
 export type Kind = "plain" | "relief" | "polished" | "bark" | "skin" | "paint";
 
 const DIRT = vec3(0.105, 0.088, 0.066);
+/** Height of `concrete` on average. Looks for rooms take it instead of their grain, so that they stay as bright as `paint`. */
+const MEAN = 0.64;
+
+/** How fast a value grows per metre of `along`. Right where it depends on nothing else. */
+const slopeAlong = (value: F, along: F): F => {
+  const [across, down] = [dFdx(vec2(value, along)).toVar(), dFdy(vec2(value, along)).toVar()];
+  return across.x.mul(across.y).add(down.x.mul(down.y)).div(across.y.mul(across.y).add(down.y.mul(down.y)).max(1e-9)) as F;
+};
+/** Metres to where a value that grows this fast reaches 1. */
+const metresTo = (value: F, slope: F): F => value.oneMinus().div(slope.max(1e-4)) as F;
 
 /** The shared shader for hard surfaces. Numbers come from each material, so many looks use one program. */
 export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec3"> {
@@ -55,6 +68,9 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const e = look("e"); // edge colour, amount
     const f = look("f"); // fill colour, amount
     const layer = int(a.x);
+    // 1 for looks made for rooms, 0 for all others, which stay as they were.
+    const even = kind === "plain" ? d.w.sub(1).max(0).toVar() : float(0);
+    const inRooms = (value: F, there: F | number): F => (kind === "plain" ? mix(value, there, even) : value);
 
     const coord = surfaceUv().toVar();
     const wear = surfaceWear().toVar();
@@ -107,18 +123,23 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     const row = coord.y.div(c.y).floor();
     const cell = vec2(coord.x.div(c.x).add(row.mul(c.w)), coord.y.div(c.y)).toVar();
     const lot = hash(cell.x.floor().add(cell.y.floor().mul(157)).add(20000)).toVar();
-    const tidy = d.w.mul(smoothstep(0.3, 0.2, wear.r)).toVar();
+    const tidy = (kind === "plain" ? d.w.min(1) : d.w).mul(smoothstep(0.3, 0.2, wear.r)).toVar();
     // Pale walls are kept clean: stone grain close up, an even white from across a lawn.
     const pale = (kind === "plain" ? smoothstep(0.42, 0.6, luminance(tint)) : float(0)).toVar();
     const calm = tidy.mul(0.67).max(pale.mul(smoothstep(2, 12, away).mul(0.38).add(0.5))).toVar();
-    const colour = tint.mul(mix(grain.r.mul(2), float(1), calm)).toVar();
-    colour.mulAssign(lot.sub(0.5).mul(d.x).add(1));
+    const colour = tint.mul(mix(grain.r.mul(2), float(1), inRooms(calm, 1))).toVar();
+    // The soft light of rooms hardly shows a bump, so close up the grain there is shaded by its slope, as from a lamp above. Slopes make no clouds:
+    // over any larger piece they come to nothing.
+    if (kind === "plain") colour.mulAssign(grain.g.mul(0.6).add(grain.b.mul(0.8)).sub(0.7).mul(a.z).mul(even).mul(smoothstep(4, 1.5, away)).mul(1.2).add(1));
+    const pixel = coord.fwidth();
+    // Tiles finer than a pixel would flicker, so far away they all take the mean.
+    colour.mulAssign(lot.sub(0.5).mul(inRooms(d.x, d.x.mul(smoothstep(0.5, 0.12, pixel.x.max(pixel.y).div(c.x))))).add(1));
     const nearby = smoothstep(60, 12, away).toVar();
     const tone = vast.r.sub(0.5).mul(1.1).add(broad.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.5).mul(nearby));
     const blotch = d.y.mul(tidy.max(pale).mul(-0.75).add(1)).toVar();
     colour.mulAssign(tone.mul(blotch).mul(2).add(1));
     const warmth = mix(vec3(1.035, 1, 0.95), vec3(0.97, 1, 1.035), vast.g.mul(0.6).add(broad.r.mul(0.4)).add(lot.sub(0.5).mul(0.6)).clamp(0, 1));
-    colour.mulAssign(mix(warmth, vec3(1), tidy.max(pale).mul(0.75)));
+    colour.mulAssign(mix(warmth, vec3(1), inRooms(tidy.max(pale).mul(0.75), 1)));
 
     if (kind === "polished") {
       // Terrazzo: broken stone ground flat. A chip is a gravel stone cut through; the picture's brightness picks its colour.
@@ -140,22 +161,31 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
 
     // Joints: from the picture's deepest parts, or drawn between units.
     const near = cell.fract().mul(c.xy);
-    const gap = near.x.min(c.x.sub(near.x)).min(near.y.min(c.y.sub(near.y)));
-    const soft = coord.fwidth().length().max(0.0008);
-    const joint = smoothstep(c.z.mul(0.5).add(soft), c.z.mul(0.5).sub(soft), gap).mul(c.z.div(soft.mul(2)).clamp(0, 1));
+    const [side, end] = [near.x.min(c.x.sub(near.x)), near.y.min(c.y.sub(near.y))];
+    const line = (gap: F, soft: F): F => smoothstep(c.z.mul(0.5).add(soft), c.z.mul(0.5).sub(soft), gap).mul(c.z.div(soft.mul(2)).clamp(0, 1));
+    // In rooms a joint is averaged over exactly the width of a pixel, in each direction by itself. So thin joints keep their weight, those that
+    // run away from the viewer stay sharp, and far away all go over to their mean without a flicker.
+    const upTo = (x: F, size: F): F => x.div(size).floor().mul(c.z).add(x.sub(x.div(size).floor().mul(size)).min(c.z));
+    const share = (x: F, size: F, over: F): F => upTo(x.add(c.z.add(over).mul(0.5)), size).sub(upTo(x.add(c.z.sub(over).mul(0.5)), size)).div(over);
+    const thin = kind === "plain" ? share(near.x, c.x, pixel.x.max(0.0008)).max(share(near.y, c.y, pixel.y.max(0.0008))) : float(0);
+    const joint = inRooms(line(side.min(end), pixel.length().max(0.0008)), thin);
     const deep = smoothstep(0.5, 0.3, grain.a).mul(step(c.z, 0.0001)).max(joint);
-    colour.assign(mix(colour, f.rgb.mul(mid.g.mul(0.3).add(0.85)), deep.mul(f.w)));
+    // In rooms the fill goes by the unit's own colour: joints are darker than any tile, the bars of a ceiling a little lighter than its boards.
+    const sand = f.rgb.mul(mid.g.mul(0.3).add(0.85));
+    colour.assign(mix(colour, kind === "plain" ? mix(sand, tint.mul(f.rgb).mul(2), even) : sand, deep.mul(f.w)));
 
     // Finish drifts in proportion: the same step that is lost on concrete makes clouds on a coated panel. Smudges show only close up.
-    const rough = b.x.mul(mid.r.sub(0.5).mul(smoothstep(20, 4, away).mul(0.2).add(0.05)).add(1)).add(grain.a.oneMinus().mul(0.06)).toVar();
+    const rough = b.x.mul(mid.r.sub(0.5).mul(inRooms(smoothstep(20, 4, away).mul(0.2).add(0.05), 0)).add(1)).add(inRooms(grain.a, MEAN).oneMinus().mul(0.06)).toVar();
+    if (kind === "plain") rough.addAssign(joint.mul(even).mul(0.35));
     const metal = b.y.mul(deep.mul(f.w).oneMinus()).toVar();
 
     // Shoes dull the polish along the middle of a floor and leave faint scuffs.
     if (kind === "polished") rough.assign(b.x.add(smoothstep(0.35, 0.75, broad.g).mul(0.12)).add(smoothstep(0.6, 0.8, mid.b).mul(0.08)).add(deep.mul(0.3)));
 
     // Edges wear through first where the grain stands proud. Paint can go altogether; the rest only in chips.
-    const reach = kind === "paint" ? wear.g : wear.g.mul(wear.g).mul(0.72);
-    const worn = smoothstep(0.42, 0.72, reach.add(mid.g.sub(0.5).mul(0.85)).add(grain.a.sub(0.5).mul(0.25)).mul(step(0.01, wear.g))).toVar();
+    const chips = wear.g.mul(wear.g).mul(0.72);
+    const reach = kind === "paint" ? wear.g : kind === "plain" ? mix(chips, smoothstep(0.06, 0, metresTo(wear.g, slopeAlong(wear.g, coord.x).abs())), even) : chips;
+    const worn = smoothstep(0.42, 0.72, reach.add(mid.g.sub(0.5).mul(0.85)).add(grain.a.sub(0.5).mul(0.25)).mul(step(0.01, inRooms(wear.g, reach)))).toVar();
     if (kind === "paint") Discard(worn.greaterThan(0.6));
     colour.assign(mix(colour, mix(colour.mul(1.3).add(0.015), e.rgb.mul(mid.r.mul(0.5).add(0.75)), e.w), worn.mul(0.75)));
     rough.assign(mix(rough, float(0.8), worn.mul(0.4)));
@@ -164,16 +194,32 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     // runs down from it in streaks, faint on pale walls. Where it grows downwards it is splash from the ground, a plain soft band.
     const streaks = smoothstep(0.42, 0.95, runs.b.mul(0.8).add(broad.r.mul(0.25))).mul(nearby.mul(0.6).add(0.4)).toVar();
     const few = smoothstep(0.42, 0.8, runs.r).mul(smoothstep(0.3, 0.7, vast.b).mul(0.7).add(0.3));
-    const [across, down] = [dFdx(vec2(wear.b, positionWorld.y)).toVar(), dFdy(vec2(wear.b, positionWorld.y)).toVar()];
-    const rise = across.x.mul(across.y).add(down.x.mul(down.y)).div(across.y.mul(across.y).add(down.y.mul(down.y)).max(1e-9));
+    const rise = slopeAlong(wear.b, positionWorld.y).toVar();
     const below = smoothstep(0.005, 0.03, rise).mul(smoothstep(0.1, 0.35, wear.b));
-    const grime = wear.b.mul(0.3).add(below.mul(streaks).mul(few).mul(d.z).mul(2.5).mul(tidy.max(pale.mul(0.65)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
+    let dirt: F = wear.b;
+    if (kind === "plain") {
+      // In rooms, walls have a grey rim along the skirting from mops, and up to 0.3 m the marks of shoes. Floors show slush and ceilings
+      // water stains, but not the slight dirt that differs from corner to corner and would look like clouds.
+      const foot = metresTo(wear.b, rise.negate()).toVar();
+      const scuffs = float(0).toVar();
+      If(even.greaterThan(0).and(up.abs().lessThan(0.5)).and(foot.lessThan(0.34)), () => {
+        // Leaning a little, so that the pattern comes back at another height each time.
+        const lean = (p: V2): V2 => vec2(p.y.add(p.x.mul(0.083)), p.x).mul(LAYERS.noise[1] / 0.55);
+        const marks = tex.layer("noise", lean(place), lean(dx.div(a.y)), lean(dy.div(a.y))).b;
+        const many = smoothstep(0.34, 0.03, foot).mul(smoothstep(0.4, 0.65, mid.r).mul(0.65).add(0.35));
+        scuffs.assign(smoothstep(0.68, 0.75, marks.add(many.sub(1).mul(0.22))).mul(smoothstep(0.32, 0.22, foot)).mul(2.2));
+        scuffs.addAssign(smoothstep(0.13, 0, foot).mul(mid.g.mul(0.4).add(0.24)));
+      });
+      const spilt = wear.b.sub(0.2).max(0).mul(1.25).mul(step(0.5, up.abs()));
+      dirt = inRooms(wear.b, scuffs.add(spilt).add(0.1));
+    }
+    const grime = dirt.mul(0.3).add(below.mul(streaks).mul(few).mul(d.z).mul(2.5).mul(tidy.max(pale.mul(0.65)).oneMinus())).add(wear.r.oneMinus().mul(0.14)).clamp(0, 0.9).toVar();
     colour.assign(mix(colour, colour.mul(0.35).add(DIRT.mul(0.45)), grime));
     colour.mulAssign(wear.r.mul(0.2).add(0.8));
     rough.assign(mix(rough, float(0.9), grime.mul(0.7)));
     metal.mulAssign(grime.mul(0.7).oneMinus());
 
-    const slopes = grain.gb.sub(0.5).mul(a.z).mul(calm.oneMinus()).toVar();
+    const slopes = grain.gb.sub(0.5).mul(a.z).mul(inRooms(calm, 0).oneMinus()).toVar();
     const n = plain.add(t.mul(slopes.x.mul(2))).add(bi.mul(slopes.y.mul(2))).normalize().toVar();
 
     if (kind !== "skin") {
@@ -213,7 +259,7 @@ export function solidGraph(tex: Sampler, kind: Kind, laptop: boolean): Node<"vec
     out.rough.assign(rough.clamp(0.04, 1));
     out.metal.assign(metal.clamp(0, 1));
     out.normal.assign(n);
-    out.open.assign(wear.r.mul(0.25).add(0.75).mul(grain.a.mul(0.2).add(0.8)));
+    out.open.assign(wear.r.mul(0.25).add(0.75).mul(inRooms(grain.a, MEAN).mul(0.2).add(0.8)));
     return colour.clamp(0.012, 0.9);
   })();
 }

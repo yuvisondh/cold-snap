@@ -16,6 +16,8 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 | Relief (parallax) | Brick, stone, pavers and gravel within 9 to 14 m; one step only on phones |
 | Edge wear, streaks, dark corners | Boxes and panels on the board, driven by vertex green, blue and red. Blue is dirt: where it grows towards the top of a piece (sill, ledge, coping) rain streaks run down from there, faint on pale walls; where it grows downwards it is splash, a plain band |
 | Rooms | Vertex red of 0.2 or less means indoors: no frost, snow or rain; `paint` and `ceiling` also lose run-off marks and most blotches and grain (`tidy`) |
+| Even paint in rooms | `wallpaint`, for walls and ceilings: one colour without clouds, fine roller grain within about 1 m, a grey rim and shoe marks in the lowest 0.3 m, chips along corners. Hallways of Kinesiology B; `&row=3` |
+| Floor tiles in rooms | `floortile`: squares of 0.3 m with joints of 3 mm, slight differences from tile to tile, a soft shine. Joints are averaged over exactly one pixel, in each direction by itself, so they stay thin nearby and go over to an even floor far away without a flicker. Hallways of Science Theatres; `&row=3` |
 | Light inside the material | Snow (blue shadows), leaves against the sun, skin, ice: board `&row=2` |
 | Fuzz | `fabric` and `carpet` brighten towards their outline |
 | Puddles | `view=student-centre&weather=rain`: mostly 0.3 to 3 m wide, in dips, sunk slabs, along curbs and at drains; ripples and rings bend the shared mirror of `lighting`; phones reflect only the sky |
@@ -48,6 +50,13 @@ See everything: `?only=materials&board=1`. Add `&row=0..3` or `&row=facade` for 
 - `ground.ts`, `glass.ts` and `natural.ts` hold the special ones.
 
 Vertex red of 0.2 or less means indoors or fully covered: no rain, snow or frost.
+
+`wallpaint` and `floortile` are rows of the common shader made for rooms (`tidy: 2`): one even colour, and no pipeline of their own. They show no wear unless the mesh asks for it:
+
+- **Foot of a wall:** blue 1 at the corners on the floor, 0 at the next ones above. The shader works out the metres from the slope, so the wall may be cut at any height.
+- **Edge of a wall:** green 1 at the corner that people brush against, 0 at the next one along the wall. `u` runs along the wall in metres.
+- **Floors and ceilings:** blue over 0.2 is slush or a water stain. Less is not shown.
+- Blue or green that is the same all over a wall is not shown either.
 
 ## What a copy can change
 

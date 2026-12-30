@@ -10,7 +10,7 @@ const SHOWN = [
   ["brick", "concrete", "precast", "stucco", "stone", "tile", "paint#2f6fa8", "wood", "metal", "metal#c8102e"],
   ["glass", "glass#1d3f7a", "curtainwall", "roof", "gravel", "paving", "asphalt", "bark", "bark#e8e4da", "fence"],
   ["rubber", "plastic#d8a020", "fabric#5a3040", "skin", "skin#5a3826", "snow", "ice", "water", "leaf", "lamp"],
-  ["terrazzo", "terrazzo#6f7470", "ceiling", "carpet", "carpet#5a2f33", "light", "mesh", "fence"],
+  ["terrazzo", "terrazzo#6f7470", "ceiling", "carpet", "carpet#5a2f33", "light", "mesh", "fence", "wallpaint", "floortile"],
 ];
 const STEP = 2.6;
 

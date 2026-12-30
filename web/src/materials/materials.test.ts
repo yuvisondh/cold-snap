@@ -45,6 +45,27 @@ test("there are fewer than 25 shader programs", () => {
   expect(graphs.size).toBeLessThan(25);
 });
 
+test("painted walls and floor tiles for rooms use the shader and the pipeline that ceilings have already", () => {
+  const state = ({ colorNode, maskNode, side, transparent, polygonOffset }: ReturnType<typeof library>) => ({ colorNode, maskNode, side, transparent, polygonOffset });
+  for (const family of ["wallpaint", "floortile"]) {
+    expect(FAMILIES).toContain(family);
+    expect(state(library(`${family}#vertex`)), family).toEqual(state(library("ceiling#vertex")));
+  }
+  expect(library("floortile#8f6d55").color.getHex()).toBe(0x8f6d55);
+});
+
+test("only looks made for rooms are drawn in one even colour, and the older ones keep their numbers", () => {
+  const even = Object.keys(LOOKS).filter((family) => (LOOKS[family]!.tidy ?? 0) > 1);
+  expect(even.sort()).toEqual(["floortile", "wallpaint"]);
+  for (const family of even) expect(LOOKS[family]!.blotch + LOOKS[family]!.streak, family).toBe(0);
+  // Outdoors `tile` clads walls and `paint` marks the ground.
+  expect(LOOKS["tile"]!.units).toEqual([0.2, 0.1, 0.004, 0]);
+  expect(LOOKS["paint"]!.kind).toBe("paint");
+  const [width, height, joint] = LOOKS["floortile"]!.units!;
+  expect([width, height]).toEqual([0.3, 0.3]);
+  expect(joint).toBeLessThanOrEqual(0.003);
+});
+
 test("base colours stay between fresh asphalt and fresh snow", () => {
   for (const [family, { colour, edge }] of Object.entries(LOOKS)) {
     for (const hex of [colour, edge ?? colour]) {
