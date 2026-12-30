@@ -38,6 +38,8 @@ class Rooms:
         self.shapes = [make_valid(Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2])))) for p in indoor["pieces"]]
         self.levels = [[p["y"]] if "y" in p else [p["slope"][2], p["slope"][5]] for p in indoor["pieces"]]
         self.tree = STRtree(self.shapes)
+        self.walls = [LineString([w[1:3], w[3:5]]) for w in indoor["walls"] if w[5] < 2]  # not openings and steps
+        self.borders = STRtree(self.walls)
 
     def near(self, x, z, reach):
         """Those within some metres whose floor is about as high as the ground here."""
@@ -47,9 +49,9 @@ class Rooms:
         return [self.shapes[i] for i in found if min(self.levels[i]) - LEVEL < level < max(self.levels[i]) + LEVEL]
 
     def cut(self, line):
-        """A spot where a line crosses one of them, or None."""
-        spots = (line.intersection(self.shapes[i]).centroid for i in self.tree.query(line, predicate="crosses"))
-        return next((p for p in spots if self.near(p.x, p.y, 0)), None)
+        """A spot where a line goes through one of their walls, or None."""
+        spots = (line.intersection(self.walls[i]).centroid for i in self.borders.query(line, predicate="crosses"))
+        return next((p for p in spots if self.near(p.x, p.y, 0.05)), None)
 
 
 def around(start, goal, solid):
@@ -81,12 +83,14 @@ def around(start, goal, solid):
 
 
 def straight(path, middle, way):
-    """Whether a line already goes through the middle of a door, and leaves it without brushing its sides."""
+    """Whether a line already goes out through the middle of a door, and leaves it without brushing its sides."""
     at = path.project(Point(middle))
     if path.distance(Point(middle)) >= BESIDE:
         return False
     beside = lambda p: abs((p.y - middle[1]) * way[0] - (p.x - middle[0]) * way[1])
-    return all(beside(path.interpolate(at + step)) < BESIDE for step in (0.3, 0.6, 0.9))
+    ahead = path.interpolate(at + 0.9)
+    outwards = (ahead.x - middle[0]) * way[0] + (ahead.y - middle[1]) * way[1] > 0
+    return outwards and all(beside(path.interpolate(at + step)) < BESIDE for step in (0.3, 0.6, 0.9))
 
 
 def through_doors(paths, openings, indoor, buildings, ground):
@@ -105,9 +109,9 @@ def through_doors(paths, openings, indoor, buildings, ground):
         line = [ends[0], *map(tuple, edge.get("pts", [])), ends[1]]
         inside = [bool(rooms.near(*p, 0)) for p in ends]
         if inside[0] == inside[1]:
-            # A line between two spots outside that cuts a corner of a room, away from its door, goes round the building.
+            # A line between two spots outside that goes through a wall of a room goes round the building.
             spot = None if inside[0] else rooms.cut(LineString(line))
-            if spot and min(math.dist((d["x"], d["z"]), (spot.x, spot.y)) for d in doors) > 2:
+            if spot:
                 solid = unary_union([*(prints[i] for i in houses.query(spot.buffer(30))), *rooms.near(spot.x, spot.y, 30)])
                 ways = around(*ends, solid.buffer(CLEAR, join_style="mitre").difference(unary_union([Point(p).buffer(CLEAR + 0.4) for p in ends])))
                 old, length = edge["m"], round(sum(map(math.dist, ways, ways[1:])), 2) if ways else math.inf
