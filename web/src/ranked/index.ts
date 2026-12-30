@@ -5,6 +5,6 @@ export { added, readList, taught, type Answer, type Lesson, type Question } from
 export { drawName } from "./names";
 export { afterwards, ahead, endOfClock, foundIn, GRACE, practice, secondsUsed, YES } from "./past";
 export { live, RankedError, server, type Play } from "./play";
-export { ADDED, expected, kept, learned, pointsFor, ranked, VERSION } from "./points";
+export { ADDED, expected, kept, learned, limited, pointsFor, ranked, VERSION } from "./points";
 export { SAMPLE } from "./sample";
 export { marker, type Mark } from "./words";

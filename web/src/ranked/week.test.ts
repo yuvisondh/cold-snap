@@ -113,6 +113,13 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await one.join(); await game.playAll(one, "zqusual");
     for (let q = 0; q < 5; q++) await takeOut(game.store, bad, q, true, game.time.now);
     expect((await one.today()).round).toMatchObject({ finished: true, points: 0, place: null });
+    // Nobody can begin a cancelled day. Whoever had begun still sees what happened.
+    const late = game.player();
+    await late.join();
+    expect(await late.today()).toMatchObject({ buildings: null, round: null });
+    expect(await late.post("round", { clock: true })).toEqual({ error: "closed" });
+    expect((await one.today()).buildings).toHaveLength(5);
+    expect(await one.post("round", { clock: true })).toMatchObject({ day: bad, finished: true });
     expect((await one.board()).today).toMatchObject({ players: 0, lines: [], out: ["MSC", "BI", "SS", "ES", "AB"] });
     game.time.now = morningAfter(bad);
     const { before, week } = await one.board();
