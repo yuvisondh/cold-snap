@@ -8,6 +8,8 @@ below is not what it stands on, c colour or version, t words, s when it is out: 
 Only positions were read off the pictures. No picture, or part of one, is in this repository.
 """
 
+import math
+
 # Rules place nothing inside these circles: here everything is known, or looked at and left out on purpose.
 STUDIED = [
     (76, 34, 17), (40, -1, 15), (57, -16, 9), (72, 60, 15), (86, 60, 17), (72, -42, 13), (51, -49, 7), (113, 10, 12), (95, -92, 15),
@@ -117,14 +119,32 @@ SCIENCE = [
     ("bench_back", 2.0, -135.3, 181, 3, dict(c="grey")),
 ]
 
+# Forecourt of the energy building (EEEL), from four photographs: about 2011, a summer evening, a winter day and a November day
+# after 2018. Two cameras are solved with a free middle of the picture; both put the pale rock at the same place within 0.1 m.
+ENERGY = [
+    # Pieces of brick vaults in the two beds. Five show in the evening picture. Places within about 2 m, between the City's trees and
+    # off the walking lines; how each is turned is mostly a guess.
+    ("vault", -59.5, -311.3, 193, 3, dict(n=2.4)), ("vault", -31.2, -312.1, 280, 3, dict(n=2)), ("vault", -30.8, -309.95, 280, 3, dict(n=2)),
+    ("vault", -27.4, -311.3, 205, 2, dict(n=2.4)),
+    ("stone", -66.9, -319.5, 200, 4, dict(n=1.7, w=1.75, c="#b3a68f")),
+    ("stone", -71.2, -311.3, 60, 4, dict(n=1.15, w=0.7, c="#3b4047")), ("stone", -67.4, -310.6, 130, 3, dict(n=1.2, w=0.6, c="#3f444a")),
+    # Long benches on both sides of the walk, their backs to the beds. Two more, west of the last one, are left out: a walking line
+    # runs through their place.
+    ("quad_bench", -69.1, -314.4, 0, 3, {}), ("quad_bench", -66.6, -315.15, 0, 3, dict(c="back")), ("quad_bench", -64.3, -315.7, 0, 3, dict(c="back")),
+    ("quad_bench", -69.9, -319.55, 180, 3, dict(c="back")),
+    # What grows in it in summer is a guess.
+    ("tub", -41.2, -314.5, 75, 3, dict(n=0.96, c="steel")),
+]
+
 EDUCATION = [
     # Court between the education blocks, 9 July 2025: red chairs along the wall.
     ("red_chair", 201.4, 122.6, 66, 4, dict(s="warm")), ("red_chair", 202.2, 124.0, 60, 4, dict(s="warm")), ("red_chair", 204.0, 126.6, 330, 4, dict(s="warm")),
 ]
 
 HOMES = [
-    # Cascade Hall: a pair of boxes on each side of the porch. Olympus Hall: one bin and a small rack by the porch.
-    ("bins", -583.5, 229.3, 180, 3, dict(c="pair")), ("bins", -591.2, 229.3, 180, 3, dict(c="pair")),
+    # Cascade Hall: a pair of boxes on each side of the porch, and a name board by the eastern one. The scale is that of the porch,
+    # 6 m wide on the plan of the model: within half a metre. Olympus Hall: one bin and a small rack by the porch.
+    ("bins", -581.6, 229.5, 180, 4, dict(c="pair")), ("bins", -593.9, 229.7, 180, 4, dict(c="pair")), ("panel", -583.3, 229.0, 180, 4, dict(t="CASCADE HALL")),
     ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -449.0, 310.5, 15, 3, dict(n=3, c="black")),
     # Drums of gravel concrete at the older halls: by the canopy posts of the Dining Centre, and on both sides of the way to Rundle Hall.
     ("bin", -318.1, 199.0, 327, 3, dict(c="cast")), ("bin", -324.89, 204.01, 327, 3, dict(c="cast")),
@@ -132,6 +152,20 @@ HOMES = [
     # Yamnuska Hall, court between the western wings: benches on pale concrete feet, three with a back (camera solved, 1 to 2 m).
     ("quad_bench", -598.1, 314.9, 180, 3, dict(c="back")), ("quad_bench", -582.4, 316.3, 180, 3, dict(c="back")), ("quad_bench", -573.4, 315.8, 270, 3, {}),
     ("quad_bench", -574.2, 331.7, 270, 3, dict(c="back")), ("quad_bench", -581.9, 332.1, 0, 3, {}),
+]
+
+# Tennis courts and playing fields west of the Oval, from one photograph taken from the air in summer. Its camera is solved with the
+# corners of the courts and the lines of the soccer field: within 3 m. Heights are measured against the hoops, whose rings hang at
+# 3.05 m. The courts, nets and soccer field are mapped, see SPORT_RUNS.
+HOOPS = [(-600.5, 133.8, 90), (-600.5, 157.0, 90), (-562.4, 133.8, 270), (-562.4, 157.0, 270)]
+SPORT = [
+    *[("hoop", x, z, h, 4, {}) for x, z, h in HOOPS], *[("lane", x, z, h, 3, {}) for x, z, h in HOOPS],
+    # One more behind the northern court and two behind the southern one, without painted lanes. A tree hides the north-west corner.
+    ("hoop", -570.0, 117.1, 180, 3, {}), ("hoop", -569.5, 175.5, 0, 3, {}), ("hoop", -589.0, 175.5, 0, 3, {}),
+    # Floodlights: three round the courts, one beside the soccer field, three in a row south of it. The photograph cuts off the last one.
+    ("mast", -601.7, 176.8, 34, 4, dict(n=10, c="steel")), ("mast", -561.2, 115.9, 214, 4, dict(n=10, c="steel")), ("mast", -594.9, 180.1, 22, 2, dict(n=10, c="steel")),
+    ("mast", -622.0, 92.0, 337, 3, dict(n=19)), ("mast", -613.5, 129.0, 180, 4, dict(n=15)), ("mast", -645.6, 129.0, 180, 4, dict(n=15)), ("mast", -675.3, 128.5, 180, 2, dict(n=15)),
+    ("bin", -600.35, 136.9, 90, 3, dict(c="drum")), ("bin", -561.5, 168.1, 270, 3, dict(c="drum")),
 ]
 
 # Red garden chairs, more than 200 of them since April 2026, "in high-traffic areas" (University news, 29 April 2026).
@@ -145,7 +179,38 @@ RED_CHAIRS = [
     (300, 62, 3), (196, -14, 2), (-326, 186, 4), (-376, 214, 3), (-214, 96, 2), (-52, 84, 3),
 ]
 
-THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *EDUCATION, *HOMES]
+THINGS = [*SWANN_MALL, *LANDMARKS, *QUAD, *ENGINEERING, *STUDENT_CENTRE, *SCIENCE, *ENERGY, *EDUCATION, *HOMES, *SPORT]
+
+# Tennis courts: middle of each and direction. Lines and nets have the usual measures. Those west of the Oval show in a photograph, too
+# small to measure; of the eight beside the Volleydome only the map tells.
+TENNIS = [(-580.1, z, 0) for z in (124.35, 138.55, 152.75, 166.65)] + [(x, z, 62.8) for x, z in (
+    (339.52, 460.71), (351.48, 454.64), (363.44, 448.57), (375.4, 442.49), (387.38, 436.4), (399.28, 430.36), (411.21, 424.31), (423.17, 418.24))]
+
+
+def across(x, z, h):
+    """The two posts of a net over the middle of a court."""
+    ox, oz = -6.4 * math.sin(math.radians(h)), 6.4 * math.cos(math.radians(h))
+    return [(round(x - ox, 2), round(z - oz, 2)), (round(x + ox, 2), round(z + oz, 2))]
+
+
+
+def soccer(x, z, h, long, wide):
+    """Lines and goals of a soccer field with the usual measures of its areas. h is the direction of its long axis."""
+    ex, ez = math.sin(math.radians(h)), -math.cos(math.radians(h))
+    on = lambda a, b: (round(x + ex * a - ez * b, 2), round(z + ez * a + ex * b, 2))
+    l, w = long / 2, wide / 2
+    lines = [[on(-l, w), on(l, w)], [on(-l, -w), on(l, -w)], [on(0, -w), on(0, w)], [on(9.15 * math.cos(math.tau * i / 64), 9.15 * math.sin(math.tau * i / 64)) for i in range(65)]]
+    for end in (-1, 1):
+        lines.append([on(end * l, -w), on(end * l, w)])
+        for deep, half in ((16.5, 20.16), (5.5, 9.16)):
+            inner = end * (l - deep)
+            lines += [[on(end * l, -half), on(inner, -half)], [on(end * l, half), on(inner, half)], [on(inner, -half), on(inner, half)]]
+    return [("field_line", p, 4, dict(s="warm")) for p in lines], [on(l, 0), on(-l, 0)]
+
+
+# Field 2. The areas and the circle fit the photograph within 2 m. Its touchlines are nearer to the middle than on the map: 58 m apart, not
+# 62. No arcs show at the penalty areas. The western goal is outside the picture.
+FIELD, GOALS = soccer(-631.4, 57.35, 67, 93.3, 58)
 
 # Positions of these come from OpenStreetMap and are written to data/osm/, some moved up to a metre off a walking line.
 # How they look and which way they face was studied.
@@ -157,6 +222,10 @@ MAPPED = [
     # plaza of the City's map, seen from the end in one and from the front in the other.
     ("colonnade", 95.5, -95.0, 148, 4, {}),
     ("olympic_arch", -192.1, 64.24, 90, 5, {}),
+    # Two works before the energy building; the map has the vault as one point, about a metre from here. It is the largest.
+    ("cloak", -69.1, -312.5, 180, 5, {}), ("vault", -54.0, -312.15, 193, 4, dict(n=2.4, w=2.8)),
+    *[("court", x, z, h, 5, {}) for x, z, h in TENNIS],
+    ("goal", *GOALS[0], 247, 4, dict(s="warm")), ("goal", *GOALS[1], 67, 2, dict(s="warm")),
     ("deck_bench", -110.82, 73.29, 335, 5, {}), ("deck_bench", -114.0, 75.09, 335, 5, {}), ("deck_bench", -122.98, 80.36, 335, 5, {}),
     ("deck_bench", -107.2, 66.4, 270, 5, {}), ("deck_bench", -116.4, 64.75, 180, 5, {}), ("deck_bench", -118.81, 64.7, 180, 5, {}),
     # Study patio by the Dining Centre (built 2024, photographs of October 2024): stones at its north-east end, two sets
@@ -166,6 +235,16 @@ MAPPED = [
     ("path_light", -355.7, 219.9, 0, 4, {}), ("path_light", -358.5, 223.7, 0, 4, {}), ("path_light", -361.2, 227.5, 0, 4, {}), ("path_light", -358.6, 232.6, 0, 3, {}),
 ]
 
+# Mapped things that are something else in photographs: where on the map, kind, extra. The kerb before the energy building has
+# three steel posts at the crossing; what the map calls bollards on both sides of it are stones. `at` moves one off a walking line.
+KNOWN_AS = [
+    ((-66.4, -307.8), "stone", dict(n=1.0, w=0.72, c="#8d857a")), ((-61.8, -307.8), "stone", dict(n=0.85, w=0.6, c="#7d7468")),
+    ((-57.0, -307.9), "stone", dict(n=0.95, w=0.68, c="#8a8175")), ((-52.4, -308.0), "stone", dict(at=(-53.3, -307.9), n=0.8, w=0.55, c="#6f675d")),
+    ((-47.3, -307.9), "stone", dict(n=0.8, w=0.6, c="#7d7468")), ((-36.7, -307.8), "stone", dict(at=(-37.65, -307.9), n=0.6, w=0.42, c="#66543f")),
+    ((-31.6, -307.7), "stone", dict(at=(-30.6, -307.6), n=0.75, w=0.5, c="#4b4a4a")),
+    ((-57.6, -319.6), "quad_bench", {}), ((-24.9, -319.6), "quad_bench", {}),
+]
+
 # Rails and fences: kind, points, how sure, extra. `y` is the height of what they stand on at every point.
 RUNS = [
     # Sides of the raised walk to Professional Faculties, along the City's parapets, standing on its paving (`decks` in data/osm/streets.json).
@@ -173,12 +252,16 @@ RUNS = [
     ("bridge", [(85.0, 43.9), (98.4, 66.95)], 5, dict(y=[0.1, 1.23])),
     # Low wall round the north-west side of the plaza with the white columns, along its edge on the City's map.
     ("seat_wall", [(86.25, -92.3), (86.4, -93.0), (87.55, -94.8), (92.4, -99.35), (93.45, -100.0), (96.8, -101.3), (98.95, -102.1)], 3, {}),
+    # Wire fence round the tennis courts along the edge of the City's asphalt, open where the path arrives. 3.7 m high in the photograph,
+    # so 12 feet. A gate does not show.
+    ("tall_link", [(-562.05, 166.95), (-562.05, 175.95), (-600.85, 175.85), (-600.9, 116.65), (-562.05, 116.75), (-562.05, 165.45)], 4, {}),
     # Yellow rope behind the bicycles by the engineering doors.
     ("rope", [(-164.8, -221.9), (-157.0, -221.9)], 3, dict(s="winter")),
 ]
 
 # The same, with lines from OpenStreetMap: the pool in the quad and the foot bridge over it.
 MAPPED_RUNS = [
+    *[("tennis_net", across(*court), 5, {}) for court in TENNIS], *FIELD,
     # Boards 3 to 7 cm above the ground, so that no grass comes through.
     ("deck", [(-125.93, 80.37), (-109.63, 71.18)], 4, dict(w=3, y=[0.745, 0.625])),
     ("rim", [(-125.93, 80.37), (-109.63, 71.18), (-109.5, 65.02), (-122.19, 65.67)], 4, {}),
@@ -193,7 +276,19 @@ MAPPED_RUNS = [
 ]
 
 # Mapped fences that look different from what the map says: a point near their start, and the style.
-RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard")]
+RESTYLED = [((83.2, 68.9), "hand"), ((-179.2, -225.9), "guard"), ((-221.8, -225.8), "guard"), ((-173.8, -190.3), "guard"), ((-206.8, -179.0), "guard"),
+            ((439.4, 430.1), "tall_link")]  # Round eight tennis courts, as high as the one that a photograph shows.
 
-# Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none.
-STAIRS = [(76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, "")]
+# Handrails on mapped steps that are not the usual painted ones: middle of the steps, colour ("" is bare steel), or None for none,
+# then the colour of wire panels under the rail, then how many metres before the top the left and the right rail end.
+STAIRS = [
+    (76, 51, None), (78, 55, None), (81, 61, None), (82, 64, None), (73, 43, ""),
+    # West entrance of CCIT, dark red with a darker mesh, from the photograph: the steps, and the ramp for wheelchairs beside them. At
+    # the top the rail on the outside of the ramp meets the one on the steps, and the inner one ends at the wall of the porch.
+    (-336.9, -269.63, "#6e2722", "#45161a", (0.87, 0)), (-335.0, -291.47, "#6e2722", "#45161a", (2.35, -0.14)),
+]
+
+# Ground under works that stand in beds, so that nothing is planted through them: x, z, heading, width, length. A little less
+# than they cover, because without the bed there is grass.
+IN_BEDS = [(x, z, h, more.get("w", 2) - 0.1, more["n"] - 0.1) for k, x, z, h, _, more in (*ENERGY, *MAPPED) if k == "vault"] + [
+    (x, z, 0, 1.3, 1.3) for k, x, z, *_ in MAPPED if k == "cloak"]

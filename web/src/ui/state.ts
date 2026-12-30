@@ -1,11 +1,13 @@
-import type { Route, RouteOptions } from "../contracts";
+import type { Route, RouteOptions, Weather } from "../contracts";
 import type { Settings, World } from "../world/world";
 import { STATION, type Spot } from "./search";
+import { isCold } from "./words";
 
 export interface Saved extends Settings {
   /** "auto" follows daylight on campus: light glass by day, dark glass at night. */
   theme: "auto" | "day" | "night";
-  options: RouteOptions;
+  /** `indoors` is null until somebody wants it other than the weather has it. */
+  options: { indoors: boolean | null; stepFree: boolean };
   /** Has walked before, so the four keys need no showing. */
   hinted: boolean;
 }
@@ -14,13 +16,13 @@ const KEY = "cold-snap-ui";
 const FIRST: Saved = {
   quality: "auto", camera: "third", sound: 0.6, lookSpeed: 1, theme: "auto",
   reducedMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
-  options: { preferIndoor: false, stepFree: false },
+  options: { indoors: null, stepFree: false },
   hinted: false,
 };
 
 /** Anything unreadable or out of range falls back to the default. */
 export function readSaved(text: string | null): Saved {
-  let from: Partial<Saved> = {};
+  let from: Partial<Omit<Saved, "options">> & { options?: Partial<Saved["options"]> & { preferIndoor?: boolean } } = {};
   try { from = JSON.parse(text ?? "{}") ?? {}; } catch { /* damaged: use the defaults */ }
   const pick = <T,>(value: unknown, allowed: T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
   const number = (value: unknown, low: number, high: number, fallback: number) =>
@@ -32,7 +34,8 @@ export function readSaved(text: string | null): Saved {
     sound: number(from.sound, 0, 1, FIRST.sound),
     lookSpeed: number(from.lookSpeed, 0.2, 3, FIRST.lookSpeed),
     reducedMotion: pick(from.reducedMotion, [true, false], FIRST.reducedMotion),
-    options: { preferIndoor: from.options?.preferIndoor === true, stepFree: from.options?.stepFree === true },
+    // Before the weather had a say, "on" was the only thing anybody could have chosen.
+    options: { indoors: pick(from.options?.indoors, [true, false], from.options?.preferIndoor === true || null), stepFree: from.options?.stepFree === true },
     hinted: from.hinted === true,
   };
 }
@@ -50,6 +53,10 @@ export const state = {
   /** Room number typed with the building code. */
   room: null as string | null,
   route: null as Route | null,
+  /** Minutes that this way takes longer than the fastest, because it is cold out and nobody asked for either. */
+  longer: 0,
+  /** Calgary's weather, for as long as there is no 3D campus that shows one. */
+  weather: null as Weather | null,
   /** Why there is no route, and the one thing that helps. */
   problem: null as { text: string; fix: string; run: () => void } | null,
   /** The step being walked. */
@@ -75,5 +82,14 @@ export const touch = (): boolean => coarse?.matches ?? false;
 export const now = (): number => state.world?.time ?? Date.now();
 /** Where the person is, or null before 3D has started. */
 export const here = () => state.world?.player ?? null;
+/** Whether the weather that shows, or that somebody has just picked, sends people indoors. */
+export function coldOut(): boolean {
+  const weather = state.world ? state.world.weatherWish ?? state.world.weather : state.weather;
+  return !!weather && isCold(weather);
+}
+/** What ways are looked for by. */
+export const wishes = (): RouteOptions => ({ preferIndoor: saved.options.indoors ?? coldOut(), stepFree: saved.options.stepFree });
+/** Somebody turned the switch. Back where the weather has it, the weather decides again. */
+export const wantIndoors = (on: boolean): void => save({ options: { ...saved.options, indoors: on === coldOut() ? null : on } });
 export const startPoint = (): { x: number; z: number } => (state.from === "here" ? here() ?? STATION : state.from);
 export const startName = (): string => (state.from === "here" ? (here() ? "Where you are" : STATION.name) : state.from.name);

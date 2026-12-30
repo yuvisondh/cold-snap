@@ -78,19 +78,19 @@ export const strip = (route: Route): HTMLElement =>
   h("div", { class: "strip", role: "img", "aria-label": `${percent(route.indoorShare)} of the walk is inside` },
     ...route.steps.map((s) => h("i", { class: s.kind, style: `--share:${Math.max(1, s.seconds)}` })));
 
-/** What a step-free way cannot promise, in words. Other ways carry no such marks. */
-export const caveats = ({ steps, curbs }: Route): string =>
-  [steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
-export const caveat = (route: Route): HTMLElement | false => caveats(route) !== "" && h("p", { class: "quiet" }, caveats(route));
+/** What to know about a way before setting off: what staying warm costs, and what a step-free way cannot promise. */
+export const caveats = ({ steps, curbs }: Route, longer = 0): string =>
+  [longer > 0 && `${longer} min longer to stay warm.`, steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
+export const caveat = (route: Route, longer = 0): HTMLElement | false => caveats(route, longer) !== "" && h("p", { class: "quiet" }, caveats(route, longer));
 /** A way as it is read out to somebody who does not see it. */
-export const told = (name: string, route: Route): string => `${name}. ${minutes(route.seconds)}, ${metres(route.metres)}. ${caveats(route)}`.trim();
+export const told = (name: string, route: Route, longer = 0): string => `${name}. ${minutes(route.seconds)}, ${metres(route.metres)}. ${caveats(route, longer)}`.trim();
 
 const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
 
-export const place = ({ spot, room, seconds, route, trains, now, go, race, more }: {
-  spot: Spot; room: string | null; seconds: number | null; route: Route | null; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
+export const place = ({ spot, room, seconds, route, longer, trains, now, go, race, more }: {
+  spot: Spot; room: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route), route && caveat(route),
+  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route), route && caveat(route, longer),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), race && side("Race", race), go ? side("More", more) : main("More", more)));
 
@@ -123,10 +123,10 @@ export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): H
 export const way = ({ seconds, open }: { seconds: number; open: Run }): HTMLElement =>
   h("button", { type: "button", class: "cue way", onclick: open }, steer("arrow"), h("span", { class: "figure" }, walk(seconds)));
 
-export const pause = ({ seconds, spot, walking, walk: walkOn, more, end }: {
-  seconds: number; spot: Spot; walking: boolean; walk: Run | null; more: Run; end: Run;
+export const pause = ({ seconds, spot, hints, walking, walk: walkOn, more, end }: {
+  seconds: number; spot: Spot; hints?: HTMLElement | false; walking: boolean; walk: Run | null; more: Run; end: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, name(spot.name)), h("span", { class: "figure" }, walk(seconds))),
+  h("div", { class: "stack" }, h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, name(spot.name)), h("span", { class: "figure" }, walk(seconds))), hints,
     row(walkOn && main(walking ? "Stop" : "Walk me", walkOn), side("Steps", more), side("End", end)));
 
 /** Before 3D runs, people tap through the way themselves. */
