@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Vector3 } from "three/webgpu";
 import frame from "../../../data/city/terrain.json";
 import { Maker as Dresser, type Dressing } from "../dressing/maker";
+import { Barriers } from "../interiors/barriers";
 import { Floors, type Plan } from "../interiors/plan";
 import { Shell } from "../interiors/shell";
 import { solidsOf } from "../interiors/solids";
@@ -29,6 +30,7 @@ const dressing = new Dresser([read<Dressing>("city/dressing.json"), read<Dressin
 const kerbs = streets.plan(new Int8Array(0));
 export const plan = read<Plan>("osm/indoor.json");
 export const floors = new Floors(plan.pieces);
+export const walls = new Barriers(plan);
 const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0 });
 
 const UP = new Vector3(0, 1, 0);
@@ -61,7 +63,7 @@ export async function site(snow: number) {
   const heaped = (x: number, z: number) => heightAt(x, z) + heapHere(x, z);
   /** Top of whatever covers the ground. */
   const topAt = (x: number, z: number) => heightAt(x, z) + Math.max(snowAt(x, z), heapHere(x, z));
-  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: heapHere, solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt });
+  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: heapHere, solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt, walls });
   footing.snowAt = snowAt;
   footing.surveyAt = land;
   const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 6000);

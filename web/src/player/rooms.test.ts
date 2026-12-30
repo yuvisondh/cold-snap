@@ -1,0 +1,197 @@
+import { expect, test } from "vitest";
+import { Edge, heightOf } from "../interiors/plan";
+import { floors, heightAt, plan, site, walls } from "./site.testkit";
+import { nav, places, roofs } from "./walkers.testkit";
+import { PACE, type Walker } from "./walker";
+
+/** Indoor walls stop people wherever they come from: outdoors, a door, a staircase, or a jump on the map. */
+
+type Person = Awaited<ReturnType<typeof site>>["walker"];
+const FULL = { speed: 1, sprint: true };
+const byteOf = (dx: number, dz: number) => Math.round((Math.atan2(dx, -dz) / (2 * Math.PI)) * 256) & 255;
+const placeAt = (x: number, z: number, y: number) => plan.pieces[floors.under(x, z, y)]?.place ?? "a tunnel";
+const spot = ({ x, y, z }: Pick<Walker, "x" | "y" | "z">) => `${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`;
+
+/** Sprints one way and tells where the middle of the body went through an indoor wall, or null. */
+function sprint(walker: Person, angle: number, ticks: number, jump: (tick: number) => boolean = () => false): string | null {
+  for (let t = 0; t < ticks; t++) {
+    const { x, y, z } = walker;
+    walker.step({ angle, push: 15, pace: 2, jump: jump(t) }, FULL);
+    if (walls.between(x, z, walker.x, walker.z, y)) return spot({ x, y, z });
+  }
+  return null;
+}
+
+/** Walks straight from point to point. Returns whether the person got to the last one. */
+function goAlong(walker: Person, line: { x: number; z: number }[]): boolean {
+  let k = 0;
+  for (let t = 0; t < 420 && k < line.length; t++) {
+    const [dx, dz] = [line[k]!.x - walker.x, line[k]!.z - walker.z];
+    if (Math.hypot(dx, dz) < 0.4) k++;
+    else walker.step({ angle: byteOf(dx, dz), push: 15, pace: 1, jump: false }, FULL);
+  }
+  return k === line.length;
+}
+
+/** Whether any way leads from here to a place: half a second in 16 directions, always on from the closest spot so far. */
+function findWay(walker: Person, to: { x: number; z: number }): boolean {
+  const key = () => `${Math.round(walker.x * 3)},${Math.round(walker.z * 3)}`;
+  const here = () => ({ x: walker.x, y: walker.y, z: walker.z, left: Math.hypot(walker.x - to.x, walker.z - to.z) });
+  const found = new Set([key()]);
+  const todo = [here()];
+  while (todo.length && found.size < 2000) {
+    const { left, ...from } = todo.sort((a, b) => b.left - a.left).pop()!;
+    if (left < 1) return true;
+    for (let angle = 0; angle < 256; angle += 16) {
+      Object.assign(walker, from, { vx: 0, vy: 0, vz: 0, air: 0, grounded: true });
+      walker["lookAround"]();
+      for (let t = 0; t < 30; t++) walker.step({ angle, push: 15, pace: 1, jump: false }, FULL);
+      if (!found.has(key())) found.add(key()), todo.push(here());
+    }
+  }
+  return false;
+}
+
+test("nobody runs in from outdoors through the wall of a room", async () => {
+  const { walker } = await site(0);
+  const through: string[] = [];
+  let runs = 0;
+  for (const [i, x1, z1, x2, z2, kind] of plan.walls) {
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    if (kind === Edge.Step || kind === Edge.Header || length < 0.4) continue;
+    const count = Math.max(1, Math.floor(length / 1.5));
+    for (let k = 0; k < count; k++) {
+      const s = (k + 0.5) / count;
+      const [wx, wz] = [x1 + (x2 - x1) * s, z1 + (z2 - z1) * s];
+      const floor = heightOf(plan.pieces[i]!, wx, wz);
+      for (const side of [1, -1]) {
+        const [ox, oz] = [(-(z2 - z1) / length) * side, ((x2 - x1) / length) * side];
+        const at = (out: number) => [wx + ox * out, wz + oz * out] as const;
+        const open = (out: number) => floors.floorAt(...at(out), floor) === null;
+        if (open(-0.5) || !open(0.5)) continue;
+        // Back to where neither a room nor a roof of the City is.
+        let out = 0.8;
+        while (out < 9 && !(open(out) && open(out + 0.6) && !roofs.at(...at(out)) && !roofs.at(...at(out + 0.6)))) out += 0.4;
+        if (out >= 9) continue;
+        const [x, z] = at(out + 0.6);
+        walker.place(x, z);
+        if (walker.indoors || Math.hypot(walker.x - x, walker.z - z) > 0.3 || Math.abs(walker.y - floor) > 1.2) continue;
+        runs++;
+        const leak = sprint(walker, byteOf(-ox, -oz), 40 + Math.ceil(out * 14), (t) => k % 2 === 1 && t % 30 === 5);
+        if (leak) through.push(`${placeAt(...at(-0.5), floor)} at ${leak}`);
+      }
+    }
+  }
+  expect(runs).toBeGreaterThan(1400);
+  expect(through).toEqual([]);
+}, 120_000);
+
+test("a door lets people in and out at any angle, and nobody through the wall beside it", async () => {
+  const { walker } = await site(0);
+  const through: string[] = [];
+  const locked: string[] = [];
+  let inside = 0;
+  for (const [n, d] of plan.doors.entries()) {
+    for (const aside of [-0.6, 0, 0.6]) {
+      for (const slant of [-25, 0, 25]) {
+        const turn = (slant * Math.PI) / 180;
+        const [dx, dz] = [-d.ax * Math.cos(turn) + d.az * Math.sin(turn), -d.az * Math.cos(turn) - d.ax * Math.sin(turn)];
+        const [x, z] = [d.x + d.az * aside - dx * 3.5, d.z - d.ax * aside - dz * 3.5];
+        walker.place(x, z, 0, d.y + 0.4);
+        if (Math.hypot(walker.x - x, walker.z - z) > 0.5) continue;
+        const from = { x: walker.x, z: walker.z };
+        const leak = sprint(walker, byteOf(dx, dz), 110);
+        if (leak) through.push(`${d.place} ${n} at ${leak}`);
+        if (walker.indoors) inside++;
+        const line = [{ x: d.x - d.ax * 0.6, z: d.z - d.az * 0.6 }, { x: d.x + d.ax * 0.6, z: d.z + d.az * 0.6 }, from];
+        if (!goAlong(walker, line) && !findWay(walker, from)) locked.push(`${d.place} ${n} at ${spot(walker)}`);
+      }
+    }
+  }
+  expect(inside).toBeGreaterThan(1000);
+  expect(through).toEqual([]);
+  expect(locked).toEqual([]);
+}, 120_000);
+
+test("somebody put down before the rooms have loaded stands in the room afterwards", async () => {
+  const { walker, obstacles, footing } = await site(0);
+  let open = false;
+  footing.floorAt = (x, z, y) => (open ? floors.floorAt(x, z, y) : null);
+  footing.wallBetween = (...at) => (open ? walls.between(...at) : null);
+  footing.wallsNear = (...at) => (open ? walls.near(...at) : []);
+  const rooms = obstacles["source"].solids.filter((mesh) => mesh.userData.collider === "room");
+  const show = (yes: boolean) => {
+    open = yes;
+    for (const mesh of rooms) mesh.userData.away = !yes;
+  };
+  const wrong: string[] = [];
+  let tried = 0;
+  try {
+    for (const { id } of places) {
+      for (const preferIndoor of [true, false]) {
+        // Where the page puts people: the end of a route, on the floor that it leads to.
+        const end = id === "TFDL" ? null : nav.route("TFDL", id, { preferIndoor, stepFree: false }, heightAt)?.steps.at(-1)?.points.at(-1);
+        if (!end || end.y === undefined || floors.floorAt(end.x, end.z, end.y) === null) continue;
+        tried++;
+        show(false);
+        walker.place(end.x, end.z, 0, end.y);
+        for (let t = 0; t < 30; t++) walker.step({ angle: 0, push: 0, pace: 1, jump: false }, FULL);
+        show(true);
+        walker.roomsOpened(end);
+        if (!walker.indoors) wrong.push(`${id} not in the room at ${spot(walker)}`);
+        for (let angle = 0; angle < 256; angle += 64) {
+          const leak = sprint(walker, angle, 60);
+          if (leak) wrong.push(`${id} through a wall at ${leak}`);
+        }
+      }
+    }
+  } finally {
+    show(true);
+  }
+  expect(tried).toBeGreaterThan(20);
+  expect(wrong).toEqual([]);
+}, 120_000);
+
+test("somebody who jumps on stairs and ramps stays inside, where walls stop them", async () => {
+  const { walker, obstacles } = await site(0);
+  const through: string[] = [];
+  let runs = 0;
+  for (const [i, x1, z1, x2, z2, kind] of plan.walls) {
+    const piece = plan.pieces[i]!;
+    if (kind === Edge.Step || kind === Edge.Header || !piece.slope) continue;
+    const length = Math.hypot(x2 - x1, z2 - z1);
+    const [ux, uz] = [(x2 - x1) / length, (z2 - z1) / length];
+    const count = Math.max(1, Math.round(length / 6));
+    for (let k = 0; k < count; k++) {
+      const s = ((k + 0.5) / count) * length;
+      const [wx, wz] = [x1 + ux * s, z1 + uz * s];
+      for (const side of [1, -1]) {
+        for (const slant of [0, 0.7, -0.7]) {
+          const [dx, dz] = [uz * side * Math.cos(slant) - ux * Math.sin(slant), -ux * side * Math.cos(slant) - uz * Math.sin(slant)];
+          // From as far away as there is room for a run-up.
+          const free = [1.6, 1, 0.6].some((back) => {
+            const [x, z] = [wx - dx * back, wz - dz * back];
+            const y = floors.floorAt(x, z, heightOf(piece, wx, wz) + 0.1);
+            if (y === null || walls.between(wx - dx * 0.05, wz - dz * 0.05, x, z, y)) return false;
+            walker.place(x, z, 0, y);
+            return obstacles.indoors && Math.hypot(walker.x - x, walker.z - z) < 0.01;
+          });
+          if (!free) continue;
+          runs++;
+          // Off with a jump at full speed.
+          [walker.vx, walker.vz] = [dx * PACE[2], dz * PACE[2]];
+          let left: string | null = null;
+          for (let t = 0; t < 40 && !left; t++) {
+            left = sprint(walker, byteOf(dx, dz), 1, () => t === 0);
+            if (walker.indoors) continue;
+            if (plan.doors.some((d) => Math.hypot(d.x - walker.x, d.z - walker.z) < 3)) break;
+            left ??= spot(walker);
+          }
+          if (left) through.push(`${piece.place ?? "a tunnel"} at ${left}`);
+        }
+      }
+    }
+  }
+  expect(runs).toBeGreaterThan(500);
+  expect(through).toEqual([]);
+}, 120_000);
