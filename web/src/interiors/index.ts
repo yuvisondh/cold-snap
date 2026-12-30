@@ -7,7 +7,7 @@ import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
 import { Leaves } from "./doors";
 import { Lifts } from "./lifts";
-import { BRIGHT } from "./lightsheet";
+import { BRIGHT, SKY } from "./lightsheet";
 import { LAMPS } from "./looks";
 import { outside } from "./outside";
 import { Floors, sight, type Door, type Plan } from "./plan";
@@ -124,9 +124,9 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     mesh.visible = visible;
     mesh.geometry.dispose();
     mesh.geometry = geometry;
-    if (family !== SHADE) geometry.userData.rooms = { picture: shell.lights.texture, lamps };
+    if (family !== SHADE) geometry.userData.rooms = { picture: shell.lights.texture, lamps, sky: SKY };
     if (fresh) void world.prepare(mesh).then(() => ready.add(family));
-  }, (family) => ready.has(family));
+  }, (family) => ready.has(family), (names) => shell.keep(names));
   const list = (near: string[], seen: string[], things: string[]): Wish[] => [
     ...near.map((name) => ["shell", name] as const),
     ...seen.filter((name) => !near.includes(name)).map((name) => ["far", name] as const),

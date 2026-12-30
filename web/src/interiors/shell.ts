@@ -52,12 +52,19 @@ export interface Options {
   slush: () => number;
 }
 
+/** Light of day under a glass roof against that behind a window, where it comes from one side only. */
+const GLASS = 3;
+
 /** Makes the rooms of one cell at a time. */
 export class Shell {
   readonly light: RoomLight;
   /** The light of all rooms made so far. */
   readonly lights = new LightSheet();
   private readonly tiles = new Map<string, readonly Tile[]>();
+  /** Squares that find their light there. */
+  private readonly users = new Map<string, Set<string>>();
+  /** The square being made. */
+  private square = "";
   readonly lifts: LiftDoor[];
   /** Pictures for posters, signs and screens. Has to be there before `details` or a cell with a door is made. */
   sheet: Sheet | null = null;
@@ -104,9 +111,9 @@ export class Shell {
     for (const piece of plan.pieces) {
       const { lamp, bright } = this.look(piece);
       const colour = [16, 8, 0].map((shift) => (((lamp >> shift) & 255) / 255) ** 2.2) as unknown as V3;
-      for (const { spot, power } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright });
+      for (const { spot, power, kind } of this.lamps(piece)) this.light.addLamp({ x: spot.x, y: spot.y, z: spot.z, colour, power: power * bright, ...(kind === "pendant" && { up: piece.y! + piece.h - spot.y }) });
     }
-    for (const [x, y, z] of this.skies()) this.light.addOpening({ x, y, z, nx: 0, ny: -1, nz: 0, area: 6 });
+    for (const [x, y, z] of this.skies()) this.light.addOpening({ x, y, z, nx: 0, ny: -1, nz: 0, area: 6, strength: GLASS });
     for (const [n, list] of this.windows) {
       const [i, x1, z1, x2, z2] = plan.walls[n]!;
       const m = Math.hypot(x2 - x1, z2 - z1);
@@ -131,8 +138,27 @@ export class Shell {
   }
 
   /** Makes a square in small steps, so that a frame can stop in between. */
-  make(kind: Kind, name: string): Generator<void, Baked> {
-    return kind === "details" ? this.details(name) : this.hull(name, kind === "far");
+  *make(kind: Kind, name: string): Generator<void, Baked> {
+    this.square = name;
+    return yield* kind === "details" ? this.details(name) : this.hull(name, kind === "far");
+  }
+
+  /** Forgets the light of all squares but these. */
+  keep(names: ReadonlySet<string>): void {
+    for (const [key, users] of this.users) {
+      for (const name of users) if (!names.has(name)) users.delete(name);
+      if (users.size) continue;
+      for (const tile of this.tiles.get(key) ?? []) this.lights.free(tile);
+      this.tiles.delete(key);
+      this.users.delete(key);
+    }
+  }
+
+  private use(build: Builder, key: string, tiles: readonly Tile[]): void {
+    const users = this.users.get(key);
+    if (users) users.add(this.square);
+    else this.users.set(key, new Set([this.square]));
+    build.tiles = tiles;
   }
 
   /** Floors, walls and ceilings; `far` ones in fewer and larger pieces. */
@@ -221,7 +247,7 @@ export class Shell {
       });
       this.tiles.set(`${n}`, (tiles = [tile]));
     }
-    build.tiles = tiles;
+    this.use(build, `${n}`, tiles);
   }
 
   /** The same for the floor under a place and the ceiling above it. */
@@ -262,7 +288,7 @@ export class Shell {
       };
       this.tiles.set(key, (tiles = [yield* this.lights.add(face(1, STEP)), yield* this.lights.add(face(-1, STEP * 2))]));
     }
-    build.tiles = tiles;
+    this.use(build, key, tiles);
   }
 
   /** The place itself if someone could stand there, coming from this room, or else the nearest one in the room, clear of its walls. */

@@ -20,7 +20,7 @@ function program(room: boolean, forceWebGL: boolean) {
     const picture = new DataTexture(new Uint8Array(4), 1, 1);
     geometry.setAttribute("sheet", new BufferAttribute(new Uint16Array(8), 2, true));
     geometry.setAttribute("tint", new BufferAttribute(new Uint8Array(16), 4, true));
-    geometry.userData.rooms = { picture, lamps: [[1, 0.8, 0.6], [1, 0.9, 0.8]] } satisfies RoomLight;
+    geometry.userData.rooms = { picture, lamps: [[1, 0.8, 0.6], [1, 0.9, 0.8]], sky: 2 } satisfies RoomLight;
   }
   const material = new MeshStandardNodeMaterial();
   const mesh = new Mesh(geometry, material);

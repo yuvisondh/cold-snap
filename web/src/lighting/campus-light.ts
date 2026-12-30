@@ -62,7 +62,7 @@ interface LightingContext {
  * (x, z) to the windows, shorter the more they lie around or above. The last byte of `tint` holds 63 times how much of
  * that arrives, times four, plus the number of the lamps' colour.
  */
-export interface RoomLight { picture: Texture; lamps: readonly (readonly [r: number, g: number, b: number])[] }
+export interface RoomLight { picture: Texture; lamps: readonly (readonly [r: number, g: number, b: number])[]; /** What a full green stands for. */ sky: number }
 
 const roomLight = (builder: NodeBuilder) => (builder as unknown as { geometry?: BufferGeometry }).geometry?.userData.rooms as RoomLight | undefined;
 
@@ -70,17 +70,17 @@ const roomLight = (builder: NodeBuilder) => (builder as unknown as { geometry?: 
 export const hasRoomLight = (builder: NodeBuilder): boolean => !!roomLight(builder);
 
 /** Share of the sun that comes in through a window and is still there after its first bounce. */
-const BOUNCED = 0.35;
+export const BOUNCED = 0.35;
 
 /** Light in a room: lamps, sunlight thrown back by floor and walls, and the share of the sky. */
-function lightOfRoom({ picture, lamps }: RoomLight): Vec4 {
+function lightOfRoom({ picture, lamps, sky: most }: RoomLight): Vec4 {
   const packed = attribute<"vec4">("tint", "vec4").a.mul(255).round();
   const share = packed.div(4).floor().div(63);
   const colour = uniformArray(lamps.map((c) => new Vector3(...c)), "vec3").element(packed.mod(4).toInt()) as unknown as Vec3;
   const arrives = varying(vec4(colour.mul(share), share)) as unknown as Vec4;
   const kept = texture(picture, attribute<"vec2">("sheet", "vec2")).toVar();
   const way = kept.ba.mul(2).sub(1).toVar();
-  const sky = kept.g.mul(kept.g).mul(arrives.a).toVar();
+  const sky = kept.g.mul(kept.g).mul(arrives.a.mul(most)).toVar();
   const sun = way.dot(shared.sunDirection.xz).max(0).add(way.length().oneMinus().max(0).mul(shared.sunDirection.y.max(0)));
   return vec4(arrives.rgb.mul(kept.r.mul(kept.r)).add(shared.sunColour.mul(sun.mul(sky).mul(BOUNCED))), sky) as unknown as Vec4;
 }
