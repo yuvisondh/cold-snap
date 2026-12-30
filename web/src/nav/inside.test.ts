@@ -69,7 +69,7 @@ test.each<[string, number, Wishes]>([
     ways++;
     const fault = judge.faults(route, start, ground).find((f) => !OPEN.some((spot) => near(f, spot)));
     if (fault) wrong.push(say(start, to, fault));
-    const front = judge.pierced(route);
+    const front = judge.pierced(route, ground);
     if (front) wrong.push(`${start.place} ${start.x}, ${start.z} to ${to}: through a drawn wall at ${front.x.toFixed(1)}, ${front.z.toFixed(1)}`);
   }
   if (wrong.length) console.log(wrong.length, "of", ways, "ways:\n" + wrong.slice(0, 60).join("\n"));

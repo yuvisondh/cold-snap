@@ -36,8 +36,8 @@ export class Judge {
     fronts.forEach(([, x1, z1, x2, z2], i) => file(this.drawn, i, x1, z1, x2, z2));
   }
 
-  /** A place where a way goes through a wall of a building model, at the heights that its points have, or null. */
-  pierced(route: Route): { x: number; z: number } | null {
+  /** A place where a way goes through a wall of a building model, or null. Between two points of a way outdoors the feet are on the ground, not on the straight line. */
+  pierced(route: Route, ground: (x: number, z: number) => number): { x: number; z: number } | null {
     const points = route.steps.flatMap((step) => step.points);
     for (let k = 1; k < points.length; k++) {
       const [a, b] = [points[k - 1]!, points[k]!];
@@ -45,8 +45,9 @@ export class Judge {
         const [, x1, z1, x2, z2, low, high] = this.fronts[i]!;
         const t = meet(a.x, a.z, b.x, b.z, x1, z1, x2, z2);
         if (t === null) continue;
-        const y = a.y + (b.y - a.y) * t;
-        if (low < y + HEAD && high > y + KNEE) return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+        const [x, z, line] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.y + (b.y - a.y) * t];
+        const y = Math.abs(ground(x, z) - line) < 1 ? ground(x, z) : line;
+        if (low < y + HEAD && high > y + KNEE) return { x, z };
       }
     }
     return null;
