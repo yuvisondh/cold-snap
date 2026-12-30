@@ -20,6 +20,9 @@ export type Baked = Map<string, Part>;
 /** Families that a phone draws as plain paint, to save draws. */
 const SIMPLE = new Set(["metal", "plastic", "rubber", "wood", "fabric", "concrete", "carpet", "tile"]);
 
+/** Families drawn with the paint of road lines, which leaves out spots where its edges are worn. */
+export const PAINTED = new Set(["paint", "print"]);
+
 /** The family of faces that nobody sees. They keep the sun out of the rooms. */
 export const SHADE = "shade";
 
@@ -80,6 +83,8 @@ export class Builder {
     if (size < 1e-8) return;
     [nx, ny, nz] = [nx / size, ny / size, nz / size];
     const name = this.simple && SIMPLE.has(family) ? "paint" : family;
+    // In a room the sky would show through the spots.
+    if (PAINTED.has(name)) edge = 0;
     const bucket = this.bucket(name);
     const first = bucket.position.length / 3;
     points.forEach((p, i) => {
