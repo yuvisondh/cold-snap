@@ -80,17 +80,43 @@ describe("ramps", () => {
       for (let i = 1; i < row.f.length - 1; i++) {
         const floor = heights.heightAt(...middle(row, i, 0));
         // Without a wall the floor slopes up to that side.
-        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.4 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
+        if (Math.min(row.l[i]!, row.r[i]!) - row.f[i]! > 0.6 && Math.abs(floor - row.f[i]!) > 0.12) loose.push(`floor ${row.p[i * 2]} ${floor.toFixed(2)} not ${row.f[i]}`);
         for (const [side, rim] of [[1, row.l[i]!], [-1, row.r[i]!]] as const) {
           const foot = heights.heightAt(...middle(row, i, side * (row.w / 2 - 0.3)));
           const above = heights.heightAt(...middle(row, i, side * (row.w / 2 + 0.6)));
-          if (rim - row.f[i]! < 0.4) continue;
+          if (rim - row.f[i]! < 0.6) continue; // Lower walls still rise out of the slope.
           if (Math.abs(foot - row.f[i]!) > 0.12) loose.push(`foot ${row.p[i * 2]} ${foot.toFixed(2)} not ${row.f[i]}`);
           if (Math.abs(above - rim) > 0.6) loose.push(`rim ${row.p[i * 2]} ${above.toFixed(2)} not ${rim}`);
         }
       }
     }
     expect(loose).toEqual([]);
+  });
+
+  test("have no step in the floor where a wall begins", () => {
+    const steps: string[] = [];
+    let seen = 0;
+    mapped.ramps.forEach((row, i) => {
+      if (row.track) return;
+      const line = new Line(row.p);
+      for (const [side, rim] of [[1, row.l], [-1, row.r]] as const) line.corners.slice(1).forEach((to, k) => {
+        const from = line.corners[k]!;
+        for (let s = from + 0.05, before = NaN; s < to; s += 0.1) {
+          const { x, z, lx, lz } = line.spot(s);
+          const [px, pz] = [x + lx * side * (row.w / 2 - 0.3), z + lz * side * (row.w / 2 - 0.3)];
+          const here = heights.base(px, pz) - heights.deep(px, pz);
+          const wall = [k, k + 1].map((j) => rim[j]! - row.f[j]!);
+          const high = wall[0]! + ((wall[1]! - wall[0]!) * (s - from)) / (to - from);
+          if (high > 0.2 && high < 0.8) {
+            seen++;
+            if (Math.abs(here - before) > 0.1) steps.push(`way ${i} at ${x.toFixed(1)}, ${z.toFixed(1)}: ${(here - before).toFixed(2)}`);
+          }
+          before = here;
+        }
+      });
+    });
+    expect(seen).toBeGreaterThan(50);
+    expect(steps).toEqual([]);
   });
 
   test("the ground mesh knows where to break: low before every wall, high behind it", () => {
@@ -162,7 +188,7 @@ describe("ramps", () => {
         const high = heights.base(ex - lz * 0.4, ez + lx * 0.4) - floor;
         if (high < 0.5) continue; // No high ground on this side.
         for (const up of [0.15, high / 3, high / 2, high - 0.1]) {
-          const hit = new Raycaster(new Vector3(ex + lz * 3, floor + up, ez - lx * 3), new Vector3(-lz, 0, lx), 0, 3.6).intersectObjects(things)[0];
+          const hit = new Raycaster(new Vector3(ex + lz * 3, floor + up, ez - lx * 3), new Vector3(-lz, 0, lx), 0, 2.95).intersectObjects(things)[0]; // The ground breaks off behind the face, or its edge shows before the windows.
           if (!hit) open.push(`${ex.toFixed(1)}, ${ez.toFixed(1)}, ${up.toFixed(1)} m up`);
         }
       }
@@ -367,7 +393,7 @@ describe("heights", () => {
           const at = (off: number) => [x + lx * side * off, z + lz * side * off] as const;
           // Vehicles put the cap 12 cm above the land behind the wall, from 2.5 to 3.15 m beside the track.
           const land = heights.sample(...at(3.6)) && heights.ground(...at(3.6), true);
-          if (land == null || land < terrain.heightAt(x, z) + 0.1 || heights.sample(...at(3.6))!.sink > 0.01) continue;
+          if (land == null || land < terrain.heightAt(x, z) + 0.1 || heights.sample(...at(3.6))!.sink > 0.018) continue;
           seen++;
           for (const off of [2.9, 2.96, 3.02, 3.08, 3.14]) {
             const over = heights.ground(...at(off), true) + heights.snowAt(...at(off), 0.2) - land - 0.12;
@@ -378,6 +404,25 @@ describe("heights", () => {
     }
     expect(seen).toBeGreaterThan(150);
     expect(high).toEqual([]);
+  });
+
+  test("snow thins out evenly towards the walls along the track", () => {
+    const drops: number[] = [];
+    for (const { points } of read<{ tracks: { points: [number, number][] }[] }>("osm/rail.json").tracks) {
+      const line = new Line(points.flat());
+      for (let s = 0; s < line.length; s += 1.7) for (const side of [1, -1]) {
+        const { x, z, lx, lz } = line.spot(s);
+        const at = (off: number) => [x + lx * side * off, z + lz * side * off] as const;
+        // Lawns level with the wall, out of reach of other tracks, walks and curbs.
+        const lawn = [3.6, 4.2, 4.8, 5.4].map((off) => heights.sample(...at(off)));
+        if (lawn.some((one, i) => !one || one.clear > -0.3 || one.low > -2 || (i > 1 && one.sink > 0.001)) || heights.ground(...at(5), false) < terrain.heightAt(x, z) + 0.3) continue;
+        const share = (off: number) => heights.snowAt(...at(off), 0.25) / heights.snowAt(...at(5.2), 0.25);
+        drops.push(Math.max(...Array.from({ length: 12 }, (_, i) => share(3.6 + i * 0.1) - share(3.4 + i * 0.1))));
+      }
+    }
+    drops.sort((a, b) => a - b);
+    expect(drops.length).toBeGreaterThan(50);
+    expect(drops[Math.floor(drops.length * 0.9)]).toBeLessThan(0.45); // Share of the full depth lost within 0.2 m. It once was 0.61.
   });
 
   test("a full curb is about 15 cm and a ramp nearly none", () => {
@@ -578,7 +623,8 @@ describe("stairs", () => {
         const [x, y, z] = [position[i]! - end.x, position[i + 1]!, position[i + 2]! - end.z];
         if (x * -end.lz + z * end.lx > 0.08 && Math.abs(x * end.lx + z * end.lz) < stair.half * 0.5) lip.push(y);
       }
-      const ground = heights.heightAt(end.x - end.lz * 0.2, end.z + end.lx * 0.2);
+      // Where the lip ends, at the two inner lines across that it is made of.
+      const ground = Math.max(...[-0.33, 0.33].map((k) => heights.heightAt(end.x + end.lx * k * stair.half - end.lz * 0.3, end.z + end.lz * k * stair.half + end.lx * 0.3)));
       expect(Math.max(...lip)).toBeGreaterThan(ground - 0.02);
       expect(Math.min(...lip)).toBeLessThan(ground - 0.1);
     }
@@ -641,6 +687,59 @@ describe("stairs", () => {
         const [x, z] = [end.x - end.lz * over, end.z + end.lx * over];
         expect(Math.abs(heights.heightAt(x, z) - steps.heightAt(end.x, end.z)!)).toBeLessThan(0.04);
       }
+      // Both ends meet the paving flush where wheels roll: no lip over 1 cm on 10 cm of way, in what feet find and in what is drawn.
+      const drawnRamp = new Shape(true, seeded(4));
+      steps.build(stair, drawnRamp);
+      for (const other of steps.stairs) if ([0, line.length].some((s) => other.line.near(line.spot(s).x, line.spot(s).z).away < 6)) steps.build(other, drawnRamp);
+      const concrete = drawnRamp.parts.get("concrete")!;
+      const surface = new Mesh(new BufferGeometry().setAttribute("position", new Float32BufferAttribute(concrete.position, 3)).setIndex(concrete.index), new MeshBasicMaterial({ side: DoubleSide }));
+      const plate = (x: number, z: number) => new Raycaster(new Vector3(x, 60, z), new Vector3(0, -1, 0)).intersectObject(surface)[0]?.point.y ?? -Infinity;
+      // Phones read a coarser map of the ground. In front of doors holes reach a little further.
+      const swept = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], read<(Door & { kind: string })[]>("osm/openings.json").filter((d) => d.kind === "door"));
+      const laptop = new Maker(read<CityStreets>("city/streets.json"), mapped, swept, frame, grid, 4).heights;
+      const phone = new Heights(frame, heights.grid, heights.noise, 2, (col, row, n) => swept.make(col, row, n));
+      [phone.over, phone.deep] = [laptop.over, laptop.deep];
+      // No paving comes through the plates at the ends, and no hole shows beside them, with the ground straight between the points of its mesh.
+      for (const [device, page, cell] of [["laptop", laptop, 0.125], ["phone", phone, 0.25]] as const) for (const end of [0, line.length]) {
+        const q = line.spot(end);
+        const drawn = (x: number, z: number) => {
+          const [c, r] = [Math.floor(x / cell), Math.floor(z / cell)], [u, v] = [x / cell - c, z / cell - r];
+          const y = (i: number, k: number) => page.ground((c + i) * cell, (r + k) * cell, true);
+          return (y(0, 0) * (1 - u) + y(1, 0) * u) * (1 - v) + (y(0, 1) * (1 - u) + y(1, 1) * u) * v;
+        };
+        let [least, deepest] = [Infinity, 0];
+        for (let d = end ? -0.29 : -0.6; d < (end ? 1.3 : 0.6); d += 0.04) for (let o = -0.71; o < (end ? 1.2 : 0.72); o += 0.04) {
+          const [x, z] = [q.x + q.lx * o - q.lz * d, q.z + q.lz * o + q.lx * d];
+          const [top, ground] = [plate(x, z), drawn(x, z)];
+          if (Math.abs(o) < 0.72 && (end ? d > -0.45 && d < 0.29 : d < 0.45 && d > -0.29)) least = Math.min(least, top - ground);
+          deepest = Math.max(deepest, (top > -Infinity ? page.heightAt(x, z) : page.ground(x, z, false)) - Math.max(top, ground));
+        }
+        expect(least, `${device}, plate above the ground, ${end ? "upper" : "lower"} end`).toBeGreaterThan(0.0005);
+        // Behind top steps the coarse map of phones still leaves a slit.
+        if (device === "laptop") expect(deepest, `hole, ${end ? "upper" : "lower"} end`).toBeLessThan(0.015);
+      }
+      for (const [device, page] of Object.entries({ laptop, phone })) for (const end of [0, line.length]) for (const o of [-0.35, 0, 0.35]) {
+        const q = line.spot(end);
+        const feet: number[] = [], seen: number[] = [];
+        const inWay = steps.solids().filter(([bx, , bz, long, , wide, turn]) => [0.1, 0.4, 0.7].some((d) => {
+          const [dx, dz] = [q.x + q.lx * o - q.lz * (end ? d : -d) - bx, q.z + q.lz * o + q.lx * (end ? d : -d) - bz];
+          return Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) < long / 2 && Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) < wide / 2;
+        }));
+        expect(inWay, `walls in the mouth, ${end ? "upper" : "lower"} end, ${o} m aside`).toEqual([]);
+        for (let d = -1.2; d <= 1.2; d += 0.05) {
+          const [x, z] = [q.x + q.lx * o - q.lz * d, q.z + q.lz * o + q.lx * d];
+          feet.push(page.heightAt(x, z));
+          seen.push(Math.max(page.ground(x, z, true), plate(x, z)));
+        }
+        for (const y of [feet, seen]) expect(Math.max(...y.slice(2).map((v, i) => Math.abs(v - y[i]!))), `${device}, ${end ? "upper" : "lower"} end, ${o} m aside`).toBeLessThan(0.01);
+      }
+      // The ground beside its walls never bulges over them.
+      stair.cheeks.forEach((top, i) => {
+        for (const [s, y] of top) {
+          const [x, z] = at(s, (i ? -1 : 1) * (half + 0.42));
+          expect(heights.base(x, z) - heights.deep(x, z), `${x}, ${z}`).toBeLessThan(y);
+        }
+      });
       let before = steps.heightAt(...at(0.01, 0))!;
       for (let s = 0.1; s < line.length; s += 0.1) {
         const here = steps.heightAt(...at(s, 0))!;
@@ -650,6 +749,7 @@ describe("stairs", () => {
       }
       const shape = new Shape(true, seeded(4));
       steps.build(stair, shape);
+      expect([...shape.parts].filter(([, part]) => part.index.length).map(([name]) => name)).toEqual(["concrete"]); // Its rails are in web/src/dressing.
       const { position, index } = shape.parts.get("concrete")!;
       let flat = 0;
       for (let i = 0; i < index.length; i += 3) {
@@ -668,6 +768,11 @@ describe("stairs", () => {
   test("climb evenly from the ground at one end to the ground at the other", () => {
     expect(steps.stairs.length).toBeGreaterThan(25);
     for (const { treads, bottom, line } of steps.stairs) {
+      // Behind the top step a plate runs out over the hole under the steps, and feet stay on it.
+      const end = line.spot(line.length);
+      const at = (d: number) => [end.x - end.lz * d, end.z + end.lx * d] as const;
+      const land = heights.base(...at(0.3)) - heights.deep(...at(0.3));
+      expect(Math.abs(heights.heightAt(...at(0.15)) - (treads.at(-1)![2] + land) / 2), `${end.x}, ${end.z}`).toBeLessThan(0.01);
       let below = bottom;
       for (const [from, to, y] of treads) {
         expect(to).toBeGreaterThan(from);

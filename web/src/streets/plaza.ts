@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry } from "three";
 import floor from "../../../data/city/plaza.json";
-import type { Heights } from "./heights";
+import { tileKey, type Heights } from "./heights";
 
 /** Where the floor lies higher than this above the ground, a storey or a court is below it, with people of its own. */
 const STOREY = 0.5;
@@ -9,7 +9,7 @@ const SQUARE = 4;
 
 /** Paving of the plaza over the lower storey of Murray Fraser Hall. The building's model draws it, and the ground lies up to 4 m below. */
 export class Plaza {
-  private readonly squares = new Map<string, number[]>();
+  private readonly squares = new Map<number, number[]>();
 
   constructor(private readonly heights: Pick<Heights, "base">) {
     const { v, i } = floor;
@@ -17,7 +17,7 @@ export class Plaza {
       const [xs, zs] = [0, 2].map((k) => [0, 1, 2].map((n) => v[i[f + n]! * 3 + k]!)) as [number[], number[]];
       for (let c = Math.floor(Math.min(...xs) / SQUARE); c <= Math.max(...xs) / SQUARE; c++) {
         for (let r = Math.floor(Math.min(...zs) / SQUARE); r <= Math.max(...zs) / SQUARE; r++) {
-          const key = `${c} ${r}`;
+          const key = tileKey(c, r);
           this.squares.set(key, [...(this.squares.get(key) ?? []), f]);
         }
       }
@@ -27,7 +27,7 @@ export class Plaza {
   /** Height of the paving, or null beside it and where people below it walk on the ground. */
   heightAt = (x: number, z: number): number | null => {
     const { v, i } = floor;
-    for (const f of this.squares.get(`${Math.floor(x / SQUARE)} ${Math.floor(z / SQUARE)}`) ?? []) {
+    for (const f of this.squares.get(tileKey(Math.floor(x / SQUARE), Math.floor(z / SQUARE))) ?? []) {
       const [a, b, c] = [i[f]! * 3, i[f + 1]! * 3, i[f + 2]! * 3];
       const [ax, az, bx, bz] = [v[a]! - v[c]!, v[a + 2]! - v[c + 2]!, v[b]! - v[c]!, v[b + 2]! - v[c + 2]!];
       const area = ax * bz - az * bx;

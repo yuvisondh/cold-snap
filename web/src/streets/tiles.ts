@@ -269,13 +269,13 @@ export class Tiles {
   /** Depth of the ground under steps, platforms and tracks. */
   private pit(p: Points): Float32Array {
     const sunk = distances(this.sunk, p, 0.5);
-    const rail = nearest(this.rails.near(p.key), p, 3.7);
+    const rail = nearest(this.rails.near(p.key), p, 4.5);
     const gravel = distances(this.gravel, p, 0.5);
     const { ramps } = this;
     const [x1, z1] = [p.x0 + TILE, p.z0 + TILE];
     const flights = this.steps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? this.steps : null;
     const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
-    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, Math.max(clamp01((3 - rail[i]!) / 0.4) * TRENCH, clamp01((3.6 - rail[i]!) / 0.4) * SHOULDER) * clamp01(-gravel[i]! / 0.4), gravel[i]! > 0 ? clamp01((2.9 - rail[i]!) / 0.9) * DISH : 0, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
+    return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, Math.max(clamp01((3 - rail[i]!) / 0.4) * TRENCH, clamp01((4.4 - rail[i]!) / 1.2) * SHOULDER) * clamp01(-gravel[i]! / 0.4), gravel[i]! > 0 ? clamp01((2.9 - rail[i]!) / 0.9) * DISH : 0, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
   }
 }
 

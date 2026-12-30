@@ -176,6 +176,34 @@ def opens_on(door, floors):
     return any(f.contains(ahead) for f in floors)
 
 
+def points_in(meta, area):
+    """Index and place of every grid point in the box around an area."""
+    x0, z0, x1, z1 = area.bounds
+    for c in range(math.ceil((x0 - meta["x"]) / meta["cell"]), int((x1 - meta["x"]) / meta["cell"]) + 1):
+        for r in range(math.ceil((z0 - meta["z"]) / meta["cell"]), int((z1 - meta["z"]) / meta["cell"]) + 1):
+            yield r * meta["cols"] + c, Point(meta["x"] + c * meta["cell"], meta["z"] + r * meta["cell"])
+
+
+def beside_plaza(lift):
+    """Grid points beside that floor, where its rim stands up to a step above the ground: raised so that walks run on without
+    one, by as much at the rim as is missing there and by nothing 6 m out."""
+    meta, grid, ground = smoothed(lift)
+    outline, floor = plaza()
+    built = lay_ground.buildings()
+    out = []
+    for i, p in points_in(meta, outline.buffer(6)):
+        away = outline.distance(p)
+        if not 0 < away < 6 or built.contains(p):
+            continue
+        rim = shapely.ops.nearest_points(outline, p)[0]
+        on = [rim.x + (rim.x - p.x) / away * 0.1, rim.y + (rim.y - p.y) / away * 0.1]
+        low = float(floor(*on)) - ground(*on)
+        if 0.03 < low < 0.2:
+            y = float(grid.flat[i])
+            out.append([i, round(min(y + low * (1 - away / 6), max(y, float(floor(*on)) - 0.03)), 3)])
+    return out
+
+
 def survey():
     """The City's 2 m heights: where the grid lies, and world metres."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
@@ -224,6 +252,22 @@ def pools(ponds, height):
                 lift.append([r * meta["cols"] + c, round(float(y), 3)])
         out += [{"p": flat(p.exterior.coords[:-1]), "y": round(float(level), 2)} for p in inside]
     return out, lift
+
+
+def over_ponds(ponds, paths, height):
+    """Grid points under a bridge between ponds: straight from bank to bank. The survey measured the water beside it."""
+    meta, _ = survey()
+    water, ends, lift = shapely.union_all(ponds), paths["nodes"], []
+    for e in paths["edges"]:
+        if e.get("on") != "bridge" or e["kind"] != "outdoor":
+            continue
+        line = LineString([(ends[e["a"]]["x"], ends[e["a"]]["z"]), *e.get("pts", []), (ends[e["b"]]["x"], ends[e["b"]]["z"])])
+        if line.distance(water) > 3:
+            continue
+        banks = [height(*(np.array(a) + (np.array(a) - b) / math.dist(a, b) * 2)) for a, b in (line.coords[:2], line.coords[:-3:-1])]
+        lift += [[i, round(float(np.interp(line.project(p), [0, line.length], banks)), 3)]
+                 for i, p in points_in(meta, line.buffer(3)) if line.distance(p) < 3]
+    return lift
 
 
 # Sunken courts of Murray Fraser Hall: their doors were set to the open ground, so the rule below holds at them too.
@@ -286,10 +330,67 @@ def behind_walls(paths):
     return [[i, y] for i, y in lift.items()] + levels()
 
 
+def strays(paving):
+    """Grid points on paving where the survey met something that is not the ground, such as the gate at (42, 158): up to four
+    together, more than 0.3 m above everything 4 m around them, with paving on all sides. They take that lower height."""
+    meta, grid = survey()
+    x, z = np.meshgrid(meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"]))
+    over = lambda g, pick, n: pick([np.roll(g, (i, j), (0, 1)) for i in range(-n, n + 1) for j in range(-n, n + 1)], axis=0)  # noqa: E731
+    low = over(over(grid, np.min, 2), np.max, 2)  # An even slope comes out of this as it was.
+    bare = over(shapely.contains_xy(paving, x, z) & ~shapely.contains_xy(lay_ground.buildings().buffer(1.5), x, z), np.min, 1)
+    high = {(int(r), int(c)) for r, c in np.argwhere(grid - low > 0.12)}
+    out = []
+    while high:
+        group, look = [], [high.pop()]
+        while look:
+            r, c = look.pop()
+            group.append((r, c))
+            near = {(r + i, c + j) for i in (-1, 0, 1) for j in (-1, 0, 1)} & high
+            high -= near
+            look += near
+        if len(group) <= 4 and all(bare[q] for q in group) and max(grid[q] - low[q] for q in group) > 0.3:
+            out += [[r * meta["cols"] + c, round(float(low[r, c]), 3)] for r, c in group]
+    return out
+
+
+def beside_slopes(steps, lift):
+    """The ground beside a ramp that climbs a bank lies no higher than the ramp: the survey's 2 m mix it with its walls. What the
+    survey shows more than half a metre above it is land, and stays."""
+    meta, grid, ground = smoothed(lift)
+    out = []
+    for s in steps:
+        line = LineString(list(zip(s["p"][::2], s["p"][1::2])))
+        ends = [float(ground(*line.coords[k])) for k in (0, -1)]
+        if "ramp" not in s or max(ends) - min(ends) < 0.3:
+            continue
+        for i, p in points_in(meta, line.buffer(s["w"] / 2 + 2)):
+            at = line.project(p)
+            most = ends[0] + (ends[1] - ends[0]) * at / line.length - 0.05
+            if line.distance(p) < s["w"] / 2 + 2 and 0.5 < at < line.length - 3 and most < grid.flat[i] < most + 0.5:
+                out.append([i, round(most, 3)])
+    return out
+
+
 def outdoor_walks(paths):
     ends = paths["nodes"]
     return [LineString([(ends[e["a"]]["x"], ends[e["a"]]["z"]), *e.get("pts", []), (ends[e["b"]]["x"], ends[e["b"]]["z"])])
             for e in paths["edges"] if e["kind"] == "outdoor"]
+
+
+def shares(meta, x, z):
+    """Which grid points carry the smoothed ground at x, z, and by how much, as `Heights.base` in web/src/streets/heights.ts."""
+    u, v = (np.asarray(x) - meta["x"]) / meta["cell"], (np.asarray(z) - meta["z"]) / meta["cell"]
+    c, r = np.floor(u).astype(int), np.floor(v).astype(int)
+    part = lambda t: [(1 - t) ** 3 / 6, (3 * t**3 - 6 * t * t + 4) / 6, (-3 * t**3 + 3 * t * t + 3 * t + 1) / 6, t**3 / 6]  # noqa: E731
+    return [(part(v - r)[j] * part(u - c)[i], (r + j - 1) * meta["cols"] + c + i - 1) for i in range(4) for j in range(4)]
+
+
+def smoothed(lift):
+    """The City's heights with some points lifted, and the ground between them as the page draws it."""
+    meta, grid = survey()
+    for i, y in lift:
+        grid.flat[i] = y
+    return meta, grid, lambda x, z: sum(w * grid.flat[at] for w, at in shares(meta, x, z))
 
 
 def below_terrace(lift, paths):
@@ -310,10 +411,7 @@ def below_terrace(lift, paths):
     above = shapely.contains_xy(terrace, x, z)
     use = above | (~shapely.contains_xy(built, x, z) & (out > 0) & ((x - door["x"]) * -door["az"] + (z - door["z"]) * door["ax"] < 4))
     x, z, out, side, above = x[use], z[use], out[use], side[use], above[use]
-    u, v = (x - meta["x"]) / meta["cell"], (z - meta["z"]) / meta["cell"]
-    c, r = u.astype(int), v.astype(int)
-    part = lambda t: [(1 - t) ** 3 / 6, (3 * t**3 - 6 * t * t + 4) / 6, (-3 * t**3 + 3 * t * t + 3 * t + 1) / 6, t**3 / 6]  # noqa: E731
-    share = [(part(v - r)[j] * part(u - c)[i], (r + j - 1) * meta["cols"] + c + i - 1) for i in range(4) for j in range(4)]
+    share = shares(meta, x, z)
     goal = np.where(above, sum(w * raw.flat[at] for w, at in share) - 0.25, door["y"] - 0.05 - 0.3 * np.clip(out / 7, 0, 1))
     points = np.unique(np.concatenate([at for _, at in share]))
     sums = np.zeros((len(x), len(points)))
@@ -346,6 +444,39 @@ def doorsteps(height):
     return lift
 
 
+SILL = 0.05  # metres: the doorstep every entrance has
+
+
+def to_sills(lift):
+    """Grid points around public doors with more than a doorstep in front: solved so that the ground is no lower than an even
+    slope from the sill to where it lies 6 m out (least squares). Points behind the wall, where no ground shows, move most."""
+    meta, grid, ground = smoothed(lift)
+    built = lay_ground.buildings().difference(lay_ground.outdoors())
+    drawn = built.union(plaza()[0])  # Models draw the floor in front of doors between two buildings and on that plaza.
+    out = []
+    for d in lay_ground.public_doors():
+        spot = lambda o, s: (d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s)  # noqa: B023, E731
+        low = d["y"] - ground(*spot(0.1, 0))
+        far = min(ground(*spot(6, 0)), d["y"] - SILL)
+        if not SILL + 0.02 < low < 0.3 or d["y"] - SILL - far > 6 / 12 or drawn.contains(Point(spot(1.2, 0))):
+            continue  # Or the land itself is steeper than 1:12 there.
+        o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, 8.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
+        x, z = spot(o, s)
+        share = shares(meta, x, z)
+        points = np.unique(np.concatenate([at for _, at in share]))
+        sums = np.zeros((len(x), len(points)))
+        for w, at in share:
+            np.add.at(sums, (np.arange(len(x)), np.searchsorted(points, at)), w)
+        px, pz = meta["x"] + meta["cell"] * (points % meta["cols"]), meta["z"] + meta["cell"] * (points // meta["cols"])
+        stiff = np.where(shapely.contains_xy(built, px, pz), 0.1, 0.35)
+        now = grid.flat[points]
+        slope = d["y"] - SILL + (far - d["y"] + SILL) * o / 6
+        goal = np.where(o < 6, np.maximum(slope - sums @ now, 0), 0)
+        change = np.linalg.lstsq(np.vstack([sums, np.diag(stiff)]), np.concatenate([goal, np.zeros(len(points))]), rcond=None)[0]
+        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if by > 0.01]
+    return out
+
+
 # Roads and courts cut into the ground between upright walls. The City's 2 m heights turn those walls into slopes.
 # Middle line (deep end last), width between the walls, and what is at the deep end.
 RAMPS = [
@@ -360,7 +491,7 @@ RAMPS = [
     # Road below the parking of the kinesiology complex. City's ground only.
     ([(-151.5, 303.0), (-127.8, 289.8)], 6.0, "building"),
     # Lawn below the walk to Social Sciences. City's ground only.
-    ([(134.7, 33.8), (143.1, 48.1)], 5.0, "building"),
+    ([(134.7, 33.8), (143.25, 48.35)], 5.0, "building"),
     # Court of the engineering blocks. City's ground, and a railing on OpenStreetMap along its edge.
     ([(-214.4, -228.3), (-221.0, -228.3)], 4.0, "building"),
     # Yard west of the Olympic Oval. City's ground, and the retaining wall on OpenStreetMap.
@@ -386,10 +517,24 @@ RAMPS = [
 SUNK = shapely.union_all([LineString(p).buffer(w / 2 + 0.8, cap_style="flat") for p, w, _ in RAMPS])  # no curbs: walls stand there
 
 
+BESIDE = 2.0  # metres: how far a wall made of 2 m heights lifts the smoothed ground on the open side of a way
+
+
+def mitres(points):
+    """At every point of a line the way to its left, lengthened at bends so that a line drawn that far beside it keeps its distance
+    (as `Line.spot` in web/src/streets/lines.ts)."""
+    go = np.diff(points, axis=0)
+    left = np.stack([go[:, 1], -go[:, 0]], axis=1) / np.hypot(*go.T)[:, None]
+    both = np.vstack([left[:1], left]) + np.vstack([left, left[-1:]])
+    both /= np.hypot(*both.T)[:, None]
+    return both / np.maximum((both * np.vstack([left, left[-1:]])).sum(axis=1), 0.5)[:, None]
+
+
 def ramps(height):
     """Floor of every ramp and the ground beside it, one row of numbers every few metres, and the grid points to level."""
     meta = json.loads((HERE / "city" / "terrain.json").read_text())
-    out, lift = [], []
+    out, lift, beside = [], [], []
+    natural = smoothed([])[2]
     for line, w, end in RAMPS:
         line = LineString(line)
         n = max(round(line.length / 4), 1)
@@ -405,11 +550,20 @@ def ramps(height):
             if end not in ("open", "steps") and s == stops[-1] and floor - rows[-1][2] > (s - stops[-2]) / 4:
                 floor = rows[-1][2]  # The survey climbs the wall there.
             sides = [float(np.median([at(e * (w / 2 + o), k + back) for o in (2.4, 3.2) for k in (-1, 0, 1)])) for e in (1, -1)]
+            if min(sides) - floor < 0.4 < max(sides) - floor:
+                # One wall only: the survey smears it over the middle of a narrow way, so the floor is what lies 2.5 to 3.5 m from it.
+                # Where the way begins, it has to meet the ground as it is.
+                e = 1 if sides[0] < sides[1] else -1
+                floor = min(floor, float(np.median([at(e * (o - w / 2), k + back) for o in (2.5, 3, 3.5) for k in (-0.8, 0.8)])) if s else natural(x, z))
             if end == "track":
                 floor -= 0.6  # Hidden under the stones.
             if s > steps_from:
                 sides[1] = floor
             rows.append((x, z, floor, *(max(v, floor) for v in sides)))
+            if end == "steps":  # This wall begins in a bank about as steep as this, and people walk down along it.
+                rows[-1] = (x, z, max(floor, natural(*(np.array(line.coords[0]) - left * w / 2)) - 0.45 * s), *rows[-1][3:])
+        high = np.array([[v - r[2] > 0.4 for v in r[3:]] for r in rows])
+        open_side = 0 if end == "track" or high.any(axis=0).all() else (1 if high[:, 1].any() else -1)
         rows = [[round(float(v), 2) for v in r] for r in rows]
         out.append({"p": [v for r in rows for v in r[:2]], "w": w, "f": [r[2] for r in rows], "l": [r[3] for r in rows], "r": [r[4] for r in rows], "end": end in ("portal", "door"), **({"house": True} if end == "door" else {}), **({"track": True} if end == "track" else {})})
         near = line.buffer(w / 2 + 2.3, cap_style="flat" if end in ("open", "steps", "track") else "square")
@@ -422,12 +576,27 @@ def ramps(height):
                     continue
                 (x, z), (dx, dz) = along(line, s)
                 t = min(max(0.5 - ((p.x - x) * dz - (p.y - z) * dx) / w, 0), 1)
-                if s > steps_from and t == 1:
+                if s > steps_from and t == 1:  # under the steps
                     continue
                 a, b = (float(np.interp(s, stops, [v[i] for v in rows])) for i in (3, 4))
                 open_end = min(s, line.length - s if end == "open" else s)
                 k = min(open_end / 3, 1)  # Open ends run out into the ground as it is.
-                lift.append([r * meta["cols"] + c, round((a * (1 - t) + b * t) * k + float(height(p.x, p.y)) * (1 - k), 3)])
+                y = (a * (1 - t) + b * t) * k + float(height(p.x, p.y)) * (1 - k)
+                if open_side and t == (1 - open_side) / 2:
+                    y = min(y, float(height(p.x, p.y)))
+                lift.append([r * meta["cols"] + c, round(y, 3)])
+        if open_side:
+            beside.append((out[-1], open_side, back))
+    # The smoothed ground rises to a wall over more than its way, so a way that is open on one side takes in what lies beside it.
+    ground = smoothed(lift)[2]
+    for row, side, back in beside:
+        points = np.reshape(row["p"], (-1, 2))
+        over = mitres(points) * side
+        row["p"] = flat(points + over * BESIDE / 2)
+        edge = points + over * (row["w"] / 2 + BESIDE)
+        edge[-1] += (edge[-1] - edge[-2]) / np.hypot(*(edge[-1] - edge[-2])) * back
+        row["l" if side > 0 else "r"] = [round(float(ground(x, z)), 2) for x, z in edge]
+        row["w"] += BESIDE
     return out, lift
 
 
@@ -497,24 +666,65 @@ def road_level(kinds, keep_flat):
     return area, curbs
 
 
-def lowered(curb, area, crossings):
-    """Stretches (from, to) of a curb line that drop to road level: driveways and pedestrian ramps."""
-    spans = []
-    # Driveways: road level again within 4.5 m behind the curb, for a short stretch only.
-    step, run = 0.5, None
-    for i in range(int(curb.length / step) + 2):
-        s = i * step
-        hit = False
-        if s <= curb.length:
-            (x, z), (dx, dz) = along(curb, s)
-            probe = LineString([(x + dz * 0.8, z - dx * 0.8), (x + dz * 4.5, z - dx * 4.5)])
-            hit = area.intersects(probe)
+PROBE = np.arange(0.05, 4.55, 0.15)  # metres behind a curb
+
+
+def mouths(curb, area, clear):
+    """Stretches (from, to) of a curb line with road level again within 4.5 m behind it and nothing but paving between: driveways,
+    but also walks along a parking lot. A curb before a strip of lawn stands."""
+    count = int(curb.length / 0.5) + 1
+    spots = [along(curb, i * 0.5) for i in range(count)]
+    p, d = (np.array([spot[k] for spot in spots]) for k in (0, 1))
+    x, z = p[:, :1] + d[:, 1:] * PROBE, p[:, 1:] - d[:, :1] * PROBE
+    low, paved = shapely.contains_xy(area, x, z) & (PROBE > 0.7), shapely.contains_xy(clear, x, z)
+    out, run = [], None
+    for i in range(count + 1):
+        hit = i < count and low[i].any() and (~paved[i, :low[i].argmax()]).sum() <= 0.15 * low[i].argmax() + 0.7
         if hit and run is None:
-            run = s
+            run = i * 0.5
         elif not hit and run is not None:
-            if s - run <= 14:
-                spans.append((run, s))
+            out.append((run, min(i * 0.5, curb.length)))
             run = None
+    return out
+
+
+def road_mouth(curb, s, line, edge, runs, area, soft):
+    """The stretch that a mapped road opens in a curb where it crosses it at `s`, or None: a line that only runs along the curb, or
+    an aisle whose line cuts the corner of an island."""
+    p = curb.interpolate(s)
+    (_, (cx, cz)), (_, (dx, dz)) = along(curb, s), along(line, line.project(p))
+    turn = abs(dx * cz - dz * cx)
+    if turn < 0.5:
+        return None
+    for a, b in runs:
+        if a - 0.5 <= s <= b + 0.5:
+            return max(a, s - MOUTH), min(b, s + MOUTH)
+    if edge["on"] == "parking":
+        side = 1 if dz * cx < dx * cz else -1
+        out = np.arange(0.1, 20, 0.2)
+        x, z = p.x + dx * side * out, p.y + dz * side * out
+        on = shapely.contains_xy(area, x, z)
+        gap = int(on.argmax()) if on.any() else len(out)
+        if gap * 0.2 < 6 and shapely.contains_xy(soft, x[:gap], z[:gap]).mean() < 0.5:
+            return None
+    half = (4 if edge.get("name") else 3) / turn  # metres, a guess: streets and lanes the City's survey does not have
+    return s - half, s + half
+
+
+MOUTH = 9  # metres to each side of a road's middle line, at most
+
+
+def lowered(curb, area, clear, soft, crossings, roads):
+    """Stretches (from, to) of a curb line that drop to road level: driveways, mouths of mapped roads and pedestrian ramps."""
+    runs = mouths(curb, area, clear)
+    spans = [run for run in runs if run[1] - run[0] <= 14]
+    tree, ways = roads
+    for i in tree.query(curb):
+        g = ways[i][0].intersection(curb)
+        for p in getattr(g, "geoms", [g]):
+            span = isinstance(p, Point) and road_mouth(curb, curb.project(p), *ways[i], runs, area, soft)
+            if span:
+                spans.append(span)
     for c in crossings.query(curb):
         g = crossings.geometries[c].intersection(curb)
         for p in getattr(g, "geoms", [g]):
@@ -1194,9 +1404,19 @@ def path_lamps(known, edges, clear, free_test, mapped):
     return out
 
 
-def stairs(things, rail, clear, built):
-    """Outdoor steps: ends (first point is the lower one when the map says so), width, riser count if known."""
+WALK = 1.0  # metres: half the width of a common walk
+
+
+def stairs(things, rail, clear, built, paths, ground):
+    """Outdoor steps: ends (first point is the lower one when the map says so), width, riser count if known. The map draws them
+    up to the middle of the walk that passes their foot; here they begin beside it."""
     kerb = Edge(clear)
+    ends = {}
+    for e in paths["edges"]:
+        if e["kind"] == "outdoor":
+            a, b = ([paths["nodes"][e[k]][v] for v in "xz"] for k in "ab")
+            for here, to in ((a, [*e.get("pts", []), b][0]), (b, [a, *e.get("pts", [])][-1])):
+                ends.setdefault(tuple(here), []).append(np.arctan2(to[1] - here[1], to[0] - here[0]))
     station = [LineString(s["points"]) for s in rail["stairs"]] if rail else []
     out = []
     for t in things:
@@ -1208,6 +1428,11 @@ def stairs(things, rail, clear, built):
             continue
         if line.intersection(built).length > line.length * 0.5:
             continue
+        up = ground(*line.coords[0]) <= ground(*line.coords[-1])
+        (x, z), (dx, dz) = along(line, 0 if up else line.length)
+        met = [t for (a, b), turns in ends.items() if math.hypot(a - x, b - z) < 0.1 for t in turns]
+        if line.length > 3 and any(abs(math.cos(t) * dx + math.sin(t) * dz) < 0.7 for t in met):
+            line = shapely.ops.substring(line, *((WALK, line.length) if up else (0, line.length - WALK)))
         (x, z), (dx, dz) = along(line, line.length / 2)
         width = float(tags["width"]) if tags.get("width", "").replace(".", "").isdigit() else 0
         if not width:
@@ -1243,12 +1468,19 @@ def main():
     shapely.prepare(clear)
 
     ponds, lift = pools(kinds.get("water", []), terrain())
+    lift += strays(clear)
     lift += behind_walls(paths)
     lift += doorsteps(terrain(lift))
+    lift += over_ponds(kinds.get("water", []), paths, terrain())
     lift += below_terrace(lift, paths)
     sunk, level = ramps(terrain())
     lift += level
+    lift += beside_plaza(lift)
     lift += under_plaza(lift)
+    lift += to_sills(lift)
+    lift += levels()
+    steps = stairs(things, rail, clear, built, paths, smoothed(lift)[2])
+    lift += beside_slopes(steps, lift)
     lift += levels()
     nodes = paths["nodes"] if paths else []
     walks, crossing_ways = [], []
@@ -1264,7 +1496,11 @@ def main():
 
     shapely.prepare(area)
     ramp_tree = STRtree(foot)
-    profiles = [curb_profile(c, lowered(c, area, ramp_tree)) for c in curbs]
+    driven = [(w, e) for w, e in walks if e["on"] in ("road", "parking") and not e.get("layer")]
+    soft = clear.union(shapely.union_all(kinds["gravel"]))  # back lanes are gravel
+    shapely.prepare(soft)
+    drive_tree = STRtree([w for w, _ in driven])
+    profiles = [curb_profile(c, lowered(c, area, clear, soft, ramp_tree, (drive_tree, driven))) for c in curbs]
 
     signs = road_signs(area)
     signals = [spot(r, "point") for r in city("qr97-4jvx", "point") if r.get("int_type", "").startswith("Traffic signal")]
@@ -1281,7 +1517,6 @@ def main():
     taboo = shapely.union_all([built.buffer(0.6), crossings.buffer(3), posts])
     stalls, unreal = (on_even_ground(parking(kinds, taboo, sports), terrain(lift)) for sports in (False, True))
     manholes, potholes = street_details(roads, area, kinds, stalls)
-    steps = stairs(things, rail, clear, built)
     wells, covers = walk_details(foot, clear, area, built, steps)
 
     taken = [(h[0], h[1], 0.5) for h in hydrants] + [(l["x"], l["z"], 0.3) for l in known] + [(s["x"], s["z"], 0.2) for s in signs]

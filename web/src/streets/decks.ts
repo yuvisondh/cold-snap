@@ -17,6 +17,8 @@ interface Deck {
   /** The line with the landing on the terrace. */
   whole: Line;
   half: number;
+  /** Smallest x and z, largest x and z of the paving. */
+  box: [number, number, number, number];
   from: number;
   to: number;
   doors: MappedStreets["decks"][number]["doors"];
@@ -30,7 +32,10 @@ export class Decks {
     this.decks = rows.map(({ p, w, y, doors }) => {
       const line = new Line(p);
       const { x, z, lx, lz } = line.spot(line.length);
-      return { line, whole: new Line([...p, x - lz * LANDING, z + lx * LANDING]), half: w / 2, from: heights.base(p[0]!, p[1]!) + 0.01, to: y, doors };
+      const all = [...p, x - lz * LANDING, z + lx * LANDING];
+      const [xs, zs] = [0, 1].map((k) => all.filter((_, i) => i % 2 === k)) as [number[], number[]];
+      const wide = w / 2 + 0.02;
+      return { line, whole: new Line(all), half: w / 2, box: [Math.min(...xs) - wide, Math.min(...zs) - wide, Math.max(...xs) + wide, Math.max(...zs) + wide], from: heights.base(p[0]!, p[1]!) + 0.01, to: y, doors };
     });
   }
 
@@ -39,6 +44,8 @@ export class Decks {
   /** Height of the paving and the landing behind it, or null beside them. */
   heightAt = (x: number, z: number): number | null => {
     for (const deck of this.decks) {
+      const [x0, z0, x1, z1] = deck.box;
+      if (x < x0 || z < z0 || x > x1 || z > z1) continue;
       const { s, left, away } = deck.whole.near(x, z);
       if (Math.abs(left) <= deck.half && Math.abs(Math.abs(left) - away) < 0.01) return this.level(deck, s);
     }

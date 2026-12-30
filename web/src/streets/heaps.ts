@@ -3,7 +3,7 @@ import { BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternio
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
-import type { CityStreets, Heights } from "./heights";
+import { tileKey, type CityStreets, type Heights } from "./heights";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -36,12 +36,12 @@ export function heapPlace([x, z, radius, turn]: Heap, depth: number, base: (x: n
 /** Metres of ploughed snow standing on `ground` at a point, for this depth of snow on the lawns. Heaps are placed by the ground without curbs, `base`. */
 export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => number, base = ground): (x: number, z: number, depth: number) => number {
   const cell = 8;
-  const near = new Map<string, number[]>();
+  const near = new Map<number, number[]>();
   heaps.forEach(([x, z, radius], i) => {
     const reach = radius * REACH * 1.13;
     for (let cx = Math.floor((x - reach) / cell); cx <= Math.floor((x + reach) / cell); cx++) {
       for (let cz = Math.floor((z - reach) / cell); cz <= Math.floor((z + reach) / cell); cz++) {
-        const name = `${cx},${cz}`;
+        const name = tileKey(cx, cz);
         near.set(name, [...(near.get(name) ?? []), i]);
       }
     }
@@ -49,7 +49,7 @@ export function heapHeights(heaps: Heap[], ground: (x: number, z: number) => num
   let top: ReturnType<typeof topOf> | null = null;
   return (x, z, depth) => {
     let high = 0;
-    for (const i of near.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+    for (const i of near.get(tileKey(Math.floor(x / cell), Math.floor(z / cell))) ?? []) {
       const [hx, hz, radius, turn] = heaps[i]!;
       const size = sizeOf(radius, depth);
       if (!size) return 0;
