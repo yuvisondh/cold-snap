@@ -64,16 +64,23 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
   addEventListener("resize", resize);
   resize();
 
+  const move = (dt: number) => {
+    if (view) applyView(world, view);
+    for (const module of running) module.update?.(dt);
+    if (view) applyView(world, view);
+  };
+  // Once everything stands in its place, what the first pictures need is built, many things at a time. Left to the
+  // pictures it would be one after the other, and what comes into view later would stop somebody who is walking.
+  move(1 / 60);
+  await world.prepare(world.scene);
+
   let last = performance.now();
   let frames = 0;
   renderer.setAnimationLoop((now: number) => {
     const elapsed = now - last;
     last = now;
     world.time += elapsed;
-    const dt = Math.min(elapsed / 1000, 0.1);
-    if (view) applyView(world, view);
-    for (const module of running) module.update?.(dt);
-    if (view) applyView(world, view);
+    move(Math.min(elapsed / 1000, 0.1));
     renderer.info.reset();
     for (const module of running) module.render?.();
     if (++frames === 60) document.body.dataset.ready = "true";

@@ -3,7 +3,7 @@ import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Ahead } from "./ahead";
 import { Bounce } from "./bounce";
-import { CampusLight, DARK } from "./campus-light";
+import { BOUNCED, CampusLight, DARK } from "./campus-light";
 import { CampusMap } from "./campus";
 import { Clouds } from "./clouds";
 import { Cover } from "./cover";
@@ -90,7 +90,10 @@ export async function create(world: World): Promise<Module> {
     colour: (things) => image.prepare(renderer, scene, camera, things),
     shadow: (things) => (off.has("shadows") ? [] : shadows.prepare(renderer, scene, things)),
   }, near);
-  if (ahead) world.prepare = (thing) => ahead.prepare(thing);
+  if (ahead) world.prepare = (thing) => {
+    camera.getWorldPosition(eye);
+    return ahead.prepare(thing);
+  };
 
   let day: Daylight | null = null;
   let work: Generator<void, Daylight> | null = null;
@@ -127,7 +130,6 @@ export async function create(world: World): Promise<Module> {
     objects: [sun, view.mesh],
 
     update(dt) {
-      frame++;
       const { time, weather } = world;
       const away = Math.abs(time - madeFor.time);
       const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
@@ -182,7 +184,11 @@ export async function create(world: World): Promise<Module> {
       light.arch.value += ((isChinook(world) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
       // Walking in or out of a building, the eye needs about a second to adapt.
       const { indoors, x, y, z } = world.player;
-      const room = indoors ? world.indoor?.lightAt(x, y, z) : undefined;
+      const there = indoors ? world.indoor?.lightAt(x, y, z) : undefined;
+      const { sunColour, sunDirection } = shared;
+      // Sunlight that floor and walls throw back, as on the walls themselves.
+      const thrown = there ? there[3] * BOUNCED * Math.max(sunDirection.value.y, 0) : 0;
+      const room = there && [there[0] + sunColour.value.r * thrown, there[1] + sunColour.value.g * thrown, there[2] + sunColour.value.b * thrown, there[3]];
       light.indoor.value.set(room?.[0] ?? 0, room?.[1] ?? 0, room?.[2] ?? 0, room?.[3] ?? -1);
       const wanted = room ? indoorExposure(room, next) : next.exposure;
       exposure = rush ? wanted : exposure * (wanted / exposure) ** (1 - Math.exp(-dt / 0.9));
@@ -193,6 +199,7 @@ export async function create(world: World): Promise<Module> {
     },
 
     render() {
+      frame++;
       const now = rush > 0;
       // Places of things are worked out once for the shadows and the picture together.
       scene.updateMatrixWorld();

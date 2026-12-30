@@ -55,16 +55,7 @@ export class Ahead {
   /** Call once per frame, after the first pictures are on screen. */
   update(scene: Scene): void {
     this.started = true;
-    if (this.count++ % PAUSE === 0) {
-      for (const thing of this.fresh(scene)) {
-        if (!this.near(thing) && !this.loaded.has(thing.material)) continue;
-        this.met.add(thing);
-        this.loaded.add(thing.material);
-        const its = kind(thing);
-        if (!this.kinds.has(its)) this.waiting.push(thing);
-        this.kinds.add(its);
-      }
-    }
+    if (this.count++ % PAUSE === 0) this.waiting.push(...this.pick(scene));
     if (this.casting.length) {
       const left = new Set(this.passes.shadow(this.casting));
       // What is never drawn would keep everything behind it waiting for ever.
@@ -76,9 +67,10 @@ export class Ahead {
 
   /** Resolves when a thing can be shown without holding up a frame. It need not be in the scene yet. */
   prepare(thing: Object3D): Promise<void> {
+    // Behind the loading screen nobody has to wait. The whole scene is asked for last, and built many things at a time.
+    if (!this.started) return (thing as Scene).isScene ? this.all(thing as Scene) : Promise.resolve();
     const things = this.fresh(thing);
-    // Before the first picture everything is built in one go, behind the loading screen.
-    if (!this.started || !things.length) return Promise.resolve();
+    if (!things.length) return Promise.resolve();
     for (const each of things) {
       this.met.add(each);
       this.loaded.add(each.material);
@@ -86,6 +78,27 @@ export class Ahead {
     }
     this.waiting.unshift(...things);
     return new Promise((done) => this.promises.push({ things: new Set(things), done }));
+  }
+
+  private async all(scene: Scene): Promise<void> {
+    scene.updateMatrixWorld();
+    const things = this.pick(scene);
+    // Whatever fails here is built when it is drawn, where three.js reports it.
+    await this.passes.colour(things).catch(() => {});
+    this.casting.push(...things);
+  }
+
+  /** One of each kind that is new and near. */
+  private pick(scene: Scene): Mesh[] {
+    return this.fresh(scene).filter((thing) => {
+      if (!this.near(thing) && !this.loaded.has(thing.material)) return false;
+      this.met.add(thing);
+      this.loaded.add(thing.material);
+      const its = kind(thing);
+      if (this.kinds.has(its)) return false;
+      this.kinds.add(its);
+      return true;
+    });
   }
 
   private fresh(root: Object3D): Mesh[] {
