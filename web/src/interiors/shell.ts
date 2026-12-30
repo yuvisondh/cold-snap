@@ -43,7 +43,8 @@ const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
 type Window = { from: number; to: number; sill: number; head: number };
-interface Cell { pieces: number[]; walls: number[]; doors: number[]; signs: number[]; lifts: number[] }
+/** `things` holds the walls that have things standing in this square. */
+interface Cell { pieces: number[]; walls: number[]; things: number[]; doors: number[]; signs: number[]; lifts: number[] }
 
 /** What is made of a square: its floors, walls and ceilings, the same seen from far away, or the things in it. */
 export type Kind = "shell" | "far" | "details";
@@ -106,6 +107,7 @@ export class Shell {
     this.findBridges();
     this.findCorners();
     plan.walls.forEach((w, n) => this.arrange(w, n));
+    for (const n of this.things.keys()) for (const name of new Set(this.thingsOf(n).map((t) => t.square))) this.cells.get(name)!.things.push(n);
     for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
 
     this.light = new RoomLight(plan);
@@ -130,8 +132,17 @@ export class Shell {
   private cell(x: number, z: number): Cell {
     const name = cellOf(x, z);
     let cell = this.cells.get(name);
-    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], doors: [], signs: [], lifts: [] }));
+    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], things: [], doors: [], signs: [], lifts: [] }));
     return cell;
+  }
+
+  /** The things of a wall, each with the square it stands in: a long wall runs through several. */
+  private thingsOf(n: number) {
+    const s = this.spot(this.plan.walls[n]!);
+    return (this.things.get(n) ?? []).map((t) => {
+      const [x, , z] = s.at(t.from + THINGS[t.word]!.wide / 2, 0, 0.05);
+      return { ...t, square: cellOf(x, z) };
+    });
   }
 
   has(name: string): boolean {
@@ -168,13 +179,14 @@ export class Shell {
   }
 
   private *details(name: string): Generator<void, Baked> {
-    const { pieces, walls, signs, lifts } = this.cells.get(name)!;
+    const { pieces, things, signs, lifts } = this.cells.get(name)!;
     const build = new Builder(this.options.simple);
-    for (const n of walls) {
-      if (this.things.has(n)) yield* this.litWall(build, n);
+    for (const n of things) {
+      yield* this.litWall(build, n);
       const s = this.spot(this.plan.walls[n]!);
       const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
-      for (const { word, from, up } of this.things.get(n) ?? []) {
+      for (const { word, from, up, square } of this.thingsOf(n)) {
+        if (square !== name) continue;
         thing(build, word, s.moved(from, up), look, this.sheet!);
         yield;
       }

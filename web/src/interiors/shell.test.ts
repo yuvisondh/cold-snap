@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { PAINTED, SHADE, whole } from "./build";
+import { THINGS } from "./dress";
 import { Edge, Floors, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
-import { Shell } from "./shell";
+import { CELL, Shell } from "./shell";
 
 /** Rooms as a phone makes them, in winter. The sign over a door needs a picture, which a test cannot paint. */
 const make = (plan: Plan) => {
@@ -51,5 +52,40 @@ test("the faces that keep the sun out reach past every joint of a room", () => {
   for (let i = 0; i < position.length; i += 3) {
     const [x, y, z] = [position[i]!, position[i + 1]!, position[i + 2]!];
     if (y > 0 && y < 2.8) expect(Math.min(x - 2, 10 - x, z - 2, 8 - z)).toBeLessThan(0.001);
+  }
+});
+
+test("each thing on a wall is made once, with the square it stands in", { timeout: 60000 }, () => {
+  const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
+  const shell = make(plan);
+  const f = [0, 0, 1, 1] as const, many = Array.from({ length: 60 }, () => f);
+  shell.sheet = { posters: many, menus: many, vending: many, rooms: many, screens: many, arrows: { left: f, up: f, right: f }, exit: f, frog: f, mural: f, name: () => ({ frame: f, wide: 8 }) } as unknown as Sheet;
+  const made = new Map<string, string>();
+  const spots = new Map<string, [number, number][]>();
+  const { cells, things } = shell as unknown as { cells: Map<string, unknown>; things: Map<number, { word: string; from: number }[]> };
+  for (const name of cells.keys()) for (const [family, { position, index }] of whole(shell.make("details", name))) {
+    const [c, r] = name.split(",").map(Number) as [number, number];
+    for (let i = 0; i < index.length; i += 3) {
+      const corners = [0, 1, 2].map((k) => [...position.subarray(index[i + k]! * 3, index[i + k]! * 3 + 3)].map((v) => v.toFixed(3)).join());
+      const key = `${family} ${corners.join(" ")}`;
+      if ((made.get(key) ?? name) !== name) throw new Error(`${key} in ${made.get(key)} and ${name}`);
+      made.set(key, name);
+    }
+    for (let i = 0; i < position.length; i += 3) {
+      const [x, z] = [position[i]!, position[i + 2]!];
+      // Half of the widest thing, 5.4 m, can reach over the edge.
+      if (Math.max(Math.abs(x - (c + 0.5) * CELL), Math.abs(z - (r + 0.5) * CELL)) > CELL / 2 + 4) throw new Error(`${family} of ${name} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      const metre = `${Math.floor(x)},${Math.floor(z)}`;
+      spots.get(metre)?.push([x, z]) ?? spots.set(metre, [[x, z]]);
+    }
+  }
+  expect(things.size).toBeGreaterThan(300);
+  for (const [n, list] of things) for (const { word, from } of list) {
+    const [, x1, z1, x2, z2] = plan.walls[n]!;
+    const m = Math.hypot(x2 - x1, z2 - z1), [ux, uz] = [(x2 - x1) / m, (z2 - z1) / m];
+    const [x, z] = [x1 + ux * (from + THINGS[word]!.wide / 2), z1 + uz * (from + THINGS[word]!.wide / 2)];
+    const around = [-3, -2, -1, 0, 1, 2, 3].flatMap((a) => [-3, -2, -1, 0, 1, 2, 3].flatMap((b) => spots.get(`${Math.floor(x) + a},${Math.floor(z) + b}`) ?? []));
+    const here = around.some(([px, pz]) => Math.abs((px - x) * uz - (pz - z) * ux) < 1 && Math.abs((px - x) * ux + (pz - z) * uz) <= THINGS[word]!.wide / 2);
+    if (!here) throw new Error(`no ${word} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   }
 });
