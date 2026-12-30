@@ -550,7 +550,7 @@ export class Shell {
     const look = this.look(piece);
     const { to, back } = this.grid(piece.place);
     const within = (x: number, z: number) => x >= minX && x < maxX && z >= minZ && z < maxZ;
-    const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["tile", 0xb9ab95] : look.floor;
+    const floor: Surface = piece.use === "ice" ? ["rubber", 0x2b5b94] : piece.use === "library" ? ["carpet", 0x4b5661] : piece.use === "food" ? ["floortile", 0xb9ab95] : look.floor;
     const overhead = this.overheadOf(piece);
     const glass = [...this.skylights(piece)].map(([x, z]) => to([x, 0, z]));
     const open = (u: number, v: number) => glass.some(([a, b]) => Math.abs(u - a) < 2 * TILE && Math.abs(v - b) < 2 * TILE);
@@ -776,6 +776,8 @@ export class Shell {
       const [p, q] = [s.at(a, 0, out), s.at(b, 0, out)];
       build.upright(surface, p[0], p[2], q[0], q[2], [p[1] + slope * a + from, p[1] + slope * b + from], [p[1] + slope * a + to, p[1] + slope * b + to], a, dirt);
     };
+    // Shoes and mops leave marks on paint near the floor. Its corners need none: steel guards them.
+    const scuffs = (p: V3) => (p[1] - heightOf(piece, p[0], p[2]) < 0.1 ? 1 : 0);
     // Walls reach down behind the skirting, above the ceiling and past their corners, or light shows through the joints.
     const roof = piece.h + 0.02;
     const cover = (a: number, b: number, from: number, to: number) => {
@@ -785,7 +787,7 @@ export class Shell {
       if (look.band !== undefined && !plain) layers.push([["paint", look.band], split + 0.09]);
       let foot = from;
       for (const [surface, top] of [...layers, [look.wall, roof] as [Surface, number]]) {
-        strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, 0.1);
+        strip(surface, a || -0.003, b === m ? m + 0.003 : b, foot, Math.min(top, to), 0, surface[0] === "paint" ? scuffs : 0.1);
         foot = Math.max(foot, Math.min(top, to));
       }
     };
@@ -795,7 +797,6 @@ export class Shell {
     if (piece.kind !== "stairs") {
       const ledge = (up: number, o0: number, o1: number) => [s.at(0, up, o1), s.at(m, up + slope * m, o1), s.at(m, up + slope * m, o0), s.at(0, up, o0)];
       build.polygon(["rubber", look.base], ledge(-0.003, -0.01, 0.05), (p) => [p[0], p[2]], 0.25);
-      // Not of paint, which is drawn a little towards the viewer and would show through the ceiling as a line.
       if (!this.rinks.has(piece)) build.polygon(this.overheadOf(piece), ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
     }
     const list = this.windows.get(n) ?? [];
@@ -821,7 +822,9 @@ export class Shell {
     // A strip that leans back behind the foot of the wall, or the sun would draw a line of light along the skirting. Those of longer walls
     // cover the short walls beside them. Far away nobody sees that line, unless the wall is so long that its end is near.
     const strips = m > (far ? CELL : 2 * SEAL);
-    if (strips) build.shade([s.at(-SEAL, drop - SEAL - slope * SEAL, -SEAL), s.at(m + SEAL, slope * (m + SEAL) + drop - SEAL, -SEAL), s.at(m, slope * m + 0.3, 0), s.at(0, 0.3, 0)]);
+    // Phones keep far shadows in steps of 21 cm. There the strip reaches further into the wall, short of the facade.
+    const deep = this.options.simple ? (kind === Edge.Outer ? 0.2 : 0.3) : SEAL;
+    if (strips) build.shade([s.at(-SEAL, drop - SEAL - slope * SEAL, -deep), s.at(m + SEAL, slope * (m + SEAL) + drop - SEAL, -deep), s.at(m, slope * m + 0.3, 0), s.at(0, 0.3, 0)]);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {

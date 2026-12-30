@@ -7,40 +7,40 @@ type Pen = OffscreenCanvasRenderingContext2D;
 const SIZE = 2048;
 const SANS = "Helvetica, Arial, sans-serif";
 
-/** Student clubs that do not exist, with the colours of their posters. */
-const CLUBS: [title: string, text: string, back: string, ink: string][] = [
-  ["Night Sky Club", "Telescopes on the roof\nThursday 9 pm", "#16213e", "#f6e7b4"],
-  ["Board Game\nTuesdays", "Bring a friend\nor find one", "#f2c14e", "#2b2118"],
-  ["Chess & Chai", "Every Wednesday\nFree tea", "#e9dfc9", "#7a2e1d"],
-  ["Bike Kitchen", "Fix it yourself,\ntools are here", "#d7e6ea", "#1f4e5f"],
-  ["Open Mic", "Friday 7 pm\nAll voices", "#b3262e", "#fff3df"],
-  ["Knit Night", "Learn to make\nyour own toque", "#c9d6c3", "#3c5a40"],
-  ["Robot League", "Build it. Break it.\nBuild it again.", "#2d3a45", "#6fd3c7"],
-  ["Used Book\nSale", "Texts from $5\nMon to Wed", "#ffffff", "#1a1a1a"],
-  ["Choir Auditions", "No experience\nneeded", "#5d3a6b", "#f7dff0"],
-  ["Chinook Film\nSociety", "Blizzard Week:\nfour cold classics", "#0f0f12", "#e8e8e8"],
-  ["Climb On", "Beginners' evening\nShoes provided", "#e2703a", "#fffaf0"],
-  ["Study Table", "First-year math\nand physics help", "#dfeaf6", "#24476b"],
-  ["Swing Dance", "Lesson at 6\nBand at 8", "#efc6b2", "#6b1f3a"],
-  ["Debate Night", "Should snow days\nexist?", "#f7f3e8", "#b3262e"],
-  ["Plant Swap", "Take a cutting,\nleave a cutting", "#e6efd9", "#2f6b3a"],
+/** Posters that nobody can take for a real club, event or offer: no day, no hour, no price, no name. */
+const POSTERS: [title: string, text: string, back: string, ink: string][] = [
+  ["Look Up", "Winter nights\nhave more stars", "#16213e", "#f6e7b4"],
+  ["Play More\nBoard Games", "Bring a friend\nor find one", "#f2c14e", "#2b2118"],
+  ["Chess & Tea", "Think slowly,\nsip slowly", "#e9dfc9", "#7a2e1d"],
+  ["Oil Your\nChain", "Road salt eats it\nall winter", "#d7e6ea", "#1f4e5f"],
+  ["Sing Louder", "All voices,\nall songs", "#b3262e", "#fff3df"],
+  ["Knit a Toque", "Your ears\nwill thank you", "#c9d6c3", "#3c5a40"],
+  ["Build a Robot", "Break it.\nBuild it again.", "#2d3a45", "#6fd3c7"],
+  ["Read More\nPaper", "It never needs\ncharging", "#ffffff", "#1a1a1a"],
+  ["Hum in\nthe Halls", "They echo\nso well", "#5d3a6b", "#f7dff0"],
+  ["Cold Classics", "Films with snow\nare the best films", "#0f0f12", "#e8e8e8"],
+  ["Hold On", "Climbers fall,\nthen try again", "#e2703a", "#fffaf0"],
+  ["Study Together", "Math is easier\nwith two", "#dfeaf6", "#24476b"],
+  ["Dance Anyway", "Two left feet\nare welcome", "#efc6b2", "#6b1f3a"],
+  ["Ask Why", "Then ask\nwhy not", "#f7f3e8", "#b3262e"],
+  ["Share a Plant", "Take a cutting,\nleave a cutting", "#e6efd9", "#2f6b3a"],
   ["Lost: one\nblue thermos", "Dented, but\nmuch loved", "#fdfdfb", "#2f5fa8"],
 ];
+/** Food counters say what they sell, not whose they are. */
 const FOOD: [name: string, dishes: string, back: string, ink: string][] = [
-  ["Prairie Bowl", "Rice bowls   Noodles   Dumplings", "#7a2e1d", "#ffe9c4"],
-  ["The Warm Mug", "Coffee   Hot chocolate   Cinnamon buns", "#2f4a3c", "#f3ead7"],
-  ["Foothills Grill", "Burgers   Fries   Veggie chili", "#1f1f23", "#f2b632"],
-  ["Spice Route", "Curry   Samosas   Naan", "#c8641e", "#fff6e6"],
-  ["Slice of Life", "Pizza   Salad   Garlic knots", "#e9e2d0", "#a3281f"],
+  ["Bowls", "Rice   Noodles   Dumplings", "#7a2e1d", "#ffe9c4"],
+  ["Hot Drinks", "Coffee   Hot chocolate   Cinnamon buns", "#2f4a3c", "#f3ead7"],
+  ["Grill", "Burgers   Fries   Veggie chili", "#1f1f23", "#f2b632"],
+  ["Curry", "Samosas   Naan   Rice", "#c8641e", "#fff6e6"],
+  ["Pizza", "Slices   Salad   Garlic knots", "#e9e2d0", "#a3281f"],
 ];
 
-/** Everything written or pictured indoors, drawn once into one image when the site starts. No logos, no real clubs. */
+/** Everything written or pictured indoors, drawn once into one image when the site starts. No logos, and nothing made up that reads like a fact. */
 export class Sheet {
   readonly texture: CanvasTexture<OffscreenCanvas>;
   readonly posters: Frame[] = [];
   readonly menus: Frame[] = [];
   readonly vending: Frame[] = [];
-  readonly rooms: Frame[] = [];
   readonly screens: Frame[] = [];
   readonly arrows: Record<"left" | "up" | "right", Frame>;
   readonly exit: Frame;
@@ -59,12 +59,12 @@ export class Sheet {
     pen.fillStyle = "#777";
     pen.fillRect(0, 0, SIZE, SIZE);
 
-    for (const club of CLUBS) this.posters.push(this.draw(pen, 220, 300, (p) => poster(p, club, this.posters.length), 0.9));
+    for (const words of POSTERS) this.posters.push(this.draw(pen, 220, 300, (p) => poster(p, words, this.posters.length), 0.9));
     for (const food of FOOD) this.menus.push(this.draw(pen, 640, 150, (p) => menu(p, food), 0.75));
     for (const back of ["#b3262e", "#20518a"]) this.vending.push(this.draw(pen, 260, 420, (p) => machine(p, back)));
     this.frog = this.draw(pen, 420, 420, frog);
     this.mural = this.draw(pen, 760, 300, mountains);
-    for (const [title, text] of [["Welcome back", "Stay inside: follow the corridors"], ["Tonight", "Open mic, 7 pm"], ["Lost?", "Look for the signs above"]]) {
+    for (const [title, text] of [["Welcome back", "Stay inside: follow the corridors"], ["Lost?", "Look for the signs above"]]) {
       this.screens.push(this.draw(pen, 320, 190, (p) => screen(p, title!, text!)));
     }
     this.arrows = {
@@ -73,7 +73,6 @@ export class Sheet {
       right: this.draw(pen, 64, 64, (p) => arrow(p, 0), 0.8),
     };
     this.exit = this.draw(pen, 200, 90, exit);
-    for (let i = 0; i < 40; i++) this.rooms.push(this.draw(pen, 90, 44, (p) => plate(p, String(100 + ((i * 37) % 300)))));
     for (const name of names) {
       pen.font = `600 38px ${SANS}`;
       const wide = Math.min(Math.ceil(pen.measureText(name).width) + 24, 760);
@@ -118,12 +117,12 @@ function write(pen: Pen, text: string, x: number, y: number, font: string, ink: 
   pen.fillText(text, x, y, wide);
 }
 
-function poster(p: Pen, [title, text, back, ink]: (typeof CLUBS)[number], i: number): void {
+function poster(p: Pen, [title, text, back, ink]: (typeof POSTERS)[number], i: number): void {
   p.fillStyle = back;
   p.fillRect(0, 0, 220, 300);
   p.fillStyle = p.strokeStyle = ink;
   p.lineWidth = 6;
-  // A simple picture made of shapes, different for each club.
+  // A simple picture made of shapes, different for each poster.
   const [x, y] = [110, 178];
   p.globalAlpha = 0.9;
   for (let k = 0; k < 5; k++) {
@@ -216,12 +215,6 @@ function exit(p: Pen): void {
   p.moveTo(82, 34);
   p.lineTo(64, 40);
   p.stroke();
-}
-
-function plate(p: Pen, text: string): void {
-  p.fillStyle = "#e9e6dd";
-  p.fillRect(0, 0, 90, 44);
-  write(p, text, 45, 24, `700 28px ${SANS}`, "#23282d");
 }
 
 /** Our own frog for the Social Sciences stairs, in thick wall paint. */

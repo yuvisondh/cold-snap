@@ -43,7 +43,7 @@ const LOOKS: Record<string, Look> = {
     walls: "board glass poster vending glass mural bench clock board glass bins safety fountain door", sills: "ledge bench ledge radiator" },
   MH: { ...OLD, floor: ["terrazzo", 0xbfb3a0], wall: ["brick", 0xa2694c], lamp: WARM, door: 0x3c4a52, accent: 0xe0a526, walls: "poster board door bench glass poster safety vending clock bins", sills: "ledge bench radiator" },
   // Red-brown brick, brown tile.
-  ST: { ...OLD, floor: ["tile", 0x8f6d55], wall: ["brick", 0x9d6146], base: 0x2e2622, lamp: WARM, bright: 1.2, door: 0x5b3a26, walls: "arch board clock arch door poster bench bins safety fountain", sills: "bench radiator bench" },
+  ST: { ...OLD, floor: ["floortile", 0x8f6d55], wall: ["brick", 0x9d6146], base: 0x2e2622, lamp: WARM, bright: 1.2, door: 0x5b3a26, walls: "arch board clock arch door poster bench bins safety fountain", sills: "bench radiator bench" },
   SS: { ...OLD, wall: ["paint", 0xddd6c2], lower: ["paint", 0x5f8f86], split: 1.2, door: 0xa06a3e, accent: 0x5f8f86, walls: "door board frog door poster locker door clock bench safety fountain bins" },
   // Pale green and blue glass outside, wood within.
   ICT: { ...NEW, floor: ["terrazzo", 0xb9c0ba], wall: ["paint", 0xf0ede3], lower: ["wood", 0xb98a58], split: 1.0, accent: 0x2f8f8a, band: 0x2f8f8a, walls: "door board glass door screen poster bench door safety board clock bins fountain" },
@@ -87,7 +87,7 @@ for (const id of ["ENA", "ENB", "ENC", "END", "ENE", "ENF", "ENG"]) {
 const TUNNEL: Look = { ...OLD, wall: ["paint", 0xcfcabc], lower: ["paint", 0x7d8a86], split: 1.2, floor: ["concrete", 0x8d8880], ceiling: "slab", bright: 0.85, walls: "" };
 
 /** Enclosed bridges between buildings, after a photo of one of them: dark posts and beams, a ceiling of wood strips. */
-export const BRIDGE: Look = { ...OLD, floor: ["tile", 0x8a5140], wall: ["paint", 0xd8cfba], ceiling: "wood", lamp: WARM, bright: 1.1, accent: 0x4a3226, walls: "", sills: "" };
+export const BRIDGE: Look = { ...OLD, floor: ["floortile", 0x8a5140], wall: ["paint", 0xd8cfba], ceiling: "wood", lamp: WARM, bright: 1.1, accent: 0x4a3226, walls: "", sills: "" };
 
 export function lookOf(place: string | null): Look {
   return place === null ? TUNNEL : LOOKS[place] ?? OLD;

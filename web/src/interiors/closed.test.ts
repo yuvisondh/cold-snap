@@ -18,7 +18,7 @@ const FAR = 400;
 /** Stands in for the painted pictures, which need a browser. */
 const frames = Array.from({ length: 60 }, () => [0, 0, 1, 1] as const);
 const sheet = {
-  posters: frames, menus: frames, vending: frames, rooms: frames, screens: frames, arrows: { left: frames[0], up: frames[0], right: frames[0] },
+  posters: frames, menus: frames, vending: frames, screens: frames, arrows: { left: frames[0], up: frames[0], right: frames[0] },
   exit: frames[0], frog: frames[0], mural: frames[0], name: () => ({ frame: frames[0], wide: 8 }),
 } as unknown as Sheet;
 

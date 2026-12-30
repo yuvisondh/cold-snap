@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { PAINTED, SHADE, whole } from "./build";
+import { SHADE, whole } from "./build";
 import { THINGS } from "./dress";
 import { Edge, Floors, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
@@ -13,19 +13,28 @@ const make = (plan: Plan) => {
   return shell;
 };
 
-test("no floor, wall or ceiling has worn edges in a paint that leaves out spots", { timeout: 60000 }, () => {
+test("paint in rooms leaves out no spots, and asks for scuffs only at the foot of walls", { timeout: 60000 }, () => {
   const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
   const shell = make(plan);
-  let drawn = 0;
+  let [drawn, scuffed] = [0, 0];
   for (let c = -60; c < 60; c++) for (let r = -60; r < 60; r++) for (const kind of ["shell", "far"] as const) {
     if (!shell.has(`${c},${r}`)) continue;
-    for (const [family, { color }] of whole(shell.make(kind, `${c},${r}`))) {
+    for (const [family, { position, normal, color, index }] of whole(shell.make(kind, `${c},${r}`))) {
       drawn++;
-      // Green carries how worn an edge is.
-      if (PAINTED.has(family)) expect(color.every((worn, i) => i % 4 !== 1 || worn === 0), `${kind} ${c},${r}: ${family}`).toBe(true);
+      // Green carries how worn an edge is. Pictures are printed with the paint of road lines, which leaves out spots there.
+      if (family === "print") expect(color.every((worn, i) => i % 4 !== 1 || worn === 0), `${kind} ${c},${r}`).toBe(true);
+      if (family !== "paint") continue;
+      // Blue is dirt. On a wall it has to run out upwards, or the look for rooms cannot tell how high a place lies above the floor.
+      for (let i = 0; i < index.length; i += 3) {
+        const [low, , high] = [0, 1, 2].map((k) => index[i + k]!).sort((p, q) => position[p * 3 + 1]! - position[q * 3 + 1]!) as [number, number, number];
+        if (Math.abs(normal[low * 3 + 1]!) > 0.5 || color[low * 4 + 2]! < 255 || position[high * 3 + 1]! - position[low * 3 + 1]! < 0.3) continue;
+        scuffed++;
+        expect(color[high * 4 + 2], `${kind} ${c},${r}`).toBe(0);
+      }
     }
   }
   expect(drawn).toBeGreaterThan(100);
+  expect(scuffed).toBeGreaterThan(1000);
 });
 
 const room = {
@@ -59,7 +68,7 @@ test("each thing on a wall is made once, with the square it stands in", { timeou
   const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
   const shell = make(plan);
   const f = [0, 0, 1, 1] as const, many = Array.from({ length: 60 }, () => f);
-  shell.sheet = { posters: many, menus: many, vending: many, rooms: many, screens: many, arrows: { left: f, up: f, right: f }, exit: f, frog: f, mural: f, name: () => ({ frame: f, wide: 8 }) } as unknown as Sheet;
+  shell.sheet = { posters: many, menus: many, vending: many, screens: many, arrows: { left: f, up: f, right: f }, exit: f, frog: f, mural: f, name: () => ({ frame: f, wide: 8 }) } as unknown as Sheet;
   const made = new Map<string, string>();
   const spots = new Map<string, [number, number][]>();
   const { cells, things } = shell as unknown as { cells: Map<string, unknown>; things: Map<number, { word: string; from: number }[]> };
