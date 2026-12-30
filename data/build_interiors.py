@@ -698,11 +698,17 @@ def furnish(hall, lines):
 def open_halls(pieces, inner, lifts):
     """Adds the rooms of HALLS and turns the wide parts of level floors into rooms with a higher ceiling."""
     halls = []
+    holes = [o for o in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["walls"] if "width" in o]
     for place, use, x, z, w, d, turn, h in HALLS:
         a = math.radians(turn)
         u, v = (math.cos(a) / 2, -math.sin(a) / 2), (math.sin(a) / 2, math.cos(a) / 2)
         shape = Polygon([(x + u[0] * w * s + v[0] * d * t, z + u[1] * w * s + v[1] * d * t) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         shape = shape.intersection(inner)
+        # Where a hall goes on through a hole in its own wall, it is no wider than the hole.
+        for o in holes:
+            if o["model"] == place and (o["x"] - x) * o["ax"] + (o["z"] - z) * o["az"] > 0 and shape.contains(Point(o["x"] + o["ax"], o["z"] + o["az"])):
+                beyond = [(o["x"] + o["ax"] * s, o["z"] + o["az"] * s) for s in (-0.3, 6)]
+                shape = shape.difference(strip(beyond, 6).difference(strip(beyond, o["width"] / 2 - 0.05)))
         floors = [p for p in pieces if p.y1 is None and p.shape.intersects(shape)]
         if not floors:
             raise ValueError(f"The {use} hall of {place} touches no corridor")
