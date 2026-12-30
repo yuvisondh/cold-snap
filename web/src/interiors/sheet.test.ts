@@ -20,14 +20,14 @@ function written(names: string[]): string[] {
   return texts;
 }
 
-test("no room number is written indoors that no list gives", () => {
+test("no number, day or hour is written indoors that no list gives", () => {
   const places: { name: string }[] = JSON.parse(read("../../../data/campus/places.json"));
   const names = places.map((p) => p.name);
   const texts = written(names);
   expect(texts.length).toBeGreaterThan(names.length + 20);
   // Names of buildings are the only writing that comes from a list. Numbers of rooms need one of their own before they come back.
   const made = texts.filter((text) => !names.includes(text));
-  expect(made.filter((text) => /^\D?\d+\D?$/.test(text))).toEqual([]);
+  expect(made.filter((text) => /\d|day\b|\b(mon|tue|wed|thu|fri|sat|sun)\b|tonight|tomorrow|free|sale/i.test(text))).toEqual([]);
 });
 
 test("nothing but the picture sheet writes indoors", () => {
