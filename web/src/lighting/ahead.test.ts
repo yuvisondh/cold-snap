@@ -102,6 +102,21 @@ test("asking for a thing puts it first and says when it is done", async () => {
   await ahead.prepare(room);
 });
 
+test("behind the loading screen one of each kind is built in one go", async () => {
+  const { ahead, scene, colour, shadow, run } = make((thing) => thing.name !== "far");
+  const [first, far, late] = [thing(), thing(), thing()];
+  far.name = "far";
+  scene.add(first, new Mesh(new BoxGeometry(2, 2, 2), first.material), ...Array.from({ length: 20 }, thing), far);
+  await ahead.prepare(scene);
+  expect(colour).toHaveLength(21);
+  expect(colour).not.toContain(far);
+  // Their shadows follow, and nothing is built twice.
+  scene.add(late);
+  await run(40);
+  expect(colour).toHaveLength(22);
+  expect(shadow).toHaveLength(22);
+});
+
 test("a thing that never casts its shadow does not hold up the others", async () => {
   const colour: Object3D[] = [];
   const stuck = thing();

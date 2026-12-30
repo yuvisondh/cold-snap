@@ -90,7 +90,10 @@ export async function create(world: World): Promise<Module> {
     colour: (things) => image.prepare(renderer, scene, camera, things),
     shadow: (things) => (off.has("shadows") ? [] : shadows.prepare(renderer, scene, things)),
   }, near);
-  if (ahead) world.prepare = (thing) => ahead.prepare(thing);
+  if (ahead) world.prepare = (thing) => {
+    camera.getWorldPosition(eye);
+    return ahead.prepare(thing);
+  };
 
   let day: Daylight | null = null;
   let work: Generator<void, Daylight> | null = null;
@@ -127,7 +130,6 @@ export async function create(world: World): Promise<Module> {
     objects: [sun, view.mesh],
 
     update(dt) {
-      frame++;
       const { time, weather } = world;
       const away = Math.abs(time - madeFor.time);
       const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
@@ -197,6 +199,7 @@ export async function create(world: World): Promise<Module> {
     },
 
     render() {
+      frame++;
       const now = rush > 0;
       // Places of things are worked out once for the shadows and the picture together.
       scene.updateMatrixWorld();

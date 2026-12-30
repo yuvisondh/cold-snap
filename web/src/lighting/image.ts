@@ -294,7 +294,11 @@ export class Image {
       shown(seen, group, () => aside(renderer, () => {
         renderer.setMRT(outputs);
         renderer.setRenderTarget(target);
+        // three.js asks the canvas here, which has no depth, and not the target. It would build everything a second time when it is drawn.
+        const { depth } = renderer;
+        renderer.depth = target!.depthBuffer;
         built = renderer.compileAsync(group, camera, scene);
+        renderer.depth = depth;
       }));
       await built;
     }
