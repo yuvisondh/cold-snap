@@ -279,7 +279,8 @@ export class Nav {
     const line = lineOf(this.nodes, edge);
     if (inside || (spot.y !== undefined && this.open?.between(x, z, ...cut(line, along, Infinity)[0]!, spot.y))) {
       const ends = this.endsRound({ x, z, y: spot.y! }, options, inside);
-      if (ends.length) return ends;
+      // From a room without a way out there is no way. Outside, the walls of a niche may only be the City's outline.
+      if (inside || ends.length) return ends;
     }
     return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
       const metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
