@@ -97,7 +97,8 @@ function followed(rooms: Rooms, line: XZ[], y: number): number | null {
 
 /**
  * Places to stand beside the corners that a shortest way can bend at: those that stick out into a room, and the free
- * ends of walls beside openings. Somebody who walks along a wall from 1 to 2 has the room on the right, on the map with north up.
+ * ends of walls beside openings, on both sides: from straight before an end a line could run on inside the wall.
+ * Somebody who walks along a wall from 1 to 2 has the room on the right, on the map with north up.
  */
 function corners(rooms: Rooms, { x, y, z }: Spot, reach: number): (Turn | null)[] {
   const walls = rooms.near(x, z, y, reach);
@@ -109,8 +110,8 @@ function corners(rooms: Rooms, { x, y, z }: Spot, reach: number): (Turn | null)[
     const next = begins.get(name(x2, z2));
     const [ux, uz] = toward([x1, z1], [x2, z2]);
     if (next) found.push(bend([x1, z1], [x2, z2], [next.x2, next.z2]));
-    else for (const side of [-1, 0, 1]) found.push(beside([x2, z2], ux - uz * side, uz + ux * side));
-    if (!ends.has(name(x1, z1))) for (const side of [-1, 0, 1]) found.push(beside([x1, z1], -ux - uz * side, -uz + ux * side));
+    else for (const side of [-1, 1]) found.push(beside([x2, z2], ux - uz * side, uz + ux * side));
+    if (!ends.has(name(x1, z1))) for (const side of [-1, 1]) found.push(beside([x1, z1], -ux - uz * side, -uz + ux * side));
   }
   return found;
 }

@@ -28,7 +28,7 @@ REACH = 9.0  # metres from a door to the place indoors where its path ends
 LOW, HIGH = 0.6, 2.0  # metres above the ground: lower walls are stepped over, higher ones walked under. As in nav/outside.ts
 BODY = 0.45  # room to a wall that the middle of a person needs at least
 ASIDE = 2.5  # metres that a corner of the map is moved at most to get out of a building
-NEARBY = 12.0  # metres before and behind a wall where a long straight line turns off and comes back
+NEARBY = 6.0, 12.0  # metres before and behind a wall where a long straight line turns off and comes back, the second where that is too close
 STUB = 6.0  # metres that a path may lie behind the closed door where it ends
 CLIMB = 0.2  # share of a flight that a line must cover to climb it, and not only touch its end from the side
 
@@ -202,17 +202,17 @@ def through_doors(paths, openings, indoor, drawn, ground):
     return changed, left
 
 
-def led_round(line, hits, walls, beside):
+def led_round(line, hits, walls, nearby, beside):
     """A line that meets walls at some metres along it, led round them, or None. Its bends nearer to a wall than `beside` go."""
     path = LineString(line)
     bends = [(p, path.project(Point(p))) for p in line[1:-1] if walls.near(Point(p)) > beside]
     # From the last bend before the wall to the first one behind it, or from nearer by where that is far.
     before = [line[0], *(p for p, d in bends if d <= hits[0])]
     behind = [*(p for p, d in bends if d >= hits[-1]), line[-1]]
-    if hits[0] - path.project(Point(before[-1])) > 2 * NEARBY:
-        before.append(path.interpolate(hits[0] - NEARBY).coords[0])
-    if path.project(Point(behind[0])) - hits[-1] > 2 * NEARBY:
-        behind.insert(0, path.interpolate(hits[-1] + NEARBY).coords[0])
+    if hits[0] - path.project(Point(before[-1])) > 2 * nearby:
+        before.append(path.interpolate(hits[0] - nearby).coords[0])
+    if path.project(Point(behind[0])) - hits[-1] > 2 * nearby:
+        behind.insert(0, path.interpolate(hits[-1] + nearby).coords[0])
     ends = (before[-1], behind[0])
     place = LineString(ends).buffer(40)
     # Whoever starts beside a wall steps away from it, but never through it.
@@ -281,9 +281,10 @@ def round_walls(paths, walls, rooms):
         hits = walls.hits(path)
         if hits:
             # Bends right beside a wall would only be hooks in the new line. They are kept where there is no way without them.
-            new = led_round(line, hits, walls, CLEAR) or led_round(line, hits, walls, 0)
+            ways = (led_round(line, hits, walls, nearby, beside) for nearby in NEARBY for beside in (CLEAR, 0))
+            new = next((way for way in ways if way and LineString(way).length < old + DETOUR), None)
             spot_there = path.interpolate(hits[0]).coords[0]
-            if new and LineString(new).length < old + DETOUR:
+            if new:
                 line = new
                 bent.append((edges.index(e), spot_there, old, round(LineString(new).length, 2)))
             else:
