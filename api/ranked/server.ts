@@ -9,7 +9,7 @@ import {
   addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, limited, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
   type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Reply, type Round, type Rounds, type Today,
 } from "../../web/src/ranked";
-import { answerOf, board, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
+import { answerOf, board, cancelled, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
 import type { DayRow, DoorRow, PlayerRow, RoundRow, Store } from "./store";
 
 /**
@@ -172,7 +172,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
   async function start(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Round> {
     if (typeof body.clock !== "boolean") throw new Refusal("form");
     const today = dayOf(now);
-    need(await store.day(today), "closed");
+    if (cancelled(need(await store.day(today), "closed")) && !(await store.roundsOf(player.id)).some((other) => other.day === today)) throw new Refusal("closed");
     const rest = [1, 2, 3, 4];
     for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [rest[i], rest[j]] = [rest[j]!, rest[i]!]; }
     const round = await store.begin({
@@ -264,7 +264,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const next = pending.find((other) => other > day);
     const round = mine.find((other) => other.day === day), before = mine.find((other) => other.day < day);
     return {
-      day, buildings: row?.questions.map((question) => question.building) ?? null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
+      day, buildings: row && (round || !cancelled(row)) ? row.questions.map((question) => question.building) : null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
       me: player && meOf(player), round: round ? await view(round, now) : null, before: before ? await view(before, now) : null,
       ...(player ? await standingOf(store, player.id) : { week: null, term: null }),
     };
