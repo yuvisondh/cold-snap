@@ -1,7 +1,11 @@
 /** Six questions a day, one of each type of building: which buildings, in which order, what counts, and how days are planned. */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import places from "../../../data/campus/places.json";
 import { addPlan, planAhead, refresh, takeOut } from "../../../api/ranked/days";
+import { readApart } from "../../../api/ranked/local";
 import { memoryStore } from "../../../api/ranked/memory";
 import { night } from "../../../api/ranked/night";
 import { sqliteStore } from "../../../api/ranked/sqlite";
@@ -242,6 +246,24 @@ describe("planning days of six", () => {
     expect(talk).toContain('The lists with "day: 1" make no day: none for Body.');
     expect(talk).toContain('Each needs 6 new lists, one of each type, that share one word behind "day:".');
     expect(await store.pending()).toEqual([]);
+  });
+
+  test("lists that must not meet never share a day", async () => {
+    const lists = [...set("1"), ...set("2")].map((question, i) => ({ ...question, list: `${String(i + 1).padStart(2, "0")}-zq` }));
+    const { plans, refused } = await planAhead(memoryStore(), lists, DAY, 1, [[1, 7], [9, 3, 11, 12]]);
+    expect(plans[0]!.questions.map(({ list }) => list)).toEqual(["01-zq", "02-zq", "03-zq", "04-zq", "05-zq", "06-zq"]);
+    expect(refused).toEqual(['The lists with "day: 2" make no day: 9, 11, 12 must not meet.']);
+
+    const folder = mkdtempSync(join(tmpdir(), "five-doors-"));
+    try {
+      expect(readApart(folder)).toEqual([]);
+      writeFileSync(join(folder, "not-together.txt"), "# at most one of a line on one day\n57 76\n\n 03 29  35\r\n");
+      expect(readApart(folder)).toEqual([[57, 76], [3, 29, 35]]);
+      writeFileSync(join(folder, "not-together.txt"), "57 76\n12, 13\n");
+      expect(() => readApart(folder)).toThrow('not-together.txt: "12, 13" is no line of list numbers');
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   test("a type that is changed in a file does not break a day that is planned", async () => {

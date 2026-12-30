@@ -5,7 +5,7 @@
 import { createInterface } from "node:readline/promises";
 import { addDays, dayOf, finalAt, isDay, marker, TYPES, weekday, type Day, type Question } from "../../web/src/ranked";
 import { addPlan, answerOf, decide, doubts, finishDue, planAhead, refresh, takeOut, wordsOf, type Verdict } from "./days";
-import { DATABASE, FOLDER, hasLists, readLists } from "./local";
+import { DATABASE, FOLDER, hasLists, readApart, readLists } from "./local";
 import { odd, type Odd } from "./odd";
 import { sqliteStore } from "./sqlite";
 import type { DayRow, Store } from "./store";
@@ -13,6 +13,8 @@ import type { DayRow, Store } from "./store";
 export interface Night {
   store: Store;
   lists: Question[];
+  /** Lists that never share a day, see planAhead. */
+  apart?: number[][];
   now: number;
   say: (line: string) => void;
   ask: (line: string) => Promise<string>;
@@ -140,10 +142,10 @@ async function verdictFor(question: Question, line: string, ask: Night["ask"], s
   }
 }
 
-async function planDays({ store, lists, now, say, ask }: Night): Promise<void> {
+async function planDays({ store, lists, apart, now, say, ask }: Night): Promise<void> {
   const today = dayOf(now);
   await refresh(store, lists, today);
-  const { plans, refused } = await planAhead(store, lists, today, AHEAD);
+  const { plans, refused } = await planAhead(store, lists, today, AHEAD, apart);
   say("\nThe next days:");
   for (const day of (await store.pending()).filter((day) => day >= today)) say(`  ${spoken(day)}: ready`);
   for (const plan of plans) {
@@ -190,7 +192,7 @@ export async function main(): Promise<void> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const store = sqliteStore(DATABASE);
   try {
-    await night({ store, lists: readLists(), now: Date.now(), say: (line) => console.log(line), ask: (line) => terminal.question(line), only });
+    await night({ store, lists: readLists(), apart: readApart(), now: Date.now(), say: (line) => console.log(line), ask: (line) => terminal.question(line), only });
   } finally {
     terminal.close();
     store.close();

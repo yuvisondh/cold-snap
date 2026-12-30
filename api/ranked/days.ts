@@ -351,26 +351,30 @@ export async function prepared(store: Store, question: Question): Promise<Questi
   };
 }
 
-/** What keeps these lists from being a day, in plain words, or null: a day has one list of each type. */
-function wrongWith(questions: Question[]): string | null {
+/** What keeps these lists from being a day, in plain words, or null: a day has one list of each type, and at most one of each line of `apart`. */
+function wrongWith(questions: Question[], apart: number[][] = []): string | null {
   const wrong = Object.keys(TYPES).flatMap((type) => {
     const many = questions.filter((question) => question.type === type).length;
     return many === 1 ? [] : [many ? `${many} for ${type}` : `none for ${type}`];
   });
+  for (const line of apart) {
+    const met = questions.map(({ list }) => Number.parseInt(list, 10)).filter((number) => line.includes(number));
+    if (met.length > 1) wrong.push(`${met.join(", ")} must not meet`);
+  }
   return wrong.length ? wrong.join(", ") : null;
 }
 
 /**
  * The next `many` weekdays that have no round yet. A set is six lists, one of each type, with the same word behind "day:":
  * a date for that very day, or 1 to 5 for Monday to Friday, or any other. Sets that were never played come first.
- * `refused` says why the other lists make no day.
+ * `apart`: numbers of lists that never share a day, at most one of a line. `refused` says why the other lists make no day.
  */
-export async function planAhead(store: Store, lists: Question[], from: Day, many: number): Promise<{ plans: Planned[]; missing: Day[]; refused: string[] }> {
+export async function planAhead(store: Store, lists: Question[], from: Day, many: number, apart: number[][] = []): Promise<{ plans: Planned[]; missing: Day[]; refused: string[] }> {
   const last = new Map<string, Day>();
   for (const { list, day } of await store.used()) if (day > (last.get(list) ?? "")) last.set(list, day);
   const sets = new Map<string, Question[]>(), refused: string[] = [];
   for (const [word, set] of Map.groupBy(lists.filter((list) => list.day), (list) => list.day)) {
-    const wrong = wrongWith(set);
+    const wrong = wrongWith(set, apart);
     if (wrong) refused.push(`The lists with "day: ${word}" make no day: ${wrong}.`);
     else sets.set(word, set.toSorted((a, b) => (a.list < b.list ? -1 : 1)));
   }

@@ -7,7 +7,7 @@
 import { addDays, dayOf, SAMPLE } from "../../web/src/ranked";
 import { demo, RARE } from "./demo";
 import { addPlan, planAhead } from "./days";
-import { DATABASE, hasLists, readLists } from "./local";
+import { DATABASE, hasLists, readApart, readLists } from "./local";
 import { memoryStore } from "./memory";
 import { createRanked } from "./server";
 import { sqliteStore } from "./sqlite";
@@ -30,7 +30,7 @@ async function plan(store: Store, real: boolean): Promise<void> {
   if (!real) {
     for (const day of [today, addDays(today, 1)]) await store.addDay({ day, questions: SAMPLE, final: false });
   } else if (!(await store.pending()).some((day) => day >= today)) {
-    const { plans, refused } = await planAhead(store, readLists(), today, 2);
+    const { plans, refused } = await planAhead(store, readLists(), today, 2, readApart());
     if (!plans.length) console.log(["Five Doors: no round, because no list set is a whole day.", ...refused].join("\n  "));
     for (const one of plans) if (!one.again.length) await addPlan(store, one);
   }
