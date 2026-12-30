@@ -192,6 +192,11 @@ export class Ways {
     });
   }
 
+  /** The ground has changed, so every walk is worked out again when somebody wants it. */
+  forget(): void {
+    this.tracks.clear();
+  }
+
   /**
    * The parts of a walk between two places that are in the open air. Empty when there is no walk people would take, or when
    * it is not made yet and stays more than `reach` metres away from x, z: near the edge of campus hardly any comes close.

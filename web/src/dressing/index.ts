@@ -71,6 +71,7 @@ function show(world: World, mesh: Mesh): void {
 /** Tells the other modules what stands where. Returns what to call when the season changes. */
 function settle(world: World, plan: Plan, stage: Stage): () => void {
   world.posts.push(...plan.posts);
+  world.clutter.push(...plan.clutter);
   world.lamps.push(...plan.lamps);
   world.seats.push(...plan.seats);
   const solid = ({ blocks, loose }: Stock): Mesh[] => {

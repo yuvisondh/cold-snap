@@ -10,6 +10,7 @@ import { follow } from "./avatar";
 import { lineUp } from "./board";
 import { Breath } from "./breath";
 import { calgary } from "./schedule";
+import { Clutter } from "./clutter";
 import { chooseColours, chooseFigures, seasonFor, Wardrobe, type Season } from "./figures";
 import { Library, SLOTS } from "./library";
 import { Marks } from "./marks";
@@ -71,7 +72,9 @@ export async function create(world: World): Promise<Module> {
 
   const station = nav.entrances(STATION)[0];
   const goals = [...world.places.map(({ id, use, x, z }) => ({ id, use: use as string, x, z })), ...(station ? [{ id: STATION, use: "station", x: station.x, z: station.z }] : [])];
-  const ground = { kindAt: (x: number, z: number) => world.ground.kindAt(x, z), heightAt: (x: number, z: number) => world.heightAt(x, z), snowAt: (x: number, z: number) => world.snowAt(x, z), posts: world.posts, seats: world.seats };
+  const clutter = new Clutter(world.clutter, (x, z) => world.ground.kindAt(x, z));
+  clutter.grown();
+  const ground = { kindAt: clutter.kindAt, near: clutter.near, heightAt: (x: number, z: number) => world.heightAt(x, z), snowAt: (x: number, z: number) => world.snowAt(x, z), posts: world.posts, seats: world.seats };
   const crowd = new Crowd(new Ways(nav, ground.kindAt, goals.map((p) => p.id)), goals, ground, cast(), places, random);
   const riders = new Riders(crowd, ground, stops.filter((s) => s.kind === "bus" && s.campus), laptop);
 
@@ -134,6 +137,7 @@ export async function create(world: World): Promise<Module> {
       }
       renderer.snowing.value = world.weather.precipitation === "snow" ? world.weather.intensity : 0;
       dt = Math.min(dt, 0.1);
+      if (clutter.grown()) crowd.makeWay();
       riders.update(scene, world.platform, world.doors);
       crowd.update(dt, scene);
       world.walkers = crowd.walkers;
