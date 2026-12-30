@@ -7,7 +7,7 @@ import { night } from "../../../api/ranked/night";
 import { odd } from "../../../api/ranked/odd";
 import { sqliteStore } from "../../../api/ranked/sqlite";
 import type { Store } from "../../../api/ranked/store";
-import { addDays, mondayOf, momentOf, practice, SAMPLE, termOf, weekday, type Kept, type PastRound } from "./index";
+import { addDays, mondayOf, momentOf, practice, RULES, SAMPLE, termOf, weekday, type Kept, type PastRound } from "./index";
 import { at, newGame, SECRET, type Game, type Player } from "./server.testkit";
 
 const MINUTE = 60_000;
@@ -30,25 +30,27 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const game = await newGame(make());
     const [done, middle, late] = [game.player(), game.player(), game.player()];
     await done.join(); await done.post("show", { show: true });
-    const full = await game.playAll(done, ["zqunheard", "zqunheard", "zqcommon", "zqseldom", "zqunheard"]);
+    const full = await game.playAll(done, ["zqunheard", "zqunheard", "zqcommon", "zqseldom", "zqunheard", "zqusual"]);
     await middle.join(); await middle.open(1);
     await takeOut(game.store, DAY, 0, true, game.time.now);
 
     const round = (await done.today()).round!;
     expect(round.doors[0]).toMatchObject({ state: "out", question: "Name a secret thing number 1?", answer: null, points: 0 });
-    expect(round).toMatchObject({ finished: true, points: full.points - full.doors[0]!.points, place: { place: 1, players: 1 }, together: { of: 36 } });
+    // Five are left, so all of them count now. Before, the last one did not: it was only as good as the third.
+    expect(full.doors.map((door) => door.counts)).toEqual([true, true, true, true, true, false]);
+    expect(round.doors.map((door) => door.counts)).toEqual([false, true, true, true, true, true]);
+    expect(round).toMatchObject({ finished: true, points: full.points - full.doors[0]!.points + full.doors[5]!.points, place: { place: 1, players: 1 }, together: { of: 45 } });
     const board = await done.board();
-    expect(board.today).toMatchObject({ out: ["MSC"], together: { of: 36, doors: expect.arrayContaining([{ building: "MSC", found: 0, of: 0 }]) } });
+    expect(board.today).toMatchObject({ out: ["Home"], together: { of: 45, doors: expect.arrayContaining([{ type: "Home", found: 0, of: 0 }]) } });
     expect(board.today!.lines).toEqual([expect.objectContaining({ points: round.points })]);
 
-    // Whoever sat at that door goes on; whoever comes later starts at the second.
+    // Whoever sat at that door goes on; whoever comes later takes another.
     expect(await middle.say(1, "zqunheard")).toMatchObject({ kind: "already", round: { open: null } });
     expect((await game.play(middle, 2, "zqusual")).kind).toBe("fits");
     expect((await middle.raw("POST", "hint", '{"door":1}')).status).toBe(404);
     await late.join();
     expect((await late.open(1)).doors[0]).toMatchObject({ state: "out", question: null });
-    expect((await late.raw("POST", "open", '{"door":3}')).status).toBe(404);
-    for (const door of [2, 3, 4, 5]) expect((await game.play(late, door, "zqusual")).kind).toBe("fits");
+    for (const door of [3, 2, 6, 5, 4]) expect((await game.play(late, door, "zqusual")).kind).toBe("fits");
     expect((await late.today()).round!.finished).toBe(true);
   });
 
@@ -68,9 +70,9 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const [one, two, gone] = [game.player(), game.player(), game.player()];
     for (const day of days) {
       game.time.now = at(`${day}T12:00:00`);
-      for (const [player, words] of [[one, "zqunheard"], [two, ["zqcommon", "zqfaraway", "zqfaraway", "zqfaraway", "zqfaraway"]], [gone, "zqusual"]] as const) {
+      for (const [player, words] of [[one, "zqunheard"], [two, ["zqfaraway", "zqfaraway", "zqfaraway", "zqfaraway", "zqseldom", "zqcommon"]], [gone, "zqusual"]] as const) {
         await player.join(player !== gone); await player.post("show", { show: true });
-        await game.playAll(player, [...(typeof words === "string" ? Array(5).fill(words) : words)]);
+        await game.playAll(player, [...(typeof words === "string" ? Array(6).fill(words) : words)]);
       }
     }
     // Weeks later the rounds themselves are forgotten and one player has left. The kept points of each door are enough.
@@ -89,7 +91,8 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(after.past.doors[1]).toEqual(before.past.doors[1]);
     expect(after.past.results.length).toBe(2);
     const lost = before.past.results.map(([points], i) => points - after.past.results[i]![0]);
-    expect(lost.every((points) => points >= 10)).toBe(true);
+    // The first had a sixth answer just as good, the second had to take the weakest one.
+    expect([lost[0], lost[1]! >= 10]).toEqual([0, true]);
     const pointsOn = ({ mine }: typeof before, player: number, day: string) => mine[player]!.kept.points.find((row) => row.day === day)!.points;
     expect(pointsOn(after, 1, days[1]!)).toBeLessThan(pointsOn(before, 1, days[1]!));
     expect(pointsOn(after, 1, days[0]!)).toBe(pointsOn(before, 1, days[0]!));
@@ -104,23 +107,23 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(await everything(game, [one, two], days[1]!)).toEqual(before);
   });
 
-  test("all five taken out cancel the day: no half results, and it spoils nobody's week", async () => {
+  test("all six taken out cancel the day: no half results, and it spoils nobody's week", async () => {
     const [first, bad] = ["2027-01-14", DAY] as const;
     const game = await newGame(make(), `${first}T12:00:00`, [first, bad]);
     const one = game.player();
     await one.join(); await game.playAll(one, "zqunheard");
     game.time.now = at(`${bad}T12:00:00`);
     await one.join(); await game.playAll(one, "zqusual");
-    for (let q = 0; q < 5; q++) await takeOut(game.store, bad, q, true, game.time.now);
+    for (let q = 0; q < 6; q++) await takeOut(game.store, bad, q, true, game.time.now);
     expect((await one.today()).round).toMatchObject({ finished: true, points: 0, place: null });
     // Nobody can begin a cancelled day. Whoever had begun still sees what happened.
     const late = game.player();
     await late.join();
-    expect(await late.today()).toMatchObject({ buildings: null, round: null });
+    expect(await late.today()).toMatchObject({ types: null, round: null });
     expect(await late.post("round", { clock: true })).toEqual({ error: "closed" });
-    expect((await one.today()).buildings).toHaveLength(5);
+    expect((await one.today()).types).toHaveLength(6);
     expect(await one.post("round", { clock: true })).toMatchObject({ day: bad, finished: true });
-    expect((await one.board()).today).toMatchObject({ players: 0, lines: [], out: ["MSC", "BI", "SS", "ES", "AB"] });
+    expect((await one.board()).today).toMatchObject({ players: 0, lines: [], out: ["Home", "Nature", "People", "Making", "Words", "Body"] });
     game.time.now = morningAfter(bad);
     const { before, week } = await one.board();
     expect(before).toMatchObject({ day: bad, final: true, players: 0, lines: [], nobody: [] });
@@ -200,7 +203,7 @@ describe("unlikely entries", () => {
     const [program, lucky] = [game.player(), game.player()];
     for (const [player, doors] of [[program, 3], [lucky, 1]] as const) {
       await player.join();
-      for (let door = 1; door <= 5; door++) {
+      for (let door = 1; door <= 6; door++) {
         await player.open(door);
         game.time.now += door <= doors ? 700 : 9000;
         await player.say(door, player === program ? "zqusual" : "zqcommon");
@@ -218,12 +221,12 @@ describe("unlikely entries", () => {
       const player = game.player();
       const { doors } = await player.join();
       names.push((await player.today()).me!.name);
-      await game.playAll(player, doors.map((door) => word(["MSC", "BI", "SS", "ES", "AB"].indexOf(door.building))), 0);
+      await game.playAll(player, doors.map((door) => word(SECRET.findIndex(({ type }) => type === door.type))), 0);
     };
-    for (let i = 0; i < many; i++) { await play((q) => ["zqgem0", "zqunheard", "zqfaraway", "zqcommon", "zqcommon"][q]!); game.time.now += apart * MINUTE; }
+    for (let i = 0; i < many; i++) { await play((q) => ["zqgem0", "zqunheard", "zqfaraway", "zqcommon", "zqcommon", "zqcommon"][q]!); game.time.now += apart * MINUTE; }
     // The same ordinary answers mean nothing.
     for (let i = 0; i < 4; i++) await play(() => "zqcommon");
-    expect(await marks(game)).toEqual(lines ? [{ kind: "alike", names: expect.arrayContaining(names.slice(0, many)), doors: 5, minutes: expect.any(Number) }] : []);
+    expect(await marks(game)).toEqual(lines ? [{ kind: "alike", names: expect.arrayContaining(names.slice(0, many)), doors: 6, minutes: expect.any(Number) }] : []);
     if (lines) expect((await marks(game))[0]).toMatchObject({ names: { length: many } });
   });
 
@@ -264,9 +267,9 @@ describe("days with few players or none", () => {
     await one.join(); await one.post("show", { show: true }); await game.playAll(one, "zqusual");
     game.time.now = at(`${days.at(-1)}T12:00:00`);
     const board = await one.board();
-    expect(board.today).toMatchObject({ day: days.at(-1), players: 0, lines: [], together: { found: 0, of: 45 } });
+    expect(board.today).toMatchObject({ day: days.at(-1), players: 0, lines: [], together: { found: 0, of: 54 } });
     expect(board.before).toMatchObject({ day: days[0], final: true, players: 1, lines: [{ place: 1 }] });
-    expect(board.before!.nobody.length).toBe(5);
+    expect(board.before!.nobody.length).toBe(6);
     expect(board.week!.lines.length + board.term!.lines.length).toBe(2);
     expect((await one.today()).before!.day).toBe(days[0]);
     expect((await one.get<PastRound>("rounds/latest")).day).toBe(days.at(-2));
@@ -280,7 +283,7 @@ describe("days with few players or none", () => {
       for (let i = 1; i < many; i++) { const other = game.player(); await other.join(); await game.playAll(other, i % 2 ? "zqcommon" : "zqusual"); }
       const one = game.player();
       await one.join();
-      worth.push((await game.playAll(one, word)).points / 5);
+      worth.push((await game.playAll(one, word)).points / RULES.counts);
       game.time.now += 16 * MINUTE;
       expect((await one.today()).round!.place!.players).toBe(many);
       expect((await one.board()).today!.lines.length).toBe(many);
@@ -300,9 +303,9 @@ test("the invented players can also show a question taken out, a cancelled day a
     return (await newGame(store, noon, [])).player().board();
   };
   const out = await boardOn("out"), cancelled = await boardOn("cancelled"), quiet = await boardOn("quiet");
-  expect([out.today!.out, out.before!.out]).toEqual([[SAMPLE[1]!.building], [SAMPLE[1]!.building]]);
+  expect([out.today!.out, out.before!.out]).toEqual([[SAMPLE[1]!.type], [SAMPLE[1]!.type]]);
   expect(out.today!.lines.length).toBeGreaterThan(3);
-  expect([cancelled.today!.out.length, cancelled.today!.lines.length, cancelled.before!.lines.length]).toEqual([5, 0, 0]);
+  expect([cancelled.today!.out.length, cancelled.today!.lines.length, cancelled.before!.lines.length]).toEqual([6, 0, 0]);
   expect([quiet.today!.players, quiet.before!.day, quiet.before!.players]).toEqual([0, "2027-01-11", 3]);
 });
 
@@ -320,14 +323,14 @@ describe("the owner's evening", () => {
     const one = game.player();
     await one.join(); await game.playAll(one, "zqunheard");
     const out = async () => (await game.store.day(DAY))!.questions.map((question) => !!question.out);
-    expect(await evening(game, ["seven", "11", "7", "no", ""])).toMatch(/Please type numbers[^]*Please type numbers[^]*Counts for nobody: Name a secret thing number 2\?[^]*Nothing was changed/);
-    expect(await out()).toEqual([false, false, false, false, false]);
-    expect(await evening(game, ["7", "yes"])).toContain("Taken out. Correct it in its file before it comes again: t2.txt");
-    expect(await out()).toEqual([false, true, false, false, false]);
-    expect((await one.board()).today!.out).toEqual(["BI"]);
-    expect(await evening(game, ["7", "yes"])).toMatch(/number 2\? \(taken out\)[^]*Back in/);
-    await evening(game, ["6 7, 8 9 10", "yes"]);
-    expect(await out()).toEqual([true, true, true, true, true]);
+    expect(await evening(game, ["seven", "13", "8", "no", ""])).toMatch(/Please type numbers[^]*Please type numbers[^]*Counts for nobody: Name a secret thing number 2\?[^]*Nothing was changed/);
+    expect(await out()).toEqual([false, false, false, false, false, false]);
+    expect(await evening(game, ["8", "yes"])).toContain("Taken out. Correct it in its file before it comes again: t2.txt");
+    expect(await out()).toEqual([false, true, false, false, false, false]);
+    expect((await one.board()).today!.out).toEqual(["Nature"]);
+    expect(await evening(game, ["8", "yes"])).toMatch(/number 2\? \(taken out\)[^]*Back in/);
+    await evening(game, ["7 8, 9 10 11 12", "yes"]);
+    expect(await out()).toEqual([true, true, true, true, true, true]);
     expect((await game.store.day("2027-01-14"))!.questions.some((question) => question.out)).toBe(false);
   });
 
@@ -335,10 +338,10 @@ describe("the owner's evening", () => {
     const game = await newGame(memoryStore());
     const program = game.player();
     await program.join();
-    for (let door = 1; door <= 5; door++) { await program.open(door); game.time.now += 600; await program.say(door, "zqusual"); }
+    for (let door = 1; door <= 6; door++) { await program.open(door); game.time.now += 600; await program.say(door, "zqusual"); }
     const talk = await evening(game, [""]);
     expect(talk).toContain("Only you see this, and nothing happens by itself");
-    expect(talk).toContain(`${(await program.today()).me!.name} gave 5 answers faster than a hand can type, "zqusual" after 0.6 seconds.`);
+    expect(talk).toContain(`${(await program.today()).me!.name} gave 6 answers faster than a hand can type, "zqusual" after 0.6 seconds.`);
     game.time.now = morningAfter(DAY);
     const { points, place } = (await program.today()).before!;
     expect([points > 50, place]).toEqual([true, { place: 1, players: 1 }]);

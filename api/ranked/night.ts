@@ -3,7 +3,7 @@
  * asks; everything it does goes through days.ts. `npm run night` starts it.
  */
 import { createInterface } from "node:readline/promises";
-import { addDays, dayOf, finalAt, isDay, marker, RULES, weekday, type Day, type Question } from "../../web/src/ranked";
+import { addDays, dayOf, finalAt, isDay, marker, TYPES, weekday, type Day, type Question } from "../../web/src/ranked";
 import { addPlan, answerOf, decide, doubts, finishDue, planAhead, refresh, takeOut, wordsOf, type Verdict } from "./days";
 import { DATABASE, FOLDER, hasLists, readLists } from "./local";
 import { odd, type Odd } from "./odd";
@@ -107,7 +107,7 @@ async function wrongQuestions({ store, now, say, ask }: Night, near: DayRow[]): 
     say(`   ${String(i + 1).padStart(2)}  ${question.text}${question.out ? " (taken out)" : ""}`);
   }
   for (;;) {
-    const typed = (await ask("Enter if all were right. A number takes that question out, or puts it back; all five numbers cancel the day: ")).trim();
+    const typed = (await ask("Enter if all were right. A number takes that question out, or puts it back; all numbers of a day cancel it: ")).trim();
     if (!typed) return;
     const chosen = [...new Set(typed.split(/[\s,]+/))].map((number) => (/^\d+$/.test(number) ? all[Number(number) - 1] : undefined));
     if (chosen.includes(undefined)) { say("  Please type numbers from the list, with a space between them, or only Enter."); continue; }
@@ -143,7 +143,7 @@ async function verdictFor(question: Question, line: string, ask: Night["ask"], s
 async function planDays({ store, lists, now, say, ask }: Night): Promise<void> {
   const today = dayOf(now);
   await refresh(store, lists, today);
-  const { plans } = await planAhead(store, lists, today, AHEAD);
+  const { plans, refused } = await planAhead(store, lists, today, AHEAD);
   say("\nThe next days:");
   for (const day of (await store.pending()).filter((day) => day >= today)) say(`  ${spoken(day)}: ready`);
   for (const plan of plans) {
@@ -172,7 +172,8 @@ async function planDays({ store, lists, now, say, ask }: Night): Promise<void> {
     else if (!missing.length) ready = day;
   }
   if (ready) say(`\nA round opens by itself every weekday until ${spoken(ready)}. You can be away until then.`);
-  if (missing.length) say(`${ready ? "" : "\n"}${missing.length} of the next ${AHEAD} weekdays ${missing.length === 1 ? "has" : "have"} no round yet, the first is ${spoken(missing[0]!)}. Each needs ${RULES.doors} new lists that share one word behind "day:".`);
+  if (missing.length) say(`${ready ? "" : "\n"}${missing.length} of the next ${AHEAD} weekdays ${missing.length === 1 ? "has" : "have"} no round yet, the first is ${spoken(missing[0]!)}. Each needs ${Object.keys(TYPES).length} new lists, one of each type, that share one word behind "day:".`);
+  for (const line of refused) say(line);
   say("Done.");
 }
 

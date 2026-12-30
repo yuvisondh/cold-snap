@@ -7,12 +7,12 @@ import { readList, type Board, type Question, type Reply, type Round, type Today
 const SITE = "http://localhost:5173";
 
 /**
- * Five questions whose every answer holds "zq", so a test can see at once when one leaves the server too early.
+ * Six questions, one of each type, whose every answer holds "zq", so a test can see at once when one leaves the server too early.
  * Door 1 is made for sums: "zqcommon" is what nearly everybody says, "zqrare..." what nobody else does.
  */
-export const SECRET: Question[] = [0, 1, 2, 3, 4].map((n) => readList(`t${n + 1}`, `
+export const SECRET: Question[] = [0, 1, 2, 3, 4, 5].map((n) => readList(`t${n + 1}`, `
 question: Name a secret thing number ${n + 1}?
-building: ${["MSC", "BI", "SS", "ES", "AB"][n]}
+type: ${["Home", "Nature", "People", "Making", "Words", "Body"][n]}
 counts: only the zq words.
 gems: zqgem${n}
 ai picks: zqrobotic
@@ -61,7 +61,7 @@ export interface Game {
   player: () => Player;
   /** Opens a door and answers it `seconds` after the free ones. */
   play: (player: Player, door: number, text: string, seconds?: number) => Promise<Reply>;
-  /** All five doors with the same word (or one word each). */
+  /** All doors, in the order of the round, with the same word (or one word each). */
   playAll: (player: Player, words: string | string[], seconds?: number) => Promise<Round>;
 }
 
@@ -82,7 +82,7 @@ export async function newGame(store: Store, start = "2027-01-15T12:00:00", days 
     },
     async playAll(player, words, seconds = 5) {
       let round!: Round;
-      for (let door = 1; door <= 5; door++) {
+      for (let door = 1; door <= SECRET.length; door++) {
         const reply = await game.play(player, door, typeof words === "string" ? words : words[door - 1]!, seconds);
         if (!("round" in reply)) round = await player.post("pass", { door });
         else round = reply.round;

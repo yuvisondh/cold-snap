@@ -1,5 +1,5 @@
 /**
- * Five made-up questions, for tests, for `npm run dev` without the private lists, and as the first round anybody can play
+ * Six made-up questions, one of each type, for tests, for `npm run dev` without the private lists, and as the first round anybody can play
  * before a real one is finished. Never plan them as a real day: everybody can read them here.
  */
 import { readList, type Question } from "./lists";
@@ -7,7 +7,7 @@ import { readList, type Question } from "./lists";
 const FILES: Record<string, string> = {
   "s1-month": `
 question: Name a month of the year
-building: MSC MacEwan Student Centre
+type: Words
 counts: the twelve months, in any language.
 gems: February
 ai picks: September
@@ -34,7 +34,7 @@ Spring = summer = autumn = winter
 `,
   "s2-picnic": `
 question: Name something you pack for a picnic
-building: GR Grounds
+type: Home
 counts: food, drinks and things that people really take along to eat outside.
 doubt: anything that fits into a basket counts.
 drop: some, picnic, fresh
@@ -83,7 +83,7 @@ ants = wasps
 `,
   "s3-family": `
 question: Name somebody in a family
-building: SS Social Sciences
+type: People
 counts: any word for a relative, in any language.
 drop: my, your
 gems: godmother; twin
@@ -124,7 +124,7 @@ neighbour = neighbor
 `,
   "s4-beach": `
 question: Name something you find on a beach
-building: ES Earth Sciences
+type: Nature
 counts: anything that really lies, lives or stands on a beach, by a lake or the sea.
 gems: message in a bottle; lost flip-flop
 ai picks: sea glass; driftwood; mermaid's purse; tide pool
@@ -167,7 +167,7 @@ moose
 `,
   "s5-paper": `
 question: Name something made of paper
-building: AB Arts Building and Parkade
+type: Making
 counts: anything that is mostly paper or cardboard.
 drop: paper
 gems: origami crane; fortune in a cookie
@@ -206,6 +206,57 @@ wallpaper
 [not right]
 tree = trees = wood
 pencil = pen
+`,
+  "s6-body": `
+question: Name a part of the body
+type: Body
+counts: any part that has a name, outside or inside.
+drop: my, your, left, right
+gems: earlobe; armpit
+ai picks: philtrum; uvula; collarbone
+
+[first thought]
+hand = main = mano
+arm = bras = brazo
+leg = jambe = pierna
+head = tête = cabeza
+[common]
+foot = feet = pied = pie
+nose = nez = nariz
+eye = eyes = œil = ojo
+ear = oreille = oreja
+finger = doigt = dedo
+[less common]
+knee = kneecap
+elbow
+shoulder
+neck
+back = spine
+stomach = belly = tummy
+heart
+brain
+hair
+toe = big toe
+[rare]
+earlobe = ear lobe
+philtrum
+uvula
+collarbone = collar bone = clavicle
+ankle
+wrist
+heel
+shin
+armpit
+thumb
+belly button = navel
+tongue
+[general word]
+skin
+bone = bones
+muscle
+[not right]
+shoe = sock
+glove
 `,
 };
 

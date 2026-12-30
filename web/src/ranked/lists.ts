@@ -2,7 +2,7 @@
  * Reads a question with its list of right answers from a text file that people write by hand:
  *
  *   question: Name a month of the year
- *   building: MSC MacEwan Student Centre
+ *   type: Words
  *   gems: February
  *
  *   [first thought]
@@ -12,7 +12,7 @@
  *
  * The real files are private, because the project on GitHub is public.
  */
-import type { Group } from "./contract";
+import { TYPES, type Group, type Type } from "./contract";
 import { ADDED, expected, type Worth } from "./points";
 import { keyOf, plain, type Entry, type Key } from "./words";
 
@@ -20,12 +20,13 @@ export type Answer = Entry & Worth;
 export interface Question extends Key {
   /** The name of its file, such as "s1-month". */
   list: string;
-  building: string;
+  /** Every building of this type asks it. */
+  type: Type;
   text: string;
   /** What counts, in a sentence, and what to do in doubt. */
   counts: string;
   doubt: string;
-  /** The day of the week it is meant for, or "spare". */
+  /** A word that it shares with five others, one of each type: together they are a day. See planAhead in api/ranked/days.ts. */
   day: string;
   answers: Answer[];
   /** Taken out of its day by a person, because it was wrong. It counts for nobody. */
@@ -72,8 +73,8 @@ export function readList(list: string, file: string): Question {
     const known = answers.get(names[0]!);
     answers.set(names[0]!, { names: [...(known?.names ?? []), ...names], group: part as Group, estimate: 0, ai: false, gem: false });
   }
-  const building = head.building?.split(" ")[0];
-  if (!head.question || !building) return fail("it needs a line with question: and one with building:");
+  if (!head.question || !head.type) return fail("it needs a line with question: and one with type:");
+  if (!Object.hasOwn(TYPES, head.type)) return fail(`the type "${head.type}" does not exist`);
   if (!answers.size) return fail("it has no answers");
 
   const all = [...answers.values()];
@@ -83,7 +84,7 @@ export function readList(list: string, file: string): Question {
     found.gem = true;
   }
   const question: Question = {
-    list, building, text: head.question, counts: head.counts ?? "", doubt: head.doubt ?? "", day: head.day ?? "",
+    list, type: head.type as Type, text: head.question, counts: head.counts ?? "", doubt: head.doubt ?? "", day: head.day ?? "",
     answers: all, wrong, drop: cut(head.drop, ","),
   };
   const drop = new Set(question.drop.map(plain));

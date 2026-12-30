@@ -17,7 +17,7 @@ export interface PlayerRow {
   last: Day;
 }
 
-/** The five questions of a day, the easy one first, as they stood when the day was planned. */
+/** The questions of a day, one of each type, by the names of their lists, as they stood when the day was planned. */
 export interface DayRow { day: Day; questions: Question[]; final: boolean }
 
 export interface DoorRow {
@@ -44,7 +44,7 @@ export interface RoundRow {
   /** Which of the day's questions stands behind this player's first, second ... door. */
   order: number[];
   started: number;
-  /** By question, 0 to 4; null until the door is opened. */
+  /** By question, as many as the day has; null until the door is opened. */
   doors: (DoorRow | null)[];
 }
 
@@ -56,7 +56,7 @@ export interface Tally { players: number; people: Map<string, number> }
 
 /**
  * A finished round of a day that is final. Every door is kept, by question, so that a wrong question can be taken out
- * long after the round itself is forgotten. `points` and `seconds` are the sums of the doors that count.
+ * long after the round itself is forgotten. `points` and `seconds` are the sums of the best ones, as many as count.
  */
 export interface ScoreRow { day: Day; player: string; clock: boolean; doors: [points: number, seconds: number][]; points: number; seconds: number }
 
@@ -97,8 +97,11 @@ export interface Store {
   round(player: string, day: Day): Promise<RoundRow | null>;
   roundsOf(player: string): Promise<RoundRow[]>;
   rounds(day: Day): Promise<RoundRow[]>;
-  /** The first opening counts. */
-  open(round: string, question: number, at: number): Promise<void>;
+  /**
+   * The first opening counts. Nothing happens if a door that is not among the `known` ones was opened too: another page was
+   * faster, and two questions must never be open at once.
+   */
+  open(round: string, question: number, at: number, known: number[]): Promise<void>;
   /** Something was sent that does not count (yet). `real`: the player counts at this door from now on. */
   attempt(round: string, question: number, what: { real: boolean; offer: DoorRow["offer"]; refused: Omit<Refused, "round" | "question"> | null }): Promise<void>;
   /**

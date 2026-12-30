@@ -54,10 +54,10 @@ export function sqliteStore(path: string): Store & { close(): void } {
   function roundsWhere(condition: string, ...values: SQLInputValue[]): RoundRow[] {
     const doors = Map.groupBy(all(`select door.* from door join round on round.id = door.round where ${condition}`, ...values), (row) => row.round);
     return all(`select * from round where ${condition} order by day desc, started`, ...values).map((row) => {
-      const mine = doors.get(row.id!) ?? [];
+      const mine = doors.get(row.id!) ?? [], order = JSON.parse(row.turns as string) as number[];
       return {
-        id: row.id as string, player: row.player as string, day: row.day as string, clock: row.clock === 1, order: JSON.parse(row.turns as string),
-        started: row.started as number, doors: Array.from({ length: 5 }, (_, question) => { const door = mine.find((other) => other.question === question); return door ? doorFrom(door) : null; }),
+        id: row.id as string, player: row.player as string, day: row.day as string, clock: row.clock === 1, order,
+        started: row.started as number, doors: order.map((_, question) => { const door = mine.find((other) => other.question === question); return door ? doorFrom(door) : null; }),
       };
     });
   }
@@ -132,7 +132,10 @@ export function sqliteStore(path: string): Store & { close(): void } {
     async round(player, day) { return roundsWhere("player = ? and day = ?", player, day)[0] ?? null; },
     async roundsOf(player) { return roundsWhere("player = ?", player); },
     async rounds(day) { return roundsWhere("day = ?", day); },
-    async open(round, question, at) { run("insert into door (round, question, opened) values (?, ?, ?) on conflict do nothing", round, question, at); },
+    async open(round, question, at, known) {
+      run(`insert into door (round, question, opened) select ?, ?, ? where not exists (select 1 from door where round = ? and question not in (${marks(known)}))`,
+        round, question, at, round, ...known);
+    },
     async attempt(round, question, { real, offer, refused }) {
       together(() => {
         run("update door set tries = tries + 1, offer = ?, offered = ? where round = ? and question = ?", offer?.words ?? null, offer?.at ?? null, round, question);

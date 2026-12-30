@@ -16,7 +16,7 @@ export function memoryStore(): Store {
   const files = new Map<string, string>();
   const tries = new Map<string, { until: number; count: number }>();
 
-  const of = (day: string): Tally[] => tallies.get(day) ?? tallies.set(day, Array.from({ length: 5 }, () => ({ players: 0, people: new Map() }))).get(day)!;
+  const of = (day: string): Tally[] => tallies.get(day) ?? tallies.set(day, days.get(day)!.questions.map(() => ({ players: 0, people: new Map() }))).get(day)!;
   const at = (round: string, question: number) => { const row = rounds.get(round)!; return { row, door: row.doors[question]!, tally: of(row.day)[question]! }; };
   const add = (tally: Tally, answer: string, n: number) => { tally.people.set(answer, (tally.people.get(answer) ?? 0) + n); };
   const taken = (name: string, by: string) => [...players.values()].some((other) => other.name === name && other.id !== by);
@@ -66,8 +66,10 @@ export function memoryStore(): Store {
     async round(player, day) { return copy([...rounds.values()].find((row) => row.player === player && row.day === day) ?? null); },
     async roundsOf(player) { return copy([...rounds.values()].filter((row) => row.player === player).sort((a, b) => (a.day < b.day ? 1 : -1))); },
     async rounds(day) { return copy([...rounds.values()].filter((row) => row.day === day)); },
-    async open(round, question, opened) {
-      rounds.get(round)!.doors[question] ??= { opened, tries: 0, counted: false, offer: null, ended: null, answer: null, seconds: 0, first: null };
+    async open(round, question, opened, known) {
+      const { doors } = rounds.get(round)!;
+      if (doors.some((door, q) => door && !known.includes(q))) return;
+      doors[question] = { opened, tries: 0, counted: false, offer: null, ended: null, answer: null, seconds: 0, first: null };
     },
     async attempt(round, question, { real, offer, refused: text }) {
       const { door, tally } = at(round, question);

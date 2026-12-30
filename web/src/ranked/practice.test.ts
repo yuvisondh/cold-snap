@@ -26,8 +26,8 @@ test("a past round played on the page goes by the same rules as today's on the s
     ...("round" in reply && { doors: reply.round.doors.map(({ state, answer, seconds }) => [state, answer, seconds]), open: reply.round.open, finished: reply.round.finished }) });
   const plays = [through(today), practice(past, true, () => game.time.now)];
   const script: [door: number, wait: number, text: string][] = [
-    [1, 2000, "guitar"], [1, 9000, "zqunhaerd"], [1, 1000, "zqunheard"], [1, 0, "zqusual"], [2, 43_500, "zqusual"], [3, 44_500, "zqusual"],
-    [4, 42_000, "zqunhaerd"], [4, 5000, "zqunheard"], [5, 42_000, "zqunhaerd"], [5, 6500, "zqunheard"],
+    [1, 2000, "guitar"], [1, 9000, "zqunhaerd"], [1, 1000, "zqunheard"], [1, 0, "zqusual"], [6, 43_500, "zqusual"], [3, 44_500, "zqusual"],
+    [4, 42_000, "zqunhaerd"], [4, 5000, "zqunheard"], [2, 42_000, "zqunhaerd"], [2, 6500, "zqunheard"], [5, 9000, "zqseldom"],
   ];
   // The order of doors differs, so both are compared door by door, not question by question.
   let last = 0;
@@ -39,25 +39,26 @@ test("a past round played on the page goes by the same rules as today's on the s
     expect([door, text, shape(b!)]).toEqual([door, text, shape(a!)]);
   }
   const end = await plays[1]!.round();
-  expect(end).toMatchObject({ day: DAY, finished: true, final: true, place: { players: 4 }, together: { found: 15, of: 45 } });
+  expect(end).toMatchObject({ day: DAY, finished: true, final: true, place: { players: 4 }, together: { found: 18, of: 54 } });
   expect(end.doors[0]!.after!.gem).toEqual({ answer: "zqgem0", people: 0 });
   expect(end.points).toBe(end.doors.reduce((sum, door) => sum + door.points, 0));
 });
 
-test("on the page, too: no hint before its time, doors in order, a way on without the clock", async () => {
+test("on the page, too: no hint before its time, one door at a time in any order, a way on without the clock", async () => {
   const past = await (await newGame(memoryStore())).player().get<PastRound>("rounds/latest"); // our made-up round
   let now = 0;
   const play = practice(past, false, () => now);
-  await expect(play.open(2)).rejects.toMatchObject({ code: "unknown" });
+  await expect(play.open(7)).rejects.toMatchObject({ code: "unknown" });
   await expect(play.answer(1, "January")).rejects.toMatchObject({ code: "unknown" });
   expect((await play.open(1)).open).toEqual({ door: 1, free: 3000, ends: null, hint: 20_000 });
+  await expect(play.open(2)).rejects.toMatchObject({ code: "unknown" });
   await expect(play.hint(1)).rejects.toMatchObject({ code: "early" });
   await expect(play.answer(1, "a".repeat(61))).rejects.toMatchObject({ code: "form" });
   now = 3_600_000;
   expect(await play.hint(1)).toEqual({ letter: "J" });
   expect(await play.answer(1, "Febuary")).toEqual({ kind: "mean", words: "February" });
   expect(await play.answer(1, "February")).toMatchObject({ kind: "fits", points: 100, gem: true, others: 0 });
-  for (let door = 2; door <= 5; door++) { await play.open(door); await play.pass(door); }
+  for (const door of [6, 2, 4, 3, 5]) { await play.open(door); await play.pass(door); }
   expect(await play.round()).toMatchObject({ finished: true, points: 100, place: null });
 });
 
