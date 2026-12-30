@@ -80,6 +80,14 @@ test("search shows one name for a place, the one people know", () => {
   expect(shown("mac hall")).toEqual(expect.arrayContaining(["MH MacEwan Hall", "MSC MacEwan Student Centre"]));
 });
 
+test("a way to a room says that it ends at the building", () => {
+  const card = (room: string | null) => (faces.place({ spot: ict, room, seconds: 360, route: doubtful, go: nothing, more: nothing }) as unknown as Tag).textContent;
+  expect(card("121")).toContain("The way ends at the building.");
+  expect(card(null)).not.toContain("building");
+  expect(faces.told("ICT", "121", doubtful)).toMatch(/^ICT, 121\. .*The way ends at the building\./);
+  expect(faces.told("ICT", null, doubtful)).toMatch(/^ICT\. (?!.*building)/);
+});
+
 test("buttons have one or two words", () => {
   const buttons = (part: unknown): unknown[] => {
     const { tagName, children = [] } = part as { tagName?: string; children?: unknown[] };

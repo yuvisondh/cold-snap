@@ -130,7 +130,7 @@ export async function plan(): Promise<void> {
   publish();
   refresh();
   showRoute();
-  if (state.route) say(faces.told(to.name, state.route, state.longer));
+  if (state.route) say(faces.told(to.name, state.room, state.route, state.longer));
   else say(state.problem?.text ?? "");
 }
 

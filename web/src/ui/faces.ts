@@ -69,15 +69,18 @@ export const strip = (route: Route): HTMLElement =>
 export const caveats = ({ steps, curbs }: Route, longer = 0): string =>
   [longer > 0 && `${longer} min longer to stay warm.`, steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
 export const caveat = (route: Route, longer = 0): HTMLElement | false => caveats(route, longer) !== "" && h("p", { class: "quiet" }, caveats(route, longer));
+/** Where the rooms are is not known yet. */
+const DOOR = "The way ends at the building.";
 /** A way as it is read out to somebody who does not see it. */
-export const told = (name: string, route: Route, longer = 0): string => `${name}. ${minutes(route.seconds)}, ${metres(route.metres)}. ${caveats(route, longer)}`.trim();
+export const told = (name: string, room: string | null, route: Route, longer = 0): string =>
+  [room ? `${name}, ${room}.` : `${name}.`, `${minutes(route.seconds)}, ${metres(route.metres)}.`, room && DOOR, caveats(route, longer)].filter(Boolean).join(" ");
 
 const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
 
 export const place = ({ spot, room, seconds, route, longer, trains, now, go, more }: {
   spot: Spot; room: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route), route && caveat(route, longer),
+  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet" }, h("span", { "data-name": "" }, spot.name), h("br"), DOOR), route && strip(route), route && caveat(route, longer),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), go ? side("More", more) : main("More", more)));
 
