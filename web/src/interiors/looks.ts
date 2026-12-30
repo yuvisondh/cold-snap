@@ -12,7 +12,7 @@ export interface Look {
   base: number;
   ceiling: "tiles" | "slab" | "wood";
   /** Colour of the lamps, and their strength against the usual. */
-  lamp: number;
+  lamp: (typeof LAMPS)[number];
   bright: number;
   door: number;
   accent: number;
@@ -22,10 +22,9 @@ export interface Look {
   sills: string;
 }
 
-const WARM = 0xffe9c9;
-const NEUTRAL = 0xfff4e2;
-const COOL = 0xeef4ff;
-const WHITE = 0xfff9f0;
+/** Colours of lamps. Surfaces know them by their number here. */
+export const LAMPS = [0xffe9c9, 0xfff4e2, 0xeef4ff, 0xfff9f0] as const;
+const [WARM, NEUTRAL, COOL, WHITE] = LAMPS;
 
 /** Concrete and block buildings of the sixties and seventies. */
 const OLD: Look = {
