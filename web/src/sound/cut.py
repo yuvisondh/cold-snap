@@ -1,8 +1,8 @@
-"""Cuts the short pieces of three recordings that recorded.bin holds, one byte a sample (mu-law).
+"""Cuts the short pieces of two recordings that recorded.bin holds, one byte a sample (mu-law).
 
     uv run --python 3.13 --with-requirements data/requirements.txt python web/src/sound/cut.py <folder>
 
-The folder holds doors.wav, hall.wav and breath.wav, the sounds named in ASSETS.md. They are not in this repository.
+The folder holds doors.wav and hall.wav, the sounds named in ASSETS.md. They are not in this repository.
 """
 import json
 import sys
@@ -15,8 +15,6 @@ HERE = Path(__file__).parent
 # Seconds in the recordings.
 SHUT = (21.36, 21.85)  # two hits and the air behind them
 LATCH = (19.955, 20.065)
-OUT = [(2.025, 2.35), (2.68, 2.995), (3.335, 3.745), (4.315, 4.635), (1.39, 1.665), (8.88, 9.16)]
-IN = [(1.665, 2.025), (2.35, 2.68), (3.04, 3.335), (5.855, 6.165), (8.52, 8.88), (9.16, 9.605)]
 TALK = [(16.2, 22.6), (71.8, 74.4)]
 
 
@@ -63,14 +61,10 @@ def crowd(x: np.ndarray, rate: int, to: int = 8000, length: int = 2**16) -> np.n
 
 def main(folder: Path) -> None:
     doors, rate = read(folder / "doors.wav")
-    breath, breath_rate = read(folder / "breath.wav")
     hall, hall_rate = read(folder / "hall.wav")
-    breath = passed(breath, breath_rate, 150, 9000)
     parts = {
         "shut": (32000, [cut(passed(doors, rate, 60, 16000), rate, SHUT, 32000, 0.004)]),
         "latch": (32000, [cut(passed(doors, rate, 320, 16000), rate, LATCH, 32000, 0.004)]),
-        "out": (16000, [cut(breath, breath_rate, span, 16000, 0.02) for span in OUT]),
-        "in": (16000, [cut(breath, breath_rate, span, 16000, 0.02) for span in IN]),
         "hall": (8000, [crowd(passed(hall, hall_rate, 190, 2000), hall_rate)]),
     }
     data = b""

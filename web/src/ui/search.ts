@@ -34,10 +34,6 @@ const USE_WORDS: Record<Spot["use"], string> = {
 };
 /** What only some buildings of a kind have. */
 const EXTRA_WORDS: Record<string, string> = { OO: "ice rink", AB: "parking parkade", MTH: "commerce" };
-export const USE_NAMES: Record<Spot["use"], string> = {
-  academic: "Classes", arts: "Arts", athletics: "Sport", food: "Food", library: "Library", residence: "Residence",
-  services: "Services", transit: "C-Train",
-};
 
 export interface Hit {
   spot: Spot;
@@ -120,15 +116,4 @@ export function search(query: string, near?: { x: number; z: number }, limit = 4
   return hits
     .sort((a, b) => (Math.abs(a.score - b.score) > 0.04 ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)))
     .slice(0, limit);
-}
-
-/** The place whose centre is closest. */
-export function nearestSpot(x: number, z: number, within = Infinity): Spot | null {
-  let found: Spot | null = null;
-  let closest = within;
-  for (const spot of SPOTS) {
-    const d = Math.hypot(spot.x - x, spot.z - z);
-    if (d < closest) [closest, found] = [d, spot];
-  }
-  return found;
 }

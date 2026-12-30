@@ -1,13 +1,12 @@
 import type { Departure, Point, Route } from "../contracts";
-import { placeById, raceBetween, startOf, type Challenge } from "../game";
 import { cueOf } from "./cues";
 import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
 import { onFoot, walk } from "./format";
 import { rideHere, type Ride } from "./heights";
 import { close, inWorld, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
-import { nearestSpot, STATION, type Spot } from "./search";
-import { here, now, save, saved, startPoint, state, wishes } from "./state";
+import { STATION, type Spot } from "./search";
+import { here, now, save, saved, state, wishes } from "./state";
 
 /** Set by index.ts once 3D runs: things only the player module can do. */
 export const walker = {
@@ -60,24 +59,11 @@ export function showTimes(list: HTMLElement, pause = 200): void {
   }, pause);
 }
 
-/** The way a visitor's own settings give, with the elevators on it, for a race. The cold has no say in it. Null without 3D or a way. */
-export async function wayWithRides(from: string, to: string): Promise<{ points: Point[]; rides: Ride[] } | null> {
-  const route = (await loadNav()).route(from, to, { preferIndoor: saved.options.indoors === true, stepFree: saved.options.stepFree }, ground());
-  if (!route?.steps.length || !state.world) return null;
-  const place = placeById(from);
-  const lifts = walker.followFloor(route, (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
-  return { points: route.steps.flatMap((step) => step.points), rides: lifts };
-}
+/** The middle of the station's bridge deck, in front of its upper doors: the platform below has no way out that routes know. */
+const DECK = { x: 423.9, z: -244.5, y: 10 };
 
 /** The elevators on the route that is shown. */
 let rides: Ride[] = [];
-
-/** A race to a place from the building the person is closest to. */
-export function courseTo(spot: Spot): Challenge | null {
-  const { x, z } = startPoint();
-  const from = nearestSpot(x, z, 120) ?? STATION;
-  return raceBetween(from.id, spot.id) ?? raceBetween(STATION.id, spot.id);
-}
 
 /** A place somebody picked: its name, how long it takes, and Go. */
 export async function choose(spot: Spot, room: string | null = null): Promise<void> {
@@ -98,11 +84,10 @@ function placeFace(spot: Spot): Face {
     // Drawing again would drop the keyboard's place, so it goes back to the same button.
     const at = [...body.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
     const { route, room, problem } = state;
-    const race = spot === STATION ? null : courseTo(spot);
     const seconds = route?.seconds ?? null;
     reshape(() => replace(body, problem ? faces.problem(problem) : faces.place({
       spot, room, route: route?.steps.length ? route : null, longer: state.longer, seconds, trains, now: now(), go: seconds !== null && seconds < 20 ? null : startGuide,
-      race: race && (() => void import("./race").then((m) => m.startRace(race, "practice"))), more: () => void sheet("place", spot),
+      more: () => void sheet("place", spot),
     })));
     if (at >= 0) (body.querySelectorAll("button")[at] ?? body.querySelector("button"))?.focus({ preventScroll: true });
   };
@@ -130,10 +115,7 @@ export async function plan(): Promise<void> {
     const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }) : null;
     if (id !== asked) return;
     state.longer = route && fastest ? onFoot(route.seconds) - onFoot(fastest.seconds) : 0;
-    if (route && world) {
-      const place = state.from === "here" ? undefined : placeById(state.from.id);
-      rides = walker.followFloor(route, state.from === "here" ? world.player.y : (place && startOf(place).y) ?? route.steps[0]!.points[0]!.y);
-    }
+    if (route && world) rides = walker.followFloor(route, state.from === "here" ? world.player.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);
     state.route = route;
     if (!route) {
       state.problem = saved.options.stepFree
@@ -223,10 +205,8 @@ export function startGuide(): void {
   if (world && from !== "here") {
     const points = route.steps.flatMap((s) => s.points);
     // The way out of the station begins in its doors, so people start on the open deck in front of them.
-    const place = placeById(from.id);
-    const deck = place && startOf(place).y !== undefined ? startOf(place) : null;
-    const ahead = deck ? points.find((p) => Math.hypot(p.x - deck.x, p.z - deck.z) > 6) : points[1];
-    const at = { ...points[0]!, ...deck };
+    const at = from === STATION ? DECK : points[0]!;
+    const ahead = from === STATION ? points.find((p) => Math.hypot(p.x - DECK.x, p.z - DECK.z) > 6) : points[1];
     world.teleport = { ...at, heading: bearing(at, ahead ?? at) };
   }
   if (world) state.from = "here";

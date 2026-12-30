@@ -134,7 +134,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     const where = sight(floors, plan.doors, world.camera.position, player.indoors, DOORSTEP);
     const inside = where === "room";
     leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
-    const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points), world.race !== null);
+    const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points));
     if (ride) world.teleport = ride;
     inner.visible = where !== "street";
     for (const { mesh, middle, seen } of skins) mesh.visible = middle.distanceTo(world.camera.position) < seen;

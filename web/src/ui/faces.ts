@@ -1,10 +1,8 @@
-import type { Departure, Route, Weather } from "../contracts";
-import type { Challenge, Result } from "../game";
+import type { Departure, Route } from "../contracts";
 import type { Cue } from "./cues";
-import { button, h, icon, iconButton, setText, type Icon } from "./dom";
-import { degrees, due, gap, metres, minutes, ordinal, percent, raceTime, walk } from "./format";
+import { button, h, icon, iconButton, type Icon } from "./dom";
+import { due, metres, minutes, percent, walk } from "./format";
 import type { Hit, Spot } from "./search";
-import { isHot, refuge } from "./words";
 
 /*
  * What the one surface can show. Each face asks for three choices at most, the main one in colour, and says
@@ -17,31 +15,26 @@ const side = (label: string, run: Run) => button(label, { class: "side", onclick
 const row = (...parts: (HTMLElement | false | null)[]) => h("div", { class: "actions" }, ...parts);
 /** Names of places are read at a glance, so they do not count as words. */
 const name = (text: string, tag: "b" | "span" | "h2" = "b") => h(tag, { "data-name": "" }, text);
-export const shortName = (id: string): string => (id === "STATION" ? "C-Train" : id);
 /** The code of a building, or the station's sign as on the map. */
 export const code = (id: string): HTMLElement =>
   id === "STATION" ? h("span", { class: "code red", "data-name": "" }, "C", h("span", { class: "reader" }, "-Train")) : h("span", { class: "code", "data-name": "" }, id);
-const course = (race: Pick<Challenge, "from" | "to">) =>
-  h("span", { class: "course", "data-name": "" }, shortName(race.from.id), icon("arrow"), h("span", { class: "reader" }, "to"), shortName(race.to.id));
 
 /* ---- Finding a place ---- */
 
-export function pill({ menu, campus, race }: { menu: Run; campus: Run; race: Run }) {
+export function pill({ menu, campus }: { menu: Run; campus: Run }) {
   const input = h("input", {
     type: "search", id: "where", placeholder: "Where to?", autocomplete: "off", spellcheck: false, enterKeyHint: "go",
     "aria-label": "Where to? A building, a code or a use", "aria-controls": "surface",
   });
   const more = iconButton("Menu", "menu", { onclick: menu });
   const back = button("Campus", { class: "side", hidden: true, onclick: campus }, "campus");
-  const today = button("Race", { class: "side", hidden: true, title: "Today's race", "aria-label": "Today's race", onclick: race }, "flag");
   return {
-    row: h("form", { class: "pill", role: "search", onsubmit: (e: Event) => e.preventDefault() }, icon("search"), input, back, today, more),
+    row: h("form", { class: "pill", role: "search", onsubmit: (e: Event) => e.preventDefault() }, icon("search"), input, back, more),
     input,
     /** While someone types, only the places found matter. On the map there is a way back to the campus. */
     set(face: string, onMap: boolean) {
       more.hidden = face === "search";
       back.hidden = more.hidden || !onMap;
-      today.hidden = face !== "arrive" || onMap;
     },
   };
 }
@@ -52,14 +45,8 @@ const leaving = (d: Departure, now: number): [HTMLElement, HTMLElement, HTMLElem
 export const departure = ({ next, now, open }: { next: Departure; now: number; open: Run }): HTMLElement =>
   h("button", { type: "button", class: "line", onclick: open }, ...leaving(next, now));
 
-const raceLine = (race: Challenge, open: Run) =>
-  h("button", { type: "button", class: "line", onclick: open }, icon("flag"), h("span", {}, "Today's race"), course(race));
-
 export const arrive = (keys: boolean): HTMLElement =>
   h("p", { class: "notice" }, keys && h("span", { class: "keys", role: "img", "aria-label": "Walk with W A S D" }, ..."WASD".split("").map((k) => h("kbd", {}, k))), h("span", {}, "Unofficial student project"));
-
-export const openers = ({ race, next, now, openRace, openTrain }: { race: Challenge; next: Departure | null; now: number; openRace: Run; openTrain: Run }): HTMLElement =>
-  h("div", { class: "lines" }, raceLine(race, openRace), next && departure({ next, now, open: openTrain }));
 
 /** One name for each place: the one that was typed, when it is known by that and nothing else here is. */
 const known = ({ spot, via, room }: Hit, found: Hit[]) =>
@@ -87,24 +74,20 @@ export const told = (name: string, route: Route, longer = 0): string => `${name}
 
 const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
 
-export const place = ({ spot, room, seconds, route, longer, trains, now, go, race, more }: {
-  spot: Spot; room: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; race: Run | null; more: Run;
+export const place = ({ spot, room, seconds, route, longer, trains, now, go, more }: {
+  spot: Spot; room: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement =>
   h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet", "data-name": "" }, spot.name), route && strip(route), route && caveat(route, longer),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
-    row(go && main("Go", go), race && side("Race", race), go ? side("More", more) : main("More", more)));
+    row(go && main("Go", go), go ? side("More", more) : main("More", more)));
 
 export const problem = ({ text, fix, run }: { text: string; fix: string; run: Run }): HTMLElement =>
   h("div", { class: "stack" }, h("p", { role: "alert" }, text), row(main(fix, run)));
 
-export const menu = ({ map, passport, settings, keys }: { map: Run; passport: Run; settings: Run; keys: boolean }): HTMLElement =>
-  h("div", { class: "stack" }, h("div", { class: "actions" }, side("Map", map), side("Passport", passport), side("Settings", settings)), arrive(keys));
+export const menu = ({ map, settings, keys }: { map: Run; settings: Run; keys: boolean }): HTMLElement =>
+  h("div", { class: "stack" }, h("div", { class: "actions" }, side("Map", map), side("Settings", settings)), arrive(keys));
 
 export const plain = (text: string): HTMLElement => h("p", { class: "line new" }, text);
-
-/** Shown for a moment: a place entered for the first time. */
-export const stamp = (spot: Spot, open: Run): HTMLElement =>
-  h("button", { type: "button", class: "line new", onclick: open }, code(spot.id), name(spot.name), icon("done"));
 
 /* ---- On the way ---- */
 
@@ -139,85 +122,3 @@ export const lost = (far: number): HTMLElement =>
 
 export const arrived = (spot: Spot, room: string | null): HTMLElement =>
   h("div", { class: "line new" }, code(spot.id), name(room ? `${spot.name}, ${room}` : spot.name), icon("done"));
-
-/* ---- Racing ---- */
-
-/** `weather` is what the ranked run is raced in. It shows with a hint until someone has raced. */
-export const today = ({ race, ranked, weather, start, practise, board }: {
-  race: Challenge; ranked: boolean; weather: Weather | null; start: Run; practise: Run; board: Run;
-}): HTMLElement =>
-  h("div", { class: "stack" },
-    h("div", { class: "heading" }, h("h2", {}, course(race)), h("span", { class: "figure" }, weather && ranked ? `${degrees(weather.feelsLike)}, ${metres(race.metres)}` : metres(race.metres))),
-    h("p", { class: "quiet", "data-name": "" }, `${race.from.name} to ${race.to.name}`),
-    weather && ranked && h("p", {}, `${refuge(weather)}. One ranked run daily.`),
-    row(ranked && main("Race", start), ranked ? side("Practise", practise) : main("Practise", practise), side("Ranks", board)));
-
-export function count(race: Pick<Challenge, "from" | "to">) {
-  const number = h("span", { class: "number" }, "3");
-  return { body: h("div", { class: "count" }, number, course(race)), set: (text: string) => setText(number, text) };
-}
-
-/** Time, and how much the weather has left of someone: green while fresh, then blue with cold or orange with heat. The arrow shows the way to the goal, or up or down when an elevator leads there. */
-export function clock(stop: Run) {
-  const time = h("b", {}, "0:00.0");
-  const ahead = icon("arrow");
-  const floors = h("b", { class: "floors" });
-  const gapNow = h("span", { class: "gap" });
-  const bar = h("i", {});
-  const heat = h("div", { class: "heat", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100 }, bar);
-  return {
-    body: h("div", { class: "clock" }, h("button", { type: "button", title: "Stop the race", "aria-label": "Stop the race", onclick: stop }, h("span", { class: "steer" }, ahead, floors), time, gapNow), heat),
-    set(ms: number, turned: number, ride: number | null) {
-      setText(time, raceTime(ms));
-      ahead.style.rotate = `${ride === null ? turned : ride < 0 ? 180 : 0}deg`;
-      setText(floors, ride === null ? "" : String(Math.abs(ride)));
-    },
-    begin(weather: Weather) {
-      heat.dataset.hot = String(isHot(weather));
-      heat.setAttribute("aria-label", isHot(weather) ? "Coolness left" : "Warmth left");
-      this.warmth(1);
-      this.gap(null);
-    },
-    warmth(share: number) {
-      bar.style.setProperty("--warmth", String(share));
-      const tens = Math.round(share * 10) * 10;
-      heat.setAttribute("aria-valuenow", String(tens));
-      heat.setAttribute("aria-valuetext", `${tens}%`);
-      heat.dataset.low = String(share < 0.35);
-    },
-    gap(ms: number | null) {
-      setText(gapNow, ms === null ? "" : gap(ms));
-      gapNow.dataset.ahead = String((ms ?? 0) <= 0);
-    },
-  };
-}
-
-export const stop = ({ stop: end, stay }: { stop: Run; stay: Run }): HTMLElement => row(main("Keep going", stay), side("Stop", end));
-
-export const finish = ({ time, before, blocks, inside, rank, send, share, again, board }: {
-  time: number; before: number | null; blocks: Result["blocks"]; inside: number; rank: number | null; send: Run | null; share: Run; again: Run; board: Run;
-}): HTMLElement =>
-  h("div", { class: "stack finish" },
-    h("div", { class: "heading" }, h("h2", {}, raceTime(time)),
-      rank ? h("button", { type: "button", class: "rank", onclick: board }, `${ordinal(rank)} today`)
-      : before !== null && h("span", { class: "figure" }, gap(time - before))),
-    h("div", { class: "strip", role: "img", "aria-label": `${percent(inside)} of the time was inside` }, ...blocks.map((b) => h("i", { class: b === "🟧" ? "indoor" : "outdoor" }))),
-    row(send ? main("Post time", send) : main("Share", share), send && side("Share", share), side("Again", again)));
-
-export function nickname({ value, max, wrong: before = null, send }: { value: string; max: number; wrong?: string | null; send: (name: string) => Promise<string | null> }) {
-  const wrong = h("p", { class: "quiet", role: "alert", id: "name-problem" }, before);
-  const input = h("input", { class: "field", id: "nickname", maxLength: max, value, autocomplete: "nickname", placeholder: "Nickname", "aria-label": "Nickname on the leaderboard", "aria-describedby": "name-problem" });
-  const submit = h("button", { type: "submit", class: "main" }, "Send");
-  const body = h("form", { class: "stack", onsubmit: async (e: Event) => {
-    e.preventDefault();
-    submit.disabled = true;
-    const why = await send(input.value);
-    submit.disabled = false;
-    setText(wrong, why ?? "");
-    input.setAttribute("aria-invalid", String(why !== null));
-  } }, h("div", { class: "actions" }, input, submit), wrong);
-  return { body, input };
-}
-
-/** Where a browser has no way of sharing. */
-export const keep = ({ copy, save }: { copy: Run; save: Run }): HTMLElement => row(main("Copy text", copy), side("Save picture", save));

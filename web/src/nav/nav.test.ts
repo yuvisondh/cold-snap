@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import places from "../../../data/campus/places.json";
 import type { Route, RouteOptions } from "../contracts";
-import { hasReached } from "../game";
 import { Terrain } from "../world/terrain";
 import { isIndoors, makeNav, STATION, type PathEdge, type PathsFile } from "./index";
+import { hasReached } from "./reached";
 
 const data = new URL("../../../data/", import.meta.url);
 const file: PathsFile = JSON.parse(readFileSync(new URL("osm/paths.json", data), "utf8"));
@@ -47,7 +47,7 @@ test("every place reaches every other place, close to the straight line", { time
   expect(outliers.length).toBeLessThan(count * 0.01);
 });
 
-test("every route goes on until a race to that place would finish", { timeout: 120_000 }, () => {
+test("every route goes on until it has reached that place", { timeout: 120_000 }, () => {
   const short = new Map<string, string[]>();
   for (const [name, options] of Object.entries({ plain, indoor, wheels })) {
     eachPair(options, 1, (route, from, to) => {

@@ -3,7 +3,6 @@ import { button, fold, h, icon, replace, toggle } from "../dom";
 import { factOf, servicesOf } from "../facts";
 import { cueAt, flyTo, jump, letGo, plan, setStep, startGuide } from "../guide";
 import { metres, percent, walk } from "../format";
-import { stampOf } from "../saves";
 import type { Face } from "../screen";
 import { SPOTS, STATION, spotById, type Spot } from "../search";
 import { here, save, saved, startPoint, state, wantIndoors, wishes } from "../state";
@@ -34,14 +33,12 @@ const stepList = (route: Route) => h("ol", { class: "steps" }, ...route.steps.ma
 /** Everything about a place and the way to it. */
 export async function placeSheet(spot: Spot): Promise<Face> {
   const [fact, services] = await Promise.all([factOf(spot.id), servicesOf(spot.id)]);
-  const stamp = stampOf(spot.id);
   const { x, z } = startPoint();
   const there = Math.hypot(spot.x - x, spot.z - z) < 25;
   const story = h("div", { class: "stack" },
     fact && h("p", {}, fact.text, " ", out(fact.source, "Source")),
     services.length > 0 && h("p", {}, h("b", {}, "Inside: "), services.map((s) => s.name).join(", ")),
     spot.also.length > 0 && h("p", { class: "quiet" }, `Also called ${spot.also.join(", ")}.`),
-    stamp && h("p", { class: "quiet" }, `In your passport since ${stamp}.`),
     state.world && !there && h("div", { class: "actions" }, button("See from above", { class: "side", onclick: () => flyTo(spot) })));
   if (state.to !== spot) return { name: "story", title: spot.name, body: story };
 

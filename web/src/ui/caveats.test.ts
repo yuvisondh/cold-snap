@@ -13,7 +13,6 @@ vi.mock("./screen", () => ({
   close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true, opened: () => null,
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
 }));
-vi.mock("./race", () => ({ openToday: () => {}, raceFace: () => null }));
 vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
 vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], vehiclesAt: () => [], watchLive: () => {} }));
 const nav = makeNav(JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8")));

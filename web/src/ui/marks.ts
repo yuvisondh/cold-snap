@@ -2,20 +2,20 @@ import {
   BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SRGBColorSpace, Vector2,
   type Object3D,
 } from "three/webgpu";
-import { abs, attribute, float, floor, fract, max, mix, mod, positionWorld, sin, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
+import { abs, attribute, float, fract, luminance, max, mix, positionWorld, sin, smoothstep, step, texture, uniform, vec3 } from "three/tsl";
 import type { Point, Route } from "../contracts";
-import { outlineOf, placeById } from "../game";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { font } from "./fonts";
-import { GhostRunner, overlayLight } from "./ghost";
-import { ghosts, goalDoor, goalId } from "./race";
+import { STATION, type Spot } from "./search";
 import { saved, state } from "./state";
 
 /*
- * Marks drawn in the world: the route on the ground, the finish around a building, its sign and the ghosts.
- * All of them use `overlayLight`, so they read in any weather and at night.
+ * Marks drawn in the world: the route on the ground and the sign over the place it leads to.
+ * Both use `overlayLight`, so they read in any weather and at night.
  */
+/** Even light for things drawn over the world: from the sky and sun, a little less on wet ground, with some of their own at night. */
+const overlayLight = luminance(shared.skyLight.rgb).add(luminance(shared.sunColour.rgb).mul(0.45)).div(Math.PI).mul(shared.wetness.mul(-0.25).add(1)).add(mix(float(0.012), 0.075, shared.night));
 const colour = (hex: string) => { const { r, g, b } = new Color(hex); return vec3(r, g, b); };
 const ICE = colour("#3a6c84");
 const EMBER = colour("#b0592c");
@@ -121,51 +121,6 @@ function routeMaterial(): MeshBasicNodeMaterial {
   return material;
 }
 
-/** A checkered band around the building: reach any part of it and you have arrived. */
-function finishGeometry(id: string, world: World): BufferGeometry | null {
-  const place = placeById(id);
-  if (!place || !place.shapes.length || id === "STATION") return null;
-  const position: number[] = [], data: number[] = [], index: number[] = [];
-  for (const ring of outlineOf(place)) {
-    const loop = ring.map(([x, z]) => ({ x: x!, z: z! }));
-    if (Math.hypot(loop[0]!.x - loop.at(-1)!.x, loop[0]!.z - loop.at(-1)!.z) < 0.01) loop.pop();
-    const turn = Math.sign(loop.reduce((sum, p, i) => { const q = loop[(i + 1) % loop.length]!; return sum + p.x * q.z - q.x * p.z; }, 0)) || 1;
-    let along = 0;
-    loop.forEach((p, i) => {
-      const q = loop[(i + 1) % loop.length]!;
-      const length = Math.hypot(q.x - p.x, q.z - p.z);
-      if (length < 0.3) return;
-      const out = { x: ((q.z - p.z) / length) * turn, z: (-(q.x - p.x) / length) * turn };
-      const n = Math.ceil(length / 2.5);
-      for (let k = 0; k <= n; k++) {
-        const t = k / n;
-        for (const [side, off] of [[0, 0.25], [1, 1.45]] as const) {
-          const x = p.x + (q.x - p.x) * t + out.x * off, z = p.z + (q.z - p.z) * t + out.z * off;
-          position.push(x, world.heightAt(x, z) + world.snowAt(x, z), z);
-          data.push(along + length * t, side, 0);
-        }
-        const v = position.length / 3;
-        if (k) index.push(v - 4, v - 3, v - 2, v - 2, v - 3, v - 1);
-      }
-      along += length;
-    });
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(position, 3));
-  geometry.setAttribute("data", new Float32BufferAttribute(data, 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-
-function finishMaterial(): MeshBasicNodeMaterial {
-  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: 2 });
-  const data = attribute<"vec3">("data", "vec3");
-  const checks = mod(floor(data.x.div(0.6)).add(floor(data.y.mul(1.999))), 2);
-  material.colorNode = mix(SPRUCE, SNOW, checks).mul(overlayLight).mul(1.1);
-  material.opacityNode = float(0.95);
-  return material;
-}
-
 /** The sign over the goal, always the right way round and seen through buildings. */
 class GoalSign {
   readonly mesh: Mesh;
@@ -210,21 +165,19 @@ class GoalSign {
 export class Marks {
   readonly objects: Object3D[];
   private readonly line = new Mesh(new BufferGeometry(), routeMaterial());
-  private readonly finish = new Mesh(new BufferGeometry(), finishMaterial());
   private readonly sign = new GoalSign();
-  private readonly runners = ["#1d5a45", "#2b6684", "#b0531f"].map((c) => new GhostRunner(c));
   private route: Route | null = null;
-  private goal: string | null = null;
+  private goal: Spot | null = null;
   /** Height of the goal's highest roof. */
   private top = 0;
   /** The snow the marks were laid on. */
   private depth = 0;
 
   constructor(private readonly world: World) {
-    this.objects = [this.line, this.finish, this.sign.mesh, ...this.runners.map((r) => r.mesh)];
+    this.objects = [this.line, this.sign.mesh];
     for (const o of this.objects) { o.visible = false; o.frustumCulled = false; }
     this.line.renderOrder = 2;
-    this.line.position.y = this.finish.position.y = 0.03;
+    this.line.position.y = 0.03;
   }
 
   /** `along` is metres walked on the route. */
@@ -244,26 +197,19 @@ export class Marks {
     reach.value = world.flyover ? 1e5 : REACH;
     if (!saved.reducedMotion) flow.value = (flow.value + dt * 1.5) % 6;
 
-    const racing = goalId();
-    const goal = racing ?? (state.route ? state.to?.id ?? null : null);
-    if (goal !== this.goal || (snowed && racing)) {
+    const goal = state.route ? state.to : null;
+    if (goal !== this.goal) {
       this.goal = goal;
-      this.finish.geometry.dispose();
-      const band = racing ? finishGeometry(racing, world) : null;
-      if (band) this.finish.geometry = band;
-      this.finish.visible = band !== null;
-      const at = goal ? placeById(goal) : null;
-      const shapes = at?.shapes ?? [];
+      const shapes = goal?.shapes ?? [];
       const top = Math.max(0, ...world.buildings.filter((b) => shapes.includes(b.id)).flatMap((b) => b.faces.flat().map((p) => p[1])));
-      this.top = at ? Math.max(world.heightAt(at.x, at.z) + 4, top) : 0;
+      this.top = goal ? Math.max(world.heightAt(goal.x, goal.z) + 4, top) : 0;
     }
-    const spot = goal ? placeById(goal) : null;
     const { mesh } = this.sign;
-    mesh.visible = !!spot;
-    if (spot) {
-      this.sign.draw(spot.id === "STATION" ? "C-Train" : spot.id);
+    mesh.visible = !!goal;
+    if (goal) {
+      this.sign.draw(goal === STATION ? "C-Train" : goal.id);
       // It stands over the door the way leads to, above the roof from afar and lower from close by, so that it stays in the picture on a narrow phone.
-      const { x, z } = (racing ? goalDoor() : state.route?.steps.at(-1)?.points.at(-1)) ?? spot;
+      const { x, z } = state.route?.steps.at(-1)?.points.at(-1) ?? goal;
       const { position: eye } = world.camera;
       mesh.position.set(x, Math.max(world.heightAt(x, z) + 3, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.16)), z);
       const far = mesh.position.distanceTo(eye);
@@ -271,12 +217,5 @@ export class Marks {
       mesh.scale.setScalar(Math.max(1.5, Math.min(26, far * 0.055)));
       mesh.quaternion.copy(world.camera.quaternion);
     }
-
-    const running = ghosts();
-    this.runners.forEach((runner, i) => {
-      const g = running[i];
-      if (g) runner.place(g.x, g.y, g.z, g.heading, dt, world.player);
-      else runner.mesh.visible = false;
-    });
   }
 }

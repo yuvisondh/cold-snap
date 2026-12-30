@@ -9,18 +9,8 @@ export function words({ precipitation, intensity, cloudCover, windSpeed, tempera
   return cloudCover > 0.8 ? "Cloudy" : cloudCover > 0.35 ? "Some cloud" : "Clear";
 }
 
-/** The game's own comfortable range (warmth.ts) is 8 to 12 felt degrees. */
-export const isHot = ({ feelsLike }: Pick<Weather, "feelsLike">): boolean => feelsLike > 12;
-
 /** Cold enough for the winter clothes people wear on campus (`seasonFor` in crowd/figures.ts), or snowing. Ways then lead indoors by themselves. */
 export const isCold = ({ feelsLike, precipitation }: Pick<Weather, "feelsLike" | "precipitation">): boolean => feelsLike < 1 || precipitation === "snow";
 
 /** Snow on the ground that slows people down, from the depth at which the crowd slips (crowd/sim.ts). */
 export const isSnowy = ({ snowDepth }: Pick<Weather, "snowDepth">): boolean => snowDepth > 0.01;
-
-/** Why to go inside during a race. The weather drains people on both sides of a mild day, and rain does on any. */
-export function refuge(weather: Weather): string {
-  if (isHot(weather)) return "Cool off inside";
-  if (weather.feelsLike < 8) return "Warm up inside";
-  return weather.precipitation === "none" ? "Rest inside" : "Dry off inside";
-}

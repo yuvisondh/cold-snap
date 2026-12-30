@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { nearestSpot, search, slips, SPOTS, STATION } from "./search";
+import { search, slips, SPOTS } from "./search";
 
 const first = (query: string) => search(query)[0]?.spot.id;
 const ids = (query: string) => search(query).map((h) => h.spot.id);
@@ -47,9 +47,4 @@ test("nearer places come first when the match is equal", () => {
 test("a swap of two letters counts as one slip", () => {
   expect(slips("rosza", "rozsa")).toBe(1);
   expect(slips("sci", "science")).toBe(0);
-});
-
-test("nearest place", () => {
-  expect(nearestSpot(STATION.x + 5, STATION.z)).toBe(STATION);
-  expect(nearestSpot(5000, 5000, 100)).toBeNull();
 });

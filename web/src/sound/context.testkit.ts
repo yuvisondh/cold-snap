@@ -96,4 +96,4 @@ export function shelf(): (name: string) => AudioBuffer[] {
     return sounds;
   };
 }
-const SHORT = new Set(["concrete", "snow", "tick", "finish", "heart", "drip", "gong", "chime"]);
+const SHORT = new Set(["concrete", "snow", "drip", "gong", "chime"]);

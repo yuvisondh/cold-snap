@@ -37,17 +37,13 @@ map.canvas.setAttribute("role", "application");
 map.canvas.setAttribute("aria-label", "Campus map. Arrow keys move, plus and minus zoom. Use the search to pick a building.");
 
 const pill = faces.pill({
-  menu: () => open({ name: "menu", body: faces.menu({ keys: !!state.world && !touch(), map: () => { close(); view("map"); }, passport: () => void sheet("passport"), settings: () => void sheet("settings") }) }),
+  menu: () => open({ name: "menu", body: faces.menu({ keys: !!state.world && !touch(), map: () => { close(); view("map"); }, settings: () => void sheet("settings") }) }),
   campus: () => view("world"),
-  race: () => keys.r?.(),
 });
-let keys: Record<string, () => void> = {};
 const slot = h("div", { class: "face" });
 const surface = h("section", { id: "surface", "aria-label": "Cold Snap" }, pill.row, slot);
 const mapBox = h("div", { class: "map" }, map.canvas);
-/** What lies between the campus and the surface: frost and breath. */
-export const under = h("div", {});
-const root = h("div", { id: "ui" }, mapBox, under, surface, polite, urgent);
+const root = h("div", { id: "ui" }, mapBox, surface, polite, urgent);
 
 /** What a person opened. It goes before anything the moment brings. */
 let held: Face | null = null;
@@ -56,9 +52,6 @@ let passingKey = "";
 let shown: Face | null | undefined;
 let leaving = 0;
 
-/** During a race the keys that open things rest. */
-let locked = false;
-export const lock = (on: boolean): void => { locked = on; };
 export const opened = (): Face | null => held;
 export const query = (): string => pill.input.value;
 
@@ -95,9 +88,7 @@ export function bring(key: string, make?: () => Face): void {
 
 const SHEETS = {
   place: (spot?: Spot) => import("./sheets/place").then((m) => m.placeSheet(spot ?? state.to!)),
-  board: () => import("./sheets/board").then((m) => m.boardSheet()),
   trains: () => import("./sheets/trains").then((m) => m.trainsSheet()),
-  passport: () => import("./sheets/passport").then((m) => m.passportSheet()),
   settings: () => import("./sheets/settings").then((m) => m.settingsSheet()),
 };
 let asked = 0;
@@ -251,10 +242,9 @@ export function theme(): void {
 /** True while the campus is on its way: a slow light runs along the search field. */
 export const loading = (on: boolean): void => { root.dataset.loading = String(on); };
 
-export interface Doors { search: () => Face; enter: () => void; pick: (spot: Spot) => void; keys: Record<string, () => void>; escape: () => void }
+export interface Doors { search: () => Face; enter: () => void; pick: (spot: Spot) => void; keys: Record<string, () => void> }
 
-export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): void {
-  keys = shortcuts;
+export function start({ search, enter, pick, keys }: Doors): void {
   root.dataset.view = "map";
   theme();
   document.body.append(root);
@@ -272,7 +262,7 @@ export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): 
   addEventListener("keydown", (e) => {
     if (e.key === "Tab" || (surface.contains(e.target as Node) && /^(Arrow|Enter|Escape)/.test(e.key))) ring(true);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Escape") { e.preventDefault(); return held ? close() : escape(); }
+    if (e.key === "Escape") { e.preventDefault(); return close(); }
     const target = e.target as HTMLElement;
     if (/^Arrow(Up|Down)$/.test(e.key) && surface.contains(target) && !target.matches("select, [type=range], [type=radio]")) {
       if (target === pill.input) find();
@@ -280,8 +270,7 @@ export function start({ search, enter, pick, keys: shortcuts, escape }: Doors): 
       stops[stops.indexOf(target) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       return e.preventDefault();
     }
-    // Sound can always be switched off.
-    if ((locked && e.key.toLowerCase() !== "n") || target.matches?.("input, textarea, select")) return;
+    if (target.matches?.("input, textarea, select")) return;
     if (e.key === "/") { e.preventDefault(); open(search()); pill.input.focus(); }
     else if (keys[e.key.toLowerCase()]) { e.preventDefault(); keys[e.key.toLowerCase()]!(); }
   });

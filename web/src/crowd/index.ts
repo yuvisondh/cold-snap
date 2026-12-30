@@ -11,7 +11,6 @@ import { lineUp } from "./board";
 import { Breath } from "./breath";
 import { calgary } from "./schedule";
 import { chooseColours, chooseFigures, seasonFor, Wardrobe, type Season } from "./figures";
-import { offerGhost } from "./ghost";
 import { Library, SLOTS } from "./library";
 import { Marks } from "./marks";
 import { Motion } from "./motion";
@@ -21,8 +20,6 @@ import { Riders } from "./riders";
 import { Crowd, type Cast, type Scene } from "./sim";
 import { visitorColours, visitorFigure, visitorSeed } from "./visitor";
 import { Ways } from "./ways";
-
-export { ghostFigure, strideMetres, type GhostFigure } from "./ghost";
 
 /** Most people at once, how far around the visitor they live, and how many different figures they are made from. */
 const SIZE = {
@@ -89,8 +86,6 @@ export async function create(world: World): Promise<Module> {
   };
   dressSelf();
   const everybody: Actor[] = [];
-  const runner = wardrobe.figures.find((f) => f.sex === "m" && !f.bag && !f.umbrella) ?? wardrobe.figures[0]!;
-  offerGhost({ library, motion, outline: wardrobe.outline(runner) });
   // The finest shapes follow once the campus is on screen. Phones do without them.
   if (laptop) void library.loadDetail().then(() => wardrobe.compose(0)).catch((error: unknown) => console.error("People keep their simpler shapes", error));
 

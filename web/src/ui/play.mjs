@@ -1,8 +1,7 @@
 /*
- * Plays a race or a walk on the built page like a person: real buttons, real keys (or thumbs), along the route the page plans.
- *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [day=station|2027-01-23] [ranked] [walk] [indoors] [nostairs] [phone[=wide]] [scene=july] [extra=only=...]
- * Without `from` it starts at the C-Train station. `day=` moves the clock to that day, or to the next day whose race starts at the station.
- * `ranked` runs the race of the day and sends it to the local leaderboard; `walk` follows directions instead of racing.
+ * Follows directions on the built page like a person: real buttons, real keys (or thumbs), along the route the page plans.
+ *   npx vite build && node web/src/ui/play.mjs <folder> <name> to=CODE [from=CODE] [indoors] [nostairs] [phone[=wide]] [scene=july] [extra=only=...]
+ * Without `from` it starts at the C-Train station.
  * Saves pictures as <name>-1-start.jpg and so on, prints a line every few seconds, and exits with 1 when something fails.
  */
 import { readFileSync } from "node:fs";
@@ -12,36 +11,17 @@ import { setScene } from "./scene.mjs";
 
 const [folder, name, ...words] = process.argv.slice(2);
 const flags = Object.fromEntries(words.map((w) => (w.includes("=") ? [w.slice(0, w.indexOf("=")), w.slice(w.indexOf("=") + 1)] : [w, true])));
-const { phone = false, ranked = false, walk = false } = flags;
+const { phone = false, from = "STATION", to } = flags;
 const began = performance.now();
 const since = () => `${((performance.now() - began) / 1000).toFixed(0).padStart(3)} s`;
 const failures = [];
 const log = (...parts) => console.log(since(), ...parts);
 const expect = (what, ok, detail = "") => { log(ok ? "ok  " : "FAIL", what, detail); if (!ok) failures.push(what); };
 
-/** Moves the clock of this program, and so of the local leaderboard, and later of the page. */
-function shiftClock(ms) {
-  const Real = Date;
-  globalThis.Date = class extends Real {
-    constructor(...parts) { parts.length ? super(...parts) : super(Real.now() + ms); }
-    static now() { return Real.now() + ms; }
-  };
-}
-
-// The leaderboard function runs in a development server without a port, behind the built page.
+// Loads the campus's own modules without a port.
 const back = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, cacheDir: "../.vite/play", logLevel: "error" });
-const api = { name: "local-api", configurePreviewServer: (server) => void server.middlewares.use((q, r, next) => (q.url.startsWith("/api/") ? back.middlewares(q, r, next) : next())) };
-const server = await preview({ plugins: [api], preview: { port: 0 }, logLevel: "error" });
-process.env.NODE_ENV = "development"; // The preview says "production", where the local leaderboard stays closed.
-const { challengeFor } = await back.ssrLoadModule("/src/game/index.ts");
-let ahead = 0;
-if (flags.day === "station") while (challengeFor(Date.now() + ahead).from.id !== "STATION") ahead += 86_400_000;
-else if (flags.day) while (challengeFor(Date.now() + ahead).date !== flags.day) if ((ahead += 86_400_000) > 4e10) throw new Error(`No race on ${flags.day}`);
-if (ahead) shiftClock(ahead);
-const today = challengeFor(Date.now());
-const from = ranked ? today.from.id : flags.from ?? "STATION";
-const to = ranked ? today.to.id : flags.to;
-log(`${from} to ${to}${ranked ? `, race ${today.number} of ${today.date}` : ""}`);
+const server = await preview({ preview: { port: 0 }, logLevel: "error" });
+log(`${from} to ${to}`);
 const { liftDoors, stopOnRoute } = await back.ssrLoadModule("/src/interiors/lifts.ts");
 const { Floors } = await back.ssrLoadModule("/src/interiors/plan.ts");
 const plan = JSON.parse(readFileSync("data/osm/indoor.json", "utf8"));
@@ -53,12 +33,9 @@ const PHONE = phone === "wide" ? { width: 812, height: 375 } : { width: 375, hei
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 const context = await browser.newContext({
   ...(phone ? { viewport: PHONE, hasTouch: true, isMobile: true } : { viewport: LARGE }),
-  timezoneId: "America/Edmonton", permissions: ["clipboard-read", "clipboard-write"],
+  timezoneId: "America/Edmonton",
 });
-if (ahead) await context.addInitScript(shiftClock, ahead);
 await context.addInitScript((options) => localStorage.setItem("cold-snap-ui", JSON.stringify({ hinted: true, options })), { preferIndoor: !!flags.indoors, stepFree: !!flags.nostairs });
-// The system's own share sheet would wait for a person.
-await context.addInitScript(() => { delete Navigator.prototype.share; });
 // Keys stay down while this program is held up, so the page lets go of them when nobody has looked for a while, as a hand would.
 await context.addInitScript(() => {
   window.lookedAt = performance.now();
@@ -136,8 +113,8 @@ async function thumbs() {
 const look = () => page.evaluate(() => {
   const { letGo = false } = window;
   Object.assign(window, { lookedAt: performance.now(), driven: true, letGo: false });
-  const { player: { x, y, z, speed, indoors, heading }, race, camera: { matrixWorld: { elements: e } }, teleport } = window.world;
-  return { letGo, x, y, z, speed, indoors, heading, race: race && { ...race }, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, clock: document.querySelector(".clock button > b")?.textContent, done: !!document.querySelector(".finish"), face: document.querySelector("#ui").dataset.face };
+  const { player: { x, y, z, speed, indoors, heading }, camera: { matrixWorld: { elements: e } }, teleport } = window.world;
+  return { letGo, x, y, z, speed, indoors, heading, facing: Math.atan2(-e[8], e[10]), jumping: !!teleport, face: document.querySelector("#ui").dataset.face };
 });
 
 /** Follows the points with the hands until `over` says so. Returns what happened. */
@@ -180,7 +157,7 @@ async function drive(points, over, seen) {
     await seen?.(me, at, total);
     if (performance.now() - told > 5000) {
       told = performance.now();
-      log(`${me.clock ?? ""} at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)} ${me.indoors ? "inside " : "outside"} ${me.speed.toFixed(1)} m/s, warmth ${me.race ? (me.race.warmth * 100).toFixed(1) : "-"} %, ${near.toFixed(1)} m off the line, ${at.toFixed(0)} of ${total.toFixed(0)} m, slowest look ${longest.toFixed(0)} ms`);
+      log(`at ${me.x.toFixed(1)}, ${me.y.toFixed(1)}, ${me.z.toFixed(1)} ${me.indoors ? "inside " : "outside"} ${me.speed.toFixed(1)} m/s, ${near.toFixed(1)} m off the line, ${at.toFixed(0)} of ${total.toFixed(0)} m, slowest look ${longest.toFixed(0)} ms`);
       longest = 0;
     }
     // A lift stands on the line and the way goes on at another floor: step up to its doors and wait.
@@ -210,7 +187,7 @@ async function drive(points, over, seen) {
     const loop = performance.now() - before;
     before = performance.now();
     longest = Math.max(longest, loop);
-    await hands.go(Math.atan2(Math.sin(turn), Math.cos(turn)), !me.indoors && loop < 300 && (me.race?.warmth ?? 0) > 0.6);
+    await hands.go(Math.atan2(Math.sin(turn), Math.cos(turn)), !me.indoors && loop < 300);
     if (loop > 500) await page.waitForTimeout(150), await hands.stop();
   }
 }
@@ -221,9 +198,9 @@ try {
   await setScene(page, flags.scene);
   log("campus ready");
   if (from !== "STATION") {
-    // Put at the start of the race once, so the page plans the way from there.
-    const start = ranked ? today.from : (await back.ssrLoadModule("/src/game/index.ts")).raceBetween(from, to).from;
-    await page.evaluate((at) => { window.world.teleport = { x: at.x, z: at.z, y: at.y, heading: 0 }; }, start);
+    // Put beside the building first, so the page plans the way from there.
+    const [x, z] = (await back.ssrLoadModule("/src/nav/walks.testkit.ts")).BESIDE[from];
+    await page.evaluate((at) => { window.world.teleport = { ...at, heading: 0 }; }, { x, z });
     await page.waitForFunction(() => !window.world.teleport, null, { timeout: 40000 });
     await page.locator("#where").click();
     await page.keyboard.type(to);
@@ -233,91 +210,17 @@ try {
   const { points, steps } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), steps: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));
   log(`the page plans ${steps.length} steps, ${Math.max(...points.slice(0, 3).map((p) => p.y)).toFixed(1)} m high at the start\n      ${steps.join("\n      ")}`);
 
-  if (walk) {
-    await press("Go");
-    const seen = { half: false };
-    const { ok, me } = await drive(points, (now) => now.face === "arrived", async (now, along, _, event) => {
-      if (event) await shoot(event);
-      if (!seen.half && along > 60) seen.half = true, await shoot("way");
-    });
-    await hands.stop();
-    driving = false;
-    if (!phone) await page.setViewportSize(LARGE);
-    expect("walks there and is told so", ok, ok ? "" : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
-    await shoot("arrived");
-  } else {
-    if (ranked) {
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("r");
-      await press("Race");
-    } else {
-      await press("Race");
-    }
-    await page.waitForSelector(".count");
-    await page.waitForFunction(() => window.world.race && !window.world.teleport, null, { timeout: 40000 });
-    await shoot("countdown");
-    await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-    log("go");
-    const warmth = { before: 1, lost: 0, won: 0, inside: 0 };
-    const taken = new Set();
-    const once = async (what) => { if (!taken.has(what)) taken.add(what), await shoot(what); };
-    const { ok, me } = await drive(points, (now) => now.done || !now.race || now.race.phase === "finished", async (now, along, total, event) => {
-      if (event) return once(event);
-      const change = now.race.warmth - warmth.before;
-      warmth.before = now.race.warmth;
-      if (change < 0) now.indoors ? 0 : (warmth.lost -= change);
-      if (change > 0 && now.indoors) warmth.won += change;
-      warmth.inside = now.indoors ? warmth.inside + 1 : 0;
-      if (along > 70 && !now.indoors) await once("outside");
-      if (warmth.inside > 25) await once("inside");
-      if (along > total - 22) await once("last-metres");
-    });
-    await hands.stop();
-    driving = false;
-    if (!phone) await page.setViewportSize(LARGE);
-    const card = await page.waitForSelector(".finish", { timeout: 8000 }).catch(() => null);
-    expect("gets to the finish", ok && !!card, ok ? "" : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
-    expect("warmth falls outside", warmth.lost > 0.02, `${(warmth.lost * 100).toFixed(1)} % lost in all`);
-    if (taken.has("inside")) expect("warmth rises inside", warmth.won > 0.01, `${(warmth.won * 100).toFixed(1)} % won back`);
-    await page.waitForSelector(".finish");
-    await page.waitForTimeout(600);
-    await shoot("finish");
-    log("finish", await page.locator(".finish h2").innerText());
-    if (ranked) {
-      await press("Post time");
-      await page.fill("#nickname", "Test Runner");
-      await shoot("nickname");
-      await press("Send");
-      await page.waitForFunction(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".rank"), null, { timeout: 20000 });
-      const answer = await page.evaluate(() => document.querySelector("#name-problem")?.textContent || document.querySelector(".rank")?.textContent);
-      expect("the leaderboard takes the run", /^\d+(st|nd|rd|th) today/.test(answer), answer);
-      await shoot("place");
-    }
-    await press("Share");
-    await press("Copy text");
-    await page.waitForTimeout(300);
-    log(`share text:\n${await page.evaluate(() => navigator.clipboard.readText()).catch((e) => String(e))}`);
-    await press("Share");
-    const [saved] = await Promise.all([page.waitForEvent("download"), press("Save picture")]);
-    await saved.saveAs(`${folder}/${name}-share.png`);
-    if (ranked) {
-      await page.locator(".rank").click();
-      await page.waitForSelector(".ranks");
-      expect("the leaderboard shows the run", /Test Runner/.test(await page.locator("#surface").innerText()));
-      await shoot("board");
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("r");
-      await page.waitForSelector('[data-face="today"]');
-      expect("the ranked run is used up", (await page.locator("#surface").getByRole("button", { name: "Race", exact: true }).count()) === 0);
-      expect("practice stays open", await page.locator("#surface").getByRole("button", { name: "Practise", exact: true }).isEnabled());
-    } else {
-      // The same race again: the best run so far sets off alone while this one stays at the start.
-      await press("Again");
-      await page.waitForFunction(() => window.world.race?.phase === "running", null, { timeout: 60000 });
-      await page.waitForFunction(() => parseFloat(document.querySelector(".clock button > b")?.textContent.split(":")[1]) > 2.8, null, { timeout: 60000 });
-      await shoot("own-ghost");
-    }
-  }
+  await press("Go");
+  const seen = { half: false };
+  const { ok, me } = await drive(points, (now) => now.face === "arrived", async (now, along, _, event) => {
+    if (event) await shoot(event);
+    if (!seen.half && along > 60) seen.half = true, await shoot("way");
+  });
+  await hands.stop();
+  driving = false;
+  if (!phone) await page.setViewportSize(LARGE);
+  expect("walks there and is told so", ok, ok ? "" : `stuck at ${me.x.toFixed(2)}, ${me.y.toFixed(2)}, ${me.z.toFixed(2)}`);
+  await shoot("arrived");
 } catch (error) {
   failures.push(String(error).slice(0, 500));
   await shoot("failed").catch(() => {});

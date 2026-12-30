@@ -2,8 +2,8 @@ import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import openings from "../../../data/osm/openings.json";
 import paths from "../../../data/osm/paths.json";
-import { challengeFor } from "../game";
 import { STATION } from "../nav";
+import { WALKS } from "../nav/walks.testkit";
 import { floors, heightAt, plan } from "./site.testkit";
 import { nav, places } from "./walkers.testkit";
 
@@ -38,10 +38,7 @@ test("the shown way enters buildings only through their doors", () => {
       }
     }
   };
-  for (let day = 0; day < 60; day++) {
-    const { from, to } = challengeFor(Date.parse("2026-12-26T18:00:00Z") + day * 86_400_000);
-    for (const preferIndoor of [false, true]) follow(from.id, to.id, preferIndoor);
-  }
+  for (const { from, to } of WALKS.slice(0, 60)) for (const preferIndoor of [false, true]) follow(from.id, to, preferIndoor);
   for (const { id } of places) for (const preferIndoor of [false, true]) follow(STATION, id, preferIndoor);
 
   const all = [...met.values()].sort((a, b) => b.times - a.times);

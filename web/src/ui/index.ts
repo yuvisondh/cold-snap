@@ -1,13 +1,10 @@
 import * as player from "../player";
 import type { Module, World } from "../world/world";
-import { tellStamp } from "./ambient";
 import { plan, walker } from "./guide";
 import { followFloor } from "./heights";
 import { Marks } from "./marks";
-import { raceFrame, resumeWaiting, runner } from "./race";
-import { passport } from "./saves";
-import { inWorld, loading, map, opened, refresh, sheet, view } from "./screen";
-import { spotById, STATION } from "./search";
+import { inWorld, loading, map, opened, sheet, view } from "./screen";
+import { STATION } from "./search";
 import { applySettings, save, saved, state } from "./state";
 
 /** Joins the page (boot.ts) to the 3D campus once that runs. */
@@ -23,8 +20,6 @@ export async function create(world: World): Promise<Module> {
   walker.walking = player.walking;
   walker.followFloor = (route, start) => followFloor(route, start, world);
   walker.progress = (x, z) => player.routeProgress(state.route!, x, z);
-  runner.onTick = player.onTick;
-  runner.limits = player.limits;
   // A route asked for before 3D started at the station, so it still does.
   if (state.to && state.from === "here") state.from = STATION;
   // Planned again, because only now are the heights of bridges and stairs known.
@@ -36,17 +31,14 @@ export async function create(world: World): Promise<Module> {
     loading(false);
     // Someone who is reading the map or a panel is not pulled away. "Campus" is in the search field for them.
     if (!inWorld()) view(map.touched || opened() || state.following ? "map" : "world");
-    resumeWaiting();
   };
 
-  let arrived = false, slow = 0, second = 0, camera = saved.camera, flying = false;
+  let arrived = false, slow = 0, camera = saved.camera, flying = false;
   return {
     objects: marks.objects,
     update(dt) {
       if (!arrived && document.body.dataset.ready) arrived = true, arrive();
       slow += dt;
-      second += dt;
-      raceFrame(dt);
       const { x, z, heading } = world.player;
       if (slow > 0.12) {
         slow = 0;
@@ -63,12 +55,6 @@ export async function create(world: World): Promise<Module> {
       // After looking at a way from the air, its panel comes back.
       if (flying && !world.flyover && state.to) void sheet("place");
       flying = world.flyover !== null;
-      if (second < 1) return;
-      second = 0;
-      const place = world.flyover || world.teleport ? null : passport.visit(x, z);
-      if (!place) return;
-      tellStamp(spotById(place.id)!);
-      refresh();
     },
   };
 }

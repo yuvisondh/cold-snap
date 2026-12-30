@@ -21,8 +21,6 @@ export interface MapState {
   /** Index of the step being walked. Steps before it are faded. */
   step: number;
   vehicles: Vehicle[];
-  ghosts: { x: number; z: number }[];
-  found: Set<string>;
 }
 
 /** Where the map has data, world metres. The view never leaves it, so no blank paper shows. */
@@ -32,7 +30,7 @@ const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(
 /** The 2D campus map: the whole page before 3D starts, a corner map afterwards. */
 export class CampusMap {
   readonly canvas = document.createElement("canvas");
-  state: MapState = { me: null, selected: null, route: null, step: -1, vehicles: [], ghosts: [], found: new Set() };
+  state: MapState = { me: null, selected: null, route: null, step: -1, vehicles: [] };
   night = false;
   /** True once someone has moved the map by hand. */
   touched = false;

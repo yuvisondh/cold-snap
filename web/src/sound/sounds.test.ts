@@ -4,14 +4,14 @@ import { BREEZE } from "./air";
 import { BANDS, fft, filter, hiss, LEVEL, loudest, loudness, RATE } from "./dsp";
 import { SPEECH } from "./life";
 import { seeded } from "../world/random";
-import { bands, centre, click, events, peak, rests, tones, truePeak, unrest } from "./measure.testkit";
+import { bands, centre, click, events, peak, tones, unrest } from "./measure.testkit";
 import { cook, loops as endless, RECIPES, recorded } from "./recipes";
 import { open } from "./recorded";
 
 const file = readFileSync(new URL("./recorded.bin", import.meta.url));
 const cuts = open(new Int8Array(file));
 const cooked = new Map<string, Float32Array[]>();
-/** "breathin*" is a breath with the recordings in it, "breathin" one without. */
+/** "doorshut*" is a door with the recordings in it, "doorshut" one without. */
 const make = (name: string) => cooked.get(name) ?? (cooked.set(name, name.endsWith("*") ? cook(name.slice(0, -1), cuts) : cook(name)), cooked.get(name)!);
 const recipe = (name: string) => RECIPES[name.split(/[@+*]/)[0]!]!;
 const loops = (name: string) => endless(name.replace("*", ""));
@@ -115,26 +115,7 @@ test("a murmur: nobody in it can be followed", () => {
   expect(unrest(x, RATE)).toBeLessThan(1.5);
 });
 
-test("a breath is one breath: short in, longer out, with a rest after it", () => {
-  const long = (name: string) => make(name).reduce((sum, x) => sum + x.length / RATE, 0) / make(name).length;
-  expect(long("breathout")).toBeGreaterThan(1.4 * long("breathin"));
-  for (const name of ["breathin", "breathout"]) for (const x of make(name)) expect(events(x, RATE).length).toBeLessThanOrEqual(2);
-});
-
-test("a shiver is two or three uneven catches, never a steady beat", () => {
-  const gaps: number[] = [];
-  for (const x of make("shiver")) {
-    const all = events(x, RATE);
-    expect(all.length).toBeGreaterThanOrEqual(2);
-    expect(all.length).toBeLessThanOrEqual(5);
-    for (let i = 1; i < all.length; i++) gaps.push(all[i]! - all[i - 1]!);
-    expect(rests(x, RATE)).toBeGreaterThan(0.25);
-  }
-  const mean = gaps.reduce((sum, v) => sum + v, 0) / gaps.length;
-  expect(Math.sqrt(gaps.reduce((sum, v) => sum + (v - mean) ** 2, 0) / gaps.length) / mean).toBeGreaterThan(0.2);
-});
-
-test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "dooropen", "doorshut", "glide", "glideshut", "tick"])("%s: a phone or laptop without bass still plays it", (name) => {
+test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "dooropen", "doorshut", "glide", "glideshut"])("%s: a phone or laptop without bass still plays it", (name) => {
   const loss = make(name).map((x) => LEVEL - loudest(filter(filter(Float32Array.from(x), "high", 300), "high", 300)));
   expect(loss.reduce((sum, v) => sum + v, 0) / loss.length).toBeLessThan(6);
 });
@@ -184,11 +165,10 @@ test("a first walk is ready soon after the first tap", () => {
   const before = one();
   const all = time(() => { for (const name of ["wind", "traffic", "leaves", "concrete", "grass", "robin", "voices"]) cook(name); });
   expect(all / ((before + one()) / 2)).toBeLessThan(60);
-  expect(truePeak(make("tick")[0]!)).toBeLessThan(0);
 });
 
-test("the recordings: small, whole, and a real one under each breath, door and murmur", () => {
-  expect(file.length).toBeLessThanOrEqual(150_000);
+test("the recordings: small, whole, and a real one under each door and murmur", () => {
+  expect(file.length).toBeLessThanOrEqual(85_000);
   expect(Object.values(cuts).flat().every((x) => x.length > 0.1 * RATE && peak(x) > 0.5)).toBe(true);
   for (const name of names.filter((n) => n.endsWith("*"))) {
     const [x, plain] = [make(name)[0]!, make(name.slice(0, -1))[0]!];
