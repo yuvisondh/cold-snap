@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { typicalWeather } from "./climate";
-import { combine, fromAirport, fromDayForecast, fromOpenMeteo, readNow, weatherOfTheDay } from "./live";
+import { combine, fromAirport, fromOpenMeteo, readNow } from "./live";
 
 const NOW = Date.parse("2026-12-25T18:10:00Z");
 const hours = Array.from({ length: 49 }, (_, i) => Math.floor(NOW / 3600_000) * 3600 + (i - 48) * 3600);
@@ -95,38 +95,4 @@ test("broken or full storage never matters", async () => {
   expect((await readNow(bothSay(model(), null), NOW)).state).toBe("live");
   vi.stubGlobal("localStorage", undefined);
   expect((await readNow(bothSay(model(), null), NOW)).state).toBe("live");
-});
-
-/** Eleven days of hourly forecasts ending on the Calgary date of 25 December. */
-const dayReply = (change: Record<string, (hour: number) => unknown> = {}) => {
-  const first = Date.parse("2026-12-15T00:00Z") / 1000;
-  const fields: Record<string, (hour: number) => unknown> = {
-    temperature_2m: () => -6.2, relative_humidity_2m: () => 60, rain: () => 0, showers: () => 0, snowfall: () => 0,
-    cloud_cover: () => 34, wind_speed_10m: () => 5.3, wind_direction_10m: () => 296, ...change,
-  };
-  const list = Array.from({ length: 264 }, (_, i) => i);
-  return { hourly: { time: list.map((i) => first + i * 3600), ...Object.fromEntries(Object.entries(fields).map(([k, f]) => [`${k}_previous_day1`, list.map(f)])) } };
-};
-const NOON = Date.parse("2026-12-25T12:00-06:00");
-
-test("the day's race weather is rounded midday weather with the week's snow", () => {
-  const report = fromDayForecast(dayReply({ snowfall: (i) => (i < 48 ? 0.25 : 0) }), NOON)!;
-  expect(report.weather).toMatchObject({ temperature: -6, windSpeed: 5.5, windFrom: 300, cloudCover: 0.3, precipitation: "none" });
-  expect(report.weather.snowDepth).toBeGreaterThan(0.06), expect(report.at).toBe(NOON);
-  expect(fromDayForecast(dayReply({ snowfall: (i) => (i > 250 ? 0.5 : 0) }), NOON)!.weather).toMatchObject({ precipitation: "snow", intensity: 0.2 });
-});
-
-test("the whole Calgary day asks once and gets one answer; a failure is asked again", async () => {
-  let asked: string[] = [];
-  const get = async (url: string) => (asked.push(url), dayReply());
-  const first = await weatherOfTheDay(Date.parse("2026-12-25T00:00:30-06:00"), get);
-  expect(await weatherOfTheDay(Date.parse("2026-12-25T23:59:30-06:00"), get)).toEqual(first);
-  expect(asked.length).toBe(1), expect(asked[0]).toContain("start_date=2026-12-15&end_date=2026-12-25");
-  expect(first.state).toBe("live");
-
-  asked = [];
-  const tomorrow = Date.parse("2026-12-26T00:00:30-06:00");
-  expect((await weatherOfTheDay(tomorrow, () => Promise.reject(new Error("offline")))).state).toBe("typical");
-  await weatherOfTheDay(tomorrow, get);
-  expect(asked.length).toBe(1);
 });

@@ -1,5 +1,5 @@
 import type { Weather } from "../contracts";
-import { CALGARY_OFFSET, typicalWeather } from "./climate";
+import { typicalWeather } from "./climate";
 import { feelsLike } from "./feels";
 import { evolve, FULL_RAIN_MM, FULL_SNOW_CM, type Ground } from "./state";
 
@@ -23,13 +23,11 @@ export interface Report {
 }
 
 const HOUR = 3600_000;
-const DAY = 24 * HOUR;
 const CAMPUS = "latitude=51.078&longitude=-114.13&wind_speed_unit=ms&timeformat=unixtime";
 const NOW_URL = `https://api.open-meteo.com/v1/forecast?${CAMPUS}&past_hours=48&forecast_hours=1` +
   "&current=temperature_2m,relative_humidity_2m,rain,showers,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snow_depth" +
   "&hourly=temperature_2m,relative_humidity_2m,rain,showers,snowfall,cloud_cover,wind_speed_10m,wind_direction_10m,snow_depth";
 const AIRPORT_URL = "https://api.weather.gc.ca/collections/citypageweather-realtime/items/ab-52?f=json";
-const DAY_FIELDS = ["temperature_2m", "relative_humidity_2m", "rain", "showers", "snowfall", "cloud_cover", "wind_speed_10m", "wind_direction_10m"];
 const REFRESH = 15 * 60_000;
 const SAVED_FOR = 12 * HOUR;
 
@@ -73,15 +71,15 @@ function readRow(get: (field: string) => unknown, time: number, hours: number): 
 const withoutHumidity = ({ humidity: _, ...weather }: Weather & { humidity: number }): Weather => weather;
 
 /** Runs the ground through the hourly rows, so today's puddles come from yesterday's melt. */
-function replay(json: unknown, suffix: string, start: Ground, until: number): Ground {
+function replay(json: unknown, start: Ground, until: number): Ground {
   const times = dig(json, "hourly", "time");
   let ground = start;
   if (!Array.isArray(times)) return ground;
   times.forEach((seconds: unknown, i) => {
     const time = Number(seconds) * 1000;
-    const row = time < until ? readRow((field) => dig(json, "hourly", field + suffix, i), time, 1) : null;
+    const row = time < until ? readRow((field) => dig(json, "hourly", field, i), time, 1) : null;
     if (!row) return;
-    const measured = number(dig(json, "hourly", `snow_depth${suffix}`, i), 0, 3);
+    const measured = number(dig(json, "hourly", "snow_depth", i), 0, 3);
     ground = evolve({ ...ground, snowDepth: measured ?? ground.snowDepth }, row, 1);
   });
   return ground;
@@ -92,7 +90,7 @@ export function fromOpenMeteo(json: unknown): Report | null {
   const minutes = number(dig(json, "current", "interval"), 60, 86400) ?? 900;
   const row = at ? readRow((field) => dig(json, "current", field), at, minutes / 3600) : null;
   if (!row) return null;
-  row.wetness = replay(json, "", { snowDepth: row.snowDepth, wetness: 0 }, at).wetness;
+  row.wetness = replay(json, { snowDepth: row.snowDepth, wetness: 0 }, at).wetness;
   const gusts = number(dig(json, "current", "wind_gusts_10m"), 0, 90);
   return {
     weather: withoutHumidity(row), source: "Open-Meteo", at, state: "live", humidity: row.humidity,
@@ -193,59 +191,4 @@ export function liveWeather(now = Date.now()): Promise<Report> {
     void mine.report.then((r) => r.state !== "live" && (mine.until = now + 60_000));
   }
   return current.report;
-}
-
-/**
- * Midday on one Calgary date, from forecasts made at least a day before each hour.
- * Those never change afterwards, so everybody gets the same answer from midnight to midnight.
- */
-export function fromDayForecast(json: unknown, noon: number): Report | null {
-  const suffix = "_previous_day1";
-  const times = dig(json, "hourly", "time");
-  if (!Array.isArray(times)) return null;
-  const row = (time: number) => readRow((field) => dig(json, "hourly", field + suffix, times.indexOf(time / 1000)), time, 1);
-  const midday = row(noon);
-  const around = [-2, -1, 0, 1, 2, 3].map((h) => row(noon + h * HOUR));
-  if (!midday || !around.every((r) => r !== null)) return null;
-
-  const share = (kind: Weather["precipitation"]) => around.reduce((sum, r) => sum + (r.precipitation === kind ? r.intensity : 0), 0) / around.length;
-  const [snow, rain] = [share("snow"), share("rain")];
-  const precipitation = Math.max(snow, rain) < 0.02 ? "none" : snow >= rain ? "snow" : "rain";
-  const first = Number(times[0]) * 1000;
-  const ground = replay(json, suffix, { snowDepth: typicalWeather(first).snowDepth, wetness: 0 }, noon);
-  const half = (value: number) => Math.round(value * 2) / 2;
-  const [temperature, windSpeed] = [half(midday.temperature), half(midday.windSpeed)];
-  return {
-    source: "Open-Meteo, forecast fixed the day before", at: noon, state: "live", gustiness: 1.4,
-    weather: {
-      temperature, windSpeed, feelsLike: half(feelsLike(temperature, windSpeed, midday.humidity)),
-      windFrom: Math.round(midday.windFrom / 10) * 10 % 360,
-      cloudCover: Math.round((around.reduce((sum, r) => sum + r.cloudCover, 0) / around.length) * 10) / 10,
-      precipitation, intensity: precipitation === "none" ? 0 : Math.round(Math.max(snow, rain, 0.05) * 20) / 20,
-      snowDepth: Math.round(ground.snowDepth * 100) / 100, wetness: Math.round(ground.wetness * 10) / 10,
-    },
-  };
-}
-
-const days = new Map<number, Promise<Report>>();
-
-/** The weather everyone races in on the Calgary date (UTC-6) that `now` falls in. Never rejects. */
-export function weatherOfTheDay(now = Date.now(), get: Fetch = getJson): Promise<Report> {
-  const day = Math.floor((now + CALGARY_OFFSET) / DAY);
-  const known = days.get(day);
-  if (known) return known;
-  const noon = day * DAY + DAY / 2 - CALGARY_OFFSET;
-  const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const key = `cold-snap:day:${date(noon)}`;
-  const url = `https://previous-runs-api.open-meteo.com/v1/forecast?${CAMPUS}&start_date=${date(noon - 10 * DAY)}&end_date=${date(noon)}&hourly=${DAY_FIELDS.map((f) => `${f}_previous_day1`).join()}`;
-  const saved = store.read(key);
-  const answer = saved ? Promise.resolve(saved) : get(url).then((json) => fromDayForecast(json, noon)).catch(() => null)
-    .then((report) => {
-      if (report) return store.write(key, report), report;
-      // Ask again next time rather than keep a guess all day.
-      days.delete(day);
-      return typical(noon);
-    });
-  days.set(day, answer);
-  return answer;
 }
