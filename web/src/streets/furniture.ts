@@ -101,7 +101,8 @@ export const KINDS: Record<string, Kind> = {
   monolith: {
     far: 220, box: [1, 2, 0.28],
     make(s, { t = "", c = "" }) {
-      s.use("concrete", "#a9a49a", { dirt: 0.2 }).at(0, -0.1, 0).box(1.25, 0.18, 0.5, 0.02);
+      // Deep enough that no corner hangs in the air where the ground falls away.
+      s.use("concrete", "#a9a49a", { dirt: 0.2 }).at(0, -0.5, 0).box(1.25, 0.58, 0.5, 0.02);
       s.use("tinted", "#e6e6e1", { rough: 0.42, dirt: 0.06 }).at(0, 0.08, 0).box(1, 1.92, 0.24, 0.008);
       for (const turn of [0, Math.PI]) {
         const f = turn ? -1 : 1;
@@ -212,5 +213,5 @@ function wrap(text: string, most: number): string[] {
     if (line && line.length + word.length + 1 > most) lines.push(word);
     else lines[lines.length - 1] = line ? `${line} ${word}` : word;
   }
-  return lines.slice(0, 3);
+  return lines;
 }

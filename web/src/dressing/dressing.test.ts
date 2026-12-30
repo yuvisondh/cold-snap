@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import frame from "../../../data/city/terrain.json";
-import { gridOf, type MappedStreets } from "../streets/heights";
+import { gridOf, Heights, noiseTile, type MappedStreets } from "../streets/heights";
 import { Line } from "../streets/lines";
+import { LEAST } from "../streets/ramps";
 import { pack, Shape } from "../streets/shape";
 import { seeded } from "../world/random";
 import { Terrain } from "../world/terrain";
 import { CHUNK, KINDS, Maker, REACH, turnOf, type Dressing, type Level } from "./maker";
 import type { Thing } from "./parts";
-import { handrail, pieces, RAIL, stairRails, STYLES } from "./rails";
+import { handrail, pieces, RAIL, stairRails, STYLES, type RailLook } from "./rails";
 import { isOut, SEASONS, seasonOf, type Season } from "./season";
 
 const read = (path: string) => readFileSync(new URL(`../../../data/${path}`, import.meta.url));
@@ -24,8 +26,14 @@ const paths = json<{
 }>("osm/paths.json");
 const bytes = read("city/terrain.bin");
 const terrain = new Terrain(new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer));
-const make = (from = files) => new Maker(from, mapped, frame, gridOf(terrain, frame));
+const make = (from = files, map = mapped, size: number = CHUNK.laptop) => new Maker(from, map, frame, gridOf(terrain, frame), size);
 const maker = make();
+/** Heights with the corrections from the map. */
+const lifted = () => {
+  const grid = gridOf(terrain, frame);
+  for (const [i, y] of mapped.lift) grid[i] = y;
+  return grid;
+};
 const plan = maker.plan();
 
 /** Is a point inside a ring of x, z, x, z, ...? */
@@ -37,7 +45,15 @@ function inside(x: number, z: number, ring: number[]): boolean {
   }
   return hit;
 }
-const within = (x: number, z: number, areas: number[][][]) => areas.some(([outline, ...holes]) => inside(x, z, outline!) && !holes.some((h) => inside(x, z, h)));
+
+/** The box around points x, z, x, z, ..., half a metre wider on every side: what lies outside needs no exact look. */
+function boxOf(p: number[]) {
+  const [xs, zs] = [p.filter((_, i) => i % 2 === 0), p.filter((_, i) => i % 2 === 1)];
+  return { x0: Math.min(...xs) - 0.5, x1: Math.max(...xs) + 0.5, z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5 };
+}
+const boxed = (areas: number[][][]) => areas.map(([outline, ...holes]) => ({ outline: outline!, holes, box: boxOf(outline!) }));
+const [built, low] = [boxed(city.built), boxed(mapped.low)];
+const within = (x: number, z: number, areas: typeof built) => areas.some(({ outline, holes, box }) => x > box.x0 && x < box.x1 && z > box.z0 && z < box.z1 && inside(x, z, outline) && !holes.some((h) => inside(x, z, h)));
 
 /** Corners and middle of what a thing takes up on the ground, a little inside its outline. */
 function footprint(thing: Thing): [number, number][] {
@@ -58,8 +74,11 @@ describe("things", () => {
   const solid = maker.things.filter((t) => KINDS[t.k]!.box || KINDS[t.k]!.post);
   const bollards = new Set(["bollard", "bollard_lit"]);
 
+  // To the City all asphalt is one kind, and here it is the tennis courts.
+  const onCourts = ({ k, x, z }: Thing) => k === "court" || (x > -601 && x < -562 && z > 116.5 && z < 176);
+
   it("stand outside buildings and off the roads", () => {
-    const bad = solid.filter((t) => footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, city.built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, mapped.low))));
+    const bad = solid.filter((t) => !onCourts(t) && footprint(t).some(([x, z]) => (t.y === undefined && within(x, z, built)) || (!bollards.has(t.k) && t.k !== "vent" && within(x, z, low))));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -68,15 +87,23 @@ describe("things", () => {
       const [turn, half] = [turnOf(t.h), ((t.n ?? 5) - 1) * (t.c === "coil" ? 0.31 : 0.4)];
       return [-1, -0.5, 0, 0.5, 1].some((u) => {
         const [x, z] = [t.x + u * half * Math.cos(turn), t.z - u * half * Math.sin(turn)];
-        return within(x, z, city.built) || within(x, z, mapped.low);
+        return within(x, z, built) || within(x, z, low);
       });
     });
     expect(bad.map((t) => `rack ${t.x},${t.z}`)).toEqual([]);
   });
 
   it("leave every route line clear", () => {
-    const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => new Line([paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z])));
-    const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined && footprint(t).some(([x, z]) => lines.some((l) => l.near(x, z).away < 0.45)));
+    const lines = paths.edges.filter((e) => e.kind === "outdoor").map((e) => {
+      const p = [paths.nodes[e.a]!, ...(e.pts ?? []).map(([x, z]) => ({ x, z })), paths.nodes[e.b]!].flatMap((p) => [p.x, p.z]);
+      return { line: new Line(p), box: boxOf(p) };
+    });
+    const bad = solid.filter((t) => !bollards.has(t.k) && t.y === undefined).filter((t) => {
+      const foot = footprint(t);
+      const own = boxOf(foot.flat());
+      const close = lines.filter(({ box }) => box.x0 < own.x1 && own.x0 < box.x1 && box.z0 < own.z1 && own.z0 < box.z1);
+      return foot.some(([x, z]) => close.some(({ line }) => line.near(x, z).away < 0.45));
+    });
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
@@ -87,6 +114,21 @@ describe("things", () => {
     });
     const bad = solid.filter((t) => !bollards.has(t.k) && footprint(t).some(([x, z]) => doors.some(([a, b]) => Math.hypot(a - x, b - z) < 0.7)));
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
+  });
+
+  it("stand on the floor of every way cut into the ground", () => {
+    expect(mapped.ramps.length).toBe(13);
+    const ground = new Heights(frame, lifted(), new Uint8Array(0), 4);
+    mapped.ramps.forEach(({ p, f, l, r }, way) => {
+      // Where a side has no wall, the floor rises to the ground there.
+      const spots = f.map((y, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]!, y: [l[i]!, r[i]!].reduce((sum, rim) => sum + (rim - y < LEAST ? rim : y) / 2, 0) })).slice(1, -1);
+      expect(Math.max(...spots.map(({ x, z, y }) => ground.base(x, z) - y)), `way ${way}`).toBeGreaterThan(0.4);
+      spots.forEach(({ x, z, y }, i) => expect(Math.abs(maker.foot({ k: "rack", x, z, h: 0 }) - y), `rack ${i} in way ${way}`).toBeLessThan(0.05));
+      spots.slice(1).forEach((to, i) => {
+        const [first] = pieces({ k: "chain_link", p: [spots[i]!.x, spots[i]!.z, to.x, to.z] }, maker.floor);
+        if (first) expect(Math.abs(first.spots[0]![1] - spots[i]!.y), `fence ${i} in way ${way}`).toBeLessThan(0.05);
+      });
+    });
   });
 
   it("do not stand in each other", () => {
@@ -136,6 +178,34 @@ describe("models", () => {
 });
 
 describe("rails", () => {
+  it("lay the lines of a playing field on the bumps of its lawn", () => {
+    const heights = new Heights(frame, gridOf(terrain, frame), noiseTile(), 4);
+    const parts = new Map(maker.chunk("-27,2", 3, "summer"));
+    const position = [...parts.get("paint")!.position, ...parts.get("tinted")!.position];
+    expect(position.length).toBeGreaterThan(100);
+    const above = Array.from({ length: position.length / 3 }, (_, i) => {
+      const [x, y, z] = [position[i * 3]!, position[i * 3 + 1]!, position[i * 3 + 2]!];
+      return y - heights.base(x, z) - 0.022 * heights.noiseAt(x, z, 0) - 0.03 * heights.noiseAt(x, z, 1) - 0.004;
+    });
+    // The mark itself, and the blades that stand in it.
+    expect(above.filter((y) => Math.abs(y - 0.015) < 0.004).length).toBeGreaterThan(100);
+    expect(Math.min(...above)).toBeGreaterThan(-0.02);
+    expect(Math.max(...above)).toBeLessThan(0.09);
+  });
+
+  /** Corners of all metal parts of the handrails on both sides: metres along the steps, metres to the left, height. */
+  const corners = (stair: Maker["steps"]["stairs"][number], look?: RailLook) => stair.line.corners.slice(1).flatMap((end, piece) => {
+    const shape = new Shape(true, seeded(1));
+    stairRails(stair, shape, look, piece);
+    const { position } = shape.parts.get("tinted")!;
+    const start = stair.line.corners[piece]!;
+    const { x, z, lx, lz } = stair.line.spot((start + end) / 2);
+    return Array.from({ length: position.length / 3 }, (_, i) => {
+      const [dx, dz] = [position[i * 3]! - x, position[i * 3 + 2]! - z];
+      return { s: Math.min(Math.max((start + end) / 2 + dz * lx - dx * lz, start), end), left: dx * lx + dz * lz, y: position[i * 3 + 1]! };
+    });
+  });
+
   it("follow their steps within 5 cm", () => {
     for (const stair of maker.steps.stairs) {
       const line = handrail(stair);
@@ -146,12 +216,41 @@ describe("rails", () => {
       };
       // Over the front edge of every step, and at the end of every landing.
       for (const [from, , y] of stair.treads) expect(Math.abs(at(from) - y - RAIL)).toBeLessThan(0.05);
-      const shape = new Shape(true, seeded(1));
-      stairRails(stair, shape);
-      const { position } = shape.parts.get("tinted")!;
-      for (let i = 1; i < position.length; i += 3) {
-        expect(position[i]!).toBeGreaterThan(stair.bottom - 0.05);
-        expect(position[i]!).toBeLessThan(stair.treads.at(-1)![2] + RAIL + 0.03);
+      for (const { y } of corners(stair)) {
+        expect(y).toBeGreaterThan(stair.bottom - 0.05);
+        expect(y).toBeLessThan(stair.treads.at(-1)![2] + RAIL + 0.03);
+      }
+    }
+  });
+
+  // Ground that rises beside a ramp lifts the walls the rails stand on; the ramp itself stays, or moves with its ends.
+  it.each([0, 0.5, -0.5, 1.5])("run along both sides of a ramp when the ground beside it lies %s m higher", (more) => {
+    const ground = lifted();
+    const beside = [...ground.keys()].filter((i) => Math.hypot(frame.x + (i % frame.cols) * frame.cell + 339, frame.z + Math.floor(i / frame.cols) * frame.cell + 273) < 3);
+    expect(beside.length).toBeGreaterThan(3);
+    const { steps } = make([], { ...mapped, lift: [...mapped.lift, ...beside.map((i): [number, number] => [i, ground[i]! + more])] });
+    expect(steps.slopes.length).toBeGreaterThan(0);
+    for (const ramp of steps.slopes) {
+      const { line, half, slope, cheeks } = ramp;
+      const on = (list: [number, number][], s: number) => {
+        const i = Math.min(Math.max(list.findIndex(([at]) => at >= s), 1), list.length - 1);
+        const [[s0, y0], [s1, y1]] = [list[i - 1]!, list[i]!];
+        return y0 + ((y1 - y0) * (s - s0)) / (s1 - s0);
+      };
+      const all = corners(ramp, { mesh: "#45161a" });
+      for (const side of [1, -1]) {
+        const mine = all.filter(({ left }) => left * side > 0);
+        for (const { left } of mine) expect(Math.abs(Math.abs(left) - half)).toBeLessThan(0.16);
+        // The hand finds the rail at the same height everywhere, and it has a post at least every 1.6 metres.
+        const top = mine.filter(({ s, y }) => Math.abs(y - on(slope!, s) - RAIL) < 0.03).map(({ s }) => s).sort((a, b) => a - b);
+        expect(top[0]!).toBeLessThan(0.05);
+        expect(top.at(-1)!).toBeGreaterThan(line.length - 0.05);
+        top.slice(1).forEach((s, i) => expect(s - top[i]!).toBeLessThan(1.6 + half));
+        for (const { s, y } of mine) expect(y - on(slope!, s) - RAIL).toBeLessThan(0.03);
+        // Posts stand on the wall, or in front of it on the ramp where the wall is as high as the rail.
+        const wall = cheeks[side > 0 ? 0 : 1];
+        const front = Math.abs(mine[0]!.left) < half;
+        for (const { s, y } of mine) expect(y - on(front ? slope! : wall, s)).toBeGreaterThan(-0.08);
       }
     }
   });
@@ -186,7 +285,7 @@ describe("the seasons", () => {
   });
 
   const winter = new Set(["grit", "shovel", "rope"]);
-  const warm = new Set(["cafe", "red_chair", "chalk", "bag", "wire_flag"]);
+  const warm = new Set(["cafe", "red_chair", "chalk", "bag", "wire_flag", "goal", "field_line"]);
 
   // Photographs of August 2020 and of an October show this sand box, at the end of the raised walk.
   const kept = files[0]!.things.find((t) => t.k === "grit" && Math.hypot(t.x - 78.85, t.z - 46.6) < 0.1);
@@ -203,13 +302,26 @@ describe("the seasons", () => {
     expect(bad.map((t) => `${t.k} ${t.s}`)).toEqual([]);
   });
 
+  // One maker serves every season in which the same things are away.
+  const makers = new Map<string, Maker>();
+  const lacking = (other: "winter" | "warm") => {
+    if (!makers.has(other)) makers.set(other, make(files.map((f) => ({ ...f, things: f.things.filter((t) => t.s !== other), runs: f.runs.filter((r) => r.s !== other) }))));
+    return makers.get(other)!;
+  };
+
   // The squares must look as if the things of the other seasons had never been in the data.
   it.each([["summer", "winter"], ["autumn", "winter"], ["spring", "winter"], ["winter", "warm"]] as const)("leave no trace in %s of what belongs to %s", (season, other) => {
-    const without = make(files.map((f) => ({ ...f, things: f.things.filter((t) => t.s !== other), runs: f.runs.filter((r) => r.s !== other) })));
-    const known = new Set(without.plan().chunks);
-    const count = (m: Maker, name: string) => m.chunk(name, 3, season).reduce((sum, [, p]) => sum + p.index.length, 0);
-    for (const name of plan.changing) expect(count(maker, name), name).toBe(known.has(name) ? count(without, name) : 0);
+    const without = lacking(other);
     const left = without.plan();
+    const known = new Set(left.chunks);
+    const kinds = other === "winter" ? winter : warm;
+    const count = (m: Maker, name: string) => m.chunk(name, 3, season).reduce((sum, [, p]) => sum + p.index.length, 0);
+    for (const name of plan.changing) {
+      const here = maker["squares"].get(name)!;
+      // The same things make the same square. Models are shared within a kind, so no thing of these kinds may be here either.
+      if (![...here.things, ...here.pieces.map((p) => p.run)].some((t) => kinds.has(t.k)) && isDeepStrictEqual(here, without["squares"].get(name))) continue;
+      expect(count(maker, name), name).toBe(known.has(name) ? count(without, name) : 0);
+    }
     expect(left.posts).toEqual(plan.posts);
     expect(left.blocks).toEqual(plan.blocks);
     expect(left.out[other]).toEqual({ blocks: [], seats: [], loose: [] });
@@ -241,17 +353,22 @@ describe("the whole layer", () => {
     for (const name of plan.chunks.slice(0, 12)) expect(again.chunk(name, 3, "summer")).toEqual(maker.chunk(name, 3, "summer"));
   });
 
+  const phone = make(files, mapped, CHUNK.phone);
+  const squares = { laptop: { own: maker, ...plan }, phone: { own: phone, ...phone.plan() } };
+
   // In the worst frame every shadow map is drawn at once: three on a laptop, two on a phone.
   it.each(SEASONS.flatMap((season) => [["laptop", season, 3, 200_000], ["phone", season, 2, 67_000]] as const))("stays inside its budget on a %s in %s", (tier, season, maps, most) => {
     const [near, shaded, middle, far] = REACH[tier];
-    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100], [-357, 227]] as const) {
+    const size = CHUNK[tier];
+    const { own, chunks, tall } = squares[tier];
+    for (const [x, z] of [[76, 34], [45, 0], [93, 70], [-118, 71], [-190, 60], [-110, -190], [-200, -70], [57, -100], [-357, 227], [-343, -276], [-586, 132], [375, 455]] as const) {
       let [drawn, again] = [0, 0];
-      for (const name of plan.chunks) {
+      for (const name of chunks) {
         const [c, r] = name.split(",").map(Number) as [number, number];
-        const away = Math.hypot(Math.max(c * CHUNK - x, 0, x - c * CHUNK - CHUNK), Math.max(r * CHUNK - z, 0, z - r * CHUNK - CHUNK));
-        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && plan.tall.includes(name) ? 0 : null;
+        const away = Math.hypot(Math.max(c * size - x, 0, x - c * size - size), Math.max(r * size - z, 0, z - r * size - size));
+        const level = away < near ? 3 : away < shaded ? 2 : away < middle ? 1 : away < far && tall.includes(name) ? 0 : null;
         if (level === null) continue;
-        const count = triangles(maker, name, level, season);
+        const count = triangles(own, name, level, season);
         drawn += count;
         if (level > 1) again += count;
       }

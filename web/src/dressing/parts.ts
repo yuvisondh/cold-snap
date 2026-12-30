@@ -29,8 +29,8 @@ export interface Kind {
   make(s: Shape, thing: Thing, season: Season): void;
   /** Looks different from season to season, such as a pot with flowers. */
   turns?: true;
-  /** Lies flat on the ground and follows its slope. */
-  flat?: true;
+  /** Lies flat on the ground and follows its slope, and close by the bumps of worn asphalt. */
+  flat?: true | "asphalt";
   /** Solid for people: a box (width, height, depth) or a round post (radius). Nothing means walk-through. */
   box?: (thing: Thing) => [number, number, number];
   post?: (thing: Thing) => number;

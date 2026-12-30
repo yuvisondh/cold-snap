@@ -291,6 +291,34 @@ describe("road vehicles close up", () => {
     }
   });
 
+  test("nobody sees through the wheel arches, and no snow lies under the wings", () => {
+    const WHEEL: Record<CarKind, number> = { sedan: 0.33, suv: 0.36, pickup: 0.4, van: 0.35, plow: 0.4 };
+    const faults: string[] = [];
+    for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
+      const geometry = car(kind, level).geometry();
+      const [normal, finish] = [geometry.getAttribute("normal"), geometry.getAttribute("finish")];
+      const body = new Mesh(geometry, new MeshBasicMaterial());
+      const { wheelbase, width } = carSize(kind);
+      const wheel = WHEEL[kind];
+      // Through the slit between tyre and wing, for somebody ahead of, beside and behind each wheel.
+      for (const axle of [0, wheelbase]) for (const [out, ahead] of [[1.5, -1.5], [2.5, 0], [2, 2.5], [2, -2.5]] as const) for (const gap of [0.01, 0.03, 0.05]) for (let turn = 0.4; turn < Math.PI - 0.4; turn += 0.08) {
+        const eye = new Vector3(width / 2 + out, 1.65, axle + ahead);
+        const slit = new Vector3((width / 2) * 0.97, wheel + (wheel + gap) * Math.sin(turn), axle + (wheel + gap) * Math.cos(turn));
+        const hit = new Raycaster(eye, slit.clone().sub(eye).normalize()).intersectObject(body)[0];
+        const where = `${kind}, ${level}, wheel at ${axle}, eye ${ahead} m ahead, ${gap} m above the tyre, turn ${turn.toFixed(2)}`;
+        if (!hit) {
+          faults.push(`open: ${where}`);
+          continue;
+        }
+        const { a, b, c } = hit.face!;
+        const up = (normal.getY(a) + normal.getY(b) + normal.getY(c)) / 3;
+        // Behind the slit. Openness up to 0.2 keeps snow away.
+        if (hit.distance > eye.distanceTo(slit) - 0.02 && up > 0.35 && finish.getZ(a) > 0.2) faults.push(`snow: ${where}`);
+      }
+    }
+    expect(faults).toEqual([]);
+  });
+
   test("rear lamps are lit the way they face, up to their corners", () => {
     for (const kind of KINDS) for (const level of ["near", "middle"] as const) {
       const geometry = car(kind, level, level === "near" ? new Builder() : null).geometry();
