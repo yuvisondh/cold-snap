@@ -109,7 +109,8 @@
     "Panel order is irregular in reality: shuffle it per storey.",
     "The photo shows the north side with the bend; the south and east sides repeat it.",
     "The ground floor, the two-storey glazed part in the south-west and the stair tower follow the City outline only.",
-    "The canopy at the south-east is a plain triangle, as in the City shape."
+    "The canopy at the south-east is a plain triangle, as in the City shape.",
+    "Below the west end the ground floor is open from the double door at (-281.5, 192.4) on, because OpenStreetMap has covered walks and bicycle stands there. Posts and ceiling are guesses."
   ],
   "unseen": [
     "west side",
