@@ -25,6 +25,12 @@ export type Spot = string | { x: number; z: number };
 const WALK = 1.35;
 const STAIRS = 0.6;
 const ELEVATOR = 40;
+/**
+ * Pace on paths under snow: 8.0 % slower than on dry asphalt, measured by Fossum and Ryeng (2021,
+ * doi 10.1016/j.trd.2021.102934) and quoted from them in doi 10.3390/su151411433. They have 13.4 % for ice, which our
+ * weather does not know. Hills are left out: on the City's heights they add 10 s to the median walk.
+ */
+const SNOW = 0.92;
 /** With preferIndoor, a minute outside counts as this many minutes. */
 const COLD = 4;
 /** People prefer paths to roads and parking lots when the difference is small. */
@@ -34,8 +40,13 @@ const STEEP = 10;
 
 const places = new Map((placesFile as Place[]).map((p) => [p.id, p]));
 
+/** What to look for, and whether snow lies outside. Races leave that out: their times are the game's own. */
+export interface Wishes extends RouteOptions {
+  snow?: boolean;
+}
+
 /** The options, and what a metre of a steep part costs. Infinity keeps off them. */
-interface Rules extends RouteOptions {
+interface Rules extends Wishes {
   steep: number;
 }
 
@@ -93,7 +104,7 @@ export class Nav {
   }
 
   /** The fastest walk, or null when no way fits the options. Heights are 0 without `heightAt`. */
-  route(from: Spot, to: Spot, options: RouteOptions, heightAt?: (x: number, z: number) => number): Route | null {
+  route(from: Spot, to: Spot, options: Wishes, heightAt?: (x: number, z: number) => number): Route | null {
     if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
     const best = options.stepFree
       ? this.walk(from, to, { ...options, steep: Infinity }) ?? this.walk(from, to, { ...options, steep: STEEP })
@@ -171,8 +182,8 @@ export class Nav {
     return metres && metres * steep;
   }
 
-  private legOf(edge: PathEdge, line: XZ[], metres: number, forward: boolean): Leg {
-    const seconds = edge.on === "elevator" ? ELEVATOR : metres / (edge.kind === "stairs" ? STAIRS : WALK);
+  private legOf(edge: PathEdge, line: XZ[], metres: number, forward: boolean, options: Wishes): Leg {
+    const seconds = edge.on === "elevator" ? ELEVATOR : metres / pace(edge, options.snow);
     return { edge, line: forward ? line : line.toReversed(), metres, seconds, forward, choice: false };
   }
 
@@ -218,18 +229,18 @@ export class Nav {
     const line = lineOf(this.nodes, edge);
     return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
       const metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
-      const leg = this.legOf(edge, [[x, z], ...part], metres, true);
-      return { node: i === 0 ? edge.a : edge.b, cost: leg.seconds + this.climb(edge, leg.line, options), leg };
+      const leg = this.legOf(edge, [[x, z], ...part], metres, true, options);
+      return { node: i === 0 ? edge.a : edge.b, cost: metres / pace(edge, weighed(options)) + this.climb(edge, leg.line, options), leg };
     });
   }
 
-  private sameEdge(from: { x: number; z: number }, to: { x: number; z: number }, options: RouteOptions): Leg[] | null {
+  private sameEdge(from: { x: number; z: number }, to: { x: number; z: number }, options: Wishes): Leg[] | null {
     const a = this.closestEdge(from.x, from.z, options);
     const b = this.closestEdge(to.x, to.z, options);
     if (a.edge !== b.edge) return null;
     const between = cut(lineOf(this.nodes, a.edge), Math.min(a.along, b.along), Math.max(a.along, b.along));
     const line: XZ[] = [[from.x, from.z], ...(a.along <= b.along ? between : between.toReversed()), [to.x, to.z]];
-    return [this.legOf(a.edge, line, a.distance + b.distance + Math.abs(a.along - b.along), true)];
+    return [this.legOf(a.edge, line, a.distance + b.distance + Math.abs(a.along - b.along), true, options)];
   }
 
   /** A* over seconds. Outdoor time is stretched by the options, so the plain straight-line guess stays safe. */
@@ -287,7 +298,7 @@ export class Nav {
       const forward = e.b === node;
       node = forward ? e.a : e.b;
       const choice = this.near[node]!.filter((i) => this.edges[i]!.kind === "outdoor").length > 2;
-      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward), choice, whole: true });
+      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward, options), choice, whole: true });
     }
     const start = first.get(node)!;
     if (start.leg) legs.push(start.leg);
@@ -296,11 +307,15 @@ export class Nav {
 
   private cost(e: PathEdge, options: Rules): number {
     if (e.on === "elevator") return ELEVATOR;
-    const seconds = e.m / (e.kind === "stairs" ? STAIRS : WALK) + (e.steep ? this.climb(e, lineOf(this.nodes, e), options) : 0);
+    const seconds = e.m / pace(e, weighed(options)) + (e.steep ? this.climb(e, lineOf(this.nodes, e), options) : 0);
     if (e.in !== undefined) return seconds;
     return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
   }
 }
+
+const pace = (e: PathEdge, snow?: boolean): number => (e.kind === "stairs" ? STAIRS : snow && e.in === undefined ? WALK * SNOW : WALK);
+/** Whether snow has a say in the choice of a way. Indoors first is the same way in any weather, and only its minutes change. */
+const weighed = ({ snow, preferIndoor }: Wishes): boolean => !!snow && !preferIndoor;
 
 /** The part of a line between two distances along it. */
 function cut(line: XZ[], from: number, to: number): XZ[] {

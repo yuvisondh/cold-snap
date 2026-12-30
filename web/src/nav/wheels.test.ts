@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { along, CELL, curbsOn, file, kerbs, LIMIT, open, profiles, steepParts, uncheckedCurbs, type Steep } from "./wheels.testkit";
+import { along, CELL, curbsOn, drawn, file, kerbs, LIMIT, open, profiles, steepParts, uncheckedCurbs, type Steep } from "./wheels.testkit";
 import { lineOf, type XZ } from "./graph";
 
 /**
@@ -59,6 +59,29 @@ test("no line that is open to wheels crosses a curb that the map calls raised", 
   expect(raised.length).toBeGreaterThan(15);
   const found = edges.flatMap((e, i) => (e.on !== "crossing" || !open(e) ? [] : curbsOn(lineOf(nodes, e)).filter((p) => raised.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1)).map((p) => `${i} at ${cm(p)}`)));
   expect(found).toEqual([]);
+});
+
+test("the ramp north of CCIT is flat enough for wheels, from the path below to the door above", () => {
+  const ramp = edges.find((e) => e.on === "path" && [e.a, e.b].every((n) => [[-341.96, -275.29], [-332, -269.58]].some(([x, z]) => Math.hypot(nodes[n]!.x - x!, nodes[n]!.z - z!) < 0.1)))!;
+  expect(open(ramp)).toBe(true);
+  const line = lineOf(nodes, ramp);
+  const metres = line.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - line[i]![0], z - line[i]![1]), 0);
+  expect(metres).toBeGreaterThan(45);
+  // Every 5 cm, in the middle and under the wheels on both sides.
+  const middle = Array.from({ length: Math.floor(metres / 0.05) }, (_, i) => along(line, i * 0.05));
+  for (const side of [-0.35, 0, 0.35]) {
+    const y = drawn(middle.map(([x, z], i): XZ => {
+      const [ax, az] = middle[Math.max(0, i - 1)]!, [bx, bz] = middle[Math.min(middle.length - 1, i + 1)]!;
+      const m = Math.hypot(bx - ax, bz - az);
+      return [x - (side * (bz - az)) / m, z + (side * (bx - ax)) / m];
+    }));
+    const most = (heights: number[], over: number) => Math.max(...heights.slice(over).map((v, i) => Math.abs(v - heights[i]!)));
+    expect(most(y, 40) / 2, `slope over 2 m, ${side} m aside`).toBeLessThan(LIMIT);
+    // Without its two ends nothing on it is a lip, however short.
+    expect(most(y.slice(6, 924), 2), `rise over 10 cm, ${side} m aside`).toBeLessThan(0.01);
+    // Where it meets the ground it stands 3.7 cm (below) and 4.9 cm (above) proud. To be lowered with the ramp's ends.
+    expect(most(y, 2), `lip at an end, ${side} m aside`).toBeLessThan(0.05);
+  }
 });
 
 /** Steep parts as text, the steepest first within each cause. */

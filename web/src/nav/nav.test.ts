@@ -216,6 +216,23 @@ test("only the part of a line that is walked counts as steep", () => {
   expect([only.metres, only.steps.map((s) => s.steep)]).toEqual([50, [true]]);
 });
 
+test("snow makes paths outside 8 % slower, and neither stairs nor corridors", () => {
+  const at = (x: number) => ({ x, z: 0 });
+  const line = makeNav({
+    nodes: [at(0), at(92), at(98), at(160)], places: { ST: { entrances: [{ node: 0, kind: "main", wall: [0, 0], facing: 0 }] }, ICT: { entrances: [{ node: 3, kind: "main", wall: [160, 0], facing: 0 }] } },
+    edges: [{ a: 0, b: 1, m: 92, kind: "outdoor", on: "path" }, { a: 1, b: 2, m: 6, kind: "stairs", on: "path" }, { a: 2, b: 3, m: 62, kind: "indoor", on: "corridor", in: "ICT" }],
+  } as PathsFile);
+  // 92 m outside take as long as 100 m on dry ground.
+  const seconds = (snow: boolean) => line.route("ST", at(150), { ...plain, snow })!.seconds;
+  expect(seconds(true) - seconds(false)).toBeCloseTo(100 / 1.35 - 92 / 1.35, 6);
+
+  // Whoever wants to stay inside gets the same way in any weather.
+  eachPair(indoor, 7, (dry, from, to) => {
+    const snowy = nav.route(from, to, { ...indoor, snow: true })!;
+    expect(snowy.steps.map((s) => s.points), `${from} to ${to}`).toEqual(dry!.steps.map((s) => s.points));
+  });
+});
+
 test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
   const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
   const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));
