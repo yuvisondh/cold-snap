@@ -1,0 +1,74 @@
+import { expect, test, vi } from "vitest";
+import { finish } from "../../../api/ranked/days";
+import { memoryStore } from "../../../api/ranked/memory";
+import { live, practice, server, type PastRound, type Play, type Reply } from "./index";
+import { at, newGame, type Player } from "./server.testkit";
+
+const DAY = "2027-01-15";
+
+/** The server's own round, behind the same calls. */
+const through = (player: Player): Play => ({
+  round: () => player.get("round"), open: (door) => player.open(door), answer: (door, text) => player.say(door, text),
+  hint: (door) => player.post("hint", { door }), pass: (door) => player.post("pass", { door }),
+});
+
+test("a past round played on the page goes by the same rules as today's on the server", async () => {
+  const game = await newGame(memoryStore(), `${DAY}T12:00:00`, [DAY, "2027-01-18"]);
+  for (const word of ["zqcommon", "zqusual", "zqseldom"]) { const one = game.player(); await one.join(); await game.playAll(one, word); }
+  game.time.now = at("2027-01-16T09:00:00");
+  await finish(game.store, DAY, game.time.now);
+  const past = await game.player().get<PastRound>("rounds/latest");
+
+  game.time.now = at("2027-01-18T12:00:00");
+  const today = game.player();
+  await today.join();
+  const shape = (reply: Reply) => ({ kind: reply.kind, ...("words" in reply && { words: reply.words }), ...("answer" in reply && { answer: reply.answer }),
+    ...("round" in reply && { doors: reply.round.doors.map(({ state, answer, seconds }) => [state, answer, seconds]), open: reply.round.open, finished: reply.round.finished }) });
+  const plays = [through(today), practice(past, true, () => game.time.now)];
+  const script: [door: number, wait: number, text: string][] = [
+    [1, 2000, "guitar"], [1, 9000, "zqunhaerd"], [1, 1000, "zqunheard"], [1, 0, "zqusual"], [2, 43_500, "zqusual"], [3, 44_500, "zqusual"],
+    [4, 42_000, "zqunhaerd"], [4, 5000, "zqunheard"], [5, 42_000, "zqunhaerd"], [5, 6500, "zqunheard"],
+  ];
+  // The order of doors differs, so both are compared door by door, not question by question.
+  let last = 0;
+  for (const [door, wait, text] of script) {
+    if (door !== last) await Promise.all(plays.map((play) => play.open(door)));
+    last = door;
+    game.time.now += wait;
+    const [a, b] = await Promise.all(plays.map((play) => play.answer(door, text)));
+    expect([door, text, shape(b!)]).toEqual([door, text, shape(a!)]);
+  }
+  const end = await plays[1]!.round();
+  expect(end).toMatchObject({ day: DAY, finished: true, final: true, place: { players: 4 }, together: { found: 15, of: 45 } });
+  expect(end.doors[0]!.after!.gem).toEqual({ answer: "zqgem0", people: 0 });
+  expect(end.points).toBe(end.doors.reduce((sum, door) => sum + door.points, 0));
+});
+
+test("on the page, too: no hint before its time, doors in order, a way on without the clock", async () => {
+  const past = await (await newGame(memoryStore())).player().get<PastRound>("rounds/latest"); // our made-up round
+  let now = 0;
+  const play = practice(past, false, () => now);
+  await expect(play.open(2)).rejects.toMatchObject({ code: "unknown" });
+  await expect(play.answer(1, "January")).rejects.toMatchObject({ code: "unknown" });
+  expect((await play.open(1)).open).toEqual({ door: 1, free: 3000, ends: null, hint: 20_000 });
+  await expect(play.hint(1)).rejects.toMatchObject({ code: "early" });
+  await expect(play.answer(1, "a".repeat(61))).rejects.toMatchObject({ code: "form" });
+  now = 3_600_000;
+  expect(await play.hint(1)).toEqual({ letter: "J" });
+  expect(await play.answer(1, "Febuary")).toEqual({ kind: "mean", words: "February" });
+  expect(await play.answer(1, "February")).toMatchObject({ kind: "fits", points: 100, gem: true, others: 0 });
+  for (let door = 2; door <= 5; door++) { await play.open(door); await play.pass(door); }
+  expect(await play.round()).toMatchObject({ finished: true, points: 100, place: null });
+});
+
+test("the page hears one code for whatever goes wrong", async () => {
+  const answers = [() => Promise.reject(new TypeError("no network")), () => Promise.resolve(new Response("<html>", { status: 404 })),
+    () => Promise.resolve(Response.json({ error: "early" }, { status: 409 })), () => Promise.resolve(Response.json({ letter: "J" }))];
+  const fetching = vi.spyOn(globalThis, "fetch").mockImplementation(() => answers.shift()!());
+  await expect(live.hint(1)).rejects.toMatchObject({ code: "offline" });
+  await expect(server.board()).rejects.toMatchObject({ code: "resting" });
+  await expect(live.hint(1)).rejects.toMatchObject({ code: "early" });
+  expect(await live.hint(1)).toEqual({ letter: "J" });
+  expect(fetching).toHaveBeenLastCalledWith("/api/ranked/hint", { method: "POST", headers: { "content-type": "application/json" }, body: '{"door":1}' });
+  fetching.mockRestore();
+});

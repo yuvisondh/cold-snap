@@ -10,11 +10,14 @@ const NOW = 2;
 const AHEAD = 1;
 /** Frames that finished rooms wait for the surfaces of new materials, so that one that never gets ready cannot hold them back. */
 const PATIENCE = 90;
+/** Milliseconds after which rooms that nobody asked for again are forgotten, and between two searches for them. */
+const FORGET = 60_000;
+const SEARCH = 5_000;
 
 /** The first triangle of a part. */
 const sample = (p: Part): Part => ({
   position: p.position.slice(0, 9), normal: p.normal.slice(0, 9), uv: p.uv.slice(0, 6),
-  tint: p.tint.slice(0, 12), color: p.color.slice(0, 12), indoor: p.indoor.slice(0, 12), index: p.index.slice(0, 3),
+  tint: p.tint.slice(0, 12), color: p.color.slice(0, 12), sheet: p.sheet.slice(0, 6), index: p.index.slice(0, 3),
 });
 
 /**
@@ -23,6 +26,9 @@ const sample = (p: Part): Part => ({
  */
 export class Rooms {
   private readonly made = { shell: new Map<string, Baked>(), far: new Map<string, Baked>(), details: new Map<string, Baked>() };
+  /** When each of them was last asked for. */
+  private readonly asked = new WeakMap<Baked, number>();
+  private searched = 0;
   private making: { wish: Wish; work: Generator<void, Baked> } | null = null;
   private joining: Generator<void> | null = null;
   /** What each material's geometry was joined from. */
@@ -47,6 +53,7 @@ export class Rooms {
   /** One frame's work: first on what is in sight, then on what comes `next`. After a `jump` everything has to be there at once. */
   update(wanted: Wish[], next: Wish[], jump: boolean): void {
     const start = performance.now();
+    if (start - this.searched > SEARCH) this.forget([...wanted, ...next], start);
     const key = wanted.join();
     const missing = (list: Wish[]) => list.find(([kind, name]) => !this.made[kind].has(name));
     for (;;) {
@@ -71,6 +78,21 @@ export class Rooms {
         } else return;
       }
       if (performance.now() - start > (late ? (jump ? Infinity : NOW) : AHEAD)) return;
+    }
+  }
+
+  private forget(asked: Wish[], now: number): void {
+    this.searched = now;
+    for (const [kind, name] of asked) {
+      const baked = this.made[kind].get(name);
+      if (baked) this.asked.set(baked, now);
+    }
+    for (const made of Object.values(this.made)) {
+      for (const [name, baked] of made) {
+        const last = this.asked.get(baked);
+        if (last === undefined) this.asked.set(baked, now);
+        else if (now - last > FORGET) made.delete(name);
+      }
     }
   }
 
