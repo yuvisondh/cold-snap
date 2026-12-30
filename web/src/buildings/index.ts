@@ -1,4 +1,5 @@
 import { BufferGeometry, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
+import { chipOnlyShape } from "../world/upload";
 import type { Module, World } from "../world/world";
 import { cityParts } from "./city";
 import { geometryOf } from "./geometry";
@@ -51,7 +52,13 @@ export async function create(world: World): Promise<Module> {
   const caster = new MeshBasicNodeMaterial();
   const shadows = new Pool(shapes, () => caster);
   shadows.watch(shapes);
-  for (const mesh of shadows.meshes) shadowOnly(mesh);
+  for (const mesh of shadows.meshes) {
+    shadowOnly(mesh);
+    // The sun only asks where walls are. What it never asks for would never leave the script's memory either.
+    for (const name of ["normal", "uv", "color", "tint"]) mesh.geometry.deleteAttribute(name);
+  }
+  // Both pools have copies of their own, and the functions below would keep these for good.
+  owners.clear();
 
   const close = new Map<string, Close>();
   const loading = new Set<string>();
@@ -83,11 +90,11 @@ export async function create(world: World): Promise<Module> {
     try {
       // The near level throws its shadow with the middle level's shape: the same walls and reveals, far fewer triangles.
       const [parts, simple] = await Promise.all([loadModel(id, level), level === 0 ? loadModel(id, 1) : null]);
-      const geometry = geometryOf(parts);
+      const geometry = chipOnlyShape(geometryOf(parts));
       const shade = simple ? geometryOf(simple) : geometry;
       const seen = new Mesh(geometry, parts.map((p) => material(p.family)));
       seen.receiveShadow = true;
-      const bare = new BufferGeometry().setAttribute("position", shade.getAttribute("position")).setIndex(shade.index);
+      const bare = chipOnlyShape(new BufferGeometry().setAttribute("position", shade.getAttribute("position")).setIndex(shade.index));
       const thrown = shadowOnly(new Mesh(bare, caster));
       // The old level stays in view until the new one can be drawn without holding up a frame.
       await Promise.all([world.prepare(seen), world.prepare(thrown)]);
