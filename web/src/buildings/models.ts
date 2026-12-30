@@ -15,20 +15,38 @@ export interface Model {
 
 const folder = `${import.meta.env.BASE_URL}models/`;
 
-/** Reads the files, so that a building coming closer never holds up the page. */
-const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+/** Milliseconds without a wish after which the worker ends. */
+const IDLE = 5000;
+
 const waiting = new Map<number, { done: (parts: Part[]) => void; fail: (problem: Error) => void }>();
 let tickets = 0;
-worker.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
-  const { done, fail } = waiting.get(data.ticket)!;
-  waiting.delete(data.ticket);
-  if ("parts" in data) done(data.parts);
-  else fail(new Error(data.problem));
-});
-worker.addEventListener("error", ({ message }) => {
-  for (const { fail } of waiting.values()) fail(new Error(`Buildings worker: ${message}`));
-  waiting.clear();
-});
+let worker: Worker | null = null;
+let ending: ReturnType<typeof setTimeout> | undefined;
+
+/** Reads the files, so that a building coming closer never holds up the page. It ends when idle, because Chrome does not give back what a resting worker holds. */
+function reader(): Worker {
+  clearTimeout(ending);
+  if (worker) return worker;
+  worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  worker.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
+    const { done, fail } = waiting.get(data.ticket)!;
+    waiting.delete(data.ticket);
+    if ("parts" in data) done(data.parts);
+    else fail(new Error(data.problem));
+    if (!waiting.size) ending = setTimeout(end, IDLE);
+  });
+  worker.addEventListener("error", ({ message }) => {
+    for (const { fail } of waiting.values()) fail(new Error(`Buildings worker: ${message}`));
+    waiting.clear();
+    end();
+  });
+  return worker;
+}
+
+function end(): void {
+  worker?.terminate();
+  worker = null;
+}
 
 /** The finished models, or none when they have not been built on this machine. */
 export async function listModels(): Promise<Model[]> {
@@ -41,6 +59,6 @@ export function loadModel(id: string, level: number): Promise<Part[]> {
   const ask: Ask = { ticket: tickets++, url: new URL(`${folder}${id}-${level}.glb.gz`, document.baseURI).href };
   return new Promise((done, fail) => {
     waiting.set(ask.ticket, { done, fail });
-    worker.postMessage(ask);
+    reader().postMessage(ask);
   });
 }

@@ -1,4 +1,5 @@
 import { Box3, Frustum, Matrix4, Mesh, Vector3, type BufferAttribute, type Camera, type Material } from "three/webgpu";
+import { chipOnlyShape } from "../world/upload";
 import { attributes } from "./geometry";
 import { join, type Part } from "./parts";
 
@@ -39,7 +40,7 @@ export class Pool {
       const whole = join(pieces.map((p) => p.part))[0]!;
       let at = 0;
       this.ranges.push(pieces.map(({ owner, part }) => ({ owner, index: whole.index.slice(at, (at += part.index.length)) })));
-      this.meshes.push(new Mesh(attributes(whole), material(family)));
+      this.meshes.push(new Mesh(chipOnlyShape(attributes(whole), ["index"]), material(family)));
     }
   }
 
