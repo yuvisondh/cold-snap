@@ -592,7 +592,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(await stranger.post<Trouble>("player", { who: "a", code: "9999" })).toEqual({ error: "signedout" });
   });
 
-  test("the last thirty rounds stay, older ones and old answers go", async () => {
+  test("a round can be read for four weeks, so never on a day its lists come back, and old answers go", async () => {
     const store = make();
     const days: string[] = [];
     for (let day = "2027-01-04"; days.length < 34; day = addDays(day, 1)) if (new Date(day).getUTCDay() % 6) days.push(day);
@@ -607,7 +607,10 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     }
     game.time.now = momentOf(addDays(days.at(-1)!, 1), 10);
     const { days: kept } = await one.get<Rounds>("rounds");
-    expect(kept).toEqual(days.toReversed().slice(0, 30));
+    expect(kept).toEqual(days.toReversed().slice(0, 20));
+    expect((await one.get<PastRound>(`rounds/${days.at(-20)!}`)).day).toBe(days.at(-20));
+    expect(await one.get<Trouble>(`rounds/${days.at(-21)!}`)).toEqual({ error: "unknown" });
+    expect((await store.files("round/")).length).toBe(30);
     expect((await one.get<PastRound>("rounds/latest")).day).toBe(days.at(-1));
     const { rounds, points } = await one.get<Kept>("me");
     expect(rounds.length).toBeLessThan(24);

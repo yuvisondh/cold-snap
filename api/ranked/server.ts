@@ -6,10 +6,10 @@
  * points. A question leaves only when its door is opened, and an answer only when the player has found it.
  */
 import {
-  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, isDay, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
+  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
   type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Reply, type Round, type Rounds, type Today,
 } from "../../web/src/ranked";
-import { answerOf, board, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, standingOf, wordsOf, worth, type KeptBoard } from "./days";
+import { answerOf, board, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
 import type { DayRow, DoorRow, PlayerRow, RoundRow, Store } from "./store";
 
 /**
@@ -274,13 +274,15 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     return { version: made, next: (Math.floor(now / slot) + 1) * slot - now, today: now_, before, week, term };
   }
 
-  const pastDays = async (): Promise<Day[]> => (await store.files("round/")).map((name) => name.slice(6));
+  /** The rounds everybody can read, newest first. Later their lists may come back; only the newest round stays until the next one. */
+  const pastDays = async (now: number): Promise<Day[]> =>
+    (await store.files("round/")).map((name) => name.slice(6)).filter((day, i) => i === 0 || day >= addDays(dayOf(now), -REST));
 
-  async function past(day: string): Promise<PastRound> {
-    const days = await pastDays();
+  async function past(day: string, now: number): Promise<PastRound> {
+    const days = await pastDays(now);
     if (day === "latest" && !days.length) return firstRound();
     const wanted = day === "latest" ? days[0]! : day;
-    if (!isDay(wanted)) throw new Refusal("unknown");
+    if (!days.includes(wanted)) throw new Refusal("unknown");
     return need(await pastRound(store, wanted), "unknown");
   }
 
@@ -301,8 +303,8 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     await finishDue(store, now);
 
     if (what === "GET board") return reply(200, await shownBoard(now), { "cache-control": "public, max-age=30" });
-    if (what === "GET rounds") return reply(200, { days: await pastDays() } satisfies Rounds, { "cache-control": "public, max-age=300" });
-    if (what.startsWith("GET rounds/")) return reply(200, await past(path.slice(7)), { "cache-control": "public, max-age=300" });
+    if (what === "GET rounds") return reply(200, { days: await pastDays(now) } satisfies Rounds, { "cache-control": "public, max-age=300" });
+    if (what.startsWith("GET rounds/")) return reply(200, await past(path.slice(7), now), { "cache-control": "public, max-age=300" });
 
     const player = await who(request, now);
     if (what === "GET today") return reply(200, await today(player, now));
