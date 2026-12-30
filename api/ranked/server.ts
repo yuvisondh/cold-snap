@@ -6,10 +6,10 @@
  * points. A question leaves only when its door is opened, and an answer only when the player has found it.
  */
 import {
-  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
+  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, limited, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
   type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Reply, type Round, type Rounds, type Today,
 } from "../../web/src/ranked";
-import { answerOf, board, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
+import { answerOf, board, cancelled, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
 import type { DayRow, DoorRow, PlayerRow, RoundRow, Store } from "./store";
 
 /**
@@ -103,7 +103,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const doors = round.order.map((question, turn): Door => {
       const row = round.doors[question], { building, text, out } = day.questions[question]!;
       const door: Door = {
-        door: turn + 1, building, state: "closed", question: null, answer: null, points: 0, first: 0, others: 0, players: 0, gem: false, seconds: 0, after: null,
+        door: turn + 1, building, state: "closed", question: null, answer: null, points: 0, first: 0, others: 0, players: 0, gem: false, aiIdea: false, seconds: 0, after: null,
       };
       if (row) {
         door.question = text;
@@ -115,7 +115,8 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
         const answer = answerOf(day.questions[question]!, row.answer);
         const points = worth(answer, row, count.people, count.players);
         const gem = answer.gem && pointsFor(answer, count.people - 1, count.players - 1) === RULES.gem;
-        Object.assign(door, { answer: row.answer, points, first: row.first ?? points, others: count.people - 1, players: count.players - 1, gem, seconds: row.seconds });
+        const aiIdea = limited(answer, count.people - 1, count.players - 1);
+        Object.assign(door, { answer: row.answer, points, first: row.first ?? points, others: count.people - 1, players: count.players - 1, gem, aiIdea, seconds: row.seconds });
       }
       if (past && row) door.after = afterwards(past.doors[question]!, row.answer);
       return door;
@@ -171,7 +172,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
   async function start(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Round> {
     if (typeof body.clock !== "boolean") throw new Refusal("form");
     const today = dayOf(now);
-    need(await store.day(today), "closed");
+    if (cancelled(need(await store.day(today), "closed")) && !(await store.roundsOf(player.id)).some((other) => other.day === today)) throw new Refusal("closed");
     const rest = [1, 2, 3, 4];
     for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [rest[i], rest[j]] = [rest[j]!, rest[i]!]; }
     const round = await store.begin({
@@ -263,7 +264,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const next = pending.find((other) => other > day);
     const round = mine.find((other) => other.day === day), before = mine.find((other) => other.day < day);
     return {
-      day, buildings: row?.questions.map((question) => question.building) ?? null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
+      day, buildings: row && (round || !cancelled(row)) ? row.questions.map((question) => question.building) : null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
       me: player && meOf(player), round: round ? await view(round, now) : null, before: before ? await view(before, now) : null,
       ...(player ? await standingOf(store, player.id) : { week: null, term: null }),
     };

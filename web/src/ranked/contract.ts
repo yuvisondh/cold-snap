@@ -62,7 +62,7 @@ export interface Me {
 
 export interface Today {
   day: Day;
-  /** Today's five buildings (ids of data/campus/places.json), or null on a day without a round. */
+  /** Today's five buildings (ids of data/campus/places.json), or null on a day without a round, or one that was cancelled before this player began. */
   buildings: string[] | null;
   /** Until midnight in Calgary. A round begun before may be finished after it. */
   closes: Left;
@@ -116,6 +116,8 @@ export interface Door {
   others: number;
   players: number;
   gem: boolean;
+  /** An AI offers this answer too, and only that kept it at `aiMost` points. Told for an answered door alone; false when a past round is played again. */
+  aiIdea: boolean;
   /** Whole seconds used, without the free ones. */
   seconds: number;
   /** Only in a final round. */

@@ -55,6 +55,9 @@ function scoreOf(round: RoundRow, day: DayRow, tally: Tally[]): ScoreRow {
   return addedUp({ day: round.day, player: round.player, clock: round.clock, doors }, day);
 }
 
+/** All five questions were wrong. */
+export const cancelled = ({ questions }: DayRow): boolean => questions.every((question) => question.out);
+
 /** The scores that count. On a cancelled day no door does, so neither points nor time are left; every other round has some. */
 const counting = (scores: ScoreRow[]): ScoreRow[] => scores.filter((row) => row.points > 0 || row.seconds > 0);
 

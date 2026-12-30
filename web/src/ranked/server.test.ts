@@ -413,6 +413,32 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(await facts()).toEqual(once);
   });
 
+  test("only an answered door says that the limit for an AI's idea was used, and nothing tells of one before", async () => {
+    const game = await newGame(make());
+    const [one, other] = [game.player(), game.player()];
+    for (const player of [one, other]) await player.join();
+    await game.play(other, 1, "zqcommon");
+    const told = (text: unknown) => /zqrobotic|"ai"|"aiIdea":true/.test(JSON.stringify(text));
+    await one.open(1);
+    game.time.now += 16_000;
+    const before = [await one.today(), await one.post("hint", { door: 1 }), await one.say(1, "zqnothing like it"), await one.board(), await one.get("rounds"), await one.get("rounds/latest"), await one.get("me")];
+    expect(before.map(told)).toEqual(before.map(() => false));
+    expect(await one.say(1, "zqrobotic")).toMatchObject({ kind: "fits", points: 50 });
+    await one.open(2);
+    expect((await one.today()).round!.doors.map((door) => door.aiIdea)).toEqual([true, false, false, false, false]);
+    await game.play(one, 2, "zqunheard");
+    await one.open(3); await one.post("pass", { door: 3 });
+    expect((await one.today()).round!.doors.map((door) => [door.aiIdea, door.points > 50])).toEqual([[true, false], [false, true], [false, false], [false, false], [false, false]]);
+    // When many say it, it is worth less than the limit anyway, and the sentence would be wrong.
+    for (let i = 0; i < 30; i++) { const more = game.player(); await more.join(); await game.play(more, 1, "zqrobotic"); }
+    const door = (await one.today()).round!.doors[0]!;
+    expect([door.aiIdea, door.points < 50]).toEqual([false, true]);
+    // After the morning everybody can read the round. It does not name the ideas of an AI.
+    game.time.now = at("2027-01-16T10:00:00");
+    expect((await one.today()).before!.doors.map((past) => past.aiIdea)).toEqual([false, false, false, false, false]);
+    expect(JSON.stringify(await one.get(`rounds/${DAY}`))).not.toMatch(/"ai/);
+  });
+
   test("the board changes every fifteen minutes, all lines together, with names only after a yes", async () => {
     const game = await newGame(make(), "2027-01-15T12:01:00");
     const quick = game.player(), slow = game.player(), shy = game.player(), playing = game.player();
