@@ -171,8 +171,9 @@ class Graph:
         about = {k: v for k, v in edge.items() if k not in ("a", "b", "line", "m")}
         inner = list(zip(edge["line"], lengths))[1:-1]
         self.edges = [e for e in self.edges if e is not edge]
-        self.add(edge["a"], node, about, [p for p, d in inner if d < along])
-        self.add(node, edge["b"], about, [p for p, d in inner if d > along])
+        # A bend at this very place becomes the node. It would come twice, as a line without length.
+        self.add(edge["a"], node, about, [p for p, d in inner if d < along - 0.01])
+        self.add(node, edge["b"], about, [p for p, d in inner if d > along + 0.01])
         return node
 
 

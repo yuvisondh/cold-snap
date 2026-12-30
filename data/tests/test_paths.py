@@ -14,7 +14,7 @@ from shapely.ops import unary_union
 DATA = Path(__file__).parents[1]
 sys.path.insert(0, str(DATA))
 import door_lines  # noqa: E402
-from fetch_paths import footprint  # noqa: E402
+from fetch_paths import Graph, footprint  # noqa: E402
 
 GRAPH = json.loads((DATA / "osm" / "paths.json").read_text())
 RAIL = json.loads((DATA / "osm" / "rail.json").read_text())
@@ -61,6 +61,16 @@ def test_edges_are_as_long_as_their_drawing():
         line = np.array([xz(e["a"]), *e.get("pts", []), xz(e["b"])])
         length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
         assert e["m"] == pytest.approx(length, abs=0.1 + 0.01 * len(line)), e
+
+
+def test_a_line_split_at_one_of_its_bends_has_that_bend_once():
+    graph = Graph()
+    graph.at = {"a": (0, 0), "b": (10, 0.003)}
+    graph.add("a", "b", {"on": "path"}, [(3, 4), (6, 0.001)])
+    # The nearest place on the line is a hair before the bend, not the bend itself.
+    graph.split(graph.edges[0], (5.9995, 0.001), "n")
+    assert [len(e["line"]) for e in graph.edges] == [3, 2]
+    assert sum(e["m"] for e in graph.edges) == pytest.approx(14, abs=0.01)
 
 
 def test_every_place_and_the_station_has_a_way_in():
