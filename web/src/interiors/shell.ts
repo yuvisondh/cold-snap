@@ -22,6 +22,14 @@ const UP = 1.1;
 const INSET = 0.05;
 /** Metres from a public door at which its slush can still be seen. */
 const SLUSH = 12;
+/**
+ * Metres that the hidden faces reach past floors, ceilings and corners. A shadow is as coarse as the picture it is kept in, and where
+ * faces only just met, the sun came through every joint as a row of teeth. Less than the slab between two storeys. The same near and far
+ * away: a long wall may count as far while the ceiling over its end is near.
+ */
+const SEAL = 0.12;
+/** The same up a wall: ceilings can end two centimetres before it, so its hidden face goes higher than theirs. */
+const OVER = SEAL + 0.05;
 const FRAME: Surface = ["metal", 0x5d6165];
 const RAIL: Surface = ["metal", 0xb4b7b9];
 /** Things a phone does without. */
@@ -35,7 +43,8 @@ const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
 type Window = { from: number; to: number; sill: number; head: number };
-interface Cell { pieces: number[]; walls: number[]; doors: number[]; signs: number[]; lifts: number[] }
+/** `things` holds the walls that have things standing in this square. */
+interface Cell { pieces: number[]; walls: number[]; things: number[]; doors: number[]; signs: number[]; lifts: number[] }
 
 /** What is made of a square: its floors, walls and ceilings, the same seen from far away, or the things in it. */
 export type Kind = "shell" | "far" | "details";
@@ -105,6 +114,7 @@ export class Shell {
     this.findBridges();
     this.findCorners();
     plan.walls.forEach((w, n) => this.arrange(w, n));
+    for (const n of this.things.keys()) for (const name of new Set(this.thingsOf(n).map((t) => t.square))) this.cells.get(name)!.things.push(n);
     for (const piece of plan.pieces) if (piece.use === "ice") this.rinks.set(piece, new Rink(piece, this.grid(piece.place), plan.doors));
 
     this.light = new RoomLight(plan);
@@ -129,8 +139,17 @@ export class Shell {
   private cell(x: number, z: number): Cell {
     const name = cellOf(x, z);
     let cell = this.cells.get(name);
-    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], doors: [], signs: [], lifts: [] }));
+    if (!cell) this.cells.set(name, (cell = { pieces: [], walls: [], things: [], doors: [], signs: [], lifts: [] }));
     return cell;
+  }
+
+  /** The things of a wall, each with the square it stands in: a long wall runs through several. */
+  private thingsOf(n: number) {
+    const s = this.spot(this.plan.walls[n]!);
+    return (this.things.get(n) ?? []).map((t) => {
+      const [x, , z] = s.at(t.from + THINGS[t.word]!.wide / 2, 0, 0.05);
+      return { ...t, square: cellOf(x, z) };
+    });
   }
 
   has(name: string): boolean {
@@ -186,13 +205,14 @@ export class Shell {
   }
 
   private *details(name: string): Generator<void, Baked> {
-    const { pieces, walls, signs, lifts } = this.cells.get(name)!;
+    const { pieces, things, signs, lifts } = this.cells.get(name)!;
     const build = new Builder(this.options.simple);
-    for (const n of walls) {
-      if (this.things.has(n)) yield* this.litWall(build, n);
+    for (const n of things) {
+      yield* this.litWall(build, n);
       const s = this.spot(this.plan.walls[n]!);
       const look = this.look(this.plan.pieces[this.plan.walls[n]![0]]!);
-      for (const { word, from, up } of this.things.get(n) ?? []) {
+      for (const { word, from, up, square } of this.thingsOf(n)) {
+        if (square !== name) continue;
         thing(build, word, s.moved(from, up), look, this.sheet!);
         yield;
       }
@@ -545,9 +565,10 @@ export class Shell {
       let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
       if (area.length < 3) continue;
       const top = (p: XZ): V3 => [p[0], rink?.roof(p[0], p[1]) ?? heightOf(piece, p[0], p[1]) + piece.h, p[1]];
+      const seal = (part: readonly XZ[]) => build.shade(part.map((p): V3 => [p[0], top(p)[1] + SEAL, p[1]]));
       if (piece.kind === "stairs") {
         build.polygon(overhead, area.map(top), to);
-        build.shade(area.map(top));
+        seal(area);
         // Under the treads, or a low sun would come up through the stairs.
         build.shade(area.map(([x, z]): V3 => [x, heightOf(piece, x, z) - 0.09, z]));
         this.steps(build, piece, area, look);
@@ -558,7 +579,7 @@ export class Shell {
       const covered = (part: XZ[]) => doors.reduce((parts, d) => parts.flatMap((p) => around(d, p)), [part]).filter((p) => p.length > 2);
       const whole = !rink && !glass.length;
       if (whole) for (const part of covered(area)) {
-        build.shade(part.map(top));
+        seal(part);
         build.polygon(overhead, part.map(top), to);
       }
       const [x0, x1, z0, z1] = boxOf(area.flat());
@@ -583,7 +604,7 @@ export class Shell {
           if (whole || open(m[0], m[1])) continue;
           for (const part of area.some(([x, z]) => doors.some((d) => beyond(d, x, z))) ? covered(area) : [area]) {
             build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
-            build.shade(part.map(top));
+            seal(part);
           }
         }
         yield;
@@ -730,7 +751,7 @@ export class Shell {
         // A corner where nothing goes on, or the slit between two walls that miss each other.
         if (kind === Edge.Header) {
           build.upright(look.wall, x1, z1, x2, z2, low, [high[0] + 0.02, high[1] + 0.02]);
-          build.shade([[x1, low[0], z1], [x2, low[1], z2], [x2, high[1], z2], [x1, high[0], z1]]);
+          build.shade([[x1, low[0] - SEAL, z1], [x2, low[1] - SEAL, z2], [x2, high[1] + OVER, z2], [x1, high[0] + OVER, z1]]);
         }
         return;
       }
@@ -739,10 +760,10 @@ export class Shell {
       const tread = next.kind === "stairs" ? RISER / 2 : 0;
       if (kind === Edge.Step) {
         build.upright(["terrazzo", 0x8a8378], x1, z1, x2, z2, low, [over[0] + tread, over[1] + tread]);
-        build.shade([[x1, low[0], z1], [x2, low[1], z2], [x2, over[1], z2], [x1, over[0], z1]]);
+        build.shade([[x1, low[0] - SEAL, z1], [x2, low[1] - SEAL, z2], [x2, over[1], z2], [x1, over[0], z1]]);
       } else {
         build.upright(piece.h - next.h > 1 ? ["paint", look.accent] : look.wall, x1, z1, x2, z2, [over[0] + next.h, over[1] + next.h], [high[0] + 0.02, high[1] + 0.02]);
-        build.shade([[x1, over[0] + next.h, z1], [x2, over[1] + next.h, z2], [x2, high[1], z2], [x1, high[0], z1]]);
+        build.shade([[x1, over[0] + next.h, z1], [x2, over[1] + next.h, z2], [x2, high[1] + OVER, z2], [x1, high[0] + OVER, z1]]);
       }
       return;
     }
@@ -755,7 +776,7 @@ export class Shell {
       const [p, q] = [s.at(a, 0, out), s.at(b, 0, out)];
       build.upright(surface, p[0], p[2], q[0], q[2], [p[1] + slope * a + from, p[1] + slope * b + from], [p[1] + slope * a + to, p[1] + slope * b + to], a, dirt);
     };
-    // Walls reach a little below the skirting's edge, above the ceiling and past their corners, or light shows through the joints.
+    // Walls reach down behind the skirting, above the ceiling and past their corners, or light shows through the joints.
     const roof = piece.h + 0.02;
     const cover = (a: number, b: number, from: number, to: number) => {
       const plain = piece.use === "food" || piece.use === "library";
@@ -783,20 +804,24 @@ export class Shell {
     };
     let at = 0;
     for (const w of list) {
-      shut(at, w.from, drop, piece.h);
-      shut(w.from, w.to, drop, w.sill);
-      shut(w.from, w.to, w.head, piece.h);
-      cover(at, w.from, 0.07, roof);
+      shut(at, w.from, drop - SEAL, piece.h + OVER);
+      shut(w.from, w.to, drop - SEAL, w.sill);
+      shut(w.from, w.to, w.head, piece.h + OVER);
+      cover(at, w.from, drop, roof);
       // Windows stay level on a ramp: the wall around them overlaps by as much as the floor rises along half of one.
       const over = (Math.abs(slope) * (w.to - w.from)) / 2;
-      cover(w.from, w.to, 0.07, w.sill + over);
+      cover(w.from, w.to, drop, w.sill + over);
       cover(w.from, w.to, w.head - over, roof);
       this.window(build, s.moved(0, (slope * (w.from + w.to)) / 2), w);
       at = w.to;
       yield;
     }
-    cover(at, m, 0.07, roof);
-    shut(at, m, drop, piece.h);
+    cover(at, m, drop, roof);
+    shut(at, m, drop - SEAL, piece.h + OVER);
+    // A strip that leans back behind the foot of the wall, or the sun would draw a line of light along the skirting. Those of longer walls
+    // cover the short walls beside them. Far away nobody sees that line, unless the wall is so long that its end is near.
+    const strips = m > (far ? CELL : 2 * SEAL);
+    if (strips) build.shade([s.at(-SEAL, drop - SEAL - slope * SEAL, -SEAL), s.at(m + SEAL, slope * (m + SEAL) + drop - SEAL, -SEAL), s.at(m, slope * m + 0.3, 0), s.at(0, 0.3, 0)]);
     if (this.bridges.has(piece) && list.length) {
       const brown: Surface = ["metal", 0x3d2a20];
       for (const u of [list[0]!.from - 0.13, ...list.map((w) => w.to + 0.13)]) {
@@ -883,7 +908,7 @@ export class Shell {
     s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "flrb");
     // Behind the ends of the walls, which do not all reach the frame.
     for (const u of [-w - 0.15, w]) s.sheet(build, ["paint", 0xd9d2c0], u, u + 0.15, 0, 2.82, -0.004);
-    for (const [u0, u1, low] of [[-w - 0.15, -w, 0], [-w, w, 2.5], [w, w + 0.15, 0]] as const) build.shade([s.at(u0, low, 0), s.at(u1, low, 0), s.at(u1, 2.82, 0), s.at(u0, 2.82, 0)]);
+    for (const [u0, u1, low] of [[-w - 0.15, -w, 0], [-w, w, 2.5], [w, w + 0.15, 0]] as const) build.shade([s.at(u0, low, 0), s.at(u1, low, 0), s.at(u1, 2.8 + SEAL, 0), s.at(u0, 2.8 + SEAL, 0)]);
     s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
     // The mat bends with a floor that starts to climb or fall right behind the door.
     const mat = (u: number, out: number): V3 => {
