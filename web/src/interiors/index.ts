@@ -66,8 +66,9 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   let slush = 0;
   const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush });
   await breathe();
-  world.solids.push(...solidsOf(plan, shell.blocks()));
-  const { between, near } = new Barriers(plan);
+  const things = [...shell.blocks()];
+  world.solids.push(...solidsOf(plan, things));
+  const { between, near } = new Barriers(plan, things);
   world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
