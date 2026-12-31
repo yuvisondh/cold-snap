@@ -14,145 +14,148 @@
   --said: max(2rem, 62 * var(--k)); --said-long: max(1.75rem, 46 * var(--k)); --said-longest: max(1.5rem, 34 * var(--k));
   --name-size: max(2.5rem, 60 * var(--k)); --number: max(4rem, 96 * var(--k)); --read: max(1rem, 17 * var(--k)); font-size: max(1rem, 16 * var(--k)); }
 
-/* ---- Behind everything ---- */
-.evening, .shade { position: fixed; inset: 0; pointer-events: none; }
-.evening > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.evening canvas { opacity: 0; transition: opacity 0.35s; } .evening canvas.on { opacity: 1; }
-.shade { background: var(--shade); transition: opacity 0.4s; } .shade.night { background: var(--shade-night); }
-.game[data-tall="true"] .shade { background: var(--shade-tall); } .game[data-tall="true"] .shade.night { background: var(--shade-tall-night); }
-.game:not([data-dark="true"]) .shade.night, .game[data-dark="true"] .shade.day { opacity: 0; }
-/* While a phone's keyboard is up, the ground of the words stands on it. */
-.game[data-typing="true"] .shade { bottom: var(--below); }
+/* Everything else stands inside, because this file stays loaded when the round is left, and other pages have words like these, too. */
+.game {
+  /* ---- Behind everything ---- */
+  .evening, .shade { position: fixed; inset: 0; pointer-events: none; }
+  .evening > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .evening canvas { opacity: 0; transition: opacity 0.35s; } .evening canvas.on { opacity: 1; }
+  .shade { background: var(--shade); transition: opacity 0.4s; } .shade.night { background: var(--shade-night); }
+  &.game[data-tall="true"] .shade { background: var(--shade-tall); } &.game[data-tall="true"] .shade.night { background: var(--shade-tall-night); }
+  &.game:not([data-dark="true"]) .shade.night, &.game[data-dark="true"] .shade.day { opacity: 0; }
+  /* While a phone's keyboard is up, the ground of the words stands on it. */
+  &.game[data-typing="true"] .shade { bottom: var(--below); }
 
-/* ---- Every page ---- */
-.view, .stand { min-height: calc(100cqh - var(--below)); }
-.view { position: relative; } .wait { padding: var(--top) var(--edge); }
-.stand { position: relative; overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; align-items: end; gap: 1.5rem max(1.5rem, 40 * var(--t)); padding: var(--top) var(--edge) var(--foot); }
-.words { position: relative; isolation: isolate; max-width: max(24rem, 1000 * var(--t)); }
-/* A soft dark ground, where the picture behind may be bright. */
-:is(.words, .points)::before { content: ""; position: absolute; z-index: -1; inset: -56% -24% -36% -18%; background: var(--pool); opacity: 0.8; transition: opacity 0.5s; pointer-events: none; }
-.words p { font-size: var(--read); margin-top: max(0.6rem, 14 * var(--t)); max-width: 34em; text-wrap: balance; }
-.words .over { font-size: max(1.0625rem, 23 * var(--t)); margin: 0; max-width: none; } .words .title { margin-top: max(0.6rem, 16 * var(--t)); }
-.words .quiet { font-size: max(1rem, 20 * var(--t)); color: var(--mist); }
-.title.page { font-size: var(--name-size); }
-.ways { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: max(1rem, 26 * var(--t)); }
-.game .press:not(.small) { min-height: max(3rem, 64 * var(--t)); font-size: max(1.375rem, 32 * var(--t)); }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.game [data-name] { overflow-wrap: anywhere; }
-/* By day the sky is bright behind the first line. */
-.game:not([data-dark="true"]) .words::before { opacity: 1; }
-.game details { margin-top: 1rem; max-width: 26rem; }
-.game .toggle { max-width: 20rem; margin-top: 0.75rem; }
+  /* ---- Every page ---- */
+  .view, .stand { min-height: calc(100cqh - var(--below)); }
+  .view { position: relative; } .wait { padding: var(--top) var(--edge); }
+  .stand { position: relative; overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; align-items: end; gap: 1.5rem max(1.5rem, 40 * var(--t)); padding: var(--top) var(--edge) var(--foot); }
+  .words { position: relative; isolation: isolate; max-width: max(24rem, 1000 * var(--t)); }
+  /* A soft dark ground, where the picture behind may be bright. */
+  :is(.words, .points)::before { content: ""; position: absolute; z-index: -1; inset: -26% -24% -36% -70%; background: var(--pool); opacity: 0.8; transition: opacity 0.5s; pointer-events: none; }
+  .words p { font-size: var(--read); margin-top: max(0.6rem, 14 * var(--t)); max-width: 34em; text-wrap: balance; }
+  .words .over { font-size: max(1.0625rem, 23 * var(--t)); margin: 0; max-width: none; } .words .title { margin-top: max(0.6rem, 16 * var(--t)); }
+  .words .quiet { font-size: max(1rem, 20 * var(--t)); color: var(--mist); }
+  .title.page { font-size: var(--name-size); }
+  .ways { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: max(1rem, 26 * var(--t)); }
+  &.game .press:not(.small) { min-height: max(3rem, 64 * var(--t)); font-size: max(1.375rem, 32 * var(--t)); }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  &.game [data-name] { overflow-wrap: anywhere; }
+  /* By day the sky is bright behind the first line. */
+  &.game:not([data-dark="true"]) .words::before { opacity: 1; }
+  &.game details { margin-top: 1rem; max-width: 26rem; }
+  &.game .toggle { max-width: 20rem; margin-top: 0.75rem; }
 
-/* The sound and the way out. Nothing else stands in the room at the top. */
-.knobs { position: fixed; z-index: 2; top: max(0.75rem, 30 * var(--t), env(safe-area-inset-top)); right: max(0.75rem, var(--edge) - 0.5rem, env(safe-area-inset-right)); display: flex; gap: 0.5rem; }
-.knob { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: var(--corner); background: var(--night); color: var(--cream); }
-@media (hover: hover) { #ui .knob:hover { background: var(--slate); } }
+  /* The sound and the way out. Nothing else stands in the room at the top. */
+  .knobs { position: fixed; z-index: 2; top: max(0.75rem, 30 * var(--t), env(safe-area-inset-top)); right: max(0.75rem, var(--edge) - 0.5rem, env(safe-area-inset-right)); display: flex; gap: 0.5rem; }
+  .knob { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: var(--corner); background: var(--night); color: var(--cream); }
 
-/* ---- A question ---- */
-.ask .words { width: 100%; max-width: max(24rem, 980 * var(--t)); }
-.ask .title { font-size: var(--question); margin: max(0.75rem, 18 * var(--t)) 0 max(1.125rem, 28 * var(--t)); }
-.title.long { font-size: var(--question-long); } .title.longest { font-size: var(--question-longest); line-height: 0.96; }
-.ask .title.long { font-size: var(--question-long); } .ask .title.longest { font-size: var(--question-longest); }
-.ask #counts { color: var(--mist); margin: max(-0.5rem, -14 * var(--t)) 0 max(0.875rem, 18 * var(--t)); }
-.answer:is(form) { display: flex; gap: 0.875rem; max-width: max(24rem, 800 * var(--t)); }
-.answer .write { flex: 1; min-height: max(3.25rem, 64 * var(--t)); font-size: max(1.125rem, 27 * var(--t)); }
-/* One line that says what is going on, or offers the two quiet words. It keeps its place, so nothing jumps. */
-.low { display: flex; align-items: center; gap: 0.25rem 1.25rem; min-height: 3rem; margin-top: 0.375rem; font-size: max(1rem, 22 * var(--t)); color: var(--mist); }
-.low > * { animation: come 0.25s both; } .low .press { flex: none; }
-.low[data-note] > span { color: var(--cream); } .low[data-note="wrong"] > span { color: var(--wrong); }
-.word { min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.15rem; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.28em; white-space: nowrap; } .word.sure { color: var(--cream); }
-.ask[data-asks="true"] .answer { opacity: 0.75; }
-@keyframes come { from { opacity: 0; translate: 0 6px; } }
+  /* ---- A question ---- */
+  .ask .words { width: 100%; max-width: max(24rem, 980 * var(--t)); }
+  .ask .title { font-size: var(--question); margin: max(0.75rem, 18 * var(--t)) 0 max(1.125rem, 28 * var(--t)); }
+  .title.long { font-size: var(--question-long); } .title.longest { font-size: var(--question-longest); line-height: 0.96; }
+  .ask .title.long { font-size: var(--question-long); } .ask .title.longest { font-size: var(--question-longest); }
+  .ask #counts { color: var(--mist); margin: max(-0.5rem, -14 * var(--t)) 0 max(0.875rem, 18 * var(--t)); }
+  .answer:is(form) { display: flex; gap: 0.875rem; max-width: max(24rem, 800 * var(--t)); }
+  .answer .write { flex: 1; min-height: max(3.25rem, 64 * var(--t)); font-size: max(1.125rem, 27 * var(--t)); }
+  /* One line that says what is going on, or offers the two quiet words. It keeps its place, so nothing jumps. */
+  .low { display: flex; align-items: center; gap: 0.25rem 1.25rem; min-height: 3rem; margin-top: 0.375rem; font-size: max(1rem, 22 * var(--t)); color: var(--mist); }
+  .low > * { animation: come 0.25s both; } .low .press { flex: none; }
+  .low[data-note] > span { color: var(--cream); } .low[data-note="wrong"] > span { color: var(--wrong); }
+  .word { min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.15rem; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.28em; white-space: nowrap; } .word.sure { color: var(--cream); }
+  .ask[data-asks="true"] .answer { opacity: 0.75; }
 
-/* The clock at the lower right, and later the points in its place. */
-.count { width: max(8.5rem, 300 * var(--t)); text-align: center; }
-.count .loud { display: block; font-size: max(4rem, 150 * var(--t)); line-height: 0.9; }
-.count span { display: block; color: var(--mist); }
-.clock svg { display: block; width: 100%; overflow: visible; }
-.clock .bed { fill: none; } .clock .track { stroke: var(--track); } .clock .halo { fill: var(--cream); } .clock .sun { fill: var(--arch); }
-.clock .loud { margin-top: -0.72em; scale: 0.62; transform-origin: 50% 80%; transition: scale 0.3s cubic-bezier(.3, 1.5, .5, 1), color 0.6s; }
-.clock span { margin-top: -0.4rem; }
-.clock[data-late="gold"] .loud { color: var(--gold); } .clock[data-late="ten"] .loud { scale: 1; }
+  /* The clock at the lower right, and later the points in its place. */
+  .count { width: max(8.5rem, 300 * var(--t)); text-align: center; }
+  .count .loud { display: block; font-size: max(4rem, 150 * var(--t)); line-height: 0.9; }
+  .count span { display: block; color: var(--mist); }
+  .clock svg { display: block; width: 100%; overflow: visible; }
+  .clock .bed { fill: none; } .clock .track { stroke: var(--track); } .clock .halo { fill: var(--cream); } .clock .sun { fill: var(--arch); }
+  .clock .loud { margin-top: -0.72em; scale: 0.62; transform-origin: 50% 80%; transition: scale 0.3s cubic-bezier(.3, 1.5, .5, 1), color 0.6s; }
+  .clock span { margin-top: -0.4rem; }
+  .clock[data-late="gold"] .loud { color: var(--gold); } .clock[data-late="ten"] .loud { scale: 1; }
 
-/* ---- How it went ---- */
-.result { padding-bottom: max(1rem, 24 * var(--t)); row-gap: max(1.25rem, 34 * var(--t)); }
-.result .words { max-width: max(24rem, 900 * var(--t)); }
-.result .answer { font-size: var(--said); } .result .answer.long { font-size: var(--said-long); } .result .answer.longest { font-size: var(--said-longest); }
-.result .over > i { color: var(--cream); }
-.game .level { font-size: var(--name-size); line-height: 0.88; white-space: nowrap; min-height: 0.88em; margin-top: 0.09em; max-width: none; color: var(--name, var(--cream)); }
-.level span { display: inline-block; white-space: pre; opacity: 0; }
-.result .why { font-size: max(1.3125rem, 36 * var(--t)); font-weight: 700; line-height: 1.2; min-height: 2.2em; margin-top: 0.25rem; }
-.result .why small { display: block; font-size: max(1rem, 21 * var(--t)); font-weight: 500; line-height: 1.35; margin-top: 0.25em; color: var(--mist); }
-.result:has(.level) .why { opacity: 0; }
-.result[data-level] .level span { opacity: 1; animation: lamp 0.34s calc(var(--i) * 26ms) both; }
-.result[data-level] .why { opacity: 1; transition: opacity 0.3s 0.25s; }
-@keyframes lamp { 0% { opacity: 0; transform: translateY(0.1em) scale(0.94); color: var(--cream); } 55% { opacity: 1; transform: translateY(-0.025em) scale(1.03); color: var(--cream); } }
-.points { position: relative; isolation: isolate; width: auto; min-width: max(8.5rem, 300 * var(--t)); }
-/* A lit window may stand right behind the number, whatever the level. */
-.points::before { inset: -62% -52% -48%; opacity: 1; }
-.points .loud { font-size: var(--number); line-height: 0.86; } .points:not([data-on="true"]) { opacity: 0; }
-.result[data-level] .points .loud { color: var(--name); }
-.result[data-level="full"] { --name: var(--name-1); } .result[data-level="company"] { --name: var(--name-2); } .result[data-level="owls"] { --name: var(--name-3); }
-.result[data-level="last"] { --name: var(--name-4); } .result[data-level="gem"] { --name: var(--name-5); }
-/* A hidden gem and a full house fill the evening with light, so what is written gets a darker ground. */
-.result:is([data-level="full"], [data-level="gem"]) :is(.words, .points)::before { opacity: 1; background: var(--pool), var(--pool); }
-.foot { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: max(1.25rem, 44 * var(--t)); min-height: max(3rem, 64 * var(--t)); }
-.foot .press { min-width: max(9rem, 190 * var(--t)); transition: opacity 0.25s; } .foot .press:disabled { opacity: 0; }
-.ladder { flex: 1; min-width: 0; display: grid; grid-template-columns: 20fr 20fr 30fr 13fr 14fr; gap: 0.5rem; font-family: var(--loud); font-weight: 700; text-transform: uppercase; line-height: 1; font-size: max(0.9375rem, 24 * var(--t)); }
-.ladder li { color: var(--mist); white-space: nowrap; transition: color 0.25s; } .ladder :is(.on, .here) { color: var(--cream); }
-.ladder b { display: block; height: max(0.5rem, 14 * var(--t)); margin-bottom: max(0.4rem, 12 * var(--t)); border-radius: 3px; background: var(--track); overflow: hidden; }
-.ladder b::after { content: ""; display: block; height: 100%; background: var(--c); transform: scaleX(var(--full, 0)); transform-origin: 0; transition: transform 0.16s ease-out; }
+  /* ---- How it went ---- */
+  .result { padding-bottom: max(1rem, 24 * var(--t)); row-gap: max(1.25rem, 34 * var(--t)); }
+  .result .words { max-width: max(24rem, 900 * var(--t)); }
+  .result .answer { font-size: var(--said); } .result .answer.long { font-size: var(--said-long); } .result .answer.longest { font-size: var(--said-longest); }
+  .result .over > i { color: var(--cream); }
+  &.game .level { font-size: var(--name-size); line-height: 0.88; white-space: nowrap; min-height: 0.88em; margin-top: 0.09em; max-width: none; color: var(--name, var(--cream)); }
+  .level span { display: inline-block; white-space: pre; opacity: 0; }
+  .result .why { font-size: max(1.3125rem, 36 * var(--t)); font-weight: 700; line-height: 1.2; min-height: 2.2em; margin-top: 0.25rem; }
+  .result .why small { display: block; font-size: max(1rem, 21 * var(--t)); font-weight: 500; line-height: 1.35; margin-top: 0.25em; color: var(--mist); }
+  .result:has(.level) .why { opacity: 0; }
+  .result[data-level] .level span { opacity: 1; animation: lamp 0.34s calc(var(--i) * 26ms) both; }
+  .result[data-level] .why { opacity: 1; transition: opacity 0.3s 0.25s; }
+  .points { position: relative; isolation: isolate; width: auto; min-width: max(8.5rem, 300 * var(--t)); }
+  /* A lit window may stand right behind the number, whatever the level. */
+  .points::before { inset: -62% -52% -48%; opacity: 1; }
+  .points .loud { font-size: var(--number); line-height: 0.86; } .points:not([data-on="true"]) { opacity: 0; }
+  .result[data-level] .points .loud { color: var(--name); }
+  .result[data-level="full"] { --name: var(--name-1); } .result[data-level="company"] { --name: var(--name-2); } .result[data-level="owls"] { --name: var(--name-3); }
+  .result[data-level="last"] { --name: var(--name-4); } .result[data-level="gem"] { --name: var(--name-5); }
+  /* A hidden gem and a full house fill the evening with light, so what is written gets a darker ground. */
+  .result:is([data-level="full"], [data-level="gem"]) :is(.words, .points)::before { opacity: 1; background: var(--pool), var(--pool); }
+  .foot { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: max(1.25rem, 44 * var(--t)); min-height: max(3rem, 64 * var(--t)); }
+  .foot .press { min-width: max(9rem, 190 * var(--t)); transition: opacity 0.25s; } .foot .press:disabled { opacity: 0; }
+  .ladder { flex: 1; min-width: 0; display: grid; grid-template-columns: 20fr 20fr 30fr 13fr 14fr; gap: 0.5rem; font-family: var(--loud); font-weight: 700; text-transform: uppercase; line-height: 1; font-size: max(0.9375rem, 24 * var(--t)); }
+  .ladder li { color: var(--mist); white-space: nowrap; transition: color 0.25s; } .ladder :is(.on, .here) { color: var(--cream); }
+  .ladder b { display: block; height: max(0.5rem, 14 * var(--t)); margin-bottom: max(0.4rem, 12 * var(--t)); border-radius: 3px; background: var(--track); overflow: hidden; }
+  .ladder b::after { content: ""; display: block; height: 100%; background: var(--c); transform: scaleX(var(--full, 0)); transform-origin: 0; transition: transform 0.16s ease-out; }
 
-/* ---- The end, as six towers ---- */
-.end { grid-template-columns: minmax(0, 500fr) minmax(0, 790fr); }
-.sum { display: block; font-size: var(--number); line-height: 0.86; color: var(--gold); margin-top: max(0.5rem, 14 * var(--t)); }
-.homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: max(0.5rem, 16 * var(--t)); }
-.homes li { position: relative; isolation: isolate; min-height: max(13rem, min(350 * var(--t), 50cqh - 6rem)); display: flex; flex-direction: column; justify-content: flex-end; border-radius: var(--corner); overflow: hidden; background: var(--deep); animation: up 0.5s calc(var(--i) * 80ms) cubic-bezier(.2, 1.2, .4, 1) both; }
-.homes canvas { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.homes li::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto auto; width: 100%; height: 52%; background: var(--under-points); }
-.homes li > .loud { position: absolute; right: 0.4em; top: 0.3em; font-size: max(2rem, 56 * var(--t)); line-height: 1; }
-.homes div { padding: 2.6em 0.8rem 0.75rem; background: var(--under-card); }
-.homes .title { margin: 0; font-size: max(1.375rem, 42 * var(--t)); line-height: 0.96; overflow-wrap: anywhere; } .homes .title.long { font-size: max(1.25rem, 34 * var(--t)); } .homes .title.longest { font-size: max(1.125rem, 27 * var(--t)); }
-.homes small { display: block; margin-top: 0.3em; font-size: max(0.9375rem, 20 * var(--t)); line-height: 1.25; color: var(--mist); } .homes .secret { color: var(--gold); }
-.homes .weak canvas { opacity: 0.3; } .homes .weak > .loud { color: var(--mist); }
-@keyframes up { from { opacity: 0; translate: 0 40px; } }
-.me .ways { margin-top: 0.75rem; }
-.message { white-space: pre; width: fit-content; max-width: 100%; overflow-x: auto; padding: 0.9em 1.1em; border-radius: var(--corner); background: var(--slate); font-weight: 600; line-height: 1.45; user-select: all; }
+  /* ---- The end, as six towers ---- */
+  .end { grid-template-columns: minmax(0, 500fr) minmax(0, 790fr); }
+  .sum { display: block; font-size: var(--number); line-height: 0.86; color: var(--gold); margin-top: max(0.5rem, 14 * var(--t)); }
+  .homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: max(0.5rem, 16 * var(--t)); }
+  .homes li { position: relative; isolation: isolate; min-height: max(13rem, min(350 * var(--t), 50cqh - 6rem)); display: flex; flex-direction: column; justify-content: flex-end; border-radius: var(--corner); overflow: hidden; background: var(--deep); animation: up 0.5s calc(var(--i) * 80ms) cubic-bezier(.2, 1.2, .4, 1) both; }
+  .homes canvas { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  .homes li::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto auto; width: 100%; height: 52%; background: var(--under-points); }
+  .homes li > .loud { position: absolute; right: 0.4em; top: 0.3em; font-size: max(2rem, 56 * var(--t)); line-height: 1; }
+  .homes div { padding: 2.6em 0.8rem 0.75rem; background: var(--under-card); }
+  .homes .title { margin: 0; font-size: max(1.375rem, 42 * var(--t)); line-height: 0.96; overflow-wrap: anywhere; } .homes .title.long { font-size: max(1.25rem, 34 * var(--t)); } .homes .title.longest { font-size: max(1.125rem, 27 * var(--t)); }
+  .homes small { display: block; margin-top: 0.3em; font-size: max(0.9375rem, 20 * var(--t)); line-height: 1.25; color: var(--mist); } .homes .secret { color: var(--gold); }
+  .homes .weak canvas { opacity: 0.3; } .homes .weak > .loud { color: var(--mist); }
+  .me .ways { margin-top: 0.75rem; }
+  .message { white-space: pre; width: fit-content; max-width: 100%; overflow-x: auto; padding: 0.9em 1.1em; border-radius: var(--corner); background: var(--slate); font-weight: 600; line-height: 1.45; user-select: all; }
 
-/* ---- How to play, and the board ---- */
-.stand:is(.rules, .board)::before { content: ""; position: absolute; inset: 0; background: var(--veil); }
-.rules { grid-template-columns: minmax(0, 1fr) minmax(0, max(22rem, 560 * var(--t))); }
-.three li { font-size: var(--read); margin-top: 0.6em; max-width: 34em; } .three { margin-top: max(0.6rem, 14 * var(--t)); }
-.levels { position: relative; display: grid; gap: 4px; }
-.levels li { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: max(3.25rem, 74 * var(--t)); padding: 0.4rem 1.25rem 0.5rem 1rem; border-radius: var(--corner); background: var(--slate); }
-.levels i { width: 0.75rem; height: 60%; border-radius: 3px; background: var(--c); } .levels .loud { font-size: max(1.5rem, 40 * var(--t)); }
-.board { grid-template-columns: minmax(0, 1fr) minmax(0, max(26rem, 660 * var(--t))); align-content: stretch; }
-.board .list { position: relative; align-self: start; min-height: 60cqh; }
-.board .tabs { margin-bottom: 0.75rem; }
-.show { outline: none; } .show section + section, .show > .ways { margin-top: 1rem; } .show h3 { color: var(--mist); font-size: 1rem; margin-bottom: 0.4rem; }
-.show .quiet { margin-top: 0.75rem; color: var(--mist); }
-.show .rows > li { min-height: max(2.75rem, 60 * var(--t)); font-size: max(1.0625rem, 22 * var(--t)); } .show .rows > li > span { overflow: hidden; text-overflow: ellipsis; }
-.show .rows .loud { font-size: max(1.5rem, 40 * var(--t)); } .show .rows .loud:first-child { min-width: 2ch; }
-.show .rows > .apart { margin-top: 0.75rem; }
-.facts .title.panel { margin-top: 1rem; }
+  /* ---- How to play, and the board ---- */
+  .stand:is(.rules, .board)::before { content: ""; position: absolute; inset: 0; background: var(--veil); }
+  .rules { grid-template-columns: minmax(0, 1fr) minmax(0, max(22rem, 560 * var(--t))); }
+  .three li { font-size: var(--read); margin-top: 0.6em; max-width: 34em; } .three { margin-top: max(0.6rem, 14 * var(--t)); }
+  .levels { position: relative; display: grid; gap: 4px; }
+  .levels li { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: max(3.25rem, 74 * var(--t)); padding: 0.4rem 1.25rem 0.5rem 1rem; border-radius: var(--corner); background: var(--slate); }
+  .levels i { width: 0.75rem; height: 60%; border-radius: 3px; background: var(--c); } .levels .loud { font-size: max(1.5rem, 40 * var(--t)); }
+  .board { grid-template-columns: minmax(0, 1fr) minmax(0, max(26rem, 660 * var(--t))); align-content: stretch; }
+  .board .list { position: relative; align-self: start; min-height: 60cqh; }
+  .board .tabs { margin-bottom: 0.75rem; }
+  .show { outline: none; } .show section + section, .show > .ways { margin-top: 1rem; } .show h3 { color: var(--mist); font-size: 1rem; margin-bottom: 0.4rem; }
+  .show .quiet { margin-top: 0.75rem; color: var(--mist); }
+  .show .rows > li { min-height: max(2.75rem, 60 * var(--t)); font-size: max(1.0625rem, 22 * var(--t)); } .show .rows > li > span { overflow: hidden; text-overflow: ellipsis; }
+  .show .rows .loud { font-size: max(1.5rem, 40 * var(--t)); } .show .rows .loud:first-child { min-width: 2ch; }
+  .show .rows > .apart { margin-top: 0.75rem; }
+  .facts .title.panel { margin-top: 1rem; }
 
-/* ---- A tall screen: the picture above, the words below ---- */
-.game[data-tall="true"] { & .stand { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; } & .words { max-width: none; }
-  & .clock { position: absolute; top: max(4.25rem, 74 * var(--k)); right: var(--edge); width: max(7.25rem, 116 * var(--k)); }
-  & .clock .loud { font-size: max(3.25rem, 60 * var(--k)); margin-top: -1em; } & .clock[data-late="ten"] .loud { scale: 0.8; margin-top: -1.1em; } & .clock span { display: none; } & .clock .bed { fill: var(--night); }
-  & .ways { gap: 0.5rem; } & .ways > .press { padding-inline: 0.7em; }
-  & .answer:is(form) { flex-direction: column; gap: 0.625rem; max-width: none; } & .answer .write { flex: none; }
-  & .low { gap: 0.25rem 0.875rem; } & .low span { flex: 1; text-wrap: balance; }
-  & .result { grid-template-rows: 1fr; } & .points { position: absolute; top: max(4rem, 62 * var(--k)); right: var(--edge); min-width: 0; text-align: right; } & .points span { display: none; }
-  & .foot { flex-direction: column; align-items: stretch; gap: 0.75rem; } & .ladder { flex: none; gap: 5px; }
-  /* The bar without names: they would be too small to read, and the one that counts stands above in large letters. */
-  & .ladder span { display: none; } & .ladder b { margin: 0; }
-  & .stand.end { align-content: start; } & .homes { grid-template-columns: repeat(2, minmax(0, 1fr)); } & .homes li { min-height: max(11rem, 190 * var(--k)); } & .homes canvas { object-position: 50% 55%; } & .homes li::before { width: 100%; height: 64%; }
-  & .stand.rules { align-content: end; } & .board { align-content: start; } & .board .words .title { font-size: var(--said); } & .board .ways { margin-top: 0.75rem; }
-  & .tabs { justify-content: space-between; gap: 0.5rem; } & .tabs button { font-size: 1.5rem; }
+  /* ---- A tall screen: the picture above, the words below ---- */
+  &.game[data-tall="true"] { & .stand { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; } & .words { max-width: none; }
+    & .clock { position: absolute; top: max(4.25rem, 74 * var(--k)); right: var(--edge); width: max(7.25rem, 116 * var(--k)); }
+    & .clock .loud { font-size: max(3.25rem, 60 * var(--k)); margin-top: -1em; } & .clock[data-late="ten"] .loud { scale: 0.74; } & .clock span { display: none; } & .clock .bed { fill: var(--night); }
+    & .ways { gap: 0.5rem; } & .ways > .press { padding-inline: 0.7em; }
+    & .answer:is(form) { flex-direction: column; gap: 0.625rem; max-width: none; } & .answer .write { flex: none; }
+    & .low { gap: 0.25rem 0.875rem; } & .low span { flex: 1; text-wrap: balance; }
+    & .result { grid-template-rows: 1fr; } & .points { position: absolute; top: max(4rem, 62 * var(--k)); right: var(--edge); min-width: 0; text-align: right; } & .points span { display: none; }
+    & .foot { flex-direction: column; align-items: stretch; gap: 0.75rem; } & .ladder { flex: none; gap: 5px; }
+    /* The bar without names: they would be too small to read, and the one that counts stands above in large letters. */
+    & .ladder span { display: none; } & .ladder b { margin: 0; }
+    & .stand.end { align-content: start; } & .homes { grid-template-columns: repeat(2, minmax(0, 1fr)); } & .homes li { min-height: max(11rem, 190 * var(--k)); } & .homes canvas { object-position: 50% 55%; } & .homes li::before { width: 100%; height: 64%; }
+    & .stand.rules { align-content: end; } & .board { align-content: start; } & .board .words .title { font-size: var(--said); } & .board .ways { margin-top: 0.75rem; }
+    & .tabs { justify-content: space-between; gap: 0.5rem; } & .tabs button { font-size: 1.5rem; }
+  }
+  /* With the keyboard up there is half a screen: smaller letters, the button beside the field, and still a strip of evening sky. */
+  &.game[data-typing="true"] .ask { padding-bottom: 0.5rem; & .title, & .title.long { font-size: max(1.75rem, 36 * var(--k)); margin-block: 0.5rem; } & .title.longest { font-size: max(1.5rem, 28 * var(--k)); } & .answer:is(form) { flex-direction: row; } & .answer .write { flex: 1; } & .low { min-height: 2.75rem; margin-top: 0; } }
+  /* A phone on its side is low: the picture gives way, everything stays in one view, and the words reach up to the sky. */
+  @container (max-height: 30rem) and (orientation: landscape) { .shade, .shade.night { background: var(--shade-low); } &.game { --top: 3.75rem; --foot: 0.75rem; } .ask .title, .result .answer { margin-top: 0.4rem; } .low { margin-top: 0; min-height: 2.75rem; } .board { align-items: start; } }
 }
-/* With the keyboard up there is half a screen: smaller letters, the button beside the field, and still a strip of evening sky. */
-.game[data-typing="true"] .ask { padding-bottom: 0.5rem; & .title, & .title.long { font-size: max(1.75rem, 36 * var(--k)); margin-block: 0.5rem; } & .title.longest { font-size: max(1.5rem, 28 * var(--k)); } & .answer:is(form) { flex-direction: row; } & .answer .write { flex: 1; } & .low { min-height: 2.75rem; margin-top: 0; } }
-/* A phone on its side is low: the picture gives way, everything stays in one view, and the words reach up to the sky. */
-@container (max-height: 30rem) and (orientation: landscape) { .shade, .shade.night { background: var(--shade-low); } .game { --top: 3.75rem; --foot: 0.75rem; } .ask .title, .result .answer { margin-top: 0.4rem; } .low { margin-top: 0; min-height: 2.75rem; } }
+@media (hover: hover) { #ui .game .knob:hover { background: var(--slate); } }
+@keyframes come { from { opacity: 0; translate: 0 6px; } }
+@keyframes lamp { 0% { opacity: 0; transform: translateY(0.1em) scale(0.94); color: var(--cream); } 55% { opacity: 1; transform: translateY(-0.025em) scale(1.03); color: var(--cream); } }
+@keyframes up { from { opacity: 0; translate: 0 40px; } }
