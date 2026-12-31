@@ -67,6 +67,8 @@ export interface Pose {
   seat: number;
   /** Metres of snow above the soles. */
   snow: number;
+  /** Changes the mixed clips before the body is put in the world: seven numbers per bone, its turn (xyzw) and the place of its joint. */
+  adjust?: (now: Float32Array) => void;
 }
 
 export class Motion {
@@ -177,7 +179,7 @@ export class Motion {
     return (this.named[sex][name] = found);
   }
 
-  private sample(clip: Clip, phase: number, into: Float32Array): void {
+  sample(clip: Clip, phase: number, into: Float32Array): void {
     const at = (phase - Math.floor(phase)) * clip.frames;
     const f = Math.min(Math.floor(at), clip.frames - 1);
     const a = (clip.row + f) * BONES * 7;
@@ -215,6 +217,7 @@ export class Motion {
       turnAbout(now, NAMES.neck, p.look * 0.4, p.nod * 0.4, NECK_UP);
       turnAbout(now, NAMES.head, p.look * 0.6, p.nod * 0.6, HEAD_ONLY);
     }
+    if (p.adjust) p.adjust(now);
     // The whole body: heading, lean and size. This runs for every bone of everybody, so nothing here makes an array.
     const yaw = Math.PI - (p.heading * Math.PI) / 180;
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -276,7 +279,7 @@ export class Motion {
 }
 
 /** Blends all bones of two poses: straight line for places, shortest way round for turns. */
-function mix(a: Float32Array, ai: number, b: Float32Array, bi: number, t: number, out: Float32Array): void {
+export function mix(a: Float32Array, ai: number, b: Float32Array, bi: number, t: number, out: Float32Array): void {
   for (let i = 0; i < BONES * 7; i += 7) {
     const p = ai + i, q = bi + i;
     const same = a[p]! * b[q]! + a[p + 1]! * b[q + 1]! + a[p + 2]! * b[q + 2]! + a[p + 3]! * b[q + 3]!;
@@ -318,7 +321,7 @@ const NECK_UP = [NAMES.neck, NAMES.head] as const;
 const HEAD_ONLY = [NAMES.head] as const;
 
 /** Turns some bones about one joint: left and right about the upright, then up and down. */
-function turnAbout(pose: Float32Array, joint: number, yaw: number, pitch: number, bones: readonly number[]): void {
+export function turnAbout(pose: Float32Array, joint: number, yaw: number, pitch: number, bones: readonly number[]): void {
   const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
   const x = cy * sp, y = sy * cp, z = -sy * sp, w = cy * cp;
   const o = joint * 7 + 4;
@@ -370,7 +373,7 @@ function swing(pose: Float32Array, bones: number[], from: Point, towards: Point,
 }
 
 /** Bends an arm or leg that starts at bone `first` so that its third joint is at `end`, or as near as it reaches, with the middle one pushed towards `out`. Returns the lower half. */
-function limb(pose: Float32Array, first: number, end: Point, out: Point): Point {
+export function limb(pose: Float32Array, first: number, end: Point, out: Point): Point {
   const [root, bend, tip] = [placeOf(pose, first), placeOf(pose, first + 1), placeOf(pose, first + 2)];
   const [long, short] = [Math.hypot(...minus(bend, root)), Math.hypot(...minus(tip, bend))];
   const line = minus(end, root);
@@ -422,7 +425,7 @@ function sink(pose: Float32Array, seat: number): void {
 }
 
 /** Lowers the hips behind flat feet, the left one further ahead than the right one. */
-function crouch(pose: Float32Array, down: number, left: number, right: number): void {
+export function crouch(pose: Float32Array, down: number, left: number, right: number): void {
   const old = pose.slice();
   for (let b = 0; b < BONES; b++) pose[b * 7 + 5]! -= down;
   for (const [thigh, ahead] of [[NAMES.leftThigh, left], [NAMES.rightThigh, right]] as const) {

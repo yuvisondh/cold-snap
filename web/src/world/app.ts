@@ -22,7 +22,7 @@ type Create = (world: World) => Promise<Module>;
 
 /** Load order matters: looks and light first, then the place, then who and what is in it. */
 const MODULES: Record<string, Create> = {
-  materials, lighting, weather, buildings, interiors, streets, dressing, nature, vehicles, crowd, player, ui, distance,
+  materials, lighting, weather, buildings, interiors, streets, dressing, nature, vehicles, player, crowd, ui, distance,
   sound,
 };
 

@@ -10,8 +10,9 @@ const WIDE = 0.32;
 const SAMPLES = 6;
 /** A higher edge than this is a wall or a ledge and not a step. */
 const RISER = 0.3;
-/** How quickly the body follows the ground, 1/s. */
+/** How quickly the body follows the ground, 1/s, and the hardest push it gets from there, m/s². The legs take up the rest. */
 const QUICK = 15;
+const PUSH = 80;
 /** Boots press shallow snow halfway down and sink into deep snow, as those of everybody else (web/src/crowd/sim.ts). */
 export const sinkIn = (snow: number): number => Math.min(snow * 0.55, 0.15);
 
@@ -31,6 +32,8 @@ export class Stand {
   private rise = 0;
   private last = 0;
   private deck = false;
+  /** Height that the person last stood at. */
+  private floor = 0;
 
   constructor(private readonly person: Subject, private readonly land: Land) {}
 
@@ -38,7 +41,8 @@ export class Stand {
   tick(): void {
     const { person, land } = this;
     const { x, y, z, grounded, teleported } = person;
-    this.deck = !person.indoors && y > land.heightAt(x, z) + 0.02;
+    // Somebody in the air is above the ground, but on no deck.
+    if (grounded || teleported) [this.deck, this.floor] = [!person.indoors && y > land.heightAt(x, z) + 0.02, y];
     const angle = (person.heading * Math.PI) / 180;
     const [ex, ez] = [Math.sin(angle), -Math.cos(angle)];
     let sum = y;
@@ -67,7 +71,8 @@ export class Stand {
     if (teleported) [this.y, this.rise] = [wanted, 0];
     else {
       const rise = grounded ? this.slope * person.speed : clamp((y - this.last) / TICK, -9, 6);
-      this.rise += (QUICK * QUICK * (wanted - this.y) + 2 * QUICK * (rise - this.rise)) * TICK;
+      const push = QUICK * QUICK * (wanted - this.y) + 2 * QUICK * (rise - this.rise);
+      this.rise += (grounded ? clamp(push, -PUSH, PUSH) : push) * TICK;
       this.y += this.rise * TICK;
     }
     this.last = y;
@@ -85,8 +90,8 @@ export class Stand {
   }
 
   private level(x: number, z: number, near = this.person.y): number {
-    const { person, land } = this;
-    if (this.deck) return person.y;
+    const { land } = this;
+    if (this.deck) return this.floor;
     return land.floorAt(x, z, near) ?? land.heightAt(x, z);
   }
 

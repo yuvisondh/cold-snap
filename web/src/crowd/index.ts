@@ -1,12 +1,12 @@
 import { loadNavOrNone, STATION } from "../nav";
-import { body, plantFeet, strideLength } from "../player";
+import { body, plantFeet } from "../player";
+import { Gait } from "../player/gait";
 import { stops } from "../transit";
 import { Group } from "three/webgpu";
 import { seeded } from "../world/random";
 import { shared } from "../world/shared";
 import type { Module, World } from "../world/world";
 import { Animals } from "./animals";
-import { follow } from "./avatar";
 import { lineUp } from "./board";
 import { Breath } from "./breath";
 import { calgary } from "./schedule";
@@ -90,6 +90,7 @@ export async function create(world: World): Promise<Module> {
   };
   dressSelf();
   const everybody: Actor[] = [];
+  const gait = new Gait(motion);
   // The finest shapes follow once the campus is on screen. Phones do without them.
   if (laptop) void library.loadDetail().then(() => wardrobe.compose(0)).catch((error: unknown) => console.error("People keep their simpler shapes", error));
 
@@ -143,7 +144,7 @@ export async function create(world: World): Promise<Module> {
       crowd.update(dt, scene);
       world.walkers = crowd.walkers;
 
-      follow(self.pose, body, strideLength(body.speed), motion, dt);
+      gait.follow(self.pose, body, body.pace, dt);
       self.shown = body.visible;
       body.drawn = true;
       everybody.length = 0;

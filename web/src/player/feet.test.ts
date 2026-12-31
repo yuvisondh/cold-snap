@@ -1,12 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { follow } from "../crowd/avatar";
 import { POSE, type Pose } from "../crowd/motion";
 import { motion } from "../crowd/stage.testkit";
+import { Gait } from "./gait";
+import { rest, type Limbs } from "./leap";
 import { Legs } from "./legs";
+import { Moves } from "./moves";
 import { floors, heapAt, heaps, heightAt, site } from "./site.testkit";
 import { sinkIn, Stand } from "./stand";
-import { strideLength } from "./walker";
+import { STAND } from "./walker";
 
 vi.setConfig({ testTimeout: 120000 });
 
@@ -26,6 +28,9 @@ const [HANGS, HIGH] = [2, 0.17];
 const LATE = ["campus stairs down, pace 1", "heap up, pace 1", "heap down, pace 0", "heap down, pace 2"];
 /** Bones of the left and the right leg. */
 const LEGS = [14, 18];
+
+const limbs = {} as Limbs;
+rest(limbs);
 
 const person = (heading: number): Pose => ({
   sex: "m", x: 0, y: 0, z: 0, heading, height: 1, girth: 1, clip: motion.clip("m", "breathe"), phase: 0, before: null, beforePhase: 0, fade: 0,
@@ -52,27 +57,33 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
   const wrong: string[] = [];
   for (const [name, [x, z, tx, tz]] of Object.entries(WAYS)) for (const pace of [0, 1, 2] as const) {
     const heading = (Math.atan2(tx - x, z - tz) * 180) / Math.PI;
+    const [ex, ez] = [Math.sin((heading * Math.PI) / 180), -Math.cos((heading * Math.PI) / 180)];
     /** Share of a stride until which a foot carries the body: longer at a walk. */
     const stands = pace ? 0.35 : 0.5;
     // Upwards the foot behind loses the step before it swings.
     const loose = name.endsWith("up") ? 0.09 : 0.06;
     const seen = { ball: [] as number[], heel: [] as number[], swing: [] as number[], kick: [] as number[], jolt: [] as number[], stretch: [] as number[], slide: [] as number[], hips: [] as number[], bob: [] as number[], tips: [] as number[], brink: 0, hang: 0, gap: 0 };
-    // Every start at another moment of a stride, whatever the walker did before.
+    // Whoever starts begins with a whole step. So every start is a little further on, to come to the edges at another moment of a stride.
     for (let start = 0; start < STARTS; start++) {
-      walker.place(x, z, heading);
-      walker.stride = start / STARTS;
+      const [sx, sz] = [x + (ex * start) / STARTS, z + (ez * start) / STARTS];
+      walker.place(sx, sz, heading);
       stand.tick();
-      const legs = new Legs();
+      const legs = new Legs(), moves = new Moves();
+      const [gait, even] = [new Gait(motion), new Gait(motion)];
+      moves.tick(walker, STAND);
       const [pose, flat] = [person(heading), person(heading)];
       const body = { was: NaN, rise: NaN, hip: NaN, sank: NaN };
       const feet = LEGS.map(() => ({ was: NaN, before: NaN, x: NaN, z: NaN, hangs: 0 }));
       for (let i = 0; i < 60 * 40 && Math.hypot(walker.x - x, walker.z - z) < Math.hypot(tx - x, tz - z); i++) {
-        walker.step({ angle: Math.round((heading / 360) * 256) & 255, push: 15, pace, jump: false }, { speed: 1, sprint: true });
+        const input = { angle: Math.round((heading / 360) * 256) & 255, push: 15, pace, jump: false };
+        walker.step(input, { speed: 1, sprint: true });
         stand.tick();
-        const { heading: faces, speed, stride, leanSide, leanForward, air, stumble } = walker;
-        const now = { x: walker.x, y: stand.y + stand.rest + stand.sink, z: walker.z, heading: faces, speed, stride, leanSide, leanForward, air, stumble, sink: stand.sink };
-        follow(pose, now, strideLength(speed), motion, 1 / 60);
-        follow(flat, { ...now, y: 0, sink: 0 }, strideLength(speed), motion, 1 / 60);
+        moves.tick(walker, input);
+        const { heading: faces, speed, stride, leanSide, leanForward, stumble, grounded } = walker;
+        const now = { x: walker.x, y: stand.y + stand.rest + stand.sink, z: walker.z, heading: faces, speed, stride, leanSide, leanForward, stumble, sink: stand.sink, go: 0, pace: 0, reachL: 0, reachR: 0, dip: 0, fold: 0, twist: 0, look: 0, ...limbs };
+        moves.read(now);
+        gait.follow(pose, now, now.pace, 1 / 60);
+        even.follow(flat, { ...now, y: 0, sink: 0 }, now.pace, 1 / 60);
         // How the feet would be on level ground if the body did not lean.
         Object.assign(flat, { leanForward: 0, leanSide: 0, drop: 0 });
         motion.write(pose, out, 0), motion.write(flat, level, 0);
@@ -81,12 +92,12 @@ test.each([0, 0.2])("feet stand on the ground and on steps, not in or above them
         const hip = joint(14)[1];
         if (!process.env.PLAIN) {
           legs.plant(out, 0, (b, into) => motion.jointAt("m", b, out, 0, into), {
-            ...pose, base: pose.y, heading: (faces * Math.PI) / 180, slope: stand.pitch, stride, pace: strideLength(speed),
-            gait: air > 0.1 ? "air" : speed < 0.25 ? "still" : "moving", under: (a, b, ahead, any) => stand.under(a, b, ahead, any),
+            ...pose, base: pose.y, heading: (faces * Math.PI) / 180, slope: stand.pitch, stride, pace: now.pace, walls: walker.walls, reach: [now.reachL, now.reachR],
+            gait: !grounded ? "air" : speed < 0.25 ? "still" : "moving", under: (a, b, ahead, any) => stand.under(a, b, ahead, any),
           }, 1 / 60);
         }
         seen.stretch.push(...[14, 15, 18, 19].map((b, k) => Math.abs(bone(b) - long[k]!)));
-        const steady = Math.hypot(walker.x - x, walker.z - z) > [1.5, 2, 3][pace] && speed > 0.8;
+        const steady = Math.hypot(walker.x - sx, walker.z - sz) > [1.5, 2, 3][pace] && speed > 0.8;
         if (steady) seen.jolt.push(Math.abs(pose.y - body.was - body.rise) || 0);
         [body.rise, body.was] = [pose.y - body.was, pose.y];
         const sinks = hip - joint(14)[1];

@@ -62,14 +62,51 @@ export interface Footing {
   doorsNear?(x: number, z: number): { x: number; z: number }[];
 }
 
+/** One side of a wall. */
+export interface Side { x: number; z: number; at: number }
+
 /** Set by the game: how fast the person can go (0 to 1) and whether they can sprint. */
 export interface Limits {
   speed: number;
   sprint: boolean;
 }
 
-const JUMP = 3.1;
+/** Metres a second upwards that a jump begins with: from a stand, and more for every m/s of a run-up. */
+const [JUMP, RUN_UP] = [2.95, 0.045];
 const GRAVITY = 10.5;
+/** Ticks that both knees bend and push for a jump on the spot. */
+const CROUCH = 7;
+/**
+ * Whoever moves pushes off with one leg, while that one is on the ground: between these shares of a stride after its footfall,
+ * at a walk and at a sprint. The step they are in is made quicker for that, at most by `HURRY` or so, and takes at least and at
+ * most so many ticks.
+ */
+const PUSHES = [[0.1, 0.44], [0.12, 0.38]] as const;
+const HURRY = 1.25;
+const LAST_STEP = [3, 8] as const;
+/** Metres ahead that arms and legs look out for a wall. */
+const ARM = 1.3;
+/** Metres that something pushes the body aside in a tick when it slides along a wall. */
+const RUB = 0.0003;
+/** Metres beside them in which a wall is kept in mind that somebody rubbed along. */
+const BESIDE = 0.6;
+/** Places looked at on the way to where a jump will end. */
+const GUESSES = 4;
+/** Share of a stride from the moment a leg is stretched out furthest ahead, which counts as its footfall, until it carries. */
+const TOUCH = 0.13;
+/** A push that starts, a push that slows down: how quickly it closes the gap to the wanted speed, 1/s, at most how strongly, m/s2, and how fast it grows, m/s3. */
+const PUSH = { quick: 16, most: 10.5, grows: 240 };
+const BRAKE = { quick: 20, most: 12.5, grows: 240 };
+/** Share of that somebody has in the air. */
+const AIRBORNE = 0.25;
+/** How quickly the chest turns to where the person wants to go, 1/s, and the fastest it turns, degrees a second. */
+const TURN = 13;
+const SPIN = 620;
+/** The same in the air, where there is nothing to push against. */
+const FLOATING = { turn: 5, spin: 200 };
+/** Somebody faster than this, in m/s, who wants to go back first brakes, half turned, and then turns round. */
+const PIVOT = 2;
+const HALF_TURNED = 35;
 /** Feet stay on the ground over drops up to this, so stairs and slopes do not turn into little falls. */
 const SNAP = 0.4;
 const EDGE = 4;
@@ -111,19 +148,54 @@ export class Walker {
   /** Radians the body leans to the right and forward. */
   leanSide = 0;
   leanForward = 0;
+  /** Degrees the feet go to the right of where the chest faces. */
+  aside = 0;
+  /** From 0 to 1 while the knees bend and push for a jump, and 0 again when the feet have left the ground. */
+  bends = 0;
+  /** How much of a run the last jump began with, 0 to 1, and the leg that swings ahead in it and comes down first. */
+  run = 0;
+  leftLeads = false;
+  /** How far through the air somebody is, 0 to 1, and how large a movement there is time and room for. */
+  flight = 0;
+  reach = 1;
+  /** From 0 to 1 while something stops the body or makes it slide along. The chest turns that way by itself then. */
+  rubs = 0;
+  /** The walls right ahead and beside: a wall is where x * wall.x + z * wall.z = wall.at, and more than that is before it. */
+  readonly walls: readonly [Side, Side] = [{ x: 0, z: 0, at: -Infinity }, { x: 0, z: 0, at: -Infinity }];
+  /** Jumps and falls that ended, and how fast the last one hit the ground. */
+  landings = 0;
+  impact = 0;
   /** True for one tick after being placed somewhere, or rescued from more than 1.5 m away. */
   teleported = false;
   /** Called when a foot lands: how hard (0 to 1.5) and which one. */
   onFoot: (strength: number, left: boolean) => void = () => {};
 
-  private jumpAsked = 0;
-  private slope = 0;
-  private sinceSlip = 10;
+  /** Metres to a wall ahead, as far as arms and legs reach. */
+  private free = Infinity;
   /** Whether the person is on or above a piece of furniture. */
   private raised = false;
   /** Where the person got stuck in the air, and for how many ticks they have been in the air without falling. */
   private readonly perch = { x: NaN, y: 0, z: 0 };
   private hangs = 0;
+  private jumpAsked = 0;
+  /** Ticks until the feet leave the ground, how many there were, and the `stride` at which they do. */
+  private wind = 0;
+  private winds = 1;
+  private leaves = 0;
+  /** Strides that the legs were behind at a landing that came early. They catch up in the next step. */
+  private late = 0;
+  /** What the velocity and the heading change by, in m/s2 and degrees a second, and the same for the lean. */
+  private ax = 0;
+  private az = 0;
+  private turning = 0;
+  private tipSide = 0;
+  private tipForward = 0;
+  /** Seconds the person has been standing. */
+  private stood = 10;
+  /** The `stride` at which a jump from here would end. */
+  private lands = 0;
+  private slope = 0;
+  private sinceSlip = 10;
   private ticks = 0;
   private safe = { x: 0, y: 0, z: 0 };
   /** Where the person was put down last. */
@@ -144,10 +216,15 @@ export class Walker {
     this.y = this.standAt(this.x, this.z, spot[2]);
     this.vx = this.vy = this.vz = this.speed = this.stumble = this.air = 0;
     this.leanSide = this.leanForward = this.slope = this.jumpAsked = this.ticks = 0;
-    this.sinceSlip = 10;
+    this.ax = this.az = this.turning = this.tipSide = this.tipForward = this.wind = this.aside = this.impact = 0;
+    this.bends = this.flight = this.late = this.rubs = 0;
+    this.free = Infinity;
     this.raised = false;
     this.perch.x = NaN;
     this.hangs = 0;
+    for (const wall of this.walls) wall.at = -Infinity;
+    this.stood = 10;
+    this.sinceSlip = 10;
     this.grounded = true;
     this.heading = heading;
     this.lookAround();
@@ -173,7 +250,7 @@ export class Walker {
 
   /** Stops at once, for countdowns and full panels. */
   halt(): void {
-    this.vx = this.vz = this.speed = 0;
+    this.vx = this.vz = this.ax = this.az = this.speed = this.turning = 0;
   }
 
   step(input: Input, limits: Limits): void {
@@ -186,17 +263,19 @@ export class Walker {
 
     this.steer(input, limits, snow, slip);
     this.jumpAsked = input.jump ? 0.12 : this.jumpAsked - TICK;
-    if (this.jumpAsked > 0 && this.air < 0.1 && this.vy <= 0) {
-      this.vy = JUMP;
-      this.grounded = false;
+    if (this.jumpAsked > 0 && this.air < 0.1 && this.vy <= 0 && !this.wind) {
+      this.bend();
       this.jumpAsked = 0;
-      this.onFoot(0.9, true);
     }
+    // Who runs over an edge in the last step leaves it there.
+    if (this.wind && (--this.wind === 0 || this.air > 0)) this.takeOff();
+    this.bends = this.wind ? 1 - this.wind / this.winds : 0;
     if (!this.grounded) this.vy -= GRAVITY * TICK;
     this.move();
     if (!this.obstacles.indoors) for (const vehicle of this.footing.traffic?.() ?? []) this.avoid(vehicle);
     this.obstacles.follow(this.x, this.y, this.z);
     this.lookAround();
+    if (this.speed > 0.05 || this.wind || !this.grounded) this.feel();
 
     if (this.speed > 4.3 && slip > 0.55 && this.sinceSlip > 4 && this.grounded && lucky(this.x, this.z)) {
       this.stumble = 1;
@@ -216,25 +295,88 @@ export class Walker {
     wanted *= 1 - 0.45 * this.stumble;
     wanted = Math.min(wanted, TOP_SPEED);
 
-    const dvx = EAST[angle & 255]! * wanted - this.vx;
-    const dvz = SOUTH[angle & 255]! * wanted - this.vz;
-    const change = Math.sqrt(dvx * dvx + dvz * dvz);
-    const grip = this.grounded ? (1 - 0.75 * slip) * (1 - 0.4 * this.stumble) : 0.25;
-    const most = (push > 0 ? 10 : 12) * grip * TICK;
-    const share = change > most ? most / change : 1;
-    const ax = (dvx * share) / TICK;
-    const az = (dvz * share) / TICK;
-    this.vx += dvx * share;
-    this.vz += dvz * share;
+    const [ex, ez] = [EAST[angle & 255]!, SOUTH[angle & 255]!];
+    const grip = this.grounded ? (1 - 0.75 * slip) * (1 - 0.4 * this.stumble) : AIRBORNE;
+    const { quick, most, grows } = wanted < Math.sqrt(this.vx * this.vx + this.vz * this.vz) - 0.01 ? BRAKE : PUSH;
+    // A spring that never overshoots pulls the velocity to the wanted one. Legs give it only so much force, and not at once.
+    let gx = (quick * quick * (ex * wanted - this.vx) - 2 * quick * this.ax) * TICK;
+    let gz = (quick * quick * (ez * wanted - this.vz) - 2 * quick * this.az) * TICK;
+    const change = Math.sqrt(gx * gx + gz * gz);
+    if (change > grows * TICK) [gx, gz] = [(gx / change) * grows * TICK, (gz / change) * grows * TICK];
+    this.ax += gx;
+    this.az += gz;
+    const force = Math.sqrt(this.ax * this.ax + this.az * this.az);
+    if (force > most * grip) [this.ax, this.az] = [(this.ax / force) * most * grip, (this.az / force) * most * grip];
+    this.vx += this.ax * TICK;
+    this.vz += this.az * TICK;
+    if (!push && this.vx * this.vx + this.vz * this.vz < 0.0009) this.vx = this.vz = this.ax = this.az = 0;
+
+    this.face(push > 0 ? (angle & 255) * (360 / 256) : null);
 
     // Leaning is only for show, but it needs the acceleration known here.
+    const angles = (this.heading * Math.PI) / 180;
+    const [fx, fz] = [Math.sin(angles), -Math.cos(angles)];
+    const pull = this.grounded ? 1 / 9.81 : 0;
+    const side = (this.az * fx - this.ax * fz) * pull;
+    const forward = (this.ax * fx + this.az * fz) * pull;
     const speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
-    const fx = speed > 0.2 ? this.vx / speed : 0;
-    const fz = speed > 0.2 ? this.vz / speed : 0;
-    const side = this.grounded ? (ax * -fz + az * fx) / 9.81 : 0;
-    const forward = this.grounded ? (ax * fx + az * fz) / 9.81 : 0;
-    this.leanSide += (clamp(side * 0.55, -0.3, 0.3) - this.leanSide) * 0.12;
-    this.leanForward += (clamp(forward * 0.25 + speed * 0.022, -0.2, 0.3) - this.leanForward) * 0.12;
+    this.tipSide += (144 * (clamp(side * 0.5, -0.28, 0.28) - this.leanSide) - 24 * this.tipSide) * TICK;
+    this.leanSide += this.tipSide * TICK;
+    this.tipForward += (144 * (clamp(forward * (forward > 0 ? 0.28 : 0.18) + speed * 0.022, -0.2, 0.3) - this.leanForward) - 24 * this.tipForward) * TICK;
+    this.leanForward += this.tipForward * TICK;
+  }
+
+  /** Begins a jump. */
+  private bend(): void {
+    const { speed, stride } = this;
+    this.feel();
+    this.reach = this.room();
+    this.run = clamp((speed - 0.8) / 3.2, 0, 1);
+    this.wind = CROUCH;
+    this.leaves = stride;
+    if (speed > 1) {
+      const rate = (TICK * speed) / strideLength(speed);
+      const [first, last] = [0, 1].map((i) => PUSHES[0][i]! + (PUSHES[1][i]! - PUSHES[0][i]!) * this.run) as [number, number];
+      const soon = stride + LAST_STEP[0] * rate;
+      const since = ((soon * 2) % 1) / 2;
+      // Later than that the leg behind is in the air already, and the next one has to come down first.
+      this.leaves = since >= first && since <= last ? soon : soon - since + first + (since > last ? 0.5 : 0);
+      this.wind = clamp(Math.ceil((this.leaves - stride) / (rate * HURRY)), ...LAST_STEP);
+    }
+    this.winds = this.wind;
+    this.leftLeads = Math.floor(this.leaves * 2) % 2 === 1;
+  }
+
+  private takeOff(): void {
+    // Who runs up a slope is on the way up already.
+    this.vy = JUMP + (RUN_UP + clamp(this.slope, 0, 0.5) * 0.7) * this.speed;
+    this.grounded = false;
+    if (this.run) this.stride = this.leaves;
+    this.lands = Math.floor(this.leaves * 2) / 2 + 0.5 + TOUCH;
+    this.onFoot(0.9, !this.leftLeads);
+  }
+
+  /** Turns the chest towards a compass direction, or lets a turn run out. */
+  private face(wish: number | null): void {
+    const speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
+    const way = speed > 0.05 ? (Math.atan2(this.vx, -this.vz) * 180) / Math.PI : this.heading;
+    let aim = wish ?? this.heading;
+    if (wish !== null && speed > PIVOT) {
+      const back = turn(way, wish);
+      // Straight back both sides are as good: stay with the one the turn began on.
+      const side = Math.abs(back) > 170 && this.turning ? Math.sign(this.turning) : Math.sign(back);
+      if (Math.abs(back) > 100) aim = way + side * HALF_TURNED;
+    }
+    // Along a wall one looks where one goes, and not into it.
+    aim += turn(aim, way) * this.rubs * clamp((speed - 0.3) / 0.5, 0, 1);
+    let gap = turn(this.heading, aim);
+    // Half way round both ways are equally long: go on the way it turns already.
+    if (Math.abs(gap) > 150 && gap * this.turning < 0) gap += 360 * Math.sign(this.turning);
+    const [quick, most] = this.grounded ? [TURN, SPIN] : [FLOATING.turn, FLOATING.spin];
+    this.turning = clamp(this.turning + (quick * quick * gap - 2 * quick * this.turning) * TICK, -most, most);
+    this.heading = (this.heading + this.turning * TICK + 360) % 360;
+    const aside = speed > 0.3 ? clamp(turn(this.heading, way), -60, 60) * Math.min(speed, 1) : 0;
+    this.aside += (aside - this.aside) * 0.25;
   }
 
   private move(): void {
@@ -260,12 +402,16 @@ export class Walker {
     this.z = clamp(this.z + moved.z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
     const y = this.y + moved.y;
     const room = this.roomBelow(this.x, this.z, y);
-    let floor = Math.max(room ?? this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP, room !== null));
+    let floor = this.floorUnder(this.x, this.z, y, SNAP, room);
     this.raised = room !== null && floor > room;
     if (Math.abs(this.x - this.perch.x) + Math.abs(this.z - this.perch.z) < 0.03) floor = Math.max(floor, this.perch.y);
 
-    if (this.grounded ? floor >= y - SNAP : floor >= y) {
-      if (!this.grounded) this.land();
+    if (!this.grounded && this.vy > 0 && floor >= y && moved.y > this.vy * TICK * 0.5) {
+      // On the way up over a step: a foot brushes it, and the jump goes on from there.
+      this.y = floor;
+      this.air += TICK;
+    } else if (this.grounded ? floor >= y - SNAP : floor >= y) {
+      if (!this.grounded) this.land(wantedStep / TICK);
       this.y = floor;
       this.vy = 0;
       this.air = 0;
@@ -286,15 +432,19 @@ export class Walker {
     const stepZ = this.z - fromZ;
     const step = Math.sqrt(stepX * stepX + stepZ * stepZ);
     // Running into something takes the speed away, sliding along it keeps the rest.
+    const [ox, oz] = [stepX - this.vx * TICK, stepZ - this.vz * TICK];
+    const off = Math.sqrt(ox * ox + oz * oz);
+    if (off > RUB) Object.assign(this.walls[1], { x: ox / off, z: oz / off, at: -1e6 });
+    // It lets go of the body for a tick now and then, and there is none to feel in the air.
+    if (this.grounded) this.rubs += (Number(off > RUB) - this.rubs) * (off > RUB ? 0.25 : 0.06);
     if (step < wantedStep * 0.98) {
       this.vx = stepX / TICK;
       this.vz = stepZ / TICK;
+      this.ax = this.az = 0;
     }
     this.speed = step / TICK;
     if (this.grounded && step > 0.002) this.slope += (clamp((this.y - fromY) / step, -1, 1) - this.slope) * 0.08;
-    this.count(step);
-    if (this.speed > 0.25) this.heading += turn(this.heading, (Math.atan2(stepX, -stepZ) * 180) / Math.PI) * 0.18;
-    this.heading = (this.heading + 360) % 360;
+    this.count(step, floor);
   }
 
   /**
@@ -395,6 +545,11 @@ export class Walker {
     return floor;
   }
 
+  /** What the feet come to stand on: the floor of the room or the ground, or something on it, at most `depth` below them. */
+  private floorUnder(x: number, z: number, y: number, depth: number, room = this.roomBelow(x, z, y)): number {
+    return Math.max(room ?? this.footing.heightAt(x, z), this.obstacles.deckUnder(x, y, z, depth, room !== null));
+  }
+
   /** Updates what depends on being inside. */
   private lookAround(): void {
     const inside = this.roomBelow(this.x, this.z, this.y) !== null;
@@ -402,19 +557,94 @@ export class Walker {
     this.indoors = inside || this.footing.roofedAt(this.x, this.z);
   }
 
-  private land(): void {
+  private land(speed: number): void {
     const fall = -this.vy;
     if (fall > 5) this.stumble = Math.min(1, fall / 9);
-    this.onFoot(Math.min(1.5, 0.5 + fall / 6), false);
+    this.landings++;
+    this.flight = 0;
+    this.impact = fall;
+    // A runner comes down on the next foot, somebody who stood on both.
+    const left = Math.floor(this.lands * 2) % 2 === 0;
+    if (speed > 1) this.late = this.lands - this.stride;
+    this.onFoot(Math.min(1.5, 0.5 + fall / 6), left);
   }
 
-  private count(step: number): void {
+  private count(step: number, floor: number): void {
     this.distance += step;
-    if (!this.grounded) return;
+    if (!this.grounded) return this.fly(floor);
+    // From standing the first step is one that is half made: a foot leaves the ground at once.
+    if (this.speed < 0.05) this.stood += TICK;
+    else {
+      if (this.stood > 0.3) this.stride = Math.ceil(this.stride * 2) / 2 + 0.2;
+      this.stood = 0;
+    }
     const before = Math.floor(this.stride * 2);
-    this.stride += step / strideLength(this.speed);
+    // The last step before a jump ends on the leg that pushes.
+    this.stride += this.wind && this.run ? (this.leaves - this.stride) / (this.wind + 1) : step / strideLength(this.speed);
+    this.stride += this.late * 0.25;
+    this.late *= 0.75;
     const now = Math.floor(this.stride * 2);
     if (now !== before) this.onFoot(0.35 + this.speed * 0.13, now % 2 === 0);
+    if (this.wind) return;
+    // Somebody who runs off a ledge goes on in the step they are in.
+    this.lands = Math.floor(this.stride * 2 + 0.3) / 2 + 0.5 + TOUCH;
+    this.leftLeads = Math.floor(this.lands * 2) % 2 === 0;
+    this.run = clamp((this.speed - 0.8) / 3.2, 0, 1);
+  }
+
+  /** Feels for walls: in the direction of the chest, and where the body last rubbed along one. */
+  private feel(): void {
+    const { x, y, z, obstacles, walls: [ahead, beside] } = this;
+    const angle = (this.heading * Math.PI) / 180;
+    const find = (wall: Side, dx: number, dz: number, max: number) => {
+      const hit = obstacles.wallTowards(x, y + 0.9, z, dx, dz, max);
+      // The ball has 0.2 m. It touches a wall that stands at an angle with its side.
+      if (hit) Object.assign(wall, { x: hit.x, z: hit.z, at: (x + dx * hit.far) * hit.x + (z + dz * hit.far) * hit.z - 0.2 });
+      else wall.at = -Infinity;
+      return hit ? hit.far + 0.2 : Infinity;
+    };
+    this.free = find(ahead, Math.sin(angle), -Math.cos(angle), ARM);
+    if (beside.at > -Infinity) find(beside, -beside.x, -beside.z, BESIDE);
+  }
+
+  /** Share of a full swing that arms and legs have room for before the next wall. */
+  private room(): number {
+    return clamp((this.free - 0.55) / 0.75, 0.15, 1);
+  }
+
+  /** Works out when the feet will touch the ground again. The legs go on to the next footfall and are there when the ground is. */
+  private fly(floor: number): void {
+    const { x, y, z, vy } = this;
+    let { vx, vz } = this;
+    // Whoever flies against a wall goes on along it, and does not come down on what is in it.
+    for (const wall of this.walls) {
+      const into = vx * wall.x + vz * wall.z;
+      if (into >= 0 || x * wall.x + z * wall.z - wall.at > PERSON.radius + 0.1) continue;
+      vx -= into * wall.x;
+      vz -= into * wall.z;
+    }
+    const until = (level: number) => (vy + Math.sqrt(Math.max(vy * vy + 2 * GRAVITY * (y - level), 0))) / GRAVITY;
+    let left = until(Math.min(floor, y));
+    // On the way there it may be higher or lower than here: on stairs, off a ledge, up a bank.
+    const most = y + PERSON.step + (vy > 0 ? (vy * vy) / (2 * GRAVITY) : 0);
+    for (let k = 1; k <= GUESSES; k++) {
+      const t = (left * k) / GUESSES;
+      const [toX, toZ] = [x + vx * t, z + vz * t];
+      const there = this.floorUnder(toX, toZ, y, 1.5);
+      // On the way up a foot only brushes the edge of a step.
+      if (there > most || vy > GRAVITY * t) continue;
+      if (there >= y + (vy - (GRAVITY / 2) * t) * t) {
+        left = Math.min(until(there), t);
+        break;
+      }
+      if (k === GUESSES) left = until(there);
+    }
+    // A bumped head makes the way short all of a sudden, the legs still need their time.
+    this.flight = clamp(this.air / Math.max(this.air + left, TICK), this.flight, Math.min(this.flight + 0.08, 1));
+    this.stride += Math.min((this.lands - this.stride) * Math.min(TICK / Math.max(left, TICK), 1), 0.05);
+    // None swings far in a little drop.
+    const reach = clamp((this.air + left) / 0.5, 0, 1.1) * this.room();
+    this.reach = this.air > 2 * TICK ? this.reach + (reach - this.reach) * 0.2 : reach;
   }
 
   /** Remembers good ground, and gets the person out if they are ever stuck in something or below the ground. */

@@ -209,6 +209,18 @@ export class Obstacles {
     return hit ? hit.time_of_impact : max;
   }
 
+  /** How far that ball can travel in a level direction, and the level direction out of the wall that it meets. Null when it meets none. */
+  wallTowards(x: number, y: number, z: number, dx: number, dz: number, max: number): { far: number; x: number; z: number } | null {
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: 0, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? FOR_ROOMS : FOR_CAMERA);
+    if (!hit) return null;
+    const { x: nx, z: nz } = hit.normal1;
+    const level = Math.sqrt(nx * nx + nz * nz);
+    // An edge from above or below counts as a wall right ahead.
+    if (level < 0.5) return { far: hit.time_of_impact, x: -dx, z: -dz };
+    const out = nx * dx + nz * dz > 0 ? -level : level;
+    return { far: hit.time_of_impact, x: nx / out, z: nz / out };
+  }
+
   /** The first outer wall in a level direction: how far it is, and whether its inner side is what one sees. */
   facade(x: number, y: number, z: number, dx: number, dz: number, max: number): { far: number; inner: boolean } | null {
     const hit = this.physics.castRay(new RAPIER.Ray({ x, y, z }, { x: dx, y: 0, z: dz }), max, false, undefined, groups(0x7fff, WALL));
