@@ -155,6 +155,8 @@ const inside = (words) => `zz ${words} zz`;
 const says = (p, text) => p.waitForFunction((t) => document.querySelector("#surface").textContent.includes(t), text);
 /** The evening is there, and nothing of the picture before it is left. */
 const evening = (p) => p.waitForFunction(() => { const sky = document.querySelector(".evening canvas.on"); return sky && getComputedStyle(sky).opacity === "1"; }, null, { timeout: 30000 });
+/** Whether something can only be seen by scrolling. With letters twice as large that is how it should be. */
+const below = (p, what) => p.locator(what).evaluate((e) => parseFloat(getComputedStyle(document.documentElement).fontSize) < 20 && e.getBoundingClientRect().bottom > innerHeight);
 /** The button that leads on, which comes when an answer has its level. */
 const onward = (p) => p.locator(".foot .press:enabled");
 /** The whole of today's round with invented players, on a line that breaks once: the pages before it, one answer for every level, the end and the board. */
@@ -166,7 +168,9 @@ FLOWS.ranked = async (p, see) => {
     wishes.set(near.asked, near.name);
   }
   await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await p.waitForFunction(() => document.querySelector(".evening .first").naturalWidth); await see("start");
-  await press(p, "How to play"); await says(p, "Hidden gem"); await see("rules"); await press(p, "Back"); await says(p, "Six questions"); await press(p, "Start");
+  await press(p, "How to play"); await says(p, "Hidden gem"); await see("rules");
+  if (await below(p, ".levels")) throw new Error("the levels run off the page");
+  await press(p, "Back"); await says(p, "Six questions"); await press(p, "Start");
   for (let door = 1; door <= 6; door++) {
     const right = wishes.get(await question(p, door)), top = () => p.locator("#asked").evaluate((e) => Math.round(e.getBoundingClientRect().top));
     if (door === 1) {
@@ -185,6 +189,7 @@ FLOWS.ranked = async (p, see) => {
     await see(door === 6 ? "skipped" : await p.locator(".result").getAttribute("data-level")); await onward(p).click();
   }
   await says(p, " so far."); await p.waitForTimeout(1200); await see("end");
+  if (await below(p, ".end .ways")) throw new Error("the buttons at the end are below the view");
   await toBoard(p); await says(p, "Show the name on the board?"); await see("asked"); await press(p, "Yes"); await says(p, "On the board you are"); await p.waitForTimeout(600);
   // The board is new every quarter of an hour: the first of these runs finds itself on it, the next ones came after it was made.
   await p.waitForFunction(() => /\(you\)|You are \d+\w+ of \d+ with \d+\. The board shows it in \d+ min\./.test(document.querySelector("#surface").textContent));
