@@ -106,6 +106,8 @@ export interface Door {
   az: number;
   width: number;
 }
+/** Metres from a road beyond which its curbs change less than a centimetre. */
+const CURBS = 3;
 /** Metres kept free of blown snow in front of a door. */
 const SWEPT = 1.7;
 
@@ -204,17 +206,7 @@ export class Tiles {
         }
       }
     }
-    for (const { x, z, ax, az, width } of this.doors.get(p.key) ?? []) {
-      for (let i = 0; i < n * n; i++) {
-        const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
-        const out = dx * ax + dz * az;
-        if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + 0.7) continue;
-        // The points in the wall too: between a 0 there and the points before it, the wedge along walls would rise at the sill.
-        if (data[i * 4 + 2]! >= -WALL * UNITS) data[i * 4 + 2] = -WALL * UNITS;
-        // Somebody shovels here, also where the paving ends beside the door.
-        data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, 0.4 * UNITS);
-      }
-    }
+    for (const door of this.doors.get(p.key) ?? []) sweep(data, p, door);
     const holes = this.holes.get(p.key) ?? [];
     for (let k = 0; k < holes.length; k += 3) {
       const [x, z, radius] = [holes[k]!, holes[k + 1]!, holes[k + 2]!];
@@ -280,6 +272,19 @@ export class Tiles {
     const flights = this.steps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? this.steps : null;
     const cut = ramps?.boxes.some(([l, t, r, b]) => l < x1 && r > p.x0 && t < z1 && b > p.z0) ? ramps : null;
     return sunk.map((d, i) => Math.max(clamp01(d / 0.4) * SINK, Math.max(clamp01((3 - rail[i]!) / 0.4) * TRENCH, clamp01((4.4 - rail[i]!) / 1.2) * SHOULDER) * clamp01(-gravel[i]! / 0.4), gravel[i]! > 0 ? clamp01((2.9 - rail[i]!) / 0.9) * DISH : 0, ...[cut, flights].map((g) => g?.depth(p.x0 + (i % p.n) * p.cell, p.z0 + Math.floor(i / p.n) * p.cell) ?? 0)));
+  }
+}
+
+/** Somebody shovels a place before a door, also where the paving ends beside it, and feet keep blown snow off it. */
+function sweep(data: Int16Array, { n, cell, x0, z0 }: Points, { x, z, ax, az, width }: Door): void {
+  for (let i = 0; i < n * n; i++) {
+    const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
+    const out = dx * ax + dz * az;
+    if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + 0.7) continue;
+    data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, 0.4 * UNITS);
+    // Feet share a number with the curbs, which need it near a road. There the wall counts as far away instead.
+    if (data[i * 4 + 3]! <= 0 || data[i * 4]! < -CURBS * UNITS) data[i * 4 + 3] = -UNITS;
+    else if (data[i * 4 + 2]! >= -WALL * UNITS) data[i * 4 + 2] = -WALL * UNITS;
   }
 }
 

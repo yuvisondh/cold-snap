@@ -393,8 +393,8 @@ export function hills(x: number, z: number): number {
 }
 
 /** Metres of snow on the ground. The same sums as `snowOn` in ground.ts. */
-export function lying(s: { low: number; clear: number; wall: number; curb: number; sink?: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
-  const { sink = 0 } = s;
+export function lying(s: { low: number; clear: number; wall: number; curb: number; sink?: number; trodden?: number }, snow: number, lumps: number, slow: number, clods: number, drift = 0, trail = 0, fresh = 0.5): number {
+  const { sink = 0, trodden = 0 } = s;
   const edge = s.clear + lumps * 0.16 + slow * 0.12 + fresh * clods * 0.22;
   const open = smooth(-s.clear - 0.5);
   const thin = 1 - 0.6 * smooth(sink / SHOULDER) * smooth((0.6 - sink) / 0.3);
@@ -407,8 +407,8 @@ export function lying(s: { low: number; clear: number; wall: number; curb: numbe
   // Plough bank along the gutter, open at ramps and driveways.
   const full = Math.max(s.curb * 2 - 1, 0);
   const road = pushed * (0.75 + 0.55 * lumps) * hump((s.low - 0.25 - 0.25 * slow) / 0.95) * smooth(full * 1.6 - 0.5) * (1 - 0.6 * trail);
-  // Wedge the wind leaves on paving along walls, here and there. Below a roof the distance is 0 and nothing lies.
-  const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3);
+  // Wedge the wind leaves on paving along walls, here and there, but not where people walk. Below a roof the distance is 0 and nothing lies.
+  const wedge = 1.15 * snow * smooth(s.wall / 0.05) * smooth(s.clear / 0.3) * smooth(1 - s.wall / (1.05 + 0.6 * lumps)) * smooth((slow + 0.12) / 0.3) * (1 - trodden);
   return Math.max(lawn + walk + wedge, road) - 0.03;
 }
 
