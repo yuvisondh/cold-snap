@@ -51,6 +51,15 @@ try {
       };
     }, people);
     if (!(await settled(page, 20000))) console.log(`${id} ${season}: still loading after 20 s`);
+    // Trains may come, cars and buses not: they stop in front of the station.
+    if (also === "vehicles") {
+      await page.evaluate(() => {
+        const { traffic, buses, parked } = window.vehicles;
+        traffic.update = () => {};
+        for (const list of [traffic.cars, buses.list, parked()]) list.length = 0;
+      });
+      await page.waitForTimeout(300);
+    }
     const image = sharp(await page.screenshot({ type: "png", timeout: 60000 }));
     const { size } = await (folder ? image.jpeg({ quality: 86 }).toFile(`${folder}/${id}-${season}.jpg`)
       : image.resize(wide ? 840 : 480, 360).webp({ quality: 74 }).toFile(`web/public/${wide ? "start" : "pictures"}/${id}-${season}.webp`));
