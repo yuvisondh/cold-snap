@@ -445,11 +445,14 @@ def doorsteps(height):
 
 
 SILL = 0.05  # metres: the doorstep every entrance has
+STEP = [v.ravel() for v in np.meshgrid([0.05, 0.25, 0.45, 0.7], [-1.3, -0.65, 0, 0.65, 1.3])]  # metres out and aside: under a drawn doorstep
+UNDER = 0.03, 0.12  # metres below the sill between which the ground lies there
 
 
 def to_sills(lift):
-    """Grid points around public doors with more than a doorstep in front: solved so that the ground is no lower than an even
-    slope from the sill to where it lies 6 m out (least squares). Points behind the wall, where no ground shows, move most."""
+    """Grid points around public doors, solved so that the ground is no lower than an even slope from the sill to where it lies 6 m
+    out, where there is more than a doorstep in front, and nowhere over the doorstep (least squares). Points behind the wall, where
+    no ground shows, move most."""
     meta, grid, ground = smoothed(lift)
     built = lay_ground.buildings().difference(lay_ground.outdoors())
     drawn = built.union(plaza()[0])  # Models draw the floor in front of doors between two buildings and on that plaza.
@@ -458,9 +461,14 @@ def to_sills(lift):
         spot = lambda o, s: (d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s)  # noqa: B023, E731
         low = d["y"] - ground(*spot(0.1, 0))
         far = min(ground(*spot(6, 0)), d["y"] - SILL)
-        if not SILL + 0.02 < low < 0.3 or d["y"] - SILL - far > 6 / 12 or drawn.contains(Point(spot(1.2, 0))):
-            continue  # Or the land itself is steeper than 1:12 there.
+        # Not where the land itself is steeper than 1:12.
+        rises = SILL + 0.02 < low < 0.3 and d["y"] - SILL - far <= 6 / 12 and not drawn.contains(Point(spot(1.2, 0)))
+        sinks = bool((ground(*spot(*STEP)) > d["y"] - UNDER[0] + 0.015).any())
+        if not rises and not sinks:
+            continue
         o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, 8.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
+        step = np.arange(len(o) + len(STEP[0])) >= len(o)
+        o, s = np.concatenate([o, STEP[0]]), np.concatenate([s, STEP[1]])
         x, z = spot(o, s)
         share = shares(meta, x, z)
         points = np.unique(np.concatenate([at for _, at in share]))
@@ -471,9 +479,19 @@ def to_sills(lift):
         stiff = np.where(shapely.contains_xy(built, px, pz), 0.1, 0.35)
         now = grid.flat[points]
         slope = d["y"] - SILL + (far - d["y"] + SILL) * o / 6
-        goal = np.where(o < 6, np.maximum(slope - sums @ now, 0), 0)
-        change = np.linalg.lstsq(np.vstack([sums, np.diag(stiff)]), np.concatenate([goal, np.zeros(len(points))]), rcond=None)[0]
-        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if by > 0.01]
+        goal = np.where((o < 6) & rises, np.maximum(slope - sums @ now, 0), 0)
+        heavy = np.where(step, 0, 1 if rises else np.where(o < 2.2, 0.3, 1))
+        change = np.zeros(len(points))
+        for _ in range(12 if sinks else 1):
+            if sinks:  # Whatever lies too high or too low under the doorstep pulls, until nothing changes any more.
+                at = sums @ (now + change) - d["y"]
+                high, deep = step & (at > -UNDER[0] - 0.001), step & (at < -UNDER[1] + 0.001) & (abs(s) < 1)
+                goal[step] = (d["y"] - np.where(deep, UNDER[1], UNDER[0]) - sums @ now)[step]
+                heavy[step] = np.where(high | deep, 3, 0)[step]
+            was, change = change, np.linalg.lstsq(np.vstack([sums * heavy[:, None], np.diag(stiff)]), np.concatenate([goal * heavy, np.zeros(len(points))]), rcond=None)[0]
+            if abs(change - was).max() < 0.001:
+                break
+        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if (abs(by) if sinks else by) > 0.01]
     return out
 
 

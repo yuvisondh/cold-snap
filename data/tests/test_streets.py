@@ -524,6 +524,17 @@ def test_the_ground_meets_the_sill_of_every_public_door():
     assert not off, off
 
 
+def test_no_ground_lies_over_the_doorstep_of_a_public_door():
+    """Doorsteps are drawn at the sill, 0.6 m deep and 2.34 m wide. The one of Social Sciences was half sunk into the land."""
+    over = []
+    for d in lay_ground.public_doors():
+        o, s = (v.ravel() for v in np.meshgrid([0.1, 0.35, 0.6], [-1.17, -0.6, 0, 0.6, 1.17]))
+        by = ground_at(d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s).max() - d["y"]
+        if by > 0:
+            over.append((d["place"], round(d["x"], 1), round(d["z"], 1), round(float(by), 3)))
+    assert not over
+
+
 def test_the_ground_under_the_tracks_is_the_survey():
     meta = json.loads((DATA / "city" / "terrain.json").read_text())
     tracks = union_all([LineString(t["points"]) for t in json.loads((DATA / "osm" / "rail.json").read_text())["tracks"]]).buffer(7)
