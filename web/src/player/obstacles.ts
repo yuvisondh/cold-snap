@@ -15,12 +15,15 @@ const URGENT = 9;
 /** Cell size of the lookup tables. */
 const HASH = 16;
 
-const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32, ROOM = 64;
+const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32, ROOM = 64, FURNITURE = 128;
 const groups = (member: number, hits: number) => (member << 16) | hits;
 const FOR_WALKING = groups(0x7fff, WALL | POST | THING);
 const FOR_CAMERA = groups(0x7fff, WALL | THING);
-const FOR_ROOMS = groups(0x7fff, THING | ROOM);
+const FOR_ROOMS = groups(0x7fff, THING | ROOM | FURNITURE);
 const FOR_DECKS = groups(0x7fff, THING);
+const FOR_FURNITURE = groups(0x7fff, FURNITURE);
+/** What the kinds of `userData.collider` count as, when they are not simply things. */
+const MEMBER: Record<string, number> = { wall: WALL, room: ROOM, furniture: FURNITURE };
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
 
@@ -68,6 +71,7 @@ type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
  *   "hull" its convex outline,
  *   "wall" its triangles, but like City walls ignored while the person is in a modelled interior,
  *   "room" its triangles, only while the person is in a modelled interior, so tunnel walls do not stop anybody on the lawn,
+ *   "furniture" the same, and people can stand on it,
  *   "push" a light object that can be knocked over, with `userData.mass` in kg (InstancedMesh only).
  * `userData.away = true` takes the whole mesh out, such as benches in winter. It may change at any time.
  */
@@ -106,6 +110,8 @@ export class Obstacles {
 
   private constructor(private readonly source: Source, ways: Ways, skip: string[], fronts?: Fronts) {
     this.physics.timestep = 1 / 60;
+    // Who comes down on the edge of something with less than the feet slides off it.
+    this.controller.setMinSlopeSlideAngle(Math.asin((this.footBall.radius / PERSON.radius) * 0.95));
     this.sweepShape = this.physics.createCollider(RAPIER.ColliderDesc.capsule(HALF, PERSON.radius).setCollisionGroups(0));
     this.person = this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.physics.createCollider(
@@ -189,11 +195,11 @@ export class Obstacles {
     return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, walks ? this.wide : this.slim, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING) !== null;
   }
 
-  /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. */
-  deckUnder(x: number, y: number, z: number, depth: number): number {
+  /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. In a `room` only furniture counts. */
+  deckUnder(x: number, y: number, z: number, depth: number, room = false): number {
     const radius = this.footBall.radius;
     const from = y + PERSON.step + radius;
-    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, FOR_DECKS);
+    const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, room ? FOR_FURNITURE : FOR_DECKS);
     return hit ? from - radius - hit.time_of_impact : -Infinity;
   }
 
@@ -326,7 +332,7 @@ export class Obstacles {
         minX: outer.min.x, maxX: outer.max.x, minZ: outer.min.z, maxZ: outer.max.z, mesh,
         load: () => kind === "push" && instanced
           ? this.loadLight(mesh, i)
-          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(kind === "wall" ? WALL : kind === "room" ? ROOM : THING, LIGHT)))] },
+          : { colliders: [this.physics.createCollider(shapeOf(geometry, matrix, kind).setCollisionGroups(groups(MEMBER[kind] ?? THING, LIGHT)))] },
       });
     }
     return items;
@@ -344,7 +350,7 @@ export class Obstacles {
     );
     this.physics.createCollider(
       RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setMass(mesh.userData.mass ?? 4).setFriction(0.7).setRestitution(0.15)
-        .setCollisionGroups(groups(LIGHT, WALL | POST | THING | LIGHT | BODY | GROUND | ROOM)),
+        .setCollisionGroups(groups(LIGHT, WALL | POST | THING | LIGHT | BODY | GROUND | ROOM | FURNITURE)),
       body,
     );
     return { colliders: [], light: { body, mesh, index, scale, offset: middle.negate(), ground: null, groundX: 0, groundZ: 0 } };

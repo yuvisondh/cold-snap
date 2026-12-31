@@ -92,6 +92,8 @@ export interface World {
   platform: Platform | null;
   /** People on a crossing or about to step onto one, for drivers to stop for; refilled every frame. Owner: crowd. */
   walkers: { x: number; z: number }[];
+  /** The visitor and everybody within 90 m of them, for doors to open; refilled every frame. Owner: crowd. */
+  people: { x: number; z: number }[];
   /** Lamp light sources. Colour is linear and includes strength: irradiance = colour / distance². Owner: streets. */
   lamps: { x: number; y: number; z: number; colour: [number, number, number] }[];
 }
@@ -178,6 +180,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     doors: [],
     platform: null,
     walkers: [],
+    people: [],
     lamps: [],
   };
 }

@@ -167,6 +167,31 @@ test("a train rings on arrival, opens and closes its doors, and hums away", () =
   expect(heard.get("rail")!).toBeLessThan(sizeOf(80));
 });
 
+test("doors of buildings sound as they are seen: the bar, the closer, and the click only when the leaves are shut", () => {
+  const swing = { door: { x: 22, y: 0, z: 17 } };
+  const shown = [{ swing, open: 0 }];
+  world.indoor = { swings: shown } as unknown as NonNullable<Heard["indoor"]>;
+  const doors = () => studio.begun.filter(({ name }) => name.startsWith("door")).map(({ name }) => name);
+  /** Leaves that open in 0.8 s and shut in 2.4 s, as in interiors/doors.ts. */
+  const go = (seconds: number, wanted: boolean) => listen(seconds, airs.july!, () => { shown[0]!.open = Math.min(Math.max(shown[0]!.open + (wanted ? 1 / 0.8 : -1 / 2.4) / 60, 0), 1); });
+  go(1, false);
+  expect(doors()).toEqual([]);
+  go(3, true);
+  expect(doors()).toEqual(["doorswing"]);
+  go(1.2, false);
+  expect(doors()).toEqual(["doorswing", "doorcloser"]);
+  // Somebody comes back before the door is shut.
+  go(2, true);
+  go(2.6, false);
+  expect(doors()).toEqual(["doorswing", "doorcloser", "doorswing", "doorcloser", "doorlatch"]);
+  // One that stands open when it comes into sight, and one far away, say nothing.
+  shown.push({ swing: { door: { x: 21, y: 0, z: 16 } }, open: 1 }, { swing: { door: { x: 60, y: 0, z: 17 } }, open: 0 });
+  listen(1, airs.july!);
+  shown[2]!.open = 0.5;
+  listen(1, airs.july!);
+  expect(doors().length).toBe(5);
+});
+
 test("beside open train doors the road steps back by 3 to 4 dB, and returns", () => {
   stand(437, -212);
   const traffic = () => (20 * Math.log10(studio.heard().get("traffic")!)) / 0.55;

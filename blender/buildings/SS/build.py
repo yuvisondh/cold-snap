@@ -15,8 +15,9 @@ def spot(s, t):
     return CORNER[0] + ACROSS[0] * s + ALONG[0] * t, CORNER[1] + ACROSS[1] * s + ALONG[1] * t
 
 
-def frames(b, wall, door):
-    """The grid of one long side. Every window pair sits in a precast frame of its own, with a dark joint around it."""
+def frames(b, wall, aside):
+    """The grid of one long side. Every window pair sits in a precast frame of its own, with a dark joint around it.
+    `aside`: how far the first bay at the ground gives way to the door in it. The second bay is that much narrower."""
     wall.material = FRAME
     base, *rows, band = wall.cell.rows(FIRST - wall.bottom, *[STOREY] * (ROWS - 1), STOREY * 1.24, None)
     base.fill()
@@ -27,20 +28,20 @@ def frames(b, wall, door):
         if b.level:
             row.openings(bay / 2, 1.0, h, 0.4, GLASS, BAR, recess=0.5, per_bay=1)
             continue
-        for i, cell in enumerate(row.bays(bay)):
+        if k == 0 and aside:
+            end, *cells = row.cols(aside, bay, bay - aside, *["1x"] * (BAYS - 2))
+            end.fill()
+        else:
+            cells = row.bays(bay)
+        for cell in cells:
             frame = cell.hole(cell.w - 0.07, cell.h - 0.07, material=DARK)
             if not frame.w:
                 continue
-            inner = frame.hole(2.66, h, 0.36).recess(0.5, slope=0.3, splay=0.13)
+            inner = frame.hole(min(2.66, cell.w - 0.67), h, 0.36).recess(0.5, slope=0.3, splay=0.13)
             left, post, right = inner.cols(None, 0.42, None)
             post.fill()
             for side in (left, right):
-                if k == 0 and i in door and side is left:
-                    leaf, above = side.rows(2.3, None)
-                    leaf.fill(DARK)
-                    above.window(GLASS, BAR, bar=0.06, inset=0)
-                else:
-                    side.window(GLASS, BAR, rows=(2, 1), bar=0.06, inset=0)
+                side.window(GLASS, BAR, rows=(2, 1), bar=0.06, inset=0)
     if b.level == 0:
         # The frames are thicker at their feet: a lip under every row catches the light.
         for row in rows[1:]:
@@ -122,7 +123,7 @@ def build(b):
 
     for wall in tower.walls:
         if wall.width > 40:
-            frames(b, wall, (0,) if wall.facing == "NE" else ())
+            frames(b, wall, 0.7 if wall.facing == "NE" else 0)
         elif wall.width > 20:
             solar(b, wall, wall.facing in ("SE", "S"))
             if wall.facing in ("SE", "S"):

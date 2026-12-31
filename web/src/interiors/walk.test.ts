@@ -4,10 +4,11 @@ import { isIndoors, STATION, type Nav } from "../nav";
 import { lineOf } from "../nav/graph";
 import { hasReached } from "../nav/reached";
 import { BESIDE } from "../nav/walks.testkit";
-import { campus, nav, terrain } from "../player/walkers.testkit";
+import { campus, nav, paths, terrain } from "../player/walkers.testkit";
 import { Follow } from "../player/route";
 import { STAND, type Walker } from "../player/walker";
 import { liftDoors, Lifts, WAIT } from "./lifts";
+import { Lines } from "./lines";
 import { Edge, Floors, heightOf, sight, type Plan } from "./plan";
 import { Shell } from "./shell";
 import { solidsOf } from "./solids";
@@ -19,7 +20,7 @@ const heights = new Map(plan.nodes);
 let walker: Walker;
 
 beforeAll(async () => {
-  const shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
+  const shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0, lines: new Lines(paths) });
   ({ walker } = await campus({ floorAt: floors.floorAt, solids: solidsOf(plan, shell.blocks()) }));
 }, 60000);
 

@@ -196,6 +196,32 @@ def test_outdoor_lines_enter_buildings_through_the_middle_of_a_door():
     assert len(left) <= 2  # a stub at MSC and one at ST end in a room without a door
 
 
+@pytest.mark.parametrize("guess, ways, goes", [(True, 2, True), (True, 1, True), (False, 2, False)])
+def test_a_guessed_end_follows_its_door_along_the_wall(guess, ways, goes):
+    """One that the map has stays where it is, as long as a way goes on from there."""
+    nodes = [{"x": 2, "z": 0}, {"x": 9, "z": -9}, {"x": -9, "z": -9}]
+    edges = [{"a": 0, "b": 1, "m": 11.4}, {"a": 2, "b": 0, "m": 14.21}][:ways]
+    end = {"node": 0, "kind": "yes", "wall": [2, 0], "facing": 0} | ({"guess": True} if guess else {})
+    door = {"kind": "door", "x": 0, "z": 0, "ax": 0, "az": -1}
+    door_lines.to_doors({"nodes": nodes, "edges": edges, "places": {"A": {"entrances": [end]}}}, [door], type("Rooms", (), {"near": lambda *_: False}))
+    assert (nodes[0] == {"x": 0, "z": 1.5}) == goes and (nodes[0] == {"x": 2, "z": 0}) != goes
+
+
+def test_only_known_ends_of_the_map_stand_behind_another_spot_of_their_door():
+    """Dead ends that the map leaves in the middle or at the corner of a building, in no room."""
+    joined = collections.Counter(n for e in EDGES for n in (e["a"], e["b"]))
+    behind = {place for place, p in GRAPH["places"].items() for d in p["entrances"] if not d.get("guess") and joined[d["node"]] == 1
+              for x, z, way in [d.get("door", [*d["wall"], d["facing"]])] for a in [math.radians(way)]
+              if math.dist(xz(d["node"]), (x - 1.5 * math.sin(a), z + 1.5 * math.cos(a))) < 0.02}
+    assert behind == {"CD", "ES", "SS", "ST"}
+
+
+def test_every_place_has_a_way_in():
+    """Aurora Hall had none for a while: its door had moved, and the end of its path had not."""
+    there, places = reach(next(d["node"] for d in GRAPH["places"]["MSC"]["entrances"])), GRAPH["places"]
+    assert len(places) > 60 and not [place for place, p in places.items() if not {d["node"] for d in p["entrances"]} & there]
+
+
 def test_entrances_stand_at_their_modelled_doors():
     doors = [(o["x"], o["z"]) for o in door_lines.load("osm/openings.json") if o["kind"] == "door"]
     spots = [d.get("door", d["wall"])[:2] for p in GRAPH["places"].values() for d in p["entrances"]]
@@ -294,3 +320,13 @@ def test_no_outdoor_line_goes_through_a_drawn_wall():
             if low < ground(spot.x, spot.y) + 2 and high > ground(spot.x, spot.y) + 0.6:
                 through.append((e["on"], xz(e["a"]), xz(e["b"]), (round(spot.x, 1), round(spot.y, 1))))
     assert not through, f"{len(through)}: {through[:20]}"
+
+
+def test_outdoor_lines_keep_clear_of_the_open_doors():
+    """A leaf stands 1.14 m beside the middle of its door and reaches 1.2 m out."""
+    doors = [o for o in door_lines.load("osm/openings.json") if o["kind"] == "door" and not o.get("inwards")]
+    leaves = [(o["place"], LineString([(o["x"] + o["az"] * s + o["ax"] * d, o["z"] - o["ax"] * s + o["az"] * d) for d in (0, 1.2)])) for o in doors for s in (1.143, -1.143)]
+    lines = [LineString(walked(e)) for e in EDGES if "in" not in e and not e.get("shut") and (not e.get("layer") or e["on"] == "plaza")]
+    tree = STRtree(lines)
+    beside = [(place, round(leaf.centroid.x, 1), round(leaf.centroid.y, 1)) for place, leaf in leaves if len(tree.query(leaf, predicate="dwithin", distance=0.27))]
+    assert len(leaves) > 200 and not beside, beside

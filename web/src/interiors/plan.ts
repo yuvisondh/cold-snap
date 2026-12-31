@@ -30,9 +30,13 @@ export type Wall = [piece: number, x1: number, z1: number, x2: number, z2: numbe
 export interface Door {
   place: string;
   kind: string;
-  /** Middle of the sill on the City wall, and the way out. */
+  /** Middle of the sill on the building's front, and the way out. */
   x: number; y: number; z: number;
   ax: number; az: number;
+  /** Its leaves turn into the building, because something stands in their way outside. */
+  inwards?: boolean;
+  /** How far behind its front the rooms end, where that is more than the depth of its frame. */
+  back?: number;
 }
 
 export interface Lift {

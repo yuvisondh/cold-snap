@@ -47,12 +47,15 @@ export function liftDoors(plan: Plan): LiftDoor[] {
   });
 }
 
-interface Point { x: number; z: number }
+interface Point { x: number; y?: number; z: number }
 
 /** The stop where a route goes on after a lift: the one that has a floor under the next metres of the line. Null when the route does not come by. */
 export function stopOnRoute(floors: Floors, { x, z, stops }: Lift, points: readonly Point[], y: number): number | null {
   const last = points.findLastIndex((p) => Math.hypot(p.x - x, p.z - z) < 0.6);
   if (last < 0 || last === points.length - 1) return null;
+  // The way knows on which floor it goes on.
+  const goal = points[last]!.y ?? y, named = stops.find((stop) => Math.abs(stop - goal) < 1);
+  if (named !== undefined && Math.abs(named - y) > 0.5) return named;
   const ahead: Point[] = [];
   let left = 0;
   for (let i = last; i + 1 < points.length && ahead.length < 8; i++) {

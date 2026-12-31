@@ -41,8 +41,8 @@ const FINE = 0.125;
 const TRIES = 12;
 const squareOf = (x: number, z: number) => (Math.floor(x / SQUARE) + 4096) * 8192 + Math.floor(z / SQUARE) + 4096;
 const walls = new Map<number, Wall[]>();
-/** `off`: metres to the left of the line. `stands`: whether the wall is there between a corner and the next. */
-function wall(p: number[], off: number, stands: (corner: number) => boolean): void {
+/** `off`: metres to the left of the line. `stands`: whether the wall is there between a corner and the next. `fixed`: nobody can walk around where the line begins. */
+function wall(p: number[], off: number, stands: (corner: number) => boolean, fixed = false): void {
   const line = new Line(p);
   const ends = line.corners.map((c) => {
     const { x, z, lx, lz } = line.spot(c);
@@ -52,7 +52,7 @@ function wall(p: number[], off: number, stands: (corner: number) => boolean): vo
   for (let i = 0; i <= last; i++) {
     if (!stands(i)) continue;
     const [[x, z], [bx, bz]] = [ends[i]!, ends[i + 1]!];
-    const piece = { x, z, dx: bx - x, dz: bz - z, long: Math.hypot(bx - x, bz - z), from: i === 0 || !stands(i - 1), to: i === last || !stands(i + 1) };
+    const piece = { x, z, dx: bx - x, dz: bz - z, long: Math.hypot(bx - x, bz - z), from: i === 0 ? !fixed : !stands(i - 1), to: i === last || !stands(i + 1) };
     const far = REACH + 1.5;
     for (let c = Math.floor((Math.min(x, bx) - far) / SQUARE); c * SQUARE <= Math.max(x, bx) + far; c++) for (let r = Math.floor((Math.min(z, bz) - far) / SQUARE); r * SQUARE <= Math.max(z, bz) + far; r++) {
       const square = squareOf(c * SQUARE, r * SQUARE);
@@ -62,6 +62,22 @@ function wall(p: number[], off: number, stands: (corner: number) => boolean): vo
 }
 for (const { p, w } of steps) for (const side of [1, -1]) wall(p, side * (w / 2 + 0.11), () => true);
 for (const { p, w, f, l, r } of ramps) for (const [side, top] of [[1, l], [-1, r]] as const) wall(p, side * (w / 2 + 0.15), (i) => Math.max(top[i]! - f[i]!, top[i + 1]! - f[i + 1]!) >= 0.4);
+
+/** The leaves of a door: how far out their free edge stands, and metres from the middle to each side, open and still on their way. */
+const LEAF = { out: 1.21, sides: [1.165, 0.85] };
+/** Doors whose leaves are among the walls. */
+const hung = new Set<string>();
+/** Walks lead around the open leaves of a door. Whoever comes in fast meets them half open, so the way between them is narrower. */
+function hang({ x, z, facing }: Door): void {
+  const key = `${x},${z}`;
+  if (hung.has(key)) return;
+  hung.add(key);
+  const a = (facing * Math.PI) / 180, [ox, oz] = [Math.sin(a), -Math.cos(a)];
+  for (const side of LEAF.sides.flatMap((s) => [-s, s])) {
+    const [px, pz] = [x - oz * side, z + ox * side];
+    wall([px, pz, px + ox * LEAF.out, pz + oz * LEAF.out], 0, () => true, true);
+  }
+}
 
 export interface Door {
   place: string;
@@ -177,7 +193,7 @@ export class Ways {
         .filter((d) => d.off < 4);
       if (!doors.length) continue;
       this.doors.set(place, doors);
-      for (const door of doors) this.doorAt.set(door.node, door);
+      for (const door of doors) this.doorAt.set(door.node, door), hang(door);
     }
     this.effort = Float32Array.from(nav.edges, (e) => {
       const [a, b] = [nav.nodes[e.a]!, nav.nodes[e.b]!];

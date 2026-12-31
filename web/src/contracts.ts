@@ -70,6 +70,8 @@ export interface Route {
   steps: RouteStep[];
   /** Step-free walks only: passes a curb that nobody has checked for a lowered edge. */
   curbs?: boolean;
+  /** Step-free walks only: goes over an edge of more than 5 cm at a door that no level door nearby avoids. */
+  doorstep?: boolean;
 }
 
 export interface Departure {

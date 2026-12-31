@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { along, CELL, curbsOn, drawn, file, kerbs, LIMIT, open, profiles, steepParts, uncheckedCurbs, type Steep } from "./wheels.testkit";
+import { along, CELL, curbsOn, doors, drawn, EDGE, edgeAt, file, kerbs, LIMIT, open, profiles, steepParts, uncheckedCurbs, type Steep } from "./wheels.testkit";
 import { lineOf, type XZ } from "./graph";
 
 /**
@@ -31,8 +31,19 @@ function marks(): Map<number, [XZ, XZ][]> {
   return out;
 }
 
-test("steep parts and curbs in paths.json are those of the ground that is drawn", { timeout: 60_000 }, () => {
-  const [steep, curbs] = [marks(), uncheckedCurbs()];
+/** Entrances whose door has a step before it, by place and number, with its height. */
+function doorsteps(): Map<string, number> {
+  const high = doors.map((door) => ({ door, cm: Math.round(edgeAt(door)) })).filter((d) => d.cm > EDGE);
+  return new Map(Object.entries(file.places).flatMap(([id, { entrances }]) => entrances.flatMap((e, i): [string, number][] => {
+    const [x, z] = e.door ?? e.wall;
+    const found = high.find(({ door }) => Math.hypot(door.x - x!, door.z - z!) < 0.35);
+    return found ? [[`${id} ${i}`, found.cm]] : [];
+  })));
+}
+
+test("steep parts, curbs and steps at doors in paths.json are those of the ground that is drawn", { timeout: 60_000 }, () => {
+  const [steep, curbs, steps] = [marks(), uncheckedCurbs(), doorsteps()];
+  const entrances = Object.entries(file.places).flatMap(([id, place]) => place.entrances.map((entrance, i) => ({ name: `${id} ${i}`, entrance })));
   if (process.env.LIST) writeFileSync(process.env.LIST, list());
   if (process.env.SAVE) {
     edges.forEach((e, i) => {
@@ -41,11 +52,25 @@ test("steep parts and curbs in paths.json are those of the ground that is drawn"
       if (steep.has(i)) e.steep = steep.get(i)!;
       if (curbs.has(i)) e.curb = true;
     });
+    for (const { name, entrance } of entrances) {
+      delete entrance.step;
+      if (steps.has(name)) entrance.step = steps.get(name)!;
+    }
     writeFileSync(new URL("../../../data/osm/paths.json", import.meta.url), JSON.stringify(file) + "\n");
   }
   const old = "paths.json is older than the ground: SAVE=1 npx vitest run web/src/nav/wheels.test.ts";
   expect(edges.flatMap((e, i) => (e.steep ? [[i, e.steep]] : [])), old).toEqual([...steep].sort(([i], [j]) => i - j));
   expect(edges.flatMap((e, i) => (e.curb ? [i] : [])), old).toEqual([...curbs].sort((i, j) => i - j));
+  expect(entrances.flatMap(({ name, entrance }) => (entrance.step ? [[name, entrance.step]] : [])), old).toEqual([...steps]);
+});
+
+test("a step at a door counts from 5.5 cm up, because the ground is laid 5 cm under every sill", () => {
+  const edges = doors.map(edgeAt).sort((a, b) => a - b);
+  expect(edges.length).toBeGreaterThan(120);
+  expect(Math.round(edges[edges.length >> 1]!)).toBe(5);
+  const told = doorsteps();
+  expect(Math.min(...told.values())).toBe(EDGE + 1);
+  expect(edges.filter((cm) => cm >= EDGE + 0.5).length).toBe(told.size);
 });
 
 test("nearly every line has a height all along", () => {
@@ -79,6 +104,16 @@ test("the ramp north of CCIT is flat enough for wheels, from the path below to t
     expect(most(y, 40) / 2, `slope over 2 m, ${side} m aside`).toBeLessThan(LIMIT);
     // Nothing on it is a lip, however short, nor where it meets the paving below and the landing above.
     expect(most(y, 2), `rise over 10 cm, ${side} m aside`).toBeLessThan(0.01);
+  }
+});
+
+test("wheels reach the door of Trailer B by the ramp beside its steps", () => {
+  const near = (n: number, [x, z]: XZ) => Math.hypot(nodes[n]!.x - x, nodes[n]!.z - z) < 0.1;
+  const from = ([a, b]: [XZ, XZ]) => edges.filter((e) => (near(e.a, a) && near(e.b, b)) || (near(e.a, b) && near(e.b, a)));
+  for (const piece of [[[88.22, -255.77], [83.26, -259.9]], [[83.26, -259.9], [83.26, -261.47]]] as [XZ, XZ][]) {
+    const [edge, ...more] = from(piece);
+    expect(more).toEqual([]);
+    expect(edge && open(edge) && !edge.steep && !edge.curb && !edge.steps, `${piece}`).toBe(true);
   }
 });
 

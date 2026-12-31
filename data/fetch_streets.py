@@ -445,22 +445,44 @@ def doorsteps(height):
 
 
 SILL = 0.05  # metres: the doorstep every entrance has
+STEP = [v.ravel() for v in np.meshgrid([0.05, 0.25, 0.45, 0.7], [-1.3, -0.65, 0, 0.65, 1.3])]  # metres out and aside: under a drawn doorstep
+UNDER = 0.03, 0.12  # metres below the sill between which the ground lies there
+SWING = [v.ravel() for v in np.meshgrid([0.95, 1.25], [-1.25, -0.65, 0, 0.65, 1.25])]  # and under the leaves, whose feet hang 4 cm over the sill
+LEAF = 0.02  # metres over the sill that the ground reaches there at most
+LANDING, RUN = 1.5, 10  # metres deep, before a door on steep land, as wide as the door with its frame, and metres of slope below it
 
 
 def to_sills(lift):
-    """Grid points around public doors with more than a doorstep in front: solved so that the ground is no lower than an even
-    slope from the sill to where it lies 6 m out (least squares). Points behind the wall, where no ground shows, move most."""
+    """Grid points around public doors, solved so that the ground is no lower than an even slope from the sill to where it lies 6 m
+    out, where there is more than a doorstep in front, nowhere over the doorstep and nowhere in the way of a leaf (least squares). Where the land is steeper
+    there is a level landing, and the slope begins below it. Points behind the wall, where no ground shows, move most."""
     meta, grid, ground = smoothed(lift)
     built = lay_ground.buildings().difference(lay_ground.outdoors())
     drawn = built.union(plaza()[0])  # Models draw the floor in front of doors between two buildings and on that plaza.
+    flights = shapely.union_all([LineString(t["points"]) for t in osm("street.json") or [] if t["kind"] == "highway=steps" and len(t["points"]) > 1])
     out = []
     for d in lay_ground.public_doors():
         spot = lambda o, s: (d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s)  # noqa: B023, E731
         low = d["y"] - ground(*spot(0.1, 0))
         far = min(ground(*spot(6, 0)), d["y"] - SILL)
-        if not SILL + 0.02 < low < 0.3 or d["y"] - SILL - far > 6 / 12 or drawn.contains(Point(spot(1.2, 0))):
-            continue  # Or the land itself is steeper than 1:12 there.
-        o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, 8.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
+        under = d["y"] - ground(*spot(*STEP))
+        bare = not drawn.contains(Point(spot(1.2, 0)))
+        steep = d["y"] - SILL - far > 6 / 12
+        lands = bare and steep and UNDER[1] < under.max() < 0.5 and flights.distance(Point(spot(LANDING, 0))) > LANDING
+        rises = lands or bare and not steep and SILL + 0.02 < low < 0.3
+        swing = SWING if not d.get("inwards") and not lands else [[], []]
+        levels = lands or bool(under.min() < UNDER[0] - 0.015 or len(swing[0]) and (d["y"] - ground(*spot(*swing))).min() < -LEAF)
+        if not rises and not levels:
+            continue
+        begins, runs, highest, deepest = (LANDING, RUN, UNDER[0], SILL + 0.01) if lands else (0, 6, *UNDER)
+        if lands:
+            far = ground(*spot(begins + runs, 0))
+        flat = [np.concatenate([v, more.ravel()]) for v, more in zip(STEP, np.meshgrid([0.95, 1.2, LANDING], np.unique(STEP[1])))] if lands else [np.concatenate(v) for v in zip(STEP, swing)]
+        o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, begins + runs + 2.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
+        step = np.arange(len(o) + len(flat[0])) >= len(o)
+        o, s = np.concatenate([o, flat[0]]), np.concatenate([s, flat[1]])
+        leaf = np.arange(len(o)) >= len(o) - len(swing[0])
+        highest, deepest = np.where(leaf, -LEAF, highest), np.where(leaf, 9, deepest)
         x, z = spot(o, s)
         share = shares(meta, x, z)
         points = np.unique(np.concatenate([at for _, at in share]))
@@ -470,10 +492,24 @@ def to_sills(lift):
         px, pz = meta["x"] + meta["cell"] * (points % meta["cols"]), meta["z"] + meta["cell"] * (points // meta["cols"])
         stiff = np.where(shapely.contains_xy(built, px, pz), 0.1, 0.35)
         now = grid.flat[points]
-        slope = d["y"] - SILL + (far - d["y"] + SILL) * o / 6
-        goal = np.where(o < 6, np.maximum(slope - sums @ now, 0), 0)
-        change = np.linalg.lstsq(np.vstack([sums, np.diag(stiff)]), np.concatenate([goal, np.zeros(len(points))]), rcond=None)[0]
-        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if by > 0.01]
+        slope = d["y"] - SILL + (far - d["y"] + SILL) * np.maximum(o - begins, 0) / runs
+        goal = np.where((o < begins + runs) & rises, np.maximum(slope - sums @ now, 0), 0)
+        heavy = np.where(step, 0, 3 if lands else 1 if rises else np.where(o < 2.2, 0.3, 1))
+        change, pull = np.zeros(len(points)), np.zeros(len(points))
+        most = np.maximum(now, d["y"] - 0.03) - now
+        for _ in range(30 if lands else 12 if levels else 1):
+            if levels:  # Whatever lies too high or too low under the doorstep pulls, until nothing changes any more.
+                at = sums @ (now + change) - d["y"]
+                high, deep = step & (at > -highest - 0.001), step & (at < -deepest + 0.001) & (abs(s) < (2 if lands else 1))
+                goal[step] = (d["y"] - np.where(deep, deepest, highest) - sums @ now)[step]
+                heavy[step] = np.where(high | deep, 9 if lands else 3, 0)[step]
+            if lands:  # No point rises over the sill, so those that would are held there and the others do more.
+                held = change > most
+                stiff, pull = np.where(held, 99, stiff), np.where(held, most, pull)
+            was, change = change, np.linalg.lstsq(np.vstack([sums * heavy[:, None], np.diag(stiff)]), np.concatenate([goal * heavy, pull * stiff]), rcond=None)[0]
+            if abs(change - was).max() < 0.001:
+                break
+        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if (abs(by) if levels else by) > 0.01]
     return out
 
 
@@ -655,8 +691,10 @@ def road_level(kinds, keep_flat):
     area = shapely.union_all([p for p in polygons(area) if p.area > 6])
     raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK).difference(SUNK)
     curbs = []
+    fronts = [lay_ground.before(d, -0.1, 3, d["width"] / 2 + 0.9) for d in lay_ground.public_doors()]
     for line in lines(raw):
-        if line.length < 1.2:
+        # A stub that lies wholly before a door is a rest between two surveys. Its gutter was a step of 15 cm at the Physical Plant.
+        if line.length < 1.2 or any(front.covers(line) for front in fronts):
             continue
         # High ground on the left when walking along the line (z points south).
         (x, z), (dx, dz) = along(line, line.length / 2)
@@ -1418,6 +1456,9 @@ def stairs(things, rail, clear, built, paths, ground):
             for here, to in ((a, [*e.get("pts", []), b][0]), (b, [a, *e.get("pts", [])][-1])):
                 ends.setdefault(tuple(here), []).append(np.arctan2(to[1] - here[1], to[0] - here[0]))
     station = [LineString(s["points"]) for s in rail["stairs"]] if rail else []
+    # The map also draws a flight up to the middle of the landing in front of a door. Here it ends where that begins.
+    landings = shapely.union_all([Polygon([(d["x"] + d["ax"] * o - d["az"] * a, d["z"] + d["az"] * o + d["ax"] * a) for o, a in
+                                           ((-1, -1.5), (LANDING, -1.5), (LANDING, 1.5), (-1, 1.5))]) for d in lay_ground.public_doors()])
     out = []
     for t in things:
         tags = t["tags"]
@@ -1433,6 +1474,8 @@ def stairs(things, rail, clear, built, paths, ground):
         met = [t for (a, b), turns in ends.items() if math.hypot(a - x, b - z) < 0.1 for t in turns]
         if line.length > 3 and any(abs(math.cos(t) * dx + math.sin(t) * dz) < 0.7 for t in met):
             line = shapely.ops.substring(line, *((WALK, line.length) if up else (0, line.length - WALK)))
+        if any(landings.contains(Point(end)) for end in (line.coords[0], line.coords[-1])):
+            line = max(shapely.get_parts(line.difference(landings)), key=lambda l: l.length)
         (x, z), (dx, dz) = along(line, line.length / 2)
         width = float(tags["width"]) if tags.get("width", "").replace(".", "").isdigit() else 0
         if not width:

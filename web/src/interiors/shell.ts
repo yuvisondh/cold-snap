@@ -5,6 +5,7 @@ import { furnish, REACH } from "./furnish";
 import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
 import { LightSheet, STEP, type Tile, type Values } from "./lightsheet";
+import type { Lines } from "./lines";
 import { BRIDGE, LAMPS, lookOf, type Look } from "./looks";
 import { boxOf, contains, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
@@ -29,6 +30,17 @@ const SLUSH = 12;
  * away: a long wall may count as far while the ceiling over its end is near.
  */
 const SEAL = 0.12;
+/** Metres around a door that hold its whole doorstep. */
+const PORCH = 1.5;
+/** Half the way between the posts of a door. */
+const CLEAR = 1.17;
+/** Metres out from the wall where the sill goes on in daylight: under the shut leaves. */
+export const SILL = 0.05;
+/** How far in the frame of a door reaches, and how high. Above it nothing of the rooms goes further out: glass can stand there. */
+const HEAD = { deep: 0.15, high: 2.5 };
+const behind = (d: Door): number => d.back ?? HEAD.deep;
+/** Half the hole of the building model. In front of the posts a doorstep fills it. */
+export const HOLE = 1.21;
 /** The same up a wall: ceilings can end two centimetres before it, so its hidden face goes higher than theirs. */
 const OVER = SEAL + 0.05;
 const FRAME: Surface = ["metal", 0x5d6165];
@@ -45,6 +57,7 @@ const HIGH = new Set(["clock", "mural", "frog", "glass"]);
 const FLAT = new Set(["poster", "board", "screen", "mural"]);
 
 type Grid = { x: number; z: number; ux: number; uz: number };
+type Lamp = { spot: Spot; power: number; kind: "panel" | "pendant" | "round" };
 type Window = { from: number; to: number; sill: number; head: number };
 /** `things` holds the walls that have things standing in this square. */
 interface Cell { pieces: number[]; walls: number[]; things: number[]; doors: number[]; signs: number[]; lifts: number[] }
@@ -62,6 +75,8 @@ export interface Options {
   simple: boolean;
   /** 0 to 1: snow and salt that people carry in. */
   slush: () => number;
+  /** The mapped lines that people walk along. Without them furniture may stand on one. */
+  lines?: Lines;
 }
 
 /** Light of day under a glass roof against that behind a window, where it comes from one side only. */
@@ -351,6 +366,22 @@ export class Shell {
     });
   }
 
+  /** The floors as far as they reach out of the doors, in flat pieces: what lies outdoors of them. */
+  *doorsteps(): Generator<V3[]> {
+    for (const piece of this.plan.pieces) {
+      if (piece.kind === "stairs") continue;
+      const [x0, x1, z0, z1] = boxOf(piece.rings[0]!);
+      for (const d of this.plan.doors) {
+        if (d.x < x0 - PORCH || d.x > x1 + PORCH || d.z < z0 - PORCH || d.z > z1 + PORCH || Math.abs(heightOf(piece, d.x, d.z) - d.y) >= 1) continue;
+        for (const triangle of triangles(piece.rings)) {
+          for (const part of [onStep(d, triangle, CLEAR, 0, SILL), onStep(d, triangle, HOLE, SILL)]) {
+            if (part.length > 2) yield part.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]);
+          }
+        }
+      }
+    }
+  }
+
   /** The middle of every glass field in the ceilings. */
   *skies(): Generator<V3> {
     for (const piece of this.plan.pieces) for (const [x, z] of this.skylights(piece)) yield [x, piece.y! + piece.h, z];
@@ -363,13 +394,12 @@ export class Shell {
       const s = this.spot(this.plan.walls[n]!);
       for (const { word, from } of list) {
         const { wide, deep, tall } = THINGS[word]!;
-        if (tall) yield { ...s.moved(from + wide / 2, 0, deep / 2), wide, deep, tall };
+        if (tall) yield standing(s, from, wide, deep, tall);
       }
     }
     for (const piece of this.plan.pieces) {
       for (const { use, spot } of this.furniture(piece)) {
-        const r = REACH[use];
-        if (r) yield { ...spot, wide: use === "library" || use === "study" ? 2 : r * 2, deep: r * 2, tall: 0.8 };
+        if (REACH[use]) yield placed(use, spot);
       }
     }
   }
@@ -470,13 +500,21 @@ export class Shell {
         const [[x, , z], [ex, , ez]] = [s.at(u, 0, 0.05), s.at(u, 0, THINGS[word]!.deep + WAY)];
         return !this.barriers.between(x, z, ex, ez, piece.y!);
       }))
+      // Nothing stands on a line that people walk along, or at its end.
+      .filter(({ word, from }) => {
+        const { wide, deep, tall } = THINGS[word]!;
+        return !tall || !this.options.lines?.meets(standing(s, from, wide, deep, tall));
+      })
       // Beside a ramp things hang level, above the rail.
       .map(({ word, from }) => (piece.slope ? { word, from, up: slope * (from + THINGS[word]!.wide / 2) + 0.12 } : { word, from }));
     if (free.length) this.things.set(n, free);
   }
 
   private *furniture({ use, spots, way, y }: Piece): Generator<{ use: NonNullable<Piece["use"]>; spot: Spot }> {
-    for (let k = 0; use && spots && k < spots.length; k += 2) yield { use, spot: new Spot(spots[k]!, y!, spots[k + 1]!, way![0], way![1]) };
+    for (let k = 0; use && spots && k < spots.length; k += 2) {
+      const spot = new Spot(spots[k]!, y!, spots[k + 1]!, way![0], way![1]);
+      if (!REACH[use] || !this.options.lines?.meets(placed(use, spot))) yield { use, spot };
+    }
   }
 
   /** Building measures: metres along and across from the building's own corner. */
@@ -508,8 +546,14 @@ export class Shell {
     }
   }
 
+  /** The lamps of a piece, but none over a doorstep: that lies outdoors. */
+  private *lamps(piece: Piece): Generator<Lamp> {
+    const doors = this.doorsNear(piece);
+    for (const lamp of this.allLamps(piece)) if (indoors(doors, lamp.spot, TILE, TILE / 2)) yield lamp;
+  }
+
   /** Ceiling panels of 0.61 by 1.22 m along the corridors, pendants in high rooms, round lamps over stairs. */
-  private *lamps(piece: Piece): Generator<{ spot: Spot; power: number; kind: "panel" | "pendant" | "round" }> {
+  private *allLamps(piece: Piece): Generator<Lamp> {
     const { ux, uz } = this.grids.get(piece.place)!;
     if (piece.slope) {
       const [ax, az, , bx, bz] = piece.slope;
@@ -570,7 +614,8 @@ export class Shell {
     const slushy = this.options.slush() > 0 ? this.doorsNear(piece) : [];
     const rink = this.rinks.get(piece);
     const step = TILE * (rink || (far && !glass.length) ? 8 : 2);
-    const doors = this.plan.doors.filter((d) => Math.abs(heightOf(piece, d.x, d.z) - d.y) < 1 && (within(d.x, d.z) || within(d.x + d.ax, d.z + d.az)));
+    // A doorstep often lies in more than one square.
+    const doors = this.plan.doors.filter((d) => Math.abs(heightOf(piece, d.x, d.z) - d.y) < 1 && d.x > minX - PORCH && d.x < maxX + PORCH && d.z > minZ - PORCH && d.z < maxZ + PORCH);
 
     for (const triangle of triangles(piece.rings)) {
       let area = clip(clip(clip(clip(triangle, 1, 0, minX), -1, 0, -maxX), 0, 1, minZ), 0, -1, -maxZ);
@@ -587,15 +632,21 @@ export class Shell {
         continue;
       }
       // The floor reaches a step out of a door, the ceiling does not.
-      const covered = (part: XZ[]) => doors.reduce((parts, d) => parts.flatMap((p) => around(d, p)), [part]).filter((p) => p.length > 2);
+      const covered = (part: XZ[]) => doors.reduce((parts, d) => parts.flatMap((p) => (onStep(d, p, 1.3, -behind(d)).length > 2 ? around(d, p, 1.3, -behind(d)) : [p])), [part]).filter((p) => p.length > 2);
       const whole = !rink && !glass.length;
+      const pave = (part: XZ[], dirty: Parameters<Builder["polygon"]>[3], worn: number) => {
+        // Doorsteps lie outdoors and are drawn there, see outside.ts.
+        for (const p of doors.reduce((parts, d) => parts.flatMap((q) => (onStep(d, q, 1.26).length > 2 ? around(d, q, 1.26) : [q])), [part])) {
+          if (p.length > 2) build.polygon(floor, p.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirty, worn);
+        }
+      };
       if (whole) for (const part of covered(area)) {
         seal(part);
         build.polygon(overhead, part.map(top), to);
       }
       const [x0, x1, z0, z1] = boxOf(area.flat());
       if (whole && !slushy.some((d) => d.x > x0 - SLUSH && d.x < x1 + SLUSH && d.z > z0 - SLUSH && d.z < z1 + SLUSH)) {
-        build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, 0.13, 0.17);
+        pave(area, 0.13, 0.17);
         yield;
         continue;
       }
@@ -611,9 +662,9 @@ export class Shell {
           if (square.length < 3) continue;
           area = square.map((p) => back(p[0], p[1]));
           const m = [square.reduce((s, p) => s + p[0], 0) / square.length, square.reduce((s, p) => s + p[1], 0) / square.length] as const;
-          build.polygon(floor, area.toReversed().map(([x, z]): V3 => [x, heightOf(piece, x, z), z]), to, dirt, 0.35 * chance(m[0], m[1], 3));
+          pave(area, dirt, 0.35 * chance(m[0], m[1], 3));
           if (whole || open(m[0], m[1])) continue;
-          for (const part of area.some(([x, z]) => doors.some((d) => beyond(d, x, z))) ? covered(area) : [area]) {
+          for (const part of covered(area)) {
             build.polygon(overhead, part.map(top), to, overhead[0] === "ceiling" ? stain : 0);
             seal(part);
           }
@@ -664,7 +715,8 @@ export class Shell {
   private *overhead(build: Builder, piece: Piece, name: string): Generator<void> {
     if (piece.slope || piece.use === "ice") return;
     const roof = piece.y! + piece.h;
-    const mine = ({ x, z }: Spot) => cellOf(x, z) === name && this.plan.pieces[this.floors.under(x, z, piece.y!)] === piece;
+    const doors = this.doorsNear(piece);
+    const mine = (s: Spot) => cellOf(s.x, s.z) === name && this.plan.pieces[this.floors.under(s.x, s.z, piece.y!)] === piece && indoors(doors, s, 0.3, 0.3);
     const lamps = [...this.lamps(piece)];
     // Where corridors meet, two rows of lamps would put their vents into each other.
     const taken = lamps.map((l) => l.spot);
@@ -791,7 +843,18 @@ export class Shell {
     const scuffs = (p: V3) => (p[1] - heightOf(piece, p[0], p[2]) < 0.1 ? 1 : 0);
     // Walls reach down behind the skirting, above the ceiling and past their corners, or light shows through the joints.
     const roof = piece.h + 0.02;
+    const [near, past] = this.beside(wall);
     const cover = (a: number, b: number, from: number, to: number) => {
+      if (a < past && b > near) {
+        // Beside the head of a door the wall ends with the frame.
+        const [p, q] = [Math.max(a, near), Math.min(b, past)];
+        lay(a, p, from, to);
+        lay(p, q, from, Math.min(to, HEAD.high));
+        lay(q, b, from, to);
+      } else lay(a, b, from, to);
+    };
+    const lay = (a: number, b: number, from: number, to: number) => {
+      if (b - a < 0.001) return;
       const plain = piece.use === "food" || piece.use === "library";
       const split = look.split ?? 1;
       const layers: [Surface, number][] = plain ? [] : [[look.lower ?? look.wall, split]];
@@ -806,9 +869,10 @@ export class Shell {
     strip(["rubber", look.base], -0.008, m + 0.008, drop, 0.1, 0.008, 0.25);
     // Floor and ceiling can end two centimetres before the wall. A narrow ledge goes under and over them.
     if (piece.kind !== "stairs") {
-      const ledge = (up: number, o0: number, o1: number) => [s.at(0, up, o1), s.at(m, up + slope * m, o1), s.at(m, up + slope * m, o0), s.at(0, up, o0)];
+      const ledge = (up: number, o0: number, o1: number, a = 0, b = m) => [s.at(a, up + slope * a, o1), s.at(b, up + slope * b, o1), s.at(b, up + slope * b, o0), s.at(a, up + slope * a, o0)];
       build.polygon(["rubber", look.base], ledge(-0.003, -0.01, 0.05), (p) => [p[0], p[2]], 0.25);
-      if (!this.rinks.has(piece)) build.polygon(this.overheadOf(piece), ledge(piece.h + 0.003, 0.05, -0.01), (p) => [p[0], p[2]]);
+      const free = past > near ? [[0, near], [past, m]] : [[0, m]];
+      if (!this.rinks.has(piece)) for (const [a, b] of free) if (b! - a! > 0.001) build.polygon(this.overheadOf(piece), ledge(piece.h + 0.003, 0.05, -0.01, a, b), (p) => [p[0], p[2]]);
     }
     const list = this.windows.get(n) ?? [];
     const shut = (a: number, b: number, from: number, to: number) => {
@@ -824,7 +888,7 @@ export class Shell {
       const over = (Math.abs(slope) * (w.to - w.from)) / 2;
       cover(w.from, w.to, drop, w.sill + over);
       cover(w.from, w.to, w.head - over, roof);
-      this.window(build, s.moved(0, (slope * (w.from + w.to)) / 2), w);
+      this.window(build, s.moved(0, (slope * (w.from + w.to)) / 2), w, past > near ? 0.12 : 0.18);
       at = w.to;
       yield;
     }
@@ -894,10 +958,25 @@ export class Shell {
     for (let u = 0.6; u < m; u += 2.4) s.box(build, FRAME, u, u + 0.04, roof - 0.6, roof, 0, 0.03, "flr");
   }
 
-  /** A frame of 0.18 m deep with a bar in the middle. There is no pane: the campus outside shows as it is. */
-  private window(build: Builder, s: Spot, { from, to, sill, head }: Window): void {
+  /** From where to where along a wall it stands beside the frame of a public door. */
+  private beside([i, x1, z1, x2, z2]: Wall): [number, number] {
+    const m = Math.hypot(x2 - x1, z2 - z1);
+    for (const d of this.plan.doors) {
+      if (Math.abs(x1 - d.x) + Math.abs(z1 - d.z) > m + 3 || Math.abs(heightOf(this.plan.pieces[i]!, d.x, d.z) - d.y) > 1) continue;
+      const [u1, u2] = [(x1 - d.x) * d.az - (z1 - d.z) * d.ax, (x2 - d.x) * d.az - (z2 - d.z) * d.ax];
+      const [o1, o2] = [(x1 - d.x) * d.ax + (z1 - d.z) * d.az, (x2 - d.x) * d.ax + (z2 - d.z) * d.az];
+      // Only the short walls that run out to the frame.
+      if (Math.abs(u1 - u2) > 0.05 || Math.abs(Math.abs(u1) - 1.25) > 0.05 || Math.max(o1, o2) < -behind(d) || Math.abs(o1 - o2) < 0.001) continue;
+      const at = Math.min(Math.max(((-behind(d) - o1) / (o2 - o1)) * m, 0), m);
+      return o2 > o1 ? [at, m] : [0, at];
+    }
+    return [0, 0];
+  }
+
+  /** A frame with a bar in the middle, `deep` metres behind the wall: 0.18, or 0.12 beside the frame of a door. There is no pane: the campus outside shows as it is. */
+  private window(build: Builder, s: Spot, { from, to, sill, head }: Window, deep: number): void {
     const white: Surface = ["paint", 0xe4e1d8];
-    const depth = -0.18;
+    const depth = -deep;
     s.box(build, white, from, to, head - 0.001, head, depth, 0.003, "b");
     s.box(build, white, from - 0.001, from, sill, head, depth, 0.003, "r");
     s.box(build, white, to, to + 0.001, sill, head, depth, 0.003, "l");
@@ -918,12 +997,17 @@ export class Shell {
   private entrance(build: Builder, n: number): void {
     const { x, y, z, ax, az } = this.plan.doors[n]!;
     const s = new Spot(x, y, z, -az, ax);
-    const [w, d] = [1.25, 0.15];
-    s.box(build, ["paint", 0xd9d2c0], -w, w, 2.5, 2.8, 0, d, "flrb");
+    const [w, d, deep] = [1.25, HEAD.deep, behind(this.plan.doors[n]!)];
+    // The roof lies just above some doors.
+    const top = Math.min(this.plan.pieces[this.floors.under(x - ax * 0.3, z - az * 0.3, y)]?.h ?? 2.8, 2.8);
+    // The sign leaves room for a leaf that opens inwards.
+    const hang = Math.max(top - 0.27, 2.3);
+    if (top > HEAD.high) s.sheet(build, ["paint", 0xd9d2c0], -w - 0.15, w + 0.15, HEAD.high, top + 0.02, deep);
+    if (deep > d) s.box(build, ["paint", 0xd9d2c0], -w, w, HEAD.high, HEAD.high, d, deep, "b");
     // Behind the ends of the walls, which do not all reach the frame.
-    for (const u of [-w - 0.15, w]) s.sheet(build, ["paint", 0xd9d2c0], u, u + 0.15, 0, 2.82, -0.004);
-    for (const [u0, u1, low] of [[-w - 0.15, -w, 0], [-w, w, 2.5], [w, w + 0.15, 0]] as const) build.shade([s.at(u0, low, 0), s.at(u1, low, 0), s.at(u1, 2.8 + SEAL, 0), s.at(u0, 2.8 + SEAL, 0)]);
-    s.box(build, ["metal", 0x7b8084], -w, w, 0, 0.012, -d, d, "fkt");
+    for (const u of [-w - 0.15, w]) s.sheet(build, ["paint", 0xd9d2c0], u, u + 0.15, 0, HEAD.high, -0.004);
+    for (const [u0, u1, low, o] of [[-w - 0.15, -w, 0, 0], [-w - 0.15, w + 0.15, HEAD.high, deep], [w, w + 0.15, 0, 0]] as const) build.shade([s.at(u0, low, o), s.at(u1, low, o), s.at(u1, top + SEAL, o), s.at(u0, top + SEAL, o)]);
+    s.box(build, ["metal", 0x7b8084], -CLEAR, CLEAR, 0, 0.012, -SILL, d, "ft");
     // The mat bends with a floor that starts to climb or fall right behind the door.
     const mat = (u: number, out: number): V3 => {
       const [px, , pz] = s.at(u, 0, out);
@@ -942,7 +1026,7 @@ export class Shell {
       const [o0, o1] = [j, j + 1].map((k) => near + ((end - near) * k) / parts) as [number, number];
       build.polygon(["rubber", 0x26282a], [mat(u0, o1), mat(u1, o1), mat(u1, o0), mat(u0, o0)], (p) => [p[0], p[2]], this.options.slush());
     }
-    s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, 2.53, 2.73, d + 0.01, this.sheet!.exit);
+    s.sheet(build, ["show", 0xd0d0d0], -0.22, 0.22, hang, hang + 0.2, deep + 0.01, this.sheet!.exit);
     // In snow the caretakers put out a yellow sign: two boards that lean together.
     if (this.options.slush() < 0.5 || chance(x, z, 41) > 0.6) return;
     const sign = s.moved(chance(x, z, 42) < 0.5 ? -0.95 : 0.95, 0, 2.5).turned((chance(x, z, 43) - 0.5) * 50);
@@ -995,18 +1079,38 @@ export class Shell {
   }
 }
 
-/** Whether a spot lies on the doorstep, just outside a door. */
-function beyond(d: Door, x: number, z: number): boolean {
-  const [across, out] = [(x - d.x) * d.az - (z - d.z) * d.ax, (x - d.x) * d.ax + (z - d.z) * d.az];
-  return out > 0.01 && out < 0.7 && Math.abs(across) < 1.4;
+/** Whether a thing on the ceiling, `u` by `o` metres from its middle to its sides, keeps off all doorsteps. */
+function indoors(doors: Door[], s: Spot, u: number, o: number): boolean {
+  return !doors.some((d) => [[0, 0], [-u, -o], [u, -o], [u, o], [-u, o]].some(([a, b]) => {
+    const [x, , z] = s.at(a!, 0, b!);
+    return beyond(d, x, z);
+  }));
 }
 
-/** The parts of a convex area that do not lie on a doorstep: inside the door, farther out, left of it and right of it. */
-function around(d: Door, area: XZ[]): XZ[][] {
-  const [side, across, out] = [1.25, d.x * d.az - d.z * d.ax, d.x * d.ax + d.z * d.az];
-  const middle = clip(clip(area, d.az, -d.ax, across - side), -d.az, d.ax, -across - side);
-  return [clip(middle, -d.ax, -d.az, -out), clip(middle, d.ax, d.az, out + 0.7), clip(area, d.az, -d.ax, across + side), clip(area, -d.az, d.ax, -across + side)];
+/** Whether a spot lies on the doorstep of a door or in its frame. */
+function beyond(d: Door, x: number, z: number): boolean {
+  const [across, out] = [(x - d.x) * d.az - (z - d.z) * d.ax, (x - d.x) * d.ax + (z - d.z) * d.az];
+  return out > 0.01 - behind(d) && out < 0.7 && Math.abs(across) < 1.4;
 }
+
+/** The parts of a convex area that do not lie on a doorstep, which begins `from` metres out: inside the door, farther out, left of it and right of it. */
+function around(d: Door, area: XZ[], side: number, from = 0): XZ[][] {
+  const [across, out] = [d.x * d.az - d.z * d.ax, d.x * d.ax + d.z * d.az];
+  const middle = clip(clip(area, d.az, -d.ax, across - side), -d.az, d.ax, -across - side);
+  return [clip(middle, -d.ax, -d.az, -out - from), clip(middle, d.ax, d.az, out + 0.7), clip(area, d.az, -d.ax, across + side), clip(area, -d.az, d.ax, -across + side)];
+}
+
+/** The part of a convex area that lies on the step before a door, up to `side` metres from its middle and `from` to `to` metres out. */
+function onStep(d: Door, area: XZ[], side: number, from = 0, to = 0.7): XZ[] {
+  const [across, out] = [d.x * d.az - d.z * d.ax, d.x * d.ax + d.z * d.az];
+  return clip(clip(clip(clip(area, d.az, -d.ax, across - side), -d.az, d.ax, -across - side), d.ax, d.az, out + from), -d.ax, -d.az, -out - to);
+}
+
+/** What a thing that begins `from` metres along a wall takes up on the floor. */
+const standing = (s: Spot, from: number, wide: number, deep: number, tall: number): Block => ({ ...s.moved(from + wide / 2, 0, deep / 2), wide, deep, tall });
+
+/** What a group of furniture in the middle of a room takes up. */
+const placed = (use: NonNullable<Piece["use"]>, spot: Spot): Block => ({ ...spot, wide: use === "library" || use === "study" ? 2 : REACH[use] * 2, deep: REACH[use] * 2, tall: 0.8 });
 
 /** Keeps the part of a convex area where x * nx + z * nz is at least `least`. */
 function clip(area: XZ[], nx: number, nz: number, least: number): XZ[] {

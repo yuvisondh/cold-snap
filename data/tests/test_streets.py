@@ -524,6 +524,53 @@ def test_the_ground_meets_the_sill_of_every_public_door():
     assert not off, off
 
 
+def test_no_ground_lies_over_the_doorstep_of_a_public_door():
+    """Doorsteps are drawn at the sill, 0.6 m deep and 2.34 m wide. The one of Social Sciences was half sunk into the land."""
+    over = []
+    for d in lay_ground.public_doors():
+        o, s = (v.ravel() for v in np.meshgrid([0.1, 0.35, 0.6], [-1.17, -0.6, 0, 0.6, 1.17]))
+        by = ground_at(d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s).max() - d["y"]
+        if by > 0:
+            over.append((d["place"], round(d["x"], 1), round(d["z"], 1), round(float(by), 3)))
+    assert not over
+
+
+@pytest.mark.parametrize("slot", lay_ground.SLOTS)
+def test_ground_is_drawn_in_slots_that_models_leave_open(slot):
+    """The City has a building there. Beside a door of Engineering and before one of the Oval one saw a bright hole in the ground."""
+    slot = Polygon(slot).buffer(-0.2)
+    assert not area("inside").intersects(slot) and area("clear").intersection(slot).area > 0.9 * slot.area
+
+
+def test_no_stub_of_a_curb_stands_before_a_door():
+    fronts = [lay_ground.before(d, -0.1, 3, d["width"] / 2 + 0.9) for d in lay_ground.public_doors()]
+    curbs = [LineString(list(zip(c[::3], c[1::3]))) for c in MAPPED["curbs"]]
+    assert not [c.bounds for c in curbs if any(front.covers(c) for front in fronts)]
+
+
+def test_open_leaves_hang_over_the_ground():
+    """Their feet are 4 cm over the sill. At one door of MacEwan Student Centre the ground was higher where the left one ends."""
+    over = []
+    for d in lay_ground.public_doors():
+        if not d.get("inwards"):
+            o, s = (v.ravel() for v in np.meshgrid([0.7, 0.95, 1.25], [-1.25, -0.65, 0, 0.65, 1.25]))
+            by = ground_at(d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s).max() - d["y"]
+            if by > 0.025:
+                over.append((d["place"], d["id"], round(d["x"], 1), round(d["z"], 1), round(float(by), 3)))
+    assert not over, over
+
+
+def test_doors_on_steep_land_have_a_landing():
+    """The land before Administration and Science Theatres falls more than half a metre over the first 6 m."""
+    for x, z in [(179.3, -3.05), (176.3, -171.87)]:
+        d = min(lay_ground.public_doors(), key=lambda d: np.hypot(d["x"] - x, d["z"] - z))  # noqa: B023
+        out = lambda o, s: ground_at(d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s) - d["y"]  # noqa: B023, E731
+        for s in (-0.6, 0, 0.6):
+            level = out(np.arange(0.1, 1.45, 0.1), s)
+            fall = -np.diff(out(np.arange(1.5, 9.6, 0.5), s)) / 0.5
+            assert np.ptp(level) < 0.05 and level.min() > -0.1 and fall.max() < 0.15, (d["place"], s, level.round(3), fall.round(3))
+
+
 def test_the_ground_under_the_tracks_is_the_survey():
     meta = json.loads((DATA / "city" / "terrain.json").read_text())
     tracks = union_all([LineString(t["points"]) for t in json.loads((DATA / "osm" / "rail.json").read_text())["tracks"]]).buffer(7)

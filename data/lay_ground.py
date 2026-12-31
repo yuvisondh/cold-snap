@@ -32,6 +32,11 @@ OVERHANGS = [
     ([(82.7, 117.1), (87.5, 117.3), (87.3, 121.4), (82.5, 121.3)], -2.52),
     ([(107.2, 103.9), (109.6, 101.2), (113.4, 104.7), (111.0, 107.4)], -2.5),
 ]
+# Open ground that find_porches.py leaves out, because the gap that leads there is narrower than those people walk through.
+SLOTS = [
+    [(-225.2, -237.47), (-219.6, -237.47), (-219.6, -235.6), (-225.2, -235.6)],  # between Engineering and ICT, beside the south door
+    [(-451.8, 304.3), (-450.3, 306.9), (-454.3, 309.1), (-455.7, 306.6)],  # behind the panes before the north door of the Olympic Oval
+]
 HARD = ("road", "paved", "sidewalk", "concrete", "path")
 STRIP = 0.9  # metres; the narrowest boulevard between a curb and a walk is wider
 
@@ -48,8 +53,8 @@ def pieces(area, least=0.5):
     return [p for p in getattr(area, "geoms", [area]) if isinstance(p, Polygon) and p.area > least]
 
 
-def outlines(area):
-    return [[[[round(x, 2), round(z, 2)] for x, z in r.coords[:-1]] for r in (p.exterior, *p.interiors)] for p in pieces(area)]
+def outlines(area, least=0.5):
+    return [[[[round(x, 2), round(z, 2)] for x, z in r.coords[:-1]] for r in (p.exterior, *p.interiors)] for p in pieces(area, least)]
 
 
 def kinds(newest=None):
@@ -75,7 +80,7 @@ def outdoors():
     """Ground inside the City's outlines that is open to the sky's side: porches, colonnades, below bridges."""
     path = HERE / "city" / "porches.json"
     rings = json.loads(path.read_text()) if path.exists() else []
-    return union_all([make_valid(Polygon(r)) for r in [*rings, *[ring for ring, _ in OVERHANGS]]])
+    return union_all([make_valid(Polygon(r)) for r in [*rings, *[ring for ring, _ in OVERHANGS], *SLOTS]])
 
 
 def public_doors():
@@ -251,7 +256,7 @@ def main():
     out += [{"kind": "gravel", "rings": r} for r in outlines(between_tracks())]
     out += [{"kind": "concrete", "rings": r} for r in outlines(under_roofs(kinds(out)).simplify(0.05))]
     doors, lonely = door_paving(kinds(out))
-    out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]
+    out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05), 0.2)]
     thin = strips(kinds(out))
     out += [{"kind": "concrete", "rings": r} for r in outlines(thin)]
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")

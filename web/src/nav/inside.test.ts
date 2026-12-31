@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import type { Route } from "../contracts";
 import { Barriers } from "../interiors/barriers";
+import { Lines } from "../interiors/lines";
 import { contains, type Plan } from "../interiors/plan";
 import { Shell } from "../interiors/shell";
 import { solidsOf } from "../interiors/solids";
@@ -9,7 +10,7 @@ import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
 import { buildings, campus, nav, terrain } from "../player/walkers.testkit";
 import { followFloor } from "../ui/heights";
-import { openGround, STATION, type Fronts, type Wishes } from ".";
+import { openGround, STATION, type Fronts, type PathsFile, type Spot, type Wishes } from ".";
 import { lineOf } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
@@ -19,7 +20,7 @@ const plan: Plan = read("osm/indoor.json");
 const fronts: Fronts = read("campus/fronts.json");
 const judge = new Judge(plan, fronts.walls);
 const { floorAt } = judge.floors;
-const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
+const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0, lines: new Lines(nav) });
 const things = [...shell.blocks()];
 const rooms = { floorAt, ...new Barriers(plan, things) };
 /** Every face of every building from above, as x, z, x, z, ... */
@@ -119,6 +120,50 @@ test("from beside any building the way goes round its corners", { timeout: 60000
   expect(wrong).toEqual([]);
   // The glass gallery of the Spo'pi Solar House.
   expect(ringed.map((spot) => spot.split(" at ")[0])).toEqual(["-313, -195"]);
+});
+
+test("every way for wheels over a step at a door says so, between all places and through every such door", { timeout: 120000 }, () => {
+  const paths: PathsFile = read("osm/paths.json");
+  const marked = Object.values(paths.places).flatMap(({ entrances }) => entrances.filter((e) => e.step).map((e) => e.door ?? e.wall));
+  const high = plan.doors.filter((d) => marked.some(([x, z]) => Math.hypot(d.x - x!, d.z - z!) < 0.6));
+  expect(high.length).toBe(marked.length);
+  const wheels = { preferIndoor: false, stepFree: true };
+  /**
+   * Whether a way crosses the line of such a door. Looks at the drawn way alone, not at what the search thinks of it. Two paths
+   * outdoors can meet right at a door: a way from one to the other touches the sill and goes on outside, which is not through it.
+   */
+  const over = (route: Route) => {
+    const all = route.steps.flatMap((s) => s.points);
+    return high.some((d) => {
+      const ahead = (v: { x: number; z: number }) => (v.x - d.x) * d.ax + (v.z - d.z) * d.az;
+      const points = all.filter((p, i) => i === 0 || i === all.length - 1 || Math.abs(ahead(p)) > 0.3 || Math.hypot(p.x - d.x, p.z - d.z) > 1.3);
+      return points.slice(1).some((p, i) => {
+        const q = points[i]!;
+        const [a, b] = [ahead(q), ahead(p)];
+        const t = a / (a - b);
+        return a * b < 0 && Math.hypot(q.x + (p.x - q.x) * t - d.x, q.z + (p.z - q.z) * t - d.z) < 1.3;
+      });
+    });
+  };
+  const silent: string[] = [];
+  let count = 0;
+  const look = (name: string, from: Spot, to: Spot) => {
+    const route = nav.route(from, to, wheels, ground);
+    if (!route || !over(route)) return;
+    count++;
+    if (!route.doorstep) silent.push(name);
+  };
+  const ids = Object.keys(paths.places);
+  for (const from of ids) for (const to of ids) if (from !== to) look(`${from} to ${to}`, from, to);
+  for (const d of high) {
+    const [x, z] = [d.x + d.ax * 6, d.z + d.az * 6];
+    const [out, inside] = [{ x, y: ground(x, z), z }, { x: d.x - d.ax * 1.5, y: d.y, z: d.z - d.az * 1.5 }];
+    const name = `${d.place} ${d.x}, ${d.z}`;
+    for (const [from, to, what] of [[out, inside, "in"], [inside, out, "out"], [out, d.place!, "to the place"], [inside, "MSC", "to MSC"], ["MSC", inside, "from MSC"]] as const) look(`${name}: ${what}`, from, to);
+  }
+  // Without this the test would pass on doors that nobody goes through.
+  expect(count).toBeGreaterThan(high.length);
+  expect(silent).toEqual([]);
 });
 
 test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {

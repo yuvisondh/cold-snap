@@ -1,8 +1,9 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
-import { terrain } from "../player/walkers.testkit";
+import { paths, terrain } from "../player/walkers.testkit";
 import { SHADE, whole, type V3 } from "./build";
+import { Lines } from "./lines";
 import { boxOf, contains, Floors, heightOf, type Plan } from "./plan";
 import type { Sheet } from "./sheet";
 import { Shell } from "./shell";
@@ -39,7 +40,7 @@ class Rooms {
   private readonly size = new Map<number, number>();
 
   constructor(private readonly tier: "laptop" | "phone") {
-    this.shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: tier === "phone", slush: () => 0 });
+    this.shell = new Shell(plan, floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: tier === "phone", slush: () => 0, lines: new Lines(paths) });
     this.shell.sheet = sheet;
     for (const { spot, wide, high } of this.shell.panes()) this.opening([spot.at(-0.05, -0.05, 0), spot.at(wide + 0.05, -0.05, 0), spot.at(wide + 0.05, high + 0.05, 0), spot.at(-0.05, high + 0.05, 0)]);
     for (const [x, y, z] of this.shell.skies()) this.opening([[x - 1.75, y, z - 1.75], [x + 1.75, y, z - 1.75], [x + 1.75, y, z + 1.75], [x - 1.75, y, z + 1.75]]);

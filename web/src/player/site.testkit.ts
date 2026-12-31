@@ -4,6 +4,7 @@ import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Perspecti
 import frame from "../../../data/city/terrain.json";
 import { Maker as Dresser, type Dressing } from "../dressing/maker";
 import { Barriers } from "../interiors/barriers";
+import { Lines } from "../interiors/lines";
 import { Floors, type Plan } from "../interiors/plan";
 import { Shell } from "../interiors/shell";
 import { solidsOf } from "../interiors/solids";
@@ -12,26 +13,28 @@ import { heapHeights } from "../streets/heaps";
 import { gridOf, type CityStreets, type MappedStreets, type Tracks } from "../streets/heights";
 import { Maker } from "../streets/maker";
 import { plazaGeometry } from "../streets/plaza";
-import { Tiles } from "../streets/tiles";
+import { Tiles, type Door } from "../streets/tiles";
 import { buildStation } from "../vehicles/station";
 import { redLine, trackPieces } from "../vehicles/track";
 import { PersonCamera } from "./camera";
 import { underOf } from "./footing";
-import { campus, places, terrain } from "./walkers.testkit";
+import { campus, paths, places, terrain } from "./walkers.testkit";
 
 /** The campus as the page has it, without a browser: real ground, stairs, furniture, rooms and the station. */
 const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(`../../../data/${path}`, import.meta.url), "utf8"));
 const city = read<CityStreets>("city/streets.json");
 const mapped = read<MappedStreets>("osm/streets.json");
 const grid = gridOf(terrain, frame);
-const tiles = new Tiles(city, mapped, read<Tracks>("osm/rail.json"));
+const tiles = new Tiles(city, mapped, read<Tracks>("osm/rail.json"), [], read<(Door & { kind: string })[]>("osm/openings.json").filter((o) => o.kind === "door"));
 const streets = new Maker(city, mapped, tiles, frame, grid, 4);
 const dressing = new Dresser([read<Dressing>("city/dressing.json"), read<Dressing>("osm/dressing.json")], mapped, frame, grid).plan();
 const kerbs = streets.plan(new Int8Array(0));
 export const plan = read<Plan>("osm/indoor.json");
 export const floors = new Floors(plan.pieces);
 export const walls = new Barriers(plan);
-const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0 });
+const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0, lines: new Lines(paths) });
+/** The furniture that stops people. */
+export const things = [...shell.blocks()];
 
 const UP = new Vector3(0, 1, 0);
 function boxes(blocks: Block[]): InstancedMesh {
@@ -44,7 +47,7 @@ export const heightAt = streets.heights.heightAt;
 const land = terrain.heightAt.bind(terrain);
 const { north, south, crossovers } = redLine(land);
 const solids = [
-  boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, shell.blocks()),
+  boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, things),
   new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
   ...trackPieces(north, south, crossovers, land, "laptop").map(({ ballast }) => new Mesh(ballast.surfaceGeometry())),
 ];

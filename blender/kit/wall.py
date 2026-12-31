@@ -834,13 +834,19 @@ class Cell:
         n, m = max(1, round(self.w / w)), max(1, round(self.h / h))
         b, pw, ph = self.wall.b, self.w / n, self.h / m
         g = 0 if b.level else gap / 2
+        corner = lambda u: min(abs(u), abs(u - self.wall.width)) < 1e-3
         if not b.level:
             # The dark gap behind the joints.
             self._child(self.u0, self.u1, self.v0, self.v1, self.d - depth).fill(pick(0, 0), dirt=(1, 1), step=50)
+            # Where two walls meet in a recess, one would look past the ends of both gaps: they are closed there, and have no upright joint.
+            for u, side in ((self.u0, 1), (self.u1, -1)):
+                if corner(u):
+                    self.wall.post(self.v0, self.v1, [(u, self.d), (u, self.d - depth)][::side], pick(0, 0), 0.0, 1.0, self.chance)
         for i in range(n):
+            left, right = [0 if corner(self.u0 + k * pw) else g for k in (i, i + 1)]
             for j in range(m):
                 u, v, bevelled = self.u0 + i * pw, self.v0 + j * ph, bevel and not b.level
-                panel = self._child(u + g, u + pw - g, v + g, v + ph - g, self.d - depth if bevelled else self.d)
+                panel = self._child(u + left, u + pw - right, v + g, v + ph - g, self.d - depth if bevelled else self.d)
                 if bevelled:
                     panel = panel.raised(depth, pick(i, j), bevel)
                 panel.fill(pick(i, j), dirt=(0.1, 0.3), step=50)

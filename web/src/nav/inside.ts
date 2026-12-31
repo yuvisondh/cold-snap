@@ -13,8 +13,8 @@ export interface Rooms {
 
 interface Spot { x: number; y: number; z: number }
 
-/** A way from the person to a node: `free` over the floor, then `on` the edge, or out of a door to it. */
-export interface Lead { node: number; edge: PathEdge; place: string | null; free: XZ[]; on: XZ[]; metres: number }
+/** A way from the person to a node: `free` over the floor, then `on` the edge, or out of a `door` to it. */
+export interface Lead { node: number; edge: PathEdge; place: string | null; free: XZ[]; on: XZ[]; metres: number; door?: Entrance }
 
 /** A door to the open, the path it leads to, and whose door it is. */
 export interface Exit { door: Entrance; edge: PathEdge; place: string }
@@ -148,16 +148,18 @@ function bends(here: { x: number; z: number }, { at: [px, pz], walls }: Turn): b
 /**
  * Every node that somebody in a room can walk to first, over the floor they stand on and round its walls.
  * `edges` are the paths of that floor, `doors` lead outside to the `ground`. Empty when the rooms have no way out that the map knows.
+ * For `wheels` a door with a step before it does not end the search: a level one may lie further on.
  */
-export function leads(rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground?: (x: number, z: number) => number): Lead[] {
+export function leads(rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground?: (x: number, z: number) => number, wheels = false): Lead[] {
+  let found: Lead[] = [];
   for (const reach of REACH) {
-    const found = within(reach, rooms, me, nodes, edges, doors, ground);
-    if (found.length) return found;
+    found = within(reach, rooms, me, nodes, edges, doors, ground, wheels);
+    if (found.some(({ door }) => !wheels || !door?.step)) break;
   }
-  return [];
+  return found;
 }
 
-function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground?: (x: number, z: number) => number): Lead[] {
+function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground: ((x: number, z: number) => number) | undefined, wheels: boolean): Lead[] {
   const close = edges.map((edge) => ({ edge, line: lineOf(nodes, edge) })).filter(({ line }) => project(line, me.x, me.z).distance < reach);
   const exits = doors.filter(({ door }) => Math.hypot(door.wall[0] - me.x, door.wall[1] - me.z) < reach);
   const found = new Map<string, Lead>();
@@ -255,8 +257,8 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
       // Some lines of the map end a little inside their door. Nobody goes back in for that.
       const node = nodes[door.node]!;
       if ((node.x - wx) * ox + (node.z - wz) * oz > SILL) out.push([node.x, node.z]);
-      first = Math.min(first, metres + lengthOf(out));
-      keep(`door ${door.node}`, { node: door.node, edge, place, free: [...here.line, sill], on: out, metres: metres + lengthOf(out) });
+      if (!wheels || !door.step) first = Math.min(first, metres + lengthOf(out));
+      keep(`door ${door.node}`, { node: door.node, edge, place, free: [...here.line, sill], on: out, metres: metres + lengthOf(out), door });
     } });
   };
   const arrive = (here: Place) => {

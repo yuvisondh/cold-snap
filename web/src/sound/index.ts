@@ -84,6 +84,7 @@ class Sound {
     // The first steps should not be silent ones.
     this.look();
     for (const surface of ["concrete", this.air.snowCover > 0.3 ? "snow" : "grass"]) this.shelf(footfall(surface, this.world.weather, this.air)[0]);
+    for (const door of ["doorswing", "doorcloser", "doorlatch"]) this.shelf(door);
   }
 
   private get quiet(): boolean {
