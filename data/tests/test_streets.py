@@ -535,6 +535,18 @@ def test_no_ground_lies_over_the_doorstep_of_a_public_door():
     assert not over
 
 
+def test_open_leaves_hang_over_the_ground():
+    """Their feet are 4 cm over the sill. At one door of MacEwan Student Centre the ground was higher where the left one ends."""
+    over = []
+    for d in lay_ground.public_doors():
+        if not d.get("inwards"):
+            o, s = (v.ravel() for v in np.meshgrid([0.7, 0.95, 1.25], [-1.25, -0.65, 0, 0.65, 1.25]))
+            by = ground_at(d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s).max() - d["y"]
+            if by > 0.025:
+                over.append((d["place"], d["id"], round(d["x"], 1), round(d["z"], 1), round(float(by), 3)))
+    assert not over, over
+
+
 def test_doors_on_steep_land_have_a_landing():
     """The land before Administration and Science Theatres falls more than half a metre over the first 6 m."""
     for x, z in [(179.3, -3.05), (176.3, -171.87)]:

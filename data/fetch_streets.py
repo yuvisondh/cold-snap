@@ -447,12 +447,14 @@ def doorsteps(height):
 SILL = 0.05  # metres: the doorstep every entrance has
 STEP = [v.ravel() for v in np.meshgrid([0.05, 0.25, 0.45, 0.7], [-1.3, -0.65, 0, 0.65, 1.3])]  # metres out and aside: under a drawn doorstep
 UNDER = 0.03, 0.12  # metres below the sill between which the ground lies there
+SWING = [v.ravel() for v in np.meshgrid([0.95, 1.25], [-1.25, -0.65, 0, 0.65, 1.25])]  # and under the leaves, whose feet hang 4 cm over the sill
+LEAF = 0.02  # metres over the sill that the ground reaches there at most
 LANDING, RUN = 1.5, 10  # metres deep, before a door on steep land, as wide as the door with its frame, and metres of slope below it
 
 
 def to_sills(lift):
     """Grid points around public doors, solved so that the ground is no lower than an even slope from the sill to where it lies 6 m
-    out, where there is more than a doorstep in front, and nowhere over the doorstep (least squares). Where the land is steeper
+    out, where there is more than a doorstep in front, nowhere over the doorstep and nowhere in the way of a leaf (least squares). Where the land is steeper
     there is a level landing, and the slope begins below it. Points behind the wall, where no ground shows, move most."""
     meta, grid, ground = smoothed(lift)
     built = lay_ground.buildings().difference(lay_ground.outdoors())
@@ -468,16 +470,19 @@ def to_sills(lift):
         steep = d["y"] - SILL - far > 6 / 12
         lands = bare and steep and UNDER[1] < under.max() < 0.5 and flights.distance(Point(spot(LANDING, 0))) > LANDING
         rises = lands or bare and not steep and SILL + 0.02 < low < 0.3
-        levels = lands or bool(under.min() < UNDER[0] - 0.015)
+        swing = SWING if not d.get("inwards") and not lands else [[], []]
+        levels = lands or bool(under.min() < UNDER[0] - 0.015 or len(swing[0]) and (d["y"] - ground(*spot(*swing))).min() < -LEAF)
         if not rises and not levels:
             continue
         begins, runs, highest, deepest = (LANDING, RUN, UNDER[0], SILL + 0.01) if lands else (0, 6, *UNDER)
         if lands:
             far = ground(*spot(begins + runs, 0))
-        flat = [np.concatenate([v, more.ravel()]) for v, more in zip(STEP, np.meshgrid([0.95, 1.2, LANDING], np.unique(STEP[1])))] if lands else STEP
+        flat = [np.concatenate([v, more.ravel()]) for v, more in zip(STEP, np.meshgrid([0.95, 1.2, LANDING], np.unique(STEP[1])))] if lands else [np.concatenate(v) for v in zip(STEP, swing)]
         o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, begins + runs + 2.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
         step = np.arange(len(o) + len(flat[0])) >= len(o)
         o, s = np.concatenate([o, flat[0]]), np.concatenate([s, flat[1]])
+        leaf = np.arange(len(o)) >= len(o) - len(swing[0])
+        highest, deepest = np.where(leaf, -LEAF, highest), np.where(leaf, 9, deepest)
         x, z = spot(o, s)
         share = shares(meta, x, z)
         points = np.unique(np.concatenate([at for _, at in share]))
