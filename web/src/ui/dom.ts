@@ -1,6 +1,6 @@
 /** Small helpers for building the interface with plain DOM. */
 
-type Child = Node | string | null | undefined | false;
+export type Child = Node | string | null | undefined | false;
 type Props = Record<string, unknown>;
 
 /** Makes an element. `on…` props are listeners, known properties are set, everything else is an attribute. */
