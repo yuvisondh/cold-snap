@@ -14,6 +14,7 @@ STEP = 0.2  # A doorstep whose top is less than this above the sill is brought d
 REACH = 2.0
 CLEAR = 0.006  # The front of the frame stands 5 cm before the wall, as many window bars do. That much less, and they do not flicker.
 RIM = 0.06  # And that much wider than the hole, because our floor is as wide as the frame.
+GAP = 1.5  # Two walls of a building that stand closer together than this have no outdoors between them.
 FLUSH = 0.005  # That far below the floor of our room, or the two would flicker.
 
 
@@ -26,7 +27,7 @@ def cut(building):
         levels, seen, metals, edges = _levels(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}, []
         faces = [*levels]
         for face in building.mesh.faces:
-            kept = _outside(face, o)
+            kept = _outside(face, o, building.mesh.faces)
             faces += [face] if kept is None else kept
             if kept is not None and o["kind"] == "door":
                 _look(face[1], o, seen)
@@ -219,8 +220,9 @@ def _clip(ring, limits):
     return out, ring
 
 
-def _outside(face, o):
-    """The pieces of a face outside the box, or None when they do not meet."""
+def _outside(face, o, faces=None):
+    """The pieces of a face outside the box, or None when they do not meet or the face stays for another reason.
+    `faces` is the whole building, to find out whether a wall behind the door looks outdoors; without it, such a wall is cut."""
     points = face[1]
     if not _near(face, o):
         return None
@@ -231,7 +233,7 @@ def _outside(face, o):
     # A doorstep goes over its whole depth.
     far, side = (REACH, o["width"] / 2 + RIM) if o["kind"] == "door" and top < o["y"] + STEP else (o["depth"] / 2, o["width"] / 2)
     out, ring = _clip(_corners(face, o), (*_sides(o, far, side), (2, low, -1), (2, high, 1)))
-    if not ring or _stays(ring, o) or o["kind"] == "door" and _outer_side(face, ring, o):
+    if not ring or _stays(ring, o) or o["kind"] == "door" and (_outer_side(face, ring, o) or faces and _far_side(face, ring, o, faces)):
         return None
     return [piece for part in out for piece in _pieces(face, part)]
 
@@ -242,6 +244,36 @@ def _outer_side(face, ring, o):
     across, out = [sum(c[k] for c in ring) / len(ring) for k in (0, 1)]
     away = (nx * o["az"] - nz * o["ax"]) * math.copysign(1, across)
     return away > 0.9 and abs(across) > 0.8 and out < -0.5 and max(c[1] for c in ring) - min(c[1] for c in ring) > 1
+
+
+def _far_side(face, ring, o, faces):
+    """Whether a face is the outer wall on the far side of a thin part of the building. The hole reaches so far in for
+    entrances that are set back, and would open that wall as well."""
+    n, _ = newell(face[1])
+    if n[0] * o["ax"] + n[2] * o["az"] > -0.1 or sum(c[1] for c in ring) / len(ring) > -0.3:
+        return False
+    return _outdoors(sum(ring)[3:6] / len(ring), np.array(n), faces)
+
+
+def _outdoors(place, way, faces):
+    """Whether one looks outdoors from a place on a wall, straight along `way`: nothing comes there, or the front of another
+    wall. From indoors one sees the back of a wall first. A front closer than GAP is the wall that this one leans against.
+    What lies up to 30 cm before the wall and faces the same way is part of it, like the glass before a panel."""
+    first = (math.inf, -1)
+    for face in faces:
+        points = face[1]
+        n, _ = newell(points)
+        steep = np.dot(n, way)
+        if abs(steep) < 0.05:
+            continue
+        far = np.dot(np.subtract(points[0], place), n) / steep
+        if not (0.3 if steep > 0.9 else 0.02) < far < first[0]:
+            continue
+        spot, k = place + way * far, int(np.argmax(np.abs(n)))
+        i, j = [a for a in range(3) if a != k]
+        if inside([(p[i], p[j]) for p in points], spot[i], spot[j]):
+            first = (far, steep)
+    return first[1] < 0 and first[0] > GAP
 
 
 def _split(ring, axis, limit, sign):

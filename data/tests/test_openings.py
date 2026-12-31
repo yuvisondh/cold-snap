@@ -116,6 +116,34 @@ def test_the_outer_wall_beside_a_door_at_a_corner_stays(cut):
     assert not [f for f in faces if f[0] == "metal#4a4541"]
 
 
+def thin_corner():
+    """A door beside a sharp corner: the wall behind it slants from 40 cm to 2.6 m inwards, and looks outdoors as well.
+    A pane hangs 3 cm before that wall."""
+    wall = lambda a, b: face("plastic#a81238", [(a[0], -1, a[1]), (b[0], -1, b[1]), (b[0], 6, b[1]), (a[0], 6, a[1])])
+    outline = [(-9, 0), (1.6, 0), (-9, -9.8)]
+    return [wall(a, b) for a, b in zip(outline, outline[1:] + outline[:1])] + [wall((0.56, -1.002), (-1.03, -2.472))]
+
+
+def test_a_door_opens_no_wall_but_its_own(cut):
+    before = thin_corner()
+    assert [round(newell(f[1])[0][2], 1) for f in before] == [1, -0.7, 0, -0.7]
+    faces, _ = cut(before)
+    own, others = [[f for f in faces if (newell(f[1])[0][2] > 0.9) == front] for front in (True, False)]
+    # Out of its own wall it takes the door with its frame, out of the others nothing.
+    assert sum(newell(f[1])[1] for f in own) == pytest.approx(newell(before[0][1])[1] - 2.4 * 2.505, abs=0.01)
+    assert all(f in others for f in before[1:])
+
+
+def test_what_leans_against_a_house_or_stands_in_it_goes(cut):
+    # A porch 1.5 m deep whose back leans against the house, and a counter behind the door.
+    porch = box("glass#223344", -3, 3, -1, 3, -1.5, 0)
+    house = box("brick#8a5a44", -9, 9, -1, 6, -9, -1.5)
+    counter = box("wood#aa8866", -1, 1, 0, 1.1, -2.6, -2.2)
+    faces, _ = cut(porch + house + counter)
+    assert not [f for f in faces if min(p[1] for p in f[1]) < 1 and max(p[1] for p in f[1]) > 1.05 and max(p[2] for p in f[1]) < 0.1 and min(p[2] for p in f[1]) > -2.9
+                and openings.inside([(p[0], p[1]) for p in f[1]], 0.1, 1.02)]
+
+
 def test_the_frame_keeps_clear_of_bars_five_centimetres_thick(cut):
     _, doors = cut([face("glass#223344", [(-5, -1, -0.26), (5, -1, -0.26), (5, 6, -0.26), (-5, 6, -0.26)])])
     assert doors[0][:3] == [0, 0, 0.266]
