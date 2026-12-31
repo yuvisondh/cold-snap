@@ -1,18 +1,11 @@
-import type { Sex } from "../crowd/library";
-import { BONE, BONES, crouch, limb, mix, turnAbout, type Clip, type ClipName, type Pose } from "../crowd/motion";
+import { BONE, BONES, crouch, limb, mix, turnAbout, type Clip, type ClipName, type Motion, type Pose } from "../crowd/motion";
 import type { Limbs } from "./leap";
-import { clamp } from "./walker";
+import { clamp, PACE_LEAN, TOP_SPEED } from "./walker";
 import type { body } from "./walk";
 
 /** The visitor's own body: the recorded steps of the people system, and what `moves.ts` adds to them. */
 
 type Body = Pick<typeof body, "x" | "y" | "z" | "heading" | "speed" | "stride" | "leanSide" | "leanForward" | "stumble" | "sink" | "go" | "dip" | "fold" | "twist" | "look" | keyof Limbs>;
-
-interface Clips {
-  clip(sex: Sex, name: ClipName): Clip;
-  landingOf(clip: Clip): number;
-  sample(clip: Clip, phase: number, into: Float32Array): void;
-}
 
 /**
  * From a stroll to a sprint. Two neighbours are mixed so that a stride is exactly as long as the player's. "slow" is not among
@@ -28,19 +21,22 @@ const SPINE = [BONE.spine, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 /** Metres that the hips move ahead of the person and back in a stride. */
 const SWAY = 0.012;
+/** Radians that people lean forward on average, and more for every m/s: 4 degrees at a walk, 8 at a jog and 12 at a sprint. */
+const LEAN = [0.02, 0.033] as const;
 
 /** Poses the visitor, frame by frame. */
 export class Gait {
   private readonly standing = new Float32Array(BONES * 7);
   private breath = 0;
-  /** Metres that the hips of a clip are ahead of the person, on average. */
-  private readonly ahead = new Map<Clip, number>();
+  /** Metres that the hips of a clip are ahead of the person, and radians that its back leans forward, on average. */
+  private readonly means = new Map<Clip, readonly [hips: number, back: number]>();
   private hips = 0;
+  private back = 0;
   private still: Clip | null = null;
   private body: Body | null = null;
   private readonly adjusting = (now: Float32Array) => this.adjust(now, this.still!, this.body!);
 
-  constructor(private readonly clips: Clips) {}
+  constructor(private readonly clips: Pick<Motion, "clip" | "landingOf" | "sample">) {}
 
   /** `stride` is the metres two steps cover at the current speed. */
   follow(pose: Pose, body: Body, stride: number, dt: number): void {
@@ -68,7 +64,9 @@ export class Gait {
     pose.before = short;
     pose.beforePhase = body.stride + clips.landingOf(short);
     pose.fade = 1 - share;
-    this.hips = this.hipsOf(long) * share + this.hipsOf(short) * (1 - share);
+    const [one, two] = [this.meansOf(long), this.meansOf(short)];
+    this.hips = one[0] * share + two[0] * (1 - share);
+    this.back = one[1] * share + two[1] * (1 - share);
     const still = clips.clip(sex, "breathe");
     this.breath += dt / still.seconds;
     this.still = still;
@@ -76,17 +74,19 @@ export class Gait {
     pose.adjust = this.adjusting;
   }
 
-  private hipsOf(clip: Clip): number {
-    let sum = this.ahead.get(clip);
-    if (sum === undefined) {
-      sum = 0;
+  private meansOf(clip: Clip): readonly [hips: number, back: number] {
+    let means = this.means.get(clip);
+    if (!means) {
+      let [hips, back] = [0, 0];
+      const { standing: pose } = this;
       for (let k = 0; k < 16; k++) {
-        this.clips.sample(clip, k / 16, this.standing);
-        sum += this.standing[BONE.pelvis * 7 + 6]! / 16;
+        this.clips.sample(clip, k / 16, pose);
+        hips += pose[BONE.pelvis * 7 + 6]! / 16;
+        back += Math.atan2(pose[BONE.neck * 7 + 6]! - pose[BONE.spine * 7 + 6]!, pose[BONE.neck * 7 + 5]! - pose[BONE.spine * 7 + 5]!) / 16;
       }
-      this.ahead.set(clip, sum);
+      this.means.set(clip, (means = [hips, back]));
     }
-    return sum;
+    return means;
   }
 
   /** Changes the mixed steps into what the body does now: seven numbers for each bone. */
@@ -99,8 +99,12 @@ export class Gait {
       const soles = LEGS.map((thigh) => now.slice((thigh + 2) * 7, (thigh + 4) * 7));
       for (let b = 0; b < BONES; b++) now[b * 7 + 6]! += shift;
       // The feet stay where they were, or they would slide over the ground instead.
-      LEGS.forEach((thigh, i) => stretch(now, thigh, soles[i]!, 0, 0));
+      LEGS.forEach((thigh, i) => stretch(now, thigh, soles[i]!));
     }
+    // The recorded runners bend far forward, and the whole body leans as well. The eyes stay on the way ahead.
+    const up = this.back - LEAN[0] - (LEAN[1] - PACE_LEAN) * Math.min(body.speed, TOP_SPEED);
+    turnAbout(now, BONE.spine, 0, -up, SPINE);
+    turnAbout(now, BONE.neck, 0, up, NECK);
     if (go < 0.999) {
       this.clips.sample(still, this.breath, this.standing);
       mix(now, 0, this.standing, 0, 1 - go, now);
@@ -168,10 +172,10 @@ function tilt(now: Float32Array, joint: number, angle: number, bones: readonly n
   }
 }
 
-/** Bends a leg so that its foot and toes, given as they were, come to lie `up` metres higher and `ahead` further forward, turned as before. */
-function stretch(now: Float32Array, thigh: number, sole: Float32Array, up: number, ahead: number): void {
+/** Bends a leg so that its foot and toes come to lie as they were. */
+function stretch(now: Float32Array, thigh: number, sole: Float32Array): void {
   const ankle = (thigh + 2) * 7;
-  limb(now, thigh, [sole[4]!, sole[5]! + up, sole[6]! + ahead], [0, 0, 1]);
+  limb(now, thigh, [sole[4]!, sole[5]!, sole[6]!], [0, 0, 1]);
   // A leg that does not reach that far takes the foot along.
   const by = [0, 1, 2].map((k) => now[ankle + 4 + k]! - sole[4 + k]!);
   now.set(sole, ankle);

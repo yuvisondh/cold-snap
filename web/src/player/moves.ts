@@ -125,7 +125,8 @@ export class Moves {
     if (bends) this.dip.to(bends < DEEP ? CROUCH[0] + (CROUCH[1] - CROUCH[0]) * run : 0, bends < DEEP ? 45 : 24);
     else this.dip.to(brakes, grounded ? ABSORB : 26);
     if (this.dip.value > DEEPEST) this.dip.set(DEEPEST);
-    this.fold.to(clamp(this.dip.value * 1.6, 0, 0.45));
+    // Who stands still would fall over backwards otherwise. A runner stays upright.
+    this.fold.to(clamp(this.dip.value * (1.6 - run), 0, 0.45));
     // The leg that lands first is there when the body is. Whoever jumped on the spot lands on both.
     const near = grounded ? 0 : clamp((walker.flight - 0.55) / 0.45, 0, 1), first = near * near * (3 - 2 * near), second = first * (1 - run);
     [this.reach[0], this.reach[1]] = walker.leftLeads ? [first, second] : [second, first];

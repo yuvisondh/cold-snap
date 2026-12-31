@@ -12,6 +12,8 @@ export const TICK = 1 / 60;
 export const PACE = [1.6, 3.8, 5.8] as const;
 /** Nobody moves faster than this on foot, even downhill. */
 export const TOP_SPEED = 6.2;
+/** Radians that the whole body leans forward for every m/s, from the feet up. */
+export const PACE_LEAN = 0.022;
 
 /** What the person wants during one tick. Small whole numbers, so a recording is short and exact. */
 export interface Input {
@@ -145,7 +147,7 @@ export class Walker {
   /** Metres covered, and strides made: a whole number when the left foot lands, .5 for the right. */
   distance = 0;
   stride = 0;
-  /** Radians the body leans to the right and forward. */
+  /** Radians the body leans to the right and forward, from the feet up. */
   leanSide = 0;
   leanForward = 0;
   /** Degrees the feet go to the right of where the chest faces. */
@@ -322,7 +324,7 @@ export class Walker {
     const speed = Math.sqrt(this.vx * this.vx + this.vz * this.vz);
     this.tipSide += (144 * (clamp(side * 0.5, -0.28, 0.28) - this.leanSide) - 24 * this.tipSide) * TICK;
     this.leanSide += this.tipSide * TICK;
-    this.tipForward += (144 * (clamp(forward * (forward > 0 ? 0.28 : 0.18) + speed * 0.022, -0.2, 0.3) - this.leanForward) - 24 * this.tipForward) * TICK;
+    this.tipForward += (144 * (clamp(forward * 0.18 + speed * PACE_LEAN, -0.2, 0.3) - this.leanForward) - 24 * this.tipForward) * TICK;
     this.leanForward += this.tipForward * TICK;
   }
 

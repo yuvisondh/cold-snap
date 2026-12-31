@@ -64,7 +64,7 @@ export function takeUp(run: number, hard: number, into: Limbs): void {
   into.armL = into.armR = (0.5 - 0.4 * run) * hard;
   into.elbowL = into.elbowR = 0.3 * hard;
   into.spread = 0.3 * hard;
-  into.bow = (0.4 - 0.2 * run) * hard;
+  into.bow = (0.3 - 0.2 * run) * hard;
 }
 
 export function rest(into: Limbs): void {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { furthest, hips, play, shake, turning, type Key, type Picture, type Screen } from "./feel.testkit";
+import { furthest, hips, lean, play, shake, turning, type Key, type Picture, type Screen } from "./feel.testkit";
 import { STAND, TICK, type Input } from "./walker";
 import { campus } from "./walkers.testkit";
 
@@ -75,6 +75,21 @@ test.each(["m", "f"] as const)("the hips of %s stay up when a sprint begins", (s
   const lowest = Math.min(...play(...PLAYS["a sprint"]!, "usual", sex).filter((p) => p.t < 2.9).map(hips));
   console.log(`${sex}: ${cm(lowest)} cm`);
   expect(lowest).toBeGreaterThan(0.7);
+});
+
+test.each(["m", "f"] as const)("%s leans as little as people do, and more only in the first steps and after a jump", (sex) => {
+  const mean = (list: number[]) => list.reduce((sum, v) => sum + v, 0) / list.length;
+  for (const [name, pace, from, to] of [["a walk", 0, 1, 7], ["a jog", 1, 5, 11], ["a sprint", 2, 9, 15]] as const) {
+    const pictures = play([{ at: 0.5, to: AHEAD, pace }, { at: 4, to: AHEAD, pace, jump: true }], 6, "usual", sex);
+    const between = (a: number, b: number) => pictures.filter((p) => p.t > a && p.t < b).map(lean);
+    const [begins, steady, jumps] = [Math.max(...between(0.5, 1.5)), between(2, 4), Math.max(...between(4, 6))];
+    console.log(`${sex}, ${name}: ${mean(steady).toFixed(1)} degrees, at most ${Math.max(...steady).toFixed(1)}; ${begins.toFixed(1)} in the first second, ${jumps.toFixed(1)} in and after a jump`);
+    expect(mean(steady), name).toBeGreaterThan(from);
+    expect(mean(steady), name).toBeLessThan(to);
+    expect(Math.max(...steady), name).toBeLessThan(to + 4);
+    expect(begins, name).toBeLessThan(26);
+    expect(jumps, name).toBeLessThan(32);
+  }
 });
 
 test.each(["slow", "usual", "fast", "busy"] as const)("a jump bends the knees, leaves the ground soon and lands softly on a screen that is %s", (screen) => {

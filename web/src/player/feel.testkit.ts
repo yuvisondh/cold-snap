@@ -98,6 +98,13 @@ export function furthest(pictures: Picture[]): { metres: number; joint: number; 
 /** Metres that the hips are above the ground. */
 export const hips = ({ joints, y }: Picture) => joints[BONE.pelvis * 3 + 1]! + y;
 
+/** Degrees that the back leans forward, from the lowest bone of the spine to the neck. */
+export function lean({ joints, heading }: Picture): number {
+  const angle = (heading * Math.PI) / 180;
+  const [x, y, z] = [0, 1, 2].map((k) => joints[BONE.neck * 3 + k]! - joints[BONE.spine * 3 + k]!) as [number, number, number];
+  return (Math.atan2(x * Math.sin(angle) - z * Math.cos(angle), y) * 180) / Math.PI;
+}
+
 /** Degrees a second at which the person turns, for each picture. */
 export const turning = (pictures: Picture[]) => pictures.slice(1).map((p, i) => Math.abs(((p.heading - pictures[i]!.heading + 540) % 360) - 180) / p.dt);
 
