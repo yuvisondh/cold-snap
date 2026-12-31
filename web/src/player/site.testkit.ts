@@ -32,6 +32,8 @@ export const plan = read<Plan>("osm/indoor.json");
 export const floors = new Floors(plan.pieces);
 export const walls = new Barriers(plan);
 const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0 });
+/** The furniture that stops people. */
+export const things = [...shell.blocks()];
 
 const UP = new Vector3(0, 1, 0);
 function boxes(blocks: Block[]): InstancedMesh {
@@ -44,7 +46,7 @@ export const heightAt = streets.heights.heightAt;
 const land = terrain.heightAt.bind(terrain);
 const { north, south, crossovers } = redLine(land);
 const solids = [
-  boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, shell.blocks()),
+  boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, things),
   new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
   ...trackPieces(north, south, crossovers, land, "laptop").map(({ ballast }) => new Mesh(ballast.surfaceGeometry())),
 ];

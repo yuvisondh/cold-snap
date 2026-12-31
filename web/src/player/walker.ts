@@ -119,6 +119,11 @@ export class Walker {
   private jumpAsked = 0;
   private slope = 0;
   private sinceSlip = 10;
+  /** Whether the person is on or above a piece of furniture. */
+  private raised = false;
+  /** Where the person got stuck in the air, and for how many ticks they have been in the air without falling. */
+  private readonly perch = { x: NaN, y: 0, z: 0 };
+  private hangs = 0;
   private ticks = 0;
   private safe = { x: 0, y: 0, z: 0 };
   /** Where the person was put down last. */
@@ -140,6 +145,9 @@ export class Walker {
     this.vx = this.vy = this.vz = this.speed = this.stumble = this.air = 0;
     this.leanSide = this.leanForward = this.slope = this.jumpAsked = this.ticks = 0;
     this.sinceSlip = 10;
+    this.raised = false;
+    this.perch.x = NaN;
+    this.hangs = 0;
     this.grounded = true;
     this.heading = heading;
     this.lookAround();
@@ -251,7 +259,10 @@ export class Walker {
     this.x = clamp(this.x + moved.x, CAMPUS.minX + EDGE, CAMPUS.maxX - EDGE);
     this.z = clamp(this.z + moved.z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
     const y = this.y + moved.y;
-    const floor = this.roomBelow(this.x, this.z, y) ?? Math.max(this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP));
+    const room = this.roomBelow(this.x, this.z, y);
+    let floor = Math.max(room ?? this.footing.heightAt(this.x, this.z), obstacles.deckUnder(this.x, y, this.z, SNAP, room !== null));
+    this.raised = room !== null && floor > room;
+    if (Math.abs(this.x - this.perch.x) + Math.abs(this.z - this.perch.z) < 0.03) floor = Math.max(floor, this.perch.y);
 
     if (this.grounded ? floor >= y - SNAP : floor >= y) {
       if (!this.grounded) this.land();
@@ -261,8 +272,12 @@ export class Walker {
       this.grounded = true;
     } else {
       this.y = y;
-      // Bumping the head ends the jump.
-      if (this.vy > 0 && moved.y < this.vy * TICK * 0.5) this.vy = 0;
+      const stopped = Math.abs(moved.y) < Math.abs(this.vy) * TICK * 0.5;
+      // Between a table and a wall there may be no room to come down: after a moment one stands where one is.
+      this.hangs = stopped && this.vy < 0 ? this.hangs + 1 : 0;
+      if (this.hangs > 6) Object.assign(this.perch, { x: this.x, y, z: this.z });
+      // Bumping the head ends the jump, and who hangs on an edge does not fall faster and faster.
+      if (stopped) this.vy = this.vy > 0 ? 0 : moved.y / TICK;
       this.grounded = false;
       this.air += TICK;
     }
@@ -371,12 +386,12 @@ export class Walker {
   }
 
   /**
-   * The floor of the room under the feet, or null outside one. Somebody who jumps down a staircase is further above the next
-   * floor than `floorAt` looks, and still inside: without this the walls would let them through until they land.
+   * The floor of the room under the feet, or null outside one. Somebody who jumps down a staircase or stands on a bin is further
+   * above the floor than `floorAt` looks, and still inside: without this the walls would let them through until they land.
    */
   private roomBelow(x: number, z: number, y: number): number | null {
     let floor = this.footing.floorAt(x, z, y);
-    if (!this.grounded && this.obstacles.indoors) for (let i = 1; floor === null && i <= LEVELS; i++) floor = this.footing.floorAt(x, z, y - i * 1.3);
+    if ((!this.grounded || this.raised) && this.obstacles.indoors) for (let i = 1; floor === null && i <= LEVELS; i++) floor = this.footing.floorAt(x, z, y - i * 1.3);
     return floor;
   }
 

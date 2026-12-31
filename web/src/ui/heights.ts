@@ -48,7 +48,7 @@ export function rideWords(from: number, to: number): string {
 export function followFloor(route: Route, start: number, world: Pick<World, "solids" | "heightAt"> & { indoor: Pick<Indoor, "floorAt"> | null }): Ride[] {
   const rides: Ride[] = [];
   const ray = new Raycaster();
-  const solids = world.solids.filter((mesh: Mesh) => !["push", "room", "wall"].includes(mesh.userData.collider));
+  const solids = world.solids.filter((mesh: Mesh) => !["push", "room", "furniture", "wall"].includes(mesh.userData.collider));
   let y = start, lost = 0;
   let last: { x: number; z: number } | null = null;
   const look = (x: number, z: number, inside: boolean, metres: number) => {
