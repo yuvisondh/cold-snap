@@ -11,8 +11,8 @@ const [LEVEL, GUESSED] = [1.2, 2];
 const AWAY = 16;
 const LOADED = 17.5;
 const ROOMY = 1.5;
-/** So many places are looked at before giving up. */
-const MANY = 1000;
+/** So many places at most are looked at for one person: the page stands still for that long. So many around one place, and so many at a door. */
+export const [LOOKS, MANY, FEW] = [1500, 1000, 150];
 /** Metres above the feet at which walls are looked for: those of 0.7 m stop people already. */
 const EYES = [0.72, 1.2];
 
@@ -40,7 +40,8 @@ export class Search {
   private readonly bad = new Set<number>();
   private readonly shut = new Set<number>();
 
-  constructor(private readonly obstacles: Obstacles, private readonly footing: Footing, private readonly x: number, private readonly z: number, private left = MANY) {
+  /** `left` is how many places may still be looked at. No search goes beyond that. */
+  constructor(private readonly obstacles: Obstacles, private readonly footing: Footing, private readonly x: number, private readonly z: number, public left = MANY) {
     obstacles.finish(x, z);
     obstacles.indoors = false;
   }
@@ -50,8 +51,11 @@ export class Search {
    * would stand, and `sure` whether the level was given or only guessed from the ground.
    */
   nearest(level: number, standAt: (x: number, z: number) => number, sure = true): [x: number, z: number] | null {
+    const y = standAt(this.x, this.z);
+    if (this.fits(this.x, y, this.z) && this.wayOut(y)) return [this.x, this.z];
     for (const inSight of [true, false]) {
       for (const [a, b] of SPOTS) {
+        if (this.left <= 0) return null;
         if (this.bad.has(key(a, b)) || this.shut.has(key(a, b))) continue;
         const [x, z] = [this.x + a * STRIDE, this.z + b * STRIDE];
         if (inSight && !this.sees(x, z, level)) continue;
@@ -61,6 +65,11 @@ export class Search {
       }
     }
     return null;
+  }
+
+  /** Whether there was no time to find out if somebody gets away from the middle, where they would have room on every side. */
+  unsure(y: number): boolean {
+    return this.left <= 0 && !this.obstacles.blocked(this.x, y, this.z) && this.open({ x: this.x, y, z: this.z });
   }
 
   /** How somebody who stands at the middle, at height y, gets away: into the open or into a room. Null when they are shut in. */
@@ -100,16 +109,18 @@ export class Search {
   }
 
   private fits(x: number, y: number, z: number): boolean {
+    if (this.left <= 0) return false;
+    this.left--;
     if (this.footing.floorAt(x, z, y) !== null || this.obstacles.blocked(x, y, z)) return false;
     // Where no rooms are modelled people stand between the walls of a building.
-    return this.footing.roofedAt(x, z) || !this.inHollow(x, y, z);
+    return this.footing.roofedAt(x, z) || this.open({ x, y, z }) || !this.inHollow(x, y, z);
   }
 
   /** The next place, when a body gets there from this one. */
   private step(from: Cell, a: number, b: number): Cell | null {
     const { footing, obstacles } = this;
     const [x, z] = [this.x + a * STRIDE, this.z + b * STRIDE];
-    if (Math.hypot(a, b) * STRIDE > LOADED) return null;
+    if (this.left <= 0 || Math.hypot(a, b) * STRIDE > LOADED) return null;
     this.left--;
     if (footing.wallBetween?.(from.x, from.z, x, z, from.y)) return null;
     const y = footing.floorAt(x, z, from.y) ?? Math.max(footing.heightAt(x, z), obstacles.deckUnder(x, from.y, z, PERSON.step));
@@ -120,7 +131,7 @@ export class Search {
   }
 
   /** Under the open sky with room on every side. Between two roofs of one building there can be a gap that nobody would call that. */
-  private open({ x, y, z }: Cell): boolean {
+  private open({ x, y, z }: Pick<Cell, "x" | "y" | "z">): boolean {
     const { footing, obstacles } = this;
     return ROUND.every(([dx, dz]) => !footing.coveredAt?.(x + dx * ROOMY, y, z + dz * ROOMY) && obstacles.clearance(x, y + 1, z, dx, 0, dz, ROOMY, false) === ROOMY);
   }

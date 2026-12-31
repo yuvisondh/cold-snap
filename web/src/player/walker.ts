@@ -1,6 +1,6 @@
 import { CAMPUS } from "../world/world";
 import type { Obstacles } from "./obstacles";
-import { Search } from "./put";
+import { FEW, LOOKS, MANY, Search } from "./put";
 
 /** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
 // Kept out of obstacles.ts, which brings the large physics engine with it and is loaded later.
@@ -438,15 +438,23 @@ export class Walker {
     const { footing, obstacles } = this;
     const level = this.standAt(x, z, y);
     if (footing.floorAt(x, z, level) === null) {
-      const search = (from?: number) => new Search(obstacles, footing, x, z).nearest(this.standAt(x, z, from), (px, pz) => this.standAt(px, pz, from), from !== undefined);
-      const place = search(y);
+      let left = LOOKS;
+      const search = (px: number, pz: number, from?: number, many = MANY) => {
+        const most = Math.min(left, many);
+        const looking = new Search(obstacles, footing, px, pz, most);
+        const place = looking.nearest(this.standAt(px, pz, from), (nx, nz) => this.standAt(nx, nz, from), from !== undefined);
+        left -= most - looking.left;
+        return place ?? (looking.unsure(this.standAt(px, pz, from)) ? ([px, pz] as [number, number]) : null);
+      };
+      const place = search(x, z, y);
       if (place) return [...place, y];
       // Up on a bridge nobody gets away: below it then.
       const ground = footing.heightAt(x, z);
-      const below = level > ground + PERSON.step ? search(ground) : null;
+      const below = level > ground + PERSON.step ? search(x, z, ground) : null;
       if (below) return [...below, ground];
       for (const door of footing.doorsNear?.(x, z) ?? []) {
-        const before = new Search(obstacles, footing, door.x, door.z).nearest(this.standAt(door.x, door.z), (px, pz) => this.standAt(px, pz), false);
+        if (left <= 0) break;
+        const before = search(door.x, door.z, undefined, FEW);
         if (before) return before;
       }
       obstacles.finish(x, z);
