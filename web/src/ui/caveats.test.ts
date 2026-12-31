@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { makeNav } from "../nav";
+import { makeNav, type PathsFile } from "../nav";
 import type { Face } from "./screen";
 import { STATION, spotById } from "./search";
 import { fakePage, Tag } from "./page.testkit";
@@ -15,7 +15,10 @@ vi.mock("./screen", () => ({
 }));
 vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
 vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], vehiclesAt: () => [], watchLive: () => {} }));
-const nav = makeNav(JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8")));
+const paths: PathsFile = JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8"));
+// The map has hardly any steps at doors. Here the Grounds Building has one at every door.
+for (const door of paths.places.GR!.entrances) door.step = 8;
+const nav = makeNav(paths);
 vi.mock("../nav", async (load) => ({ ...(await load<typeof import("../nav")>()), loadNav: async () => nav }));
 
 beforeAll(() => {

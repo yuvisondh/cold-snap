@@ -26,9 +26,9 @@ function crow(route: Route): number {
 }
 
 /** Every pair of places, or an even sample of one in `skip`. */
-function eachPair(options: RouteOptions, skip: number, visit: (route: Route | null, from: string, to: string) => void) {
+function eachPair(options: RouteOptions, skip: number, visit: (route: Route | null, from: string, to: string) => void, on = nav) {
   ids.forEach((from, i) => ids.forEach((to, j) => {
-    if (i !== j && (i + 2 * j) % skip === 0) visit(nav.route(from, to, options), from, to);
+    if (i !== j && (i + 2 * j) % skip === 0) visit(on.route(from, to, options), from, to);
   }));
 }
 
@@ -287,16 +287,21 @@ test("wheels go to a level door of the same building, and hear of a step only wh
 });
 
 test("a step-free way goes over a step at a door only to and from places that have no level door", () => {
-  const open = (id: string) => file.places[id]!.entrances.filter((e) => !e.closed && !e.private);
-  const stepped = ids.filter((id) => open(id).length && open(id).every((e) => e.step));
+  // On the map almost every door is level. Here every open door of seven more places has a step.
+  const stepped = ["EDC", "GR", "HP", "SA", "VCD", "VCE", "VCF"];
+  const map: PathsFile = { ...file, places: { ...file.places } };
+  for (const id of stepped) map.places[id] = { ...file.places[id]!, entrances: file.places[id]!.entrances.map((e) => ({ ...e, step: 8 })) };
+  const none = ids.filter((id) => { const open = map.places[id]!.entrances.filter((e) => !e.closed && !e.private); return open.length && open.every((e) => e.step); });
+  expect(none).toEqual(expect.arrayContaining(stepped));
   const wrong: string[] = [];
   const told = new Set<string>();
+  const steps = makeNav(map);
   eachPair(wheels, 5, (route, from, to) => {
     if (!route?.doorstep) return;
-    const ends = [from, to].filter((id) => stepped.includes(id));
+    const ends = [from, to].filter((id) => none.includes(id));
     if (!ends.length) wrong.push(`${from} to ${to}`);
     ends.forEach((id) => told.add(id));
-  });
+  }, steps);
   expect(wrong).toEqual([]);
   expect(told.size).toBeGreaterThan(5);
 });
