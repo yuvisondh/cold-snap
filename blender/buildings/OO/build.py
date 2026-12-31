@@ -455,6 +455,10 @@ def build(b):
     lean_to(b, 7.8, 33.5)
     roof(b)
     dress_link(b, boxes, arms)
+    # The porch and the box beside it leave a wedge of open air, and the way through runs across it.
+    b.wall([(-402.15, 53.93), (-402.92, 54.34)], None, 3.1, BUFF).cell.fill()
+    for lid in ([(-402.15, 53.93), (-402.92, 54.34), (-402.62, 54.75), (-401.02, 57.27)], [(-402.15, 53.93), (-401.02, 57.27), (-400.51, 58.08), (-397.49, 62.71)]):
+        b.mesh.face(GRAVEL, [(x, b.ground + 3.1, z) for x, z in lid], lid, 0, 0.3, 0.5, None, True)
     # Beside the sunken lane and at four corners of the hall the ground lies lower than the survey says, so the walls go on down.
     box, arm = boxes[2], arms[0][0]
     deeper = [(box.side("SE")[0], 11.6, 12.3, -3.6), (box.side("NE")[0], 2.8, 9.0, -4.6), (box.side("NW")[0], 0, 3.7, -2.8), (arm.side("SE")[0], 45.7, 54.9, -2.8), (arm.side("NE")[0], 0, 3.0, -2.8)]
