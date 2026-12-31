@@ -161,6 +161,7 @@ export class Nav {
   }
 
   private walk(from: Spot, to: Spot, options: Rules): Leg[] | null {
+    if (!this.edges.length) return null; // see noNav
     const starts = this.ends(from, options, 1.2);
     const all = this.arrivals(to, this.ends(to, options, 0.7));
     // Joined buildings share a node at their common wall; standing on it is not yet a walk.
@@ -482,10 +483,27 @@ export function makeNav(file: PathsFile): Nav {
 
 let loading: Promise<Nav> | null = null;
 
-/** Loads the walking graph once, 120 KB compressed. */
+/** Loads the walking graph once, 120 KB compressed. After a failure whoever asks next tries again. */
 export function loadNav(): Promise<Nav> {
-  loading ??= fetch(pathsUrl).then((r) => r.json() as Promise<PathsFile>).then(makeNav);
+  loading ??= fetch(pathsUrl).then((r) => {
+    if (!r.ok) throw new Error(`The walking map did not load: ${r.status}`);
+    return r.json() as Promise<PathsFile>;
+  }).then(makeNav).catch((error: unknown) => {
+    loading = null;
+    throw error;
+  });
   return loading;
+}
+
+/** A walking graph that knows every place, but no door and no path. */
+export const noNav = () => makeNav({ nodes: [], edges: [], places: Object.fromEntries([...places.keys(), STATION].map((id) => [id, { entrances: [] }])) });
+
+/** For whoever has to go on without the walking graph if it does not load. */
+export async function loadNavOrNone(): Promise<Nav> {
+  return loadNav().catch((error: unknown) => {
+    console.error("The campus goes on without its walking map", error);
+    return noNav();
+  });
 }
 
 /**

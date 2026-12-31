@@ -556,11 +556,56 @@ describe("heights", () => {
         const [x, z] = [col * TILE + ((i % 128) + 0.5) / 4, row * TILE + (Math.floor(i / 128) + 0.5) / 4];
         const near = doors.some((d) => {
           const out = (x - d.x) * d.ax + (z - d.z) * d.az;
-          return out > -0.6 && out < 2.3 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.8;
+          // The shovelled place and one and a half points of the map round it.
+          return out > -0.6 && out < 2.2 + 0.38 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.625 + 0.38;
         });
         if (!near) throw new Error(`changed far from any door at ${x}, ${z}`);
       }
     }
+  });
+
+  test.each([["laptop", 4], ["phone", 2]])("the paving before a door ends where its outline ends, in straight lines: %s", (_, perMetre) => {
+    const doors = read<(Door & { kind: string; place: string })[]>("osm/openings.json").filter((d) => d.kind === "door");
+    const [bare, swept] = [[], doors].map((list) => {
+      const [city, own] = [read<CityStreets>("city/streets.json"), read<MappedStreets>("osm/streets.json")];
+      return new Maker(city, own, new Tiles(city, own, read<Tracks>("osm/rail.json"), [], list), frame, grid, perMetre).heights;
+    }) as [Heights, Heights];
+    const faults: string[] = [];
+    for (const [i, d] of doors.entries()) {
+      const spot = (out: number, side: number) => [d.x + d.ax * out - d.az * side, d.z + d.az * out + d.ax * side] as const;
+      const half = d.width / 2 + 0.625;
+      let wrong = 0;
+      for (let out = 0.5; out < 2.6; out += 0.05) {
+        for (let side = -half - 0.7; side < half + 0.7; side += 0.05) {
+          const before = bare.sample(...spot(out, side))!;
+          if (before.wall < 0.5 || before.clear > 2) continue;
+          // Where the slab is narrower than the shovelled place, that place is paved as well, up to its own straight edge. Corners come out a little round.
+          const edge = Math.max(before.clear, Math.min(2.2 - out, half - Math.abs(side)));
+          if (Math.abs(edge) > 0.25 / perMetre && edge > 0 !== swept.sample(...spot(out, side))!.clear > 0) wrong++;
+        }
+      }
+      if (wrong) faults.push(`${d.place} ${i}: paving and lawn mixed up at ${wrong} points`);
+      // These slabs stand alone in a lawn.
+      if (perMetre < 4 || !["KA 62", "MFH 71", "MH 79", "RT 100", "RU 102", "ST 117"].includes(`${d.place} ${i}`)) continue;
+      for (const way of [-1, 1]) {
+        const ends: number[] = [];
+        // The paving at MFH 71 has a corner 1 m before the door.
+        for (let out = 1.1; out <= 1.9; out += 0.05) {
+          let [a, b] = [half - 0.3, half + 0.4];
+          if (swept.sample(...spot(out, a * way))!.clear < 0 || swept.sample(...spot(out, b * way))!.clear > 0) continue;
+          for (let k = 0; k < 12; k++) {
+            const m = (a + b) / 2;
+            if (swept.sample(...spot(out, m * way))!.clear > 0) a = m;
+            else b = m;
+          }
+          ends.push(a);
+        }
+        const n = ends.length - 1;
+        const stray = Math.max(...ends.map((s, k) => Math.abs(s - ends[0]! - ((ends[n]! - ends[0]!) * k) / n)));
+        if (stray > 0.04) faults.push(`${d.place} ${i}: its edge strays ${(stray * 100).toFixed(0)} cm from a straight line`);
+      }
+    }
+    expect(faults).toEqual([]);
   });
 
   test("snow sinks around a trunk", () => {

@@ -1,5 +1,5 @@
 import { Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
-import { loadFronts, loadNav, type Nav } from "../nav";
+import { loadFronts, loadNavOrNone, type Nav } from "../nav";
 import type { Module, World } from "../world/world";
 import { PersonCamera } from "./camera";
 import { Controls } from "./controls";
@@ -137,7 +137,7 @@ export async function create(world: World): Promise<Module> {
   // module exists, so `world.indoor` tells whether there are modelled interiors.
   let started = false;
   const start = () =>
-    Promise.all([import("./obstacles"), loadNav(), loadFronts()])
+    Promise.all([import("./obstacles"), loadNavOrNone(), loadFronts()])
       .then(async ([{ Obstacles }, nav, fronts]) => {
         ways = nav;
         const obstacles = await Obstacles.load(world, waysFrom(nav, world.places), REPLACED, world.indoor ? fronts : undefined);

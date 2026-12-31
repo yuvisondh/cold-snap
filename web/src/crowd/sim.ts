@@ -590,7 +590,8 @@ export class Crowd {
         // After a narrow place one steps out to the side first and draws level then.
         const beside = p.rank % 2 ? Math.abs(p.lane - friends[p.rank - 1]!.lane) : 1;
         const behind = this.tight(p) ? p.rank * 0.95 : Math.floor(p.rank / 2) * 1.05 + (p.rank % 2) * Math.max(0.08, (0.55 - beside) * 1.6);
-        speed = clamp(leader.v + (leader.s - behind - p.s) * 0.9, 0, p.pace + 0.55);
+        // Nobody stops in a narrow place to wait for a friend behind them: they walk on and wait where there is room.
+        speed = clamp(leader.v + (leader.s - behind - p.s) * 0.9, p.s > leader.s && this.tight(p) ? p.pace * 0.6 : 0, p.pace + 0.55);
       }
     }
 
