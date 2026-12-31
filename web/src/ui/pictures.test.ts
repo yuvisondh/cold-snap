@@ -6,7 +6,7 @@ import { SPOTS } from "./search";
 const root = new URL("../../../", import.meta.url), file = (path: string) => new URL(`web/public${path}`, root);
 
 it("has a summer and a snow picture of every place one can choose, and none too many", () => {
-  const wanted = SPOTS.flatMap(({ id }) => [picture(id, "july"), picture(id, "snow")]);
+  const wanted = [...new Set(SPOTS.flatMap(({ id }) => [false, true].flatMap((dark) => [picture(id, "july", dark), picture(id, "snow", dark)])))];
   expect(wanted.filter((path) => !existsSync(file(path)))).toEqual([]);
   expect(readdirSync(file("/pictures")).filter((name) => !wanted.includes(`/pictures/${name}`))).toEqual([]);
 });
