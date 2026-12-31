@@ -208,7 +208,11 @@ export class Tiles {
       for (let i = 0; i < n * n; i++) {
         const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
         const out = dx * ax + dz * az;
-        if (out > -0.5 && out < SWEPT && Math.abs(dz * ax - dx * az) < width / 2 + 0.7 && data[i * 4 + 2]! >= -WALL * UNITS && data[i * 4 + 2]! < 0) data[i * 4 + 2] = -WALL * UNITS;
+        if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + 0.7) continue;
+        // The points in the wall too: between a 0 there and the points before it, the wedge along walls would rise at the sill.
+        if (data[i * 4 + 2]! >= -WALL * UNITS) data[i * 4 + 2] = -WALL * UNITS;
+        // Somebody shovels here, also where the paving ends beside the door.
+        data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, 0.4 * UNITS);
       }
     }
     const holes = this.holes.get(p.key) ?? [];

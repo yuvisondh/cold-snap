@@ -529,6 +529,28 @@ describe("heights", () => {
     expect(wallAt(swept.make(col, row, 128))).toBeCloseTo(-1.6, 2);
   });
 
+  test("no snow stands on the sill of a door, and the wedges along other walls stay as they are", () => {
+    const doors = read<(Door & { kind: string })[]>("osm/openings.json").filter((d) => d.kind === "door");
+    // Both without steps and ramps, which `tiles` got from its maker.
+    const [bare, swept] = [[], doors].map((list) => new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], list)) as [Tiles, Tiles];
+    const squares = new Set(doors.slice(0, 40).map((d) => `${Math.floor((d.x + d.ax) / TILE)} ${Math.floor((d.z + d.az) / TILE)}`));
+    for (const square of squares) {
+      const [col, row] = square.split(" ").map(Number) as [number, number];
+      const [before, after] = [bare.make(col, row, 128), swept.make(col, row, 128)];
+      for (let i = 0; i < 128 * 128; i++) {
+        const [x, z] = [col * TILE + ((i % 128) + 0.5) / 4, row * TILE + (Math.floor(i / 128) + 0.5) / 4];
+        const door = doors.find((d) => {
+          const out = (x - d.x) * d.ax + (z - d.z) * d.az;
+          return out > -0.5 && out < 1.7 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.7;
+        });
+        const same = [0, 1, 2, 3].every((k) => before[i * 4 + k] === after[i * 4 + k]);
+        if (!door && !same) throw new Error(`changed far from any door at ${x}, ${z}`);
+        // A hole under steps keeps its depth.
+        if (door && after[i * 4 + 2]! > -1.6 * UNITS) throw new Error(`a wall counts before the door at ${x}, ${z}`);
+      }
+    }
+  });
+
   test("snow sinks around a trunk", () => {
     const bare = tiles.make(-3, 2, 128);
     const spot = Array.from({ length: 128 * 128 }, (_, i) => i).find((i) => bare[i * 4 + 1]! < -1.5 * UNITS && bare[i * 4 + 2]! < -1.5 * UNITS && i % 128 > 10 && i % 128 < 118 && i > 1280 && i < 15000)!;
