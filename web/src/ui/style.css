@@ -70,8 +70,8 @@
 /* The campus itself takes over in the same view. */
 #ui:not([data-view="start"]) .greet, #ui[data-live] .greet { opacity: 0; visibility: hidden; }
 /* Dark only where words stand: behind the name, dark enough even when the low sun stands there, and under the two cards. */
-#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 59vw 100vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bd1, #101a2bbd 45%, #101a2b8f 75%, #101a2b47 88%, #101a2b00), linear-gradient(to top, #101a2bd9, #101a2b00 42%); }
-@media (orientation: portrait) { #ui::before { --wide: 36rem 62vh; } }
+#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 72vw 122vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bcc, #101a2bbd 35%, #101a2b8f 62%, #101a2b52 76%, #101a2b1f 88%, #101a2b00), linear-gradient(to top, #101a2b8c, #101a2b00 30%); }
+@media (orientation: portrait) { #ui::before { --wide: 40rem 68vh; } }
 #ui[data-view="start"]::before { opacity: 1; }
 #ui > :is(.name, .choices) { --side: max(clamp(1rem, 4.4cqw, 3.5rem), env(safe-area-inset-left)); position: absolute; left: var(--side); transition: opacity 0.2s, visibility 0.2s; }
 #ui:not([data-view="start"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
@@ -80,12 +80,12 @@
 #ui .name h1 { margin: 0; width: min-content; font-weight: 700; font-size: clamp(3.75rem, min(19.5vw, 23.8vh), 14rem); }
 @media (orientation: portrait) { #ui .name h1 { font-size: clamp(3.75rem, min(31.25vw, 16.25vh), 10rem); } }
 .name .over { color: var(--cream); font-size: 1.1875rem; }
-.choices { z-index: 4; right: var(--side); bottom: max(clamp(1rem, 6cqh, 2.75rem), env(safe-area-inset-bottom)); max-width: 62rem; display: flex; gap: 1rem; pointer-events: auto; }
+.choices { z-index: 4; right: var(--side); bottom: max(clamp(1rem, 6cqh, 2.75rem), env(safe-area-inset-bottom)); max-width: 84rem; display: flex; gap: 1rem; pointer-events: auto; }
 /* They step back while a panel is open. Weather and sound are small and leave them their place. */
 #ui[data-away="false"]:not([data-face="weather"], [data-face="sound"], [data-face="problem"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
 /* Nothing runs yet that could be paused. */
 #ui[data-view="start"] .row .pause { display: none; }
-.entry { flex: 1; min-width: 0; height: clamp(6.5rem, 27cqh, 13rem); padding: 1rem 1.25rem 1.1rem; }
+.entry { flex: 1; min-width: 0; height: clamp(6.5rem, 30cqh, 18rem); padding: 1rem 1.25rem 1.1rem; }
 .entry.first { flex-grow: 1.35; }
 .entry .title { font-size: clamp(2.75rem, min(7.2cqw, 9.6cqh), 5rem); }
 .entry .over { order: -1; }
