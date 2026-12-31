@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import type { Weather } from "../contracts";
 import { greeting, still } from "./greet";
+import { entrance } from "./pictures";
 import { fakePage, look } from "./page.testkit";
 
 beforeAll(fakePage);
@@ -22,6 +23,10 @@ test("every picture it may ask for is there", () => {
     const url = still(weather, dark, time, upright);
     expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
   }
+});
+
+test("both ways in have a picture for summer and for snow", () => {
+  for (const way of ["explore", "ranked"] as const) for (const when of ["july", "snow"] as const) expect(existsSync(new URL(`../../public${entrance(way, when)}`, import.meta.url)), `${way} ${when}`).toBe(true);
 });
 
 test("the first page says what it is and offers two ways in", () => {

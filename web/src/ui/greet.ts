@@ -2,7 +2,7 @@ import type { Weather } from "../contracts";
 import { h, setText } from "./dom";
 import { calgary } from "./format";
 import { card, over } from "./look/parts";
-import { appear, picture } from "./pictures";
+import { appear, entrance } from "./pictures";
 import { isSnowy } from "./words";
 
 /*
@@ -10,10 +10,14 @@ import { isSnowy } from "./words";
  * campus can show the same view, so there is something to see from the first moment and also where 3D never starts.
  */
 
-/** Where the opening view is taken from: east, south and metres above the ground; then the point it looks at. */
+/**
+ * Where the opening view is taken from: east, south and metres above the ground; then the point it looks at. MacKimmie Tower
+ * stands right of the title on a laptop, and between the title and the two ways in on a phone, so no letter lies on a building.
+ * After a change stills.mjs has to run again.
+ */
 export const OPENING = {
-  laptop: { at: [96, -90, 30], look: [-20, 14, 20] },
-  phone: { at: [98, -94, 34], look: [18, 18, 20] },
+  laptop: { at: [104, -104, 24], look: [71.9, 45.7, 42.5] },
+  phone: { at: [118, -150, 18], look: [55.5, 31.9, -13.6] },
 };
 
 /** The prepared picture that comes closest to what it looks like outside. Until the weather is known, the month decides. */
@@ -27,8 +31,8 @@ export function still(weather: Weather | null, dark: boolean, time: number, upri
 
 export function greeting(press: { explore: () => void; ranked: () => void }) {
   const line = h("span", { class: "over" }, "Walk around, find your way");
-  const explore = card("Explore", picture("SS", "july"), { class: "card entry first", onclick: press.explore }, line, h("span", { class: "enter", "aria-hidden": "true" }, "Enter"));
-  const ranked = card("Ranked", picture("CSSH", "july"), { class: "card entry", onclick: press.ranked }, h("span", { class: "over" }, "Six questions a day"));
+  const explore = card("Explore", entrance("explore", "july"), { class: "card entry first", onclick: press.explore }, line, h("span", { class: "enter", "aria-hidden": "true" }, "Enter"));
+  const ranked = card("Ranked", entrance("ranked", "july"), { class: "card entry", onclick: press.ranked }, h("span", { class: "over" }, "Six questions a day"));
   const [campus, round] = [explore, ranked].map((one) => appear(one.firstElementChild as HTMLImageElement));
   const choices = h("div", { class: "choices" }, explore, ranked);
   const name = h("div", { class: "name" }, over("Unofficial student project"), h("h1", { class: "title page" }, "Cold Snap"));
@@ -42,7 +46,7 @@ export function greeting(press: { explore: () => void; ranked: () => void }) {
       if (url === shown) return;
       shown = url;
       const when = url.includes("snow") ? "snow" : "july";
-      campus!.src = picture("SS", when), round!.src = picture("CSSH", when);
+      campus!.src = entrance("explore", when), round!.src = entrance("ranked", when);
       const next = pictures[front = 1 - front]!, last = pictures[1 - front]!;
       next.src = url;
       void next.decode().catch(() => {}).then(() => { if (shown === url && next.naturalWidth) next.classList.add("on"), last.classList.remove("on"); });

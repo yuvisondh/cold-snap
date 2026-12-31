@@ -149,12 +149,17 @@ export function close(): void {
   if (back) return open(back());
   held = null;
   pill.input.value = "";
-  // The keyboard goes back to where it came from. What had stepped back is only now returning, so it takes it a moment later.
+  // The keyboard goes back to where it came from. What had stepped back is only now returning, so it is asked again until it takes it.
   const start = surface.contains(document.activeElement) && (full || greet.choices.contains(opener)) ? opener : null;
   if (surface.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(), opener?.focus({ preventScroll: true });
   opener = null;
   draw();
-  if (start) setTimeout(() => { if (!held && document.activeElement === document.body) start.focus({ preventScroll: true }); }, 50);
+  const ask = (left: number) => {
+    if (!start || held || document.activeElement !== document.body) return;
+    start.focus({ preventScroll: true });
+    if (left) requestAnimationFrame(() => ask(left - 1));
+  };
+  ask(60);
   closed?.();
 }
 

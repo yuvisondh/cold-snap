@@ -8,6 +8,8 @@ import { isSnowy } from "./words";
 export type Season = "july" | "snow";
 export const season = (): Season => { const weather = outside(); return weather && isSnowy(weather) ? "snow" : "july"; };
 export const picture = (id: string, when: Season = season()): string => `/pictures/${id}-${when}.webp`;
+/** The wide ones on the two ways in of the first page: the campus on foot, and the last lights of the evening. */
+export const entrance = (way: "explore" | "ranked", when: Season): string => `/start/${way}-${when}.webp`;
 /** Shows a picture only once it is there. Until then, and without a connection, the plain colour of its card has to do. */
 export function appear(image: HTMLImageElement): HTMLImageElement {
   image.classList.add("late");

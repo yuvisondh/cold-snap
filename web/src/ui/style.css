@@ -69,15 +69,16 @@
 @keyframes drift { to { scale: 1.05; } }
 /* The campus itself takes over in the same view. */
 #ui:not([data-view="start"]) .greet, #ui[data-live] .greet { opacity: 0; visibility: hidden; }
-/* Dark only where words stand: behind the name and under the two cards. The view itself stays as bright as it is. */
-#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; background: radial-gradient(ellipse 34rem 30rem at 0 0, #101a2bd9, #101a2bb8 50%, #101a2b00), linear-gradient(to top, #101a2bd9, #101a2b00 42%); }
+/* Dark only where words stand: behind the name, dark enough even when the low sun stands there, and under the two cards. */
+#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 59vw 100vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bd1, #101a2bbd 45%, #101a2b8f 75%, #101a2b47 88%, #101a2b00), linear-gradient(to top, #101a2bd9, #101a2b00 42%); }
+@media (orientation: portrait) { #ui::before { --wide: 36rem 62vh; } }
 #ui[data-view="start"]::before { opacity: 1; }
 #ui > :is(.name, .choices) { --side: max(clamp(1rem, 4.4cqw, 3.5rem), env(safe-area-inset-left)); position: absolute; left: var(--side); transition: opacity 0.2s, visibility 0.2s; }
 #ui:not([data-view="start"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
 .name { z-index: 2; top: max(clamp(1.25rem, 5cqh, 2.75rem), env(safe-area-inset-top)); display: grid; gap: 0.5rem; }
 /* Two words, one under the other. */
-#ui .name h1 { margin: 0; width: min-content; font-weight: 700; font-size: clamp(3.75rem, min(17vw, 20.5vh), 12rem); }
-@media (orientation: portrait) { #ui .name h1 { font-size: clamp(3.75rem, min(30vw, 15.5vh), 9.5rem); } }
+#ui .name h1 { margin: 0; width: min-content; font-weight: 700; font-size: clamp(3.75rem, min(19.5vw, 23.8vh), 14rem); }
+@media (orientation: portrait) { #ui .name h1 { font-size: clamp(3.75rem, min(31.25vw, 16.25vh), 10rem); } }
 .name .over { color: var(--cream); font-size: 1.1875rem; }
 .choices { z-index: 4; right: var(--side); bottom: max(clamp(1rem, 6cqh, 2.75rem), env(safe-area-inset-bottom)); max-width: 62rem; display: flex; gap: 1rem; pointer-events: auto; }
 /* They step back while a panel is open. Weather and sound are small and leave them their place. */
@@ -114,7 +115,8 @@
 #ui[data-away="true"] #surface { pointer-events: none; visibility: hidden; transition: visibility 0s 0.24s; }
 #ui[data-away="true"] #surface > * { opacity: 0; transition: opacity 0.1s; }
 :is([data-face="find"], [data-face="place"], [data-face="pause"], [data-face="way"], [data-face="cue"], [data-face="hand"], [data-face="lost"]) #surface { width: 21.5rem; }
-[data-face="search"] #surface { width: 34rem; max-width: calc(100vw - 2 * var(--edge)); }
+/* Pictures want room: not quite half of a laptop's width, with the campus beside it. */
+[data-face="search"] #surface { width: clamp(34rem, 46cqw, 52rem); max-width: calc(100vw - 2 * var(--edge)); }
 .face { padding: 1rem 1.1rem; min-height: 0; display: flex; flex-direction: column; }
 .face:empty, .face:has(> div:only-child:empty) { display: none; }
 .pill:not([hidden]) + .face { padding: 0.5rem; overflow-y: auto; scrollbar-width: thin; }
@@ -135,10 +137,16 @@
 #ui .late { opacity: 0; } #ui .late.there { opacity: 1; transition: opacity 0.35s, scale 0.6s cubic-bezier(.2,.7,.3,1); }
 .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 @media (max-width: 35.99em) { .places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.places .card { min-height: 7rem; padding: 2.4rem 0.7rem 0.7rem; }
-@media (max-width: 35.99em), (max-height: 30em) { .places .card { min-height: 6.25rem; } }
+.places .card { min-height: 6.25rem; padding: 2.4rem 0.7rem 0.7rem; }
+@media (min-width: 48em) and (min-height: 34em) { .places .card { aspect-ratio: 4 / 3; } }
+/* In the hand it is a page of choices: three rows down to the icons, or to the bottom where the icons stand at the top. */
+@container (max-width: 35.99rem) and (orientation: portrait) {
+  .places { --tall: calc((100cqh - var(--under) - 6.25rem) / 3); }
+  #ui[data-view="start"] .places { --tall: calc((100cqh - var(--head) - var(--rest) - 5.75rem) / 3); }
+  .places .card { min-height: clamp(6.25rem, var(--tall), 14rem); }
+}
 .places .card:not([data-kind]) { --kind: var(--slate); }
-.places .title { font-size: 1.4375rem; line-height: 0.95; }
+.places .title { font-size: clamp(1.4375rem, 1.85cqw, 1.875rem); line-height: 0.95; }
 .places .card:has(> .fact) .title { padding-right: 0; }
 .places :is(.code, .fact) { position: absolute; top: 0.5rem; }
 .places .code { left: 0.5rem; }
