@@ -48,8 +48,8 @@ def pieces(area, least=0.5):
     return [p for p in getattr(area, "geoms", [area]) if isinstance(p, Polygon) and p.area > least]
 
 
-def outlines(area):
-    return [[[[round(x, 2), round(z, 2)] for x, z in r.coords[:-1]] for r in (p.exterior, *p.interiors)] for p in pieces(area)]
+def outlines(area, least=0.5):
+    return [[[[round(x, 2), round(z, 2)] for x, z in r.coords[:-1]] for r in (p.exterior, *p.interiors)] for p in pieces(area, least)]
 
 
 def kinds(newest=None):
@@ -251,7 +251,7 @@ def main():
     out += [{"kind": "gravel", "rings": r} for r in outlines(between_tracks())]
     out += [{"kind": "concrete", "rings": r} for r in outlines(under_roofs(kinds(out)).simplify(0.05))]
     doors, lonely = door_paving(kinds(out))
-    out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05))]
+    out += [{"kind": "concrete", "rings": r} for r in outlines(doors.simplify(0.05), 0.2)]
     thin = strips(kinds(out))
     out += [{"kind": "concrete", "rings": r} for r in outlines(thin)]
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
