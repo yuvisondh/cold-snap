@@ -13,8 +13,6 @@ const LOADED = 17.5;
 const ROOMY = 1.5;
 /** So many places are looked at before giving up. */
 const MANY = 1000;
-/** From so many of them it looks round for a way out then. */
-const GLANCES = 25;
 /** Metres above the feet at which walls are looked for: those of 0.7 m stop people already. */
 const EYES = [0.72, 1.2];
 
@@ -52,8 +50,6 @@ export class Search {
    * would stand, and `sure` whether the level was given or only guessed from the ground.
    */
   nearest(level: number, standAt: (x: number, z: number) => number, sure = true): [x: number, z: number] | null {
-    const y = standAt(this.x, this.z);
-    if (this.fits(this.x, y, this.z) && this.wayOut(y)) return [this.x, this.z];
     for (const inSight of [true, false]) {
       for (const [a, b] of SPOTS) {
         if (this.bad.has(key(a, b)) || this.shut.has(key(a, b))) continue;
@@ -69,30 +65,12 @@ export class Search {
 
   /** How somebody who stands at the middle, at height y, gets away: into the open or into a room. Null when they are shut in. */
   wayOut(y: number): [x: number, z: number][] | null {
-    const start = { a: 0, b: 0, x: this.x, y, z: this.z, from: null };
-    return this.straightOut(start) ?? this.leave(start);
-  }
-
-  /** Whoever can see a way out goes straight there. In a wide yard between houses `leave` alone would give up before it finds the gap. */
-  private straightOut(start: Cell): [x: number, z: number][] | null {
-    const [x, z] = [start.x - this.x, start.z - this.z];
-    for (const [dx, dz] of ROUND) {
-      const along = x * dx + z * dz;
-      const far = Math.sqrt(along * along - x * x - z * z + AWAY * AWAY) - along;
-      if (this.obstacles.clearance(start.x, start.y + 1, start.z, dx, 0, dz, far, false) < far) continue;
-      let cell: Cell | null = start;
-      for (let d = STRIDE; cell && d < far + LOADED - AWAY; d += STRIDE) {
-        cell = this.walk(cell, start.x + dx * d, start.z + dz * d);
-        if (cell && d > far && this.open(cell)) return wayTo(cell);
-      }
-    }
-    return null;
+    return this.leave({ a: 0, b: 0, x: this.x, y, z: this.z, from: null });
   }
 
   private leave(start: Cell): [x: number, z: number][] | null {
     const seen = new Set([key(start.a, start.b)]);
     const todo = [start];
-    const reached: Cell[] = [];
     // Always on from the place farthest away.
     for (let cell = todo.pop(); cell && this.left > 0; cell = todo.pop()) {
       if (Math.hypot(cell.a, cell.b) * STRIDE > AWAY && this.open(cell)) return wayTo(cell);
@@ -102,19 +80,12 @@ export class Search {
         const next = this.step(cell, a, b);
         if (!next) continue;
         seen.add(key(a, b));
-        reached.push(next);
-        if (this.inside(next)) return wayTo(next);
+        // Every room has a way out, and every building where no rooms are modelled.
+        if (this.footing.floorAt(next.x, next.z, cell.y) !== null || this.footing.roofedAt(next.x, next.z)) return wayTo(next);
         const far = Math.hypot(a, b);
         let at = todo.length;
         while (at > 0 && Math.hypot(todo[at - 1]!.a, todo[at - 1]!.b) > far) at--;
         todo.splice(at, 0, next);
-      }
-    }
-    // Not everything was looked at. From some of these places one may see the way out.
-    if (this.left <= 0) {
-      for (let i = 0; i < reached.length; i += Math.ceil(reached.length / GLANCES)) {
-        const way = this.straightOut(reached[i]!);
-        if (way) return way;
       }
     }
     for (const place of seen) this.shut.add(place);
@@ -131,35 +102,25 @@ export class Search {
   private fits(x: number, y: number, z: number): boolean {
     if (this.footing.floorAt(x, z, y) !== null || this.obstacles.blocked(x, y, z)) return false;
     // Where no rooms are modelled people stand between the walls of a building.
-    return this.footing.roofedAt(x, z) || this.open({ x, y, z }) || !this.inHollow(x, y, z);
-  }
-
-  /** Every room has a way out, and every building where no rooms are modelled. */
-  private inside({ x, y, z }: Cell): boolean {
-    return this.footing.floorAt(x, z, y) !== null || this.footing.roofedAt(x, z);
+    return this.footing.roofedAt(x, z) || !this.inHollow(x, y, z);
   }
 
   /** The next place, when a body gets there from this one. */
   private step(from: Cell, a: number, b: number): Cell | null {
+    const { footing, obstacles } = this;
+    const [x, z] = [this.x + a * STRIDE, this.z + b * STRIDE];
     if (Math.hypot(a, b) * STRIDE > LOADED) return null;
     this.left--;
-    const next = this.walk(from, this.x + a * STRIDE, this.z + b * STRIDE);
-    return next && Object.assign(next, { a, b });
-  }
-
-  /** A place less than a stride away, when a body gets there. */
-  private walk(from: Cell, x: number, z: number): Cell | null {
-    const { footing, obstacles } = this;
     if (footing.wallBetween?.(from.x, from.z, x, z, from.y)) return null;
     const y = footing.floorAt(x, z, from.y) ?? Math.max(footing.heightAt(x, z), obstacles.deckUnder(x, from.y, z, PERSON.step));
     // `deckUnder` begins to look a step up, so what seems to be exactly that high may be higher: a bench.
     if (y > from.y + PERSON.step - 0.01 || obstacles.blocked(x, y, z, true)) return null;
     if (footing.wallsNear?.(x, z, y, PERSON.radius).some((wall) => inTheWay(wall, y))) return null;
-    return { a: NaN, b: NaN, x, y, z, from };
+    return { a, b, x, y, z, from };
   }
 
   /** Under the open sky with room on every side. Between two roofs of one building there can be a gap that nobody would call that. */
-  private open({ x, y, z }: Pick<Cell, "x" | "y" | "z">): boolean {
+  private open({ x, y, z }: Cell): boolean {
     const { footing, obstacles } = this;
     return ROUND.every(([dx, dz]) => !footing.coveredAt?.(x + dx * ROOMY, y, z + dz * ROOMY) && obstacles.clearance(x, y + 1, z, dx, 0, dz, ROOMY, false) === ROOMY);
   }
