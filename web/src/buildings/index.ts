@@ -10,7 +10,7 @@ import { Pool } from "./pool";
 /** University station: drawn by the vehicles module, inside and out. */
 const NOT_MINE = "1371864";
 /** Metres from the camera to a building's box where the near and the middle level start. */
-const REACH = { laptop: [70, 210], phone: [18, 90] } as const;
+export const REACH = { laptop: [70, 210], phone: [18, 90] } as const;
 /** Shadow cameras see layer 1 and the main camera does not (agreed with lighting). */
 const SHADOW_ONLY = 1;
 

@@ -5,11 +5,11 @@ import type { SurfaceMaterial, V3 } from "../materials/surface";
 import type { Module, World } from "../world/world";
 import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
-import { Leaves } from "./doors";
+import { Leaves, type Box } from "./doors";
 import { Lifts } from "./lifts";
 import { BRIGHT, SKY } from "./lightsheet";
 import { LAMPS } from "./looks";
-import { outside } from "./outside";
+import { doorsteps, outside } from "./outside";
 import { Floors, sight, type Door, type Plan } from "./plan";
 import { Rooms, type Wish } from "./rooms";
 import { Sheet } from "./sheet";
@@ -82,6 +82,11 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     group.add(mesh);
     world.solids.push(mesh);
   }
+  const { material: stone, geometry: before } = doorsteps(plan.doors, shell.doorsteps());
+  const steps = new Mesh(before, world.material(stone));
+  steps.receiveShadow = true;
+  group.add(steps);
+  void world.prepare(steps);
 
   let picture: V3;
   const paint = () => {
@@ -143,10 +148,10 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     const reach = REACH[world.tier];
     const where = sight(floors, plan.doors, world.camera.position, player.indoors, DOORSTEP);
     const inside = where === "room";
-    leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
+    leaves.update(dt, player, world.people, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
     const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points));
     if (ride) world.teleport = ride;
-    inner.visible = where !== "street";
+    inner.visible = steps.visible = where !== "street";
     for (const { mesh, middle, seen } of skins) mesh.visible = middle.distanceTo(world.camera.position) < seen;
     const jump = Math.hypot(x - last.x, z - last.z) > JUMP;
     [last.x, last.z] = [x, z];
@@ -185,10 +190,10 @@ async function fitDoors(leaves: Leaves, { doors }: Plan): Promise<void> {
     const reply = await fetch(`${import.meta.env.BASE_URL}models/${name}.json`).catch(() => null);
     return reply?.ok && reply.headers.get("content-type")?.includes("json") ? reply.json() : null;
   };
-  const models: { id: string; low: number[]; high: number[] }[] = (await read("index")) ?? [];
+  const models: ({ id: string } & Box)[] = (await read("index")) ?? [];
   const near = models.filter(({ low, high }) => doors.some((d) => d.x > low[0]! - 2 && d.x < high[0]! + 2 && d.z > low[2]! - 2 && d.z < high[2]! + 2));
-  for (const { id } of near) {
+  for (const { id, low, high } of near) {
     const model: { doors?: [x: number, z: number, metres: number, metal?: string][] } | null = await read(id);
-    for (const [x, z, metres, metal] of model?.doors ?? []) leaves.fit(x, z, metres, metal);
+    for (const [x, z, metres, metal] of model?.doors ?? []) leaves.fit(x, z, metres, metal, { low, high });
   }
 }
