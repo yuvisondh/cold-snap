@@ -26,7 +26,7 @@ try {
   page.on("console", (m) => m.type() === "error" && problems.add(m.text().slice(0, 300)));
   let modules = "";
   for (const { id, season, at, look, fov, time, also } of shots) {
-    const view = `at=${at}&look=${look}&time=${time}&weather=${season === "snow" ? "snowy" : "clear"}`;
+    const view = `at=${at}&look=${look}&time=${time}&weather=${season === "snow" ? "cold" : "clear"}`;
     // The station is drawn by the module that runs the trains.
     const needs = ["weather,buildings,interiors,streets,dressing,nature,distance", also].filter(Boolean).join();
     if (needs !== modules) await page.goto(`http://localhost:${server.httpServer.address().port}/?only=${needs}&${view}`);

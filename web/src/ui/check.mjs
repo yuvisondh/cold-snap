@@ -11,7 +11,7 @@ import { chromium } from "playwright-core";
 import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,tablet,laptop,text"] = process.argv.slice(2);
-/** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. */
+/** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. `390x844` works too. */
 const SIZES = { phone: [375, 812], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
 
 const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state: "attached", timeout: 15000 });
@@ -383,7 +383,7 @@ function audit() {
     if (r.top < pane.top - 1 || r.bottom > Math.min(pane.bottom, innerHeight) + 1) problems.push(`out of sight: ${e.id || e.className}`);
   }
   // A field with the button inside it is one thing to do, and so is a switch with its positions. The weather has one place, with seven kinds, "More" and the link to its source: pictures to look at, not steps to weigh. What "More" opens, or a fold, somebody has asked for.
-  const limit = { search: 5, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
+  const limit = { search: 7, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
   if (document.querySelector("#surface").dataset.sheet !== "true" && offered > limit) problems.push(`${offered} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
     if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader, .line")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
@@ -449,8 +449,8 @@ try {
   await Promise.all((flows.some((f) => f in WORLD) ? [0] : [0, 1, 2]).map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [size, flow] = job;
-      const [width, height] = SIZES[size];
-      const phone = size === "phone" || size === "small" || size === "wide";
+      const [width, height] = SIZES[size] ?? size.split("x").map(Number);
+      const phone = Math.min(width, height) < 420;
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, timezoneId: "America/Edmonton", ...(process.env.CALM && { reducedMotion: "reduce" }), ...(process.env.CONTRAST && { contrast: "more" }) });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);

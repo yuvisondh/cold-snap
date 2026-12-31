@@ -16,10 +16,10 @@ const address = new URLSearchParams(location.search);
 const picture = address.has("at") && !address.has("ui");
 const with3d = address.get("3d") !== "off";
 
-/** What most people look for: books, food, sport and the way home. In the same order every time, so that hands learn it. */
-const FIRST: Hit[] = ["TFDL", "MSC", "OO", "STATION"].map((id) => ({ spot: spotById(id)!, score: 1, via: null, room: null }));
+/** What students look for: books, food, classes, sport and the way home. In the same order every time, so that hands learn it. */
+const FIRST: Hit[] = ["TFDL", "MSC", "SS", "SA", "OO", "STATION"].map((id) => ({ spot: spotById(id)!, score: 1, via: null, room: null }));
 
-/** Four places as pictures: the usual ones before a letter is typed, and after that the best matches. */
+/** Six places as pictures: always the same ones before a letter is typed, and after that the best matches. */
 function finder(): Face {
   const body = document.createElement("div");
   let announced = 0;

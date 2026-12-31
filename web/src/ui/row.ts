@@ -51,6 +51,7 @@ export function controls(press: Record<Id, (e: MouseEvent) => void>) {
   element.addEventListener("mousedown", (e) => e.preventDefault());
   const say = (id: Id, name: string) => made[id].button.setAttribute("aria-label", name);
   const is = (id: Id, what: "aria-expanded" | "aria-pressed", on: boolean) => made[id].button.setAttribute(what, String(on));
+  const mark = (id: Id, on: boolean) => made[id].button.setAttribute("data-now", String(on));
   return {
     element,
     show({ open, map, weather, dark, sound, full }: Shown): void {
@@ -58,6 +59,9 @@ export function controls(press: Record<Id, (e: MouseEvent) => void>) {
       is("map", "aria-pressed", map), say("map", "Map");
       is("full", "aria-pressed", full), say("full", "Full screen");
       is("pause", "aria-pressed", open === "pause"), say("pause", "Pause");
+      // Gold is for the one thing that is open: a panel, and without one the map.
+      const now = open in CONTROLS ? open : map ? "map" : "";
+      for (const id in made) mark(id as Id, id === now);
       if (weather) {
         say("weather", `Weather, ${degrees(weather.temperature)}, ${words(weather)}`);
         redraw(made.weather.svg, picture(weather));

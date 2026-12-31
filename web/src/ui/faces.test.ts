@@ -8,7 +8,8 @@ import { momentOf, type Now } from "./moments";
 /** Hick's law: the more there is to choose from and to read, the longer it takes. These are the most any moment may ask. */
 const CHOICES = 3;
 const WORDS = 12;
-const HITS = 4;
+/** Six pictures, as the owner chose them: pictures are told apart faster than lines of words. */
+const HITS = 6;
 
 const nothing = () => {};
 const tfdl = spotById("TFDL")!;
@@ -56,9 +57,9 @@ for (const [name, show] of Object.entries(STATES)) {
   });
 }
 
-test("search shows four places at most, each with a name and room for the minutes", () => {
+test("search shows six places at most, each with a name and room for the minutes", () => {
   const hit = (id: string) => ({ spot: spotById(id)!, score: 1, via: null, room: null });
-  const list = faces.hits(["ICT", "TFDL", "AD", "MFH", "SS", "SH"].map(hit), nothing);
+  const list = faces.hits(["ICT", "TFDL", "AD", "MFH", "SS", "SH", "OO", "SA"].map(hit), nothing);
   const seen = look(list);
   expect(seen.controls).toBe(HITS);
   // No number of its own: a guess here and the real way on the card would be two answers to one question.

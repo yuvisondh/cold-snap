@@ -45,7 +45,7 @@ const known = ({ spot, via, room }: Hit, found: Hit[]) =>
 /** Pictures with a code, a name and the minutes, which are left empty for `showTimes` in guide.ts: it works out the real ways. */
 export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
   if (!found.length) return h("p", { class: "quiet none" }, "Nothing found. Try “food” or a code.");
-  return h("div", { class: "places" }, ...found.slice(0, 4).map((hit) => {
+  return h("div", { class: "places" }, ...found.slice(0, 6).map((hit) => {
     const { spot } = hit;
     return h("button", { type: "button", class: "card", title: spot.name, "data-kind": kindOf(spot), onclick: () => pick(hit) },
       shot(spot.id), code(spot.id), h("b", { class: "title", "data-name": "" }, known(hit, found)), h("span", { class: "fact", "data-to": spot.id }));

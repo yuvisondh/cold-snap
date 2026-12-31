@@ -14,9 +14,9 @@ test("the drawing shows every key that does something, and no other", () => {
   expect(Object.keys(USED).sort()).toEqual([...moving, "Shift", "Space", ...letters].sort());
 });
 
-test("a pale key says what it does, and all of them stand in the list for screen readers", () => {
+test("a key without a colour says what it does, and all of them stand in the list for screen readers", () => {
   for (const [name, [cap, does]] of Object.entries(USED)) {
-    if (cap === "cream") expect(does, name).toBeTruthy();
+    if (!cap) expect(does, name).toBeTruthy();
     expect(WORDS.some(([keys]) => keys.split(/[ ,]+/).includes(name)), name).toBe(true);
   }
 });

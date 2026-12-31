@@ -33,6 +33,14 @@ test("the row says what is open, and what a press would do now", () => {
   expect(names(row).slice(3, 5)).toEqual(["Night, change to day", "Sound, off"]);
 });
 
+test("one icon at most is gold: the panel that is open, or else the map", () => {
+  const gold = (shown: Partial<Shown>) => Object.entries(made(shown)).filter(([, b]) => b.getAttribute("data-now") === "true").map(([id]) => id);
+  expect(gold({ dark: true, full: true })).toEqual([]);
+  expect(gold({ map: true, dark: true })).toEqual(["map"]);
+  expect(gold({ map: true, open: "search", dark: true, full: true })).toEqual(["search"]);
+  expect(gold({ map: true, open: "place" })).toEqual(["map"]);
+});
+
 test("night is on or it is not, and its word and picture never change", () => {
   const [day, night] = [made(), made({ dark: true })].map((row) => row.light!);
   expect([day!, night!].map((b) => b.getAttribute("data-on"))).toEqual(["false", "true"]);

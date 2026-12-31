@@ -11,10 +11,10 @@ import { touch } from "../state";
 type Cap = NonNullable<Parameters<typeof key>[1]>;
 /** The rows of a keyboard as far as they are used, each moved in by as many keys as on a real one. */
 const ROWS: [keys: string[], indent: number][] = [[[..."QWERTYUIOP"], 0.5], [[..."ASDFGHJKL"], 0.75], [["Shift", ..."ZXCVBNM", ",", ".", "/"], 0], [["Space"], 2.75]];
-/** Four colours for moving. The pale keys open or change something, and say what. */
-export const USED: Record<string, [cap: Cap, does?: string]> = {
+/** Four colours for moving. The keys without one open or change something, and say what. */
+export const USED: Record<string, [cap: Cap | null, does?: string]> = {
   W: ["gold"], A: ["gold"], S: ["gold"], D: ["gold"], Q: ["ice"], E: ["ice"], Shift: ["arch"], Space: ["spruce"],
-  T: ["cream", "Trains"], P: ["cream", "Pause"], F: ["cream", "Full"], C: ["cream", "Slow"], V: ["cream", "Camera"], N: ["cream", "Night"], M: ["cream", "Map"], "/": ["cream", "Search"],
+  T: [null, "Trains"], P: [null, "Pause"], F: [null, "Full"], C: [null, "Slow"], V: [null, "Camera"], N: [null, "Night"], M: [null, "Map"], "/": [null, "Search"],
 };
 const MOVES: [does: string, how: string, cap: Cap | "mist"][] = [["Walk", "W A S D ↑ ↓", "gold"], ["Look", "Drag, Q E ← →", "ice"], ["Run", "Shift", "arch"], ["Jump", "Space", "spruce"], ["Go there", "Double-click", "mist"]];
 /** The same in words, for a screen reader and where the drawing has no room. */
@@ -27,9 +27,9 @@ const list = (rows: [string, string][]) => h("dl", { class: "shortcuts" }, ...ro
 
 const cap = (name: string): HTMLElement => {
   const [colour, does] = USED[name] ?? [];
-  const made = key(name, colour);
+  const made = key(name, colour ?? undefined);
   if (name.length > 1) made.classList.add(name.toLowerCase());
-  if (does) made.append(h("small", {}, does));
+  if (does) made.classList.add("also"), made.append(h("small", {}, does));
   return made;
 };
 

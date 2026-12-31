@@ -2,7 +2,7 @@ import type { Weather } from "../contracts";
 import { h, setText } from "./dom";
 import { calgary } from "./format";
 import { card, over } from "./look/parts";
-import { picture } from "./pictures";
+import { appear, picture } from "./pictures";
 import { isSnowy } from "./words";
 
 /*
@@ -29,6 +29,7 @@ export function greeting(press: { explore: () => void; ranked: () => void }) {
   const line = h("span", { class: "over" }, "Walk around, find your way");
   const explore = card("Explore", picture("SS", "july"), { class: "card entry first", onclick: press.explore }, line, h("span", { class: "enter", "aria-hidden": "true" }, "Enter"));
   const ranked = card("Ranked", picture("CSSH", "july"), { class: "card entry", onclick: press.ranked }, h("span", { class: "over" }, "Six questions a day"));
+  const [campus, round] = [explore, ranked].map((one) => appear(one.firstElementChild as HTMLImageElement));
   const choices = h("div", { class: "choices" }, explore, ranked);
   const name = h("div", { class: "name" }, over("Unofficial student project"), h("h1", { class: "title page" }, "Cold Snap"));
   const pictures = [h("img", { alt: "" }), h("img", { alt: "" })];
@@ -41,7 +42,7 @@ export function greeting(press: { explore: () => void; ranked: () => void }) {
       if (url === shown) return;
       shown = url;
       const when = url.includes("snow") ? "snow" : "july";
-      explore.querySelector("img")!.src = picture("SS", when), ranked.querySelector("img")!.src = picture("CSSH", when);
+      campus!.src = picture("SS", when), round!.src = picture("CSSH", when);
       const next = pictures[front = 1 - front]!, last = pictures[1 - front]!;
       next.src = url;
       void next.decode().catch(() => {}).then(() => { if (shown === url && next.naturalWidth) next.classList.add("on"), last.classList.remove("on"); });

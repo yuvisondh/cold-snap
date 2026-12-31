@@ -30,9 +30,9 @@
 /* Few and small: only what holds words or icons has one, and it goes when they go. */
 :is(.row, .plate, .hints, #surface) { background: var(--night); color: var(--cream); border-radius: var(--corner); }
 #ui button { transition: background-color 0.15s, color 0.15s; }
-/* What is open or chosen. */
-:is(.row button:is([aria-expanded="true"], [aria-pressed="true"], [data-on="true"]), .kinds label:has(:checked), .segments input:checked + span) { background: var(--gold); color: var(--night); }
-@media (hover: hover) { #ui :is(.round, .leads, .line:is(button), .hints button, .row button:not([aria-expanded="true"], [aria-pressed="true"], [data-on="true"]), .kinds > :is(button, label:not(:has(:checked))), .steps button):hover { background: var(--slate); } }
+/* What is open or chosen. In the row that is one icon at most, and what else is on has a line below it. */
+:is(.row button[data-now="true"], .kinds label:has(:checked), .segments input:checked + span) { background: var(--gold); color: var(--night); }
+@media (hover: hover) { #ui :is(.round, .leads, .line:is(button), .hints button, .row button:not([data-now="true"]), .kinds > :is(button, label:not(:has(:checked))), .steps button):hover { background: var(--slate); } }
 
 /* ---- The row of icons, the name and the keys ---- */
 :is(.row, .plate, .hints, #surface) { position: absolute; pointer-events: auto; }
@@ -40,6 +40,7 @@
 .row > div { display: flex; }
 .row button { position: relative; min-width: 2.75rem; height: 2.75rem; padding: 0 0.3rem; display: flex; align-items: center; justify-content: center; gap: 0.35rem; border-radius: 4px; font-size: 0.9375rem; font-weight: 600; }
 .row .weather { padding-inline: 0.6rem; }
+.row button:is([aria-pressed="true"], [data-on="true"]):not([data-now="true"]) { box-shadow: inset 0 -3px 0 var(--ice); }
 .row .light[data-on="true"] .icon { fill: currentColor; }
 /* An icon has its word while the pause shows. On other days it comes with the mouse or the keyboard. */
 .row .word { position: absolute; left: 0; right: 0; bottom: 0.6rem; text-align: center; font-size: 0.8125rem; font-weight: 500; line-height: 1; white-space: nowrap; display: none; }
@@ -112,7 +113,7 @@
 #ui[data-away="true"] #surface { pointer-events: none; visibility: hidden; transition: visibility 0s 0.24s; }
 #ui[data-away="true"] #surface > * { opacity: 0; transition: opacity 0.1s; }
 :is([data-face="find"], [data-face="place"], [data-face="pause"], [data-face="way"], [data-face="cue"], [data-face="hand"], [data-face="lost"]) #surface { width: 21.5rem; }
-[data-face="search"] #surface { width: 25rem; max-width: calc(100vw - 2 * var(--edge)); }
+[data-face="search"] #surface { width: 34rem; max-width: calc(100vw - 2 * var(--edge)); }
 .face { padding: 1rem 1.1rem; min-height: 0; display: flex; flex-direction: column; }
 .face:empty, .face:has(> div:only-child:empty) { display: none; }
 .pill:not([hidden]) + .face { padding: 0.5rem; overflow-y: auto; scrollbar-width: thin; }
@@ -129,8 +130,12 @@
 .round { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 4px; flex: none; }
 
 /* ---- Places as pictures ---- */
-.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.places .card { min-height: 7.75rem; padding: 2.4rem 0.7rem 0.7rem; }
+/* A picture comes softly over the colour of its card, and leaves no mark when it does not come. */
+#ui .late { opacity: 0; } #ui .late.there { opacity: 1; transition: opacity 0.35s, scale 0.6s cubic-bezier(.2,.7,.3,1); }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+@media (max-width: 35.99em) { .places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.places .card { min-height: 7rem; padding: 2.4rem 0.7rem 0.7rem; }
+@media (max-width: 35.99em), (max-height: 30em) { .places .card { min-height: 6.25rem; } }
 .places .title { font-size: 1.4375rem; line-height: 0.95; }
 .places .card:has(> .fact) .title { padding-right: 0; }
 .places :is(.code, .fact) { position: absolute; top: 0.5rem; }
@@ -226,6 +231,8 @@ div.map { position: absolute; inset: 0; z-index: 0; pointer-events: auto; backgr
 .board .key { flex: none; width: calc(var(--key) - 0.35rem); min-width: 0; height: 3.25rem; margin-right: 0.35rem; padding: 0 0 0.25rem; align-content: center; gap: 0.1rem; font-size: 1.5rem; }
 .board .key.shift { width: calc(var(--key) * 1.25 - 0.35rem); }
 .board .key.space { width: calc(var(--key) * 6.25 - 0.35rem); }
+/* Moving has colours. What only opens or changes something keeps to an outline and its word. */
+.board .key.also { color: var(--cream); box-shadow: inset 0 0 0 2px var(--mist); }
 .board .key small { font: 700 0.75rem/1 var(--calm); text-transform: none; letter-spacing: 0; }
 .moves { display: flex; gap: 0.75rem; margin-top: 1rem; }
 .moves p { flex: 1; padding-top: 0.5rem; border-top: 4px solid var(--cap); font-size: 0.875rem; line-height: 1.3; white-space: nowrap; }
