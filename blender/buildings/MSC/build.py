@@ -79,7 +79,7 @@ class Entrance:
             top.fill(FRAME)
             glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in self.bars], out=0.1, room=4, plate=True)
             if b.level == 0:  # The bronze skirting that the panes stand on.
-                wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, edge=(0.0, 0.8), dirt=0.5)
+                wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, dirt=0.5)
         for k, (fin, slot, inner) in enumerate(self.fins):
             for wall in fin.walls:
                 if wall.width < 12:  # The dark return above the flat glass.
