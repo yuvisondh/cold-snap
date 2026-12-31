@@ -9,6 +9,8 @@ export interface Subject {
   speed: number;
   stride: number;
   leanSide: number;
+  /** From 0 to 1 while they slide along something, and face where that leads them and not where they want to go. */
+  rubs?: number;
 }
 
 /** What lies below a point: the height of the ground with its snow, or of an indoor floor. */
@@ -65,6 +67,8 @@ export class PersonCamera {
   private sinceLook = 10;
   private pace = 0;
   private readonly pivot = { x: 0, y: 0, z: 0 };
+  /** Height of the person's shoulders in the last picture. */
+  private top = 0;
   /** Where the camera stands, seen from the head along the view: to the right, up and back. */
   private readonly place = { right: 0, up: 0, back: 0 };
   /** The next picture may show a new place at once. */
@@ -76,7 +80,7 @@ export class PersonCamera {
   snap({ x, y, z, heading }: Subject): void {
     this.yaw = heading * DEGREES;
     this.pitch = -0.1;
-    this.pivot.x = x, this.pivot.y = y + 1.5, this.pivot.z = z;
+    this.pivot.x = x, this.pivot.y = this.top = y + 1.5, this.pivot.z = z;
     this.shoulder = 0.12 * this.distance;
     this.trail.length = 0;
     this.fresh = true;
@@ -101,7 +105,9 @@ export class PersonCamera {
 
     // Only the height lags, for stairs. A head that lags sideways would cut corners and end up in the wall.
     pivot.x = person.x, pivot.z = person.z;
-    pivot.y += (person.y + 1.5 - pivot.y) * ease(dt, calm ? 40 : 16);
+    const top = person.y + 1.5;
+    pivot.y = top + trail(pivot.y - this.top, top - this.top, calm ? 40 : 16, dt);
+    this.top = top;
     const mark = this.trail[0];
     if (!mark || Math.hypot(pivot.x - mark.x, pivot.z - mark.z) > MARK) this.trail.unshift({ x: pivot.x, z: pivot.z });
     if (this.trail.length > TRAIL / MARK) this.trail.pop();
@@ -278,8 +284,10 @@ export class PersonCamera {
       if (y + dy * at < below.top + ABOVE) return Math.max(0, at - STEP);
       if (at >= max) return max;
       if (below.room !== room) {
-        [from, room] = [at, below.room];
+        // From the last look on: the wall may stand in between, seen from outdoors or from indoors only.
+        [from, room] = [at - STEP, below.room];
         end = wall();
+        if (end < at) return end;
       }
     }
   }
@@ -291,13 +299,24 @@ export class PersonCamera {
     // When walking somewhere by itself the view must follow. Otherwise only ease in for forward-ish movement,
     // because the keys are relative to the view and a full swing would make people run in circles.
     const swing = guided ? away * 1.6 : Math.abs(away) < Math.PI / 2 ? Math.sin(away * 2) * 0.55 : 0;
-    this.yaw += clamp(swing, -1.4, 1.4) * Math.min(person.speed / 3.8, 1) * dt * (calm ? 0.6 : 1);
+    const own = guided ? 1 : 1 - (person.rubs ?? 0);
+    this.yaw += clamp(swing, -1.4, 1.4) * own * Math.min(person.speed / 3.8, 1) * dt * (calm ? 0.6 : 1);
   }
 }
 
 /** Share of a gap to close this frame, the same at any frame rate. */
 export function ease(dt: number, rate: number): number {
   return 1 - Math.exp(-rate * dt);
+}
+
+/**
+ * How far something that follows is off after a frame, when it was off by `gap` before and what it follows went on by `moved`
+ * at a steady speed meanwhile. With `ease` alone a frame that comes late would leave it closer, and the picture would shake.
+ */
+export function trail(gap: number, moved: number, rate: number, dt: number): number {
+  if (dt <= 0) return gap - moved;
+  const left = Math.exp(-rate * dt);
+  return gap * left - (moved / (rate * dt)) * (1 - left);
 }
 
 export function smooth(t: number): number {
