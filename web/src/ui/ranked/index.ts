@@ -45,6 +45,7 @@ function rankedFace() {
   const here = () => opened() === face;
 
   replace(body, evening.element, h("div", { class: "shade day", "aria-hidden": "true" }), h("div", { class: "shade night", "aria-hidden": "true" }), view, faces.knobs(sound, close));
+  body.addEventListener("scroll", () => { body.dataset.scrolled = String(body.scrollTop > 4); }, { passive: true });
   // Any key and any tap ends what moves. The letters that open other things on the campus rest here.
   body.addEventListener("pointerdown", (e) => { sounds.wake(); if (!(e.target as Element).closest(".knobs")) skip?.(); });
   body.addEventListener("keydown", (e) => {
