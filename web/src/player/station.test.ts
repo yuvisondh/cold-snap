@@ -38,7 +38,9 @@ describe.each([["on the ground floor of every building", false], ["with modelled
       if (Math.abs(walker.y - 10) > 0.3) { failures.push(`starts at height ${walker.y.toFixed(1)}`); break; }
       const follow = new Follow(points);
       let ridden: unknown;
-      for (let input = follow.next(walker.x, walker.z); input; input = follow.next(walker.x, walker.z)) {
+      // Told the height of the feet, as on the page, it waits at the lifts. Without rooms there are none.
+      const next = () => follow.next(walker.x, walker.z, interiors ? walker.y : undefined);
+      for (let input = next(); input; input = next()) {
         walker.step(input, FULL);
         const lift = interiors && walker.indoors ? plan.lifts.find((l) => l !== ridden && Math.hypot(l.x - walker.x, l.z - walker.z) < 1.2) : undefined;
         const stop = lift && stopOnRoute(floors, lift, points, walker.y);
