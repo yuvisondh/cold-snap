@@ -1,7 +1,8 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Search } from "./put";
-import { campus } from "./walkers.testkit";
+import { floors, site } from "./site.testkit";
+import { campus, roofs } from "./walkers.testkit";
 
 const wall = (w: number, d: number, x: number, z: number) => {
   const mesh = new Mesh(new BoxGeometry(w, 3, d), new MeshBasicMaterial());
@@ -40,6 +41,26 @@ test("nobody is put into a closed yard, and in an open one everybody stays where
   expect(Math.abs(z)).toBeLessThan(1);
   expect((await search(1.2))(2.5).nearest(0, () => 0)).toEqual([2.5, 0]);
 });
+
+test.each([0, 0.2])("whoever is put down on open ground stands exactly there, with %s m of snow", async (snow) => {
+  const { walker, obstacles, footing } = await site(snow);
+  const moved: string[] = [];
+  let places = 0;
+  for (let x = -1000; x < 450; x += 23) for (let z = -480; z < 420; z += 23) {
+    const y = footing.heightAt(x, z);
+    if (roofs.at(x, z) || floors.floorAt(x, z, y) !== null) continue;
+    obstacles.finish(x, z);
+    obstacles.indoors = false;
+    // Nothing stands within three metres.
+    const free = Array.from({ length: 16 }, (_, i) => (i / 8) * Math.PI).every((a) => obstacles.clearance(x, y + 1, z, Math.sin(a), 0, -Math.cos(a), 3, false) === 3);
+    if (!free || obstacles.blocked(x, y, z)) continue;
+    places++;
+    walker.place(x, z);
+    if (walker.x !== x || walker.z !== z) moved.push(`${x}, ${z} to ${walker.x.toFixed(1)}, ${walker.z.toFixed(1)}`);
+  }
+  expect(places).toBeGreaterThan(1000);
+  expect(moved).toEqual([]);
+}, 60_000);
 
 test("a search in the largest closed place takes no longer than a picture or two", async () => {
   // 20 m of open ground inside walls, so no way leads out and every place is looked at.
