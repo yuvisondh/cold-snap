@@ -50,7 +50,7 @@
 .row button[aria-expanded="true"] .tip { display: none; }
 @media (hover: hover) { .row button:hover .tip { opacity: 1; } }
 #ui[data-ring="true"] .row button:focus-visible .tip { opacity: 1; }
-:is(.tip, .hints) kbd { font: 800 1rem/1 var(--loud); display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem 0.1rem; border-radius: 4px; background: var(--cream); color: var(--night); }
+:is(.tip, .hints) kbd { font: 700 1rem/1 var(--loud); display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem 0.1rem; border-radius: 4px; background: var(--cream); color: var(--night); }
 
 .plate { z-index: 3; top: var(--head); left: var(--edge); height: 3.25rem; padding: 0 1rem 0.2rem; white-space: nowrap; }
 .plate b { font-size: 1.75rem; }
@@ -76,7 +76,7 @@
 #ui:not([data-view="start"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
 .name { z-index: 2; top: max(clamp(1.25rem, 5cqh, 2.75rem), env(safe-area-inset-top)); display: grid; gap: 0.5rem; }
 /* Two words, one under the other. */
-#ui .name h1 { margin: 0; width: min-content; font-weight: 800; font-size: clamp(3.75rem, min(17vw, 20.5vh), 12rem); }
+#ui .name h1 { margin: 0; width: min-content; font-weight: 700; font-size: clamp(3.75rem, min(17vw, 20.5vh), 12rem); }
 @media (orientation: portrait) { #ui .name h1 { font-size: clamp(3.75rem, min(30vw, 15.5vh), 9.5rem); } }
 .name .over { color: var(--cream); font-size: 1.1875rem; }
 .choices { z-index: 4; right: var(--side); bottom: max(clamp(1rem, 6cqh, 2.75rem), env(safe-area-inset-bottom)); max-width: 62rem; display: flex; gap: 1rem; pointer-events: auto; }
@@ -88,7 +88,7 @@
 .entry.first { flex-grow: 1.35; }
 .entry .title { font-size: clamp(2.75rem, min(7.2cqw, 9.6cqh), 5rem); }
 .entry .over { order: -1; }
-.enter { position: absolute; right: 1.1rem; bottom: 1.1rem; padding: 0.3em 0.7em 0.42em; border-radius: 4px; background: var(--gold); color: var(--night); font: 800 1.375rem/1 var(--loud); text-transform: uppercase; }
+.enter { position: absolute; right: 1.1rem; bottom: 1.1rem; padding: 0.3em 0.7em 0.42em; border-radius: 4px; background: var(--gold); color: var(--night); font: 700 1.375rem/1 var(--loud); text-transform: uppercase; }
 /* The ring stands at the way in most people take, and goes along with the mouse and the keyboard. */
 .choices:not(:has(.entry:is(:hover, :focus-visible))) .first, .entry:is(:hover, :focus-visible) { box-shadow: var(--ring); }
 [data-waits="true"] .first::after { content: ""; position: absolute; left: 1.25rem; right: 1.25rem; top: 1rem; height: 3px; background: linear-gradient(90deg, transparent, var(--gold), transparent) 0 / 40% 100% no-repeat; animation: slide 2.2s ease-in-out infinite; }
@@ -145,7 +145,7 @@
 .places .fact { right: 0.5rem; bottom: auto; padding: 0.35em 0.5em; border-radius: 4px; background: var(--night); font: 700 0.875rem/1 var(--calm); white-space: nowrap; }
 .places .fact:empty { display: none; }
 /* The letters people know a building by, as on its doors. */
-.code { flex: none; padding: 0.28em 0.5em 0.36em; border-radius: 4px; background: var(--night); color: var(--cream); font: 800 1.0625rem/1 var(--loud); letter-spacing: 0.02em; text-align: center; white-space: nowrap; }
+.code { flex: none; padding: 0.28em 0.5em 0.36em; border-radius: 4px; background: var(--night); color: var(--cream); font: 700 1.0625rem/1 var(--loud); letter-spacing: 0.02em; text-align: center; white-space: nowrap; }
 .code.red { background: #b32b36; color: #fff; }
 .none { padding: 0.5rem 0.6rem; }
 
@@ -153,7 +153,7 @@
 .shot { position: relative; isolation: isolate; overflow: hidden; min-height: 8.5rem; margin: -1rem -1.1rem 0; padding: 2.5rem 1.1rem 0.6rem; border-radius: var(--corner) var(--corner) 0 0; background: var(--kind, var(--slate)); }
 .shot img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .shot::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(to top, var(--kind, var(--night)) 18%, color-mix(in srgb, var(--kind, var(--night)) 80%, transparent) 42%, transparent 80%); }
-#ui .shot .title { font-size: 2rem; font-weight: 800; line-height: 0.92; }
+#ui .shot .title { font-size: 2rem; font-weight: 700; line-height: 0.92; }
 
 /* ---- Buttons and lines ---- */
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -170,10 +170,10 @@
 :where(#ui) h2 { font-size: 1.3rem; font-weight: 600; line-height: 1.15; }
 /* One big word and what there is to do, one under the other. */
 [data-face="paused"] .face { padding: 1.35rem 1.35rem 1.25rem; }
-#ui[data-face="paused"] h2 { font-size: 3.5rem; font-weight: 800; margin-bottom: 0.25rem; }
+#ui[data-face="paused"] h2 { font-size: 3.5rem; font-weight: 700; margin-bottom: 0.25rem; }
 /* The weather reads as one thing: how warm, and beside it how it looks. */
 .sky { justify-content: flex-start; align-items: center; }
-.sky .figure { font: 800 3rem/0.9 var(--loud); }
+.sky .figure { font: 700 3rem/0.9 var(--loud); }
 .figure { font-size: 1.5rem; white-space: nowrap; }
 .heading .figure:empty { min-width: 3em; }
 /* The walk as a thin line: solid is outside, striped is inside, dotted is stairs. */
@@ -193,7 +193,7 @@
 .kinds + .quiet:empty { display: none; }
 .more { padding: 0.8rem 0.8rem 0.5rem; }
 .volume { display: flex; align-items: center; gap: 0.8rem; width: 17rem; max-width: 100%; padding-right: 0.9rem; }
-.volume output { min-width: 2.2rem; text-align: right; font: 800 1.5rem/1 var(--loud); padding-bottom: 0.1em; }
+.volume output { min-width: 2.2rem; text-align: right; font: 700 1.5rem/1 var(--loud); padding-bottom: 0.1em; }
 #ui [type="range"] { flex: 1; min-width: 0; width: 100%; height: 2.75rem; margin: 0; cursor: pointer; appearance: none; background: linear-gradient(var(--gold) 0 0) 0 50% / var(--share, 0%) 4px no-repeat, linear-gradient(var(--line) 0 0) 0 50% / 100% 4px no-repeat; }
 #ui [type="range"]::-webkit-slider-thumb { appearance: none; width: 0.875rem; height: 1.75rem; border-radius: 4px; background: var(--gold); }
 #ui [type="range"]::-moz-range-thumb { width: 0.875rem; height: 1.75rem; border: 0; border-radius: 4px; background: var(--gold); }
@@ -202,8 +202,8 @@
 .cue { display: flex; align-items: center; gap: 0.9rem; }
 .cue .says { flex: 1; line-height: 1.2; }
 .cue .icon { width: 2.25rem; height: 2.25rem; stroke-width: 2; color: var(--gold); }
-.cue b { display: block; font: 800 1.75rem/1 var(--loud); text-transform: uppercase; }
-.cue .figure { font: 800 1.75rem/1 var(--loud); }
+.cue b { display: block; font: 700 1.75rem/1 var(--loud); text-transform: uppercase; }
+.cue .figure { font: 700 1.75rem/1 var(--loud); }
 .cue.way b { font-size: 2.25rem; }
 .cue span[data-name] { font-size: 0.9375rem; }
 #ui button.cue { width: 100%; min-height: 3.3rem; }
@@ -264,7 +264,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
 #surface[data-sheet="true"][data-side="middle"] { max-height: min(40rem, calc(100dvh - 2 * var(--head))); }
 #surface[data-sheet="true"] .face { padding: 0; }
 .top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.5rem 0.1rem 1.25rem; flex: none; }
-#ui .top h2 { flex: 1; font: 800 2.125rem/0.92 var(--loud); text-transform: uppercase; padding-block: 0.3rem; }
+#ui .top h2 { flex: 1; font: 700 2.125rem/0.92 var(--loud); text-transform: uppercase; padding-block: 0.3rem; }
 .top + * { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0.5rem 1.25rem 1.25rem; }
 .top + * h3 { font-weight: 600; }
 .field { flex: 3 1 9rem; min-width: 0; width: 100%; min-height: 2.75rem; padding: 0.4rem 0.9rem; border-radius: var(--corner); border: 0; background: var(--slate); box-shadow: inset 0 -3px 0 var(--gold); }
@@ -289,7 +289,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
 .times li { display: flex; align-items: center; gap: 0.6rem; min-height: 3rem; line-height: 1.25; }
 .code[style] { min-width: 2.8rem; }
 .times li > div { flex: 1; }
-.times .when { font: 800 1.5rem/1 var(--loud); }
+.times .when { font: 700 1.5rem/1 var(--loud); }
 .choice legend, .slide > span { font-weight: 600; }
 .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin-top: 0.35rem; border-radius: var(--corner); background: var(--slate); }
 .many .segments { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
@@ -301,7 +301,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
 .slide { display: grid; }
 .slide > span { display: flex; justify-content: space-between; gap: 1rem; }
 /* What folds out, and what leads to another page. */
-#surface :is(summary, .leads) { width: 100%; min-height: 2.9rem; display: flex; align-items: center; font: 800 1.5rem/1 var(--loud); text-transform: uppercase; cursor: pointer; border-top: 1px solid var(--line); }
+#surface :is(summary, .leads) { width: 100%; min-height: 2.9rem; display: flex; align-items: center; font: 700 1.5rem/1 var(--loud); text-transform: uppercase; cursor: pointer; border-top: 1px solid var(--line); }
 #surface summary::-webkit-details-marker { display: none; }
 #surface :is(summary, .leads)::after { content: ""; margin: 0 0.3rem 0.2rem auto; width: 0.5rem; height: 0.5rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate 0.2s; }
 #surface .leads::after { rotate: -45deg; }
@@ -341,7 +341,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
 body :is(.pad-ring, .pad-button) { z-index: 2; border: 0; background: #101a2b99; }
 body .pad-ring div { background: var(--gold); box-shadow: none; }
 body .pad-ring { opacity: 1; box-shadow: inset 0 0 0 3px var(--gold); }
-body .pad-button { padding: 0 0 0.1rem; color: var(--cream); background: #101a2bd9; font: 800 1.25rem/1 var(--loud); text-transform: uppercase; box-shadow: inset 0 0 0 3px var(--does, var(--spruce)); transition: opacity 0.25s; }
+body .pad-button { padding: 0 0 0.1rem; color: var(--cream); background: #101a2bd9; font: 700 1.25rem/1 var(--loud); text-transform: uppercase; box-shadow: inset 0 0 0 3px var(--does, var(--spruce)); transition: opacity 0.25s; }
 body .pad-button[aria-pressed] { --does: var(--arch); }
 body .pad-button:is([aria-pressed="true"], :active) { background: var(--does, var(--spruce)); color: var(--night); }
 /* A thumb brings the ring to where it is put down, and takes it along. */
