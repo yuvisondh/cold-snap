@@ -447,28 +447,37 @@ def doorsteps(height):
 SILL = 0.05  # metres: the doorstep every entrance has
 STEP = [v.ravel() for v in np.meshgrid([0.05, 0.25, 0.45, 0.7], [-1.3, -0.65, 0, 0.65, 1.3])]  # metres out and aside: under a drawn doorstep
 UNDER = 0.03, 0.12  # metres below the sill between which the ground lies there
+LANDING, RUN = 1.5, 10  # metres deep, before a door on steep land, as wide as the door with its frame, and metres of slope below it
 
 
 def to_sills(lift):
     """Grid points around public doors, solved so that the ground is no lower than an even slope from the sill to where it lies 6 m
-    out, where there is more than a doorstep in front, and nowhere over the doorstep (least squares). Points behind the wall, where
-    no ground shows, move most."""
+    out, where there is more than a doorstep in front, and nowhere over the doorstep (least squares). Where the land is steeper
+    there is a level landing, and the slope begins below it. Points behind the wall, where no ground shows, move most."""
     meta, grid, ground = smoothed(lift)
     built = lay_ground.buildings().difference(lay_ground.outdoors())
     drawn = built.union(plaza()[0])  # Models draw the floor in front of doors between two buildings and on that plaza.
+    flights = shapely.union_all([LineString(t["points"]) for t in osm("street.json") or [] if t["kind"] == "highway=steps" and len(t["points"]) > 1])
     out = []
     for d in lay_ground.public_doors():
         spot = lambda o, s: (d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s)  # noqa: B023, E731
         low = d["y"] - ground(*spot(0.1, 0))
         far = min(ground(*spot(6, 0)), d["y"] - SILL)
-        # Not where the land itself is steeper than 1:12.
-        rises = SILL + 0.02 < low < 0.3 and d["y"] - SILL - far <= 6 / 12 and not drawn.contains(Point(spot(1.2, 0)))
-        sinks = bool((ground(*spot(*STEP)) > d["y"] - UNDER[0] + 0.015).any())
-        if not rises and not sinks:
+        under = d["y"] - ground(*spot(*STEP))
+        bare = not drawn.contains(Point(spot(1.2, 0)))
+        steep = d["y"] - SILL - far > 6 / 12
+        lands = bare and steep and UNDER[1] < under.max() < 0.5 and flights.distance(Point(spot(LANDING, 0))) > LANDING
+        rises = lands or bare and not steep and SILL + 0.02 < low < 0.3
+        levels = lands or bool(under.min() < UNDER[0] - 0.015)
+        if not rises and not levels:
             continue
-        o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, 8.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
-        step = np.arange(len(o) + len(STEP[0])) >= len(o)
-        o, s = np.concatenate([o, STEP[0]]), np.concatenate([s, STEP[1]])
+        begins, runs, highest, deepest = (LANDING, RUN, UNDER[0], SILL + 0.01) if lands else (0, 6, *UNDER)
+        if lands:
+            far = ground(*spot(begins + runs, 0))
+        flat = [np.concatenate([v, more.ravel()]) for v, more in zip(STEP, np.meshgrid([0.95, 1.2, LANDING], np.unique(STEP[1])))] if lands else STEP
+        o, s = (v.ravel() for v in np.meshgrid(np.arange(0.1, begins + runs + 2.2, 0.5), np.linspace(-0.5, 0.5, 5) * (d["width"] + 1)))
+        step = np.arange(len(o) + len(flat[0])) >= len(o)
+        o, s = np.concatenate([o, flat[0]]), np.concatenate([s, flat[1]])
         x, z = spot(o, s)
         share = shares(meta, x, z)
         points = np.unique(np.concatenate([at for _, at in share]))
@@ -478,20 +487,24 @@ def to_sills(lift):
         px, pz = meta["x"] + meta["cell"] * (points % meta["cols"]), meta["z"] + meta["cell"] * (points // meta["cols"])
         stiff = np.where(shapely.contains_xy(built, px, pz), 0.1, 0.35)
         now = grid.flat[points]
-        slope = d["y"] - SILL + (far - d["y"] + SILL) * o / 6
-        goal = np.where((o < 6) & rises, np.maximum(slope - sums @ now, 0), 0)
-        heavy = np.where(step, 0, 1 if rises else np.where(o < 2.2, 0.3, 1))
-        change = np.zeros(len(points))
-        for _ in range(12 if sinks else 1):
-            if sinks:  # Whatever lies too high or too low under the doorstep pulls, until nothing changes any more.
+        slope = d["y"] - SILL + (far - d["y"] + SILL) * np.maximum(o - begins, 0) / runs
+        goal = np.where((o < begins + runs) & rises, np.maximum(slope - sums @ now, 0), 0)
+        heavy = np.where(step, 0, 3 if lands else 1 if rises else np.where(o < 2.2, 0.3, 1))
+        change, pull = np.zeros(len(points)), np.zeros(len(points))
+        most = np.maximum(now, d["y"] - 0.03) - now
+        for _ in range(30 if lands else 12 if levels else 1):
+            if levels:  # Whatever lies too high or too low under the doorstep pulls, until nothing changes any more.
                 at = sums @ (now + change) - d["y"]
-                high, deep = step & (at > -UNDER[0] - 0.001), step & (at < -UNDER[1] + 0.001) & (abs(s) < 1)
-                goal[step] = (d["y"] - np.where(deep, UNDER[1], UNDER[0]) - sums @ now)[step]
-                heavy[step] = np.where(high | deep, 3, 0)[step]
-            was, change = change, np.linalg.lstsq(np.vstack([sums * heavy[:, None], np.diag(stiff)]), np.concatenate([goal * heavy, np.zeros(len(points))]), rcond=None)[0]
+                high, deep = step & (at > -highest - 0.001), step & (at < -deepest + 0.001) & (abs(s) < (2 if lands else 1))
+                goal[step] = (d["y"] - np.where(deep, deepest, highest) - sums @ now)[step]
+                heavy[step] = np.where(high | deep, 9 if lands else 3, 0)[step]
+            if lands:  # No point rises over the sill, so those that would are held there and the others do more.
+                held = change > most
+                stiff, pull = np.where(held, 99, stiff), np.where(held, most, pull)
+            was, change = change, np.linalg.lstsq(np.vstack([sums * heavy[:, None], np.diag(stiff)]), np.concatenate([goal * heavy, pull * stiff]), rcond=None)[0]
             if abs(change - was).max() < 0.001:
                 break
-        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if (abs(by) if sinks else by) > 0.01]
+        out += [[int(i), round(float(min(y + by, max(y, d["y"] - 0.03))), 3)] for i, y, by in zip(points, now, change) if (abs(by) if levels else by) > 0.01]
     return out
 
 
