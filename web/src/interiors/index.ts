@@ -2,12 +2,14 @@ import { Group, Mesh, MeshBasicNodeMaterial, type Material, type Vector3 } from 
 import { attribute, texture, uv } from "three/tsl";
 import planUrl from "../../../data/osm/indoor.json?url";
 import type { SurfaceMaterial, V3 } from "../materials/surface";
+import { loadNav } from "../nav";
 import type { Module, World } from "../world/world";
 import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
 import { Leaves, type Box } from "./doors";
 import { Lifts } from "./lifts";
 import { BRIGHT, SKY } from "./lightsheet";
+import { Lines } from "./lines";
 import { LAMPS } from "./looks";
 import { doorsteps, outside } from "./outside";
 import { Floors, sight, type Door, type Plan } from "./plan";
@@ -62,13 +64,13 @@ export async function create(world: World): Promise<Module> {
 const breathe = () => new Promise((go) => setTimeout(go));
 
 async function open(world: World, group: Group): Promise<(dt: number) => void> {
-  const plan: Plan = await fetch(planUrl).then((r) => r.json());
+  const [plan, nav] = await Promise.all([fetch(planUrl).then((r) => r.json() as Promise<Plan>), loadNav()]);
   const floors = new Floors(plan.pieces);
   const simple = world.tier === "phone";
   const names = new Map(world.places.map((p) => [p.id, p.name]));
   await breathe();
   let slush = 0;
-  const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush });
+  const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush, lines: new Lines(nav) });
   await breathe();
   const things = [...shell.blocks()];
   world.solids.push(...solidsOf(plan, things));

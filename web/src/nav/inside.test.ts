@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
 import type { Route } from "../contracts";
 import { Barriers } from "../interiors/barriers";
+import { Lines } from "../interiors/lines";
 import { contains, type Plan } from "../interiors/plan";
 import { Shell } from "../interiors/shell";
 import { solidsOf } from "../interiors/solids";
@@ -19,7 +20,7 @@ const plan: Plan = read("osm/indoor.json");
 const fronts: Fronts = read("campus/fronts.json");
 const judge = new Judge(plan, fronts.walls);
 const { floorAt } = judge.floors;
-const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
+const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0, lines: new Lines(nav) });
 const things = [...shell.blocks()];
 const rooms = { floorAt, ...new Barriers(plan, things) };
 /** Every face of every building from above, as x, z, x, z, ... */

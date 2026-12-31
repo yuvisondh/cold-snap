@@ -5,6 +5,7 @@ import { furnish, REACH } from "./furnish";
 import { liftDoors, type LiftDoor } from "./lifts";
 import { RoomLight } from "./light";
 import { LightSheet, STEP, type Tile, type Values } from "./lightsheet";
+import type { Lines } from "./lines";
 import { BRIDGE, LAMPS, lookOf, type Look } from "./looks";
 import { boxOf, contains, Edge, heightOf, type Door, type Floors, type Piece, type Plan, type Wall } from "./plan";
 import { Rink } from "./rink";
@@ -74,6 +75,8 @@ export interface Options {
   simple: boolean;
   /** 0 to 1: snow and salt that people carry in. */
   slush: () => number;
+  /** The mapped lines that people walk along. Without them furniture may stand on one. */
+  lines?: Lines;
 }
 
 /** Light of day under a glass roof against that behind a window, where it comes from one side only. */
@@ -391,13 +394,12 @@ export class Shell {
       const s = this.spot(this.plan.walls[n]!);
       for (const { word, from } of list) {
         const { wide, deep, tall } = THINGS[word]!;
-        if (tall) yield { ...s.moved(from + wide / 2, 0, deep / 2), wide, deep, tall };
+        if (tall) yield standing(s, from, wide, deep, tall);
       }
     }
     for (const piece of this.plan.pieces) {
       for (const { use, spot } of this.furniture(piece)) {
-        const r = REACH[use];
-        if (r) yield { ...spot, wide: use === "library" || use === "study" ? 2 : r * 2, deep: r * 2, tall: 0.8 };
+        if (REACH[use]) yield placed(use, spot);
       }
     }
   }
@@ -498,13 +500,21 @@ export class Shell {
         const [[x, , z], [ex, , ez]] = [s.at(u, 0, 0.05), s.at(u, 0, THINGS[word]!.deep + WAY)];
         return !this.barriers.between(x, z, ex, ez, piece.y!);
       }))
+      // Nothing stands on a line that people walk along, or at its end.
+      .filter(({ word, from }) => {
+        const { wide, deep, tall } = THINGS[word]!;
+        return !tall || !this.options.lines?.meets(standing(s, from, wide, deep, tall));
+      })
       // Beside a ramp things hang level, above the rail.
       .map(({ word, from }) => (piece.slope ? { word, from, up: slope * (from + THINGS[word]!.wide / 2) + 0.12 } : { word, from }));
     if (free.length) this.things.set(n, free);
   }
 
   private *furniture({ use, spots, way, y }: Piece): Generator<{ use: NonNullable<Piece["use"]>; spot: Spot }> {
-    for (let k = 0; use && spots && k < spots.length; k += 2) yield { use, spot: new Spot(spots[k]!, y!, spots[k + 1]!, way![0], way![1]) };
+    for (let k = 0; use && spots && k < spots.length; k += 2) {
+      const spot = new Spot(spots[k]!, y!, spots[k + 1]!, way![0], way![1]);
+      if (!REACH[use] || !this.options.lines?.meets(placed(use, spot))) yield { use, spot };
+    }
   }
 
   /** Building measures: metres along and across from the building's own corner. */
@@ -1095,6 +1105,12 @@ function onStep(d: Door, area: XZ[], side: number, from = 0, to = 0.7): XZ[] {
   const [across, out] = [d.x * d.az - d.z * d.ax, d.x * d.ax + d.z * d.az];
   return clip(clip(clip(clip(area, d.az, -d.ax, across - side), -d.az, d.ax, -across - side), d.ax, d.az, out + from), -d.ax, -d.az, -out - to);
 }
+
+/** What a thing that begins `from` metres along a wall takes up on the floor. */
+const standing = (s: Spot, from: number, wide: number, deep: number, tall: number): Block => ({ ...s.moved(from + wide / 2, 0, deep / 2), wide, deep, tall });
+
+/** What a group of furniture in the middle of a room takes up. */
+const placed = (use: NonNullable<Piece["use"]>, spot: Spot): Block => ({ ...spot, wide: use === "library" || use === "study" ? 2 : REACH[use] * 2, deep: REACH[use] * 2, tall: 0.8 });
 
 /** Keeps the part of a convex area where x * nx + z * nz is at least `least`. */
 function clip(area: XZ[], nx: number, nz: number, least: number): XZ[] {

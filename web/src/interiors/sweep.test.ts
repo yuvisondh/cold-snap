@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { InstancedMesh, Matrix4, Ray, Vector3 } from "three/webgpu";
 import { expect, test } from "vitest";
 import { floors, heightAt, plan, site } from "../player/site.testkit";
-import { places, terrain } from "../player/walkers.testkit";
+import { paths, places, terrain } from "../player/walkers.testkit";
 import { SHADE, whole } from "./build";
 import { LEAF, stand } from "./doors";
+import { Lines } from "./lines";
 import { MODELS, modelsAround, type Face } from "./models.testkit";
 import { doorsteps } from "./outside";
 import { Edge, heightOf, type Door } from "./plan";
@@ -18,7 +19,7 @@ const say = (d: Door) => `${d.place} ${d.x}, ${d.z}`;
 const seen = (d: Door, x: number, y: number, z: number) => new Vector3((x - d.x) * d.az - (z - d.z) * d.ax, y - d.y, (x - d.x) * d.ax + (z - d.z) * d.az);
 
 const frames = Array.from({ length: 60 }, () => [0, 0, 1, 1] as const);
-const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0 });
+const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0, lines: new Lines(paths) });
 shell.sheet = { posters: frames, menus: frames, vending: frames, screens: frames, arrows: { left: frames[0], up: frames[0], right: frames[0] }, exit: frames[0], frog: frames[0], mural: frames[0], name: () => ({ frame: frames[0], wide: 8 }) } as unknown as Sheet;
 const made = new Map<string, { what: string; points: [number, number, number][]; index: ArrayLike<number> }[]>();
 /** Everything that is drawn indoors within a square of a door, as that door sees it. */

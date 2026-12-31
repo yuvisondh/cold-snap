@@ -4,6 +4,7 @@ import { BoxGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Perspecti
 import frame from "../../../data/city/terrain.json";
 import { Maker as Dresser, type Dressing } from "../dressing/maker";
 import { Barriers } from "../interiors/barriers";
+import { Lines } from "../interiors/lines";
 import { Floors, type Plan } from "../interiors/plan";
 import { Shell } from "../interiors/shell";
 import { solidsOf } from "../interiors/solids";
@@ -17,7 +18,7 @@ import { buildStation } from "../vehicles/station";
 import { redLine, trackPieces } from "../vehicles/track";
 import { PersonCamera } from "./camera";
 import { underOf } from "./footing";
-import { campus, places, terrain } from "./walkers.testkit";
+import { campus, paths, places, terrain } from "./walkers.testkit";
 
 /** The campus as the page has it, without a browser: real ground, stairs, furniture, rooms and the station. */
 const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(`../../../data/${path}`, import.meta.url), "utf8"));
@@ -31,7 +32,7 @@ const kerbs = streets.plan(new Int8Array(0));
 export const plan = read<Plan>("osm/indoor.json");
 export const floors = new Floors(plan.pieces);
 export const walls = new Barriers(plan);
-const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0 });
+const shell = new Shell(plan, floors, { ground: terrain.heightAt.bind(terrain), names: new Map(places.map((p) => [p.id, p.name])), simple: false, slush: () => 0, lines: new Lines(paths) });
 /** The furniture that stops people. */
 export const things = [...shell.blocks()];
 
