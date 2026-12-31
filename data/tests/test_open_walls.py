@@ -80,3 +80,15 @@ def test_a_door_takes_nothing_from_the_other_walls_of_its_building(name, near_mo
     holes = [o for o in openings._holes(building) if o["kind"] == "door"]
     found = {f"{o['place']} ({o['x']}, {o['z']})": round(taken(building.mesh.faces, o, walls), 2) for o in holes}
     assert {k: v for k, v in found.items() if v > 0.1} == {}
+
+
+@pytest.mark.parametrize("name, x, z", [("KA", -398.93, 296.63), ("RU", -248.19, 319.15)])
+def test_the_canopy_of_a_hall_hangs_over_its_side_door(name, x, z, near_model):
+    building = near_model(name)
+    o = min(openings._holes(building), key=lambda o: abs(o["x"] - x) + abs(o["z"] - z))
+    spans = []
+    for face in building.mesh.faces:
+        across, out, height = zip(*[c[:3] for c in openings._corners(face, o)])
+        if openings.newell(face[1])[0][1] < -0.9 and 2.4 < min(height) - o["y"] and max(height) - o["y"] < 3 and max(out) > 1 and min(out) < 0.2:
+            spans.append((min(across), max(across)))
+    assert any(left < -1.2 and right > 1.2 for left, right in spans), spans
