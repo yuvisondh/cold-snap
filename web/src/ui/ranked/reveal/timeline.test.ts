@@ -108,16 +108,23 @@ describe("levels and words", () => {
     expect(words(80, 1, 411).line).toBe("One other says it.");
     expect(words(80, 3, 411).line).toBe("Three others say it.");
     expect(words(90, 0, 411).line).toBe("Nobody else so far.");
-    expect(words(43, 0, 9).line).toBe("Nobody else yet. We expect others.");
     expect(words(84, 0, 9).line).toBe("Nobody else so far.");
     expect(words(100, 2, 411).line).toBe("3 of 412 found it.");
     expect(words(100, 0, 411).line).toBe("You are the first to find it.");
     expect(words(90, 0, 0).line).toBe("You are the first one here.");
   });
+  it("say what we expect while fewer than twenty have played, so that no two levels share a sentence", () => {
+    const words = (points: number, others: number, players: number) => wordsFor(given(points, { others, players })).line;
+    expect([21, 38, 62, 84].map((points) => words(points, 2, 18))).toEqual(["We expect many to say it.", "We expect some to say it.", "We expect a few to say it.", "We expect hardly anyone to say it."]);
+    expect([21, 38, 62, 84].map((points) => words(points, 0, 9))).toEqual(["Nobody else yet. We expect many.", "Nobody else yet. We expect some.", "Nobody else yet. We expect a few.", "Nobody else so far."]);
+    expect(words(21, 0, 0)).toBe("You are the first one here. We expect many.");
+    // The twentieth player gets the count.
+    expect(words(38, 2, 19)).toBe("Two others say it.");
+  });
   it("say so while the points are estimated", () => {
-    expect(wordsFor(given(60, { others: 0, players: 20 })).note).toBe("Estimated until more have played.");
+    expect(wordsFor(given(60, { others: 0, players: 20 })).note).toBe("Estimated.");
     expect(wordsFor(given(60, { others: 0, players: 50 })).note).toBeNull();
-    expect(wordsFor(given(15, { others: 9, players: 20 })).note).toBe("Warm in here. Estimated until more have played.");
+    expect(wordsFor(given(15, { others: 9, players: 20 })).note).toBe("Warm in here. Estimated.");
   });
   it("say when a sixth answer does not count", () => {
     expect(wordsFor(given(60, { spare: true })).note).toBe("Not among your best five.");
