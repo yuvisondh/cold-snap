@@ -1,4 +1,5 @@
-import { Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
+import { smoothstep, uv } from "three/tsl";
+import { CircleGeometry, Mesh, MeshBasicNodeMaterial, RingGeometry, Vector3 } from "three/webgpu";
 import { loadFronts, loadNavOrNone, type Nav } from "../nav";
 import type { Module, World } from "../world/world";
 import { PersonCamera } from "./camera";
@@ -194,12 +195,16 @@ function degrees(radians: number): number {
 
 const UP = new Vector3(0, 1, 0);
 
-/** The ring shown where someone tapped to walk. */
+/** The ring shown where someone tapped to walk, on a soft shadow, so that it stands out on snow and sunlit paving too. */
 function makeMarker(): Mesh {
   const ring = new Mesh(
     new RingGeometry(RING - 0.08, RING, 40).rotateX(-Math.PI / 2),
     new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
   );
+  ring.renderOrder = 1;
+  const shade = new MeshBasicNodeMaterial({ color: 0x0b1016, transparent: true, depthWrite: false });
+  shade.opacityNode = smoothstep(0.34, 0.5, uv().sub(0.5).length()).oneMinus().mul(0.55);
+  ring.add(new Mesh(new CircleGeometry(RING + 0.22, 40).rotateX(-Math.PI / 2), shade));
   ring.userData.shown = 0;
   ring.visible = false;
   return ring;
