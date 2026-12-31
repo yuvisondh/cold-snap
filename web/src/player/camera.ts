@@ -23,7 +23,9 @@ const NEED = 1.7;
 /** Metres to look when all that matters is whether there is that much room, in whole steps of `STEP`. */
 const LOOK = 2;
 /** Radians to rise, in the order they are tried. */
-const RISES = [0.35, 0.7, 1.05, 1.3];
+const RISES = [0.35, 0.7, 1.05, 1.44];
+/** From here on it looks down from right above. */
+const OVER = 1.44;
 /** Metres back along the person's own way that are certainly free, and the space between two marks on it. */
 const TRAIL = 2;
 const MARK = 0.25;
@@ -140,7 +142,7 @@ export class PersonCamera {
       rise = Math.max(rise, Math.min(half, full));
     }
     this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);
-    this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? Math.max(9, spin * 3) : 3), -RATE * dt, Math.max(RATE, spin) * dt);
+    this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? Math.max(9, spin * 5) : 3), -RATE * dt, Math.max(RATE, spin * 2) * dt);
     const aside = Math.abs(this.swing) + this.rise > 0.01;
     const room = aside ? this.room(pivot, this.yaw + this.swing, this.shoulder, this.rise) : flat;
     if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - PULL * dt);
@@ -199,8 +201,11 @@ export class PersonCamera {
 
   /** Unit direction from the head to the camera. */
   private back(yaw: number, side: number, rise: number): [number, number, number] {
-    const pitch = clamp(this.pitch - rise, -1.45, 1.2);
+    // Right above somebody who has their back to a wall there is room, if it is not over their shoulder.
+    const over = smooth(clamp(rise / OVER, 0, 1));
+    const pitch = clamp(this.pitch - rise, -1.45 - 0.09 * over, 1.2);
     const cos = Math.cos(pitch);
+    side *= 1 - over;
     const x = -Math.sin(yaw) * cos * this.distance + Math.cos(yaw) * side;
     const y = -Math.sin(pitch) * this.distance;
     const z = Math.cos(yaw) * cos * this.distance + Math.sin(yaw) * side;
