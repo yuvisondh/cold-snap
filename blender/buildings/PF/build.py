@@ -186,8 +186,8 @@ def build(b):
             # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage
             # and to the frame of the door.
             b.wall([(93.7, 74.41), (93.49, 74.56), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
-            # Over that, up to the head of the door, close the side between the frame and the terrace wall of web/src/streets/decks.ts.
-            b.wall([(93.7, 74.41), (93.43, 74.6), (93.57, 74.81)], wall.bottom, 0.42, PALE).cell.fill()
+            # Over that, close the side between the frame, the terrace wall of web/src/streets/decks.ts and this wall, up to the terrace.
+            b.wall([(93.7, 74.41), (93.43, 74.6), (93.58, 74.8)], wall.bottom, wall.top, PALE).cell.fill()
         elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
             a, way, c = wall.cell.cols(2.7, 5.45, None)
             foot, corridor, top = way.rows(-2.12 - wall.bottom, 2.8, None)

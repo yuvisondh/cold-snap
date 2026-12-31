@@ -120,13 +120,13 @@ def deck_walls():
     return out
 
 
-def before(o, walls, front, side=4):
+def before(o, walls, front, side=4, top=2.5):
     """The walls near a door as (outline, normal) in the door's own directions: right, outwards and up from its sill."""
     out = []
     for points, (nx, _, nz) in walls:
         ring = [(*openings._local(o, p[0], p[2]), p[1] - o["y"]) for p in points]
         us, ns, hs = zip(*ring)
-        if min(us) < side and max(us) > -side and min(ns) < front + 5 and max(ns) > front - 1 and min(hs) < 2.5 and max(hs) > 0:
+        if min(us) < side and max(us) > -side and min(ns) < front + 5 and max(ns) > front - 1 and min(hs) < top and max(hs) > 0:
             out.append((ring, (nx * o["az"] - nz * o["ax"], nx * o["ax"] + nz * o["az"])))
     return out
 
@@ -210,18 +210,24 @@ def test_the_wall_beside_a_door_reaches_its_frame_up_to_the_top(near_model, made
     assert found == {}
 
 
-@pytest.mark.parametrize("name, door, spot", [("MFH", (86.037, 118.2), (82.65, 118.35)), ("MH", (-91.267, -52.388), (-95.14, -50.25))])
-def test_two_walls_that_meet_leave_no_gap(name, door, spot, near_model, made):
+AHEAD, ASIDE = [(0, 5)], [(0, 5), (2, 2.2), (2.2, 3)]  # Metres to the right of the door and before it.
+
+
+@pytest.mark.parametrize("name, door, spot, eyes, top", [
+    ("MFH", (86.037, 118.2), (82.65, 118.35), AHEAD, 2.4), ("MH", (-91.267, -52.388), (-95.14, -50.25), AHEAD, 2.4),
+    ("PF", (92.87, 73.46), (93.55, 74.82), ASIDE, 3.5)])  # The terrace wall of the streets meets the building's.
+def test_two_walls_that_meet_leave_no_gap(name, door, spot, eyes, top, near_model, made):
     o = next(o for o in openings._holes(near_model(name)) if (o["x"], o["z"]) == door)
-    near, (u, n) = before(o, with_holes(name, near_model, made)[0], 0, side=6), openings._local(o, *spot)
-    for height in (0.6, 1.6, 2.4):
-        for aside in range(-40, 41):  # From 5 m before the door, every 5 mm across the corner.
-            dx, dy, seen = u + aside * 0.005, n - 5, math.inf
+    walls = [*with_holes(name, near_model, made)[0], *(deck_walls() if name == "PF" else [])]
+    near, (u, n) = before(o, walls, 0, side=6, top=top), openings._local(o, *spot)
+    for height, (right, away) in ((h, e) for h in (0.6, 1.6, 2.4, 3.0, 3.5) if h <= top for e in eyes):
+        for aside in range(-40, 41):  # Every 5 mm across the corner.
+            dx, dy, seen = u + aside * 0.005 - right, n - away, math.inf
             for a, b, (nu, nn) in level(near, height):
                 along, across = (b[0] - a[0], b[1] - a[1]), dx * (b[1] - a[1]) - dy * (b[0] - a[0])
                 if nu * dx + nn * dy < 0 and abs(across) > 1e-9:
-                    far = (a[0] * along[1] - (a[1] - 5) * along[0]) / across
-                    part = (a[0] * dy - (a[1] - 5) * dx) / across
+                    far = ((a[0] - right) * along[1] - (a[1] - away) * along[0]) / across
+                    part = ((a[0] - right) * dy - (a[1] - away) * dx) / across
                     if far > 0 and -1e-6 <= part <= 1 + 1e-6:
                         seen = min(seen, far)
-            assert (seen - 1) * math.hypot(dx, dy) < 1, (height, aside)
+            assert (seen - 1) * math.hypot(dx, dy) < 1, (height, right, aside)
