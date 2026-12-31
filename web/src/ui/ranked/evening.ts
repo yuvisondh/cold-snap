@@ -72,7 +72,7 @@ export function createEvening(season: Season, root: () => HTMLElement, words: ()
       still ||= !document.createElement("canvas").getContext("webgl2");
       const [found, pictures] = await Promise.all([list(), all(still ? far : names)]);
       if (ended) return;
-      const next = h("canvas"), more = { windows: found, region: REGION, tower: TOWER };
+      const next = h("canvas", { class: still ? "plain" : null }), more = { windows: found, region: REGION, tower: TOWER };
       // It has to be in the page to know its size.
       (canvas ?? first).after(next);
       let made: Stage;

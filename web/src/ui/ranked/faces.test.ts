@@ -13,7 +13,7 @@ const none = () => {};
 const today = (change: Partial<Today> = {}): Today => ({ day: "2027-01-15", types: PAST.doors.map((d) => d.type), closes: 5 * 3_600_000, next: null, me: null, round: null, before: null, week: null, term: null, ...change });
 const lobby = (change?: Partial<Today>, noClock = false) => faces.lobby({ today: today(change), noClock, play: none, past: none, board: none, rules: none });
 const rules = (change?: Partial<Today>) => faces.rules({ today: today(change), noClock: false, clock: none, past: none, before: none, leave: none, back: none });
-const ending = (round: Round, past: boolean, tonight = false) => faces.ending(round, past, [], tonight).body;
+const ending = (round: Round, past: boolean, now = round.day) => faces.ending(round, past, [], now).body;
 type Door = Round["doors"][number];
 /** What stands there when the last word of an answer is out. */
 function reveal(door: Door, round: Round): HTMLElement {
@@ -53,7 +53,7 @@ test("how to play is three sentences and the five levels by name", () => {
   for (const range of ["10 to 29", "30 to 49", "50 to 79", "80 to 90", "100"]) expect(text).toContain(range);
   // What we keep is there, and folded away.
   for (const line of faces.KEEP) expect(text).toContain(line);
-  expect(look(h("div", {}, ...faces.KEEP.map((line) => h("p", {}, line)))).words.length).toBeLessThanOrEqual(45);
+  expect(look(h("div", {}, ...faces.KEEP.map((line) => h("p", {}, line)))).words.length).toBeLessThanOrEqual(75);
 });
 
 test("at a question there is one field, and only the sun counts down", async () => {
@@ -124,11 +124,15 @@ test("a finished round shows every question, and a past one what was hidden", as
   // Nobody has played the made-up round, so there is no place in it.
   expect(text).toContain("This round was for practice.");
   const open = { ...round, final: false, doors: round.doors.map((d) => ({ ...d, after: null })) };
-  expect(ending(open, false).textContent).toContain("you see the hidden gems you missed");
+  expect(ending(open, false).textContent).toContain("Final at nine tomorrow.");
+  // After midnight it is the same morning.
+  expect(ending(open, false, "2099-01-01").textContent).toContain("Final at nine.");
+  expect(ending(open, true).textContent).not.toContain("Final at nine");
   // On the day itself nothing here helps the next player.
   expect(ending(open, false).textContent).not.toMatch(/The gem:|Just above:/);
-  expect(ending(open, false, true).textContent).toContain("A person reads tonight");
-  expect(ending(open, true, true).textContent).not.toContain("A person reads tonight");
+  // Few words: the number, the place and one line. What a night brings stands in How to play.
+  expect((ending(open, false) as unknown as { children: { children: unknown[] }[] }).children[0]!.children).toHaveLength(5);
+  expect(faces.KEEP.join(" ")).toMatch(/hidden gems you missed.*a person reads what was not on our list/);
 });
 
 test("a sixth answer that is worth less than the others says so, there and at the end", async () => {
@@ -149,6 +153,16 @@ test("the board is asked about once, with two equal answers, and then it says wh
   expect(ask.textContent).toContain("You are Quiet Otter 42. Show the name on the board?");
   expect(faces.showMe({ name: "Quiet Otter 42", show: true }, none).textContent).toBe("On the board you are Quiet Otter 42.");
   expect(faces.showMe({ name: "Quiet Otter 42", show: false }, none).textContent).toBe("On the board you are Somebody. Your name is Quiet Otter 42.");
+});
+
+test("the question about the name stands on the board, after a round and never before", async () => {
+  const round = { ...(await played(() => null)), finished: true }, me = { name: "Quiet Otter 42", show: null };
+  const page = (mine: Partial<Today>) => faces.board({ version: 1, next: 0, today: null, before: null, week: null, term: null }, "2027-01-15", { me, round: null, before: null, week: null, term: null, ...mine }, none, none).textContent!;
+  expect(page({ round })).toContain("Show the name on the board?");
+  expect(page({ round })).not.toContain("Back");
+  expect(page({})).not.toContain("Show the name");
+  expect(page({})).toContain("Back");
+  expect(ending({ ...round, final: false }, false).textContent).not.toContain("Quiet Otter");
 });
 
 const DAY: DayBoard = { day: "2027-01-15", players: 2, noClock: [], out: [], together: { found: 3, of: 9, doors: PAST.doors.map(({ type }) => ({ type, found: 0, of: 1 })) }, lines: [{ place: 1, name: "Quiet Otter 42", points: 300 }, { place: 2, name: null, points: 120 }] };
@@ -172,7 +186,7 @@ test("a question that was wrong says so, at its door, in the round and on the bo
   expect(shown({ today: { ...DAY, out: [PAST.doors[1]!.type] } })).toContain(`Our question on ${PAST.doors[1]!.type} was wrong. It counts for nobody.`);
   const allOut = { ...round, doors: round.doors.map((door) => ({ ...door, state: "out" as const })) };
   expect(ending(allOut, false).textContent).toContain("This day did not count.");
-  expect(ending(allOut, false).textContent).not.toContain("At nine in the morning");
+  expect(ending(allOut, false).textContent).not.toContain("Final at nine");
 });
 
 test("before the first answer of a day the last round stands on the board, under its own day", () => {
@@ -233,7 +247,7 @@ test("the points over the board are the ones in the board, also when they have m
 
 test("few players make points an estimate, and what was refused is read by a person", async () => {
   const round = await played((n) => (n === 1 ? PAST.doors[0]!.answers[0]!.names[0]! : null)), door = { ...round.doors[0]!, players: 22 }, none = round.doors[1]!;
-  expect(reveal(door, round).textContent).toContain("Estimated until more have played.");
+  expect(reveal(door, round).textContent).toContain("Estimated.");
   expect(reveal({ ...door, players: 50 }, round).textContent).not.toContain("Estimated");
   expect(reveal({ ...door, aiIdea: true }, round).textContent).toContain("An AI says it too, so it stops at 50.");
   expect(reveal(door, round).textContent).not.toContain("An AI");

@@ -51,14 +51,17 @@ in vec2 v; out vec4 o;
 uniform sampler2D one, two, farDark, farLit, nearDark, nearLit, farRooms, nearRooms, table, dusk;
 uniform vec4 box, region;
 uniform vec2 size, yours, mine;
-uniform float ring, blend, night, hush, dawn, glow, star, close, unit;
+uniform float ring, blend, day, night, hush, dawn, glow, star, close, unit;
 const vec3 WARM = vec3(1.95, 1.34, .68), MINE = vec3(3.1, 1.85, .52), COLD = vec3(.4, .86, 1.95);
 vec4 lampOf(vec4 id) { int n = int(id.r * 255. + .5) + 256 * int(id.g * 255. + .5); return texelFetch(table, ivec2(n % ${TABLE}, n / ${TABLE}), 0); }
 void main() {
   vec2 uv = box.xy + v * box.zw, f = uv;
   vec3 c = mix(texture(one, f).rgb, texture(two, f).rgb, blend);
   // The clear air of the prairie: a little more colour and depth than the camera of the site gives.
-  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.42); c = clamp(mix(c, c * c * (3. - 2. * c), .34), 0., 1.);
+  c = clamp(mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.42), 0., 1.);
+  // From the horizon down there is more of it by day, because the ground of the words lies over the campus like haze.
+  float near = day * smoothstep(.33, .42, uv.y);
+  c = min(mix(c, c * c * (3. - 2. * c), .34 + .4 * near) * (1. + .22 * near), 1.);
   if (night > 0.) {
     vec3 dark = texture(farDark, f).rgb, lit = texture(farLit, f).rgb;
     vec4 s = lampOf(texture(farRooms, f));
@@ -222,7 +225,7 @@ export async function createStage(canvas: HTMLCanvasElement, pictures: Pictures)
       gl.useProgram(paint.program); gl.bindVertexArray(whole);
       if (scene.lamps) { gl.activeTexture(gl.TEXTURE0 + SLOTS.length); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TABLE, TABLE, gl.RGBA, gl.UNSIGNED_BYTE, scene.lamps); }
       gl.uniform1i(paint.of("one"), step); gl.uniform1i(paint.of("two"), Math.min(2, step + 1));
-      gl.uniform1f(paint.of("blend"), evening - step);
+      gl.uniform1f(paint.of("blend"), evening - step); gl.uniform1f(paint.of("day"), Math.min(1, (2 - evening) * 0.75));
       gl.uniform4fv(paint.of("box"), box);
       gl.uniform2f(paint.of("size"), canvas.width, canvas.height);
       const [x, y] = find(scene.yours, scene);

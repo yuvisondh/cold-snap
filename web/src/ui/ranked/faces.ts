@@ -200,31 +200,27 @@ export function placed(round: Round, past: boolean): string {
   const where = `${nth(place.place)} of ${place.players}`;
   return past ? `That would have been ${where}.` : final ? `You came ${where}.` : `You are ${where} so far.`;
 }
-/** Which of the answers nobody else gave. */
-const alone = (round: Round): number => round.doors.filter((door) => door.state === "fits" && door.others === 0 && door.players > 0).length;
 /** One thing the morning tells about a question: the gem that was missed, or else the answer that stood just above. */
 const secret = ({ after }: Door): string | null => after?.gem ? `The gem: ${after.gem.answer}` : after?.beside ? `Just above: ${after.beside.answer}, ${after.beside.points}` : null;
 
 /** The six questions as six towers. `pictures`: each tower with the lights that its answer left. */
 const homes = (round: Round, pictures: HTMLElement[]) => h("ol", { class: "homes" }, ...round.doors.map((door, i) => {
   const fits = door.state === "fits", name = fits ? upper(door.answer!) : door.state === "out" ? WRONG : "No answer", more = secret(door);
-  return h("li", { class: fits && door.counts ? "" : "weak", style: `--i: ${i}` }, pictures[i], door.state !== "out" && h("b", { class: "loud" }, String(door.points)),
+  return h("li", { class: !fits || !door.counts ? "weak" : door.gem ? "gem" : "", style: `--i: ${i}${fits ? `; --name: var(--level-${LEVELS.indexOf(levelOf(door.points)) + 1})` : ""}` }, pictures[i], door.state !== "out" && h("b", { class: "loud" }, String(door.points)),
     h("div", {}, h("h3", { class: `title ${sized(name, 14, 24)}`.trim() }, name),
       h("small", {}, fits ? `${levelOf(door.points).name}${door.counts ? "" : ". Not among your best five."}` : door.state === "out" ? NOBODY : door.type), more && h("small", { class: "secret" }, more)));
 }));
 
-/** `below`: what one can do now. `tonight`: something was typed that a person reads. */
-export function ending(round: Round, past: boolean, pictures: HTMLElement[], tonight: boolean, ...below: Child[]): { body: HTMLElement; sum: HTMLElement } {
-  const sum = h("b", { class: "loud sum", "aria-hidden": "true" }, String(round.points)), one = alone(round), open = !round.final && !past && !cancelled(round);
+/** The number, the place, when it is final, and at once what one can do now (`below`). `now`: the date in Calgary. Everything else stands in How to play. */
+export function ending(round: Round, past: boolean, pictures: HTMLElement[], now: Day, ...below: Child[]): { body: HTMLElement; sum: HTMLElement } {
+  const sum = h("b", { class: "loud sum", "aria-hidden": "true" }, String(round.points)), open = !round.final && !past && !cancelled(round);
   return { sum, body: page("end", words(over("Ranked", past ? "A past round" : round.final ? "Final" : "So far"), h("h2", { tabIndex: -1, class: "reader unseen" }, `Your round: ${round.points} points`), sum,
     h("p", {}, placed(round, past)),
-    one > 0 && !past && h("p", {}, `${count(one)} of your lights ${one === 1 ? "stands" : "stand"} alone${round.final ? "." : ". Still so at nine?"}`),
-    open && quiet("At nine in the morning the points are final, and you see the hidden gems you missed."),
-    open && tonight && quiet(TONIGHT),
+    open && quiet(now === round.day ? "Final at nine tomorrow." : "Final at nine."),
     ...below), homes(round, pictures)) };
 }
 
-/** Who somebody is here. Asked once whether the board may say so, and both answers weigh the same. */
+/** Who somebody is here. Asked once, on the board itself, whether it may say so, and both answers weigh the same. */
 export const showMe = ({ name, show }: Me, answer: (show: boolean) => void): HTMLElement => show !== null
   ? h("p", {}, show ? "On the board you are " : "On the board you are Somebody. Your name is ", h("b", { "data-name": "" }, name), ".")
   : h("div", { class: "me" }, h("p", {}, "You are ", h("b", { "data-name": "" }, name), ". Show the name on the board?"), row(side("Yes", () => answer(true)), side("No", () => answer(false))));
@@ -232,6 +228,8 @@ export const showMe = ({ name, show }: Me, answer: (show: boolean) => void): HTM
 /* ---- Before it begins ---- */
 
 export const KEEP = [
+  "At nine in the morning you also see the hidden gems you missed.",
+  "Every night a person reads what was not on our list. If it was right, you get its points.",
   "We keep your made-up name, your answers for 30 days and your points for a year. No email, no account.",
   `Points are estimates until ${RULES.estimatedBelow} people have played.`,
   "AI can help cheats, so there are no prizes.",
@@ -247,16 +245,17 @@ export function lobby({ today: { types, round, next, closes }, noClock, play, pa
 }
 
 export interface Rules { today: Today; noClock: boolean; clock: (off: boolean) => void; past: Run; before: Run; leave: Run; back: Run }
-/** Three sentences and the five levels. What is needed once in a while is folded under them. */
+/** Three sentences, the five levels, the way back. What is needed once in a while is folded under them. */
 export function rules({ today: { types, round, before: last, me }, noClock, clock, past, before, leave, back }: Rules): HTMLElement {
   const to = (i: number) => (i === LEVELS.length - 1 ? null : i === LEVELS.length - 2 ? RULES.most : LEVELS[i + 1]!.from - 1);
   return page("rules", words(over("Ranked"), heading("How to play"),
     h("ol", { class: "three" }, h("li", {}, "Everyone gets the same questions. One answer each."), h("li", {}, "The fewer people give your answer, the more it is worth."), h("li", {}, "Your best five count. At nine the next morning the points are final.")),
-    types && !round && toggle("Without the clock", noClock, clock),
+  ),
+  h("ol", { class: "levels" }, ...LEVELS.map((level, i) => h("li", { style: `--c: var(--level-${i + 1})` }, h("i"), h("b", { class: "loud" }, level.name), h("span", { class: "loud" }, to(i) === null ? String(level.from) : `${level.from} to ${to(i)}`)))),
+  h("div", { class: "then" }, types && !round && toggle("Without the clock", noClock, clock),
     row(main("Back", back)),
     fold("More", "ranked", row(types && press("Try the last round", { second: true, small: true, onclick: past }), last && press("Your last round", { second: true, small: true, onclick: before })),
-      ...KEEP.map(quiet), me && h("p", {}, "You are ", h("b", { "data-name": "" }, me.name), "."), me && row(press("Forget me", { second: true, small: true, onclick: leave })))),
-  h("ol", { class: "levels" }, ...LEVELS.map((level, i) => h("li", { style: `--c: var(--level-${i + 1})` }, h("i"), h("b", { class: "loud" }, level.name), h("span", { class: "loud" }, to(i) === null ? String(level.from) : `${level.from} to ${to(i)}`)))));
+      ...KEEP.map(quiet), me && h("p", {}, "You are ", h("b", { "data-name": "" }, me.name), "."), me && row(press("Forget me", { second: true, small: true, onclick: leave })))));
 }
 
 /** Something went wrong, with what helps. */
@@ -274,12 +273,12 @@ const FIRST = 8;
 const ownOf = (list: Line[], me: Mine | null) => me && (list.find((line) => line.name === me.name) ?? list.find((line) => line.name === null && line.place === me.at?.place));
 
 /** At first the list one stands on, or the one with the clock. One's own line has one's own name, also when nobody else sees it there. */
-function lists({ clock = [], none = [], me = null, nobody = [], last }: Part, all: boolean, more: Run): Child[] {
+function lists({ clock = [], none = [], me = null, nobody = [], last }: Part, all: boolean, more: Run | null): Child[] {
   const own = ownOf(clock, me) ?? ownOf(none, me), one = !clock.length || (own && none.includes(own)) ? none : clock;
   const start = one.filter((line, i) => i < FIRST || line === own), whole = all || (start.length === clock.length + none.length && !nobody.length);
   const list = (title: string, from: Line[]) => (whole || from === one) && from.length > 0 && h("section", {}, h("h3", {}, title), h("ol", { class: "rows" }, ...(whole ? from : start).map((line) =>
     h("li", { ...(line === own && { "aria-current": "true" }), ...(!whole && line === own && from.indexOf(line) >= FIRST && { class: "apart" }) }, h("b", { class: "loud" }, String(line.place)), h("span", { "data-name": "" }, line === own ? `${me!.name} (you)` : line.name ?? "Somebody"), h("b", { class: "loud" }, line.points.toLocaleString("en-CA"))))));
-  return [list("With the clock", clock), list("Without the clock", none), whole ? nobody.length > 0 && h("section", {}, h("h3", {}, "Nobody found"), h("p", { "data-name": "" }, nobody.join(", "))) : row(press("Show all", { second: true, small: true, onclick: more })), whole && last && quiet(last)];
+  return [list("With the clock", clock), list("Without the clock", none), whole ? nobody.length > 0 && h("section", {}, h("h3", {}, "Nobody found"), h("p", { "data-name": "" }, nobody.join(", "))) : more && row(press("Show all", { second: true, small: true, onclick: more })), whole && last && quiet(last)];
 }
 /** Says so when a question was taken out, because the points have changed. */
 function wrong({ out, together }: DayBoard): string | null {
@@ -292,8 +291,10 @@ const dayOf = (day: DayBoard, me: Mine | null): Part => ({ over: [day.players > 
 const long = (all: LongBoard | null, mine: Standing | null, rule: string, me: Mine | null): Part => !all ? { over: [quiet("Nothing yet. A day counts here from nine the next morning.")] }
   : { over: [mine && h("p", {}, `You are ${nth(mine.place)} of ${mine.players} with ${mine.points}.`), quiet(rule)], clock: all.lines, none: all.noClock, me };
 
-/** `now`: the date in Calgary. `mine`: where this player stands. */
-export function board({ next, today, before, week, term }: Board, now: Day, mine: Pick<Today, "me" | "round" | "before" | "week" | "term"> | null, back: Run): HTMLElement {
+/** `now`: the date in Calgary. `mine`: where this player stands. `answer`: whether the board may show their name. */
+export function board({ next, today, before, week, term }: Board, now: Day, mine: Pick<Today, "me" | "round" | "before" | "week" | "term"> | null, back: Run, answer?: (show: boolean) => void): HTMLElement {
+  /** The question about the name stands alone beside the list. After it come the ways on. */
+  const asks = !!answer && mine?.me?.show === null && !!(mine.round?.finished || mine.before);
   const show = h("div", { class: "show", tabIndex: -1 }), facts = h("div", { class: "facts" }), name = before && dayName(before.day, now);
   const me = (at: Mine["at"] | undefined): Mine | null => mine?.me ? { name: mine.me.name, at: at ?? null } : null;
   // Without "together" the board is older than the last answer. A line at the same place is then somebody else's.
@@ -317,10 +318,10 @@ export function board({ next, today, before, week, term }: Board, now: Day, mine
   const pick = (name: keyof typeof parts, all = false): void => {
     const part = parts[name]();
     replace(facts, ...part.over);
-    replace(show, ...lists(part, all, () => { pick(name, true); show.focus({ preventScroll: true }); }));
+    replace(show, ...lists(part, all, asks ? null : () => { pick(name, true); show.focus({ preventScroll: true }); }));
   };
   pick(first);
-  return page("board", words(over("The same questions for everyone"), heading("Board", "page"), facts, row(side("Back", back))),
+  return page("board", words(over("The same questions for everyone"), heading("Board", "page"), facts, answer && mine?.me && (asks || mine.me.show !== null) && showMe(mine.me, answer), !asks && row(side("Back", back))),
     h("div", { class: "list" }, tabs("Which one", kinds.filter(([, label]) => label), first, (part) => pick(part)), show));
 }
 

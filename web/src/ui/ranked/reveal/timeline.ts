@@ -65,23 +65,29 @@ export interface Plan {
   words: { line: string; /** A second, smaller one. */ note: string | null };
 }
 
-/** One way to say how many. Only from real numbers, and nothing that was not counted. */
+/** With fewer than this many here, how many said it explains no points: those come from what we expect. */
+const COUNTED = 20;
+/** How many we expect at each level. */
+const EXPECTED: Record<LevelId, string> = { full: "many", company: "some", owls: "a few", last: "hardly anyone", gem: "nobody" };
+/** One way to say how many: what we expect while few have played, and from then on only what was counted. */
 const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = (n: number) => COUNT[n] ?? String(n), first = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 export function wordsFor(given: Given): Plan["words"] {
   const { points, others, players, gem, ai, spare } = given;
   const all = players + 1, mine = others + 1, each = Math.round(all / mine);
-  const line = players === 0 ? "You are the first one here."
+  const much = EXPECTED[levelOf(points).id], more = points < 80 ? ` We expect ${much}.` : "";
+  const line = players === 0 ? `You are the first one here.${more}`
     : gem ? (others === 0 ? "You are the first to find it." : `${mine} of ${all} found it.`)
     // Early in the day the points say how many will come. "Good company" beside "nobody" needs that word.
-    : others === 0 ? (points < 80 && players < RULES.estimatedBelow ? "Nobody else yet. We expect others." : "Nobody else so far.")
+    : others === 0 ? (more && players < RULES.estimatedBelow ? `Nobody else yet.${more}` : "Nobody else so far.")
+    : all < COUNTED ? `We expect ${much} to say it.`
     : mine / all >= 0.5 ? "More than half say it."
     : others < 10 ? `${first(count(others))} ${others === 1 ? "other says" : "others say"} it.`
     : `About one in ${count(each)} says it.`;
   // One thing beside it, the one that changes what the points are worth.
   const note = ai ? `An AI says it too, so it stops at ${RULES.aiMost}.`
     : spare ? "Not among your best five."
-    : players < RULES.estimatedBelow ? "Estimated until more have played." : null;
+    : players < RULES.estimatedBelow ? "Estimated." : null;
   return { line, note: levelOf(given.points).id === "full" ? ["Warm in here.", note].filter(Boolean).join(" ") : note };
 }
 
