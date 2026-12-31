@@ -147,7 +147,7 @@ HOMES = [
     ("bins", -581.6, 229.5, 180, 4, dict(c="pair")), ("bins", -593.9, 229.7, 180, 4, dict(c="pair")), ("panel", -583.3, 229.0, 180, 4, dict(t="CASCADE HALL")),
     ("bin", -446.5, 304.5, 82, 4, {}), ("rack", -449.0, 310.5, 15, 3, dict(n=3, c="black")),
     # Drums of gravel concrete at the older halls: by the canopy posts of the Dining Centre, and on both sides of the way to Rundle Hall.
-    ("bin", -318.1, 199.0, 327, 3, dict(c="cast")), ("bin", -324.89, 204.01, 327, 3, dict(c="cast")),
+    ("bin", -318.1, 198.6, 327, 3, dict(c="cast")), ("bin", -324.89, 204.01, 327, 3, dict(c="cast")),
     ("bin", -268.3, 319.9, 282, 3, dict(c="cast")), ("bin", -269.1, 323.6, 282, 3, dict(c="cast")),
     # Yamnuska Hall, court between the western wings: benches on pale concrete feet, three with a back (camera solved, 1 to 2 m).
     ("quad_bench", -598.1, 314.9, 180, 3, dict(c="back")), ("quad_bench", -582.4, 316.3, 180, 3, dict(c="back")), ("quad_bench", -573.4, 315.8, 270, 3, {}),
