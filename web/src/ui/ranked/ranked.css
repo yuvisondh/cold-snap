@@ -99,7 +99,7 @@
 .result:is([data-level="full"], [data-level="gem"]) :is(.words, .points)::before { opacity: 1; background: var(--pool), var(--pool); }
 .foot { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: max(1.25rem, 44 * var(--t)); min-height: max(3rem, 64 * var(--t)); }
 .foot .press { min-width: max(9rem, 190 * var(--t)); transition: opacity 0.25s; } .foot .press:disabled { opacity: 0; }
-.ladder { flex: 1; min-width: 0; display: grid; grid-template-columns: 20fr 20fr 30fr 13fr 14fr; gap: 0.5rem; font-family: var(--loud); font-weight: 800; text-transform: uppercase; line-height: 1; font-size: max(0.9375rem, 24 * var(--t)); }
+.ladder { flex: 1; min-width: 0; display: grid; grid-template-columns: 20fr 20fr 30fr 13fr 14fr; gap: 0.5rem; font-family: var(--loud); font-weight: 700; text-transform: uppercase; line-height: 1; font-size: max(0.9375rem, 24 * var(--t)); }
 .ladder li { color: var(--mist); white-space: nowrap; transition: color 0.25s; } .ladder :is(.on, .here) { color: var(--cream); }
 .ladder b { display: block; height: max(0.5rem, 14 * var(--t)); margin-bottom: max(0.4rem, 12 * var(--t)); border-radius: 3px; background: var(--track); overflow: hidden; }
 .ladder b::after { content: ""; display: block; height: 100%; background: var(--c); transform: scaleX(var(--full, 0)); transform-origin: 0; transition: transform 0.16s ease-out; }
