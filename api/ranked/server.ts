@@ -6,10 +6,10 @@
  * points. A question leaves only when its door is opened, and an answer only when the player has found it.
  */
 import {
-  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, limited, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, YES,
-  type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Reply, type Round, type Rounds, type Today,
+  addDays, afterwards, ahead, closesAt, dayOf, drawName, foundIn, limited, marker, momentOf, pointsFor, RULES, SAMPLE, secondsUsed, summed, YES,
+  type Board, type Code, type Day, type Door, type Hint, type Kept, type Me, type PastRound, type Question, type Reply, type Round, type Rounds, type Today,
 } from "../../web/src/ranked";
-import { answerOf, board, cancelled, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
+import { answerOf, board, cancelled, endOf, finishDue, finishedAt, forgetStanding, isDone, loose, pastRound, placedAt, publish, REST, standingOf, wordsOf, worth, type KeptBoard } from "./days";
 import type { DayRow, DoorRow, PlayerRow, RoundRow, Store } from "./store";
 
 /**
@@ -101,12 +101,13 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const counts = new Map((await store.counts(round.day, given)).map((count, i) => [given[i]!.question, count]));
 
     const doors = round.order.map((question, turn): Door => {
-      const row = round.doors[question], { building, text, out } = day.questions[question]!;
+      const row = round.doors[question], { type, text, remark, out } = day.questions[question]!;
       const door: Door = {
-        door: turn + 1, building, state: "closed", question: null, answer: null, points: 0, first: 0, others: 0, players: 0, gem: false, aiIdea: false, seconds: 0, after: null,
+        door: turn + 1, type, state: "closed", question: null, remark: null, answer: null, points: 0, counts: false, first: 0, others: 0, players: 0, gem: false, aiIdea: false, seconds: 0, after: null,
       };
       if (row) {
         door.question = text;
+        door.remark = remark ?? null;
         door.state = row.answer ? "fits" : isDone(round, row, now) ? "nothing" : "open";
       }
       if (out) return { ...door, state: "out" };
@@ -125,20 +126,21 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const turn = doors.findIndex((door) => door.state === "open");
     const open = turn < 0 ? null : round.doors[round.order[turn]!]!;
     const ended = finishedAt(round, day, now);
-    const points = doors.reduce((sum, door) => sum + door.points, 0);
+    const placed = placedAt(round, day, now);
+    const { points, seconds, counts: best } = summed(doors.map(({ state, points, seconds }) => (state === "out" ? null : { points, seconds: state === "fits" ? seconds : RULES.seconds })));
+    for (const [i, door] of doors.entries()) door.counts = door.state === "fits" && best[i]!;
     return {
       day: round.day, clock: round.clock, doors, points, finished: ended !== null, final: past !== null,
       open: open && {
         door: turn + 1, free: Math.max(0, open.opened + RULES.free * 1000 - now), hint: Math.max(0, open.opened + RULES.hintAfter * 1000 - now),
         ends: round.clock ? Math.max(0, endOf(round, open) - now) : null,
       },
-      ...(ended === null ? { place: null, together: null } : await standing(round, day, points, ended, past, now)),
+      ...(placed === null ? { place: null, together: null } : await standing(round, day, points, seconds, placed, past, now)),
     };
   }
 
-  /** Place among those with the same clock setting: on the last board, and this player if that board is older than the round. */
-  async function standing(round: RoundRow, { questions }: DayRow, points: number, ended: number, past: PastRound | null, now: number): Promise<Pick<Round, "place" | "together">> {
-    const seconds = round.doors.reduce((sum, door, q) => sum + (questions[q]!.out ? 0 : door?.answer ? door.seconds : RULES.seconds), 0);
+  /** Place among those with the same clock setting: on the last board, and this player if that board is older than their place. */
+  async function standing(round: RoundRow, { questions }: DayRow, points: number, seconds: number, placed: number, past: PastRound | null, now: number): Promise<Pick<Round, "place" | "together">> {
     const counts = round.doors.some(Boolean) && questions.some((question) => !question.out);
     let results: [number, number][], together: Round["together"], more = 0;
     if (past) {
@@ -149,7 +151,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
       const mine = last.results.find((row) => row.day === round.day);
       if (!mine) return { place: null, together: null };
       results = round.clock ? mine.clock : mine.noClock;
-      if (last.made < ended) [together, more] = [null, 1];
+      if (last.made < placed) [together, more] = [null, 1];
       else together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
     }
     return { place: counts ? { place: ahead(results, points, seconds, round.clock) + 1, players: results.length + more } : null, together };
@@ -172,11 +174,12 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
   async function start(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Round> {
     if (typeof body.clock !== "boolean") throw new Refusal("form");
     const today = dayOf(now);
-    if (cancelled(need(await store.day(today), "closed")) && !(await store.roundsOf(player.id)).some((other) => other.day === today)) throw new Refusal("closed");
-    const rest = [1, 2, 3, 4];
+    const day = need(await store.day(today), "closed");
+    if (cancelled(day) && !(await store.roundsOf(player.id)).some((other) => other.day === today)) throw new Refusal("closed");
+    const rest = [...day.questions.keys()].slice(1);
     for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [rest[i], rest[j]] = [rest[j]!, rest[i]!]; }
     const round = await store.begin({
-      id: crypto.randomUUID(), player: player.id, day: today, clock: body.clock, order: [0, ...rest], started: now, doors: [null, null, null, null, null],
+      id: crypto.randomUUID(), player: player.id, day: today, clock: body.clock, order: [0, ...rest], started: now, doors: day.questions.map(() => null),
     });
     return view(round, now);
   }
@@ -184,21 +187,24 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
   const again = async (round: RoundRow, now: number): Promise<Round> => view((await store.round(round.player, round.day))!, now);
 
   /** The door the page speaks of: its question and, once it is open, its row. `out`: it counts for nobody any more. */
-  function at(round: RoundRow, { questions }: DayRow, body: Record<string, unknown>): { turn: number; question: number; row: DoorRow | null; out: boolean } {
+  function at(round: RoundRow, { questions }: DayRow, body: Record<string, unknown>): { question: number; row: DoorRow | null; out: boolean } {
     const { door } = body;
     if (typeof door !== "number" || !Number.isInteger(door)) throw new Refusal("form");
-    if (door < 1 || door > RULES.doors) throw new Refusal("unknown");
+    if (door < 1 || door > round.order.length) throw new Refusal("unknown");
     const question = round.order[door - 1]!;
-    return { turn: door - 1, question, row: round.doors[question] ?? null, out: questions[question]!.out ?? false };
+    return { question, row: round.doors[question] ?? null, out: questions[question]!.out ?? false };
   }
 
   async function open(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Round> {
     const { round, day } = await current(player, now);
-    const { turn, question, row, out } = at(round, day, body);
+    const { question, row, out } = at(round, day, body);
     if (row || out) return view(round, now);
-    if (round.order.slice(0, turn).some((before) => !day.questions[before]!.out && !isDone(round, round.doors[before], now))) throw new Refusal("unknown");
-    await store.open(round.id, question, now);
-    return again(round, now);
+    const opened = [...round.doors.keys()].filter((q) => round.doors[q]);
+    if (opened.some((q) => !day.questions[q]!.out && !isDone(round, round.doors[q], now))) throw new Refusal("unknown");
+    await store.open(round.id, question, now, opened);
+    const after = await again(round, now);
+    if (after.doors[(body.door as number) - 1]!.state === "closed") throw new Refusal("unknown");
+    return after;
   }
 
   async function answer(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Reply> {
@@ -210,32 +216,55 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const row = need(found, "unknown");
     if (row.ended !== null) return { kind: "already", round: await view(round, now) };
 
+    if (isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
+    if (row.tries >= TRIES) throw new Refusal("slow");
+
     const list = day.questions[question]!;
     const typed = text.replace(/\p{C}/gu, " ").trim();
-    // The clock stood still for a yes, but only for a few seconds and only for a yes.
-    const yes = row.offer !== null && typed === row.offer.words && now <= row.offer.at + YES;
-    if (!yes && isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
-    if (row.tries >= TRIES) throw new Refusal("slow");
-    const when = yes ? row.offer!.at : Math.min(now, endOf(round, row));
-    const seconds = secondsUsed(row.opened, when);
-
-    const mark = yes ? { state: "right" as const, entry: typed, note: "", guess: false } : marker(list)(typed);
-    if (mark.state === "right" && !mark.guess) {
-      const counted = await store.end(round.id, question, { at: when, answer: mark.entry!, seconds });
-      if (!counted) return { kind: "already", round: await again(round, now) };
-      const entry = answerOf(list, mark.entry!);
-      const points = pointsFor(entry, counted.people - 1, counted.players - 1);
-      await store.setFirst(round.id, question, points);
-      return { kind: "fits", answer: mark.entry!, points, others: counted.people - 1, players: counted.players - 1, gem: points === RULES.gem, round: await again(round, now) };
-    }
+    const when = Math.min(now, endOf(round, row));
+    const mark = marker(list)(typed);
+    if (mark.state === "right" && !mark.guess) return fits(round, question, list, mark.entry!, { at: when, seconds: secondsUsed(row.opened, when) }, now);
+    // A person has refused this text before: then it is known, and nobody is asked about it, neither the player nor the owner.
+    const refused = list.no?.includes(loose(typed)) ?? false;
     const doubtful = mark.state === "unsure" || mark.state === "right";
-    await store.attempt(round.id, question, {
+    const words = mark.guess ? mark.entry : refused ? null : mark.inside;
+    const offered = await store.attempt(round.id, question, {
       real: mark.state !== "nothing",
-      offer: mark.state === "right" ? { words: mark.entry!, at: when } : null,
-      refused: doubtful && !list.no?.includes(loose(typed))
-        ? { text: typed, note: mark.entry ? `looks like ${mark.state === "right" ? "" : "the wrong answer "}${mark.entry}` : mark.note, at: when, seconds } : null,
+      offer: words === null ? null : { words, at: when }, once: !mark.guess,
+      refused: doubtful && !refused
+        ? { text: typed, note: mark.entry ? `looks like ${mark.state === "right" ? "" : "the wrong answer "}${mark.entry}` : mark.note, at: when, seconds: secondsUsed(row.opened, when) } : null,
     });
-    return mark.state === "right" ? { kind: "mean", words: mark.entry! } : { kind: "again" };
+    return offered ? { kind: "mean", words: words! } : { kind: "again" };
+  }
+
+  /** It counts: the door is done, and now the player sees what the answer is worth. */
+  async function fits(round: RoundRow, question: number, list: Question, answer: string, how: { at: number; seconds: number; offered?: number }, now: number): Promise<Reply> {
+    const counted = await store.end(round.id, question, { answer, ...how });
+    if (!counted) return { kind: "already", round: await again(round, now) };
+    const points = pointsFor(answerOf(list, answer), counted.people - 1, counted.players - 1);
+    await store.setFirst(round.id, question, points);
+    return { kind: "fits", answer, points, others: counted.people - 1, players: counted.players - 1, gem: points === RULES.gem, round: await again(round, now) };
+  }
+
+  /** Yes or no to "Do you mean ...?". What was offered stands in the store, so the page cannot say yes to anything else. */
+  async function mean(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Reply> {
+    const { yes } = body;
+    if (typeof yes !== "boolean") throw new Refusal("form");
+    const { round, day } = await current(player, now);
+    const { question, row: found, out } = at(round, day, body);
+    if (out) return { kind: "already", round: await view(round, now) };
+    const row = need(found, "unknown"), { offer } = row;
+    if (row.ended !== null) return { kind: "already", round: await view(round, now) };
+    // The clock stood still for a yes, but only for a few seconds.
+    const still = yes && offer !== null && now <= offer.at + YES;
+    if (!still && isDone(round, row, now)) return { kind: "late", round: await view(round, now) };
+    if (yes && offer) {
+      const when = still ? offer.at : Math.min(now, endOf(round, row));
+      return fits(round, question, day.questions[question]!, offer.words, { at: when, seconds: secondsUsed(row.opened, when), offered: offer.at }, now);
+    }
+    // The text was written down when it came, so after a no it waits for a person like any other.
+    if (offer) await store.attempt(round.id, question, { real: true, offer: null, once: false, refused: null });
+    return { kind: "again" };
   }
 
   async function hint(player: PlayerRow, body: Record<string, unknown>, now: number): Promise<Hint> {
@@ -264,7 +293,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
     const next = pending.find((other) => other > day);
     const round = mine.find((other) => other.day === day), before = mine.find((other) => other.day < day);
     return {
-      day, buildings: row && (round || !cancelled(row)) ? row.questions.map((question) => question.building) : null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
+      day, types: row && (round || !cancelled(row)) ? row.questions.map((question) => question.type) : null, closes: closesAt(day) - now, next: next ? momentOf(next) - now : null,
       me: player && meOf(player), round: round ? await view(round, now) : null, before: before ? await view(before, now) : null,
       ...(player ? await standingOf(store, player.id) : { week: null, term: null }),
     };
@@ -330,6 +359,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
       case "GET round": return reply(200, await view((await current(me, now)).round, now));
       case "POST open": return reply(200, await open(me, body, now));
       case "POST answer": return reply(200, await answer(me, body, now));
+      case "POST mean": return reply(200, await mean(me, body, now));
       case "POST hint": return reply(200, await hint(me, body, now));
       case "POST pass": return reply(200, await pass(me, body, now));
       default: throw new Refusal("unknown");

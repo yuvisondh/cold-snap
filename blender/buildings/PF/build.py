@@ -183,8 +183,9 @@ def build(b):
             windows, way = wall.cell.cols(None, 7.6)  # An indoor route passes through the plain part.
             windows.openings(6.0, 4.6, 1.9, -0.83 - wall.bottom, GLASS, FRAME, recess=0.5, cols=3)
             way.fill()
-            # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage.
-            b.wall([(93.84, 74.62), (93.6, 74.75), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
+            # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage
+            # and to the frame of the door.
+            b.wall([(93.7, 74.41), (93.49, 74.56), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
         elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
             a, way, c = wall.cell.cols(2.7, 5.45, None)
             foot, corridor, top = way.rows(-2.12 - wall.bottom, 2.8, None)
@@ -202,8 +203,8 @@ def build(b):
 
     # Where a court or lane lies lower than the survey says, the wall goes on down, so that nobody sees below it.
     corner = min(terrace.side("NE"), key=lambda w: w.width)
-    for wall, u0, u1, foot, material in ((south.side("SW")[0], 6.0, 14.1, -3.2, BRICK), (north.side("NE")[0], 0, 2.4, 0.5, PALE), (corner, 0, corner.width, -1.4, PALE),
-                                         (west_low.side("NE")[0], 7.2, 8.6, 2.4, BRICK), (west_low.side("NW")[0], 40.5, 50.2, -2.8, BRICK)):
+    for wall, u0, u1, foot, material in ((south.side("SW")[0], 6.0, 14.1, -3.2, BRICK), (north.side("NE")[0], 0, 2.4, 0.5, PALE), (corner, 0, corner.width, -2.8, PALE),
+                                         (west_low.side("NE")[0], 7.2, 8.6, 2.4, BRICK), (west_low.side("NW")[0], 40.5, west_low.side("NW")[0].width, -2.8, BRICK)):
         b.wall([wall.at(u, 0)[::2] for u in (u0, u1)], foot, wall.bottom, material).cell.fill()
 
     corner.railing([(0.05, terrace.top, -0.12), (corner.width - 0.05, terrace.top, -0.12)], "metal#b9bfc0")

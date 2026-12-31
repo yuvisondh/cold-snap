@@ -16,7 +16,7 @@ export function memoryStore(): Store {
   const files = new Map<string, string>();
   const tries = new Map<string, { until: number; count: number }>();
 
-  const of = (day: string): Tally[] => tallies.get(day) ?? tallies.set(day, Array.from({ length: 5 }, () => ({ players: 0, people: new Map() }))).get(day)!;
+  const of = (day: string): Tally[] => tallies.get(day) ?? tallies.set(day, days.get(day)!.questions.map(() => ({ players: 0, people: new Map() }))).get(day)!;
   const at = (round: string, question: number) => { const row = rounds.get(round)!; return { row, door: row.doors[question]!, tally: of(row.day)[question]! }; };
   const add = (tally: Tally, answer: string, n: number) => { tally.people.set(answer, (tally.people.get(answer) ?? 0) + n); };
   const taken = (name: string, by: string) => [...players.values()].some((other) => other.name === name && other.id !== by);
@@ -57,6 +57,7 @@ export function memoryStore(): Store {
     async dayBefore(day) { return [...days.keys()].filter((other) => other < day).sort().at(-1) ?? null; },
     async used() { return [...days.values()].flatMap(({ day, questions }) => questions.map(({ list }) => ({ list, day }))); },
     async replaceQuestion(day, question, to: Question) { days.get(day)!.questions[question] = copy(to); },
+    async exchange(one, two) { const [a, b] = [days.get(one)!, days.get(two)!]; [a.questions, b.questions] = [b.questions, a.questions]; },
 
     async begin(row) {
       const first = [...rounds.values()].find((other) => other.player === row.player && other.day === row.day);
@@ -66,23 +67,26 @@ export function memoryStore(): Store {
     async round(player, day) { return copy([...rounds.values()].find((row) => row.player === player && row.day === day) ?? null); },
     async roundsOf(player) { return copy([...rounds.values()].filter((row) => row.player === player).sort((a, b) => (a.day < b.day ? 1 : -1))); },
     async rounds(day) { return copy([...rounds.values()].filter((row) => row.day === day)); },
-    async open(round, question, opened) {
-      rounds.get(round)!.doors[question] ??= { opened, tries: 0, counted: false, offer: null, ended: null, answer: null, seconds: 0, first: null };
+    async open(round, question, opened, known) {
+      const { doors } = rounds.get(round)!;
+      if (doors.some((door, q) => door && !known.includes(q))) return;
+      doors[question] = { opened, tries: 0, counted: false, offer: null, asked: false, ended: null, answer: null, seconds: 0, first: null };
     },
-    async attempt(round, question, { real, offer, refused: text }) {
+    async attempt(round, question, { real, offer, once, refused: text }) {
       const { door, tally } = at(round, question);
       door.tries++;
-      door.offer = offer;
+      door.offer = once && door.asked && offer?.words !== door.offer?.words ? null : offer;
+      if (once && door.offer) door.asked = true;
       if (real && !door.counted) { door.counted = true; tally.players++; }
       if (text) refused.push({ round, question, ...text });
+      return door.offer !== null;
     },
-    async end(round, question, { at: ended, answer, seconds }) {
+    async end(round, question, { at: ended, answer, seconds, offered }) {
       const { door, tally } = at(round, question);
       if (door.ended !== null) return null;
       Object.assign(door, { ended, answer, seconds });
       if (answer === null) return { people: 0, players: tally.players };
-      // A yes to "do you mean": the text that was asked about needs no person any more.
-      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === ended));
+      refused = refused.filter((row) => !(row.round === round && row.question === question && row.at === offered));
       if (!door.counted) { door.counted = true; tally.players++; }
       add(tally, answer, 1);
       return { people: tally.people.get(answer)!, players: tally.players };

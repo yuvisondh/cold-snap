@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { seeded } from "../world/random";
 import { addDays, closesAt, dayOf, finalAt, isDay, mondayOf, momentOf, weekday } from "./calendar";
-import { RULES } from "./contract";
+import { TYPES } from "./contract";
 import { added, readList, taught } from "./lists";
 import { drawName, PAIRS } from "./names";
 import { better, justAbove, kept, learned, pointsFor, ranked } from "./points";
@@ -89,7 +89,7 @@ describe("marking", () => {
   test("never guesses between two entries", () => {
     const mark = marker({ answers: [{ names: ["marten"], group: "rare" }, { names: ["martin"], group: "rare" }], wrong: [], drop: [] });
     expect(mark("martenn")).toMatchObject({ state: "right", entry: "marten", guess: true });
-    expect(mark("martan")).toEqual({ state: "unsure", entry: null, note: "near: marten / martin", guess: false });
+    expect(mark("martan")).toEqual({ state: "unsure", entry: null, note: "near: marten / martin", guess: false, inside: null });
   });
 
   test("random letters do not land on an answer", () => {
@@ -184,19 +184,21 @@ describe("lists", () => {
   });
 
   test("every sample question can be played: a gem that no AI offers, and each spelling finds its own entry", () => {
-    expect(SAMPLE.map((question) => question.building)).toHaveLength(RULES.doors);
+    expect(SAMPLE.map((question) => question.type).sort()).toEqual(Object.keys(TYPES).sort());
     for (const question of SAMPLE) {
       expect(question.text.split(" ").length).toBeLessThanOrEqual(12);
       expect(question.answers.filter((answer) => answer.gem).length).toBeGreaterThan(0);
       expect(question.answers.filter((answer) => answer.gem && answer.ai)).toEqual([]);
       const mark = marker(question);
-      for (const { names } of question.answers) for (const name of names) expect([name, mark(name)]).toEqual([name, { state: "right", entry: names[0], note: "", guess: false }]);
+      for (const { names } of question.answers) for (const name of names) expect([name, mark(name)]).toEqual([name, { state: "right", entry: names[0], note: "", guess: false, inside: null }]);
     }
   });
 
   test("a damaged file says in words what to mend", () => {
-    const head = "question: Name a thing\nbuilding: AB\n";
-    expect(() => readList("x", "building: AB\n[common]\na")).toThrow("x: it needs a line with question:");
+    const head = "question: Name a thing\ntype: Words\n";
+    expect(() => readList("x", "type: Words\n[common]\na")).toThrow("x: it needs a line with question:");
+    expect(() => readList("x", "question: Name a thing\nbuilding: AB\n[common]\na")).toThrow("one with type:");
+    for (const type of ["words", "constructor"]) expect(() => readList("x", `question: Name a thing\ntype: ${type}\n[common]\na`)).toThrow(`x: the type "${type}" does not exist`);
     expect(() => readList("x", head)).toThrow("no answers");
     expect(() => readList("x", `${head}gems: b\n[common]\na`)).toThrow('the gem "b" is not the first name of a line');
     expect(() => readList("x", `${head}[comon]\na`)).toThrow("[comon] does not exist");

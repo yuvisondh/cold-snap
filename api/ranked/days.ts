@@ -3,16 +3,16 @@
  * answers, and the days ahead. The server and the evening command both use these. Doing any of it twice changes nothing.
  */
 import {
-  addDays, ADDED, added, ahead, closesAt, endOfClock, finalAt, GRACE, kept, LATE_FINISH, learned, mondayOf, pointsFor, ranked, RULES, SAMPLE, taught, termOf, weekday,
-  type Answer, type Day, type DayBoard, type Line, type LongBoard, type PastRound, type Question, type Standing, type Together,
+  addDays, ADDED, added, ahead, closesAt, endOfClock, enough, finalAt, GRACE, isDay, kept, LATE_FINISH, learned, mondayOf, plain, pointsFor, ranked, RULES, SAMPLE, summed, taught, termOf, TYPES, weekday,
+  type Answer, type Day, type DayBoard, type Line, type LongBoard, type PastRound, type Question, type Standing, type Together, type Type,
 } from "../../web/src/ranked";
 import type { DayRow, DoorRow, LessonRow, Refused, RoundRow, ScoreRow, Store, Tally } from "./store";
 
 const SLOT = RULES.boardMinutes * 60_000;
 const TOP = 10;
 const PAST_ROUNDS = 30;
-/** Days a list rests after it was played. As long as that, everybody can read its round. */
-export const REST = 28;
+/** Whole days a list rests after it was played, so twenty days of lists last for ever. As long as that, everybody can read its round. */
+export const REST = 27;
 
 // ---------------------------------------------------------------- one round
 
@@ -32,6 +32,13 @@ export function finishedAt(round: RoundRow, { questions }: DayRow, now: number):
   return now >= limit ? limit : null;
 }
 
+/** When the round came onto the board, or null before that: as soon as as many doors are done as count. What is played after that can only better it. */
+export function placedAt(round: RoundRow, day: DayRow, now: number): number | null {
+  const left = round.doors.flatMap((door, q) => (day.questions[q]!.out ? [] : [door]));
+  const done = left.flatMap((door) => (door && isDone(round, door, now) ? [overAt(round, door)] : [])).sort((a, b) => a - b);
+  return left.length && enough(done.length, left.length) ? done[Math.min(RULES.counts, left.length) - 1]! : finishedAt(round, day, now);
+}
+
 const isSample = (day: DayRow): boolean => day.questions.every(({ list }) => SAMPLE.some((question) => question.list === list));
 export const wordsOf = (answer: Answer): string => answer.names[0]!;
 export const answerOf = (question: Question, words: string): Answer => question.answers.find((answer) => wordsOf(answer) === words)!;
@@ -43,8 +50,8 @@ export const worth = (answer: Answer, door: DoorRow, people: number, players: nu
 const sum = (numbers: number[]): number => numbers.reduce((all, one) => all + one, 0);
 /** The sums of the doors that count. */
 function addedUp(row: Omit<ScoreRow, "points" | "seconds">, { questions }: DayRow): ScoreRow {
-  const doors = row.doors.filter((_, q) => !questions[q]!.out);
-  return { ...row, points: sum(doors.map(([points]) => points)), seconds: sum(doors.map(([, seconds]) => seconds)) };
+  const { points, seconds } = summed(row.doors.map(([points, seconds], q) => (questions[q]!.out ? null : { points, seconds })));
+  return { ...row, points, seconds };
 }
 function scoreOf(round: RoundRow, day: DayRow, tally: Tally[]): ScoreRow {
   const doors = day.questions.map((question, q): [number, number] => {
@@ -55,7 +62,7 @@ function scoreOf(round: RoundRow, day: DayRow, tally: Tally[]): ScoreRow {
   return addedUp({ day: round.day, player: round.player, clock: round.clock, doors }, day);
 }
 
-/** All five questions were wrong. */
+/** All its questions were wrong. */
 export const cancelled = ({ questions }: DayRow): boolean => questions.every((question) => question.out);
 
 /** The scores that count. On a cancelled day no door does, so neither points nor time are left; every other round has some. */
@@ -75,7 +82,7 @@ export interface KeptBoard {
 
 const found = (tally: Tally): number => [...tally.people.values()].filter((people) => people > 0).length;
 function togetherOf(day: DayRow, tally: Tally[]): Together {
-  const doors = day.questions.map(({ building, answers, out }, q) => (out ? { building, found: 0, of: 0 } : { building, found: found(tally[q]!), of: answers.length }));
+  const doors = day.questions.map(({ type, answers, out }, q) => (out ? { type, found: 0, of: 0 } : { type, found: found(tally[q]!), of: answers.length }));
   return { found: sum(doors.map((door) => door.found)), of: sum(doors.map((door) => door.of)), doors };
 }
 
@@ -90,16 +97,16 @@ async function boardOf(store: Store, day: DayRow, all: ScoreRow[]): Promise<DayB
   return {
     day: day.day, players: scores.length, together: togetherOf(day, await store.tally(day.day)),
     lines: await linesOf(store, scores.filter((row) => row.clock), true), noClock: await linesOf(store, scores.filter((row) => !row.clock), false),
-    out: day.questions.filter((question) => question.out).map((question) => question.building),
+    out: day.questions.filter((question) => question.out).map((question) => question.type),
   };
 }
 
 async function liveScores(store: Store, day: DayRow, now: number): Promise<ScoreRow[]> {
   const tally = await store.tally(day.day);
-  return (await store.rounds(day.day)).filter((round) => round.doors.some(Boolean) && finishedAt(round, day, now) !== null).map((round) => scoreOf(round, day, tally));
+  return (await store.rounds(day.day)).filter((round) => round.doors.some(Boolean) && placedAt(round, day, now) !== null).map((round) => scoreOf(round, day, tally));
 }
 
-/** Everybody's score of a day: kept ones once it is final, before that the finished rounds as they stand now. */
+/** Everybody's score of a day: kept ones once it is final, before that the rounds on the board as they stand now. */
 export const scoresOfDay = (store: Store, day: DayRow, now: number): Promise<ScoreRow[]> => (day.final ? store.scores(day.day, day.day) : liveScores(store, day, now));
 
 /** The last round that somebody has played. A day without players is passed over, so that the board always has somebody to show. */
@@ -205,7 +212,7 @@ export function publish(day: DayRow, tally: Tally[], all: ScoreRow[], sample = f
   return {
     day: day.day, sample, players: scores.length,
     doors: day.questions.map((question, q) => {
-      if (question.out) return { building: question.building, question: question.text, counts: question.counts, players: 0, answers: [], wrong: [], drop: [], nobody: null, out: true };
+      if (question.out) return { type: question.type, question: question.text, remark: question.remark ?? null, counts: question.counts, players: 0, answers: [], wrong: [], drop: [], nobody: null, out: true };
       const { players, people } = tally[q]!;
       const answers = question.answers.map((answer) => {
         const many = people.get(wordsOf(answer)) ?? 0;
@@ -215,7 +222,7 @@ export function publish(day: DayRow, tally: Tally[], all: ScoreRow[], sample = f
       const missed = answers.filter((answer) => answer.people === 0);
       const best = missed.find((answer) => answer.gem) ?? missed.toSorted((a, b) => a.points - b.points)[0];
       return {
-        building: question.building, question: question.text, counts: question.counts, players, answers,
+        type: question.type, question: question.text, remark: question.remark ?? null, counts: question.counts, players, answers,
         wrong: question.wrong, drop: question.drop, nobody: best?.names[0] ?? null, out: false,
       };
     }),
@@ -344,43 +351,165 @@ export async function prepared(store: Store, question: Question): Promise<Questi
   };
 }
 
-/**
- * The next `many` weekdays that have no round yet. A set is five lists with the same word behind "day:": a date for that
- * very day, or 1 to 5 for Monday to Friday, or "spare". Sets that were never played come first.
- */
-export async function planAhead(store: Store, lists: Question[], from: Day, many: number): Promise<{ plans: Planned[]; missing: Day[] }> {
-  const last = new Map<string, Day>();
-  for (const { list, day } of await store.used()) if (day > (last.get(list) ?? "")) last.set(list, day);
-  const sets = new Map([...Map.groupBy(lists, (list) => list.day)].filter(([, set]) => set.length === RULES.doors).map(([word, set]) => [word, set.toSorted((a, b) => (a.list < b.list ? -1 : 1))]));
-  const usedOn = (set: Question[]): Day => set.map((question) => last.get(question.list) ?? "").sort().at(-1)!;
-
-  const plans: Planned[] = [], missing: Day[] = [];
-  let day = from;
-  for (let n = 0; n < many; day = addDays(day, 1)) {
-    if (weekday(day) > 5) continue;
-    n++;
-    if (await store.day(day)) continue;
-    const word = String(weekday(day));
-    const open = [...sets].filter(([name, set]) => name === day || (!/^\d{4}-/.test(name) && usedOn(set) < addDays(day, -REST)));
-    const rank = ([name, set]: [string, Question[]]) => (name === day ? "0" : `${usedOn(set) ? `2${usedOn(set)}` : "1"} ${name === word ? 0 : name === "spare" ? 1 : 2}`);
-    const best = open.sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0]?.[1];
-    if (!best) { missing.push(day); continue; }
-    plans.push({ day, questions: best, again: best.filter((question) => last.has(question.list)).map((question) => ({ list: question.list, day: last.get(question.list)! })) });
-    for (const question of best) last.set(question.list, day);
-  }
-  return { plans, missing };
+/** The next so many weekdays, this one included. */
+export function weekdays(from: Day, many: number): Day[] {
+  const days: Day[] = [];
+  for (let day = from; days.length < many; day = addDays(day, 1)) if (weekday(day) <= 5) days.push(day);
+  return days;
 }
 
+const numberOf = ({ list }: Question): number => Number.parseInt(list, 10);
+/** Lists in the order of their numbers: 100 comes after 99, which plain text would turn round. */
+const byNumber = (a: Question, b: Question): number => a.list.localeCompare(b.list, "en", { numeric: true });
+/** Whether two lists stand in one line of `apart`: numbers of lists that never share a day, at most one of a line. */
+const clash = (apart: number[][], one: Question, two: Question): boolean => apart.some((line) => line.includes(numberOf(one)) && line.includes(numberOf(two)));
+
+/** What keeps these lists from being a day, in plain words, or null: a day has one list of each type, and none that must not meet. */
+function wrongWith(questions: Question[], apart: number[][] = []): string | null {
+  const wrong = Object.keys(TYPES).flatMap((type) => {
+    const many = questions.filter((question) => question.type === type).length;
+    return many === 1 ? [] : [many ? `${many} for ${type}` : `none for ${type}`];
+  });
+  const met = questions.filter((one) => questions.some((two) => two !== one && clash(apart, one, two)));
+  if (met.length) wrong.push(`${met.map(numberOf).join(", ")} must not meet`);
+  return wrong.length ? wrong.join(", ") : null;
+}
+
+/**
+ * Lists with the same word behind "day:" stay together if they make a whole day: a date for that very day, or 1 to 5 for
+ * Monday to Friday, or any other word. All other lists are mixed. `broken` says why a word makes no day.
+ */
+function sorted(lists: Question[], apart: number[][]): { sets: Map<string, Question[]>; pool: Question[]; broken: string[] } {
+  const sets = new Map<string, Question[]>(), broken: string[] = [];
+  const inOrder = lists.toSorted(byNumber);
+  for (const [word, set] of Map.groupBy(inOrder.filter(({ day }) => day), ({ day }) => day)) {
+    const wrong = wrongWith(set, apart);
+    if (wrong) broken.push(`${word}: ${wrong}`);
+    else sets.set(word, set);
+  }
+  return { sets, pool: inOrder.filter(({ day }) => !sets.has(day)), broken: broken.sort() };
+}
+
+/** When each list was or will be played, oldest first. */
+const usesOf = async (store: Store): Promise<Map<string, Day[]>> =>
+  new Map([...Map.groupBy(await store.used(), ({ list }) => list)].map(([list, rows]) => [list, rows.map(({ day }) => day).sort()]));
+/** Whether a list with these days may be played on that one, too. */
+const rested = (uses: Day[] | undefined, day: Day): boolean => (uses ?? []).every((other) => other < addDays(day, -REST) || other > addDays(day, REST));
+
+/** The answers many people think of. Two questions of one day should have none of them in common. */
+const oftenIn = ({ answers }: Question): Set<string> =>
+  new Set(answers.filter(({ group }) => group === "first thought" || group === "common").flatMap(({ names }) => names.map(plain)));
+
+/** One list out of each row, no two that `clash`, and at most `again` of the old ones, which stand last in their rows. */
+function pick(rows: Question[][], clash: (one: Question, two: Question) => boolean, old: (question: Question) => boolean, again: number): Question[] | null {
+  if (rows.some((row) => !row.length) || rows.filter((row) => old(row[0]!)).length > again) return null;
+  const [first, ...others] = rows;
+  if (!first) return [];
+  for (const question of first) {
+    if (old(question) && !again) break;
+    const rest = pick(others.map((row) => row.filter((other) => !clash(question, other))), clash, old, again - Number(old(question)));
+    if (rest) return [question, ...rest];
+  }
+  return null;
+}
+
+/**
+ * Rounds for those of the next `many` weekdays that have none yet. Each has one list of each type that has rested, and as
+ * few as possible that were played before; whole sets go before mixed days. Two questions with a common answer in common
+ * share a mixed day only if there is no other way. The same lists always give the same days.
+ */
+export async function planAhead(store: Store, lists: Question[], from: Day, many: number, apart: number[][] = []): Promise<{ plans: Planned[]; missing: Day[]; broken: string[] }> {
+  const uses = await usesOf(store), { sets, pool, broken } = sorted(lists, apart);
+  const last = ({ list }: Question): Day => uses.get(list)?.at(-1) ?? "", old = (question: Question): boolean => uses.has(question.list);
+  const barred = (one: Question, two: Question): boolean => clash(apart, one, two);
+  const often = new Map(pool.map((question) => [question, oftenIn(question)]));
+  const alike = (one: Question, two: Question): boolean => [...often.get(one)!].some((word) => often.get(two)!.has(word));
+  const olds = (questions: Question[]): number => questions.filter(old).length;
+
+  const plans: Planned[] = [], missing: Day[] = [];
+  for (const day of weekdays(from, many)) {
+    if (await store.day(day)) continue;
+    const free = ({ list }: Question): boolean => rested(uses.get(list), day), word = String(weekday(day));
+    const rank = ([name, set]: [string, Question[]]) => `${olds(set)} ${set.map(last).sort().at(-1)} ${name === word ? 0 : name === "spare" ? 1 : 2} ${name}`;
+    let best = sets.get(day) ?? [...sets].filter(([name, set]) => !isDay(name) && set.every(free)).sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0]?.[1];
+    if (!best || (best !== sets.get(day) && olds(best))) {
+      const rows = Object.keys(TYPES).map((type) => pool.filter((question) => question.type === type && free(question)).sort((a, b) => (last(a) === last(b) ? byNumber(a, b) : last(a) < last(b) ? -1 : 1)));
+      // The type with the fewest new lists chooses first.
+      rows.sort((a, b) => a.length - olds(a) - (b.length - olds(b)));
+      for (let again = 0; again < (best ? olds(best) : rows.length + 1); again++) {
+        const mixed = pick(rows, (one, two) => barred(one, two) || alike(one, two), old, again) ?? pick(rows, barred, old, again);
+        if (mixed) { best = mixed.sort(byNumber); break; }
+      }
+    }
+    if (!best) { missing.push(day); continue; }
+    plans.push({ day, questions: best, again: best.filter(old).map((question) => ({ list: question.list, day: last(question) })) });
+    for (const { list } of best) uses.set(list, [...(uses.get(list) ?? []), day].sort());
+  }
+  return { plans, missing, broken };
+}
+
+export interface Dry { type: Type; /** The last weekday before the first gap; null: there is none left at all. */ until: Day | null; more: number }
+/** The types whose lists do not last for four weeks of weekdays, with the number of lists that are missing. The first to run out comes first. */
+export async function runsDry(store: Store, lists: Question[], from: Day, apart: number[][] = []): Promise<Dry[]> {
+  const uses = await usesOf(store), { sets } = sorted(lists, apart), days = weekdays(from, 20);
+  const filled = await Promise.all(days.map(async (day) => sets.has(day) || !!(await store.day(day))));
+  return (Object.keys(TYPES) as Type[]).map((type): Dry => {
+    const left = lists.filter((question) => question.type === type && !(isDay(question.day) && sets.has(question.day)));
+    const dry: Dry = { type, until: null, more: 0 };
+    for (const [i, day] of days.entries()) {
+      const next = filled[i] ? -1 : left.findIndex(({ list }) => rested(uses.get(list), day));
+      if (!filled[i] && next < 0) dry.more++;
+      else {
+        if (!filled[i]) left.splice(next, 1);
+        if (!dry.more) dry.until = day;
+      }
+    }
+    return dry;
+  }).filter(({ more }) => more).sort((a, b) => ((a.until ?? "") < (b.until ?? "") ? -1 : (a.until ?? "") > (b.until ?? "") ? 1 : 0));
+}
+
+/** The lists that could take the place of a question in a day ahead, new ones first. `last`: when it was played. */
+export async function others(store: Store, lists: Question[], day: Day, q: number, apart: number[][] = []): Promise<{ question: Question; last: Day | null }[]> {
+  const uses = await usesOf(store), { questions } = (await store.day(day))!, now = questions[q]!;
+  return sorted(lists, apart).pool
+    .filter((other) => other.type === now.type && other.list !== now.list && rested(uses.get(other.list), day) && !questions.some((one) => one !== now && clash(apart, one, other)))
+    .map((question) => ({ question, last: uses.get(question.list)?.at(-1) ?? null }))
+    .sort((a, b) => ((a.last ?? "") < (b.last ?? "") ? -1 : (a.last ?? "") > (b.last ?? "") ? 1 : 0));
+}
+
+/** Puts another list into a day ahead. false: somebody plays that day already, and nothing has changed. */
+export async function swap(store: Store, day: Day, q: number, question: Question): Promise<boolean> {
+  if ((await store.rounds(day)).length) return false;
+  await store.replaceQuestion(day, q, await prepared(store, question));
+  return true;
+}
+
+/** Moves a day ahead back by one: it changes places with the next one that is planned, so no weekday is left empty. `stuck` says why it stays. */
+export async function later(store: Store, day: Day): Promise<{ other: Day } | { stuck: "last" | "date" | "rest" | "played" }> {
+  const other = (await store.pending()).find((next) => next > day);
+  if (!other) return { stuck: "last" };
+  const [one, two] = [(await store.day(day))!, (await store.day(other))!], uses = await usesOf(store);
+  if ([one, two].some((row) => row.questions.some((question) => question.day === row.day))) return { stuck: "date" };
+  const fits = (row: DayRow, to: Day): boolean => row.questions.every(({ list }) => rested(uses.get(list)?.filter((used) => used !== row.day), to));
+  if (!fits(one, other) || !fits(two, day)) return { stuck: "rest" };
+  if ((await store.rounds(day)).length || (await store.rounds(other)).length) return { stuck: "played" };
+  await store.exchange(day, other);
+  return { other };
+}
+
+/** false: the day has a round already. */
 export async function addPlan(store: Store, { day, questions }: Planned): Promise<boolean> {
+  const wrong = wrongWith(questions);
+  if (wrong) throw new Error(`${day} is no day: ${wrong}`);
   return store.addDay({ day, final: false, questions: await Promise.all(questions.map((question) => prepared(store, question))) });
 }
 
-/** Days ahead take in what was changed in their files since they were planned. Today and earlier days stay as they are. */
+/** Days ahead take in what was changed in their files since they were planned, but each question keeps its type. Today and earlier days stay as they are. */
 export async function refresh(store: Store, lists: Question[], today: Day): Promise<void> {
   for (const day of (await store.pending()).filter((other) => other > today)) {
     for (const [q, old] of (await store.day(day))!.questions.entries()) {
       const list = lists.find((other) => other.list === old.list);
-      if (list) await store.replaceQuestion(day, q, await prepared(store, list));
+      if (list) await store.replaceQuestion(day, q, await prepared(store, { ...list, type: old.type }));
     }
   }
 }

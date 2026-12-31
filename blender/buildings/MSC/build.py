@@ -42,7 +42,8 @@ class Entrance:
         for middle, side in ((west, 1), (east, -1)):
             nose = ring((middle, tip - half * way), half, turn + 90 * side * way, turn - 90 * side * way, 12)
             fin = block(b, [*nose, (middle + half * side, inner), (middle + (half + 1.55) * side, inner),
-                            (middle + (half + 1.55) * side, core), (middle - half * side, core)], 17.05, 0.25)
+                            (middle + (half + 1.55) * side, core), (middle - half * side, core)], 17.05, 0.25,
+                        0.5 - FLOOR if way > 0 else None)  # On the plaza side the ground lies lower than the City's survey says.
             fin.bend = 40
             self.fins.append((fin, abs(front - (tip - half * way)), abs(inner - (tip - half * way))))
 
@@ -78,7 +79,7 @@ class Entrance:
             top.fill(FRAME)
             glass.curtain(GLASS, FRAME, cols=[wall.width / 22] * 22, rows=[v - glass.v0 for v in self.bars], out=0.1, room=4, plate=True)
             if b.level == 0:  # The bronze skirting that the panes stand on.
-                wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, edge=(0.0, 0.8), dirt=0.5)
+                wall.run(0, wall.width, [(floor - 0.1, 0.09), (floor + 0.24, 0.09), (floor + 0.28, 0.0)], FRAME, dirt=0.5)
         for k, (fin, slot, inner) in enumerate(self.fins):
             for wall in fin.walls:
                 if wall.width < 12:  # The dark return above the flat glass.

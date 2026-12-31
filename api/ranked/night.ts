@@ -3,9 +3,9 @@
  * asks; everything it does goes through days.ts. `npm run night` starts it.
  */
 import { createInterface } from "node:readline/promises";
-import { addDays, dayOf, finalAt, isDay, marker, RULES, weekday, type Day, type Question } from "../../web/src/ranked";
-import { addPlan, answerOf, decide, doubts, finishDue, planAhead, refresh, takeOut, wordsOf, type Verdict } from "./days";
-import { DATABASE, FOLDER, hasLists, readLists } from "./local";
+import { addDays, dayOf, finalAt, isDay, marker, type Day, type Question } from "../../web/src/ranked";
+import { addPlan, answerOf, decide, doubts, finishDue, later, others, planAhead, refresh, runsDry, swap, takeOut, weekdays, wordsOf, type Verdict } from "./days";
+import { DATABASE, FOLDER, hasLists, readApart, readLists } from "./local";
 import { odd, type Odd } from "./odd";
 import { sqliteStore } from "./sqlite";
 import type { DayRow, Store } from "./store";
@@ -13,6 +13,8 @@ import type { DayRow, Store } from "./store";
 export interface Night {
   store: Store;
   lists: Question[];
+  /** Numbers of lists that never share a day, at most one of a line. */
+  apart?: number[][];
   now: number;
   say: (line: string) => void;
   ask: (line: string) => Promise<string>;
@@ -107,7 +109,7 @@ async function wrongQuestions({ store, now, say, ask }: Night, near: DayRow[]): 
     say(`   ${String(i + 1).padStart(2)}  ${question.text}${question.out ? " (taken out)" : ""}`);
   }
   for (;;) {
-    const typed = (await ask("Enter if all were right. A number takes that question out, or puts it back; all five numbers cancel the day: ")).trim();
+    const typed = (await ask("Enter if all were right. A number takes that question out, or puts it back; all numbers of a day cancel it: ")).trim();
     if (!typed) return;
     const chosen = [...new Set(typed.split(/[\s,]+/))].map((number) => (/^\d+$/.test(number) ? all[Number(number) - 1] : undefined));
     if (chosen.includes(undefined)) { say("  Please type numbers from the list, with a space between them, or only Enter."); continue; }
@@ -140,40 +142,115 @@ async function verdictFor(question: Question, line: string, ask: Night["ask"], s
   }
 }
 
-async function planDays({ store, lists, now, say, ask }: Night): Promise<void> {
+async function planDays(evening: Night): Promise<void> {
+  const { store, lists, apart, now, say, ask } = evening;
   const today = dayOf(now);
   await refresh(store, lists, today);
-  const { plans } = await planAhead(store, lists, today, AHEAD);
-  say("\nThe next days:");
-  for (const day of (await store.pending()).filter((day) => day >= today)) say(`  ${spoken(day)}: ready`);
-  for (const plan of plans) {
-    const doors = plan.questions.map((question) => question.text).join("; ");
-    if (plan.again.length) {
-      say(`  ${spoken(plan.day)}: ${doors}`);
-      say(`    These lists were played before (${[...new Set(plan.again.map(({ day }) => spoken(day)))].join(", ")}), and everybody could read them afterwards.`);
-      say("    Before they come again, each needs a new gem and new AI picks. Change them in their files first.");
-      if (!isYes(await ask("    Plan this day now? yes or no: "))) continue;
-    }
-    if (await addPlan(store, plan)) say(`  ${spoken(plan.day)}: ${doors}`);
-    for (const question of plan.questions) {
-      const gems = question.answers.filter((answer) => answer.gem);
-      if (!gems.length) say(`    Careful: ${question.list} has no gem.`);
-      for (const gem of gems) if (gem.ai) say(`    Careful: the gem "${wordsOf(gem)}" of ${question.list} is also an AI pick. Choose another one.`);
-    }
+  const { plans, missing: without, broken } = await planAhead(store, lists, today, AHEAD, apart);
+  const told = broken.join("\n  ");
+  if (told !== ((await store.file("told")) ?? "")) {
+    if (told) say(`\nThese words behind "day:" make no whole day, so their lists are mixed with all others:\n  ${told}`);
+    await store.putFile("told", told);
   }
+  for (const plan of plans) {
+    if (plan.again.length) {
+      say(`\n${spoken(plan.day)} would bring back ${plan.again.length === 1 ? "1 question" : `${plan.again.length} questions`} that everybody could read after their day:`);
+      for (const { list, day } of plan.again) say(`  ${plan.questions.find((question) => question.list === list)!.text} (${spoken(day)})`);
+      say("  Before they come again, each needs a new gem and new AI picks. Change them in their files first.");
+      if (!isYes(await ask("  Plan this day now? yes or no: "))) continue;
+    }
+    await addPlan(store, plan);
+  }
+  await changeDays(evening, today);
 
   // How long the game runs by itself from here.
-  const missing: Day[] = [];
-  let ready: Day | null = null;
-  for (let day = today, n = 0; n < AHEAD; day = addDays(day, 1)) {
-    if (weekday(day) > 5) continue;
-    n++;
-    if (!(await store.day(day))) missing.push(day);
-    else if (!missing.length) ready = day;
-  }
+  const days = weekdays(today, AHEAD), empty: Day[] = [];
+  for (const day of days) if (!(await store.day(day))) empty.push(day);
+  const ready = empty.length ? days[days.indexOf(empty[0]!) - 1] : days.at(-1);
   if (ready) say(`\nA round opens by itself every weekday until ${spoken(ready)}. You can be away until then.`);
-  if (missing.length) say(`${ready ? "" : "\n"}${missing.length} of the next ${AHEAD} weekdays ${missing.length === 1 ? "has" : "have"} no round yet, the first is ${spoken(missing[0]!)}. Each needs ${RULES.doors} new lists that share one word behind "day:".`);
+  if (empty.length) say(`${ready ? "" : "\n"}${empty.length} of the next ${AHEAD} weekdays ${empty.length === 1 ? "has" : "have"} no round yet, the first is ${spoken(empty[0]!)}.`);
+  const dry = await runsDry(store, lists, today, apart);
+  for (const { type, until, more } of dry) {
+    say(`${type} ${until ? `lasts until ${spoken(until)}` : "has no list left"}, ${more} more ${more === 1 ? "list" : "lists"} needed for four weeks.`);
+  }
+  const barred = without.find((day) => dry.every(({ until }) => until && until >= day));
+  if (barred) say(`The lists that are left for ${spoken(barred)} must not meet on one day. See not-together.txt.`);
   say("Done.");
+}
+
+/** The days ahead with their questions. Until somebody plays a day, a question can give way to another one, and a day can move back. */
+async function changeDays(evening: Night, today: Day): Promise<void> {
+  const { store, say, ask } = evening;
+  const read = async (): Promise<DayRow[]> => {
+    const rows: DayRow[] = [];
+    for (const day of (await store.pending()).filter((day) => day >= today)) if (!(await store.rounds(day)).length) rows.push((await store.day(day))!);
+    return rows;
+  };
+  const show = (rows: DayRow[], only = rows.map(({ day }) => day)) => {
+    let number = 1;
+    for (const [i, { day, questions }] of rows.entries()) {
+      const first = number;
+      number += questions.length;
+      if (!only.includes(day)) continue;
+      say(`  ${LETTERS[i]}  ${spoken(day)}`);
+      for (const [q, question] of questions.entries()) {
+        say(`     ${String(first + q).padStart(2)}  ${question.type}  ${question.text}`);
+        careful(question, say);
+      }
+    }
+  };
+  let rows = await read();
+  if (!rows.length) return;
+  say("\nThe next days:");
+  show(rows);
+  for (;;) {
+    const typed = (await ask("Enter if they are good. A number brings another question of that type, a letter moves that day back by one: ")).trim().toUpperCase();
+    if (!typed) return;
+    const row = typed.length === 1 ? rows[LETTERS.indexOf(typed)] : undefined;
+    const place = /^\d+$/.test(typed) ? rows.flatMap(({ day, questions }) => questions.map((question, q) => ({ day, question, q })))[Number(typed) - 1] : undefined;
+    let changed: Day[] = [];
+    if (row) {
+      const moved = await later(store, row.day);
+      if ("other" in moved) changed = [row.day, moved.other];
+      say("other" in moved ? `  ${spoken(row.day)} and ${spoken(moved.other)} have changed places.` : `  ${STUCK[moved.stuck]} Nothing was changed.`);
+    } else if (place) {
+      if (await another(evening, place)) changed = [place.day];
+    } else say("  Please type a number or a letter from the list, or only Enter.");
+    rows = await read();
+    show(rows, changed);
+  }
+}
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const STUCK = {
+  last: "It is the last planned day, so no other round can come before it.",
+  date: "One of the two days is meant for its date.",
+  rest: "A list would come back before four weeks have passed.",
+  played: "Somebody is playing it already.",
+};
+
+/** Offers other lists of the same type, one after the other. True: one was taken. */
+async function another({ store, lists, apart, say, ask }: Night, { day, question, q }: { day: Day; question: Question; q: number }): Promise<boolean> {
+  const choice = await others(store, lists, day, q, apart);
+  if (!choice.length) say(`  No other ${question.type} list is free on that day. Each one is planned, belongs to a whole day, needs its four weeks of rest, or must not meet the other five.`);
+  for (const { question: other, last } of choice) {
+    say(`  Instead: ${other.text}${last ? ` (played on ${spoken(last)}, so it needs a new gem and new AI picks first)` : ""}`);
+    const typed = (await ask("  Take it? yes, no for the next one, or Enter to keep the old one: ")).trim();
+    if (!typed) break;
+    if (!isYes(typed)) continue;
+    const done = await swap(store, day, q, other);
+    say(done ? "  Changed. The old one goes back to the others and comes on another day." : `  ${STUCK.played} Nothing was changed.`);
+    return done;
+  }
+  say("  Nothing was changed.");
+  return false;
+}
+
+/** What should be mended in the file before the day comes. */
+function careful(question: Question, say: Night["say"]): void {
+  const gems = question.answers.filter((answer) => answer.gem);
+  if (!gems.length) say(`         Careful: ${question.list} has no gem.`);
+  for (const gem of gems) if (gem.ai) say(`         Careful: the gem "${wordsOf(gem)}" of ${question.list} is also an AI pick. Choose another one.`);
 }
 
 /** A typed text may hold anything. Only letters and signs that can be seen reach the screen. */
@@ -189,7 +266,7 @@ export async function main(): Promise<void> {
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   const store = sqliteStore(DATABASE);
   try {
-    await night({ store, lists: readLists(), now: Date.now(), say: (line) => console.log(line), ask: (line) => terminal.question(line), only });
+    await night({ store, lists: readLists(), apart: readApart(), now: Date.now(), say: (line) => console.log(line), ask: (line) => terminal.question(line), only });
   } finally {
     terminal.close();
     store.close();

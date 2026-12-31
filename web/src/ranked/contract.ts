@@ -1,5 +1,6 @@
 /**
- * Five Doors, the daily round: what the page and the server say to each other.
+ * Five Doors, the daily round: what the page and the server say to each other. A day has six questions, one for each type
+ * of building; they are played in any order, one at a time, and the best five count.
  *
  * GET    /api/ranked/today              -> Today
  * POST   /api/ranked/player   {}        -> Me      makes a player with a built name and signs in (a cookie the page cannot read)
@@ -10,8 +11,9 @@
  *
  * POST   /api/ranked/round    {clock}   -> Round   starts today's round. Asked again, it gives the same round: there is one a day
  * GET    /api/ranked/round              -> Round   the same, with the points as they stand now
- * POST   /api/ranked/open     {door}    -> Round   shows the question of the next door and starts its clock
+ * POST   /api/ranked/open     {door}    -> Round   shows the question of a door and starts its clock, unless another one is open
  * POST   /api/ranked/answer   {door, text} -> Reply
+ * POST   /api/ranked/mean     {door, yes}  -> Reply  yes or no to "Do you mean ...?". The server remembers what it offered
  * POST   /api/ranked/hint     {door}    -> Hint
  * POST   /api/ranked/pass     {door}    -> Round   goes on without an answer (the only way on when the clock is off)
  *
@@ -19,13 +21,15 @@
  * GET    /api/ranked/rounds             -> Rounds      which past rounds can be played, newest first
  * GET    /api/ranked/rounds/2027-01-15  -> PastRound   only after nine the next morning. "latest" works as a day too
  *
- * Bodies are JSON with that content type. Anything but success is a Trouble. The page never sends points, times or dates.
+ * Bodies are JSON with that content type. Anything but success is a Trouble. The page never sends points, times or dates,
+ * and never a building or a place: the server only hears the number of a door.
  * Times are milliseconds left at the moment the server answered, because the player's own clock may be wrong.
  */
 
 /** The rules a page may show. The server uses the same ones. */
 export const RULES = {
-  doors: 5,
+  /** So many of a day's questions count, the best ones. How many a day has, its round says. */
+  counts: 5,
   /** Seconds to read before the clock runs. */
   free: 3,
   seconds: 40,
@@ -48,6 +52,20 @@ export const RULES = {
   bestWeeks: 8,
 } as const;
 
+/** Which buildings (ids of data/campus/places.json) ask the question of which type. Every other place asks nothing. */
+export const TYPES = {
+  Nature: ["BI", "ES", "SA", "SB"],
+  Making: ["ENA", "ENB", "ENC", "END", "ENE", "ENF", "ENG", "CCIT", "ICT", "EEEL", "CSSH", "HP", "PP", "GR", "GS"],
+  Body: ["KNA", "KNB", "OO", "PF"],
+  Words: ["AB", "CHC", "CHD", "CHE", "CHF", "CHG", "RC", "RT", "TFDL", "MH", "HNSC"],
+  People: ["SS", "SH", "MTH", "MFH", "EDC", "EDT", "TI", "MS", "ST", "AD", "MT"],
+  Home: ["MSC", "DC", "IH", "AU", "CD", "CR", "GL", "KA", "OL", "RU", "YA"],
+} as const;
+export type Type = keyof typeof TYPES;
+/** The type of a building, or null for a place that asks nothing. Its door is the one in `Round.doors` with that type. */
+export const typeOf = (building: string): Type | null =>
+  (Object.keys(TYPES) as Type[]).find((type) => (TYPES[type] as readonly string[]).includes(building)) ?? null;
+
 /** A date in Calgary, such as "2027-01-15". */
 export type Day = string;
 /** Milliseconds from the moment the server answered. */
@@ -62,11 +80,11 @@ export interface Me {
 
 export interface Today {
   day: Day;
-  /** Today's five buildings (ids of data/campus/places.json), or null on a day without a round, or one that was cancelled before this player began. */
-  buildings: string[] | null;
+  /** Today's types in the planned order, or null on a day without a round, or one that was cancelled before this player began. */
+  types: Type[] | null;
   /** Until midnight in Calgary. A round begun before may be finished after it. */
   closes: Left;
-  /** Until the next day with a round begins; null when none is planned yet. Its buildings stay secret. */
+  /** Until the next day with a round begins; null when none is planned yet. */
   next: Left | null;
   /** null: not signed in. */
   me: Me | null;
@@ -86,30 +104,37 @@ export interface Round {
   day: Day;
   /** false: played without the clock, with a list of its own on the board. */
   clock: boolean;
-  /** Always five, in this player's order. The first is the easy one. */
+  /** One for each type, in this player's order. The first is the same for everybody. Any of them may be opened, one at a time. */
   doors: Door[];
   /** The door that is open now. */
   open: OpenDoor | null;
+  /** Every door is done, or the day is over. */
   finished: boolean;
   /** false: "so far", the points still move. true: from nine the next morning. */
   final: boolean;
+  /** The sum of the doors that count. */
   points: number;
-  /** Among players with the same clock setting: those on the last board, and this player. null while the round is played. */
+  /** Among players with the same clock setting: those on the last board, and this player. null until as many doors are done as count; the last one can only better it. */
   place: { place: number; players: number } | null;
+  /** null as long as `place` is, and until the next board after that. */
   together: Together | null;
 }
 
 export interface Door {
-  /** 1 to 5, in this player's order. */
+  /** 1 to 6, in this player's order. */
   door: number;
-  building: string;
+  type: Type;
   /** "out": the question was wrong, so this door counts for nobody. It can happen at any time, also days later. */
   state: "closed" | "open" | "fits" | "nothing" | "out";
   /** null until the door has been opened. */
   question: string | null;
+  /** One short line that says what counts, to show under the question: "Small things count too." null before that, and where there is none. Not the letter one may ask for (Hint). */
+  remark: string | null;
   /** In our words, never as typed. */
   answer: string | null;
   points: number;
+  /** Whether these points are among the best five so far. Only an answered door counts. */
+  counts: boolean;
   /** What the player saw at the moment of answering. */
   first: number;
   /** How many others gave the same answer, and how many others answered at this door. */
@@ -147,7 +172,10 @@ export type Reply =
   | { kind: "fits"; answer: string; points: number; others: number; players: number; gem: boolean; round: Round }
   /** Not on the list. Try another, as often as the clock allows. */
   | { kind: "again" }
-  /** "Do you mean ...?" Yes: send these words as the answer. The clock stood still for a yes. */
+  /**
+   * "Do you mean ...?" Ask, and send yes or no to `mean`. It comes for a spelling mistake, and once a door for a longer text
+   * with one known answer in it. The clock stood still for a yes. Another text instead of an answer is a no.
+   */
   | { kind: "mean"; words: string }
   /** The clock had run out. */
   | { kind: "late"; round: Round }
@@ -161,8 +189,8 @@ export interface Hint { letter: string }
 export interface Together {
   found: number;
   of: number;
-  /** In the order of `Today.buildings`. */
-  doors: { building: string; found: number; of: number }[];
+  /** In the order of `Today.types`. */
+  doors: { type: Type; found: number; of: number }[];
 }
 
 export interface Line {
@@ -198,8 +226,8 @@ export interface DayBoard {
   noClock: Line[];
   players: number;
   together: Together;
-  /** Buildings whose question was wrong. The day was counted again without them, and the board says so. */
-  out: string[];
+  /** Types whose question was wrong. The day was counted again without them, and the board says so. */
+  out: Type[];
 }
 
 export interface Rounds { days: Day[] }
@@ -220,8 +248,10 @@ export interface PastRound {
 }
 
 export interface PastDoor {
-  building: string;
+  type: Type;
   question: string;
+  /** As in Door. Rounds from before 31 December 2026 have none. */
+  remark?: string | null;
   /** What counted, in a sentence. */
   counts: string;
   players: number;
@@ -266,7 +296,7 @@ export type Code =
   | "slow"
   /** A hint before its time. */
   | "early"
-  /** No such door, day or address, or a door that cannot be opened yet. */
+  /** No such door, day or address, or a door that cannot be opened while another one is open. */
   | "unknown"
   /** The request was not in the right form, or the answer was too long. */
   | "form";

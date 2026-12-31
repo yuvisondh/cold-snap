@@ -56,7 +56,7 @@ def build(b):
         if wall.width < 12:
             ground.curtain(GLASS, DARK, cols=1.55, rows=(2.5,), cap=0.09, out=0.12)
             continue
-        spots = [(8.3, 2.6)] if wall.facing in ("N", "NW") else [(1.55, 2.6), (12.45, 2.6)]  # The public doors.
+        spots = [(8.3, 2.6)] if wall.facing in ("N", "NW") else [(2.72, 2.6), (13.55, 2.6)]  # The public doors, where they are mapped.
         sizes, u = [], 0.0
         for middle, wide in spots:
             sizes += [middle - wide / 2 - u, wide]

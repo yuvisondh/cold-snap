@@ -17,7 +17,7 @@ export interface PlayerRow {
   last: Day;
 }
 
-/** The five questions of a day, the easy one first, as they stood when the day was planned. */
+/** The questions of a day, one of each type, by the names of their lists, as they stood when the day was planned. */
 export interface DayRow { day: Day; questions: Question[]; final: boolean }
 
 export interface DoorRow {
@@ -28,6 +28,8 @@ export interface DoorRow {
   counted: boolean;
   /** "Do you mean ...?", and when it was asked. */
   offer: { words: string; at: number } | null;
+  /** It was asked for an answer that stood inside a longer text. That comes once a door. */
+  asked: boolean;
   /** When the door was answered or passed; null while it is open, and when only the clock ended it. */
   ended: number | null;
   answer: string | null;
@@ -44,7 +46,7 @@ export interface RoundRow {
   /** Which of the day's questions stands behind this player's first, second ... door. */
   order: number[];
   started: number;
-  /** By question, 0 to 4; null until the door is opened. */
+  /** By question, as many as the day has; null until the door is opened. */
   doors: (DoorRow | null)[];
 }
 
@@ -56,7 +58,7 @@ export interface Tally { players: number; people: Map<string, number> }
 
 /**
  * A finished round of a day that is final. Every door is kept, by question, so that a wrong question can be taken out
- * long after the round itself is forgotten. `points` and `seconds` are the sums of the doors that count.
+ * long after the round itself is forgotten. `points` and `seconds` are the sums of the best ones, as many as count.
  */
 export interface ScoreRow { day: Day; player: string; clock: boolean; doors: [points: number, seconds: number][]; points: number; seconds: number }
 
@@ -90,6 +92,8 @@ export interface Store {
   /** Which lists were used when. */
   used(): Promise<{ list: string; day: Day }[]>;
   replaceQuestion(day: Day, question: number, to: Question): Promise<void>;
+  /** Two days that nobody has played change their questions with each other, in one step. */
+  exchange(one: Day, two: Day): Promise<void>;
 
   // Rounds
   /** Keeps the first round of a player and day, and gives the one that is kept. */
@@ -97,15 +101,23 @@ export interface Store {
   round(player: string, day: Day): Promise<RoundRow | null>;
   roundsOf(player: string): Promise<RoundRow[]>;
   rounds(day: Day): Promise<RoundRow[]>;
-  /** The first opening counts. */
-  open(round: string, question: number, at: number): Promise<void>;
-  /** Something was sent that does not count (yet). `real`: the player counts at this door from now on. */
-  attempt(round: string, question: number, what: { real: boolean; offer: DoorRow["offer"]; refused: Omit<Refused, "round" | "question"> | null }): Promise<void>;
+  /**
+   * The first opening counts. Nothing happens if a door that is not among the `known` ones was opened too: another page was
+   * faster, and two questions must never be open at once.
+   */
+  open(round: string, question: number, at: number, known: number[]): Promise<void>;
+  /**
+   * Something was sent that does not count (yet). `real`: the player counts at this door from now on. An offer that comes
+   * `once` stands only if the door was not `asked` before, or if the same words are on offer now; looked at and written in one
+   * step, because many texts may arrive at the same moment. Gives whether there is an offer now.
+   */
+  attempt(round: string, question: number, what: { real: boolean; offer: DoorRow["offer"]; once: boolean; refused: Omit<Refused, "round" | "question"> | null }): Promise<boolean>;
   /**
    * Ends a door, once. With an answer it is counted in the same step, and the counts at that moment come back, this
    * player included. null: the door had ended before, and nothing has changed.
+   * `offered`: a yes to the "Do you mean ...?" of that moment, so the text it was asked for needs no person any more.
    */
-  end(round: string, question: number, how: { at: number; answer: string | null; seconds: number }): Promise<{ people: number; players: number } | null>;
+  end(round: string, question: number, how: { at: number; answer: string | null; seconds: number; offered?: number }): Promise<{ people: number; players: number } | null>;
   setFirst(round: string, question: number, points: number): Promise<void>;
   /** Counts for some answers of a day, in the order asked. */
   counts(day: Day, picks: { question: number; answer: string }[]): Promise<{ people: number; players: number }[]>;
@@ -125,7 +137,7 @@ export interface Store {
   scores(from: Day, to: Day): Promise<ScoreRow[]>;
   scoresOf(player: string): Promise<ScoreRow[]>;
 
-  // Files made from the rows above. "round/<day>" is what everybody may read; "board" and "standings" hold more than the page gets
+  // Files made from the rows above. "round/<day>" is what everybody may read; "board", "standings" and "told" (what the evening has said once) hold more than the page gets
   file(name: string): Promise<string | null>;
   putFile(name: string, text: string): Promise<void>;
   /** Names of the files that begin so, last in the alphabet first. */

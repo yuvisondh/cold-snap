@@ -59,6 +59,13 @@ export interface Result { points: number; seconds: number }
 /** With the clock, equal points are parted by time, in whole seconds. Never by who played earlier. */
 export const better = (a: Result, b: Result, clock: boolean): number => b.points - a.points || (clock ? a.seconds - b.seconds : 0);
 
+/** What a round is worth: the best doors, as many as count. null: a door that was taken out. Of equal ones the earlier count. */
+export function summed(doors: (Result | null)[]): Result & { counts: boolean[] } {
+  const best = doors.flatMap((door, i) => (door ? [{ ...door, i }] : [])).sort((a, b) => better(a, b, true)).slice(0, RULES.counts);
+  const sum = (what: keyof Result) => best.reduce((all, door) => all + door[what], 0);
+  return { points: sum("points"), seconds: sum("seconds"), counts: doors.map((door, i) => !!door && best.some((one) => one.i === i)) };
+}
+
 /** Best first, with places; equal ones share a place. */
 export function ranked<T extends Result>(all: T[], clock: boolean): (T & { place: number })[] {
   const sorted = all.toSorted((a, b) => better(a, b, clock));

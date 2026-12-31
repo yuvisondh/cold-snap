@@ -1,6 +1,7 @@
 """International House: white bands wrap every floor of a bent Y. The strips between them alternate windows with flat
 colour, orange above and yellow below, and a curved glass slot turns the inner corner. World heights."""
 from kit import city
+from kit.openings import doors_on
 from kit.wall import PANE
 
 WHITE, SLATE, ORANGE, YELLOW = "plastic#e3e4e2", "plastic#4b545b", "plastic#cf7f4e", "plastic#e0ad45"
@@ -77,10 +78,21 @@ def ground(wall):
     foot, row, top = wall.cell.rows(1.05 - wall.bottom, 2.9, None)
     foot.fill(SLATE)
     top.fill(SLATE)
+    bay, doors = wall.width / max(1, round(wall.width / 5.0)), doors_on(wall)
     if wall.width < 4:
         row.fill(SLATE)
+    elif doors:  # A window ends beside a public door.
+        spans = [(bay * (i + 0.5) - 1.8, bay * (i + 0.5) + 1.8) for i in range(round(wall.width / bay))]
+        for u, _ in doors:
+            spans = [(a, e) for p, q in spans for a, e in ((p, min(q, u - 1.4)), (max(p, u + 1.4), q)) if e - a > 1]
+        marks = [m for span in spans for m in span]
+        for i, part in enumerate(row.cols(*[e - a for a, e in zip([0, *marks], marks)], None)):
+            if i % 2:
+                part.hole(part.w, 2.5, 0.2, SLATE).recess(0.12).window(GLASS, SLATE, cols=max(1, round(part.w / 1.2)))
+            else:
+                part.fill(SLATE)
     else:
-        row.openings(wall.width / max(1, round(wall.width / 5.0)), 3.6, 2.5, 0.2, GLASS, SLATE, recess=0.12, cols=3)
+        row.openings(bay, 3.6, 2.5, 0.2, GLASS, SLATE, recess=0.12, cols=3)
 
 
 def curve(a, c, e, n):
