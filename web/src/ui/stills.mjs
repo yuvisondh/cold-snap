@@ -1,7 +1,7 @@
 /*
  * Takes the pictures the first page shows until the campus can be drawn, from the same place the campus is then seen from.
  * To be run again when the view of MacKimmie Tower and the library has changed.
- *   npx vite build && node web/src/ui/stills.mjs [laptop|phone]
+ *   npx vite build && node web/src/ui/stills.mjs [laptop|phone] [scenes, with commas]
  */
 import { writeFileSync } from "node:fs";
 import { createServer, preview } from "vite";
@@ -26,7 +26,7 @@ for (const tier of process.argv[2] ? [process.argv[2]] : Object.keys(SIZES)) {
   page.on("pageerror", (e) => (failed = true, console.log(String(e).slice(0, 300))));
   const { at, look } = OPENING[tier];
   let first = true;
-  for (const [scene, options] of Object.entries(SCENES)) {
+  for (const [scene, options] of Object.entries(SCENES).filter(([name]) => !process.argv[3] || process.argv[3].split(",").includes(name))) {
     const view = `at=${at}&look=${look}&tier=${tier}&${options}`;
     if (first) await page.goto(`http://localhost:${server.httpServer.address().port}/?${view}`);
     else await page.evaluate((o) => window.show(o), view);
