@@ -424,7 +424,7 @@ function past(legs: Leg[]): Leg[] {
   };
   for (let i = 1; i < out.length; i++) {
     const [a, b] = [out[i - 1]!, out[i]!];
-    if ([a, b].some(({ edge }) => edge.in !== undefined || edge.kind === "stairs" || edge.steps || edge.steep)) continue;
+    if ([a, b].some(({ edge }) => edge.in !== undefined || edge.kind === "stairs")) continue;
     const back = a.line.toReversed();
     const most = Math.min(lengthOf(back), lengthOf(b.line)) - 0.1;
     let same = 0;
