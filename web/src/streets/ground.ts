@@ -345,9 +345,24 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
     const strip = edge(m.y.oneMinus().sub(0.7) as unknown as Float).mul(step(0.5, m.z.negate())).mul(step(m.z.negate(), DEEP)).mul(within(p)).max(rim);
     // Finer than a pixel, bands become their average.
     const [sx, sz] = [abs(p.x.sub(eye.x)), abs(p.y.sub(eye.y))];
-    // Beside a wall the map already leads into the building.
-    const known = smoothstep(94, 74, max(sx, sz)).mul(smoothstep(0.25, 0.45, m.z.negate()));
-    return vec4(mix(mix(dark, 0.46, smoothstep(0.7, 2, pixel)), 1, plain), strip, m.y.clamp(-2, 2), known);
+    // Beside a wall the map already leads into the building. There the edge goes on to the wall as it runs a little further out.
+    const wall = m.z.negate().toVar();
+    const paved = m.y.toVar();
+    const sure = smoothstep(0.25, 0.45, wall).toVar();
+    If(wall.lessThan(0.62), () => {
+      const e = 0.25;
+      const x = around(p.sub(vec2(e, 0)) as unknown as V2).z.sub(around(p.add(vec2(e, 0)) as unknown as V2).z);
+      const z = around(p.sub(vec2(0, e)) as unknown as V2).z.sub(around(p.add(vec2(0, e)) as unknown as V2).z);
+      const away = vec2(x, z).toVar();
+      const long = away.length().toVar();
+      // Under a roof all distances are 0.
+      If(long.greaterThan(0.1), () => {
+        paved.assign(around(p.add(away.div(long).mul(float(0.62).sub(wall))) as unknown as V2).y);
+        sure.assign(1);
+      });
+    });
+    const known = smoothstep(94, 74, max(sx, sz)).mul(sure);
+    return vec4(mix(mix(dark, 0.46, smoothstep(0.7, 2, pixel)), 1, plain), strip, paved.clamp(-2, 2), known);
   });
 
   const materialFor = (name: string, snow: boolean): NodeMaterial => {
