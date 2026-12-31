@@ -41,11 +41,11 @@ def entrance(low, name):
         stone.fill(STONE)
         strip.recess(0.12, FRAME).window(GLASS, FRAME, cols=3)
         head.fill()
-    way, sign, head = door.rows(2.45 - low.v0, 0.42, None)
+    way, sign, head = door.rows(2.45 - low.v0, 0.52, None)
     way.fill(WHITE)
     sign.fill("metal#3a3f38")
     head.fill()
-    wall.sign(name, middle, 2.53, 0.2, "metal#b79a55", d=0.02, align="CENTER")
+    wall.sign(name, middle, 2.67, 0.17, "metal#b79a55", d=0.02, align="CENTER")
     for u in (0.75, wall.width - 2.95):
         wall.box(u, u + 2.2, wall.ground(u, 2.2) - 0.3, 0.55, 1.9, 2.35, STONE)
         wall.box(u - 0.04, u + 2.24, 0.55, 0.62, 1.86, 2.39, PIER)

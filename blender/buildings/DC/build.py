@@ -88,7 +88,7 @@ def entrance(b, front, porch):
         for a, e in zip(cuts, cuts[1:]):
             wall.plate([(a - u0, 2.8, 0), (e - u0, 2.8, 0), (e - u0, under(e), 0), (a - u0, under(a), 0)], GLASS)
             wall.tube([(a - u0, 2.8, 0.03), (a - u0, under(a), 0.03)], 0.03, SILVER, 4)
-        wall.sign("DINING CENTRE", 8.6 - u0, 2.42, 0.17, SILVER, d=0.12, depth=0.02, align="CENTER")
+        wall.sign("DINING CENTRE", 8.6 - u0, 2.59, 0.17, SILVER, d=0.12, depth=0.02, align="CENTER")
     for u in (5.75, 10.45, 15.0, 16.75):
         front.pillar(u, edge - 0.35, front.ground(u, edge - 0.35) - 0.1, under(u), 0.1, POST, square=True)
     for u in (8.35, 11.7, 15.0):  # Long lamps under the ridges.

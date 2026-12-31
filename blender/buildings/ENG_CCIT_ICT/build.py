@@ -662,9 +662,9 @@ def long_side(b, wall, cut, open_part):
             for k, part in enumerate(left.cols(None, 1.9, 0.5, 1.9, None)):
                 part.doors(WHITE, TEAL) if k % 2 else part.glass(TEAL)
             right.curtain(TEAL, WHITE, cols=1.8, out=0.05)
-            wall.sign("856", u1 - 4.7, FIRST + 3.36, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
-            wall.sign("Campus Place", u1 - 4.7, FIRST + 3.1, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
-            wall.sign("ICT", u1 - 4.7, FIRST + 2.86, 0.18, WHITE, d=-1.36, depth=0.02, align="CENTER")
+            wall.sign("856", u1 - 4.7, FIRST + 3.61, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
+            wall.sign("Campus Place", u1 - 4.7, FIRST + 3.35, 0.2, WHITE, d=-1.36, depth=0.02, align="CENTER")
+            wall.sign("ICT", u1 - 4.7, FIRST + 3.11, 0.18, WHITE, d=-1.36, depth=0.02, align="CENTER")
         else:
             side = inner
         side.curtain(TEAL, WHITE, cols=1.2, rows=(1.4, 2.8), out=0.12, plate=True)
