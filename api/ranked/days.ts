@@ -416,7 +416,8 @@ function pick(rows: Question[][], clash: (one: Question, two: Question) => boole
 /**
  * Rounds for those of the next `many` weekdays that have none yet. Each has one list of each type that has rested, and as
  * few as possible that were played before; whole sets go before mixed days. Two questions with a common answer in common
- * share a mixed day only if there is no other way. The same lists always give the same days.
+ * share a mixed day only if there is no other way. The lists that are hardest to place go first. The same lists always
+ * give the same days.
  */
 export async function planAhead(store: Store, lists: Question[], from: Day, many: number, apart: number[][] = []): Promise<{ plans: Planned[]; missing: Day[]; broken: string[] }> {
   const uses = await usesOf(store), { sets, pool, broken } = sorted(lists, apart);
@@ -424,6 +425,9 @@ export async function planAhead(store: Store, lists: Question[], from: Day, many
   const barred = (one: Question, two: Question): boolean => clash(apart, one, two);
   const often = new Map(pool.map((question) => [question, oftenIn(question)]));
   const alike = (one: Question, two: Question): boolean => [...often.get(one)!].some((word) => often.get(two)!.has(word));
+  /** The lists of other types that this one should not meet. One that it must never meet weighs more than all it only shares an answer with. */
+  const awkward = new Map(pool.map((one) => [one, pool.filter(({ type }) => type !== one.type)
+    .map((two) => ({ two, weight: barred(one, two) ? pool.length : Number(alike(one, two)) })).filter(({ weight }) => weight)]));
   const olds = (questions: Question[]): number => questions.filter(old).length;
 
   const plans: Planned[] = [], missing: Day[] = [];
@@ -433,9 +437,14 @@ export async function planAhead(store: Store, lists: Question[], from: Day, many
     const rank = ([name, set]: [string, Question[]]) => `${olds(set)} ${set.map(last).sort().at(-1)} ${name === word ? 0 : name === "spare" ? 1 : 2} ${name}`;
     let best = sets.get(day) ?? [...sets].filter(([name, set]) => !isDay(name) && set.every(free)).sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0]?.[1];
     if (!best || (best !== sets.get(day) && olds(best))) {
-      const rows = Object.keys(TYPES).map((type) => pool.filter((question) => question.type === type && free(question)).sort((a, b) => (last(a) === last(b) ? byNumber(a, b) : last(a) < last(b) ? -1 : 1)));
-      // The type with the fewest new lists chooses first.
-      rows.sort((a, b) => a.length - olds(a) - (b.length - olds(b)));
+      // Of lists that have waited equally long, the one that should not meet the most others goes first: at the end only those would be left for it.
+      const ready = new Map(pool.filter(free).map((question) => [question, last(question)]));
+      const trouble = new Map([...ready].map(([one, since]) => [one, awkward.get(one)!.reduce((sum, { two, weight }) => sum + (ready.get(two) === since ? weight : 0), 0)]));
+      const rows = Object.keys(TYPES).map((type) => [...ready.keys()].filter((question) => question.type === type)
+        .sort((a, b) => (last(a) === last(b) ? trouble.get(b)! - trouble.get(a)! || byNumber(a, b) : last(a) < last(b) ? -1 : 1)));
+      // The most awkward list of all has the first choice, then the type with the fewest new lists.
+      const first = (row: Question[]): number => (row[0] ? trouble.get(row[0])! : 0);
+      rows.sort((a, b) => first(b) - first(a) || a.length - olds(a) - (b.length - olds(b)));
       for (let again = 0; again < (best ? olds(best) : rows.length + 1); again++) {
         const mixed = pick(rows, (one, two) => barred(one, two) || alike(one, two), old, again) ?? pick(rows, barred, old, again);
         if (mixed) { best = mixed.sort(byNumber); break; }

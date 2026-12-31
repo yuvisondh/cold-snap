@@ -84,9 +84,26 @@ describe("putting days together", () => {
     const { plans } = await planAhead(memoryStore(), lists, MONDAY, 2);
     expect(plans.map(({ questions }) => numbers(questions).slice(0, 2))).toEqual([[1, 4], [2, 3]]);
     // A rare answer may be shared. And where every pair shares one, there is still a day.
-    const rare = await planAhead(memoryStore(), lists.with(2, answer(lists[2]!, "Zq word", "rare")), MONDAY, 1);
+    const rare = await planAhead(memoryStore(), lists.with(2, answer(lists[2]!, "Zq word", "rare")).with(3, answer(lists[3]!, "zqother", "rare")), MONDAY, 1);
     expect(numbers(rare.plans[0]!.questions).slice(0, 2)).toEqual([1, 3]);
     expect((await planAhead(memoryStore(), some(3), MONDAY, 3)).missing).toEqual([]);
+  });
+
+  test("the lists that are hardest to place go first, so that no day is lost at the end", async () => {
+    // Nature 3 goes with Making 4 only. In the order of the numbers 4 is gone when its turn comes.
+    const lists = some(3), hard = [[3, 5], [3, 6]], days = [[3, 4], [1, 5], [2, 6]];
+    const firstTwo = ({ plans }: { plans: { questions: Question[] }[] }) => plans.map(({ questions }) => numbers(questions).slice(0, 2));
+    const once = await planAhead(memoryStore(), lists, MONDAY, 3, hard);
+    expect([firstTwo(once), once.missing]).toEqual([days, []]);
+    // The same with common answers in common: 3 has one with 5 and one with 6.
+    const often: Record<number, string[]> = { 2: ["zqone", "zqtwo"], 4: ["Zqone"], 5: ["zq two", "zqtwo"] };
+    const sharing = lists.map((question, i) => ({ ...question, answers: (often[i] ?? [`zq${i}`]).map((name) => ({ names: [name], group: "common" as const, estimate: 9, ai: false, gem: false })) }));
+    expect(firstTwo(await planAhead(memoryStore(), sharing, MONDAY, 3))).toEqual(days);
+    // The same lists in any order, and planned in one go or evening by evening: the same days.
+    expect(await planAhead(memoryStore(), lists.toReversed(), MONDAY, 3, hard)).toEqual(once);
+    const store = memoryStore();
+    for (const { day } of once.plans) await planned(store, lists, day, 1, hard);
+    expect((await store.used()).map(({ day, list }) => `${day} ${list}`).sort()).toEqual(once.plans.flatMap(({ day, questions }) => questions.map(({ list }) => `${day} ${list}`)).sort());
   });
 
   test("a new list goes before one that was played, even if another one has to step aside for it", async () => {
@@ -169,7 +186,7 @@ describe.each(STORES)("changing a day ahead, kept in %s", (_, make) => {
 
   test("a question gives way to another of its type that has rested and may meet the other five", async () => {
     const store = make(), lists = some(5), apart = [[4, 6]];
-    await planned(store, lists, MONDAY, 2, apart); // 1 6 11 16 21 26 and 2 7 12 17 22 27
+    await planned(store, lists, MONDAY, 2); // 1 6 11 16 21 26 and 2 7 12 17 22 27
     await store.addDay({ day: "2026-12-28", final: true, questions: [lists[2]!] }); // 3 was played three weeks ago
     expect((await others(store, lists, MONDAY, 0, apart)).map(({ question, last }) => [question.list, last])).toEqual([["005-zq", null]]);
     expect((await others(store, lists, "2027-01-19", 0, apart)).map(({ question }) => question.list)).toEqual(["004-zq", "005-zq"]);
