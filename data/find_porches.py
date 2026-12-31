@@ -47,10 +47,14 @@ def main():
     cut = json.loads((HERE / "raw" / "walls.json").read_text())
     lines = shapely.linestrings([[(a, b), (c, d)] for v in cut.values() for a, b, c, d in v])
     tree = STRtree(lines)
-    roofs = lay_ground.buildings().difference(decks(terrain()))
+    height = terrain()
+    roofs = lay_ground.buildings().difference(decks(height))
     plugs = []
     fronts, backs = (union_all([Point(d["x"] + d["ax"] * o, d["z"] + d["az"] * o) for d in lay_ground.public_doors()]) for o in (0.8, -1))
     for d in json.loads((HERE / "osm" / "openings.json").read_text()):
+        # A corridor under a covered walk has its openings below the ground.
+        if d["y"] + d["height"] < height(d["x"], d["z"]) + 0.5:
+            continue
         half = d["width"] / 2 + 0.7
         plugs += [LineString([(d["x"] - d["az"] * s - d["ax"] * o, d["z"] + d["ax"] * s - d["az"] * o) for s in (-half, half)]).buffer(0.1) for o in (0, 0.25, 0.5)]
     doors = STRtree(plugs)
