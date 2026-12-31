@@ -266,8 +266,8 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const n = bumps(p as unknown as V2);
       const track = smoothstep(0.45, 1.05, m.y.add(n.w.mul(0.3)).add(n.y.mul(0.25))).mul(smoothstep(-0.2, -0.5, low)).mul(shared.snowCover).mul(keep);
       groundSnow.assign(mix(float(-1), snowOn(p as unknown as V2, m as unknown as V4).max(film(m as unknown as V4)).add(bumps(p.mul(1.7) as unknown as V2).w.mul(0.0225)), keep));
-      // Grass gives way under feet that leave the walks.
-      const path = max(m.w.negate(), 0).mul(smoothstep(0.4, 0.3, m.y)).mul(0.8);
+      // Grass gives way under feet that leave the walks. Near a wall the number only keeps blown snow off a door, and the slab there ends in a clean line.
+      const path = max(m.w.negate(), 0).mul(smoothstep(0.4, 0.3, m.y)).mul(smoothstep(1.2, 1.55, m.z.negate())).mul(0.8);
       groundWear.assign(vec4(1, max(track.mul(1.1), path), max(gutter.mul(0.8), track.mul(0.4)), max(gutter.mul(0.55), hole)));
     }
     const world3 = vec3(p.x, b.x.add(height).sub(under), p.y).toVar();

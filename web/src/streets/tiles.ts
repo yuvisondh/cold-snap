@@ -108,9 +108,9 @@ export interface Door {
 }
 /** Metres from a road beyond which its curbs change less than a centimetre. */
 const CURBS = 3;
-/** Metres shovelled in front of a door and beside its frame. The bank round that place rises behind the first 2 m. */
+/** Metres shovelled in front of a door and beside its frame, where the slab before it ends (`door_paving` in data/lay_ground.py). The bank round that place rises behind the first 2 m. */
 const SWEPT = 2.2;
-const BESIDE = 0.7;
+const BESIDE = 0.625;
 
 /** Files a thing under every tile it reaches. */
 function spread<T>(files: Map<number, T[]>, thing: T, x: number, z: number, reach: number): void {
@@ -281,8 +281,12 @@ function sweep(data: Int16Array, { n, cell, x0, z0 }: Points, { x, z, ax, az, wi
   for (let i = 0; i < n * n; i++) {
     const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
     const out = dx * ax + dz * az;
-    if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + BESIDE) continue;
-    data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, 0.4 * UNITS);
+    // Metres to the edge of that place, true for the points next to it on both sides: a jump from point to point would leave teeth along the paving.
+    const inside = Math.min(SWEPT - out, width / 2 + BESIDE - Math.abs(dz * ax - dx * az));
+    if (out < -0.5 || inside < -1.5 * cell) continue;
+    data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, Math.min(inside, 0.4) * UNITS);
+    // Feet count as far as the wind piles snow along a wall. Grass so near a wall does not show them (`path` in ground.ts).
+    if (inside < 0 || data[i * 4 + 2]! <= -WALL * UNITS) continue;
     // Feet share a number with the curbs, which need it near a road. There the wall counts as far away instead.
     if (data[i * 4 + 3]! <= 0 || data[i * 4]! < -CURBS * UNITS) data[i * 4 + 3] = -UNITS;
     else if (data[i * 4 + 2]! >= -WALL * UNITS) data[i * 4 + 2] = -WALL * UNITS;
