@@ -3,6 +3,7 @@ entrance cube, the dark blue mirror box of CCIT, and ICT with its silver blades.
 import math
 
 from kit import city
+from kit.openings import doors_on
 
 BROWN, PALE, STONE, CONCRETE = "precast#a48b7b", "precast#cdb9a6", "precast#8d877f", "precast#bfbcb4"
 SILVER, WHITE, DARK, GOLD, PURPLE, RED = "metal#bfc3c8", "metal#e2e5e4", "metal#262c33", "metal#dda62e", "metal#5b5566", "metal#a93a33"
@@ -58,11 +59,15 @@ def ribs(cell, base=None, share=0.45):
             continue
         joint, sheet = floor.rows(0.12, None)
         joint.fill(DARK if b.level == 0 else BROWN)
+        # A public door takes the place of the windows and ribs that it would cut in two.
+        doors = [u for u, v in doors_on(wall) if floor.v0 < v + 1 < floor.v1]
+        taken = lambda u, half: any(abs(u - d) < 1.25 + half for d in doors)
         # Neighbouring half bays without a window are one sheet.
         windows = set()
         for i in range(n):
             pick = b.chance(wall.points[0][0], left + i * 7.3, k)
             windows |= {2 * i, 2 * i + 1} if pick < share else {2 * i + 1} if pick < share + 0.12 else set()
+        windows = {j for j in windows if not taken(left + (j + 0.5) * s / 2, 0.55)}
         row, blank = [], 0
         for j in range(2 * n):
             if j in windows:
@@ -85,6 +90,8 @@ def ribs(cell, base=None, share=0.45):
                 if u > left + w - 0.1:
                     continue
                 u = max(u, left + 0.16)
+                if taken(u, 0.15):
+                    continue
                 if seen(wall, u, floor.v0 + 0.5) and seen(wall, u, floor.v1 - 0.5):
                     rib(wall, u, floor.v0 - 0.3, floor.v1 + 0.02)
                     if k == 3:

@@ -56,6 +56,18 @@ def lower(building):
         building.mesh.faces = faces
 
 
+def doors_on(wall):
+    """The public doors in a straight wall, as (u, v) of the middle of their sill, for buildings that keep windows clear of them."""
+    (x, z), (nx, nz) = wall.points[0], wall.normals[0]
+    out = []
+    for o in json.loads(FILE.read_text()) if FILE.exists() else []:
+        dx, dz = o["x"] - x, o["z"] - z
+        u = dx * nz - dz * nx
+        if o["kind"] == "door" and abs(dx * nx + dz * nz) < 0.7 and 0 < u < wall.width and o["ax"] * nx + o["az"] * nz > 0.9:
+            out.append((u, o["y"] - wall.base))
+    return out
+
+
 def _holes(building):
     """The openings in this building."""
     rows = json.loads(FILE.read_text()) if FILE.exists() else []

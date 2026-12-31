@@ -166,6 +166,15 @@ def test_the_wall_reaches_the_frame_on_all_sides(cut):
     assert all(newell(f[1])[0][1] < 0 for f in head)
 
 
+def test_a_building_finds_the_doors_in_its_wall(tmp_path, monkeypatch):
+    file = tmp_path / "openings.json"
+    others = [{**DOOR, "x": 7}, {**DOOR, "z": 2}, {**DOOR, "az": -1}, {**DOOR, "kind": "passage"}]
+    file.write_text(json.dumps([DOOR, *others]))
+    monkeypatch.setattr(openings, "FILE", file)
+    wall = SimpleNamespace(points=[(-2, 0), (5, 0)], normals=[(0, 1)], width=7, base=-1)
+    assert openings.doors_on(wall) == [(2, 1)]
+
+
 def test_a_wall_of_many_boards_is_cut_at_once(cut):
     boards = [face("wood#aa8866", [(-5, i / 20, 0), (5, i / 20, 0), (5, i / 20 + 0.05, 0), (-5, i / 20 + 0.05, 0)]) for i in range(-20, 120)]
     _, doors = cut(boards)
