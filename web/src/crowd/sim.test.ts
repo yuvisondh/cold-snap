@@ -57,6 +57,27 @@ describe("people on campus", () => {
     expect(share.friends).toBeGreaterThan(0.4);
   }, 120_000);
 
+  it("come out of a door one after the other, and nobody is seen behind it", () => {
+    const seen = new Set<Person>(), waited = new Set<Person>();
+    const behind: string[] = [];
+    for (const [, x, z] of PLACES) for (const seed of [5, 6]) {
+      const crowd = stage(250, seed);
+      run(crowd, sceneAt("2026-10-07T10:50:30-06:00", x, z, 250), 40, () => {}, () => {
+        for (const p of crowd.people) {
+          if (!p.track || p.s >= 0) {
+            if (waited.has(p) && p.shown) seen.add(p);
+            continue;
+          }
+          waited.add(p);
+          if (p.shown) behind.push(`${p.pose.x.toFixed(1)}, ${p.pose.z.toFixed(1)}`);
+        }
+      });
+    }
+    expect(waited.size).toBeGreaterThan(20);
+    expect(seen.size).toBeGreaterThan(waited.size * 0.8);
+    expect([...new Set(behind)]).toEqual([]);
+  }, 120_000);
+
   it.each([["bare ground", 0, 1.25, 1.65], ["snow", 0.1, 0.95, 1.25]] as const)("plants feet on %s, with steps of a natural length", (_, snowDepth, shortest, longest) => {
     const crowd = stage(80);
     const bones = new Float32Array(POSE);

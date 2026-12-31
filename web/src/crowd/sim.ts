@@ -61,6 +61,7 @@ export interface Person {
   row: number;
   figure: Figure;
   pose: Pose;
+  /** Not yet for whoever comes out of a door behind their friends. */
   shown: boolean;
   /** 0 to 1 number that never changes. */
   seed: number;
@@ -207,6 +208,7 @@ export class Crowd {
       if (p.track) this.walk(p, scene);
       else this.stand(p, scene, moment);
       this.move(p, scene);
+      p.shown ||= p.s >= 0;
     }
   }
 
@@ -349,6 +351,7 @@ export class Crowd {
       this.send(p, track, s, "vanish");
       // Side by side where there is room, else one after the other: through a door, for example.
       p.s = s - (this.tight(p) ? rank * 0.95 : Math.floor(rank / 2) + rank * 0.12);
+      p.shown = p.s >= 0;
       p.lane = this.laneFor(p);
       p.v = p.pace;
       p.pose.phase = step + rank * (0.3 + this.random() * 0.2);
