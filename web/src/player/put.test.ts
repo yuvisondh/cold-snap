@@ -1,6 +1,7 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Search } from "./put";
+import { CAMPUS } from "../world/world";
 import { floors, site } from "./site.testkit";
 import { campus, roofs } from "./walkers.testkit";
 
@@ -40,6 +41,16 @@ test("nobody is put into a closed yard, and in an open one everybody stays where
   expect(x).toBeGreaterThan(3.2);
   expect(Math.abs(z)).toBeLessThan(1);
   expect((await search(1.2))(2.5).nearest(0, () => 0)).toEqual([2.5, 0]);
+});
+
+test("nobody is put down beyond the end of the campus", async () => {
+  const end = CAMPUS.maxX - 4;
+  const { walker } = await campus({ bare: true, heightAt: () => 0, solids: [wall(1.2, 60, end - 0.4, 0)] });
+  // The nearest free spot is outside, and from there the first step would lead back through the wall.
+  walker.place(end + 2, 0);
+  expect(walker.x).toBeLessThan(end - 1);
+  walker.step({ angle: 0, push: 0, pace: 0, jump: false }, { speed: 1, sprint: true });
+  expect(walker.x).toBeLessThan(end - 1);
 });
 
 test.each([0, 0.2])("whoever is put down on open ground stands exactly there, with %s m of snow", async (snow) => {

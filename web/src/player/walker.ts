@@ -465,6 +465,7 @@ export class Walker {
           const px = x + EAST[Math.floor((i / 12) * 256)]! * ring * 0.4;
           const pz = z + SOUTH[Math.floor((i / 12) * 256)]! * ring * 0.4;
           if (sameRoom && (footing.floorAt(px, pz, level) === null || footing.wallBetween?.(x, z, px, pz, level))) continue;
+          if (!onCampus(px, pz)) continue;
           const py = this.standAt(px, pz, y);
           obstacles.indoors = footing.floorAt(px, pz, py) !== null;
           if (!obstacles.blocked(px, py, pz)) return [px, pz, y];
@@ -474,6 +475,10 @@ export class Walker {
     return [x, z, y];
   }
 }
+
+/** Whether people can walk here: the campus ends a few metres before the ground does. */
+export const onCampus = (x: number, z: number): boolean =>
+  x >= CAMPUS.minX + EDGE && x <= CAMPUS.maxX - EDGE && z >= CAMPUS.minZ + EDGE && z <= CAMPUS.maxZ - EDGE;
 
 /** Whether the wall of a room stops somebody outdoors at height y. Some paths lead below a room, whose floor is then higher than anybody can step. */
 export function inTheWay({ y1, y2 }: RoomWall, y: number): boolean {

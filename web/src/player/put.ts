@@ -1,5 +1,5 @@
 import type { Obstacles } from "./obstacles";
-import { inTheWay, PERSON, type Footing } from "./walker";
+import { inTheWay, onCampus, PERSON, type Footing } from "./walker";
 
 /** Metres between two places looked at. No wall fits between two of them unnoticed. */
 const STRIDE = 0.45;
@@ -111,7 +111,7 @@ export class Search {
   private fits(x: number, y: number, z: number): boolean {
     if (this.left <= 0) return false;
     this.left--;
-    if (this.footing.floorAt(x, z, y) !== null || this.obstacles.blocked(x, y, z)) return false;
+    if (!onCampus(x, z) || this.footing.floorAt(x, z, y) !== null || this.obstacles.blocked(x, y, z)) return false;
     // Where no rooms are modelled people stand between the walls of a building.
     return this.footing.roofedAt(x, z) || this.open({ x, y, z }) || !this.inHollow(x, y, z);
   }
@@ -122,6 +122,7 @@ export class Search {
     const [x, z] = [this.x + a * STRIDE, this.z + b * STRIDE];
     if (this.left <= 0 || Math.hypot(a, b) * STRIDE > LOADED) return null;
     this.left--;
+    if (!onCampus(x, z)) return null;
     if (footing.wallBetween?.(from.x, from.z, x, z, from.y)) return null;
     const y = footing.floorAt(x, z, from.y) ?? Math.max(footing.heightAt(x, z), obstacles.deckUnder(x, from.y, z, PERSON.step));
     // `deckUnder` begins to look a step up, so what seems to be exactly that high may be higher: a bench.
