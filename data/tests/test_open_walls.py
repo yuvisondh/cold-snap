@@ -231,3 +231,35 @@ def test_two_walls_that_meet_leave_no_gap(name, door, spot, eyes, top, near_mode
                     if far > 0 and -1e-6 <= part <= 1 + 1e-6:
                         seen = min(seen, far)
             assert (seen - 1) * math.hypot(dx, dy) < 1, (height, right, aside)
+
+
+def test_no_sky_shows_round_the_lower_door_from_below(near_model):
+    """The terrace wall of the streets is hollow and stands before the frame. Whoever looks up from 50 cm over the sill,
+    as the camera behind a walker does, must meet the front of something, over the door and in the corner beside it."""
+    building = near_model("PF")
+    o = next(o for o in openings._holes(building) if (o["x"], o["z"]) == (92.87, 73.46))
+    openings.cut(building)
+    decks = [points if openings.newell(points)[0][0] * n[0] + openings.newell(points)[0][2] * n[2] > 0 else points[::-1] for points, n in deck_walls()]
+    rings = [[(*openings._local(o, p[0], p[2]), p[1] - o["y"]) for p in points] for points in [*(f[1] for f in building.mesh.faces), *decks]]
+    rings.append([(-FRAME, 0.05, 0), (FRAME, 0.05, 0), (FRAME, 0.05, 2.5), (-FRAME, 0.05, 2.5)])
+    near = lambda ring: all(min(p[k] for p in ring) < b and max(p[k] for p in ring) > a for k, (a, b) in enumerate(((-3, 4), (-3, 3), (0, 4))))
+    minus, dot = lambda a, b: [p - q for p, q in zip(a, b)], lambda a, b: sum(p * q for p, q in zip(a, b))
+    cross = lambda a, b: (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    fans = [(r[0], minus(r[k], r[0]), minus(r[k + 1], r[0])) for r in rings if near(r) for k in range(1, len(r) - 1)]
+
+    def met(eye, spot):
+        way = minus(spot, eye)
+        for a, e, f in fans:
+            back = cross(e, f)  # Right, outwards and up turn the other way round than x, y and z.
+            facing, size = dot(back, way), dot(back, back)
+            if facing > 1e-9:
+                far = dot(back, minus(a, eye)) / facing
+                p = minus([q + w * far for q, w in zip(eye, way)], a)
+                u, v = dot(cross(p, f), back) / size, dot(cross(e, p), back) / size
+                if 0 < far < 1.6 and min(u, v, 1 - u - v) >= -1e-6:
+                    return True
+        return False
+    over = [(u / 20, n, 2.5) for u in range(-23, 24) for n in (0.07, 0.12, 0.17) if n < 0.12 + u / 20 * 0.055]
+    beside = [(1.3 + k * 0.05, 0.1, 1.2 + s * 0.02) for k in range(8) for s in range(16)]
+    for name, spots in (("over", over), ("beside", beside)):
+        assert [(eye, s) for eye in ((-1, 1.5, 0.5), (0.5, 1.2, 0.5), (0.5, 2.5, 0.5)) for s in spots if not met(eye, s)] == [], name
