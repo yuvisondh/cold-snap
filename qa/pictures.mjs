@@ -3,7 +3,7 @@
  *   npx vite build && node qa/pictures.mjs [ids, or "all"] [july|snow] [folder] [list.json]
  * Without a folder they go to web/public/pictures/<id>-<july|snow>.webp, 480 x 360. The two `wide` ones are for the first page:
  * web/public/start/<id>-<july|snow>.webp, 840 x 360. With a folder, larger JPEGs to judge by.
- * Nobody walks or drives in them, so nothing hides a door.
+ * Nobody walks or drives in them, so nothing hides a door, except the `people` of a view: [x, z, heading, walk] for each.
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { preview } from "vite";
@@ -25,11 +25,11 @@ try {
   page.on("pageerror", (e) => problems.add(String(e).slice(0, 300)));
   page.on("console", (m) => m.type() === "error" && problems.add(m.text().slice(0, 300)));
   let modules = "";
-  for (const { id, season, at, look, fov, time, also, wide } of shots) {
+  for (const { id, season, at, look, fov, time, also, wide, people } of shots) {
     await page.setViewportSize(wide ? { width: 1260, height: 540 } : { width: 960, height: 720 });
     const view = `at=${at}&look=${look}&time=${time}&weather=${season === "snow" ? "cold" : "clear"}`;
     // The station is drawn by the module that runs the trains.
-    const needs = ["weather,buildings,interiors,streets,dressing,nature,distance", also].filter(Boolean).join();
+    const needs = ["weather,buildings,interiors,streets,dressing,nature,distance", also, people && `crowd&people=line,${season === "snow" ? "deep" : "warm"},walk,1,1,0,${people.length}`].filter(Boolean).join();
     if (needs !== modules) await page.goto(`http://localhost:${server.httpServer.address().port}/?only=${needs}&${view}`);
     else await page.evaluate((o) => window.show(o), view);
     modules = needs;
@@ -38,6 +38,18 @@ try {
       Object.defineProperty(window.world.camera, "fov", { configurable: true, get: () => degrees, set: () => {} });
       window.world.camera.updateProjectionMatrix();
     }, fov);
+    // The line-up of the crowd, with everybody moved to a place of their own.
+    if (people) await page.evaluate((places) => {
+      const { world, crowd } = window, draw = crowd.update.bind(crowd);
+      crowd.update = (all) => {
+        all.forEach(({ pose, seed }, i) => {
+          const [x, z, heading] = places[i], snow = world.snowAt(x, z);
+          pose.snow = Math.min(snow * 0.55, 0.15);
+          Object.assign(pose, { x, z, heading, y: world.heightAt(x, z) + snow - pose.snow, phase: seed });
+        });
+        draw(all);
+      };
+    }, people);
     if (!(await settled(page, 20000))) console.log(`${id} ${season}: still loading after 20 s`);
     const image = sharp(await page.screenshot({ type: "png", timeout: 60000 }));
     const { size } = await (folder ? image.jpeg({ quality: 86 }).toFile(`${folder}/${id}-${season}.jpg`)
