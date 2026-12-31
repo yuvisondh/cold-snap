@@ -81,9 +81,16 @@ FACES = [
     ("EDT", -0.16, (225.24, 86.3), (230.3, 95.27), 0.31), ("TFDL", 1.36, (-31.99, 44.55), (-26.4, 57.96), 0.45),
     ("CHC", 0.63, (11.1, 128.45), (17.03, 125.09), 0.33), ("CHC", 4.29, (11.1, 128.45), (17.03, 125.09), 0.33),
     ("CHC", 4.29, (17.95, 125.08), (19.55, 124.17), 0.33),
+    # The round stair tower of Kinesiology A, where the hall would go on through the wall
+    ("KNA", 0.72, (-282.87, 171.96), (-283.79, 175.2), 0.3), ("KNA", 0.72, (-283.79, 175.2), (-285.54, 176.06), 0.3),
 ]
 """Walls of building models that stand further in than the City's outline: place, floor, the wall with the open air to its left
 for somebody who walks along it, and how far behind it the rooms end."""
+NARROW = [
+    # Kinesiology A: the round stair tower at the east end, between its wall and the lift
+    ("KNA", [(-287.5, 170.64), (-287.1, 170.45), (-286.42, 170.4), (-284.43, 171.04), (-283.73, 172.06), (-284.3, 174.11), (-285.09, 174.81)], 0.75),
+]
+"""Flights and landings with less room than usual: place, their walking line, half their width."""
 LOW_LOBBIES = {"PP": 2.5}
 """Height of such a hall under a roof of the building model that lies lower than a usual ceiling."""
 SAME = 0.25
@@ -576,6 +583,9 @@ def lay_floors(graph, nodes, edges, y, inner, deep, through):
     leads_out = {d["node"] for _, d in doors}
 
     def half(e):
+        for place, line, wide in NARROW:
+            if e["place"] == place and all(LineString(line).distance(Point(nodes[n][:2])) < 0.05 for n in (e["a"], e["b"])):
+                return wide
         if e["kind"] == "stairs":
             return WIDE if e["m"] < 1.5 else STAIR
         dead = any(len(near[n]) == 1 and n not in leads_out for n in (e["a"], e["b"]))
