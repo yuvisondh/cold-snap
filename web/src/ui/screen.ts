@@ -249,7 +249,7 @@ function fill(face: Face | null): void {
   root.dataset.face = face?.name ?? "";
   root.dataset.full = String(!!face?.full);
   surface.dataset.sheet = String(!!face?.title);
-  surface.dataset.side = face?.side ?? "left";
+  surface.dataset.side = face?.full ? "full" : face?.side ?? "left";
   pill.row.hidden = !face?.pill;
   replace(slot,
     face?.title && h("div", { class: "top" }, h("h2", { tabIndex: -1 }, face.title), iconButton("Close", "close", { onclick: close })),

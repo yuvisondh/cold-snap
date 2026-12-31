@@ -3,7 +3,7 @@ import type { Cue } from "./cues";
 import { h, icon, iconButton, redraw, type Icon } from "./dom";
 import { due, metres, minutes, percent, walk } from "./format";
 import { press } from "./look/parts";
-import { kindOf, picture } from "./pictures";
+import { kindOf, shot } from "./pictures";
 import { letters, type Hit, type Spot } from "./search";
 
 /*
@@ -48,7 +48,7 @@ export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
   return h("div", { class: "places" }, ...found.slice(0, 4).map((hit) => {
     const { spot } = hit;
     return h("button", { type: "button", class: "card", title: spot.name, "data-kind": kindOf(spot), onclick: () => pick(hit) },
-      h("img", { src: picture(spot.id), alt: "", decoding: "async" }), code(spot.id), h("b", { class: "title", "data-name": "" }, known(hit, found)), h("span", { class: "fact", "data-to": spot.id }));
+      shot(spot.id), code(spot.id), h("b", { class: "title", "data-name": "" }, known(hit, found)), h("span", { class: "fact", "data-to": spot.id }));
   }));
 }
 
@@ -70,7 +70,7 @@ export const told = (name: string, room: string | null, route: Route, longer = 0
 /** A place as its picture, with the name and the minutes on it. */
 const heading = (spot: Spot, title: string, value: string) => {
   const words = h("h2", { class: "title panel", "data-name": "" }, title);
-  return h("div", { class: "heading shot", "data-kind": kindOf(spot) }, h("img", { src: picture(spot.id), alt: "", decoding: "async" }), words, h("span", { class: "figure loud" }, value));
+  return h("div", { class: "heading shot", "data-kind": kindOf(spot) }, shot(spot.id), words, h("span", { class: "figure loud" }, value));
 };
 
 export const place = ({ spot, room, seconds, route, longer, trains, now, go, more }: {

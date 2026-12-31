@@ -8,7 +8,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 test("the drawing shows every key that does something, and no other", () => {
   const moving = read("../player/controls.ts").match(/\(Key\[([A-Z]+)\]\|Arrow\\w\+\|Space\|Shift\\w\+\)/)![1]!;
-  const page = read("./screen.ts").match(/const KEYS[^=]*= \{([^}]*)\}/)![1]!;
+  const page = read("./screen.ts").match(/const KEYS: .*?> = \{(.*)\};/)![1]!;
   const letters = [...page.matchAll(/(?:^|, )\s*"?([a-z/])"?: /g)].map((m) => m[1]!.toUpperCase());
   expect(letters.length).toBeGreaterThan(4);
   expect(Object.keys(USED).sort()).toEqual([...moving, "Shift", "Space", ...letters].sort());

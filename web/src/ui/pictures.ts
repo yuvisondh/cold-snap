@@ -1,3 +1,4 @@
+import { h } from "./dom";
 import type { Kind } from "./look/parts";
 import type { Spot } from "./search";
 import { outside } from "./state";
@@ -7,6 +8,8 @@ import { isSnowy } from "./words";
 export type Season = "july" | "snow";
 export const season = (): Season => { const weather = outside(); return weather && isSnowy(weather) ? "snow" : "july"; };
 export const picture = (id: string, when: Season = season()): string => `/pictures/${id}-${when}.webp`;
+/** The same as an element. What it shows stands beside it in words, and without a connection those have to do. */
+export const shot = (id: string): HTMLImageElement => h("img", { src: picture(id), alt: "", decoding: "async", onerror: (e: Event) => (e.currentTarget as Element).remove() });
 
 const BY_USE: Record<Spot["use"], Kind | undefined> = {
   library: "words", arts: "making", residence: "home", athletics: "body", food: "people", services: "making", academic: "words", transit: undefined,

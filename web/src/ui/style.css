@@ -79,7 +79,7 @@
 .name .over { color: var(--cream); font-size: 1.1875rem; }
 .choices { z-index: 4; right: var(--side); bottom: max(clamp(1rem, 6cqh, 2.75rem), env(safe-area-inset-bottom)); max-width: 62rem; display: flex; gap: 1rem; pointer-events: auto; }
 /* They step back while a panel is open. Weather and sound are small and leave them their place. */
-#ui[data-away="false"]:not([data-face="weather"], [data-face="sound"], [data-face="problem"]) > .choices { opacity: 0; visibility: hidden; }
+#ui[data-away="false"]:not([data-face="weather"], [data-face="sound"], [data-face="problem"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
 /* Nothing runs yet that could be paused. */
 #ui[data-view="start"] .row .pause { display: none; }
 .entry { flex: 1; min-width: 0; height: clamp(6.5rem, 27cqh, 13rem); padding: 1rem 1.25rem 1.1rem; }
@@ -98,11 +98,11 @@
   #ui[data-view="start"] .row { top: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); }
   .choices { bottom: var(--rest); flex-direction: column; gap: 0.75rem; }
   .entry, .entry.first { flex: none; height: clamp(6.25rem, 17cqh, 9.5rem); }
+  .enter { display: none; }
   #ui[data-view="start"][data-away="false"] > .choices { opacity: 0; visibility: hidden; }
-  #ui[data-view="start"] #surface:not([data-side="middle"]) { top: auto; bottom: var(--rest); max-height: calc(100cqh - var(--rest) - 1rem); }
+  #ui[data-view="start"] #surface:is([data-side="left"], [data-side="right"]) { top: auto; bottom: var(--rest); max-height: calc(100cqh - var(--rest) - 1rem); }
   /* The keyboard comes up from below, so the field stands at the top. */
-  #ui[data-view="start"][data-face="search"] #surface { top: var(--head); bottom: auto; }
-  #ui[data-view="start"][data-away="false"]:not([data-face="weather"], [data-face="sound"], [data-face="problem"]) > .name { opacity: 0; visibility: hidden; }
+  #ui[data-view="start"][data-face="search"] #surface[data-side] { top: var(--head); bottom: auto; }
 }
 
 /* ---- The surface ---- */
@@ -294,7 +294,7 @@ ol.lines [aria-current] { font-weight: 700; }
 #ui[data-full="true"] #surface { inset: 0; width: auto; max-width: none; max-height: none; translate: none; border-radius: 0; }
 #ui[data-full="true"] .face { flex: 1; padding: 0; }
 #ui[data-full="true"] .face > :first-child { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#ui[data-full="true"][data-away="false"] :is(.row, .plate, .hints, .choices) { opacity: 0; visibility: hidden; transition: none; }
+#ui[data-full="true"][data-away="false"] :is(.row, .plate, .hints, .name, .choices) { opacity: 0; visibility: hidden; transition: none; }
 body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) { display: none; }
 
 /* ---- Longer panels, which people open ---- */
@@ -366,7 +366,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
   .hints { right: var(--edge); justify-content: space-between; gap: 0.6rem; }
   /* The map and the pause have their icons in the row. */
   .hints > span:nth-child(n + 4) { display: none; }
-  #ui #surface:not([data-side="middle"]) { left: var(--edge); right: var(--edge); width: auto; max-width: none; }
+  #ui #surface:is([data-side="left"], [data-side="right"]) { left: var(--edge); right: var(--edge); width: auto; max-width: none; }
   .kinds { display: grid; grid-template-columns: repeat(4, 1fr); }
   .kinds > :is(label, button) { width: auto; }
   .volume { width: auto; }

@@ -12,7 +12,7 @@ import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,tablet,laptop,text"] = process.argv.slice(2);
 /** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. */
-const SIZES = { phone: [390, 844], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1440, 900], low: [1280, 720], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
+const SIZES = { phone: [375, 812], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
 
 const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state: "attached", timeout: 15000 });
 const press = (p, name) => p.locator("#surface").getByRole("button", { name, exact: true }).click();
@@ -375,6 +375,7 @@ function audit() {
     for (const other of [".row", ".hints"]) if (meets(r, box(other))) problems.push(`${name} touches ${other}`);
     if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} leaves the screen`);
   }
+  if (ui.dataset.full === "true" && (surface.width < innerWidth || surface.height < innerHeight)) problems.push(`a page of its own that leaves ${innerWidth - surface.width}x${innerHeight - surface.height} open`);
   // Whoever answers must see the question.
   const asked = document.querySelector("#surface #asked"), pane = document.querySelector("#surface .face")?.getBoundingClientRect();
   if (asked && shows) for (const e of [asked, document.querySelector("#surface .answer")]) {
