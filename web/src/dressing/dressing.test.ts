@@ -116,6 +116,23 @@ describe("things", () => {
     expect(bad.map((t) => `${t.k} ${t.x},${t.z}`)).toEqual([]);
   });
 
+  it("let people round the edge of an open leaf", () => {
+    // A leaf stands open with its edge 1.23 m out of the wall and 1.17 m aside, and a body is 0.56 m wide.
+    const edges = json<{ kind: string; id: number; x: number; z: number; ax: number; az: number; inwards?: boolean }[]>("osm/openings.json")
+      .filter((o) => o.kind === "door" && !o.inwards)
+      .flatMap((o) => [-1.17, 1.17].map((s) => ({ id: o.id, x: o.x + o.ax * 1.23 - o.az * s, z: o.z + o.az * 1.23 + o.ax * s })));
+    const bad = solid.filter((t) => t.y === undefined).flatMap((t) => {
+      const [kind, turn] = [KINDS[t.k]!, turnOf(t.h)];
+      const [w, , d] = kind.box?.(t) ?? [0, 0, 0];
+      return edges.filter(({ x, z }) => {
+        const [dx, dz] = [x - t.x, z - t.z];
+        const [u, v] = [Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)) - w / 2, Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) - d / 2];
+        return Math.hypot(Math.max(u, 0), Math.max(v, 0)) - (kind.box ? 0 : (kind.post?.(t) ?? 0)) < 0.6;
+      }).map(({ id }) => `${t.k} ${t.x},${t.z} at door ${id}`);
+    });
+    expect(bad).toEqual([]);
+  });
+
   it("stand on the floor of every way cut into the ground", () => {
     expect(mapped.ramps.length).toBe(13);
     const ground = new Heights(frame, lifted(), new Uint8Array(0), 4);

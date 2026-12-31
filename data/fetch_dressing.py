@@ -16,7 +16,7 @@ import requests
 import shapely
 from shapely import STRtree, make_valid
 from shapely.affinity import rotate
-from shapely.geometry import LineString, Point, Polygon, box
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, box
 from shapely.ops import nearest_points, unary_union
 
 import dressing_places as studied
@@ -117,6 +117,10 @@ def ground(parts):
 # The part people really walk around in; things placed by rule stay inside it.
 CORE = box(-560, -420, 420, 420)
 TALL = ("elm", "poplar", "aspen", "birch", "crabapple", "spruce", "bluespruce", "pine")
+# Where the edge of an open leaf stands: metres out of the wall and to the side.
+LEAF = 1.23, 1.17
+# How wide and deep things are drawn in web/src/dressing/things.ts, in metres.
+FRONT = {"bin": (0.6, 0.6), "grit": (0.95, 0.68), "planter": (1.1, 1.1), "tub": (1.1, 1.1), "ash": (0.36, 0.3), "shovel": (0.4, 0.2)}
 SEATS = ("bench", "bench_back", "bench_concrete", "block_bench", "platform", "deck_bench")
 
 
@@ -173,6 +177,8 @@ class Site:
             a = math.radians(e["facing"])
             self.busy += [(e["wall"][0] + math.sin(a) * d, e["wall"][1] - math.cos(a) * d, 1.0) for d in (0.6, 1.8, 3)]
         self.busy += studied.STUDIED
+        self.leaves = MultiPoint([(d["x"] + d["ax"] * LEAF[0] - d["az"] * side, d["z"] + d["az"] * LEAF[0] + d["ax"] * side)
+                                  for d in read("osm/openings.json") if d["kind"] == "door" and not d.get("inwards") for side in (-LEAF[1], LEAF[1])])
         self.out = []
 
     def free(self, x, z, r, way=0.85, walls=0.05):
@@ -182,6 +188,12 @@ class Site:
         if shapely.dwithin(self.road, p, r) or shapely.dwithin(self.water, p, r) or shapely.dwithin(self.built, p, r + walls):
             return False
         return not (len(self.tree.query(p, predicate="dwithin", distance=r + way)) or len(self.plants.query(p, predicate="dwithin", distance=r + 0.5)))
+
+    def round_leaf(self, kind, x, z, r, heading, colour=None):
+        """Whether people get round the edge of an open leaf beside this thing: a body is 0.56 m wide."""
+        wide, deep = (0.56 * (4 if colour == "black" else 3), 0.6) if kind == "bins" else FRONT.get(kind, (2 * r, 2 * r))
+        shape = rotate(box(x - wide / 2, z - deep / 2, x + wide / 2, z + deep / 2), heading, origin=(x, z))
+        return shape.distance(self.leaves) >= 0.65
 
     def facing(self, x, z):
         p = Point(x, z)
@@ -195,8 +207,11 @@ class Site:
             for a in range(12 if step else 1):
                 px, pz = x + step * 0.4 * math.cos(a * math.pi / 6), z + step * 0.4 * math.sin(a * math.pi / 6)
                 if self.free(px, pz, r, way):
+                    turned = self.facing(px, pz) if heading is None else heading
+                    if not self.round_leaf(kind, px, pz, r, turned, extra.get("c")):
+                        continue
                     self.busy.append((px, pz, r))
-                    return self.add(kind, px, pz, self.facing(px, pz) if heading is None else heading, **extra)
+                    return self.add(kind, px, pz, turned, **extra)
         return None
 
     def add(self, kind, x, z, heading, **extra):
