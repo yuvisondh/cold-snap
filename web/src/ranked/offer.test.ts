@@ -51,8 +51,16 @@ zqgarden
     for (const text of ["purple zqcarpet store upstairs", "purple zqfloor zqlamp beside a zqlamp", "purple zqcarpet store beside zqtv"]) expect([text, inside(text)]).toEqual([text, null]);
     // Neither is inside the other: they share the word in the middle.
     expect(inside("purple zqfloor zqlamp zqshade upstairs")).toBe(null);
-    // Words that say nothing do not make an answer longer.
+    // Words that say nothing change nothing, wherever they stand.
     expect(inside("purple zqstuff the zqlamp upstairs")).toBe("zqlamp");
+    expect(inside("purple the zqfloor zqlamp the upstairs")).toBe("zqfloor zqlamp");
+  });
+
+  test("an answer that is an empty word elsewhere is not part of its neighbour", () => {
+    const other = marker(readList("made-up", "question: Name a zqthing\ntype: Home\ndrop: zqstuff\n[common]\nzqlamp\nzqstuff\n"));
+    expect(other("zqstuff").state).toBe("right");
+    expect(other("purple zqstuff upstairs").inside).toBe("zqstuff");
+    expect(other("purple zqstuff zqlamp upstairs")).toMatchObject({ state: "unsure", inside: null }); // two beside each other
   });
 
   test("never with a no in it", () => {

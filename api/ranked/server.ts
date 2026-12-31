@@ -151,7 +151,9 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
       const mine = last.results.find((row) => row.day === round.day);
       if (!mine) return { place: null, together: null };
       results = round.clock ? mine.clock : mine.noClock;
-      if (last.made < placed) [together, more] = [null, 1];
+      if (last.made < placed) more = 1;
+      // An older board does not know this player's last answer: it shows them with fewer points, or not at all.
+      if (last.made < Math.max(placed, ...round.doors.map((door) => (door?.answer ? door.ended! : 0)))) together = null;
       else together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
     }
     return { place: counts ? { place: ahead(results, points, seconds, round.clock) + 1, players: results.length + more } : null, together };

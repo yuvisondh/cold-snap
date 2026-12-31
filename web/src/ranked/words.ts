@@ -111,7 +111,7 @@ export function marker(key: Key): (typed: string) => Mark {
   interface Span { from: number; to: number }
   interface Found extends Span { k: string; entry: string; ok: boolean }
   const within = (one: Span, other: Span): boolean => one.from >= other.from && one.to <= other.to;
-  /** The answers that stand in these words, right or wrong, one word or several together, and where. Empty words around one are no part of it. */
+  /** The answers that stand in these words, right or wrong, one word or several together, and where. Empty words around one are no part of it, because an empty word may be an answer itself. */
   function answersIn(all: string[]): Found[] {
     const found: Found[] = [];
     for (let long = 1; long <= all.length; long++) {

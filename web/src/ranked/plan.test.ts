@@ -106,6 +106,12 @@ describe("putting days together", () => {
     expect((await store.used()).map(({ day, list }) => `${day} ${list}`).sort()).toEqual(once.plans.flatMap(({ day, questions }) => questions.map(({ list }) => `${day} ${list}`)).sort());
   });
 
+  test("the type with the hardest list chooses first", async () => {
+    // Nature 1, 2, Making 3, 4, Body 5, 6 and Home 11, 12. If Nature chose first, 1 would take 4, and 3 could go neither with 1 nor with 12.
+    const { plans, missing } = await planAhead(memoryStore(), some(2), MONDAY, 2, [[1, 3], [3, 12], [5, 12]]);
+    expect([plans.map(({ questions }) => numbers(questions).filter((list) => list < 7 || list > 10)), missing]).toEqual([[[2, 3, 5, 11], [1, 4, 6, 12]], []]);
+  });
+
   test("a new list goes before one that was played, even if another one has to step aside for it", async () => {
     const store = memoryStore(), lists = some(2);
     // 1 and 2 are Nature, 11 and 12 are Home. 12 has been played, and 11 must not meet 1.

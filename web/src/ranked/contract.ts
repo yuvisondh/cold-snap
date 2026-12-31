@@ -116,7 +116,7 @@ export interface Round {
   points: number;
   /** Among players with the same clock setting: those on the last board, and this player. null until as many doors are done as count; the last one can only better it. */
   place: { place: number; players: number } | null;
-  /** null as long as `place` is, and until the next board after that. */
+  /** null as long as `place` is, and until the next board after that. After another answer null again, until a board knows it, too. */
   together: Together | null;
 }
 
