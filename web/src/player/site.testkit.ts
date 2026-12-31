@@ -46,11 +46,14 @@ export const heightAt = streets.heights.heightAt;
 // The stones of the tracks lie in a trench of the drawn ground.
 const land = terrain.heightAt.bind(terrain);
 const { north, south, crossovers } = redLine(land);
-const solids = [
+const lasting = [
   boxes(kerbs.blocks), boxes(dressing.blocks), ...solidsOf(plan, things),
   new Mesh(plazaGeometry()), new Mesh(buildStation(heightAt, "laptop").solid.surfaceGeometry()),
   ...trackPieces(north, south, crossovers, land, "laptop").map(({ ballast }) => new Mesh(ballast.surfaceGeometry())),
 ];
+
+/** Everything solid at a time of the year. Salt boxes stand at doors in winter, chairs and tables on the plazas in the warm months. */
+const solidsIn = (when: "winter" | "warm") => [...lasting, boxes(dressing.out[when].blocks)];
 
 /** Ploughed snow: x, z and radius. */
 export const heaps = [...city.heaps, ...mapped.heaps];
@@ -66,7 +69,7 @@ export async function site(snow: number) {
   const heaped = (x: number, z: number) => heightAt(x, z) + heapHere(x, z);
   /** Top of whatever covers the ground. */
   const topAt = (x: number, z: number) => heightAt(x, z) + Math.max(snowAt(x, z), heapHere(x, z));
-  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: heapHere, solids, posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt, walls });
+  const { walker, obstacles, footing } = await campus({ heightAt: heaped, heapAt: heapHere, solids: solidsIn(snow ? "winter" : "warm"), posts: [...kerbs.posts, ...dressing.posts], interiors: true, floorAt: floors.floorAt, walls });
   footing.snowAt = snowAt;
   footing.surveyAt = land;
   const camera = new PerspectiveCamera(54, 16 / 9, 0.1, 6000);
