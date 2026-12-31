@@ -65,7 +65,12 @@ export interface World {
   settings: Settings;
   /** Set by ui to preview a route or building from the air. Second writer: player sets it to null when the flight ends. */
   flyover: Route | Place | null;
-  /** True while a full panel or a countdown needs the person to stand still. Owner: ui. */
+  /**
+   * The campus as it is shown behind the first page: seen from `at` (x, z, metres above the ground) towards `look` (x, metres
+   * above the ground, z). `share` goes from 1 to 0 while the camera flies from there to the person. Owner: ui.
+   */
+  opening: { at: number[]; look: number[]; share: number } | null;
+  /** The whole campus stands still. Owner: ui. */
   paused: boolean;
   /** Floors and light of the modelled corridors, or null without them. Owner: interiors. */
   indoor: Indoor | null;
@@ -161,7 +166,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     teleport: null,
     route: null,
     settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
-    flyover: null,
+    flyover: null, opening: null,
     paused: false,
     indoor: null,
     solids: [],

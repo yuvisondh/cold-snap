@@ -14,11 +14,20 @@ export class Tag {
   append(...parts: (Tag | Text | string)[]) { this.children.push(...parts.map((p) => (typeof p === "string" ? new Text(p) : p))); }
   prepend(...parts: (Tag | Text | string)[]) { this.children.unshift(...parts.map((p) => (typeof p === "string" ? new Text(p) : p))); }
   replaceChildren(...parts: (Tag | Text | string)[]) { this.children = []; this.append(...parts); }
-  setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+  setAttribute(name: string, value: string) { this.attributes.set(name, value); if (name === "class") this.className = value; }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
-  addEventListener() {}
+  listeners: Record<string, () => void> = {};
+  addEventListener(name: string, run: () => void) { this.listeners[name] = run; }
+  focus() {}
+  contains(other: unknown): boolean { return other === this || this.children.some((child) => child instanceof Tag && child.contains(other)); }
+  get firstElementChild(): Tag | null { return this.children.find((c) => c instanceof Tag) ?? null; }
   get textContent(): string { return this.children.map((c) => c.textContent).join(""); }
   set textContent(text: string) { this.children = [new Text(text)]; }
+}
+/** Presses the button with these words. */
+export function pressed(part: unknown, words: string): void {
+  const find = (tag: Tag): Tag | null => (tag.tagName === "button" && tag.textContent === words ? tag : tag.children.reduce<Tag | null>((found, child) => found ?? (child instanceof Tag ? find(child) : null), null));
+  find(part as Tag)!.listeners.click!();
 }
 export function fakePage(): void {
   Object.assign(globalThis, { document: { createElement: (tag: string) => new Tag(tag), createElementNS: (_: string, tag: string) => new Tag(tag) } });

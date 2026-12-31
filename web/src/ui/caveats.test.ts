@@ -10,7 +10,7 @@ const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknow
 vi.mock("./screen", () => ({
   map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; void import("./voice").then(({ say }) => say(text)); },
   reshape: (change: () => void) => change(), refresh: () => (shown.face as Face | null)?.refresh?.(), showRoute: () => {},
-  close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true, opened: () => null,
+  close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true, inMap: () => false, inStart: () => false, explore: () => {}, opened: () => null, moved: () => {},
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
 }));
 vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
@@ -63,6 +63,9 @@ test("a step that is steep and not checked on site says both", async () => {
   const { route, sheet } = await ways("GR", true);
   expect(route.steps.some((s) => s.steep && s.unsure)).toBe(true);
   expect(sheet).toContain("Steep part. Not checked on site");
+  // How far stands beside each step, once.
+  expect(sheet).toMatch(/Walk (north|south|east|west)/);
+  expect(sheet).not.toMatch(/Walk \d/);
 });
 
 test("the same way without that wish says nothing of it", async () => {

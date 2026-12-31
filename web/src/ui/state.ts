@@ -5,20 +5,17 @@ import { STATION, type Spot } from "./search";
 import { isCold, isSnowy } from "./words";
 
 export interface Saved extends Settings {
-  /** "auto" follows daylight on campus: light glass by day, dark glass at night. */
-  theme: "auto" | "day" | "night";
   /** `indoors` is null until somebody wants it other than the weather has it. */
   options: { indoors: boolean | null; stepFree: boolean };
-  /** Has walked before, so the four keys need no showing. */
-  hinted: boolean;
+  /** Plays the daily round without its clock. */
+  noClock: boolean;
 }
 
 const KEY = "cold-snap-ui";
 const FIRST: Saved = {
-  quality: "auto", camera: "third", sound: 0.6, lookSpeed: 1, theme: "auto",
+  quality: "auto", camera: "third", sound: 0.6, lookSpeed: 1,
   reducedMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
-  options: { indoors: null, stepFree: false },
-  hinted: false,
+  options: { indoors: null, stepFree: false }, noClock: false,
 };
 
 /** Anything unreadable or out of range falls back to the default. */
@@ -31,13 +28,12 @@ export function readSaved(text: string | null): Saved {
   return {
     quality: pick(from.quality, ["auto", "high", "low"], FIRST.quality),
     camera: pick(from.camera, ["third", "first"], FIRST.camera),
-    theme: pick(from.theme, ["auto", "day", "night"], FIRST.theme),
     sound: number(from.sound, 0, 1, FIRST.sound),
     lookSpeed: number(from.lookSpeed, 0.2, 3, FIRST.lookSpeed),
     reducedMotion: pick(from.reducedMotion, [true, false], FIRST.reducedMotion),
     // Before the weather had a say, "on" was the only thing anybody could have chosen.
     options: { indoors: pick(from.options?.indoors, [true, false], from.options?.preferIndoor === true || null), stepFree: from.options?.stepFree === true },
-    hinted: from.hinted === true,
+    noClock: from.noClock === true,
   };
 }
 
@@ -58,6 +54,9 @@ export const state = {
   longer: 0,
   /** Calgary's weather, for as long as there is no 3D campus that shows one. */
   weather: null as Weather | null,
+  /** Weather and hour that somebody chose. Null for the real ones. */
+  wish: null as Weather | null,
+  time: null as number | null,
   /** Why there is no route, and the one thing that helps. */
   problem: null as { text: string; fix: string; run: () => void } | null,
   /** The step being walked. */
@@ -80,11 +79,11 @@ export function applySettings(): void {
 /** Whether the page is held in the hand, without keys to walk with. */
 const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
 export const touch = (): boolean => coarse?.matches ?? false;
-export const now = (): number => state.world?.time ?? Date.now();
+export const now = (): number => state.world?.time ?? state.time ?? Date.now();
 /** Where the person is, or null before 3D has started. */
 export const here = () => state.world?.player ?? null;
 /** The weather that shows, or that somebody has just picked. */
-const outside = (): Weather | null => (state.world ? state.world.weatherWish ?? state.world.weather : state.weather);
+export const outside = (): Weather | null => (state.world ? state.world.weatherWish ?? state.world.weather : state.wish ?? state.weather);
 /** Whether it sends people indoors. */
 export function coldOut(): boolean {
   const weather = outside();

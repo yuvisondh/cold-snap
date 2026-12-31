@@ -87,7 +87,7 @@ class Sound {
   }
 
   private get quiet(): boolean {
-    return document.hidden || this.world.settings.sound === 0;
+    return document.hidden || this.world.paused || this.world.settings.sound === 0;
   }
 
   private ask(what: Ask): void {

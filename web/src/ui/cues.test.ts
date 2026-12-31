@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import places from "../../../data/campus/places.json";
 import { nav } from "../player/walkers.testkit";
-import { cueOf } from "./cues";
+import { cueOf, soon } from "./cues";
 
 test("every step of real routes becomes a picture and at most two words", () => {
   const ids = places.map((p) => p.id);
@@ -16,6 +16,8 @@ test("every step of real routes becomes a picture and at most two words", () => 
         // "Ahead" is only right for sentences that really say to go on.
         if (cue.words === "Ahead") expect(step.text).toMatch(/^(Leave .+ and )?(walk|go through|keep going|continue)/i);
         if (/^(Enter|Go into)/.test(step.text)) expect(cue.name, step.text).toBeTruthy();
+        // Every building on the way is said by its letters.
+        if (cue.glyph === "enter" && cue.name) expect(soon(cue), step.text).toMatch(/^enter ([A-Z][A-Z0-9]+|University Station)$/);
       }
     }
   }

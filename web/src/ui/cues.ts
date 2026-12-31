@@ -1,5 +1,6 @@
 import type { Route } from "../contracts";
 import type { Icon } from "./dom";
+import { letters } from "./search";
 
 /** One instruction as a picture and a word or two. */
 export interface Cue { glyph: Icon; words: string; name: string | null; metres: number }
@@ -34,3 +35,7 @@ export function cueOf(route: Route, index: number, metres = 0): Cue {
   if (!rule) return { glyph: "arrow", words: "Ahead", name, metres };
   return { glyph: rule[1], words: rule[2].replace("$1", rule[0].exec(plain)![1] ?? ""), name, metres };
 }
+
+/** What comes after this stretch, in a few words: "enter ICT", "tunnel to ENA", "left". */
+export const soon = ({ glyph, words, name }: Cue): string =>
+  `${words.toLowerCase()}${!name || glyph === "arrow" ? "" : ` ${glyph === "enter" ? "" : "to "}${letters(name)}`}`;

@@ -4,7 +4,7 @@ import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
 import { onFoot, walk } from "./format";
 import { rideHere, type Ride } from "./heights";
-import { close, inWorld, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
+import { close, inMap, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
 import { STATION, type Spot } from "./search";
 import { here, now, save, saved, state, wishes } from "./state";
 
@@ -175,7 +175,7 @@ export function setStep(step: number): void {
   map.state.step = state.step;
   map.draw();
   refresh();
-  if (!inWorld()) map.fit(route.steps[state.step]!.points, saved.reducedMotion);
+  if (inMap()) map.fit(route.steps[state.step]!.points, saved.reducedMotion);
 }
 
 /** A place that was only looked at is not kept. */
@@ -184,9 +184,9 @@ export function letGo(): void {
 }
 
 /** Flies along the way, or around a building. */
-export function flyTo(what: Route | Spot): void {
+export function flyTo(spot: Spot): void {
   if (!state.world) return;
-  state.world.flyover = "steps" in what ? what : { ...what, use: what.use === "transit" ? "services" : what.use, shapes: what.shapes ?? [] };
+  state.world.flyover = { ...spot, use: spot.use === "transit" ? "services" : spot.use, shapes: spot.shapes ?? [] };
   close();
   view("world");
   say("Flying. Press any key to stop.");
@@ -229,8 +229,8 @@ export function startGuide(): void {
   if (world) state.from = "here";
   state.following = true;
   close();
-  if (world) view("world");
-  else map.fit(route.steps[0]!.points, saved.reducedMotion);
+  view(world ? "world" : "map");
+  if (!world) map.fit(route.steps[0]!.points, saved.reducedMotion);
   say(route.steps[0]!.text);
 }
 

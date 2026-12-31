@@ -25,10 +25,12 @@ function startMenu(): HTMLElement {
 
 /** What is not certain about one step. */
 const doubts = ({ steep, unsure }: RouteStep) => [steep && "Steep part", unsure && "Not checked on site"].filter(Boolean).join(". ");
+/** How far it is stands beside the step already. */
+const plain = (text: string) => text.replace(/^Walk [\d.]+ k?m /, "Walk ");
 const stepList = (route: Route) => h("ol", { class: "steps" }, ...route.steps.map((step, i) =>
   h("li", { "aria-current": state.following && i === state.step ? "step" : null },
     h("button", { type: "button", onclick: () => setStep(i) }, icon(cueAt(i).glyph),
-      h("span", {}, step.text, doubts(step) && h("small", { class: "quiet" }, ` ${doubts(step)}`)), h("span", { class: "figure" }, metres(step.metres))))));
+      h("span", {}, plain(step.text), doubts(step) && h("small", {}, ` ${doubts(step)}`)), h("span", { class: "figure" }, metres(step.metres))))));
 
 /** Everything about a place and the way to it. */
 export async function placeSheet(spot: Spot): Promise<Face> {
@@ -63,7 +65,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
       route && !state.following && h("div", { class: "actions" }, button("Go", { class: "main", onclick: startGuide })));
     steps.hidden = !route;
     replace(walked, route && stepList(route),
-      route && state.world && h("div", { class: "actions" }, button("Fly there", { class: "side", onclick: () => flyTo(route) }), button("Jump there", { class: "side", onclick: jump })));
+      route && state.world && h("div", { class: "actions" }, button("Go there", { class: "side", onclick: jump })));
     if (at >= 0) [...list.querySelectorAll("button")][at]?.focus({ preventScroll: true });
   };
   refresh();

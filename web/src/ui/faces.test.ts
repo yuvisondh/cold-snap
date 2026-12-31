@@ -14,41 +14,36 @@ const nothing = () => {};
 const tfdl = spotById("TFDL")!;
 const ict = spotById("ICT")!;
 const train = { route: "201", headsign: "Tuscany", stopId: "6816", at: 240_000, source: "scheduled" as const };
-const pill = (face = "rest", onMap = false) => {
-  const made = faces.pill({ menu: nothing, campus: nothing });
-  made.set(face, onMap);
-  return made.row;
-};
+const field = () => faces.field().row;
+const trip = (...above: unknown[]) => faces.trip({ spot: ict, room: "121", seconds: 240, end: nothing }, ...(above as HTMLElement[]));
 /** A step-free way with both hints. */
 const doubtful: Route = { metres: 400, seconds: 360, indoorShare: 0, steps: [{ kind: "outdoor", text: "", metres: 400, seconds: 360, points: [], steep: true }], curbs: true };
 
 /** Every state of the table in the brief, at its fullest. */
 const STATES: Record<string, () => unknown[]> = {
-  "arriving on the site": () => [pill("arrive"), faces.arrive(true)],
-  "standing still": () => [pill()],
-  "standing still, reading the map": () => [pill("rest", true)],
-  "standing near the station": () => [pill(), faces.departure({ next: train, now: 0, open: nothing })],
+  "reading the map": () => [field()],
   "passing a stop": () => [faces.departure({ next: train, now: 0, open: nothing })],
-  "about to type": () => [pill("search"), faces.departure({ next: train, now: 0, open: nothing })],
-  "nothing found": () => [pill("search"), faces.hits([], nothing)],
+  "about to type": () => [field(), faces.departure({ next: train, now: 0, open: nothing })],
+  "nothing found": () => [field(), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, more: nothing })],
   "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: doubtful, go: nothing, more: nothing })],
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, more: nothing })],
   "the station chosen": () => [faces.place({ spot: STATION, room: null, seconds: 360, route: null, trains: [train, train], now: 0, go: nothing, more: nothing })],
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],
-  "guided, at a turn": () => [faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 }, nothing)],
-  "guided, at a door": () => [faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 })],
-  "guided, at an elevator": () => [faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 })],
-  "guided, between turns": () => [faces.way({ seconds: 240, open: nothing })],
-  "guided, at a door on a new way with both hints": () => [faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.caveat(doubtful)],
-  "guided, standing still on a new way with both hints": () => [faces.pause({ seconds: 240, spot: tfdl, hints: faces.caveat(doubtful), walking: false, walk: nothing, more: nothing, end: nothing })],
-  "guided, standing still": () => [faces.pause({ seconds: 240, spot: tfdl, walking: false, walk: nothing, more: nothing, end: nothing })],
+  "guided, at a turn": () => [trip(faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 }, nothing))],
+  "guided, at a door": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }))],
+  "guided, at an elevator": () => [trip(faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 }))],
+  "guided, between turns": () => [trip(faces.way({ metres: 65, then: "enter ICT", open: nothing }))],
+  "guided, at a door on a new way with both hints": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.caveat(doubtful))],
+  "guided, standing still on a new way with both hints": () => [trip(faces.way({ metres: 65, then: "left" }), faces.caveat(doubtful), faces.choices({ walking: false, walk: nothing, more: nothing }))],
+  "guided, standing still": () => [trip(faces.way({ metres: 65, then: "stairs down" }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
-  "off the way": () => [faces.lost(25)],
-  "sound switched": () => [faces.plain("Sound off")],
-  "menu": () => [faces.menu({ map: nothing, settings: nothing, keys: true })],
-  "loading failed": () => [pill(), faces.problem({ text: "3D did not start. The map still works.", fix: "Try again", run: nothing })],
+  "off the way": () => [trip(faces.lost(25))],
+  "how loud": () => [faces.loudness({ level: 0.6, change: nothing }).body],
+  "paused": () => [faces.paused({ on: nothing, start: nothing, settings: nothing })],
+  "running slowly": () => [faces.slow({ fast: nothing, no: nothing })],
+  "loading failed": () => [faces.problem({ text: "3D did not start. The map still works.", fix: "Try again", run: nothing })],
 };
 
 beforeAll(fakePage);
@@ -90,7 +85,9 @@ test("a way to a room says that it ends at the building", () => {
 
 test("buttons have one or two words", () => {
   const buttons = (part: unknown): unknown[] => {
-    const { tagName, children = [] } = part as { tagName?: string; children?: unknown[] };
+    const { tagName, className = "", children = [] } = part as { tagName?: string; className?: string; children?: unknown[] };
+    // The line that says what comes next can be pressed as well, but it is there to be read.
+    if (className.split(" ").includes("cue")) return [];
     return tagName === "button" ? [part] : children.flatMap(buttons);
   };
   for (const [name, show] of Object.entries(STATES)) {
@@ -98,16 +95,24 @@ test("buttons have one or two words", () => {
   }
 });
 
-const calm: Now = { ride: false, lost: false, turning: false, note: false, guided: false, gone: false, byHand: false, still: 0, stepped: true, stop: false };
+test("the weather is seven pictures with a word each, and one press is all it takes", () => {
+  const { controls, words } = look(faces.kinds({ chosen: "now", pick: nothing }));
+  expect(controls).toBe(7);
+  expect(words).toEqual(["Now", "Summer", "Rain", "Snow", "Cold", "Blizzard", "Chinook"]);
+});
+
+const calm: Now = { ride: false, lost: false, turning: false, note: false, guided: false, gone: false, byHand: false, still: 0, atStart: false, onMap: false, stop: false };
 
 test("the moment brings what is needed, and nothing else", () => {
-  expect(momentOf({ ...calm, stepped: false })).toBe("arrive");
-  // The first step clears the screen.
-  expect(momentOf(calm)).toBe("clear");
-  expect(momentOf({ ...calm, still: 2.1 })).toBe("rest");
+  // The row of controls is always there, so standing still brings nothing more.
+  for (const still of [0, 9]) expect(momentOf({ ...calm, still })).toBe("clear");
   expect(momentOf({ ...calm, stop: true })).toBe("stop");
-  expect(momentOf({ ...calm, stop: true, still: 2.1 })).toBe("rest");
-  expect(momentOf({ ...calm, note: true, still: 5 })).toBe("note");
+  expect(momentOf({ ...calm, onMap: true, stop: true })).toBe("find");
+  expect(momentOf({ ...calm, onMap: true, note: true })).toBe("note");
+  // The first page holds all there is to choose.
+  expect(momentOf({ ...calm, atStart: true, stop: true, note: true })).toBe("clear");
+  // A trip waits there until somebody is back on campus.
+  expect(momentOf({ ...calm, atStart: true, guided: true, gone: true, still: 9 })).toBe("clear");
 });
 
 test("being guided stays quiet until something changes", () => {

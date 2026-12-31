@@ -15,7 +15,7 @@ const shown = vi.hoisted(() => ({ face: null as unknown, said: "" }));
 vi.mock("./screen", () => ({
   map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; },
   reshape: (change: () => void) => change(), refresh: () => (shown.face as Face | null)?.refresh?.(), showRoute: () => {},
-  close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true,
+  close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inMap: () => false,
 }));
 const nav = makeNav(JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8")));
 vi.mock("../nav", async (load) => ({ ...(await load<typeof import("../nav")>()), loadNav: async () => nav }));

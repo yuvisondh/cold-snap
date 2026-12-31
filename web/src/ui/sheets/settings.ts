@@ -1,9 +1,8 @@
 import assets from "../../../../ASSETS.md?raw";
 import { credits } from "../credits";
 import { choice, fold, h, toggle } from "../dom";
-import type { Face } from "../screen";
+import { pauseFace, type Face } from "../screen";
 import { save, saved, state, touch } from "../state";
-import { sky } from "./weather";
 
 function slide(label: string, id: string, value: number, min: number, max: number, spoken: (v: number) => string, change: (v: number) => void): HTMLElement {
   const text = h("span", {}, spoken(value));
@@ -22,20 +21,16 @@ const part = (title: string, ...content: (Node | string)[]) => fold(title, "sett
 const keys = (...rows: [string, string][]) => h("dl", { class: "shortcuts" }, ...rows.flatMap(([key, does]) => [h("dt", {}, key), h("dd", {}, does)]));
 
 export function settingsSheet(): Face {
-  const weather = sky();
-  const outside = part("Weather", weather.body);
-  outside.open = true;
-  const body = h("div", {}, outside,
-    part("Picture and sound", choice("Quality", [["auto", "Automatic"], ["high", "Best"], ["low", "Fast"]], saved.quality, (quality) => save({ quality })),
+  const picture = part("Picture and movement", choice("Quality", [["auto", "Automatic"], ["high", "Best"], ["low", "Fast"]], saved.quality, (quality) => save({ quality })),
     choice("Camera", [["third", "Behind"], ["first", "Eyes"]], state.world?.settings.camera ?? saved.camera, (camera) => save({ camera })),
-    choice("Panels", [["auto", "Daylight"], ["day", "Light"], ["night", "Dark"]], saved.theme, (theme) => save({ theme })),
-    slide("Sound", "sound", saved.sound, 0, 1, (v) => (v === 0 ? "Off" : `${Math.round(v * 100)}%`), (sound) => save({ sound })),
     slide("Looking around", "look", saved.lookSpeed, 0.2, 3, (v) => (v < 0.7 ? "Slow" : v < 1.4 ? "Normal" : "Fast"), (lookSpeed) => save({ lookSpeed })),
-    toggle("Less movement", saved.reducedMotion, (reducedMotion) => save({ reducedMotion }))),
+    toggle("Less movement", saved.reducedMotion, (reducedMotion) => save({ reducedMotion })));
+  picture.open = true;
+  const body = h("div", {}, picture,
     part("Controls",
       touch()
         ? keys(["Left thumb", "Walk"], ["Right thumb", "Look around"], ["Tap the ground", "Walk to that spot"])
-        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["T", "Trains"], ["N", "Sound on or off"], ["Esc", "Close"])),
+        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["T", "Trains"], ["N", "Night or day"], ["F", "Full screen"], ["P", "Pause"], ["Esc", "Close"])),
     part("Privacy",
       h("p", {}, "No account, no ads and no tracking. The page never asks where you are."),
       h("p", {}, "Your settings stay in this browser. Clearing this site's data removes them."),
@@ -45,5 +40,6 @@ export function settingsSheet(): Face {
       h("p", {}, "Indoor corridors, rooms and furniture are illustrative. Routes follow OpenStreetMap and the university's public list of indoor routes; widths, heights, rooms and materials are our own guesses. This is not a floor plan: do not rely on it in an emergency."),
       h("ul", { class: "credits" }, ...credits(assets).map((c) => h("li", {}, h("b", {}, c.what), ` ${c.source}. ${c.licence}.`))),
       h("p", {}, "Contains information licensed under the Open Government Licence - Canada and the Open Government Licence - City of Calgary. Walking paths © OpenStreetMap contributors, ODbL.")));
-  return { name: "settings", title: "Settings", body, tick: weather.tick };
+  // The campus goes on beside it, because that is where a change shows.
+  return { name: "settings", title: "Settings", side: "right", body, back: pauseFace };
 }

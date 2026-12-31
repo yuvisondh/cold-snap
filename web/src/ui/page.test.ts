@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { credits } from "./credits";
 import places from "../../../data/campus/places.json";
@@ -59,33 +59,16 @@ test("from far away the map shows codes only where they fit, and more of them cl
 
 type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
-const over = (top: Rgb, share: number, below: Rgb): Rgb => top.map((v, i) => v * share + below[i]! * (1 - share)) as Rgb;
 const light = (colour: Rgb) => {
   const [r, g, b] = colour.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
 const contrast = (a: Rgb, b: Rgb) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
 
-/** Snow at noon, July grass, wet asphalt, a dark spruce and a lit window at night: whatever may lie behind the glass. */
-const BEHIND = { day: ["#ffffff", "#7f9a4d", "#3a3d40", "#10160f"], night: ["#fff1cf", "#8d97a6", "#05070a"] };
-
-test("text on the glass reaches WCAG AA over anything the campus puts behind it", () => {
-  const css = read("./style.css");
-  const block = (start: string) => css.slice(css.indexOf(start), css.indexOf("}", css.indexOf(start)));
-  const glass = Number(/--glass: (\d+)%/.exec(css)![1]) / 100;
-  for (const [theme, behind] of [[block(":root {"), BEHIND.day], [block('[data-theme="night"], body:has('), BEHIND.night]] as const) {
-    const colour = (name: string) => rgb(theme.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!);
-    const field = parseInt(theme.match(/--field: #[0-9a-f]{6}([0-9a-f]{2})/)![1]!, 16) / 255;
-    for (const scene of behind) {
-      const plate = over(colour("plate"), glass, rgb(scene));
-      const button = over(colour("ink"), field, plate);
-      for (const text of ["ink", "mute", "accent", "gold"]) expect(contrast(colour(text), plate), `${text} on glass over ${scene}`).toBeGreaterThanOrEqual(4.5);
-      for (const text of ["ink", "mute"]) expect(contrast(colour(text), button), `${text} on a button over ${scene}`).toBeGreaterThanOrEqual(4.5);
-      // Lines and pictures need 3 to 1.
-      for (const paint of ["outside", "inside"]) expect(contrast(colour(paint), plate), `${paint} over ${scene}`).toBeGreaterThanOrEqual(3);
-    }
-    expect(contrast(colour("on-accent"), colour("accent"))).toBeGreaterThanOrEqual(4.5);
-  }
+test("the shell asks for nothing that Safari lacked before 17.4", () => {
+  const files = globSync("**/*.ts", { cwd: new URL(".", import.meta.url) }).filter((file) => !file.endsWith(".test.ts"));
+  expect(files.length).toBeGreaterThan(20);
+  for (const file of files) expect(read(`./${file}`), file).not.toMatch(/\b(?:Map|Object)\.groupBy|withResolvers/);
 });
 
 test("building codes on the map reach WCAG AA by day and night", () => {
