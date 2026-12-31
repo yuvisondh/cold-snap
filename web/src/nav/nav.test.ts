@@ -99,15 +99,14 @@ test("preferring indoors never means more time outside", { timeout: 60_000 }, ()
   });
 });
 
-test("step-free routes have no stairs, and say so when there is none", { timeout: 60_000 }, () => {
+test("step-free routes have no stairs and join every place with every other", { timeout: 60_000 }, () => {
   const none = new Set<string>();
   eachPair(wheels, 1, (route, from, to) => {
     if (route) expect(route.steps.some((s) => s.kind === "stairs" || /stairs/.test(s.text)), `${from} to ${to}`).toBe(false);
     else none.add(`${from}-${to}`);
   });
-  console.log(`${none.size} pairs have no known step-free route`);
-  // Trailer B and CCIT: every mapped public way in has steps.
-  for (const pair of none) expect(pair).toMatch(/TRB|CCIT/);
+  // Trailer B was the last without one, until the map's ramp beside its steps was open to wheels.
+  expect([...none]).toEqual([]);
 });
 
 test("directions name stairs on lines that the map calls a corridor or a plaza", { timeout: 60_000 }, () => {
