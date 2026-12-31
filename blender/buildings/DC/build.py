@@ -2,6 +2,8 @@
 round, and the same folds again, lower, as the canopy over the glazed entrance."""
 import math
 
+from kit.openings import doors_on
+
 WHITE, FOOT, SOFFIT = "stucco#dedacf", "concrete#aca599", "stucco#cfc8b8"
 GLASS, DARK, BROWN = "glass#454f52", "metal#3f3a36", "metal#57504a"
 SILVER, DRIP, POST, ROOF = "metal#c4c8c9", "metal#a19c96", "metal#322f2d", "gravel#b8b6b0"
@@ -131,7 +133,13 @@ def annex(b, block):
             low.fill()
             top.fill()
             bay = (wall.width - 0.6) / max(1, round((wall.width - 0.6) / 3.36))
-            row.openings(bay, bay - 0.9, 1.7, 0.0, GLASS, DARK, recess=0.22, cols=2)
+            doors = doors_on(wall)
+            if not doors:
+                row.openings(bay, bay - 0.9, 1.7, 0.0, GLASS, DARK, recess=0.22, cols=2)
+            for part in row.bays(bay) if doors else ():  # Over the frame of a public door the windows begin higher.
+                over = [v + 2.65 - row.v0 for u, v in doors if part.u0 - 0.8 < u < part.u1 + 0.8]
+                sill = max([0.0, *over])
+                part.hole(bay - 0.9, 1.7 - sill, sill).recess(0.22).window(GLASS, DARK, cols=2)
         else:
             wall.cell.fill()
         wall.plinth(wall.ground(wall.width / 2) + 0.3, FOOT, out=0.05)
