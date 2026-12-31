@@ -108,22 +108,29 @@ export function marker(key: Key): (typed: string) => Mark {
   const known = (entry: string): boolean => ["first thought", "common"].includes(group.get(entry)!);
   const only = (entries: Iterable<string>): string | null => { const all = new Set(entries); return all.size === 1 ? [...all][0]! : null; };
 
-  /** The answers that stand in these words, one word or several together. */
-  function answersIn(all: string[], table: Map<string, string>): Set<string> {
-    const found = new Set<string>();
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j <= all.length; j++) {
-        const part = keyOf(all.slice(i, j).join(" "), drop);
-        if ([...part].length > 2 && table.has(part)) found.add(table.get(part)!);
+  interface Span { from: number; to: number }
+  interface Found extends Span { k: string; entry: string; ok: boolean }
+  const within = (one: Span, other: Span): boolean => one.from >= other.from && one.to <= other.to;
+  /** The answers that stand in these words, right or wrong, one word or several together, and where. Empty words around one are no part of it. */
+  function answersIn(all: string[]): Found[] {
+    const found: Found[] = [];
+    for (let long = 1; long <= all.length; long++) {
+      for (let from = 0, to = long; to <= all.length; from++, to++) {
+        const k = keyOf(all.slice(from, to).join(" "), drop), entry = right.get(k) ?? wrong.get(k);
+        if (entry && [...k].length > 2 && !found.some((other) => other.k === k && within(other, { from, to }))) found.push({ from, to, k, entry, ok: right.has(k) });
       }
     }
     return found;
   }
-  /** The one to ask for. A known wrong answer beside it is a second one: then nobody can tell what was meant. */
+  /**
+   * The one to ask for. Of an answer inside a longer one only the longer counts. With two beside each other, or one that is
+   * known to be wrong, nobody can tell what was meant.
+   */
   function insideOf(text: string): string | null {
     const all = words(text);
-    if (all.length > LOOKED_IN || all.some((word) => NEGATION.has(word)) || answersIn(all, wrong).size) return null;
-    return only(answersIn(all, right));
+    if (all.length > LOOKED_IN || all.some((word) => NEGATION.has(word))) return null;
+    const found = answersIn(all), whole = found.filter((one) => !found.some((other) => other !== one && within(one, other)));
+    return whole.every(({ ok }) => ok) ? only(whole.map(({ entry }) => entry)) : null;
   }
 
   function judge(typed: string): Omit<Mark, "inside"> {
@@ -175,7 +182,7 @@ export function marker(key: Key): (typed: string) => Mark {
     const all = words(text);
     const bare = right.get(keyOf(all.filter((word) => !FILLER.has(word)).join(" "), drop));
     if (bare && all.some((word) => FILLER.has(word))) return is("right", bare, "small words left out");
-    const inside = answersIn(all, right);
+    const inside = new Set(answersIn(all).filter(({ ok }) => ok).map(({ entry }) => entry));
     return is("unsure", null, inside.size ? `has in it: ${[...inside].sort().slice(0, 3).join(" / ")}` : "");
   }
 
