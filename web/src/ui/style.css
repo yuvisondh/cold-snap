@@ -70,7 +70,7 @@
 /* The campus itself takes over in the same view. */
 #ui:not([data-view="start"]) .greet, #ui[data-live] .greet { opacity: 0; visibility: hidden; }
 /* Dark only where words stand: behind the name, dark enough even when the low sun stands there, and under the two cards. */
-#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 72vw 122vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bcc, #101a2bbd 35%, #101a2b8f 62%, #101a2b52 76%, #101a2b1f 88%, #101a2b00), linear-gradient(to top, #101a2b66, #101a2b00 16%); }
+#ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 64vw 112vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bcc, #101a2bbd 35%, #101a2b8f 62%, #101a2b52 76%, #101a2b1f 88%, #101a2b00), linear-gradient(to top, #101a2b66, #101a2b00 16%); }
 @media (orientation: portrait) { #ui::before { --wide: 36rem 60vh; } }
 #ui[data-view="start"]::before { opacity: 1; }
 #ui > :is(.name, .choices) { --side: max(clamp(1rem, 4.4cqw, 3.5rem), env(safe-area-inset-left)); position: absolute; left: var(--side); transition: opacity 0.2s, visibility 0.2s; }

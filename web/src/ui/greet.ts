@@ -16,8 +16,8 @@ import { isSnowy } from "./words";
  * After a change stills.mjs has to run again.
  */
 export const OPENING = {
-  laptop: { at: [104, -104, 24], look: [71.9, 45.7, 42.5] },
-  phone: { at: [118, -150, 18], look: [55.5, 31.9, -13.6] },
+  laptop: { at: [104, -104, 26], look: [37.6, 21.7, 30.5] },
+  phone: { at: [140, -195, 26], look: [76.9, 27.7, -58.9] },
 };
 
 /** The prepared picture that comes closest to what it looks like outside. Until the weather is known, the month decides. */
