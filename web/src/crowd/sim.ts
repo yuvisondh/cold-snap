@@ -123,6 +123,10 @@ const HALF_PAIR = 0.36;
 /** Seconds that people walk unseen inside before they come to a door, which takes 0.8 s to open. */
 const AHEAD = 0.9;
 
+/** True for somebody whose walk ends at this spot within so many metres. */
+const comes = ({ track, s, then }: Person, { x, z }: XZ, metres: number) =>
+  !!track && then === "vanish" && track.length - s < metres && Math.hypot(track.x.at(-1)! - x, track.z.at(-1)! - z) < 1.3;
+
 /** How much a place draws people, by what it is for. */
 const DRAW: Record<string, number> = { library: 3, food: 2.2, academic: 1, arts: 0.6, athletics: 0.9, residence: 0.7, services: 0.35, station: 1.3 };
 
@@ -345,8 +349,8 @@ export class Crowd {
     const start = { ...this.at };
     // Whoever comes out of a door sets off further inside, unseen, so that it stands open when they reach it.
     const lead = s === 0 ? (running ? 2.5 : pace) * AHEAD : 0;
-    // A door lets one party through at a time.
-    if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3 + lead)) return;
+    // A door lets one party through at a time: nobody sets off while others stand there or are about to come in.
+    if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3 + lead || (s === 0 && comes(p, start, 5 + size)))) return;
     const step = this.random();
     for (let rank = 0; rank < size; rank++) {
       const p = this.add(start.x, start.z, group);

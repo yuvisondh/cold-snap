@@ -117,6 +117,25 @@ describe("people on campus", () => {
     expect(touch).toEqual([]);
   }, 120_000);
 
+  it("wait inside while others come in by the same door", () => {
+    const begun = new Set<Person>(), met = new Set<string>();
+    for (const [name, x, z] of [...PLACES, ["the south west", -420, 90] as const]) for (const seed of [5, 6]) {
+      const crowd = stage(250, seed);
+      run(crowd, sceneAt("2026-10-07T10:50:30-06:00", x, z, 250), 60, () => {}, () => {
+        for (const p of crowd.people) {
+          if (!p.shown || !p.track || p.s > 4) continue;
+          begun.add(p);
+          for (const q of crowd.people) {
+            if (q !== p && q.track && q.track.length - q.s < 4 && Math.hypot(q.pose.x - p.pose.x, q.pose.z - p.pose.z) < 0.3) met.add(`${name} ${seed}: ${p.row} and ${q.row} at ${p.pose.x.toFixed(0)}, ${p.pose.z.toFixed(0)}`);
+          }
+        }
+      });
+    }
+    console.log(begun.size, "came out,", met.size, "of them through somebody who came in:", [...met].slice(0, 8).join("; "));
+    expect(begun.size).toBeGreaterThan(300);
+    expect(met.size).toBeLessThan(begun.size * 0.01);
+  }, 120_000);
+
   it.each([["bare ground", 0, 1.25, 1.65], ["snow", 0.1, 0.95, 1.25]] as const)("plants feet on %s, with steps of a natural length", (_, snowDepth, shortest, longest) => {
     const crowd = stage(80);
     const bones = new Float32Array(POSE);
