@@ -209,7 +209,7 @@ def build(b):
     pylon = block(b, [(36.95, 81.05), (40.95, 87.35), (39.0, 88.7), (35.0, 82.3)], 17.0, 1.2)
     link = block(b, [(18.1, 124.8), (19.3, 127.1), (32.2, 119.8), (30.9, 117.5)], 8.3, 0.13, PALE, foot=3.9)
     rim = block(b, [(76.2, 78.2), (81.2, 78.9), (83.5, 79.0), (85.2, 78.8), (87.5, 78.3), (90.6, 77.1), (93.9, 75.4), (94.4, 76.1), (92.5, 77.1), (88.7, 78.7), (86.6, 79.4), (82.7, 79.7), (76.2, 79.0)], 1.69, 0, PALE, foot=-3.0)
-    court = block(b, ledge([(82.65, 118.35), (87.5, 118.4)]), 1.6, 0, PALE, foot=-3.3)
+    court = block(b, ledge([(82.48, 118.35), (87.5, 118.4)]), 1.6, 0, PALE, foot=-3.3)
     yard = block(b, ledge([(111.6, 100.5), (107.5, 104.9)]), 1.6, 0, PALE, foot=-3.3)
     first.bend = second.bend = third.bend = rim.bend = 25
 
@@ -426,7 +426,7 @@ def build(b):
                 wall.cell.fill()
                 continue
             wall.ground = lambda u, d=0.0, floor=floor: floor - FLOOR  # The site levels the courts; the survey does not.
-            at = 3.38 if part is court else 2.1
+            at = 3.55 if part is court else 2.1
             left, glass, right = wall.cell.cols(at - 1.4, 2.8, None)
             for cell in (left, right):
                 cell.panels(PALE, 2.6, 6.0, gap=0.025, depth=0.03)
