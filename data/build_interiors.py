@@ -257,7 +257,7 @@ def door_line(node, door):
 
 def doorstep(node, door):
     """The spot that gives a door its height. Doors behind the City's wall keep the height of the ground before that wall."""
-    return door.get("step") or door_line(node, door)[0][-1]
+    return door.get("doorstep") or door_line(node, door)[0][-1]
 
 
 MOVED = [
@@ -405,7 +405,7 @@ def open_doors(graph, nodes, closed=False):
             (*_, step), (ax, az) = door_line(nodes[d["node"]], d)
             for px, pz, back, right in SET_BACK:
                 if math.dist(d["wall"], (px, pz)) < 0.1:
-                    d = {**d, "wall": [px - ax * back + az * right, pz - az * back - ax * right], "step": step}
+                    d = {**d, "wall": [px - ax * back + az * right, pz - az * back - ax * right], "doorstep": step}
             out.append((place, d))
     return out
 
@@ -1083,7 +1083,7 @@ def lobbies(graph, nodes, y, ground, inner):
         if d["node"] in y:
             continue
         (_, wall, porch), out = door_line(nodes[d["node"]], d)
-        height = round(ground(*(d.get("step") or porch)) + 0.05, 2)
+        height = round(ground(*(d.get("doorstep") or porch)) + 0.05, 2)
         tops = [top for w, top in city_walls() if w.distance(Point(wall)) < 0.3]
         if tops and max(tops) < height + 2.2:
             continue
