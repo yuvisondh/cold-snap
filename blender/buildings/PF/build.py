@@ -183,8 +183,9 @@ def build(b):
             windows, way = wall.cell.cols(None, 7.6)  # An indoor route passes through the plain part.
             windows.openings(6.0, 4.6, 1.9, -0.83 - wall.bottom, GLASS, FRAME, recess=0.5, cols=3)
             way.fill()
-            # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage.
-            b.wall([(93.84, 74.62), (93.6, 74.75), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
+            # The court lies lower than the survey says. Close the corner beside Murray Fraser Hall, up to the indoor passage
+            # and to the frame of the door.
+            b.wall([(93.7, 74.41), (93.49, 74.56), (94.7, 76.61)], -3.2, wall.bottom, PALE).cell.fill()
         elif 8 < wall.width < 9:  # Under the walk, an indoor corridor runs along here. It has its own walls.
             a, way, c = wall.cell.cols(2.7, 5.45, None)
             foot, corridor, top = way.rows(-2.12 - wall.bottom, 2.8, None)
