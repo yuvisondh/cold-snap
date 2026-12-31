@@ -34,7 +34,7 @@ const cap = (name: string): HTMLElement => {
 };
 
 const board = (): HTMLElement => h("div", {},
-  h("div", { class: "board", "aria-hidden": "true" },
+  h("div", { class: "keyboard", "aria-hidden": "true" },
     ...ROWS.map(([keys, indent]) => h("div", { style: `--in:${indent}` }, ...keys.map(cap))),
     h("div", { class: "moves" }, ...MOVES.map(([does, how, colour]) => h("p", { style: `--cap:var(--${colour})` }, h("b", { class: "loud" }, does), h("span", {}, how))))),
   h("div", { class: "worded" }, list(WORDS)));
