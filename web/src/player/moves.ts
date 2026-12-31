@@ -1,4 +1,4 @@
-import { leap, LIMBS, rest, takeUp, windUp, type Limbs } from "./leap";
+import { drawIn, leap, LIMBS, rest, takeUp, windUp, type Limbs } from "./leap";
 import { clamp, strideLength, turn, TICK, type Input, type Walker } from "./walker";
 
 /*
@@ -132,15 +132,16 @@ export class Moves {
     [this.reach[0], this.reach[1]] = walker.leftLeads ? [first, second] : [second, first];
     const { wanted, last } = this;
     let part = "rest";
-    if (bends && bends < DEEP) windUp(run, wanted), (part = "bend");
+    if (bends && bends < DEEP) windUp(run, walker.swing, wanted), (part = "bend");
     else if (bends) {
       leap(0, run, walker.reach, walker.leftLeads, wanted), (part = "leap");
       // The toes are still on the ground.
       wanted.ankleL *= 0.3, wanted.ankleR *= 0.3;
     }
-    else if (!grounded) leap(walker.flight, run, walker.reach, walker.leftLeads, wanted), (part = "leap");
+    else if (!grounded) leap(walker.flight, run, walker.reach, walker.leftLeads, wanted), drawIn(walker.flight, walker.tight * run, wanted), (part = "leap");
     else if (this.since < 0.14) takeUp(this.ran, this.hard, wanted), (part = "land");
     else rest(wanted);
+    wanted.spread *= walker.spread;
     LIMBS.forEach((name, i) => {
       const quick = (LEGGY.has(name) ? LEGS : ARMS) * (part === "rest" ? 0.6 : 1);
       this.limbs[i]!.along(wanted[name], part === this.part ? clamp((wanted[name] - last[name]) / TICK, -SWING, SWING) : 0, quick);

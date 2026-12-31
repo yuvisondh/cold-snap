@@ -15,6 +15,8 @@ type Way = readonly [number, number];
 const ON: Way = [0, 1], BACK: Way = [0, -1], RIGHT: Way = [1, 0];
 const along = (x: number, z: number) => x * AHEAD[0] + z * AHEAD[1];
 const FEET = [BONE.leftFoot, BONE.rightFoot] as const;
+/** The way to the right of somebody who looks ahead. */
+const ASIDE: Way = [-AHEAD[1], AHEAD[0]];
 
 /** Runs up at a pace, or stands, and jumps at `at`. */
 const jump = (pace: 0 | 1 | 2 | null, at = 3, then: Key[] = []): Key[] => (pace === null ? [{ at, jump: true }, ...then] : [{ at: 0.3, to: ON, pace }, { at, to: ON, pace, jump: true }, ...then]);
@@ -147,6 +149,19 @@ test.each(["usual", "slow", "slowest"] as Screen[])("a jump survives clumsy fing
   expect(wrong).toEqual([]);
 });
 
+test("a jump that is asked for shortly before a landing follows it at once", () => {
+  const wrong: string[] = [];
+  const at = 2.6;
+  for (const [name, pace] of PACES) for (const early of [0.1, 0.06, 0.02]) {
+    const once = play(jump(pace, at), at + 1.2);
+    const off = once.findIndex((p) => p.t > at && !p.grounded);
+    const lands = once.find((p, i) => i > off && p.grounded)!.t;
+    const second = measure(play(jump(pace, at, [{ at: lands - early, ...(pace !== null && { to: ON, pace }), jump: true }]), lands + 2), lands);
+    wrong.push(...faults(`${name}, again ${early} s before the landing`, second && { ...second, jumps: second.jumps - 1 }));
+  }
+  expect(wrong).toEqual([]);
+});
+
 /** Steps of 16 cm on treads of 30 cm, a ledge and a bank, from 3 m ahead of the place where the jump is asked for. */
 const steps = (d: number, up: number) => Math.min(Math.max(Math.ceil(d / 0.3), 0), 12) * 0.16 * up;
 const GROUNDS: Record<string, { ground?: (d: number) => number; snow?: number; slip?: number; paces?: (0 | 1 | 2)[] }> = {
@@ -188,9 +203,13 @@ test("a jump beside walls, below a ceiling and in a door", async () => {
   const at = 2.5;
   for (const [name, pace] of PACES) {
     const reach = pace === null ? 0 : along(...(({ x, z }) => [x, z] as const)(play(jump(pace, at), at + 0.1).findLast((p) => p.t <= at)!));
-    const places: Record<string, { solids: Mesh[]; wall?: number; ceiling?: number }> = {
-      "a wall right ahead": { solids: [block(reach + 0.75, 0, 6, 0.5, 0, 4)], wall: reach + 0.5 },
-      "a wall 1.5 m ahead": { solids: [block(reach + 1.75, 0, 6, 0.5, 0, 4)], wall: reach + 1.5 },
+    /** `wall`: metres from the start to its side, and the way there. */
+    const places: Record<string, { solids: Mesh[]; wall?: readonly [number, Way]; ceiling?: number }> = {
+      "a wall right ahead": { solids: [block(reach + 0.75, 0, 6, 0.5, 0, 4)], wall: [reach + 0.5, AHEAD] },
+      "a wall 1.5 m ahead": { solids: [block(reach + 1.75, 0, 6, 0.5, 0, 4)], wall: [reach + 1.5, AHEAD] },
+      "a wall on the right": { solids: [block(reach + 5, 0.61, 0.5, 40, 0, 4)], wall: [0.36, ASIDE] },
+      "walls on both sides": { solids: [block(reach + 5, 0.7, 0.5, 14, 0, 4), block(reach + 5, -0.7, 0.5, 14, 0, 4)], wall: [0.45, ASIDE] },
+      ...(pace === null && { "the back to a wall": { solids: [block(-0.61, 0, 6, 0.5, 0, 4)], wall: [0.36, [-AHEAD[0], -AHEAD[1]]] as const } }),
       "a rail beside": { solids: [block(reach + 5, 0.4, 0.05, 20, 0, 1.05)] },
       "a low ceiling": { solids: [block(reach + 5, 0, 6, 20, 2.05, 2.3)], ceiling: 2.05 },
       "a door": { solids: [block(reach + 1.2, -2.5, 4, 0.3, 0, 3), block(reach + 1.2, 2.5, 4, 0.3, 0, 3), block(reach + 1.2, 0, 1, 0.3, 2.1, 3)] },
@@ -201,7 +220,7 @@ test("a jump beside walls, below a ceiling and in a door", async () => {
       wrong.push(...faults(title, measure(pictures, at)));
       let [into, over, which, when] = [0, 0, 0, 0];
       for (const p of pictures) if (p.t > at) for (let b = 0; b < p.joints.length / 3; b++) {
-        const deep = wall ? along(p.x + p.joints[b * 3]!, p.z + p.joints[b * 3 + 2]!) - wall : 0;
+        const deep = wall ? (p.x + p.joints[b * 3]!) * wall[1][0] + (p.z + p.joints[b * 3 + 2]!) * wall[1][1] - wall[0] : 0;
         if (deep > into) [into, which, when] = [deep, b, p.t];
         if (ceiling) over = Math.max(over, p.y + p.joints[b * 3 + 1]! - ceiling);
       }

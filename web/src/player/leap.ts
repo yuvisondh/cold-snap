@@ -49,10 +49,19 @@ export function leap(flight: number, run: number, far: number, leftLeads: boolea
   into.bow = value("bow");
 }
 
-/** Arms and back while the knees bend for a jump. */
-export function windUp(run: number, into: Limbs): void {
+/** Who flies along or against a wall has no room for a long step: the knees bend, and the feet stay below the body. */
+export function drawIn(flight: number, tight: number, into: Limbs): void {
+  const much = Math.sin(Math.PI * Math.min(Math.max(flight, 0), 1)) * tight;
+  into.thighL += 0.35 * much;
+  into.thighR += 0.2 * much;
+  into.kneeL += 0.95 * much;
+  into.kneeR += 0.75 * much;
+}
+
+/** Arms and back while the knees bend for a jump. `swing` is the share of a full swing that there is room for behind. */
+export function windUp(run: number, swing: number, into: Limbs): void {
   rest(into);
-  into.armL = into.armR = -1 + 0.75 * run;
+  into.armL = into.armR = (-1 + 0.75 * run) * swing;
   into.elbowL = into.elbowR = 0.35;
   into.spread = 0.12;
   into.bow = 0.35 - 0.25 * run;

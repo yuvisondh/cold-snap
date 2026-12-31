@@ -66,6 +66,7 @@ export interface Footing {
 
 /** One side of a wall. */
 export interface Side { x: number; z: number; at: number }
+const noWall = (): Side => ({ x: 0, z: 0, at: -Infinity });
 
 /** Set by the game: how fast the person can go (0 to 1) and whether they can sprint. */
 export interface Limits {
@@ -92,6 +93,8 @@ const ARM = 1.3;
 const RUB = 0.0003;
 /** Metres beside them in which a wall is kept in mind that somebody rubbed along. */
 const BESIDE = 0.6;
+/** Ticks after a landing until the arms hang down again. */
+const ARMS_OUT = 24;
 /** Places looked at on the way to where a jump will end. */
 const GUESSES = 4;
 /** Share of a stride from the moment a leg is stretched out furthest ahead, which counts as its footfall, until it carries. */
@@ -160,10 +163,18 @@ export class Walker {
   /** How far through the air somebody is, 0 to 1, and how large a movement there is time and room for. */
   flight = 0;
   reach = 1;
+  /** 0 in a jump with room ahead, 1 right before a wall: the legs are drawn in. */
+  tight = 0;
   /** From 0 to 1 while something stops the body or makes it slide along. The chest turns that way by itself then. */
   rubs = 0;
-  /** The walls right ahead and beside: a wall is where x * wall.x + z * wall.z = wall.at, and more than that is before it. */
-  readonly walls: readonly [Side, Side] = [{ x: 0, z: 0, at: -Infinity }, { x: 0, z: 0, at: -Infinity }];
+  /** Shares of a full swing that the arms have room for behind and beside the body. */
+  swing = 1;
+  spread = 1;
+  /**
+   * The walls right ahead and where the body rubbed along one, and in a jump behind, left and right: a wall is where
+   * x * wall.x + z * wall.z = wall.at, and more than that is before it.
+   */
+  readonly walls: readonly [Side, Side, Side, Side, Side] = [noWall(), noWall(), noWall(), noWall(), noWall()];
   /** Jumps and falls that ended, and how fast the last one hit the ground. */
   landings = 0;
   impact = 0;
@@ -180,6 +191,8 @@ export class Walker {
   private readonly perch = { x: NaN, y: 0, z: 0 };
   private hangs = 0;
   private jumpAsked = 0;
+  /** Ticks that the arms are still out from the last jump. */
+  private arms = 0;
   /** Ticks until the feet leave the ground, how many there were, and the `stride` at which they do. */
   private wind = 0;
   private winds = 1;
@@ -277,7 +290,8 @@ export class Walker {
     if (!this.obstacles.indoors) for (const vehicle of this.footing.traffic?.() ?? []) this.avoid(vehicle);
     this.obstacles.follow(this.x, this.y, this.z);
     this.lookAround();
-    if (this.speed > 0.05 || this.wind || !this.grounded) this.feel();
+    this.arms = this.wind || !this.grounded ? ARMS_OUT : Math.max(this.arms - 1, 0);
+    if (this.speed > 0.05 || this.arms) this.feel();
 
     if (this.speed > 4.3 && slip > 0.55 && this.sinceSlip > 4 && this.grounded && lucky(this.x, this.z)) {
       this.stumble = 1;
@@ -331,6 +345,7 @@ export class Walker {
   /** Begins a jump. */
   private bend(): void {
     const { speed, stride } = this;
+    this.arms = ARMS_OUT;
     this.feel();
     this.reach = this.room();
     this.run = clamp((speed - 0.8) / 3.2, 0, 1);
@@ -437,8 +452,8 @@ export class Walker {
     const [ox, oz] = [stepX - this.vx * TICK, stepZ - this.vz * TICK];
     const off = Math.sqrt(ox * ox + oz * oz);
     if (off > RUB) Object.assign(this.walls[1], { x: ox / off, z: oz / off, at: -1e6 });
-    // It lets go of the body for a tick now and then, and there is none to feel in the air.
-    if (this.grounded) this.rubs += (Number(off > RUB) - this.rubs) * (off > RUB ? 0.25 : 0.06);
+    // It lets go of the body for a tick now and then, and for longer in the air.
+    if (this.grounded || off > RUB) this.rubs += (Number(off > RUB) - this.rubs) * (off > RUB ? 0.25 : 0.06);
     if (step < wantedStep * 0.98) {
       this.vx = stepX / TICK;
       this.vz = stepZ / TICK;
@@ -594,19 +609,29 @@ export class Walker {
     this.run = clamp((this.speed - 0.8) / 3.2, 0, 1);
   }
 
-  /** Feels for walls: in the direction of the chest, and where the body last rubbed along one. */
+  /** Feels for walls: in the direction of the chest, and where the body last rubbed along one. In a jump the arms go out to all sides. */
   private feel(): void {
-    const { x, y, z, obstacles, walls: [ahead, beside] } = this;
+    const { x, y, z, obstacles, walls: [ahead, beside, behind, left, right] } = this;
     const angle = (this.heading * Math.PI) / 180;
-    const find = (wall: Side, dx: number, dz: number, max: number) => {
-      const hit = obstacles.wallTowards(x, y + 0.9, z, dx, dz, max);
+    const [ex, ez] = [Math.sin(angle), -Math.cos(angle)];
+    /** With `flat` only a wall that faces the body: behind the corner of a door frame there is room again. */
+    const find = (wall: Side, dx: number, dz: number, max: number, flat = false) => {
+      let hit = obstacles.wallTowards(x, y + 0.9, z, dx, dz, max);
+      if (hit && flat && hit.x * dx + hit.z * dz > -0.95) hit = null;
       // The ball has 0.2 m. It touches a wall that stands at an angle with its side.
       if (hit) Object.assign(wall, { x: hit.x, z: hit.z, at: (x + dx * hit.far) * hit.x + (z + dz * hit.far) * hit.z - 0.2 });
       else wall.at = -Infinity;
-      return hit ? hit.far + 0.2 : Infinity;
+      if (!hit) return Infinity;
+      // Along a wall there is more room than for a ball: legs are thinner.
+      const facing = Math.max(-hit.x * dx - hit.z * dz, 0.1);
+      return hit.far + 0.2 + 0.12 * (1 / facing - 1);
     };
-    this.free = find(ahead, Math.sin(angle), -Math.cos(angle), ARM);
+    this.free = find(ahead, ex, ez, ARM);
     if (beside.at > -Infinity) find(beside, -beside.x, -beside.z, BESIDE);
+    if (this.arms) {
+      this.swing = clamp((find(behind, -ex, -ez, BESIDE, true) - 0.3) / 0.4, 0.15, 1);
+      this.spread = clamp((Math.min(find(left, ez, -ex, BESIDE, true), find(right, -ez, ex, BESIDE, true)) - 0.3) / 0.35, 0.15, 1);
+    } else behind.at = left.at = right.at = -Infinity;
   }
 
   /** Share of a full swing that arms and legs have room for before the next wall. */
@@ -646,6 +671,7 @@ export class Walker {
     this.stride += Math.min((this.lands - this.stride) * Math.min(TICK / Math.max(left, TICK), 1), 0.05);
     // None swings far in a little drop.
     const reach = clamp((this.air + left) / 0.5, 0, 1.1) * this.room();
+    this.tight = clamp((1 - this.room()) / 0.85, 0, 1);
     this.reach = this.air > 2 * TICK ? this.reach + (reach - this.reach) * 0.2 : reach;
   }
 
