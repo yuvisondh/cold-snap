@@ -64,13 +64,14 @@ export async function create(world: World): Promise<Module> {
 const breathe = () => new Promise((go) => setTimeout(go));
 
 async function open(world: World, group: Group): Promise<(dt: number) => void> {
-  const [plan, nav] = await Promise.all([fetch(planUrl).then((r) => r.json() as Promise<Plan>), loadNav()]);
+  // The map only keeps furniture off its lines: without it there are rooms all the same.
+  const [plan, nav] = await Promise.all([fetch(planUrl).then((r) => r.json() as Promise<Plan>), loadNav().catch(() => null)]);
   const floors = new Floors(plan.pieces);
   const simple = world.tier === "phone";
   const names = new Map(world.places.map((p) => [p.id, p.name]));
   await breathe();
   let slush = 0;
-  const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush, lines: new Lines(nav) });
+  const shell = new Shell(plan, floors, { ground: (x, z) => world.terrain.heightAt(x, z), names, simple, slush: () => slush, lines: nav ? new Lines(nav) : undefined });
   await breathe();
   const things = [...shell.blocks()];
   world.solids.push(...solidsOf(plan, things));
