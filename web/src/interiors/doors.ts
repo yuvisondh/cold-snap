@@ -26,7 +26,12 @@ const GUEST = 2.4;
 const ROOM = 0.34;
 /** Metres in one frame that are a jump: doors near its end stand open already. */
 const JUMP = 8;
+/** Metres from the visitor within which leaves are solid, and how many leaves that can be. */
+const TOUCH = 6;
+const SOLID = 8;
 interface Spot { x: number; z: number }
+/** A leaf as something solid: the middle of its foot, the way along it, and its size. */
+export interface Leaf { x: number; y: number; z: number; ux: number; uz: number; long: number; high: number; thick: number }
 /** A building's box, as in models/index.json. */
 export interface Box { low: number[]; high: number[] }
 
@@ -89,6 +94,15 @@ export class Swing {
   get angle(): number {
     return turned(this.open);
   }
+
+  /** Whether a leaf would stand too close to somebody. */
+  touches(open: number, people: Spot[]): boolean {
+    const { x, z, ax, az } = this.door;
+    return ([-1, 1] as const).some((side) => {
+      const s = stand(side, turned(open), this.inwards, this.depth);
+      return people.some((p) => apart(s, (p.x - x) * az - (p.z - z) * ax, (p.x - x) * ax + (p.z - z) * az) < ROOM);
+    });
+  }
 }
 
 /**
@@ -101,6 +115,9 @@ export class Leaves {
   private readonly glass: InstancedMesh;
   private readonly bars: InstancedMesh;
   private readonly far: InstancedMesh;
+  /** The leaves beside the visitor, always the same list. The nearest doors come first. */
+  readonly solid: Leaf[] = [];
+  private readonly made = Array.from({ length: SOLID }, (): Leaf => ({ x: 0, y: 0, z: 0, ux: 1, uz: 0, long: WIDE, high: HIGH, thick: THICK }));
   /** Every door that was drawn, and what the finished building model says about it. */
   private readonly swings = new Map<Door, Swing>();
   private readonly fitted = new Map<Door, { depth: number; metal: Color; box: Box }>();
@@ -158,7 +175,8 @@ export class Leaves {
       let swing = this.swings.get(d);
       if (!swing) {
         this.swings.set(d, (swing = new Swing(d, fitted?.depth)));
-        swing.open = wanted ? 1 : 0;
+        // A leaf is solid: it does not begin where somebody stands, if there is room for them while it is shut.
+        swing.open = wanted && (!swing.touches(1, this.close) || swing.touches(0, this.close)) ? 1 : 0;
       }
       swing.move(dt, wanted, this.close);
       // Most doors stand still: they are only placed again when one moves, comes or goes.
@@ -172,6 +190,22 @@ export class Leaves {
     this.shown.length = count;
     if (this.stale) this.draw();
     this.stale = false;
+    this.harden(person);
+  }
+
+  /** Says where the leaves of the doors beside the visitor stand. */
+  private harden(person: Spot): void {
+    this.solid.length = 0;
+    const away = ({ door }: Swing) => Math.hypot(door.x - person.x, door.z - person.z);
+    const near = this.shown.map(({ swing }) => swing).filter((s) => away(s) < TOUCH).sort((a, b) => away(a) - away(b));
+    for (const { door: d, angle, inwards, depth } of near.slice(0, SOLID / 2)) for (const side of [-1, 1] as const) {
+      const { pin, along, through } = stand(side, angle, inwards, depth);
+      const [half, middle] = [WIDE / 2, inwards ? THICK / 2 : -THICK / 2];
+      const [u, o] = [0, 1].map((k) => pin[k]! + along[k]! * half + through[k]! * middle) as [number, number];
+      const leaf = this.made[this.solid.length]!;
+      Object.assign(leaf, { x: d.x + d.az * u + d.ax * o, y: d.y + FOOT, z: d.z - d.ax * u + d.az * o, ux: d.az * along[0] + d.ax * along[1], uz: -d.ax * along[0] + d.az * along[1] });
+      this.solid.push(leaf);
+    }
   }
 
   private draw(): void {

@@ -56,9 +56,12 @@ test("a shutting leaf waits while anybody stands in its sweep, the visitor or on
     const leaves = new Leaves([door], new MeshBasicMaterial(), new MeshBasicMaterial());
     const spot = { x: -u, z: -o, speed: 0 };
     const away = { x: 0, z: 9, speed: 0 };
-    // Placed there by a jump, so the door stands open at once.
+    // Placed there by a jump, so the door stands open at once, unless its open leaf would stand in them: leaves are solid.
     for (let i = 0; i < 400; i++) leaves.update(FRAME, visitor ? spot : away, visitor ? NOBODY : [spot], { x: 0, z: 9 }, 75, 45);
-    expect((leaves as unknown as { swings: Map<Door, Swing> }).swings.get(door)!.open).toBe(1);
+    const { open, angle } = (leaves as unknown as { swings: Map<Door, Swing> }).swings.get(door)!;
+    const from = (turned: number) => Math.min(...([-1, 1] as const).map((side) => apart(stand(side, turned, false, 0), u, o)));
+    if (Math.abs(u) === 1 && o > 0.5) expect(from(angle)).toBeGreaterThan(0.33);
+    else expect(open).toBe(1);
   }
   const swing = new Swing(door);
   swing.open = 1;
@@ -79,4 +82,31 @@ test("a door shuts slowly behind the last one, and opens for people of the crowd
   expect(swing().open).toBeGreaterThan(0.4);
   run(1.5, NOBODY);
   expect(swing().open).toBe(0);
+});
+
+test("the leaves beside the visitor are told as solid pieces, where they are drawn", () => {
+  const next: Door = { ...door, x: 40 };
+  const leaves = new Leaves([door, next], new MeshBasicMaterial(), new MeshBasicMaterial());
+  const list = leaves.solid;
+  const go = (x: number, z: number, seconds: number) => { for (let t = 0; t < seconds; t += FRAME) leaves.update(FRAME, { x, z, speed: 0 }, NOBODY, { x: 0, z: 0 }, 75, 45); };
+  expect(list).toEqual([]);
+  go(0, -5, 0.1);
+  expect(list).toHaveLength(2);
+  // Shut, they fill the hole between the posts. u is -x and o is -z here.
+  for (const [k, side] of [-1, 1].entries()) {
+    expect(list[k]!.x).toBeCloseTo(-side * (1.165 - 0.58), 3);
+    expect(list[k]!.z).toBeCloseTo(-0.05, 3);
+    expect(Math.abs(list[k]!.ux)).toBeCloseTo(1, 6);
+  }
+  go(0, -5, 0.1);
+  go(0, -2.6, 2);
+  // Open, they stand beside the way and reach straight out from the wall.
+  for (const [k, side] of [-1, 1].entries()) {
+    expect(list[k]!.x).toBeCloseTo(-side * (1.165 - 0.0225), 3);
+    expect(list[k]!.z).toBeCloseTo(-0.05 - 0.0225 - 0.58, 3);
+    expect(list[k]!.uz).toBeCloseTo(-1, 6);
+  }
+  go(0, -7, 0.1);
+  expect(leaves.solid).toBe(list);
+  expect(list).toEqual([]);
 });

@@ -183,6 +183,9 @@ export class Walker {
   /** Called when a foot lands: how hard (0 to 1.5) and which one. */
   onFoot: (strength: number, left: boolean) => void = () => {};
 
+  private jumpAsked = 0;
+  private slope = 0;
+  private sinceSlip = 10;
   /** Metres to a wall ahead, as far as arms and legs reach. */
   private free = Infinity;
   /** Whether the person is on or above a piece of furniture. */
@@ -190,7 +193,6 @@ export class Walker {
   /** Where the person got stuck in the air, and for how many ticks they have been in the air without falling. */
   private readonly perch = { x: NaN, y: 0, z: 0 };
   private hangs = 0;
-  private jumpAsked = 0;
   /** Ticks that the arms are still out from the last jump. */
   private arms = 0;
   /** Ticks until the feet leave the ground, how many there were, and the `stride` at which they do. */
@@ -209,8 +211,8 @@ export class Walker {
   private stood = 10;
   /** The `stride` at which a jump from here would end. */
   private lands = 0;
-  private slope = 0;
-  private sinceSlip = 10;
+  /** The doorway that somebody goes to round its leaf, the direction they had asked for, and ticks since. */
+  private door: { x: number; z: number; wish: number; ticks: number } | null = null;
   private ticks = 0;
   private safe = { x: 0, y: 0, z: 0 };
   /** Where the person was put down last. */
@@ -231,15 +233,16 @@ export class Walker {
     this.y = this.standAt(this.x, this.z, spot[2]);
     this.vx = this.vy = this.vz = this.speed = this.stumble = this.air = 0;
     this.leanSide = this.leanForward = this.slope = this.jumpAsked = this.ticks = 0;
+    this.sinceSlip = 10;
     this.ax = this.az = this.turning = this.tipSide = this.tipForward = this.wind = this.aside = this.impact = 0;
     this.bends = this.flight = this.late = this.rubs = 0;
     this.free = Infinity;
     this.raised = false;
     this.perch.x = NaN;
+    this.door = null;
     this.hangs = 0;
     for (const wall of this.walls) wall.at = -Infinity;
     this.stood = 10;
-    this.sinceSlip = 10;
     this.grounded = true;
     this.heading = heading;
     this.lookAround();
@@ -276,7 +279,7 @@ export class Walker {
     this.stumble = Math.max(0, this.stumble - TICK / 0.8);
     this.sinceSlip += TICK;
 
-    this.steer(input, limits, snow, slip);
+    this.steer(this.throughDoor(input), limits, snow, slip);
     this.jumpAsked = input.jump ? 0.12 : this.jumpAsked - TICK;
     if (this.jumpAsked > 0 && this.air < 0.1 && this.vy <= 0 && !this.wind) {
       this.bend();
@@ -300,6 +303,19 @@ export class Walker {
       this.vz *= 0.75;
     }
     if (++this.ticks % 20 === 0) this.stayFree();
+  }
+
+  /** The way of somebody whom the leaf of a door stops: round it and into the doorway, not faster than at a jog. */
+  private throughDoor(input: Input): Input {
+    const wish = input.angle & 255;
+    const { x, y, z, door } = this;
+    const turned = door ? Math.abs(((wish - door.wish + 384) & 255) - 128) : 0;
+    if (door && (!input.push || turned > 18 || ++door.ticks > 90 || Math.hypot(door.x - x, door.z - z) < 0.4)) this.door = null;
+    const round = input.push ? this.obstacles.roundLeaf(x, y, z, EAST[wish]!, SOUTH[wish]!) : null;
+    if (round?.door) this.door = { ...round.door, wish: this.door?.wish ?? wish, ticks: 0 };
+    if (!round && !this.door) return input;
+    const [dx, dz] = round ? [round.x, round.z] : [this.door!.x - x, this.door!.z - z];
+    return { ...input, pace: input.pace && 1, angle: Math.round((Math.atan2(dx, -dz) / (2 * Math.PI)) * 256) & 255 };
   }
 
   /** Turns the wish into velocity: quick to answer on dry ground, sliding on ice, slower in snow and uphill. */

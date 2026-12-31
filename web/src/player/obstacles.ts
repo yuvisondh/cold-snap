@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
+import type { Leaf } from "../interiors/doors";
 import type { Building } from "../world/buildings";
 import type { Fronts } from "../nav";
 import type { World } from "../world/world";
@@ -15,11 +16,13 @@ const URGENT = 9;
 /** Cell size of the lookup tables. */
 const HASH = 16;
 
-const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32, ROOM = 64, FURNITURE = 128;
+const WALL = 1, POST = 2, THING = 4, LIGHT = 8, BODY = 16, GROUND = 32, ROOM = 64, FURNITURE = 128, LEAF = 256;
 const groups = (member: number, hits: number) => (member << 16) | hits;
-const FOR_WALKING = groups(0x7fff, WALL | POST | THING);
+const FOR_WALKING = groups(0x7fff, WALL | POST | THING | LEAF);
 const FOR_CAMERA = groups(0x7fff, WALL | THING);
-const FOR_ROOMS = groups(0x7fff, THING | ROOM | FURNITURE);
+const FOR_ROOMS = groups(0x7fff, THING | ROOM | FURNITURE | LEAF);
+/** The camera looks past the leaves of doors: they would push it about whenever they swing. */
+const FOR_LOOKING_INSIDE = groups(0x7fff, THING | ROOM | FURNITURE);
 const FOR_DECKS = groups(0x7fff, THING);
 const FOR_FURNITURE = groups(0x7fff, FURNITURE);
 /** What the kinds of `userData.collider` count as, when they are not simply things. */
@@ -27,6 +30,11 @@ const MEMBER: Record<string, number> = { wall: WALL, room: ROOM, furniture: FURN
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
 
+/**
+ * Metres behind the leaf of a door from which people walk round it, how squarely they go at it (1: straight), how far out
+ * its door is open then, how squarely they go at the doorway if they mean to pass it, and metres from its frame at which they do.
+ */
+const ROUND = 0.8, AGAINST = 0.35, SHUT = 0.6, INTO = 0.5, BESIDE = 0.5;
 /** The person stops this far from a wall. */
 const SKIN = 0.02;
 /** Middle of the sweep shape above the feet. */
@@ -59,6 +67,8 @@ type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
   terrain: Pick<World["terrain"], "heightAt">;
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
+  /** Knows where the leaves of the doors beside the person stand now. Owner: interiors. */
+  indoor?: { leaves?: readonly Leaf[] } | null;
 };
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
 
@@ -147,6 +157,7 @@ export class Obstacles {
       if (entry.light) this.lights.add(entry.light);
       changed = true;
     }
+    if (this.turnLeaves(this.source.indoor?.leaves ?? [])) changed = true;
     if (this.lights.size) {
       this.supportLights(x, z);
       this.physics.step();
@@ -155,6 +166,70 @@ export class Obstacles {
       // Rapier only finds new shapes after a step.
       this.physics.step();
     }
+  }
+
+  private readonly leaves: { solid: RAPIER.Collider; at: string }[] = [];
+  /** Puts the leaves of doors where they stand now. Answers whether one has moved, come or gone. */
+  private turnLeaves(now: readonly Leaf[]): boolean {
+    let moved = false;
+    for (let i = 0; i < Math.max(now.length, this.leaves.length); i++) {
+      const leaf = now[i];
+      const at = leaf ? `${leaf.x},${leaf.y},${leaf.z},${leaf.ux},${leaf.uz}` : "";
+      if (this.leaves[i]?.at === at) continue;
+      moved = true;
+      if (!leaf) {
+        this.leaves[i]!.at = at;
+        this.leaves[i]!.solid.setEnabled(false);
+        continue;
+      }
+      const shape = RAPIER.ColliderDesc.cuboid(leaf.long / 2, leaf.high / 2, leaf.thick / 2).setCollisionGroups(groups(LEAF, LIGHT));
+      const { solid } = (this.leaves[i] = { solid: this.leaves[i]?.solid ?? this.physics.createCollider(shape), at });
+      const half = Math.atan2(-leaf.uz, leaf.ux) / 2;
+      solid.setEnabled(true);
+      solid.setTranslation({ x: leaf.x, y: leaf.y + leaf.high / 2, z: leaf.z });
+      solid.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+    }
+    return moved;
+  }
+
+  /**
+   * The leaf of an open door stands across the way of whoever comes slantwise from beside the door. They would end up
+   * between it and the wall, so people walk round its outer edge, and whoever grazes the frame walks past it. This is the
+   * direction for that, and a spot in the doorway if they mean to go in. Null without need.
+   */
+  roundLeaf(x: number, y: number, z: number, dx: number, dz: number): { x: number; z: number; door: { x: number; z: number } | null } | null {
+    const leaves = this.source.indoor?.leaves ?? [];
+    let grazed: ReturnType<Obstacles["roundLeaf"]> = null;
+    for (let i = 0; i < leaves.length; i++) {
+      const leaf = leaves[i]!, other = leaves[i ^ 1]!;
+      if (y < leaf.y - 0.6 || y > leaf.y + leaf.high) continue;
+      const { ux, uz, long } = leaf;
+      const [px, pz] = [leaf.x - (ux * long) / 2, leaf.z - (uz * long) / 2];
+      const [wx, wz] = [other.x - (other.ux * long) / 2 - px, other.z - (other.uz * long) / 2 - pz];
+      // The way through the leaf that leads into the doorway, where the other leaf hangs. A shut door has none.
+      let [nx, nz] = [-uz, ux];
+      const open = nx * wx + nz * wz;
+      if (Math.abs(open) < SHUT) continue;
+      if (open < 0) [nx, nz] = [-nx, -nz];
+      // Into the building or out of it: past the doorway, seen from where they stand.
+      const wide = Math.sqrt(wx * wx + wz * wz);
+      const [mx, mz] = [px + wx / 2, pz + wz / 2];
+      const before = (wz * (x - mx) - wx * (z - mz)) / wide;
+      const side = before > 0 ? -1 / wide : 1 / wide;
+      const [ix, iz] = [wz * side, -wx * side];
+      const aim = dx * ix + dz * iz > INTO ? { x: mx + ix * 0.3, z: mz + iz * 0.3 } : null;
+      // Beside the doorway by less than half a metre they mean the door as well, not the wall behind its leaf.
+      const beside = Math.abs((x - mx) * wx + (z - mz) * wz) / wide - wide / 2;
+      const meant = aim && beside < BESIDE;
+      const behind = -((x - px) * nx + (z - pz) * nz), along = (x - px) * ux + (z - pz) * uz;
+      const left = Math.min((long + PERSON.radius + SKIN - along) / 0.15, 1);
+      // Not from the other side of the wall in which the door hangs.
+      if (behind >= 0 && behind < ROUND && along > 0 && left > 0 && (meant || dx * nx + dz * nz > AGAINST)) {
+        return { x: ux * left + dx * (1 - left), z: uz * left + dz * (1 - left), door: aim };
+      }
+      if (meant && Math.abs(before) < BESIDE && beside > -PERSON.radius - 0.1) grazed = { x: aim.x - x, z: aim.z - z, door: aim };
+    }
+    return grazed;
   }
 
   /** Loads everything waiting now. For a person who has just been placed somewhere. */
@@ -205,13 +280,13 @@ export class Obstacles {
 
   /** How far a small ball can travel from a point along a unit direction, up to `max`: past rooms, or past outer walls. For the camera and for taps. */
   clearance(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, inRoom = this.indoors): number {
-    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, inRoom ? FOR_ROOMS : FOR_CAMERA);
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: dy, z: dz }, this.cameraBall, 0, max, false, undefined, inRoom ? FOR_LOOKING_INSIDE : FOR_CAMERA);
     return hit ? hit.time_of_impact : max;
   }
 
   /** How far that ball can travel in a level direction, and the level direction out of the wall that it meets. Null when it meets none. */
   wallTowards(x: number, y: number, z: number, dx: number, dz: number, max: number): { far: number; x: number; z: number } | null {
-    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: 0, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? FOR_ROOMS : FOR_CAMERA);
+    const hit = this.physics.castShape({ x, y, z }, UPRIGHT, { x: dx, y: 0, z: dz }, this.cameraBall, 0, max, false, undefined, this.indoors ? FOR_LOOKING_INSIDE : FOR_CAMERA);
     if (!hit) return null;
     const { x: nx, z: nz } = hit.normal1;
     const level = Math.sqrt(nx * nx + nz * nz);

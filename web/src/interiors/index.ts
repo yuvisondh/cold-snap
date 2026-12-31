@@ -6,7 +6,7 @@ import { loadNav } from "../nav";
 import type { Module, World } from "../world/world";
 import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
-import { Leaves, type Box } from "./doors";
+import { Leaves, type Box, type Leaf } from "./doors";
 import { Lifts } from "./lifts";
 import { BRIGHT, SKY } from "./lightsheet";
 import { Lines } from "./lines";
@@ -31,6 +31,8 @@ export interface Indoor {
   near(x: number, z: number, y: number, reach: number): Barrier[];
   /** The public doors that are drawn now, and how far each is open, 0 to 1. Always the same list. */
   readonly swings: Leaves["shown"];
+  /** The leaves of public doors beside the visitor, where they stand now. Always the same list; empty until the doors are there. */
+  readonly leaves: readonly Leaf[];
 }
 
 /** From outside, rooms show only this close to a door. */
@@ -46,7 +48,7 @@ const JUMP = 8;
  */
 export async function create(world: World): Promise<Module> {
   const group = new Group();
-  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [], swings: [] };
+  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [], swings: [], leaves: [] };
   let update: ((dt: number) => void) | null = null;
   let asked = false;
   return {
@@ -78,7 +80,7 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   const { between, near } = new Barriers(plan, things);
   const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
   void fitDoors(leaves, plan);
-  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near, swings: leaves.shown };
+  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near, swings: leaves.shown, leaves: leaves.solid };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
   for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
