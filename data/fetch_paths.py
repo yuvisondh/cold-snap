@@ -46,8 +46,9 @@ ROADS = QUIET_ROADS | {
 }
 CLOSED = {"no", "private", "delivery"}
 STATION_BUILDING = 197609299
-# Mapped as steps with a ramp, but drawn as a ramp under 1:12 all along, which wheels.test.ts checks: north of CCIT.
-RAMPS = {270494998}
+# Mapped as steps with a ramp for wheelchairs, but drawn under 1:12 all along, which wheels.test.ts checks: north of CCIT, and to
+# the door of Trailer B.
+RAMPS = {270494998, 1326192784}
 DOOR_ORDER = ("main", "yes", "secondary", "shop", "parking", "staircase", "inside", "service")
 
 # OpenStreetMap names that differ from ours. The others match by name or by the City shape.

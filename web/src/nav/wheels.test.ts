@@ -82,6 +82,16 @@ test("the ramp north of CCIT is flat enough for wheels, from the path below to t
   }
 });
 
+test("wheels reach the door of Trailer B by the ramp beside its steps", () => {
+  const near = (n: number, [x, z]: XZ) => Math.hypot(nodes[n]!.x - x, nodes[n]!.z - z) < 0.1;
+  const from = ([a, b]: [XZ, XZ]) => edges.filter((e) => (near(e.a, a) && near(e.b, b)) || (near(e.a, b) && near(e.b, a)));
+  for (const piece of [[[88.22, -255.77], [83.26, -259.9]], [[83.26, -259.9], [83.26, -261.47]]] as [XZ, XZ][]) {
+    const [edge, ...more] = from(piece);
+    expect(more).toEqual([]);
+    expect(edge && open(edge) && !edge.steep && !edge.curb && !edge.steps, `${piece}`).toBe(true);
+  }
+});
+
 /** Steep parts as text, the steepest first within each cause. */
 function list(): string {
   const names = { ground: "the City's ground", deck: "decks and ramps", floor: "floors and doors", paving: "our paving, where the City's ground is not steep" };

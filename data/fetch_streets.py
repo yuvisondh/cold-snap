@@ -1449,6 +1449,9 @@ def stairs(things, rail, clear, built, paths, ground):
             for here, to in ((a, [*e.get("pts", []), b][0]), (b, [a, *e.get("pts", [])][-1])):
                 ends.setdefault(tuple(here), []).append(np.arctan2(to[1] - here[1], to[0] - here[0]))
     station = [LineString(s["points"]) for s in rail["stairs"]] if rail else []
+    # The map also draws a flight up to the middle of the landing in front of a door. Here it ends where that begins.
+    landings = shapely.union_all([Polygon([(d["x"] + d["ax"] * o - d["az"] * a, d["z"] + d["az"] * o + d["ax"] * a) for o, a in
+                                           ((-1, -1.5), (LANDING, -1.5), (LANDING, 1.5), (-1, 1.5))]) for d in lay_ground.public_doors()])
     out = []
     for t in things:
         tags = t["tags"]
@@ -1464,6 +1467,8 @@ def stairs(things, rail, clear, built, paths, ground):
         met = [t for (a, b), turns in ends.items() if math.hypot(a - x, b - z) < 0.1 for t in turns]
         if line.length > 3 and any(abs(math.cos(t) * dx + math.sin(t) * dz) < 0.7 for t in met):
             line = shapely.ops.substring(line, *((WALK, line.length) if up else (0, line.length - WALK)))
+        if any(landings.contains(Point(end)) for end in (line.coords[0], line.coords[-1])):
+            line = max(shapely.get_parts(line.difference(landings)), key=lambda l: l.length)
         (x, z), (dx, dz) = along(line, line.length / 2)
         width = float(tags["width"]) if tags.get("width", "").replace(".", "").isdigit() else 0
         if not width:
