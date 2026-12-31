@@ -44,7 +44,7 @@
 .row .light[data-on="true"] .icon { fill: currentColor; }
 /* An icon has its word while the pause shows. On other days it comes with the mouse or the keyboard. */
 .row .word { position: absolute; left: 0; right: 0; bottom: 0.6rem; text-align: center; font-size: 0.8125rem; font-weight: 500; line-height: 1; white-space: nowrap; display: none; }
-#ui[data-face="paused"] .row { & button { min-width: 3.6rem; height: 3.75rem; padding-bottom: 1.25rem; } & .word { display: block; } & .full { min-width: 5.25rem; } & .tip { display: none; } }
+#ui[data-face="paused"] .row { & button { min-width: 3.6rem; height: 3.75rem; padding-bottom: 1.25rem; } & .word { display: block; } @media (min-width: 48em) { & .full { min-width: 5.25rem; } } & .tip { display: none; } }
 .tip { position: absolute; z-index: 1; top: calc(100% + 0.6rem); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.7rem; border-radius: var(--corner); font-size: 0.875rem; white-space: nowrap; background: var(--night); color: var(--cream); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 .row > div:last-child button:last-child .tip { left: auto; right: 0; translate: none; }
 .row button[aria-expanded="true"] .tip { display: none; }
@@ -136,6 +136,7 @@
 @media (max-width: 35.99em) { .places { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .places .card { min-height: 7rem; padding: 2.4rem 0.7rem 0.7rem; }
 @media (max-width: 35.99em), (max-height: 30em) { .places .card { min-height: 6.25rem; } }
+.places .card:not([data-kind]) { --kind: var(--slate); }
 .places .title { font-size: 1.4375rem; line-height: 0.95; }
 .places .card:has(> .fact) .title { padding-right: 0; }
 .places :is(.code, .fact) { position: absolute; top: 0.5rem; }

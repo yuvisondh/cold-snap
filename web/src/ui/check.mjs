@@ -386,7 +386,12 @@ function audit() {
   const limit = { search: 7, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
   if (document.querySelector("#surface").dataset.sheet !== "true" && offered > limit) problems.push(`${offered} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
-    if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader, .line")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
+    // A picture grows a little under the mouse and may be cut by its card. Words may not, so they are measured without it.
+    const pictures = [...e.querySelectorAll(":scope > img")];
+    for (const one of pictures) one.style.display = "none";
+    const cut = e.scrollWidth > e.clientWidth + 2;
+    for (const one of pictures) one.style.display = "";
+    if (cut && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader, .line")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
   }
   return problems.map((text) => `${ui.dataset.face || "clear"}: ${text}`);
 }
