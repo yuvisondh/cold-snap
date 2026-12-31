@@ -535,6 +535,12 @@ def test_no_ground_lies_over_the_doorstep_of_a_public_door():
     assert not over
 
 
+def test_ground_is_drawn_in_the_slot_beside_the_south_door_of_engineering():
+    """The City has a building there, the model leaves it open: one saw a bright hole under the wall."""
+    slot = Polygon(lay_ground.SLOTS[0]).buffer(-0.2)
+    assert not area("inside").intersects(slot) and area("clear").contains(slot)
+
+
 def test_open_leaves_hang_over_the_ground():
     """Their feet are 4 cm over the sill. At one door of MacEwan Student Centre the ground was higher where the left one ends."""
     over = []
