@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Swing } from "../interiors/doors";
+import { apart, stand, Swing } from "../interiors/doors";
 import type { Plan } from "../interiors/plan";
 import { kindAt } from "./ground.testkit";
 import { BONE, POSE } from "./motion";
@@ -81,9 +81,9 @@ describe("people on campus", () => {
     expect([...new Set(behind)]).toEqual([]);
   }, 120_000);
 
-  it("go through doors that stand open, and no two start in each other", () => {
+  it("go through doors that stand open, past their leaves, and no two start in each other", () => {
     const { doors }: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
-    const shut: string[] = [], touch: string[] = [];
+    const shut: string[] = [], touch: string[] = [], cut: string[] = [];
     let through = 0;
     for (const [, x, z] of [...PLACES, ["the south west", -420, 90] as const]) {
       const crowd = stage(250), scene = sceneAt("2026-10-07T10:50:30-06:00", x, z, 250);
@@ -97,6 +97,8 @@ describe("people on campus", () => {
           for (const p of close) {
             const before = out.get(p), now = (p.pose.x - d.x) * d.ax + (p.pose.z - d.z) * d.az;
             out.set(p, now);
+            const side = (p.pose.x - d.x) * d.az - (p.pose.z - d.z) * d.ax;
+            if (p.shown && ([-1, 1] as const).some((leaf) => apart(stand(leaf, swing.angle, swing.inwards, 0), side, now) < 0.12)) cut.push(`${d.place} (${d.x.toFixed(1)}, ${d.z.toFixed(1)})`);
             if (before === undefined || before * now >= 0) continue;
             through++;
             if (swing.open < 0.7) shut.push(`${d.place} (${d.x.toFixed(1)}, ${d.z.toFixed(1)}) ${swing.open.toFixed(2)} open`);
@@ -111,9 +113,10 @@ describe("people on campus", () => {
         }
       });
     }
-    console.log(through, "went through doors,", shut.length, "of them less than 70 % open;", touch.length, "started in each other");
+    console.log(through, "went through doors,", shut.length, "of them less than 70 % open;", touch.length, "started in each other;", cut.length, "looks at somebody in a leaf");
     expect(through).toBeGreaterThan(200);
     expect([...new Set(shut)]).toEqual([]);
+    expect([...new Set(cut)]).toEqual([]);
     expect(touch).toEqual([]);
   }, 120_000);
 

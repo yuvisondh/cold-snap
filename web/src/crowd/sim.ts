@@ -122,6 +122,8 @@ const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
 const HALF_PAIR = 0.36;
 /** Seconds that people walk unseen inside before they come to a door, which takes 0.8 s to open. */
 const AHEAD = 0.9;
+/** Metres from a door at which somebody who comes in lets others start: the two meet halfway, outside the open leaves. */
+const MEET = 8;
 
 /** True for somebody whose walk ends at this spot within so many metres. */
 const comes = ({ track, s, then }: Person, { x, z }: XZ, metres: number) =>
@@ -350,7 +352,7 @@ export class Crowd {
     // Whoever comes out of a door sets off further inside, unseen, so that it stands open when they reach it.
     const lead = s === 0 ? (running ? 2.5 : pace) * AHEAD : 0;
     // A door lets one party through at a time: nobody sets off while others stand there or are about to come in.
-    if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3 + lead || (s === 0 && comes(p, start, 5 + size)))) return;
+    if (this.people.some((p) => Math.hypot(p.pose.x - start.x, p.pose.z - start.z) < 1.3 + lead || (s === 0 && comes(p, start, MEET + size)))) return;
     const step = this.random();
     for (let rank = 0; rank < size; rank++) {
       const p = this.add(start.x, start.z, group);
