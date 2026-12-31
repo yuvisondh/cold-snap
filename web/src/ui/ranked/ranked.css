@@ -4,7 +4,7 @@
  * them with --t, which is the same on a wide screen and smaller on a tall one. What one has to read
  * also has a smallest size in letters, so larger text settings count here, too: then the page gets longer and scrolls.
  */
-.game { --k: min(100cqw / 1440, 100cqh / 900); --t: var(--k); --edge: max(1.25rem, 56 * var(--k)); --foot: max(1.25rem, 46 * var(--k)); --top: max(4.5rem, 92 * var(--k)); --below: 0px;
+.game { --k: min(100cqw / 1440, 100cqh / 900); --t: var(--k); --edge: max(1.25rem, 56 * var(--k)); --foot: max(1.25rem, 46 * var(--k)); --top: max(4.5rem, 92 * var(--k)); --below: 0px; --knobs: max(0.75rem, 30 * var(--t), env(safe-area-inset-top)); scroll-padding-top: calc(var(--knobs) + 3.5rem);
   --question: max(2.25rem, 126 * var(--k)); --question-long: max(2rem, 88 * var(--k)); --question-longest: max(1.75rem, 66 * var(--k));
   --said: max(2rem, 104 * var(--k)); --said-long: max(1.75rem, 70 * var(--k)); --said-longest: max(1.5rem, 50 * var(--k));
   --name-size: max(2.5rem, 158 * var(--k)); --number: max(4rem, 216 * var(--k)); --read: max(1rem, 24 * var(--k));
@@ -54,7 +54,10 @@
   &.game .toggle { max-width: 20rem; margin-top: 0.75rem; }
 
   /* The sound and the way out. Nothing else stands in the room at the top. */
-  .knobs { position: fixed; z-index: 2; top: max(0.75rem, 30 * var(--t), env(safe-area-inset-top)); right: max(0.75rem, var(--edge) - 0.5rem, env(safe-area-inset-right)); display: flex; gap: 0.5rem; }
+  .knobs { position: fixed; z-index: 2; top: var(--knobs); right: max(0.75rem, var(--edge) - 0.5rem, env(safe-area-inset-right)); display: flex; gap: 0.5rem; }
+  /* What has been scrolled up ends under a dark band, not behind the two buttons. */
+  .knobs::before { content: ""; position: fixed; z-index: -1; inset: 0 0 auto; height: calc(var(--knobs) + 4rem); background: linear-gradient(to top, transparent, var(--deep) 1rem); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+  &.game[data-scrolled="true"] .knobs::before { opacity: 1; }
   .knob { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: var(--corner); background: var(--night); color: var(--cream); }
 
   /* ---- A question ---- */

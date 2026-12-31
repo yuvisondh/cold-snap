@@ -437,6 +437,12 @@ function audit() {
     const drawn = e instanceof SVGTextContentElement, size = parseFloat(getComputedStyle(e).fontSize) * (drawn ? e.getScreenCTM().a : 1), least = drawn ? 11 : phone || ui.dataset.face !== "ranked" || !e.closest("#surface") || e.closest(".over") ? 13 : 14;
     if (size < least - 0.01 && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && e.checkVisibility({ visibilityProperty: true })) problems.push(`small text, ${size.toFixed(1)} px: ${e.textContent.trim().slice(0, 40)}`);
   }
+  // No word stands behind the sound and the way out. What is scrolled there lies under a dark band. A line is higher than its letters by a fifth at each end.
+  const knobs = document.querySelector('.game:not([data-scrolled="true"]) .knobs')?.getBoundingClientRect(), range = document.createRange();
+  if (knobs) for (let walk = document.createTreeWalker(document.querySelector(".game .view"), NodeFilter.SHOW_TEXT), node; (node = walk.nextNode());) {
+    range.selectNode(node);
+    if (node.data.trim() && node.parentElement.checkVisibility({ visibilityProperty: true }) && [...range.getClientRects()].some((r) => meets(new DOMRect(r.x, r.y + r.height * 0.2, r.width, r.height * 0.6), knobs))) problems.push(`behind the sound button: ${node.data.trim().slice(0, 40)}`);
+  }
   // Whoever answers must see the question.
   const asked = document.querySelector("#surface #asked"), pane = document.querySelector("#surface .face")?.getBoundingClientRect();
   if (asked && shows) for (const e of [asked, document.querySelector("#surface .answer")]) {
@@ -481,6 +487,8 @@ async function faint(p) {
       // What has scrolled out of a long panel cannot be read, and need not be.
       const part = e.closest(`.top + *, [data-face="ranked"] .face`)?.getBoundingClientRect();
       if (part && (y < part.top || y + height > part.bottom)) continue;
+      const band = e.closest('.game[data-scrolled="true"] .view') && document.querySelector(".knobs").getBoundingClientRect().bottom;
+      if (band && y < band + 20) continue;
       if (width > 1 && x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight) found.push({ what: arrow ? `the arrow of ${e.textContent.trim()}` : icon ? `the icon of ${e.closest("button")?.getAttribute("aria-label") ?? e.parentElement.textContent}` : node.data.trim(), need: icon ? 3 : 4.5, colour: getComputedStyle(e).color, letters });
     }
     return found;
