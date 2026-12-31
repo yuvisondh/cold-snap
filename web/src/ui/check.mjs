@@ -426,10 +426,10 @@ function audit() {
   // The name of a level is one line, and the page would cut it off without a word.
   const level = document.querySelector("#surface .level span:last-child")?.getBoundingClientRect();
   if (level && level.right > innerWidth - 8) problems.push(`the name of the level is ${Math.round(level.right - innerWidth + 8)} px too wide`);
-  // Nothing in the round is smaller than 14 points, on a phone and over a title 13.
+  // Nothing in the round is smaller than 14 points, on a phone and over a title 13. Elsewhere 13, and 11 inside a drawing, as large as it stands on the screen.
   const phone = Math.min(innerWidth, innerHeight) < 420;
-  if (ui.dataset.face === "ranked") for (const e of document.querySelectorAll("#surface *")) {
-    const size = parseFloat(getComputedStyle(e).fontSize), least = phone || e.closest(".over") ? 13 : 14;
+  for (const e of ui.querySelectorAll("*")) {
+    const drawn = e instanceof SVGTextContentElement, size = parseFloat(getComputedStyle(e).fontSize) * (drawn ? e.getScreenCTM().a : 1), least = drawn ? 11 : phone || ui.dataset.face !== "ranked" || !e.closest("#surface") || e.closest(".over") ? 13 : 14;
     if (size < least - 0.01 && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && e.checkVisibility({ visibilityProperty: true })) problems.push(`small text, ${size.toFixed(1)} px: ${e.textContent.trim().slice(0, 40)}`);
   }
   // Whoever answers must see the question.
