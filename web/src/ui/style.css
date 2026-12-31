@@ -88,7 +88,7 @@
 .entry { flex: 1; min-width: 0; height: clamp(6.5rem, 30cqh, 18rem); padding: 1rem 1.25rem 1.1rem; }
 .entry.first { flex-grow: 1.35; }
 /* Dark behind the words only, so that the picture beside them stays clear. */
-.entry::before { background: linear-gradient(to top, #101a2bb3, #101a2b00 34%), radial-gradient(ellipse 29rem 14rem at 0 100%, var(--night) 42%, #101a2bd1 74%, #101a2b00); }
+.entry::before { background: linear-gradient(to top, #101a2bb3, #101a2b00 34%), radial-gradient(ellipse 36rem 17rem at 0 100%, var(--night) 28%, #101a2bd9 55%, #101a2b80 72%, #101a2b2e 87%, #101a2b00); }
 .entry .title { font-size: clamp(2.75rem, min(7.2cqw, 9.6cqh), 5rem); }
 .entry .over { order: -1; }
 .enter { position: absolute; right: 1.1rem; bottom: 1.1rem; padding: 0.3em 0.7em 0.42em; border-radius: 4px; background: var(--gold); color: var(--night); font: 700 1.375rem/1 var(--loud); text-transform: uppercase; }
@@ -103,6 +103,9 @@
   #ui[data-view="start"] .row { top: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); }
   .choices { bottom: var(--rest); flex-direction: column; gap: 0.75rem; }
   .entry, .entry.first { flex: none; height: clamp(6.25rem, 17cqh, 9.5rem); }
+  /* The words are nearly as wide as the card here, so the dark lies below and ends beside them. */
+  .entry::before { --words: 46%; background: linear-gradient(to top, var(--night) 24%, #101a2bd1 48%, #101a2b00 86%); mask: linear-gradient(to right, #000 var(--words), #0004 calc(var(--words) + 26%)); }
+  .entry.first::before { --words: 66%; }
   .enter { display: none; }
   #ui[data-view="start"][data-away="false"] > .choices { opacity: 0; visibility: hidden; }
   #ui[data-view="start"] #surface:is([data-side="left"], [data-side="right"]) { top: auto; bottom: var(--rest); max-height: calc(100cqh - var(--rest) - 1rem); }
