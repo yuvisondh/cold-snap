@@ -108,8 +108,9 @@ export interface Door {
 }
 /** Metres from a road beyond which its curbs change less than a centimetre. */
 const CURBS = 3;
-/** Metres kept free of blown snow in front of a door. */
-const SWEPT = 1.7;
+/** Metres shovelled in front of a door and beside its frame. The bank round that place rises behind the first 2 m. */
+const SWEPT = 2.2;
+const BESIDE = 0.7;
 
 /** Files a thing under every tile it reaches. */
 function spread<T>(files: Map<number, T[]>, thing: T, x: number, z: number, reach: number): void {
@@ -280,7 +281,7 @@ function sweep(data: Int16Array, { n, cell, x0, z0 }: Points, { x, z, ax, az, wi
   for (let i = 0; i < n * n; i++) {
     const [dx, dz] = [x0 + (i % n) * cell - x, z0 + Math.floor(i / n) * cell - z];
     const out = dx * ax + dz * az;
-    if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + 0.7) continue;
+    if (out < -0.5 || out > SWEPT || Math.abs(dz * ax - dx * az) > width / 2 + BESIDE) continue;
     data[i * 4 + 1] = Math.max(data[i * 4 + 1]!, 0.4 * UNITS);
     // Feet share a number with the curbs, which need it near a road. There the wall counts as far away instead.
     if (data[i * 4 + 3]! <= 0 || data[i * 4]! < -CURBS * UNITS) data[i * 4 + 3] = -UNITS;

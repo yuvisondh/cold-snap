@@ -534,6 +534,8 @@ describe("heights", () => {
         for (let side = -3; side <= 3; side += 0.15) {
           const [x, z] = [d.x + d.ax * out + d.az * side, d.z + d.az * out - d.ax * side];
           const [before, after] = [bare.heights.snowAt(x, z, 0.12), swept.heights.snowAt(x, z, 0.12)];
+          // Nor a bank from shovels or ploughs, in deep snow.
+          if (out <= 2 && Math.abs(side) < d.width / 2 + 0.3 && swept.heights.snowAt(x, z, 0.3) > 0.12) faults.push(`${d.place} ${d.x}, ${d.z}: a bank of snow ${out.toFixed(1)} m before the door`);
           // The bank a plough leaves beside the road is no blown snow.
           if (out < 1.4 && Math.abs(side) < 1.2 && after > 0.03 && after >= before + 0.001) faults.push(`${d.place} ${d.x}, ${d.z}: ${after.toFixed(2)} m of snow in the way`);
           if (after > before + 0.03) more++;
@@ -554,7 +556,7 @@ describe("heights", () => {
         const [x, z] = [col * TILE + ((i % 128) + 0.5) / 4, row * TILE + (Math.floor(i / 128) + 0.5) / 4];
         const near = doors.some((d) => {
           const out = (x - d.x) * d.ax + (z - d.z) * d.az;
-          return out > -0.6 && out < 1.8 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.8;
+          return out > -0.6 && out < 2.3 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.8;
         });
         if (!near) throw new Error(`changed far from any door at ${x}, ${z}`);
       }
