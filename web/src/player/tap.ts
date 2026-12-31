@@ -11,6 +11,12 @@ const BANK = 1.5;
 /** Metres between two looks at the floor on a straight way, and the highest step between them. */
 const LOOK = 0.3;
 const EDGE = 1;
+/** Outer radius of the ring shown at the place, and how far it floats above the floor. */
+export const RING = 0.42;
+const FLOAT = 0.05;
+/** From this slope on there may be steps. Their treads stand out half a riser above the slope that feet follow. */
+const FLIGHT = 0.2;
+const TREAD = 0.09;
 
 /**
  * Where a look from `from` along `direction` meets what people walk on, or null, and whether that is the floor of a room.
@@ -59,4 +65,21 @@ export function leads(from: XYZ, to: XYZ, { floorAt, heightAt }: Land): boolean 
     y = next;
   }
   return Math.abs(y - to.y) < SUNK;
+}
+
+/** How the ring lies at a place: its slope towards the east and the south, and how far up its middle is, so that no step covers any of it. */
+export function lying({ x, y, z, room }: XYZ & { room: boolean }, { floorAt, heightAt }: Land): { east: number; south: number; up: number } {
+  /** Metres that the floor rises from the middle to the rim. Over an edge it counts as level. */
+  const rise = (a: number, b: number) => {
+    const [rx, rz] = [x + a * RING, z + b * RING];
+    const there = (room ? floorAt(rx, rz, y) ?? y : heightAt(rx, rz)) - y;
+    return Math.abs(there) > RING ? 0 : there;
+  };
+  const [east, south] = [(rise(1, 0) - rise(-1, 0)) / (2 * RING), (rise(0, 1) - rise(0, -1)) / (2 * RING)];
+  let over = 0;
+  for (let k = 0; k < 16; k++) {
+    const [a, b] = [Math.sin((k * Math.PI) / 8), Math.cos((k * Math.PI) / 8)];
+    over = Math.max(over, rise(a, b) - (east * a + south * b) * RING);
+  }
+  return { east, south, up: over + FLOAT + (Math.hypot(east, south) > FLIGHT ? TREAD : 0) };
 }

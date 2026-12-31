@@ -3,7 +3,7 @@ import { heightOf, type Piece } from "../interiors/plan";
 import { underOf } from "./footing";
 import { Roofs } from "./roofs";
 import { floors, plan, site } from "./site.testkit";
-import { leads, tapped } from "./tap";
+import { leads, lying, RING, tapped } from "./tap";
 import { buildings } from "./walkers.testkit";
 
 type At = { x: number; y: number; z: number };
@@ -160,4 +160,34 @@ test("a straight way leads up and down stairs, but not over the edge of a galler
     if (by - ay > 1.5 && ++edges) expect(leads(high, { x: ax, y: by, z: az }, land)).toBe(false);
   }
   expect(Math.min(stairs, edges)).toBeGreaterThan(20);
+});
+
+test("the whole ring shows on stairs: it lies along the flight, just above the treads", () => {
+  const wrong: string[] = [];
+  let [flights, places, highest] = [0, 0, 0];
+  for (const { place, slope, kind } of plan.pieces) {
+    if (kind !== "stairs" || !slope) continue;
+    const [ax, az, ay, bx, bz, by] = slope;
+    // The treads are drawn half a riser above and below the slope, see `steps` in interiors/shell.ts.
+    const tread = Math.abs(by - ay) / Math.max(1, Math.round(Math.abs(by - ay) / 0.165)) / 2;
+    flights++;
+    for (let t = 0; t <= 1; t += 0.1) {
+      const [x, z] = [ax + (bx - ax) * t, az + (bz - az) * t], y = floors.floorAt(x, z, ay + (by - ay) * t);
+      if (y === null || Math.abs(y - ay - (by - ay) * t) > 0.05) continue;
+      places++;
+      const { east, south, up } = lying({ x, y, z, room: true }, { floorAt: floors.floorAt, heightAt: () => -50 });
+      highest = Math.max(highest, up);
+      for (let k = 0; k < 32; k++) for (const r of [RING, RING - 0.08]) {
+        const [dx, dz] = [Math.sin((k * Math.PI) / 16) * r, Math.cos((k * Math.PI) / 16) * r];
+        const floor = floors.floorAt(x + dx, z + dz, y);
+        // Beside the flight there may be a wall, or the edge of a gallery.
+        if (floor === null || Math.abs(floor - y) > RING) continue;
+        const over = y + up + east * dx + south * dz - floor;
+        if (over < tread || over > 0.45) wrong.push(`${place} ${x.toFixed(1)}, ${y.toFixed(2)}, ${z.toFixed(1)}: ${over.toFixed(2)} m above the floor, treads ${tread.toFixed(2)}`);
+      }
+    }
+  }
+  console.log(`${flights} flights, ${places} places, at most ${highest.toFixed(2)} m up`);
+  expect(places).toBeGreaterThan(500);
+  expect(wrong).toEqual([]);
 });

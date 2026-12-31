@@ -9,7 +9,7 @@ import { footingOf, soundUnder, underOf } from "./footing";
 import type { Ground, JointAt } from "./legs";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
-import { leads, tapped } from "./tap";
+import { leads, lying, RING, tapped } from "./tap";
 import { body, Walk } from "./walk";
 import { STAND, Walker } from "./walker";
 import { doorsOutside, waysFrom } from "./ways";
@@ -181,7 +181,9 @@ export async function create(world: World): Promise<Module> {
     const at = tapped(from, direction, wall, obstacles.indoors, underOf(footing), footing.heightAt);
     if (!at) return;
     walkTo(lineTo(at));
-    marker.position.set(at.x, at.y + 0.05 + (at.room ? 0 : footing.snowAt(at.x, at.z)), at.z);
+    const { east, south, up } = lying(at, footing);
+    marker.position.set(at.x, at.y + up + (at.room ? 0 : footing.snowAt(at.x, at.z)), at.z);
+    marker.quaternion.setFromUnitVectors(UP, new Vector3(-east, 1, -south).normalize());
     marker.userData.shown = 1;
   }
 }
@@ -190,10 +192,12 @@ function degrees(radians: number): number {
   return (((radians * 180) / Math.PI) % 360 + 360) % 360;
 }
 
+const UP = new Vector3(0, 1, 0);
+
 /** The ring shown where someone tapped to walk. */
 function makeMarker(): Mesh {
   const ring = new Mesh(
-    new RingGeometry(0.34, 0.42, 40).rotateX(-Math.PI / 2),
+    new RingGeometry(RING - 0.08, RING, 40).rotateX(-Math.PI / 2),
     new MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
   );
   ring.userData.shown = 0;
