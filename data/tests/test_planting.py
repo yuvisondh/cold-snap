@@ -4,7 +4,7 @@ from pathlib import Path
 
 import shapely
 from shapely import STRtree
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.validation import make_valid
 
 DATA = Path(__file__).parents[1]
@@ -57,6 +57,32 @@ def test_doors_are_free():
     in_front = [w.buffer(max(1.5, d["width"] / 2 + 0.5), cap_style="flat") for w, d in zip(ways, doors)]
     assert inside(in_front, [*LEFT, *ROWS]) == 0
     assert not any(way.intersects(LineString(h)) for way in in_front for h in FILE["hedges"])
+
+
+def test_no_conifer_reaches_over_the_way_to_a_door():
+    """Their branches come down to the ground. The trunk keeps seven tenths of the crown away from the ground before a door and from the lines there."""
+    doors = [o for o in json.loads((DATA / "osm/openings.json").read_text()) if o["kind"] == "door"]
+    ways = [LineString([(d["x"], d["z"]), (d["x"] + 3 * d["ax"], d["z"] + 3 * d["az"])]).buffer(max(1.5, d["width"] / 2 + 0.5), cap_style="flat") for d in doors]
+    paths = json.loads((DATA / "osm/paths.json").read_text())
+    spot = [(n["x"], n["z"]) for n in paths["nodes"]]
+    lines = [LineString([spot[e["a"]], *map(tuple, e.get("walk", e.get("pts", []))), spot[e["b"]]]) for e in paths["edges"] if "in" not in e and not e.get("shut")]
+    close = shapely.union_all([Point(d["x"], d["z"]).buffer(8) for d in doors])
+    ways.append(shapely.union_all(lines).intersection(close))
+    needles = {CITY["kinds"].index(k) for k in ("spruce", "bluespruce", "pine")}
+    reach = [Point(r[:2]).buffer(r[4] * 0.69) for r in [*LEFT, *ROWS] if r[2] in needles]
+    assert len(reach) > 8000
+    assert not len(STRtree(reach).query(ways, predicate="intersects")[0])
+
+
+def test_no_guessed_tree_stands_on_a_line_people_walk():
+    """The City's surveyed trees and those of OpenStreetMap keep their places, whatever the line does."""
+    first = next(i for i, r in enumerate(CITY["rows"]) if abs(r[5] * 200 - round(r[5] * 200)) > 1e-6)
+    assert 1000 < first < 2000
+    paths = json.loads((DATA / "osm/paths.json").read_text())
+    spot = [(n["x"], n["z"]) for n in paths["nodes"]]
+    lines = STRtree([LineString([spot[e["a"]], *map(tuple, e.get("walk", e.get("pts", []))), spot[e["b"]]]) for e in paths["edges"] if "in" not in e and not e.get("shut")])
+    trunks = [Point(r[:2]).buffer(r[5] + 0.29) for i, r in enumerate(CITY["rows"]) if i >= first and i not in GONE and r[5] > 0]
+    assert not len(lines.query(trunks, predicate="intersects")[0])
 
 
 def test_stairs_are_free():

@@ -5,8 +5,8 @@ too. What grows in them is read from photos by eye: thickets of young aspens by 
 grass of Swann Mall, aspens on the bank below the MacKimmie bridge, old elms and no spruces on the prairie. It corrects
 data/city/trees.json, which fills the City's canopy outlines by rule:
 
-gone     rows of data/city/trees.json that are not there: on paving, in front of doors, in decks and under canopies of the
-         building models, or where photos show something else
+gone     rows of data/city/trees.json that are not there: on paving, on the lines people walk, in front of doors, in decks and under
+         canopies of the building models, or where photos show something else
 rounds   x, z and radius of rounds of bark under trees that stand in a lawn
 hedges   lines of clipped hedge as mapped; the map gives no height, so the site draws them 1 m high
 rows     plants to add, in the same columns; reeds have a seventh number, the metres they stand below the bank
@@ -117,6 +117,54 @@ def ways_out():
     doors = [o for o in json.loads((HERE / "osm" / "openings.json").read_text()) if o["kind"] == "door"]
     lines = [(LineString([(d["x"], d["z"]), (d["x"] + 3 * d["ax"], d["z"] + 3 * d["az"])]), d["width"]) for d in doors]
     return unary_union([line.buffer(max(1.5, width / 2 + 0.5), cap_style="flat") for line, width in lines])
+
+
+def walked_lines():
+    """Every line that people follow outdoors."""
+    paths = json.loads((HERE / "osm" / "paths.json").read_text())
+    spot = lambda n: (paths["nodes"][n]["x"], paths["nodes"][n]["z"])
+    return [LineString([spot(e["a"]), *map(tuple, e.get("walk", e.get("pts", []))), spot(e["b"])]) for e in paths["edges"] if "in" not in e and not e.get("shut")]
+
+
+def paths_at_doors():
+    """The lines that people follow outdoors within 8 m of a door to the outside."""
+    doors = [Point(o["x"], o["z"]).buffer(8) for o in json.loads((HERE / "osm" / "openings.json").read_text()) if o["kind"] == "door"]
+    return unary_union(walked_lines()).intersection(unary_union(doors))
+
+
+def surveyed(city):
+    """How many rows are the City's own trees. They come first, and their trunks are measured in whole centimetres across."""
+    return next((i for i, r in enumerate(city) if abs(r[5] * 200 - round(r[5] * 200)) > 1e-6), len(city))
+
+
+def on_a_path(city):
+    """Rows of trees whose trunk stands where people walk: nearer to a line than its own radius and 0.3 m. Only trees that were placed by rule
+    in a canopy outline. Where a surveyed tree stands is known, so there the line is what is off."""
+    lines = STRtree(walked_lines())
+    first = surveyed(city)
+    trees = [(i, Point(r[:2]).buffer(r[5] + 0.3)) for i, r in enumerate(city) if i >= first and r[5] > 0]
+    return {trees[n][0] for n in lines.query([shape for _, shape in trees], predicate="intersects")[0]}
+
+
+def in_the_way():
+    """A rule for one plant: whether it stands or reaches where people come out of doors or go on steps."""
+    free, walked, flights = ways_out(), paths_at_doors(), stairs_and_ground()
+    shapely.prepare(free)
+
+    def rule(r):
+        at = Point(r[:2])
+        # Conifers have branches down to the ground. Under other trees people walk.
+        if r[2] in NEEDLES and min(free.distance(at), walked.distance(at)) <= r[4] * 0.7:
+            return True
+        # Half of a shrub's crown has to stay out of the way of doors as well. Over the side of stairs it may hang.
+        return free.distance(at) <= (r[4] * 0.5 if r[5] == 0 else 0) or flights.covers(at)
+
+    return rule
+
+
+def stairs_and_ground():
+    """The stairs and decks with the ground before the first and the last step."""
+    return unary_union([LineString(np.reshape(line, (-1, 2))).buffer(width / 2, cap_style="square") for width, *line in stairs()])
 
 
 def stairs():
@@ -285,14 +333,10 @@ def main():
         height = random.uniform(4, 5)
         rows.append(plant("aspen", p.x, p.y + random.uniform(-0.2, 0.2), height, height * 0.19, height * 0.0095))
 
-    free = ways_out()
-    shapely.prepare(free)
-    firm = stairs()
-    # With the ground before the first and the last step.
-    flights = unary_union([LineString(np.reshape(line, (-1, 2))).buffer(width / 2, cap_style="square") for width, *line in firm])
-    # Half of a shrub's crown has to stay out of the way of doors as well. Over the side of stairs it may hang.
-    in_way = lambda r: free.distance(Point(r[:2])) <= (r[4] * 0.5 if r[5] == 0 else 0) or flights.covers(Point(r[:2]))
+    free, flights, firm = ways_out(), stairs_and_ground(), stairs()
+    in_way = in_the_way()
     gone.update(i for i, r in enumerate(city) if in_way(r))
+    gone.update(on_a_path(city))
     rows = [r for r in rows if not in_way(r)]
     hedges = [[[round(x, 2), round(z, 2)] for x, z in part.coords] for h in hedges for part in shapely.get_parts(LineString(h).difference(free.union(flights)))]
     left = [i for i in range(len(city)) if i not in gone and city[i][2] != KINDS.index("boulder")]

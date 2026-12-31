@@ -513,6 +513,48 @@ def to_sills(lift):
     return out
 
 
+MET = 0.052, 0.2  # metres from a sill down to the ground before its doorstep between which that is raised
+FRONT = [v.ravel() for v in np.meshgrid([0.05, 0.25, 0.45, 0.62, 0.8, 1.0], [-1.3, -0.65, 0, 0.65, 1.3])]  # metres out and aside
+BEYOND = [v.ravel() for v in np.meshgrid(np.arange(1.5, 6.1, 0.5), np.linspace(-1.7, 1.7, 5))]
+
+
+WAITING = {8, 36, 40, 117}  # doors whose ground stays as it is for now, by their number in data/osm/openings.json: Biological Sciences, Engineering B and E, Science Theatres
+
+
+def to_doorsteps(lift):
+    """Grid points around public doors, moved so that the ground meets the front of the doorstep 5 cm below the sill, where wheels
+    have to climb it. An even slope to the door, as `to_sills` lays it, leaves up to 10 cm there. The land beyond moves as little as it can (least squares)."""
+    meta, grid, ground = smoothed(lift)
+    out = []
+    for d in lay_ground.public_doors():
+        spot = lambda o, s: (d["x"] + d["ax"] * o - d["az"] * s, d["z"] + d["az"] * o + d["ax"] * s)  # noqa: B023, E731
+        if d["id"] in WAITING or not MET[0] < d["y"] - ground(*spot(0.62, 0)) < MET[1]:
+            continue
+        o, s = (np.concatenate(v) for v in zip(FRONT, BEYOND))
+        near = np.arange(len(o)) < len(FRONT[0])
+        share = shares(meta, *spot(o, s))
+        points = np.unique(np.concatenate([at for _, at in share]))
+        sums = np.zeros((len(o), len(points)))
+        for w, at in share:
+            np.add.at(sums, (np.arange(len(o)), np.searchsorted(points, at)), w)
+        now = grid.flat[points]
+        lies, change = sums @ now - d["y"], np.zeros(len(points))
+        for _ in range(25):  # Whatever lies too low or too high pulls, until nothing changes any more.
+            at = lies + sums @ change
+            low = near & (abs(s) < 0.7) & (o > 0.4) & (at < -SILL - 0.0005)
+            high = near & (o < 0.7) & (at > -UNDER[0] - 0.001)
+            leaf = near & (o > 0.7) & (at > LEAF - 0.002) & (not d.get("inwards"))
+            goal = np.select([low, high, leaf], [-SILL, -UNDER[0] - 0.001, LEAF - 0.002]) - lies
+            heavy = np.select([low, high | leaf], [4, 6])
+            pull = np.where(heavy > 0, heavy, 0.25)
+            was, change = change, np.linalg.lstsq(np.vstack([sums * pull[:, None], 0.12 * np.eye(len(points))]),
+                                                  np.concatenate([np.where(heavy > 0, goal, 0) * pull, np.zeros(len(points))]), rcond=None)[0]
+            if abs(change - was).max() < 0.0005:
+                break
+        out += [[int(i), round(float(y + by), 3)] for i, y, by in zip(points, now, change) if abs(by) > 0.004]
+    return out
+
+
 # Roads and courts cut into the ground between upright walls. The City's 2 m heights turn those walls into slopes.
 # Middle line (deep end last), width between the walls, and what is at the deep end.
 RAMPS = [
@@ -1521,6 +1563,7 @@ def main():
     lift += beside_plaza(lift)
     lift += under_plaza(lift)
     lift += to_sills(lift)
+    lift += to_doorsteps(lift)
     lift += levels()
     steps = stairs(things, rail, clear, built, paths, smoothed(lift)[2])
     lift += beside_slopes(steps, lift)

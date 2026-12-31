@@ -109,6 +109,24 @@ test("step-free routes have no stairs and join every place with every other", { 
   expect([...none]).toEqual([]);
 });
 
+test("nobody walks up to a door and back to pass it, or past a bend and back", { timeout: 60_000 }, () => {
+  const back = new Map<string, string>();
+  for (const [name, options] of Object.entries({ plain, wheels })) {
+    eachPair(options, 1, (route, from, to) => {
+      const line = route!.steps.flatMap((s) => s.points).filter((p, i, all) => !i || Math.hypot(p.x - all[i - 1]!.x, p.z - all[i - 1]!.z) > 0.02);
+      for (let i = 1; i + 1 < line.length; i++) {
+        const [a, b, c] = [line[i - 1]!, line[i]!, line[i + 1]!];
+        const [there, again] = [Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)];
+        // Lifts and stairs turn round over the same spot.
+        if (Math.min(there, again) < 0.3 || Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) > 2) continue;
+        const turn = ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / there / again;
+        if (turn < Math.cos((165 * Math.PI) / 180)) back.set(`${b.x.toFixed(1)}, ${b.z.toFixed(1)}`, `${from} to ${to}, ${name}`);
+      }
+    });
+  }
+  expect([...back]).toEqual([]);
+});
+
 test("directions name stairs on lines that the map calls a corridor or a plaza", { timeout: 60_000 }, () => {
   const flights = nav.edges.flatMap((e) => (e.steps ?? []).map((ends) => ({ e, ends, rise: (nav.nodes[e.b]!.y ?? 0) - (nav.nodes[e.a]!.y ?? 0) })));
   const [wrong, seen] = [new Set<string>(), new Set<unknown>()];

@@ -36,6 +36,8 @@ OVERHANGS = [
 SLOTS = [
     [(-225.2, -237.47), (-219.6, -237.47), (-219.6, -235.6), (-225.2, -235.6)],  # between Engineering and ICT, beside the south door
     [(-451.8, 304.3), (-450.3, 306.9), (-454.3, 309.1), (-455.7, 306.6)],  # behind the panes before the north door of the Olympic Oval
+    [(-384.88, 292.02), (-382.83, 292.69), (-383.3, 294.11), (-385.7, 294.7)],  # behind the low walls on both sides of the east door of Kinesiology A
+    [(-383.83, 288.47), (-382.12, 289.03), (-381.43, 288.52), (-381.72, 287.79), (-383.12, 286.29)],
 ]
 HARD = ("road", "paved", "sidewalk", "concrete", "path")
 STRIP = 0.9  # metres; the narrowest boulevard between a curb and a walk is wider

@@ -64,13 +64,18 @@ test("steep parts, curbs and steps at doors in paths.json are those of the groun
   expect(entrances.flatMap(({ name, entrance }) => (entrance.step ? [[name, entrance.step]] : [])), old).toEqual([...steps]);
 });
 
-test("a step at a door counts from 5.5 cm up, because the ground is laid 5 cm under every sill", () => {
+test("a step at a door counts from 5.5 cm up, because the ground is laid up to 5 cm under every sill", () => {
   const edges = doors.map(edgeAt).sort((a, b) => a - b);
   expect(edges.length).toBeGreaterThan(120);
-  expect(Math.round(edges[edges.length >> 1]!)).toBe(5);
+  // Where the land falls across a door, only its lower side is 5 cm under the sill.
+  const usual = edges[edges.length >> 1]!;
+  expect(usual).toBeGreaterThan(4);
+  expect(usual).toBeLessThan(5.5);
   const told = doorsteps();
   expect(Math.min(...told.values())).toBe(EDGE + 1);
   expect(edges.filter((cm) => cm >= EDGE + 0.5).length).toBe(told.size);
+  // Biological Sciences, Engineering B and E, and one of Science Theatres wait: `WAITING` in data/fetch_streets.py.
+  expect(told.size).toBe(4);
 });
 
 test("nearly every line has a height all along", () => {
