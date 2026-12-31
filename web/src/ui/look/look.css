@@ -26,9 +26,8 @@
   /* Six kinds of buildings, as the dark a title stands on. */
   --words: #12325a; --people: #5a2440; --home: #6b2a1c; --making: #5b3a0c; --nature: #1d4334; --body: #3a2a66;
 
-  /* The five levels of an answer, from cold to warm: their bar, and their name on the night. --ember is the end of a sunset. */
+  /* The five levels of an answer, from cold to warm. Each has one colour for its name, its points and its bar. --ember is the end of a sunset. */
   --level-1: var(--frost); --level-2: #7ec8f0; --level-3: var(--straw); --level-4: #ffb52e; --level-5: var(--arch); --track: #3a5075; --ember: #e5452b;
-  --name-1: #ffe3b3; --name-2: var(--ice); --name-3: var(--straw); --name-4: var(--gold); --name-5: var(--gold);
   /* What lies between a picture and the words on it: by day, at night, on a tall screen, and on a low one. */
   --shade: linear-gradient(to top, #0b1322f2 0, #0d1626db 18%, #101a2bb8 36%, #101a2b85 50%, #101a2b42 60%, #101a2b14 68%, #101a2b00 75%), radial-gradient(74% 70% at 4% 100%, #0b1322e6 0, #0d1626d1 45%, #101a2b94 64%, #101a2b47 80%, #101a2b12 92%, #101a2b00 100%);
   --shade-night: linear-gradient(to top, #080e1af5 0, #0a1120d9 14%, #0c142566 30%, #0c142533 42%, #0c142514 50%, #0c142500 58%), radial-gradient(72% 72% at 4% 100%, #080e1ad9 0, #0a1120bd 45%, #0a112080 64%, #0a11203d 80%, #0a11200f 92%, #0a112000 100%);
@@ -79,6 +78,7 @@
 /* ---- Somewhere to write ---- */
 .write { width: 100%; min-width: 0; min-height: 3.25rem; padding: 0.3rem 1.1rem; border: 0; border-radius: var(--corner); --rim: inset 0 -4px 0 var(--gold); background: var(--slate); box-shadow: var(--rim); color: var(--cream); font: 600 1.1875rem/1.2 var(--calm); appearance: none; }
 .write::placeholder { color: var(--mist); opacity: 1; }
+.write::selection { background: var(--gold); color: var(--night); }
 
 /* ---- A picture with its name ---- */
 /* <button class="card" data-kind="words"><img><span class="tag">Words</span><b class="title">…</b><span class="fact">4 min</span></button> */
@@ -115,7 +115,6 @@
 
 /* ---- Where the keyboard is ---- */
 /* The line stays when the system replaces the colours, the dark gap inside it keeps it apart from something gold. */
-.write::selection { background: var(--gold); color: var(--night); }
 :is(.press, .write, .card, .tabs button):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; box-shadow: var(--rim, 0 0 transparent), 0 0 0 3px var(--night); }
 .tabs button:focus-visible { border-radius: var(--corner); }
 @media (forced-colors: active) { .press, .write { border: 1px solid; } }

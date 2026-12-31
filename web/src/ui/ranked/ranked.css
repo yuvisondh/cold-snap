@@ -14,13 +14,20 @@
   --said: max(2rem, 62 * var(--k)); --said-long: max(1.75rem, 46 * var(--k)); --said-longest: max(1.5rem, 34 * var(--k));
   --name-size: max(2.5rem, 60 * var(--k)); --number: max(4rem, 96 * var(--k)); --read: max(1rem, 17 * var(--k)); font-size: max(1rem, 16 * var(--k)); }
 
+/* On a narrow screen, too, the round reaches both rims. */
+#ui[data-face="ranked"][data-full="true"] #surface { left: 0; right: 0; }
+
 /* Everything else stands inside, because this file stays loaded when the round is left, and other pages have words like these, too. */
 .game {
   /* ---- Behind everything ---- */
   .evening, .shade { position: fixed; inset: 0; pointer-events: none; }
   .evening > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* The same clear air as in reveal/stage.ts, where the chip does not draw. */
+  .evening .first, &.game:not([data-dark="true"]) .evening .plain { filter: saturate(1.35) contrast(1.24) brightness(1.05); }
   .evening canvas { opacity: 0; transition: opacity 0.35s; } .evening canvas.on { opacity: 1; }
   .shade { background: var(--shade); transition: opacity 0.4s; } .shade.night { background: var(--shade-night); }
+  /* No words stand on the right, so there the campus stays clear. The clock brings its own ground. */
+  &.game:not([data-tall="true"]) .shade.day { mask-image: linear-gradient(to right, #000 42%, #0000008c 66%); }
   &.game[data-tall="true"] .shade { background: var(--shade-tall); } &.game[data-tall="true"] .shade.night { background: var(--shade-tall-night); }
   &.game:not([data-dark="true"]) .shade.night, &.game[data-dark="true"] .shade.day { opacity: 0; }
   /* While a phone's keyboard is up, the ground of the words stands on it. */
@@ -32,10 +39,10 @@
   .stand { position: relative; overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: end; align-items: end; gap: 1.5rem max(1.5rem, 40 * var(--t)); padding: var(--top) var(--edge) var(--foot); }
   .words { position: relative; isolation: isolate; max-width: max(24rem, 1000 * var(--t)); }
   /* A soft dark ground, where the picture behind may be bright. */
-  :is(.words, .points)::before { content: ""; position: absolute; z-index: -1; inset: -26% -24% -36% -70%; background: var(--pool); opacity: 0.8; transition: opacity 0.5s; pointer-events: none; }
-  .words p { font-size: var(--read); margin-top: max(0.6rem, 14 * var(--t)); max-width: 34em; text-wrap: balance; }
+  :is(.words, .count)::before { content: ""; position: absolute; z-index: -1; inset: -26% -24% -36% -70%; background: var(--pool); opacity: 0.8; transition: opacity 0.5s; pointer-events: none; }
+  .words p, .then p { font-size: var(--read); margin-top: max(0.6rem, 14 * var(--t)); max-width: 34em; text-wrap: balance; }
   .words .over { font-size: max(1.0625rem, 23 * var(--t)); margin: 0; max-width: none; } .words .title { margin-top: max(0.6rem, 16 * var(--t)); }
-  .words .quiet { font-size: max(1rem, 20 * var(--t)); color: var(--mist); }
+  :is(.words, .then) .quiet { font-size: max(1rem, 20 * var(--t)); color: var(--mist); }
   .title.page { font-size: var(--name-size); }
   .ways { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: max(1rem, 26 * var(--t)); }
   &.game .press:not(.small) { min-height: max(3rem, 64 * var(--t)); font-size: max(1.375rem, 32 * var(--t)); }
@@ -66,7 +73,8 @@
   .ask[data-asks="true"] .answer { opacity: 0.75; }
 
   /* The clock at the lower right, and later the points in its place. */
-  .count { width: max(8.5rem, 300 * var(--t)); text-align: center; }
+  .count { position: relative; isolation: isolate; width: max(8.5rem, 300 * var(--t)); text-align: center; }
+  .count::before { inset: -40% -34% -46%; opacity: 1; }
   .count .loud { display: block; font-size: max(4rem, 150 * var(--t)); line-height: 0.9; }
   .count span { display: block; color: var(--mist); }
   .clock svg { display: block; width: 100%; overflow: visible; }
@@ -87,20 +95,20 @@
   .result:has(.level) .why { opacity: 0; }
   .result[data-level] .level span { opacity: 1; animation: lamp 0.34s calc(var(--i) * 26ms) both; }
   .result[data-level] .why { opacity: 1; transition: opacity 0.3s 0.25s; }
-  .points { position: relative; isolation: isolate; width: auto; min-width: max(8.5rem, 300 * var(--t)); }
+  .points { width: auto; min-width: max(8.5rem, 300 * var(--t)); }
   /* A lit window may stand right behind the number, whatever the level. */
-  .points::before { inset: -62% -52% -48%; opacity: 1; }
+  .points::before { inset: -62% -52% -48%; }
   .points .loud { font-size: var(--number); line-height: 0.86; } .points:not([data-on="true"]) { opacity: 0; }
   .result[data-level] .points .loud { color: var(--name); }
-  .result[data-level="full"] { --name: var(--name-1); } .result[data-level="company"] { --name: var(--name-2); } .result[data-level="owls"] { --name: var(--name-3); }
-  .result[data-level="last"] { --name: var(--name-4); } .result[data-level="gem"] { --name: var(--name-5); }
+  .result[data-level="full"] { --name: var(--level-1); } .result[data-level="company"] { --name: var(--level-2); } .result[data-level="owls"] { --name: var(--level-3); }
+  .result[data-level="last"] { --name: var(--level-4); } .result[data-level="gem"] { --name: var(--level-5); }
   /* A hidden gem and a full house fill the evening with light, so what is written gets a darker ground. */
   .result[data-level] .words::before { background: var(--pool), var(--pool); }
   .result:is([data-level="full"], [data-level="gem"]) :is(.words, .points)::before { opacity: 1; background: var(--pool), var(--pool); }
   .foot { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: max(1.25rem, 44 * var(--t)); min-height: max(3rem, 64 * var(--t)); }
   .foot .press { min-width: max(9rem, 190 * var(--t)); transition: opacity 0.25s; } .foot .press:disabled { opacity: 0; }
   .ladder { flex: 1; min-width: 0; display: grid; grid-template-columns: 20fr 20fr 30fr 13fr 14fr; gap: 0.5rem; font-family: var(--loud); font-weight: 700; text-transform: uppercase; line-height: 1; font-size: max(0.9375rem, 24 * var(--t)); }
-  .ladder li { color: var(--mist); white-space: nowrap; transition: color 0.25s; } .ladder :is(.on, .here) { color: var(--cream); }
+  .ladder li { color: var(--mist); white-space: nowrap; transition: color 0.25s; } .ladder .on { color: var(--cream); } .ladder .here { color: var(--c); }
   .ladder b { display: block; height: max(0.5rem, 14 * var(--t)); margin-bottom: max(0.4rem, 12 * var(--t)); border-radius: 3px; background: var(--track); overflow: hidden; }
   .ladder b::after { content: ""; display: block; height: 100%; background: var(--c); transform: scaleX(var(--full, 0)); transform-origin: 0; transition: transform 0.16s ease-out; }
 
@@ -110,8 +118,8 @@
   .homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: max(0.5rem, 16 * var(--t)); }
   .homes li { position: relative; isolation: isolate; min-height: max(13rem, min(350 * var(--t), 50cqh - 6rem)); display: flex; flex-direction: column; justify-content: flex-end; border-radius: var(--corner); overflow: hidden; background: var(--deep); animation: up 0.5s calc(var(--i) * 80ms) cubic-bezier(.2, 1.2, .4, 1) both; }
   .homes canvas { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-  .homes li::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto auto; width: 100%; height: 52%; background: var(--under-points); }
-  .homes li > .loud { position: absolute; right: 0.4em; top: 0.3em; font-size: max(2rem, 56 * var(--t)); line-height: 1; }
+  .homes li::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto auto; width: 100%; height: 52%; background: var(--under-points); } .homes li.gem::before { background: var(--under-points), var(--under-points); }
+  .homes li > .loud { color: var(--name, var(--cream)); position: absolute; right: 0.4em; top: 0.3em; font-size: max(2rem, 56 * var(--t)); line-height: 1; }
   .homes div { padding: 2.6em 0.8rem 0.75rem; background: var(--under-card); }
   .homes .title { margin: 0; font-size: max(1.375rem, 42 * var(--t)); line-height: 0.96; overflow-wrap: anywhere; } .homes .title.long { font-size: max(1.25rem, 34 * var(--t)); } .homes .title.longest { font-size: max(1.125rem, 27 * var(--t)); }
   .homes small { display: block; margin-top: 0.3em; font-size: max(0.9375rem, 20 * var(--t)); line-height: 1.25; color: var(--mist); } .homes .secret { color: var(--gold); }
@@ -121,11 +129,12 @@
 
   /* ---- How to play, and the board ---- */
   .stand:is(.rules, .board)::before { content: ""; position: absolute; inset: 0; background: var(--veil); }
-  .rules { grid-template-columns: minmax(0, 1fr) minmax(0, max(22rem, 560 * var(--t))); }
+  .rules { grid-template: 1fr auto / minmax(0, 1fr) minmax(0, max(22rem, 560 * var(--t))); row-gap: 0; }
+  .then { position: relative; grid-area: 2 / 1; } .then .toggle { margin-top: max(1rem, 22 * var(--t)); }
   .three li { font-size: var(--read); margin-top: 0.6em; max-width: 34em; } .three { margin-top: max(0.6rem, 14 * var(--t)); }
-  .levels { position: relative; display: grid; gap: 4px; }
+  .levels { position: relative; grid-area: 1 / 2 / span 2; display: grid; gap: 4px; }
   .levels li { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: max(3.25rem, 74 * var(--t)); padding: 0.4rem 1.25rem 0.5rem 1rem; border-radius: var(--corner); background: var(--slate); }
-  .levels i { width: 0.75rem; height: 60%; border-radius: 3px; background: var(--c); } .levels .loud { font-size: max(1.5rem, 40 * var(--t)); }
+  .levels i { width: 0.75rem; height: 60%; border-radius: 3px; background: var(--c); } .levels .loud { color: var(--c); font-size: max(1.5rem, 40 * var(--t)); }
   .board { grid-template-columns: minmax(0, 1fr) minmax(0, max(26rem, 660 * var(--t))); align-content: stretch; }
   .board .list { position: relative; align-self: start; min-height: 60cqh; }
   .board .tabs { margin-bottom: 0.75rem; }
@@ -139,7 +148,7 @@
   /* ---- A tall screen: the picture above, the words below ---- */
   &.game[data-tall="true"] { & .stand { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; } & .words { max-width: none; } & .words::before { top: -62%; }
     & .clock { position: absolute; top: max(4.25rem, 74 * var(--k)); right: var(--edge); width: max(7.25rem, 116 * var(--k)); }
-    & .clock .loud { font-size: max(3.25rem, 60 * var(--k)); margin-top: -1em; } & .clock[data-late="ten"] .loud { scale: 0.74; } & .clock span { display: none; } & .clock .bed { fill: var(--night); }
+    & .clock .loud { font-size: max(3.25rem, 60 * var(--k)); margin-top: -1em; } & .clock[data-late="ten"] .loud { scale: 0.74; } & .clock::before { content: none; } & .clock span { display: none; } & .clock .bed { fill: var(--night); }
     & .ways { gap: 0.5rem; } & .ways > .press { padding-inline: 0.7em; }
     & .answer:is(form) { flex-direction: column; gap: 0.625rem; max-width: none; } & .answer .write { flex: none; }
     & .low { gap: 0.25rem 0.875rem; } & .low span { flex: 1; text-wrap: balance; }
@@ -148,7 +157,7 @@
     /* The bar without names: they would be too small to read, and the one that counts stands above in large letters. */
     & .ladder span { display: none; } & .ladder b { margin: 0; }
     & .stand.end { align-content: start; } & .homes { grid-template-columns: repeat(2, minmax(0, 1fr)); } & .homes li { min-height: max(11rem, 190 * var(--k)); } & .homes canvas { object-position: 50% 55%; } & .homes li::before { width: 100%; height: 64%; }
-    & .stand.rules { align-content: end; } & .board { align-content: start; } & .board .words .title { font-size: var(--said); } & .board .ways { margin-top: 0.75rem; }
+    & .stand.rules { grid-template-rows: auto; align-content: end; } & .levels { grid-area: auto; margin-top: 1rem; } & .levels li { min-height: 2.75rem; padding-block: 0.2rem 0.3rem; } & .then { grid-area: auto; } & .then .toggle { max-width: none; } & .board { align-content: start; } & .board .words .title { font-size: var(--said); } & .board .ways { margin-top: 0.75rem; }
     & .tabs { justify-content: space-between; gap: 0.5rem; } & .tabs button { font-size: 1.5rem; }
   }
   /* With the keyboard up there is half a screen: smaller letters, the button beside the field, and still a strip of evening sky. */

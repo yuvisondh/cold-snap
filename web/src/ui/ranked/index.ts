@@ -37,8 +37,6 @@ function rankedFace() {
   let today: Today | null = null, leave = () => {};
   /** The door of today's round that somebody stands at. It stays when they open something else. */
   let stands: { day: Day; door: number } | null = null;
-  /** Something was typed that is not on our list. */
-  let tonight = false;
   /** Shows the last picture of an answer at once. Null when nothing moves. */
   let skip: (() => void) | null = null;
   const end = () => { leave(); sounds.stop(); sounds.end(); evening.end(); removeEventListener("resize", keyboard); visualViewport?.removeEventListener("resize", keyboard); };
@@ -102,7 +100,10 @@ function rankedFace() {
     evening.rest(true);
   }
   /** Both together: whether one is on the board already depends on when it was made. */
-  const board = (from: () => void) => void via(async () => { const [made, now] = await Promise.all([server.board(), server.today()]); show(faces.board(made, dayOf(Date.now()), today = now, from)); evening.rest(true); });
+  const board = (from: () => void) => void via(async () => { const [made, now] = await Promise.all([server.board(), server.today()]); show(faces.board(made, dayOf(Date.now()), today = now, from, named)); evening.rest(true);
+    /** The name is asked about once, and the board then stands there again. */
+    function named(yes: boolean): void { void via(async () => { await server.show(yes); say(yes ? "You are on the board" : "You are not on the board"); board(from); }); }
+  });
   const past = () => { sounds.wake(); evening.load(); void via(async () => { const play = practice(await server.past("latest"), !saved.noClock); begin(play, await play.round(), true); }); };
 
   function begin(play: Play, round: Round, isPast: boolean): void {
@@ -153,7 +154,7 @@ function rankedFace() {
         };
       },
       result(door, round, next, how) {
-        if (!isPast) stands = null, tonight ||= how.refused;
+        if (!isPast) stands = null;
         if (door.state === "fits") reveal(door, round, next, how.late ? performance.now() : sentAt, from);
         else miss(door, round, next, how);
       },
@@ -199,8 +200,6 @@ function rankedFace() {
 
   function over(round: Round, isPast: boolean): void {
     leave();
-    const me = today?.me;
-    const counts = !isPast && !!me && round.doors.some((door) => door.state !== "out"), asks = counts && me.show === null;
     const again = () => over(round, isPast);
     const share = h("button", { type: "button", class: "press", onclick: () => void send() }, h("span", {}, "Share")), text = h("p", { class: "message", hidden: true });
     /** The phone's own way to share where there is one, else the clipboard. The words stand there, too, for whom neither works. */
@@ -215,11 +214,8 @@ function rankedFace() {
     }
     const second = (label: string, run: () => void) => h("button", { type: "button", class: "press second", onclick: run }, h("span", {}, label));
     let pictures = evening.towers(round.doors);
-    const { body: part, sum } = faces.ending(round, isPast, pictures, tonight,
-      counts && faces.showMe(me, (yes) => void via(async () => { today!.me = await server.show(yes); say(yes ? "You are on the board" : "You are not on the board"); again(); })),
-      text,
-      // The question about the name comes first, and alone. After it the ways on.
-      !asks && h("div", { class: "ways" }, isPast ? (today?.types && !today.round ? h("button", { type: "button", class: "press", onclick: back }, h("span", {}, "Play today")) : null) : share, second("Board", () => board(again)), second("Back", back)));
+    const { body: part, sum } = faces.ending(round, isPast, pictures, dayOf(Date.now()),
+      h("div", { class: "ways" }, isPast ? (today?.types && !today.round ? h("button", { type: "button", class: "press", onclick: back }, h("span", {}, "Play today")) : null) : share, second("Board", () => board(again)), second("Back", back)), text);
     show(part);
     const began = performance.now(), { points } = round;
     let counting = true;

@@ -182,15 +182,15 @@ FLOWS.ranked = async (p, see) => {
     if (door === 6) { await says(p, "Skipped"); if (/Many said/.test(await p.locator("#surface").textContent())) throw new Error("a skipped question tells what many said"); }
     await see(door === 6 ? "skipped" : await p.locator(".result").getAttribute("data-level")); await onward(p).click();
   }
-  await says(p, " so far."); await p.waitForTimeout(1200); await see("end"); await press(p, "Yes"); await says(p, "On the board you are"); await p.waitForTimeout(900); await see("ways");
-  await toBoard(p);
+  await says(p, " so far."); await p.waitForTimeout(1200); await see("end");
+  await toBoard(p); await says(p, "Show the name on the board?"); await see("asked"); await press(p, "Yes"); await says(p, "On the board you are"); await p.waitForTimeout(600);
   // The board is new every quarter of an hour: the first of these runs finds itself on it, the next ones came after it was made.
   await p.waitForFunction(() => /\(you\)|You are \d+\w+ of \d+ with \d+\. The board shows it in \d+ min\./.test(document.querySelector("#surface").textContent));
   console.log(`  on the board already: ${await p.locator("#surface [aria-current=true]").count() === 1}`); await see("board");
   await press(p, "Show all"); await says(p, "Without the clock"); await see("all");
   await press(p, "Yesterday"); await see("yesterday"); await press(p, "Term"); await see("term");
   // Opened again it shows the round, and from there the first page is one press away.
-  await p.keyboard.press("Escape"); await face(p, ""); await enter(p, "Ranked"); await says(p, "At nine in the morning"); await press(p, "Back"); await says(p, "Your round"); await see("after");
+  await p.keyboard.press("Escape"); await face(p, ""); await enter(p, "Ranked"); await says(p, "Final at nine tomorrow."); await press(p, "Back"); await says(p, "Your round"); await see("after");
   await press(p, "How to play"); await p.getByText("More", { exact: true }).click(); await see("keep"); await press(p, "Forget me"); await says(p, "Start"); await see("forgotten");
 };
 /** One question until its sun is down: the gold hour, the hint, the last ten seconds, and the night after them. */
@@ -423,6 +423,12 @@ function audit() {
   // The name of a level is one line, and the page would cut it off without a word.
   const level = document.querySelector("#surface .level span:last-child")?.getBoundingClientRect();
   if (level && level.right > innerWidth - 8) problems.push(`the name of the level is ${Math.round(level.right - innerWidth + 8)} px too wide`);
+  // Nothing in the round is smaller than 14 points, on a phone and over a title 13.
+  const phone = Math.min(innerWidth, innerHeight) < 420;
+  if (ui.dataset.face === "ranked") for (const e of document.querySelectorAll("#surface *")) {
+    const size = parseFloat(getComputedStyle(e).fontSize), least = phone || e.closest(".over") ? 13 : 14;
+    if (size < least - 0.01 && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && e.checkVisibility({ visibilityProperty: true })) problems.push(`small text, ${size.toFixed(1)} px: ${e.textContent.trim().slice(0, 40)}`);
+  }
   // Whoever answers must see the question.
   const asked = document.querySelector("#surface #asked"), pane = document.querySelector("#surface .face")?.getBoundingClientRect();
   if (asked && shows) for (const e of [asked, document.querySelector("#surface .answer")]) {
@@ -499,8 +505,8 @@ try {
   await Promise.all((flows.some((f) => f in WORLD) ? [0] : [0, 1, 2]).map(async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [size, flow] = job;
-      const [width, height] = SIZES[size];
-      const phone = size === "phone" || size === "iphone" || size === "small" || size === "wide";
+      const [width, height] = SIZES[size] ?? size.split("x").map(Number);
+      const phone = Math.min(width, height) < 420;
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, timezoneId: "America/Edmonton", ...(process.env.CALM && { reducedMotion: "reduce" }), ...(process.env.CONTRAST && { contrast: "more" }) });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
