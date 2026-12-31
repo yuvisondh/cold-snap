@@ -340,8 +340,8 @@ def cut_off(paths):
 
 def to_doors(paths, openings, rooms):
     """Moves the end of a path to the modelled door of its entrance, where it ends beside that door and in no room: the map
-    has it at the corner or in the middle of the building. An entrance where a leaf of its door stands open moves to the
-    middle of the door. Returns the nodes."""
+    has it at the corner or in the middle of the building. So does the end that we guessed on the City's wall. An entrance
+    where a leaf of its door stands open moves to the middle of the door. Returns the nodes."""
     doors, found = [o for o in openings if o["kind"] == "door"], []
     joined = collections.Counter(n for e in paths["edges"] for n in (e["a"], e["b"]))
     for place in paths["places"].values():
@@ -353,7 +353,7 @@ def to_doors(paths, openings, rooms):
                 continue
             ahead = (here[0] - door["x"]) * door["ax"] + (here[1] - door["z"]) * door["az"]
             beside = abs((here[0] - door["x"]) * door["az"] - (here[1] - door["z"]) * door["ax"])
-            if joined[entrance["node"]] == 1 and not rooms.near(*here, 0):
+            if (joined[entrance["node"]] == 1 or entrance.get("guess")) and not rooms.near(*here, 0):
                 ahead = -STRAIGHT
             elif not (0 <= ahead < SWING and abs(beside - LEAF) < ROOM):
                 continue
