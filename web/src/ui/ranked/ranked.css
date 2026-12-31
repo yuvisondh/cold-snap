@@ -95,6 +95,7 @@
   .result[data-level="full"] { --name: var(--name-1); } .result[data-level="company"] { --name: var(--name-2); } .result[data-level="owls"] { --name: var(--name-3); }
   .result[data-level="last"] { --name: var(--name-4); } .result[data-level="gem"] { --name: var(--name-5); }
   /* A hidden gem and a full house fill the evening with light, so what is written gets a darker ground. */
+  .result[data-level] .words::before { background: var(--pool), var(--pool); }
   .result:is([data-level="full"], [data-level="gem"]) :is(.words, .points)::before { opacity: 1; background: var(--pool), var(--pool); }
   .foot { position: relative; z-index: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: max(1.25rem, 44 * var(--t)); min-height: max(3rem, 64 * var(--t)); }
   .foot .press { min-width: max(9rem, 190 * var(--t)); transition: opacity 0.25s; } .foot .press:disabled { opacity: 0; }
@@ -136,7 +137,7 @@
   .facts .title.panel { margin-top: 1rem; }
 
   /* ---- A tall screen: the picture above, the words below ---- */
-  &.game[data-tall="true"] { & .stand { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; } & .words { max-width: none; }
+  &.game[data-tall="true"] { & .stand { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; } & .words { max-width: none; } & .words::before { top: -62%; }
     & .clock { position: absolute; top: max(4.25rem, 74 * var(--k)); right: var(--edge); width: max(7.25rem, 116 * var(--k)); }
     & .clock .loud { font-size: max(3.25rem, 60 * var(--k)); margin-top: -1em; } & .clock[data-late="ten"] .loud { scale: 0.74; } & .clock span { display: none; } & .clock .bed { fill: var(--night); }
     & .ways { gap: 0.5rem; } & .ways > .press { padding-inline: 0.7em; }
