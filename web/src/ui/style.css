@@ -152,6 +152,10 @@
   .places .card { min-height: clamp(6.25rem, var(--tall), 14rem); }
 }
 .places .card:not([data-kind]) { --kind: var(--slate); }
+/* These cards are small, so the colour hangs on the name: as high as that is, and no higher. */
+.places .card::before { content: none; }
+.places .title { position: relative; align-self: stretch; }
+.places .title::before { content: ""; position: absolute; z-index: -1; inset: -2.1rem -0.7rem -0.7rem; background: linear-gradient(to top, var(--kind) 0.9rem, color-mix(in srgb, var(--kind) 82%, transparent) calc(100% - 2.1rem), transparent); }
 .places .title { font-size: clamp(1.4375rem, 1.85cqw, 1.875rem); line-height: 0.95; }
 .places .card:has(> .fact) .title { padding-right: 0; }
 .places :is(.code, .fact) { position: absolute; top: 0.5rem; }
