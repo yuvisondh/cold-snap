@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { noNav, type Nav } from "../nav";
 import type { Platform } from "../world/world";
 import { Riders } from "./riders";
 import { sceneAt, stage } from "./stage.testkit";
@@ -12,8 +13,8 @@ const platform: Platform = {
 const across = (p: { x: number; z: number }) => [(p.x - x0) * ax + (p.z - z0) * az, (p.x - x0) * bx + (p.z - z0) * bz] as const;
 
 /** One minute at the station with a train at the west edge from second 25 to 43. */
-function minute(hour: string, seed: number) {
-  const crowd = stage(50, seed);
+function minute(hour: string, seed: number, map?: Nav) {
+  const crowd = stage(50, seed, {}, map);
   const riders = new Riders(crowd, { kindAt: () => "path", heightAt: () => 0, snowAt: () => 0, posts: [], seats: [] }, [], true);
   const scene = sceneAt(`2026-10-07T${hour}:00-06:00`, 434, -226, 24);
   // Doors on the west edge, facing the platform.
@@ -52,3 +53,18 @@ it.each(["08:30", "16:30"])("lets people off a train and on again at %s, and kee
   else expect(mean("waited")).toBeGreaterThan(5), expect(mean("on")).toBeGreaterThan(3);
   for (const train of trains) expect(train.outside).toBeLessThan(0.002), expect(train.inside).toBeLessThan(0.002);
 }, 60_000);
+
+it("goes on without the walking map: trains come and go, and nobody walks about", () => {
+  const map = noNav();
+  const trains = Array.from({ length: 6 }, (_, i) => [minute("08:30", i + 1, map), minute("16:30", i + 1, map)]).flat();
+  expect(trains.reduce((sum, t) => sum + t.off, 0)).toBeGreaterThan(6);
+  expect(trains.reduce((sum, t) => sum + t.on, 0)).toBeGreaterThan(6);
+  for (const train of trains) expect(train.outside).toBeLessThan(0.002), expect(train.inside).toBeLessThan(0.002);
+
+  const crowd = stage(250, 5, {}, map);
+  for (const [when, x, z] of [["2026-10-07T12:20:00-06:00", -183, -34], ["2026-07-08T12:20:00-06:00", 60, 20], ["2026-01-14T09:05:00-07:00", -30, -240]] as const) {
+    const scene = sceneAt(when, x, z, 250);
+    for (let f = 0; f < 30 * 20; f++) crowd.update(1 / 30, scene);
+    expect(crowd.people).toEqual([]);
+  }
+});

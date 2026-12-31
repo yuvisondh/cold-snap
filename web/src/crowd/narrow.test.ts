@@ -187,7 +187,8 @@ it.each([["bare ground", 0], ["20 cm of snow", 0.2]])("friends draw together bet
   expect(fastest).toBeLessThan(2);
 }, 240_000);
 
-it("four friends go through a door one after the other, not through the wall beside it", () => {
+/** For every door one walk that begins at it and one that ends there. */
+function throughDoors() {
   const through = new Map<string, { track: Track; end: boolean; door: Door }>();
   for (const track of tracks) for (const end of [false, true]) {
     const i = end ? track.x.length - 1 : 0;
@@ -195,7 +196,11 @@ it("four friends go through a door one after the other, not through the wall bes
     const door = doors.reduce((a, b) => (away(b) < away(a) ? b : a));
     if (track.length > 20 && away(door) < 1) through.set(`${door.x},${door.z},${end}`, { track, end, door });
   }
-  const all = [...through.values()];
+  return [...through.values()];
+}
+
+it("four friends go through a door one after the other, not through the wall beside it", () => {
+  const all = throughDoors();
   const { groups, step } = send(4, 0.8, all.map(({ track, end }) => ({ track, begin: end ? track.length - 12 : 0 })), 0);
   const past: number[] = [];
   const last = groups.map((g) => g.map(() => NaN));
@@ -216,3 +221,28 @@ it("four friends go through a door one after the other, not through the wall bes
   expect(past.length).toBeGreaterThan(all.length * 3);
   expect(past.at(-1)).toBeLessThan(0.45);
 }, 120_000);
+
+it.each([["out of", false], ["in at", true]])("somebody who goes %s a door ahead of the friend they follow does not stop in it", (_, end) => {
+  const all = throughDoors().filter((way) => way.end === end);
+  const { groups, step } = send(2, 0.35, all.map(({ track }) => ({ track, begin: end ? track.length - 6 : -2 })), 0);
+  // The one who leads comes 2.5 m behind, as after somebody walked between the two.
+  for (const [i, [leader, p]] of groups.entries()) {
+    p!.s = leader!.s + 2.5;
+    p!.lane = 0;
+    pointOn(all[i]!.track, p!.s, 0, at);
+    [p!.pose.x, p!.pose.z] = [at.x, at.z];
+    p!.v = leader!.v = 1.25;
+  }
+  const waits = groups.map(() => 0);
+  for (let f = 0; f < 30 * 10; f++) {
+    step();
+    for (const [i, [, p]] of groups.entries()) {
+      const { track } = all[i]!;
+      if (p!.track === track && Math.abs(end ? track.length - p!.s : p!.s) < 1.5 && p!.v < 0.2) waits[i]! += 1 / 30;
+    }
+  }
+  const long = all.flatMap(({ door }, i) => (waits[i]! > 1 ? [`${door.x}, ${door.z}: ${waits[i]!.toFixed(1)} s`] : []));
+  console.log(`${all.length} doors, the longest wait in one ${Math.max(...waits).toFixed(1)} s, ${long.length} over 1 s`);
+  expect(all.length).toBeGreaterThan(50);
+  expect(long).toEqual([]);
+}, 60_000);

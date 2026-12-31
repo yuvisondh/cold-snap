@@ -71,10 +71,7 @@ def hall(b, name, at=lambda x, z: (x, z), extra=(), porch=None):
                 entrance(low, name)
             elif north:
                 spot = porch or wall.width / 2
-                side, door, rest = low.cols(spot - 1.4, min(2.8, wall.width - spot + 1.3), None)
-                side.fill()
-                rest.fill()
-                door.fill(WHITE)
+                low.fill()
                 wall.canopy(spot - 1.9, min(spot + 1.9, wall.width), 2.62, 1.3, 0.2, PIER, lights=1.9)
             else:
                 low.fill()

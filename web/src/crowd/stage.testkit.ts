@@ -17,10 +17,11 @@ const benches = (JSON.parse(readFileSync(new URL("../../../data/osm/streets.json
 const seats = benches.map(({ x, z, h }) => ({ x, y: 0.46, z, heading: h, table: false }));
 let ways: Ways | null = null;
 
-export function stage(most: number, seed = 5, land: Partial<Ground> = {}): Crowd {
-  ways ??= new Ways(nav, kindAt, all.map((p) => p.id));
+export function stage(most: number, seed = 5, land: Partial<Ground> = {}, map = nav): Crowd {
+  const make = () => new Ways(map, kindAt, all.map((p) => p.id));
+  const known = map === nav ? (ways ??= make()) : make();
   const figures = Array.from({ length: 64 }, (_, i) => ({ sex: i % 2 ? "f" : "m", person: `${i % 2 ? "f" : "m"}${i % 20}`, wears: [], jacket: null, bag: false, phone: i % 5 === 0, umbrella: false, arms: null, lists: [] }) as Figure);
-  return new Crowd(ways, all, { kindAt, heightAt: () => 0, snowAt: () => 0, posts: [], seats, ...land }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
+  return new Crowd(known, all, { kindAt, heightAt: () => 0, snowAt: () => 0, posts: [], seats, ...land }, { figures, clip: (s, n) => motion.clip(s, n), landingOf: (c) => motion.landingOf(c), dress: () => {} }, most + 8, seeded(seed));
 }
 
 export function sceneAt(when: string, x: number, z: number, most: number, more: Partial<Scene> = {}): Scene {
