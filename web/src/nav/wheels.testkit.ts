@@ -60,14 +60,17 @@ export function drawn(points: XZ[]): number[] {
 
 /** The floor behind every door reaches 0.6 m out of it, 5 cm over the ground. This far out the ground begins. */
 const FRONT = 0.62;
-/** Whole centimetres that wheels climb without a word. */
+/**
+ * Whole centimetres that wheels climb without a word, so a step counts from 5.5 cm up. The ground is laid 5 cm under every
+ * sill: a limit of 5.0 would tell doors apart by millimetres that nobody meant.
+ */
 export const EDGE = 5;
 interface Opening { kind: string; place: string; x: number; y: number; z: number; ax: number; az: number }
 export const doors = read<Opening[]>("osm/openings.json").filter((o) => o.kind === "door");
 
-/** Whole centimetres from the doorstep down to the ground, in the middle of a door. */
+/** Centimetres from the doorstep down to the ground, in the middle of a door. */
 export function edgeAt({ x, y, z, ax, az }: Opening): number {
-  return Math.round((y - drawn([3, 2, 1.2, FRONT].map((out): XZ => [x + ax * out, z + az * out])).at(-1)!) * 100);
+  return (y - drawn([3, 2, 1.2, FRONT].map((out): XZ => [x + ax * out, z + az * out])).at(-1)!) * 100;
 }
 
 export const CELL = 0.25;

@@ -33,7 +33,7 @@ function marks(): Map<number, [XZ, XZ][]> {
 
 /** Entrances whose door has a step before it, by place and number, with its height. */
 function doorsteps(): Map<string, number> {
-  const high = doors.map((door) => ({ door, cm: edgeAt(door) })).filter((d) => d.cm > EDGE);
+  const high = doors.map((door) => ({ door, cm: Math.round(edgeAt(door)) })).filter((d) => d.cm > EDGE);
   return new Map(Object.entries(file.places).flatMap(([id, { entrances }]) => entrances.flatMap((e, i): [string, number][] => {
     const [x, z] = e.door ?? e.wall;
     const found = high.find(({ door }) => Math.hypot(door.x - x!, door.z - z!) < 0.35);
@@ -62,6 +62,15 @@ test("steep parts, curbs and steps at doors in paths.json are those of the groun
   expect(edges.flatMap((e, i) => (e.steep ? [[i, e.steep]] : [])), old).toEqual([...steep].sort(([i], [j]) => i - j));
   expect(edges.flatMap((e, i) => (e.curb ? [i] : [])), old).toEqual([...curbs].sort((i, j) => i - j));
   expect(entrances.flatMap(({ name, entrance }) => (entrance.step ? [[name, entrance.step]] : [])), old).toEqual([...steps]);
+});
+
+test("a step at a door counts from 5.5 cm up, because the ground is laid 5 cm under every sill", () => {
+  const edges = doors.map(edgeAt).sort((a, b) => a - b);
+  expect(edges.length).toBeGreaterThan(120);
+  expect(Math.round(edges[edges.length >> 1]!)).toBe(5);
+  const told = doorsteps();
+  expect(Math.min(...told.values())).toBe(EDGE + 1);
+  expect(edges.filter((cm) => cm >= EDGE + 0.5).length).toBe(told.size);
 });
 
 test("nearly every line has a height all along", () => {
