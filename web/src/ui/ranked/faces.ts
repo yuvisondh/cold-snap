@@ -1,16 +1,20 @@
 import { addDays, RULES, type Board, type Day, type DayBoard, type Door, type Line, type LongBoard, type Me, type Round, type Standing, type Today, type Together } from "../../ranked";
-import { button, choice, fold, h, icon, replace, setText, toggle, type Child } from "../dom";
-import type { Asking, Stage } from "./doors";
+import { fold, h, icon, replace, setText, toggle, type Child } from "../dom";
+import { over, press, tabs } from "../look/parts";
+import type { Asking, Left, Stage } from "./doors";
+import { LEVELS, levelOf, type Moment, type Plan } from "./reveal/timeline";
 
-/* What the daily round shows. Only drawing: doors.ts knows how a round goes, index.ts what follows what. */
+/* What the daily round shows. Only drawing: doors.ts knows how a round goes, index.ts what follows what, ranked.css where it stands. */
 
 type Run = () => void;
-const main = (label: string, run: Run) => button(label, { class: "main", onclick: run });
-const side = (label: string, run: Run) => button(label, { class: "side", onclick: run });
-const row = (...parts: (HTMLElement | false | null)[]) => h("div", { class: "actions" }, ...parts);
-const quiet = (text: string, props = {}) => h("p", { class: "quiet", ...props }, text);
-const heading = (text: string) => h("h2", { tabIndex: -1 }, text);
-const where = (door: Door, of: number) => [`Door ${door.door} of ${of}, `, h("b", { "data-name": "" }, door.type)];
+const main = (label: string, run: Run) => press(label, { onclick: run });
+const side = (label: string, run: Run) => press(label, { second: true, onclick: run });
+const row = (...parts: Child[]) => h("div", { class: "ways" }, ...parts);
+const quiet = (text: string) => h("p", { class: "quiet" }, text);
+const heading = (text: string, more = "") => h("h2", { tabIndex: -1, class: `title ${more}`.trim() }, text);
+/** One page. Its name is for the styles, its parts stand where ranked.css puts them. */
+const page = (name: string, ...parts: Child[]) => h("section", { class: `stand ${name}` }, ...parts);
+const words = (...parts: Child[]) => h("div", { class: "words" }, ...parts);
 
 const HOUR = 3_600_000;
 /** How long until something, as people say it. */
@@ -21,76 +25,169 @@ export function until(ms: number): string {
   return days === 1 ? "tomorrow" : `in ${days} days`;
 }
 export const nth = (n: number): string => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const count = (n: number): string => COUNT[n] ?? String(n);
+const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** Long words get smaller letters, so that none is cut. */
+const sized = (text: string, first: number, second: number): string => (text.length > second ? "longest" : text.length > first ? "long" : "");
 /** A day by the name people use for it: yesterday, a weekday within the last week, else its date. */
 export function dayName(day: Day, today: Day): string {
   if (day === addDays(today, -1)) return "Yesterday";
   return new Date(`${day}T12:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", ...(day > addDays(today, -7) ? { weekday: "long" } : { month: "long", day: "numeric" }) });
 }
-/** Who else said it. `players` and `others` leave this player out. */
-export const company = (others: number, final: boolean): string =>
-  `${others === 0 ? "Nobody else" : `You and ${others} other${others === 1 ? "" : "s"}`}${final ? "" : " so far"}.`;
+/** The date of a round in a message to friends. */
+export const dateOf = (day: Day): string => new Date(`${day}T12:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "long", day: "numeric" });
 
-/* ---- At a door ---- */
+/* ---- A question ---- */
 
-/** The question, a calm line for the clock, one field. Everything has its place from the start, so nothing jumps. */
-export function asking(door: Door, { clock, doors }: Round, press: Parameters<Stage["asking"]>[2]): { body: HTMLElement; focus: HTMLElement; asking: Asking } {
-  const question = h("h2", { id: "asked" }), counts = h("p", { id: "counts", class: "quiet", hidden: true }), note = h("p", { class: "note" }), line = h("i");
-  const input = h("input", { class: "field", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterKeyHint: "send", maxLength: RULES.text, "aria-labelledby": "asked", "aria-describedby": "at counts" });
+const NS = "http://www.w3.org/2000/svg";
+const svg = (tag: string, props: Record<string, string>, ...parts: Element[]): SVGElement => {
+  const element = document.createElementNS(NS, tag) as SVGElement;
+  for (const [name, value] of Object.entries(props)) element.setAttribute(name, value);
+  element.append(...parts);
+  return element;
+};
+/** The clock: a sun that goes from left to right and down behind the end of its arch, and the seconds under it. */
+function sun(): { element: HTMLElement; set: (left: number) => void } {
+  const ARCH = "M14 160A146 146 0 0 1 306 160";
+  const way = svg("path", { class: "way", d: ARCH, fill: "none", stroke: "url(#way)", "stroke-width": "16", "stroke-linecap": "round", pathLength: "100", "stroke-dasharray": "0 200" });
+  const suns = [svg("circle", { class: "halo", r: "22" }), svg("circle", { class: "sun", r: "16" })];
+  const stops = ([["0", "gold"], [".6", "arch"], ["1", "ember"]] as const).map(([offset, name]) => svg("stop", { offset, style: `stop-color: var(--${name})` }));
+  const face = svg("svg", { viewBox: "-6 -12 332 186" },
+    svg("defs", {}, svg("linearGradient", { id: "way", x1: "0", x2: "1" }, ...stops)),
+    svg("path", { class: "bed", d: "M-6 178V160A166 166 0 0 1 326 160V178Z" }), svg("path", { class: "track", d: ARCH, fill: "none", "stroke-width": "8", "stroke-linecap": "round" }), way, ...suns);
+  // Screen readers hear when ten seconds are left, and nothing that counts all the time.
+  const number = h("b", { class: "loud" }), element = h("div", { class: "count clock", "aria-hidden": "true" }, face, number, h("span", {}, "seconds"));
+  return { element, set(left) {
+    const share = Math.max(0, Math.min(1, 1 - left / RULES.seconds)), turn = Math.PI * share, seconds = Math.ceil(left);
+    way.setAttribute("stroke-dasharray", `${(share * 100).toFixed(2)} 200`);
+    for (const one of suns) one.setAttribute("cx", (160 - 146 * Math.cos(turn)).toFixed(1)), one.setAttribute("cy", (160 - 146 * Math.sin(turn)).toFixed(1));
+    setText(number, String(seconds));
+    element.dataset.late = seconds <= 10 ? "ten" : seconds <= 20 ? "gold" : "";
+  } };
+}
+
+/** After this long somebody may give up on a question, and a note under the field has been read. */
+const THINK = 5000, READ = 4000;
+/** The part of the page that doors.ts talks to. index.ts adds the picture, the clock and the sounds. */
+export type Shown = Omit<Asking, "runs" | "sent"> & { /** Seconds left. */ clock(left: number): void };
+
+/** The question, the sun, one field. Under the field one line that says what is going on, or offers the two quiet words. */
+export function asking(door: Door, { clock, doors }: Round, act: Parameters<Stage["asking"]>[2]): { body: HTMLElement; focus: HTMLElement; asking: Shown } {
+  const question = h("h2", { id: "asked", class: "title" }), counts = h("p", { id: "counts", hidden: true }), low = h("div", { class: "low" }), time = clock ? sun() : null;
+  const input = h("input", { class: "write", type: "text", placeholder: "Your answer", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterKeyHint: "send", maxLength: RULES.text, "aria-labelledby": "asked", "aria-describedby": "at counts" });
   // A button that takes the focus would put a phone's keyboard away.
   const keeps = (e: Event) => e.preventDefault();
-  const form = h("form", { class: "answer", onsubmit: (e: Event) => { e.preventDefault(); press.answer(input.value); } }, input, h("button", { type: "submit", class: "round", "aria-label": "Answer", onmousedown: keeps }, icon("done")));
-  const hint = button("Hint", { class: "side", onclick: press.hint, onmousedown: keeps });
-  hint.disabled = true;
-  const body = h("div", { class: "stack door" },
-    h("p", { class: "quiet", id: "at" }, ...where(door, doors.length)),
-    h("div", { class: "asked" }, question, counts), clock && h("div", { class: "clock", "aria-hidden": "true" }, line), form, note,
-    row(hint, button("Skip", { class: "side", onclick: press.pass, onmousedown: keeps })));
+  const form = h("form", { class: "answer", onsubmit: (e: Event) => { e.preventDefault(); act.answer(input.value); } }, input, h("button", { type: "submit", class: "press", onmousedown: keeps }, "Answer"));
+  const above = over(door.type, `Question ${door.door} of ${doors.length}`);
+  above.id = "at";
+  const body = page("ask", words(above, question, counts, form, low), time?.element);
+
+  let first = "", help = false, giveUp = false, sure = false, reads: ReturnType<typeof setTimeout> | undefined, thinks: typeof reads;
+  const word = (label: string, run: Run, more = "") => h("button", { type: "button", class: `word ${more}`.trim(), onclick: run, onmousedown: keeps }, label);
+  /** The two quiet words, or what became of them. Skip asks once more, because there is no way back. */
+  function offer(): void {
+    clearTimeout(reads);
+    body.dataset.asks = "false";
+    replace(low, first ? h("span", {}, `Many begin with ${first}.`) : help && word("Hint", act.hint), giveUp && word(sure ? "Skip this one?" : "Skip", () => { if (sure) act.pass(); else sure = true, offer(); }, sure ? "sure" : ""));
+  }
+  offer();
   return { body, focus: input, asking: {
-    question: (text, remark) => { setText(question, text); setText(counts, remark ?? ""); counts.hidden = !remark; },
-    note: (text, mean) => {
-      // Yes and No go away when one of them is pressed, and with them the keyboard's place.
-      if (note.contains(document.activeElement)) input.focus({ preventScroll: true });
-      replace(note, text, mean && button("Yes", { onclick: mean.yes, onmousedown: keeps }), mean && button("No", { onclick: mean.no, onmousedown: keeps }));
-      body.dataset.asks = String(!!mean);
+    question(text, remark) {
+      setText(question, text); setText(counts, remark ?? "");
+      question.className = `title ${sized(text, 24, 46)}`.trim(); counts.hidden = !remark;
+      thinks ??= setTimeout(() => { giveUp = true; if (body.dataset.asks !== "true" && !low.dataset.note) offer(); }, THINK);
     },
-    left: (share) => { line.style.setProperty("scale", `${share.toFixed(4)} 1`); },
-    hint: (ready) => { if (hint.disabled === ready) hint.disabled = !ready; },
+    note(text, mean) {
+      // Yes and No go away when one of them is pressed, and with them the keyboard's place.
+      if (low.contains(document.activeElement)) input.focus({ preventScroll: true });
+      clearTimeout(reads);
+      delete low.dataset.note;
+      if (!text) return offer();
+      low.dataset.note = mean ? "mean" : "wrong";
+      body.dataset.asks = String(!!mean);
+      replace(low, h("span", {}, text), mean && press("Yes", { small: true, onclick: mean.yes, onmousedown: keeps }), mean && press("No", { small: true, second: true, onclick: mean.no, onmousedown: keeps }));
+      if (!mean) reads = setTimeout(() => { delete low.dataset.note; offer(); }, READ);
+    },
+    waits(text) {
+      clearTimeout(reads);
+      delete low.dataset.note;
+      if (!text) return offer();
+      low.dataset.note = "waits";
+      replace(low, h("span", {}, text));
+    },
+    letter(letter) { first = letter; offer(); },
+    hint(ready) { if (help !== ready) { help = ready; if (!low.dataset.note) offer(); } },
+    clock: (left) => time?.set(left),
     typed: () => input.value,
     mark: () => input.select(),
   } };
 }
 
-/** What the morning, or a past round, tells about one door. */
-const secrets = ({ after, players }: Door): string[] => !after ? [] : [
-  // A round that nobody has played yet has nobody who could have found it.
-  after.gem && `The hidden gem was ${after.gem.answer}.${after.gem.people ? ` ${after.gem.people} found it.` : players ? " Nobody found it." : ""}`,
-  after.beside && `Just above yours: ${after.beside.answer}, ${after.beside.points}.`,
-].filter((s) => s !== null);
+/* ---- How it went ---- */
 
-/** A sixth answer that is worth less than the other five. */
-const spare = (door: Door) => door.state === "fits" && !door.counts && quiet("Not among your best five.");
 /** A question that was wrong. It may be taken out while somebody stands at its door, or days later. */
 const WRONG = "Our question was wrong", NOBODY = "It counts for nobody.";
+const TONIGHT = "A person reads tonight what was not on our list. If it is right, you get its points.";
 const cancelled = (round: Round): boolean => round.doors.every((door) => door.state === "out");
+const isLast = (round: Round): boolean => round.doors.every((door) => door.state !== "closed");
+const onward = (round: Round): string => (isLast(round) ? "See the round" : "Next");
 
-const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-export function result(door: Door, round: Round, next: Run, refused = false, late = false): HTMLElement {
-  const last = round.doors.every((d) => d.state !== "closed"), fits = door.state === "fits", out = door.state === "out";
-  return h("div", { class: "stack door" },
-    h("p", { class: "quiet" }, ...where(door, round.doors.length)),
-    h("div", { class: "heading" }, heading(out ? WRONG : !fits ? "No answer this time" : door.gem ? "The hidden gem!" : "Right."), !out && h("b", { class: "points" }, String(door.points))),
-    out && h("p", {}, NOBODY),
-    late && door.state === "nothing" && h("p", {}, `The time at door ${door.door} ran out.`),
-    fits && h("p", {}, h("b", { "data-name": "" }, upper(door.answer!)), ". ", company(door.others, round.final)),
-    spare(door),
-    door.aiIdea && quiet(`An AI says this too, so ${RULES.aiMost} at most.`),
-    fits && door.players < RULES.estimatedBelow && quiet(`Estimated, because fewer than ${RULES.estimatedBelow} have played.`),
-    refused && !round.final && !out && quiet("A person reads tonight what was not on our list. If it is right, you get its points."),
-    ...secrets(door).map((text) => quiet(text)),
-    row(main(last ? "See the end" : "Next door", next)));
+/** The five levels as a bar, filled as far as the points have come. */
+function steps(): { list: HTMLElement; set: (points: number, gem: boolean, named: boolean) => void } {
+  const items = LEVELS.map((level) => h("li", {}, h("b"), h("span", {}, level.name)));
+  items.forEach((item, i) => item.style.setProperty("--c", `var(--level-${i + 1})`));
+  return { list: h("ol", { class: "ladder", "aria-hidden": "true" }, ...items), set(points, gem, named) {
+    const mine = levelOf(gem && named ? RULES.gem : Math.min(points, RULES.most));
+    items.forEach((item, i) => {
+      const from = i ? LEVELS[i]!.from : 0, to = Math.min(LEVELS[i + 1]?.from ?? RULES.gem, RULES.most);
+      const share = LEVELS[i]!.id === "gem" ? Number(gem && named) : Math.max(0, Math.min(1, (points - from) / (to - from)));
+      item.style.setProperty("--full", share.toFixed(3));
+      item.className = named ? (LEVELS[i] === mine ? "here" : "") : points >= LEVELS[i]!.from ? "on" : "";
+    });
+  } };
 }
-/** The same for screen readers, in one go. */
-export const told = (door: Door, final: boolean): string => door.state === "fits" ? `${door.gem ? "The hidden gem!" : "Right."} ${door.points} points. ${company(door.others, final)}` : door.state === "out" ? `${WRONG}. ${NOBODY}` : "No answer this time.";
+
+/** What a screen reader says about an answer, in one go. */
+export const told = (door: Door, { level, words: { line, note } }: Plan): string => `${level.name}. ${upper(door.answer!)}, ${door.points} points. ${line}${note ? ` ${note}` : ""}`;
+
+/** An answer that counts: the word, then the points as they climb, then the name of its level. `set` is called while time passes. */
+export function revealed(door: Door, round: Round, plan: Plan, next: Run): { body: HTMLElement; next: HTMLElement; set: (now: Moment) => void } {
+  const number = h("b", { class: "loud" }, "0"), counted = h("div", { class: "count points", "aria-hidden": "true" }, number, h("span", {}, "points")), bar = steps();
+  const level = h("p", { class: "title level", "aria-hidden": "true" }, ...[...plan.level.name].map((letter, i) => h("span", { style: `--i: ${i}` }, letter)));
+  const line = h("p", { class: "why" }, plan.words.line, plan.words.note && h("small", {}, plan.words.note));
+  const on = press(onward(round), { onclick: next, disabled: true });
+  const body = page("result", words(over(door.type, door.question ?? ""), h("h2", { class: `title answer ${sized(door.answer!, 14, 26)}`.trim() }, upper(door.answer!)), level, line), counted, h("footer", { class: "foot" }, bar.list, on));
+  bar.set(0, false, false);
+  let shown = -1, named = false;
+  return { body, next: on, set(now) {
+    if (now.waves !== shown || now.named !== named) {
+      setText(number, String(now.points));
+      bar.set(now.points, door.gem, now.named);
+      if (now.waves > shown && shown >= 0 && !plan.calm) number.animate?.([{ transform: "scale(1.07)" }, { transform: "none" }], 180);
+      shown = now.waves;
+      counted.dataset.on = String(shown > 0);
+    }
+    if (now.named && !named) named = true, body.dataset.level = plan.level.id, on.disabled = false;
+  } };
+}
+
+/** What a question without an answer costs. The best five count, so the first one costs nothing, and every other one a place among them. */
+export function costs(round: Round): string {
+  const can = round.doors.filter((door) => door.state !== "nothing" && door.state !== "out").length;
+  if (can >= RULES.counts) return `${count(round.doors.length - can)} of ${count(round.doors.length).toLowerCase()} may go wrong. Your best ${count(RULES.counts).toLowerCase()} count.`;
+  return can === 0 ? "No answer counts in this round." : `Now ${count(can).toLowerCase()} answer${can === 1 ? "" : "s"} can count, not ${count(RULES.counts).toLowerCase()}.`;
+}
+/** A question that went by without an answer, or that was taken out. */
+export function nothing(door: Door, round: Round, next: Run, { refused, late, skipped }: Left): HTMLElement {
+  const out = door.state === "out", bar = steps();
+  bar.set(0, false, false);
+  return page("result", words(over(door.type, door.question ?? ""), heading(out ? WRONG : late ? "The time ran out" : skipped ? "Skipped" : "The sun was faster", "answer long"),
+    h("p", { class: "why" }, out ? NOBODY : costs(round), refused && !round.final && !out && h("small", {}, TONIGHT))),
+  h("footer", { class: "foot" }, bar.list, main(onward(round), next)));
+}
+/** The same for screen readers. */
+export const missed = (door: Door, round: Round): string => (door.state === "out" ? `${WRONG}. ${NOBODY}` : `No answer this time. ${costs(round)}`);
 
 /* ---- The whole round ---- */
 
@@ -101,68 +198,88 @@ export function placed(round: Round, past: boolean): string {
   if (cancelled(round)) return "This day did not count. Our questions were wrong.";
   if (!place) return "This round was for practice. It counts nowhere.";
   const where = `${nth(place.place)} of ${place.players}`;
-  return past ? `That would have been ${where}.` : final ? `You came ${where}.` : `${where} so far.`;
+  return past ? `That would have been ${where}.` : final ? `You came ${where}.` : `You are ${where} so far.`;
 }
+/** Which of the answers nobody else gave. */
+const alone = (round: Round): number => round.doors.filter((door) => door.state === "fits" && door.others === 0 && door.players > 0).length;
+/** One thing the morning tells about a question: the gem that was missed, or else the answer that stood just above. */
+const secret = ({ after }: Door): string | null => after?.gem ? `The gem: ${after.gem.answer}` : after?.beside ? `Just above: ${after.beside.answer}, ${after.beside.points}` : null;
 
-const answers = (round: Round) => h("ol", { class: "lines answers" }, ...round.doors.map((door) =>
-  h("li", {}, h("span", { class: "line" }, h("b", { "data-name": "" }, door.type), door.state === "out" ? h("span", {}, WRONG) : h("span", { "data-name": "" }, door.answer ?? "No answer"), h("span", { class: "figure" }, door.state === "out" ? "" : String(door.points))),
-    spare(door), ...secrets(door).map((text) => quiet(text)))));
+/** The six questions as six towers. `pictures`: each tower with the lights that its answer left. */
+const homes = (round: Round, pictures: HTMLElement[]) => h("ol", { class: "homes" }, ...round.doors.map((door, i) => {
+  const fits = door.state === "fits", name = fits ? upper(door.answer!) : door.state === "out" ? WRONG : "No answer", more = secret(door);
+  return h("li", { class: fits && door.counts ? "" : "weak", style: `--i: ${i}` }, pictures[i], door.state !== "out" && h("b", { class: "loud" }, String(door.points)),
+    h("div", {}, h("h3", { class: `title ${sized(name, 14, 24)}`.trim() }, name),
+      h("small", {}, fits ? `${levelOf(door.points).name}${door.counts ? "" : ". Not among your best five."}` : door.state === "out" ? NOBODY : door.type), more && h("small", { class: "secret" }, more)));
+}));
 
-export const ending = (round: Round, past: boolean, ...below: (HTMLElement | false | null)[]): HTMLElement =>
-  h("div", { class: "stack" },
-    h("div", { class: "heading" }, heading(round.final ? "Your round" : "Your round so far"), h("b", { class: "points" }, String(round.points))),
-    h("p", {}, placed(round, past), round.together && !cancelled(round) && ` ${found(round.together)}`),
-    answers(round),
-    !round.final && !cancelled(round) && quiet("At nine in the morning the points are final, and you see the hidden gems you missed."),
-    ...below);
+/** `below`: what one can do now. `tonight`: something was typed that a person reads. */
+export function ending(round: Round, past: boolean, pictures: HTMLElement[], tonight: boolean, ...below: Child[]): { body: HTMLElement; sum: HTMLElement } {
+  const sum = h("b", { class: "loud sum", "aria-hidden": "true" }, String(round.points)), one = alone(round), open = !round.final && !past && !cancelled(round);
+  return { sum, body: page("end", words(over("Ranked", past ? "A past round" : round.final ? "Final" : "So far"), h("h2", { tabIndex: -1, class: "reader unseen" }, `Your round: ${round.points} points`), sum,
+    h("p", {}, placed(round, past)),
+    one > 0 && !past && h("p", {}, `${count(one)} of your lights ${one === 1 ? "stands" : "stand"} alone${round.final ? "." : ". Still so at nine?"}`),
+    open && quiet("At nine in the morning the points are final, and you see the hidden gems you missed."),
+    open && tonight && quiet(TONIGHT),
+    ...below), homes(round, pictures)) };
+}
 
 /** Who somebody is here. Asked once whether the board may say so, and both answers weigh the same. */
 export const showMe = ({ name, show }: Me, answer: (show: boolean) => void): HTMLElement => show !== null
   ? h("p", {}, show ? "On the board you are " : "On the board you are Somebody. Your name is ", h("b", { "data-name": "" }, name), ".")
-  : h("div", { class: "stack" }, h("p", {}, "You are ", h("b", { "data-name": "" }, name), ". Show the name on the board?"), row(side("Yes", () => answer(true)), side("No", () => answer(false))));
+  : h("div", { class: "me" }, h("p", {}, "You are ", h("b", { "data-name": "" }, name), ". Show the name on the board?"), row(side("Yes", () => answer(true)), side("No", () => answer(false))));
 
 /* ---- Before it begins ---- */
 
-export const RULE = `Six questions, and your best five count. The fewer people say an answer, the more it is worth. One at each door is a hidden gem, worth ${RULES.gem}.`;
 export const KEEP = [
   "We keep your made-up name, your answers for 30 days and your points for a year. No email, no account.",
   `Points are estimates until ${RULES.estimatedBelow} people have played.`,
   "AI can help cheats, so there are no prizes.",
 ];
 
-export interface Lobby { today: Today; noClock: boolean; clock: (off: boolean) => void; play: Run; past: Run; board: Run; before: Run; leave: Run }
-export function lobby({ today, noClock, clock, play, past, board, before, leave }: Lobby): HTMLElement {
-  const { types, round, next, closes } = today;
-  const begun = round && !round.finished, done = round?.finished;
-  return h("div", { class: "stack" }, heading("Five Doors"),
-    h("p", {}, types ? RULE : `No round today.${next === null ? "" : ` The next one starts ${until(next)}.`}`),
-    types && quiet(`${RULES.seconds} seconds a door. Closes ${until(closes)}.`),
-    row(types ? main(done ? "Your round" : begun ? "Go on" : "Play today", play) : main("Try the last round", past), side("Board", board)),
-    // Three things to choose from. The rest is one press away.
-    fold("More", "ranked",
-      types && !round && toggle("Without the clock", noClock, clock),
-      row(types && side("Try the last round", past), today.before && side("Your last round", before)),
-      h("h3", {}, "What we keep"), ...KEEP.map((text) => quiet(text)),
-      today.me && h("p", {}, "You are ", h("b", { "data-name": "" }, today.me.name), "."), today.me && row(side("Forget me", leave))));
+export interface Lobby { today: Today; noClock: boolean; play: Run; past: Run; board: Run; rules: Run }
+export function lobby({ today: { types, round, next, closes }, noClock, play, past, board, rules }: Lobby): HTMLElement {
+  const begun = round && !round.finished, free = round ? !round.clock : noClock;
+  return page("start", words(over("Ranked", types ? `Closes ${until(closes)}` : undefined),
+    heading(types ? `${count(types.length)} questions` : "No round today", "page"),
+    h("p", {}, types ? `Think of what nobody else thinks of. ${free ? "Take your time." : `${RULES.seconds} seconds each.`} Your best five count.` : next === null ? "The last round is still here to try." : `The next one starts ${until(next)}.`),
+    row(types ? main(round?.finished ? "Your round" : begun ? "Go on" : "Start", play) : main("Try the last round", past), side("Board", board), side("How to play", rules))));
 }
 
-/* ---- The board as a list ---- */
+export interface Rules { today: Today; noClock: boolean; clock: (off: boolean) => void; past: Run; before: Run; leave: Run; back: Run }
+/** Three sentences and the five levels. What is needed once in a while is folded under them. */
+export function rules({ today: { types, round, before: last, me }, noClock, clock, past, before, leave, back }: Rules): HTMLElement {
+  const to = (i: number) => (i === LEVELS.length - 1 ? null : i === LEVELS.length - 2 ? RULES.most : LEVELS[i + 1]!.from - 1);
+  return page("rules", words(over("Ranked"), heading("How to play"),
+    h("ol", { class: "three" }, h("li", {}, "Everyone gets the same questions. One answer each."), h("li", {}, "The fewer people give your answer, the more it is worth."), h("li", {}, "Your best five count. At nine the next morning the points are final.")),
+    types && !round && toggle("Without the clock", noClock, clock),
+    row(main("Back", back)),
+    fold("More", "ranked", row(types && press("Try the last round", { second: true, small: true, onclick: past }), last && press("Your last round", { second: true, small: true, onclick: before })),
+      ...KEEP.map(quiet), me && h("p", {}, "You are ", h("b", { "data-name": "" }, me.name), "."), me && row(press("Forget me", { second: true, small: true, onclick: leave })))),
+  h("ol", { class: "levels" }, ...LEVELS.map((level, i) => h("li", { style: `--c: var(--level-${i + 1})` }, h("i"), h("b", { class: "loud" }, level.name), h("span", { class: "loud" }, to(i) === null ? String(level.from) : `${level.from} to ${to(i)}`)))));
+}
+
+/** Something went wrong, with what helps. */
+export const trouble = (text: string, again: Run, close: Run): HTMLElement => page("start", words(over("Ranked"), heading("One moment"), h("p", { role: "alert" }, text), row(main("Try again", again), side("Close", close))));
+
+/* ---- The board ---- */
 
 /** Who looks at the board, and where they stand on this list. */
-interface Mine { name: string; at: { place: number; points: number } | null }
+interface Mine { name: string; at: { place: number } | null }
 /** One part of the board: what stands over the lists, the lists, and what comes after them. */
 interface Part { over: Child[]; clock?: Line[]; none?: Line[]; me?: Mine | null; nobody?: string[]; last?: string }
 /** So many lines of the board are there at once, and one's own. The rest is one press away. */
-const FIRST = 5;
-const ownOf = (list: Line[], me: Mine | null) => me && (list.find((line) => line.name === me.name) ?? list.find((line) => line.name === null && line.place === me.at?.place && line.points === me.at.points));
+const FIRST = 8;
+/** Without a name on it one's own line is the one at one's own place. Its points may have moved since the board was made. */
+const ownOf = (list: Line[], me: Mine | null) => me && (list.find((line) => line.name === me.name) ?? list.find((line) => line.name === null && line.place === me.at?.place));
 
 /** At first the list one stands on, or the one with the clock. One's own line has one's own name, also when nobody else sees it there. */
 function lists({ clock = [], none = [], me = null, nobody = [], last }: Part, all: boolean, more: Run): Child[] {
   const own = ownOf(clock, me) ?? ownOf(none, me), one = !clock.length || (own && none.includes(own)) ? none : clock;
   const start = one.filter((line, i) => i < FIRST || line === own), whole = all || (start.length === clock.length + none.length && !nobody.length);
-  const list = (title: string, from: Line[]) => (whole || from === one) && from.length > 0 && h("section", {}, h("h3", {}, title), h("ol", { class: "lines" }, ...(whole ? from : start).map((line) =>
-    h("li", { class: "line", ...(line === own && { "aria-current": "true" }) }, h("span", { class: "code" }, String(line.place)), h("b", { "data-name": "" }, line === own ? `${me!.name} (you)` : line.name ?? "Somebody"), h("span", { class: "figure" }, String(line.points))))));
-  return [list("With the clock", clock), list("Without the clock", none), whole ? nobody.length > 0 && h("section", {}, h("h3", {}, "Nobody found"), h("p", { "data-name": "" }, nobody.join(", "))) : row(side("Show all", more)), whole && last && quiet(last)];
+  const list = (title: string, from: Line[]) => (whole || from === one) && from.length > 0 && h("section", {}, h("h3", {}, title), h("ol", { class: "rows" }, ...(whole ? from : start).map((line) =>
+    h("li", { ...(line === own && { "aria-current": "true" }), ...(!whole && line === own && from.indexOf(line) >= FIRST && { class: "apart" }) }, h("b", { class: "loud" }, String(line.place)), h("span", { "data-name": "" }, line === own ? `${me!.name} (you)` : line.name ?? "Somebody"), h("b", { class: "loud" }, line.points.toLocaleString("en-CA"))))));
+  return [list("With the clock", clock), list("Without the clock", none), whole ? nobody.length > 0 && h("section", {}, h("h3", {}, "Nobody found"), h("p", { "data-name": "" }, nobody.join(", "))) : row(press("Show all", { second: true, small: true, onclick: more })), whole && last && quiet(last)];
 }
 /** Says so when a question was taken out, because the points have changed. */
 function wrong({ out, together }: DayBoard): string | null {
@@ -177,20 +294,20 @@ const long = (all: LongBoard | null, mine: Standing | null, rule: string, me: Mi
 
 /** `now`: the date in Calgary. `mine`: where this player stands. */
 export function board({ next, today, before, week, term }: Board, now: Day, mine: Pick<Today, "me" | "round" | "before" | "week" | "term"> | null, back: Run): HTMLElement {
-  const show = h("div", { class: "stack", tabIndex: -1 }), name = before && dayName(before.day, now);
+  const show = h("div", { class: "show", tabIndex: -1 }), facts = h("div", { class: "facts" }), name = before && dayName(before.day, now);
   const me = (at: Mine["at"] | undefined): Mine | null => mine?.me ? { name: mine.me.name, at: at ?? null } : null;
-  // Without "together" the board is older than the last answer. A line with the same place and points is then somebody else's.
+  // Without "together" the board is older than the last answer. A line at the same place is then somebody else's.
   const rounds = [mine?.round, mine?.before];
-  const on = (day: Day): Mine | null => { const round = rounds.find((r) => r?.day === day); return me(round?.place && round.together && { place: round.place.place, points: round.points }); };
-  /** Where one stands comes before every list, so nobody has to look for it. */
-  const stand = (day: Day, now: boolean) => { const round = rounds.find((r) => r?.day === day); return round?.place && h("p", {}, `You ${now ? "are" : "came"} ${nth(round.place.place)} of ${round.place.players} with ${round.points}.${round.together ? "" : ` The board shows it ${until(next)}.`}`); };
+  const on = (day: Day): Mine | null => { const round = rounds.find((r) => r?.day === day); return me(round?.place && round.together && round.place); };
+  /** Where one stands comes before every list, so nobody has to look for it. The points are the ones in the list, as they were when it was made. */
+  const stand = (list: DayBoard, now: boolean) => { const round = rounds.find((r) => r?.day === list.day), own = ownOf([...list.lines, ...list.noClock], on(list.day)); return round?.place && h("p", {}, `You ${now ? "are" : "came"} ${nth(round.place.place)} of ${round.place.players} with ${own?.points ?? round.points}.${round.together ? "" : ` The board shows it ${until(next)}.`}`); };
   /** Puts more over the lists. */
   const under = (over: Child[], part: Part): Part => ({ ...part, over: [...over, ...part.over] });
-  const past = (): Part => before ? under([stand(before.day, false), !before.final && quiet("Final at nine in the morning.")], { ...dayOf(before, on(before.day)), nobody: before.nobody }) : { over: [] };
+  const past = (): Part => before ? under([stand(before, false), !before.final && quiet("Final at nine in the morning.")], { ...dayOf(before, on(before.day)), nobody: before.nobody }) : { over: [] };
   const parts: Record<"today" | "before" | "week" | "term", () => Part> = {
     // Before the first answer of a day the last round stands there, so that nobody meets an empty table.
-    today: () => today?.players ? { ...under([stand(today.day, true)], dayOf(today, on(today.day))), last: `New ${until(next)}.` }
-      : under([h("p", {}, today ? (wrong(today) ?? "Nobody yet.") : "No round today."), today && stand(today.day, true), name && h("h3", { class: "big" }, name)], past()),
+    today: () => today?.players ? { ...under([stand(today, true)], dayOf(today, on(today.day))), last: `New ${until(next)}.` }
+      : under([h("p", {}, today ? (wrong(today) ?? "Nobody yet.") : "No round today."), today && stand(today, true), name && h("h3", { class: "title panel" }, name)], past()),
     before: past,
     week: () => long(week, mine?.week ?? null, `The best ${RULES.bestDays} of five days.`, me(mine?.week)),
     term: () => long(term, mine?.term ?? null, `The best ${RULES.bestWeeks} weeks.`, me(mine?.term)),
@@ -199,9 +316,18 @@ export function board({ next, today, before, week, term }: Board, now: Day, mine
   const kinds: [keyof typeof parts, string][] = [["today", "Today"], ["before", name ?? ""], ["week", "Week"], ["term", "Term"]];
   const pick = (name: keyof typeof parts, all = false): void => {
     const part = parts[name]();
-    replace(show, ...part.over, ...lists(part, all, () => { pick(name, true); show.focus({ preventScroll: true }); }));
+    replace(facts, ...part.over);
+    replace(show, ...lists(part, all, () => { pick(name, true); show.focus({ preventScroll: true }); }));
   };
   pick(first);
-  // The way back stands at the top, because a list may be longer than the screen.
-  return h("div", { class: "stack" }, h("div", { class: "heading" }, heading("Board"), side("Back", back)), choice("Which one", kinds.filter(([, label]) => label), first, (part) => pick(part)), show);
+  return page("board", words(over("The same questions for everyone"), heading("Board", "page"), facts, row(side("Back", back))),
+    h("div", { class: "list" }, tabs("Which one", kinds.filter(([, label]) => label), first, (part) => pick(part)), show));
 }
+
+/** The two that are always there: the sound, and the way out. */
+export const knobs = (sound: { on: () => boolean; turn: Run }, close: Run): HTMLElement => {
+  const button = h("button", { type: "button", class: "knob", onclick: () => { sound.turn(); show(); } });
+  const show = () => { replace(button, icon(sound.on() ? "loud" : "mute")); button.setAttribute("aria-label", sound.on() ? "Turn sound off" : "Turn sound on"); };
+  show();
+  return h("div", { class: "knobs" }, button, h("button", { type: "button", class: "knob", "aria-label": "Close", onclick: close }, icon("close")));
+};

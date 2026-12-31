@@ -2,17 +2,17 @@
  * Opens the built site, walks through the main flows and saves a picture of every state it passes.
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
  * SCENE=snow|cold|july|october|night|july-night sets weather and hour for flows with the campus, QUERY=backend=webgl adds to the address,
- * CALM=1 asks for less motion and CONTRAST=1 for more contrast, as a visitor's system can. Fails on page errors, sideways scrolling,
+ * SEASON=july|snow shows the daily round in that season, whatever it is outside. CALM=1 asks for less motion and CONTRAST=1 for more contrast, as a visitor's system can. Fails on page errors, sideways scrolling,
  * controls under 44 px, covered controls or missing names, when a short state shows more than Hick's law allows, and with the
- * campus also when words reach less than 4.5 to 1, or icons less than 3 to 1, against what lies behind them.
+ * campus and in the daily round also when words reach less than 4.5 to 1, or icons less than 3 to 1, against what lies behind them.
  */
 import { createServer, preview } from "vite";
 import { chromium } from "playwright-core";
 import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,tablet,laptop,text"] = process.argv.slice(2);
-/** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. `390x844` works too. */
-const SIZES = { phone: [375, 812], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
+/** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. `800x600` works too. */
+const SIZES = { iphone: [390, 844], hd: [1280, 720], mac: [1440, 900], phone: [375, 812], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
 
 const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state: "attached", timeout: 15000 });
 const press = (p, name) => p.locator("#surface").getByRole("button", { name, exact: true }).click();
@@ -33,7 +33,7 @@ async function pick(p) {
 /** Each flow starts on a fresh page without 3D and calls `see` for every picture. */
 const FLOWS = {
   start: async (p, see) => {
-    await see("start"); await enter(p, "Ranked"); await face(p, "ranked"); await p.getByText("Play today").waitFor(); await see("ranked"); await p.keyboard.press("Escape"); await face(p, "");
+    await see("start"); await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "questions"); await see("ranked"); await p.keyboard.press("Escape"); await face(p, "");
     await enter(p, "Explore"); await face(p, "find"); await see("map"); await p.locator("#where").click(); await face(p, "search"); await p.waitForTimeout(300); await see("empty");
     await p.keyboard.press("Escape");
     // A narrow map has no room for the name, so there the map goes the way it came.
@@ -141,61 +141,123 @@ FLOWS.keys = async (p, see) => {
   await tabTo(p, "Bus stop");
   await tabTo(p, "Getting to campus");
 };
-/** One right answer for each made-up question. Yesterday's round, which everybody may read, has the same six. */
-const answers = (p) => p.evaluate(async () => Object.fromEntries((await (await fetch("/api/ranked/rounds/latest")).json()).doors.map((d) => [d.question, d.answers[0].names[0]])));
+/** The answers to each made-up question, the most common first. Yesterday's round, which everybody may read, has the same six. */
+const answers = (p) => p.evaluate(async () => Object.fromEntries((await (await fetch("/api/ranked/rounds/latest")).json()).doors.map((d) => [d.question, d.answers.toSorted((a, b) => a.points - b.points).map(({ names, points }) => ({ name: names[0], points }))])));
 /** From the end of the round to the board, which must open at its top however far the end was scrolled. */
 const toBoard = async (p) => {
-  await p.evaluate(() => { const face = document.querySelector("#surface .face"); face.scrollTop = face.scrollHeight; });
+  await p.evaluate(() => { const page = document.querySelector(".game"); page.scrollTop = page.scrollHeight; });
   await press(p, "Board"); await says(p, "played.");
-  if (await p.evaluate(() => document.querySelector("#surface .face").scrollTop)) throw new Error("the board opens in its middle");
+  if (await p.evaluate(() => document.querySelector(".game").scrollTop)) throw new Error("the board opens in its middle");
 };
-const question = async (p, door) => (await p.waitForFunction((n) => document.querySelector("#at")?.textContent.startsWith(`Door ${n} `) && document.querySelector("#asked").textContent, door)).jsonValue();
+const question = async (p, door) => (await p.waitForFunction((n) => document.querySelector("#at")?.textContent.includes(`Question ${n} `) && document.querySelector("#asked").textContent, door)).jsonValue();
 /** A text with an answer in it that the server asks back about. */
 const inside = (words) => `zz ${words} zz`;
 const says = (p, text) => p.waitForFunction((t) => document.querySelector("#surface").textContent.includes(t), text);
-/** Today's round of Five Doors with invented players, on a line that breaks once, and then the board. */
+/** The evening is there, and nothing of the picture before it is left. */
+const evening = (p) => p.waitForFunction(() => { const sky = document.querySelector(".evening canvas.on"); return sky && getComputedStyle(sky).opacity === "1"; }, null, { timeout: 30000 });
+/** The button that leads on, which comes when an answer has its level. */
+const onward = (p) => p.locator(".foot .press:enabled");
+/** The whole of today's round with invented players, on a line that breaks once: the pages before it, one answer for every level, the end and the board. */
 FLOWS.ranked = async (p, see) => {
-  const known = await answers(p), field = p.locator(".answer .field"), on = p.locator("#surface .main");
-  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Play today"); await see("lobby"); await press(p, "Play today");
+  const known = Object.entries(await answers(p)), field = p.locator(".answer .write"), wishes = new Map();
+  // Every level once, the rarest first, each at the question whose list comes nearest to it.
+  for (const wish of [85, 100, 10, 40, 60, 60]) {
+    const near = known.filter(([asked]) => !wishes.has(asked)).flatMap(([asked, list]) => list.map(({ name, points }) => ({ asked, name, off: Math.abs(points - wish) }))).toSorted((a, b) => a.off - b.off)[0];
+    wishes.set(near.asked, near.name);
+  }
+  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await p.waitForFunction(() => document.querySelector(".evening .first").naturalWidth); await see("start");
+  await press(p, "How to play"); await says(p, "Hidden gem"); await see("rules"); await press(p, "Back"); await says(p, "Six questions"); await press(p, "Start");
   for (let door = 1; door <= 6; door++) {
-    const right = known[await question(p, door)], tall = () => p.locator("#surface").evaluate((e) => e.offsetHeight);
+    const right = wishes.get(await question(p, door)), top = () => p.locator("#asked").evaluate((e) => Math.round(e.getBoundingClientRect().top));
     if (door === 1) {
-      await see("door"); const before = await tall();
+      await evening(p); await see("question"); const before = await top();
       await field.fill("zzzz"); await field.press("Enter"); await says(p, "not on our list"); await see("wrong");
       await field.fill(inside(right)); await field.press("Enter"); await says(p, `Do you mean ${right}?`); await see("mean"); await press(p, "No"); await says(p, "Try another.");
-      if ((await tall()) !== before) throw new Error(`the panel jumps from ${before} to ${await tall()}`);
+      if (Math.abs((await top()) - before) > 1) throw new Error(`the question jumps from ${before} to ${await top()}`);
     }
     if (door === 2) await p.context().setOffline(true);
-    if (door === 3) await press(p, "Skip"); else if (door === 4) { await field.fill(inside(right)); await field.press("Enter"); await says(p, "Do you mean"); await field.press("Enter"); } else { await field.fill(right); await field.press("Enter"); }
+    if (door === 6) { await press(p, "Skip"); await press(p, "Skip this one?"); }
+    else if (door === 4) { await field.fill(inside(right)); await field.press("Enter"); await says(p, "Do you mean"); await field.press("Enter"); }
+    else { await field.fill(right); await field.press("Enter"); }
     if (door === 2) { await says(p, "No connection"); await see("offline"); await p.context().setOffline(false); }
-    await on.waitFor(); if (door === 1) await see("fits"); if (door === 3) await see("nothing"); await on.click();
+    await onward(p).waitFor(); await p.waitForTimeout(700);
+    if (door === 6) { await says(p, "Skipped"); if (/Many said/.test(await p.locator("#surface").textContent())) throw new Error("a skipped question tells what many said"); }
+    await see(door === 6 ? "skipped" : await p.locator(".result").getAttribute("data-level")); await onward(p).click();
   }
-  await says(p, " so far."); await see("end"); await press(p, "Yes"); await says(p, "On the board you are"); await toBoard(p);
+  await says(p, " so far."); await p.waitForTimeout(1200); await see("end"); await press(p, "Yes"); await says(p, "On the board you are"); await p.waitForTimeout(900); await see("ways");
+  await toBoard(p);
   // The board is new every quarter of an hour: the first of these runs finds itself on it, the next ones came after it was made.
   await p.waitForFunction(() => /\(you\)|You are \d+\w+ of \d+ with \d+\. The board shows it in \d+ min\./.test(document.querySelector("#surface").textContent));
   console.log(`  on the board already: ${await p.locator("#surface [aria-current=true]").count() === 1}`); await see("board");
   await press(p, "Show all"); await says(p, "Without the clock"); await see("all");
-  await p.locator("#surface .segments label", { hasText: "Yesterday" }).click(); await see("yesterday");
-  await p.locator("#surface .segments label", { hasText: "Term" }).click(); await see("term");
-  // Opened again it shows the round, and from there the way in is one press away: only there somebody can be forgotten.
-  await p.keyboard.press("Escape"); await face(p, ""); await enter(p, "Ranked"); await says(p, "Your round so far"); await press(p, "Five Doors"); await says(p, "Your round"); await see("after");
-  await p.getByText("More", { exact: true }).click(); await see("more"); await press(p, "Forget me"); await says(p, "Play today"); await see("forgotten");
+  await press(p, "Yesterday"); await see("yesterday"); await press(p, "Term"); await see("term");
+  // Opened again it shows the round, and from there the first page is one press away.
+  await p.keyboard.press("Escape"); await face(p, ""); await enter(p, "Ranked"); await says(p, "At nine in the morning"); await press(p, "Back"); await says(p, "Your round"); await see("after");
+  await press(p, "How to play"); await p.getByText("More", { exact: true }).click(); await see("keep"); await press(p, "Forget me"); await says(p, "Start"); await see("forgotten");
+};
+/** One question until its sun is down: the gold hour, the hint, the last ten seconds, and the night after them. */
+FLOWS.sun = async (p, see) => {
+  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await press(p, "Start"); await question(p, 1); await evening(p);
+  const until = (seconds) => p.waitForFunction((n) => Number(document.querySelector(".clock .loud").textContent) <= n, seconds, { timeout: 50000 });
+  await until(19); await press(p, "Hint"); await says(p, "Many begin with"); await see("gold"); await until(6); await see("ten");
+  await onward(p).waitFor({ timeout: 20000 }); await says(p, "The sun was faster"); await p.waitForTimeout(500); await see("late");
 };
 /** The round before, by keyboard alone and without signing in. */
 FLOWS.last = async (p, see) => {
   const known = await answers(p), at = async (what) => { const { name } = await focused(p); if (!name.startsWith(what)) throw new Error(`the focus is on "${name}", not on "${what}"`); };
-  await tabTo(p, "Ranked"); await p.keyboard.press("Enter"); await face(p, "ranked"); await says(p, "Play today");
-  await tabTo(p, "More"); await p.keyboard.press("Enter"); await tabTo(p, "Try the last round"); await p.keyboard.press("Enter");
+  await tabTo(p, "Ranked"); await p.keyboard.press("Enter"); await face(p, "ranked"); await says(p, "Six questions");
+  await tabTo(p, "How to play"); await p.keyboard.press("Enter"); await tabTo(p, "More"); await p.keyboard.press("Enter"); await tabTo(p, "Try the last round"); await p.keyboard.press("Enter");
   for (let door = 1; door <= 6; door++) {
-    const text = await question(p, door);
+    // Mostly the most common answer, and once a rare one that is no gem.
+    const text = await question(p, door), right = known[text].toSorted((a, b) => (door === 4 ? Math.abs(a.points - 85) - Math.abs(b.points - 85) : a.points - b.points))[0].name;
     await at(text);
-    if (door === 2) { await p.keyboard.type(inside(known[text])); await p.keyboard.press("Enter"); await says(p, "Do you mean"); await tabTo(p, "No"); await see("mean"); await p.keyboard.press("Enter"); await says(p, "Try another."); await at(text); }
-    await p.keyboard.type(known[text]); await p.keyboard.press("Enter");
-    await p.locator("#surface .main").waitFor(); await at(door === 6 ? "See the end" : "Next door"); if (door === 1) await see("fits"); await p.keyboard.press("Enter");
+    if (door === 2) { await p.keyboard.type(inside(right)); await p.keyboard.press("Enter"); await says(p, "Do you mean"); await tabTo(p, "No"); await see("mean"); await p.keyboard.press("Enter"); await says(p, "Try another."); await at(text); }
+    await p.keyboard.type(right); await p.keyboard.press("Enter");
+    // A key while the windows go out shows the end at once, and does not press what comes then.
+    if (door === 3) { await p.locator(".result").waitFor(); await p.keyboard.press("Space"); }
+    await onward(p).waitFor(); await p.waitForTimeout(400); await at(door === 6 ? "See the round" : "Next"); if (door === 1 || door === 4) await see(await p.locator(".result").getAttribute("data-level")); await p.keyboard.press("Enter");
   }
-  await says(p, "The campus found"); await says(p, "Not among your best five."); await see("end");
+  await says(p, "The gem:"); await says(p, "Not among your best five."); await p.waitForTimeout(1200); await see("end");
   if ((await p.context().cookies()).length) throw new Error("the last round signs somebody in");
   await p.keyboard.press("Escape"); await face(p, ""); await p.waitForTimeout(300); await at("Ranked");
+};
+/** The chip gives up in the middle of a round, and the next visit has no WebGL2 at all: the last picture and the same words, without a single error. */
+FLOWS.plain = async (p, see) => {
+  const known = await answers(p), field = p.locator(".answer .write");
+  const go = async (door, what) => { const right = known[await question(p, door)].at(-1).name; await field.fill(right); await field.press("Enter"); await onward(p).waitFor(); await p.waitForTimeout(400); await see(what); await onward(p).click(); };
+  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await press(p, "Start"); await question(p, 1); await evening(p);
+  await p.evaluate(() => document.querySelector(".evening canvas.on").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await p.waitForFunction(() => { const all = document.querySelectorAll(".evening canvas"); return all.length === 1 && all[0].getContext("2d"); }, null, { timeout: 30000 }); await evening(p); await see("lost"); await go(1, "gem");
+  await p.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return kind === "webgl2" ? null : real.call(this, kind, ...more); }; });
+  await p.reload(); await p.waitForTimeout(900); await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Go on"); await press(p, "Go on"); await question(p, 2); await evening(p); await see("question"); await go(2, "reveal");
+};
+/** The window changes its shape while a question stands: the picture fills it every time, to every rim, and nothing is stretched. */
+FLOWS.turn = async (p, see) => {
+  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await press(p, "Start"); await question(p, 1); await evening(p);
+  for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [390, 844]]) {
+    await p.setViewportSize({ width, height }); await p.waitForTimeout(1500); await evening(p);
+    // A stripe has one colour from the rim inwards, row for row. In a picture of trees, snow and mountains hardly a row has.
+    const shot = (await p.screenshot({ type: "png", scale: "css" })).toString("base64");
+    const smeared = await p.evaluate(async (png) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), g = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      g.drawImage(image, 0, 0);
+      const wide = 24, from = Math.round(image.height * 0.25), high = Math.round(image.height * 0.4);
+      const flat = (x) => {
+        const { data } = g.getImageData(x, from, wide, high);
+        let rows = 0;
+        for (let y = 0; y < high; y++) {
+          let same = true;
+          for (let i = 1; i < wide && same; i++) for (let c = 0; c < 3; c++) if (Math.abs(data[(y * wide + i) * 4 + c] - data[y * wide * 4 + c]) > 1) same = false;
+          rows += same;
+        }
+        return rows / high;
+      };
+      return Math.max(flat(0), flat(image.width - wide));
+    }, shot);
+    const fits = await p.evaluate(() => { const { width, height } = document.querySelector(".evening canvas.on").getBoundingClientRect(); return width === innerWidth && height === innerHeight; });
+    console.log(`  ${width}x${height}: ${Math.round(smeared * 100)} % of the rows have one colour at a rim`); await see(`${width}x${height}`);
+    if (!fits || smeared > 0.5) throw new Error(`at ${width}x${height} the picture ${fits ? "is smeared at a rim" : "does not fill the window"}`);
+  }
 };
 /** A phone on a slow connection: 1.6 Mbit/s, 150 ms away, a processor four times slower. The map must be there in good time. */
 FLOWS.slow = async (p) => {
@@ -228,30 +290,6 @@ async function stroll(p, ms, during) {
   await p.waitForTimeout(ms); await during(); await put("touchEnd");
 }
 const WORLD = {
-  /** The round over the campus, from the way in to the board. */
-  doors: async (p, see) => {
-    const known = await answers(p), field = p.locator(".answer .field"), on = p.locator("#surface .main");
-    await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Play today"); await see("lobby"); await press(p, "Play today");
-    for (let door = 1; door <= 6; door++) {
-      const right = known[await question(p, door)];
-      if (door === 1) { await see("door"); await field.fill(inside(right)); await field.press("Enter"); await says(p, "Do you mean"); await see("mean"); await press(p, "Yes"); }
-      else { await field.fill(right); await field.press("Enter"); }
-      await on.waitFor(); if (door === 1) await see("fits"); await on.click();
-    }
-    await says(p, " so far."); await see("end"); await press(p, "Yes"); await says(p, "On the board you are"); await toBoard(p); await see("board");
-  },
-  /** A question and the board over the opening view, and over the striped paving and the trees of Swann Mall. One SCENE at a time. */
-  clear: async (p, see) => {
-    const known = await answers(p), views = { far: null, mall: { at: [50, -12, 9], look: [78, 0, 38], share: 1 } };
-    for (const [i, [name, view]] of Object.entries(views).entries()) {
-      if (view) await p.evaluate((to) => { window.world.opening = to; }, view), await p.waitForTimeout(2500);
-      await enter(p, "Ranked"); await face(p, "ranked"); await press(p, "Board"); await says(p, "played."); await see(`${name}-board`);
-      await press(p, "Back"); await press(p, i ? "Go on" : "Play today");
-      const field = p.locator(".answer .field"), right = known[await question(p, i + 1)];
-      await field.fill(inside(right)); await field.press("Enter"); await says(p, "Do you mean"); await see(`${name}-question`);
-      await press(p, "No"); await press(p, "Skip"); await p.locator("#surface .main").waitFor(); await p.keyboard.press("Escape"); await face(p, "");
-    }
-  },
   /** Every other panel over where somebody stands. One SCENE at a time, and on a busy machine one part: PART=weather, place or long. */
   others: async (p, see) => {
     const part = (name) => (process.env.PART ?? name) === name;
@@ -376,14 +414,17 @@ function audit() {
     if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) problems.push(`${name} leaves the screen`);
   }
   if (ui.dataset.full === "true" && (surface.width < innerWidth || surface.height < innerHeight)) problems.push(`a page of its own that leaves ${innerWidth - surface.width}x${innerHeight - surface.height} open`);
+  // The name of a level is one line, and the page would cut it off without a word.
+  const level = document.querySelector("#surface .level span:last-child")?.getBoundingClientRect();
+  if (level && level.right > innerWidth - 8) problems.push(`the name of the level is ${Math.round(level.right - innerWidth + 8)} px too wide`);
   // Whoever answers must see the question.
   const asked = document.querySelector("#surface #asked"), pane = document.querySelector("#surface .face")?.getBoundingClientRect();
   if (asked && shows) for (const e of [asked, document.querySelector("#surface .answer")]) {
     const r = e.getBoundingClientRect();
     if (r.top < pane.top - 1 || r.bottom > Math.min(pane.bottom, innerHeight) + 1) problems.push(`out of sight: ${e.id || e.className}`);
   }
-  // A field with the button inside it is one thing to do, and so is a switch with its positions. The weather has one place, with seven kinds, "More" and the link to its source: pictures to look at, not steps to weigh. What "More" opens, or a fold, somebody has asked for.
-  const limit = { search: 7, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
+  // A field with its button is one thing to do, and so are a switch with its positions and a line of tabs. The weather has one place, with seven kinds, "More" and the link to its source: pictures to look at, not steps to weigh. What "More" opens, or a fold, somebody has asked for.
+  const limit = { search: 7, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .knobs, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments, .tabs") ?? e)).size;
   if (document.querySelector("#surface").dataset.sheet !== "true" && offered > limit) problems.push(`${offered} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
     // A picture grows a little under the mouse and may be cut by its card. Words may not, so they are measured without it.
@@ -406,7 +447,7 @@ async function faint(p) {
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       // The arrow of a line that folds is drawn at its end.
       const arrow = node.nodeType === 1 && node.matches("summary"), icon = arrow || (node.nodeType === 1 && node.matches("svg.icon")), e = node.nodeType === 1 ? node : node.parentElement;
-      if (!(icon || (node.nodeType === 3 && node.data.trim())) || e.closest(`.reader, .tip, :disabled, [data-face="ranked"] legend`) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (!(icon || (node.nodeType === 3 && node.data.trim())) || e.closest(`.reader, .tip, :disabled`) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const range = document.createRange(); range.selectNode(node);
       const { x, y, width, height } = range.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), letters = arrow ? [[x + width - rem * 1.1, y + height / 2 - rem * 0.55, rem * 1.1, rem * 1.1]] : icon ? [[x, y, width, height]] : [...node.data].flatMap((letter, i) => {
         if (!letter.trim()) return [];
@@ -442,7 +483,7 @@ async function faint(p) {
 
 // The built page has no server of its own, so the one of `npm run dev` answers for the round. It must start first, to be in development.
 // It only listens to its own page, so it has to hear this page's address.
-const flows = only ? only.split(",") : Object.keys(FLOWS), round = flows.some((f) => f in FLOWS || f === "doors" || f === "clear") ? await createServer({ server: { port: 0 }, logLevel: "error" }) : null;
+const flows = only ? only.split(",") : Object.keys(FLOWS), round = flows.some((f) => f in FLOWS) ? await createServer({ server: { port: 0 }, logLevel: "error" }) : null;
 await round?.listen();
 const server = await preview({ preview: { port: 0, ...(round && { proxy: { "/api/ranked": { target: `http://localhost:${round.httpServer.address().port}`, changeOrigin: false } } }) }, logLevel: "error" });
 const address = `http://localhost:${server.httpServer.address().port}`;
@@ -464,12 +505,14 @@ try {
       page.on("console", (m) => m.type() === "error" && !m.location().url.includes("/api/") && !m.text().includes("ERR_INTERNET_DISCONNECTED") && problems.push(m.text().slice(0, 300)));
       let shots = 0;
       const least = [];
+      const measured = flow in WORLD || ["ranked", "sun", "last", "turn", "plain"].includes(flow);
       const see = async (what) => {
         await page.waitForTimeout(400);
         problems.push(...(await page.evaluate(audit)));
-        if (flow in WORLD) await page.waitForTimeout(900), await faint(page).then((read) => { least.push(`${what} ${read.least.toFixed(1)}`); problems.push(...read.faint.map((text) => `${what}: ${text}`)); });
         await page.screenshot({ path: `${folder}/${flow}-${size}-${++shots}-${what}.jpg`, type: "jpeg", quality: 88, timeout: 60000 });
+        if (measured) await page.waitForTimeout(flow in WORLD ? 900 : 0), await faint(page).then((read) => { least.push(`${what} ${read.least.toFixed(1)}`); problems.push(...read.faint.map((text) => `${what}: ${text}`)); });
       };
+      if (process.env.SEASON) await page.route(/\/ranked\/(snow|july)\//, (route) => route.continue({ url: route.request().url().replace(/\/(snow|july)\//, `/${process.env.SEASON}/`) }));
       try {
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}` : "3d=off"}`);
         await page.waitForSelector("#ui");
