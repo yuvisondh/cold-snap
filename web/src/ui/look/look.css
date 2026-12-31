@@ -34,7 +34,7 @@
   --shade-night: linear-gradient(to top, #080e1af5 0, #0a1120d9 14%, #0c142566 30%, #0c142533 42%, #0c142514 50%, #0c142500 58%), radial-gradient(72% 72% at 4% 100%, #080e1ad9 0, #0a1120bd 45%, #0a112080 64%, #0a11203d 80%, #0a11200f 92%, #0a112000 100%);
   --shade-tall: linear-gradient(to top, #0b1322fa 0, #0d1626f0 32%, #101a2bcc 46%, #101a2b73 53%, #101a2b00 66%);
   --shade-tall-night: linear-gradient(to top, #080e1afa 0, #0a1120eb 32%, #0c1425b8 46%, #0c142500 62%), linear-gradient(to bottom, #080e1ad9 0, #080e1ab8 15%, #080e1a00 30%);
-  --shade-low: linear-gradient(to right, #0b1322e6 0, #0d1626db 40%, #101a2b80 62%, #101a2b00 82%), linear-gradient(to top, #0b1322e0 0, #0b132200 45%);
+  --shade-low: linear-gradient(to right, #0b1322e6 0, #0d1626db 40%, #101a2b80 62%, #101a2b00 82%), linear-gradient(to top, #0b1322f0 0, #0b1322b8 30%, #0b132200 64%);
   --pool: radial-gradient(closest-side, #080e1ae6 0, #080e1ac7 52%, #080e1a00);
   --veil: #0c1425b3; --under-card: linear-gradient(to top, #0b1322 34%, #0b1322d9 66%, #0b132200); --under-points: radial-gradient(farthest-side at 100% 0, #0b1322f0 0, #0b1322cc 45%, #0b132200);
 

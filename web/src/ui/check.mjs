@@ -203,6 +203,9 @@ FLOWS.sun = async (p, see) => {
 /** The round before, by keyboard alone and without signing in. */
 FLOWS.last = async (p, see) => {
   const known = await answers(p), at = async (what) => { const { name } = await focused(p); if (!name.startsWith(what)) throw new Error(`the focus is on "${name}", not on "${what}"`); };
+  /** The first page, thing for thing. What the round brings along must not change it. */
+  const first = () => p.evaluate(() => [...document.querySelectorAll(".row *, .plate *, .entry, .entry *, .hints *")].map((e) => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return [e.tagName, e.textContent.trim().slice(0, 20), Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height), s.fontSize, s.color, s.textDecorationLine].join(" "); }));
+  await p.waitForTimeout(1500); const before = await first();
   await tabTo(p, "Ranked"); await p.keyboard.press("Enter"); await face(p, "ranked"); await says(p, "Six questions");
   await tabTo(p, "How to play"); await p.keyboard.press("Enter"); await tabTo(p, "More"); await p.keyboard.press("Enter"); await tabTo(p, "Try the last round"); await p.keyboard.press("Enter");
   for (let door = 1; door <= 6; door++) {
@@ -217,7 +220,10 @@ FLOWS.last = async (p, see) => {
   }
   await says(p, "The gem:"); await says(p, "Not among your best five."); await p.waitForTimeout(1200); await see("end");
   if ((await p.context().cookies()).length) throw new Error("the last round signs somebody in");
-  await p.keyboard.press("Escape"); await face(p, ""); await p.waitForTimeout(300); await at("Ranked");
+  await p.keyboard.press("Escape"); await face(p, ""); await p.waitForTimeout(1200);
+  const after = await first(), other = after.find((thing, i) => thing !== before[i]);
+  if (other) throw new Error(`the first page is not as it was: ${other}, before: ${before[after.indexOf(other)]}`);
+  await at("Ranked");
 };
 /** The chip gives up in the middle of a round, and the next visit has no WebGL2 at all: the last picture and the same words, without a single error. */
 FLOWS.plain = async (p, see) => {
@@ -235,7 +241,10 @@ FLOWS.turn = async (p, see) => {
   for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [390, 844]]) {
     await p.setViewportSize({ width, height }); await p.waitForTimeout(1500); await evening(p);
     // A stripe has one colour from the rim inwards, row for row. In a picture of trees, snow and mountains hardly a row has.
+    // Only the picture itself: the dark ground of the words has one colour, too.
+    const bare = await p.addStyleTag({ content: ".evening ~ * { visibility: hidden !important; }" });
     const shot = (await p.screenshot({ type: "png", scale: "css" })).toString("base64");
+    await bare.evaluate((e) => e.remove());
     const smeared = await p.evaluate(async (png) => {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob()), g = new OffscreenCanvas(image.width, image.height).getContext("2d");
       g.drawImage(image, 0, 0);
@@ -431,11 +440,11 @@ function audit() {
 
 /**
  * How well each word and icon stands out, by its worst letter: measured in a picture without them, against the lightest and
- * the darkest hundredth behind each letter.
+ * the darkest hundredth behind each letter and two points around it. The line it stands in is higher than the letter itself.
  */
 async function faint(p) {
   const words = await p.evaluate(() => [...document.querySelectorAll(".row, .plate, .hints, .entry, #surface, .pad-button")].flatMap((ground) => {
-    const found = [], walk = document.createTreeWalker(ground, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const pen = new OffscreenCanvas(1, 1).getContext("2d"), found = [], walk = document.createTreeWalker(ground, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       // The arrow of a line that folds is drawn at its end.
       const arrow = node.nodeType === 1 && node.matches("summary"), icon = arrow || (node.nodeType === 1 && node.matches("svg.icon")), e = node.nodeType === 1 ? node : node.parentElement;
@@ -444,8 +453,11 @@ async function faint(p) {
       const { x, y, width, height } = range.getBoundingClientRect(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), letters = arrow ? [[x + width - rem * 1.1, y + height / 2 - rem * 0.55, rem * 1.1, rem * 1.1]] : icon ? [[x, y, width, height]] : [...node.data].flatMap((letter, i) => {
         if (!letter.trim()) return [];
         range.setStart(node, i); range.setEnd(node, i + letter.length);
-        const b = range.getBoundingClientRect();
-        return b.width ? [[b.x, b.y, b.width, b.height]] : [];
+        const b = range.getBoundingClientRect(), style = getComputedStyle(e);
+        if (!b.width) return [];
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const m = pen.measureText(style.textTransform === "uppercase" ? letter.toUpperCase() : letter), size = b.height / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
+        return [[b.x, b.y + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) * size - 2, b.width, (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * size + 4]];
       });
       // What has scrolled out of a long panel cannot be read, and need not be.
       const part = e.closest(`.top + *, [data-face="ranked"] .face`)?.getBoundingClientRect();
