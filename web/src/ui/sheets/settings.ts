@@ -1,8 +1,9 @@
 import assets from "../../../../ASSETS.md?raw";
 import { credits } from "../credits";
 import { choice, fold, h, toggle } from "../dom";
-import { pauseFace, type Face } from "../screen";
-import { save, saved, state, touch } from "../state";
+import { open, pauseFace, type Face } from "../screen";
+import { save, saved, state } from "../state";
+import { controlsFace } from "./controls";
 
 function slide(label: string, id: string, value: number, min: number, max: number, spoken: (v: number) => string, change: (v: number) => void): HTMLElement {
   const text = h("span", {}, spoken(value));
@@ -18,7 +19,6 @@ function slide(label: string, id: string, value: number, min: number, max: numbe
 }
 
 const part = (title: string, ...content: (Node | string)[]) => fold(title, "settings", ...content);
-const keys = (...rows: [string, string][]) => h("dl", { class: "shortcuts" }, ...rows.flatMap(([key, does]) => [h("dt", {}, key), h("dd", {}, does)]));
 
 export function settingsSheet(): Face {
   const picture = part("Picture and movement", choice("Quality", [["auto", "Automatic"], ["high", "Best"], ["low", "Fast"]], saved.quality, (quality) => save({ quality })),
@@ -27,10 +27,7 @@ export function settingsSheet(): Face {
     toggle("Less movement", saved.reducedMotion, (reducedMotion) => save({ reducedMotion })));
   picture.open = true;
   const body = h("div", {}, picture,
-    part("Controls",
-      touch()
-        ? keys(["Left thumb", "Walk"], ["Right thumb", "Look around"], ["Tap the ground", "Walk to that spot"])
-        : keys(["W A S D", "Walk, or use the arrow keys"], ["Shift", "Sprint"], ["C", "Walk or jog"], ["Space", "Jump"], ["Drag, Q, E", "Look around"], ["Double-click", "Walk to that spot"], ["V", "Change camera"], ["/", "Search"], ["M", "Map"], ["T", "Trains"], ["N", "Night or day"], ["F", "Full screen"], ["P", "Pause"], ["Esc", "Close"])),
+    h("button", { type: "button", class: "leads", onclick: () => open(controlsFace(settingsSheet)) }, "Controls"),
     part("Privacy",
       h("p", {}, "No account, no ads and no tracking. The page never asks where you are."),
       h("p", {}, "Your settings stay in this browser. Clearing this site's data removes them."),

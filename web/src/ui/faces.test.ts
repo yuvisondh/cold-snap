@@ -23,7 +23,6 @@ const doubtful: Route = { metres: 400, seconds: 360, indoorShare: 0, steps: [{ k
 const STATES: Record<string, () => unknown[]> = {
   "reading the map": () => [field()],
   "passing a stop": () => [faces.departure({ next: train, now: 0, open: nothing })],
-  "about to type": () => [field(), faces.departure({ next: train, now: 0, open: nothing })],
   "nothing found": () => [field(), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, more: nothing })],
   "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: doubtful, go: nothing, more: nothing })],

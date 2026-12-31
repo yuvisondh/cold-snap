@@ -63,15 +63,15 @@ const row = controls({
   pause: () => pause(),
 });
 const greet = greeting({ explore: () => explore(), ranked: () => ranked() });
-const name = plate(() => home()), keys = hints(touch());
-const root = h("div", { id: "ui" }, greet.element, mapBox, greet.choices, row.element, surface, name, keys, polite, urgent);
+const name = plate(() => home()), keys = hints(touch(), () => void sheet("controls"));
+const root = h("div", { id: "ui" }, greet.element, mapBox, greet.name, greet.choices, row.element, surface, name, keys, polite, urgent);
 
 /** The row shows what is so now. */
 export const update = (): void => {
   row.show({ open: held?.name === "paused" ? "pause" : held?.name ?? "", map: inMap(), weather: outside(), dark: isDark(now()), sound: saved.sound, full: !!document.fullscreenElement });
   greet.show(still(outside(), isDark(now()), now(), room.height > room.width));
 };
-const light = () => { turnLight(); say(isDark(now()) ? "Night" : "Day"); theme(); update(); };
+const light = () => { turnLight(); say(isDark(now()) ? "Night" : "Day"); update(); };
 const full = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Full screen is not allowed here"));
 /** What the map lies on, and what comes back when it goes. */
 let under: "start" | "world" = "start";
@@ -171,6 +171,7 @@ const SHEETS = {
   trains: () => import("./sheets/trains").then((m) => m.trainsSheet()),
   settings: () => import("./sheets/settings").then((m) => m.settingsSheet()),
   weather: () => import("./sheets/weather").then((m) => m.weatherFace()),
+  controls: () => import("./sheets/controls").then((m) => m.controlsFace()),
 };
 let asked = 0;
 /** Opens one of the longer panels, which load when they are first needed. */
@@ -314,16 +315,7 @@ function inset(): void {
   map.inset = { left: beside ? mine.right : 0, right: 0, top: Math.min(top, room.height * 0.6), bottom: 0 };
 }
 
-/** The map is light by day and dark by night, like the campus. */
-function theme(): void {
-  const night = isDark(now());
-  if (map.night !== night || !root.dataset.theme) {
-    root.dataset.theme = night ? "night" : "day";
-    map.night = night;
-    map.draw();
-  }
-  root.dataset.still = String(saved.reducedMotion);
-}
+const calm = (): void => { root.dataset.still = String(saved.reducedMotion); };
 
 /** True while the campus is on its way: a slow light runs along the search field. */
 export const loading = (on: boolean): void => { root.dataset.loading = String(on); };
@@ -342,7 +334,7 @@ const KEYS: Record<string, () => void> = { "/": find, m: turnMap, t: () => void 
 export function start({ search, enter, pick }: Doors, first: "start" | "map" = "start"): void {
   finder = search;
   root.dataset.view = document.body.dataset.view = first;
-  theme();
+  calm();
   document.body.append(root);
   map.onPick = (spot) => (spot ? pick(spot) : close());
 
@@ -362,7 +354,15 @@ export function start({ search, enter, pick }: Doors, first: "start" | "map" = "
     if (/^Arrow(Up|Down)$/.test(e.key) && surface.contains(target) && !target.matches("select, [type=range], [type=radio]")) {
       if (target === pill.input) find();
       const stops = [...surface.querySelectorAll<HTMLElement>("input, button:not(.reader), a, summary, select")].filter((s) => s.offsetParent);
-      stops[stops.indexOf(target) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+      const down = e.key === "ArrowDown", at = stops.indexOf(target), tiles = target.closest(".places");
+      // Among pictures up and down go by a row, and past the first row back to the field.
+      const by = tiles ? getComputedStyle(tiles).gridTemplateColumns.split(" ").length : 1;
+      (stops[at + (down ? by : -by)] ?? (tiles && !down ? stops[0] : null))?.focus();
+      return e.preventDefault();
+    }
+    if (/^Arrow(Left|Right)$/.test(e.key) && target.closest?.(".places")) {
+      const next = e.key === "ArrowRight" ? target.nextElementSibling : target.previousElementSibling;
+      (next as HTMLElement | null)?.focus();
       return e.preventDefault();
     }
     if (target.matches?.("input, textarea, select")) return;
@@ -385,5 +385,5 @@ export function start({ search, enter, pick }: Doors, first: "start" | "map" = "
   measure();
   update();
   addEventListener("resize", measure);
-  setInterval(() => { shown?.tick?.(now()); theme(); update(); }, 1000);
+  setInterval(() => { shown?.tick?.(now()); calm(); update(); }, 1000);
 }

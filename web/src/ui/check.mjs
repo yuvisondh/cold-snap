@@ -12,7 +12,7 @@ import { setScene } from "./scene.mjs";
 
 const [folder = ".", only, sizes = "phone,tablet,laptop,text"] = process.argv.slice(2);
 /** `wide` is a phone on its side, `square` an old screen, `zoom` the laptop screen at 200%, `text` a tablet with text at twice the size. */
-const SIZES = { phone: [375, 812], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1470, 840], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
+const SIZES = { phone: [390, 844], small: [360, 740], wide: [812, 375], tablet: [768, 1024], laptop: [1440, 900], low: [1280, 720], square: [1024, 768], zoom: [735, 420], text: [768, 1024] };
 
 const face = (p, name) => p.waitForSelector(`#ui[data-face="${name}"]`, { state: "attached", timeout: 15000 });
 const press = (p, name) => p.locator("#surface").getByRole("button", { name, exact: true }).click();
@@ -24,8 +24,8 @@ const ask = async (p, text) => { await p.keyboard.press("/"); await p.keyboard.t
 
 /** Reads the minutes beside the first place found, picks it, and makes sure that its card says the same. */
 async function pick(p) {
-  const listed = await (await p.waitForFunction(() => document.querySelector("#surface .when[data-to]")?.textContent)).jsonValue();
-  await p.locator("#surface .line").first().click(); await face(p, "place"); await p.waitForSelector(".strip");
+  const listed = await (await p.waitForFunction(() => document.querySelector("#surface .fact[data-to]")?.textContent)).jsonValue();
+  await p.locator("#surface .places .card").first().click(); await face(p, "place"); await p.waitForSelector(".strip");
   const card = await p.locator("#surface .heading .figure").textContent();
   if (card !== listed) throw new Error(`The list says ${listed}, the card says ${card}`);
 }
@@ -71,6 +71,8 @@ const FLOWS = {
   settings: async (p, see) => {
     await p.keyboard.press("p"); await press(p, "Settings"); await face(p, "settings"); await see("settings");
     await p.getByText("Credits and data").click(); await see("credits");
+    // The drawing leads back to where it was opened.
+    await press(p, "Controls"); await face(p, "controls"); await see("controls"); await p.keyboard.press("Escape"); await face(p, "settings"); await p.keyboard.press("Escape"); await face(p, "paused");
   },
 };
 
@@ -317,7 +319,7 @@ const WORLD = {
     await p.keyboard.press("m"); await face(p, "");
     // On foot the icons have no words, so a screen reader has to get their names.
     await stroll(p, 1500, async () => {
-      const bare = await p.locator(".row button").evaluateAll((all) => all.filter((b) => b.checkVisibility()).every((b) => getComputedStyle(b.querySelector(".word")).opacity === "0"));
+      const bare = await p.locator(".row button").evaluateAll((all) => all.filter((b) => b.checkVisibility()).every((b) => !b.querySelector(".word").checkVisibility()));
       if (!bare) throw new Error("the words stay while somebody walks");
       const read = await p.locator(".row").ariaSnapshot();
       for (const name of ["Search", "Map", "Weather, ", "(Change to night|Night, change to day)", "Sound", "Pause"]) if (!new RegExp(`button "${name}`).test(read)) throw new Error(`no icon is called ${name}: ${read}`);
@@ -380,7 +382,7 @@ function audit() {
     if (r.top < pane.top - 1 || r.bottom > Math.min(pane.bottom, innerHeight) + 1) problems.push(`out of sight: ${e.id || e.className}`);
   }
   // A field with the button inside it is one thing to do, and so is a switch with its positions. The weather has one place, with seven kinds, "More" and the link to its source: pictures to look at, not steps to weigh. What "More" opens, or a fold, somebody has asked for.
-  const limit = { search: 5, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
+  const limit = { search: 5, weather: 9 }[ui.dataset.face] ?? 3, offered = new Set(seen.filter((e) => !e.closest(".row, .plate, .hints, .more, details > div") && !(ui.dataset.away === "false" && e.closest(".entry"))).map((e) => e.closest(".answer, .segments") ?? e)).size;
   if (document.querySelector("#surface").dataset.sheet !== "true" && offered > limit) problems.push(`${offered} choices at once in "${ui.dataset.face}"`);
   for (const e of document.querySelectorAll("#ui :is(h2, h3, b, p, span, button)")) {
     if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && getComputedStyle(e).overflow === "hidden" && !e.closest(".reader, .line")) problems.push(`cut text: ${e.textContent.trim().slice(0, 40)}`);
@@ -393,7 +395,7 @@ function audit() {
  * the darkest hundredth behind each letter.
  */
 async function faint(p) {
-  const words = await p.evaluate(() => [...document.querySelectorAll(".row, .plate, .hints, .entry, #surface, .pad-button")].flatMap((ground) => {
+  const words = await p.evaluate(() => [...document.querySelectorAll(".row, .plate, .hints, .name, .entry, #surface, .pad-button")].flatMap((ground) => {
     const found = [], walk = document.createTreeWalker(ground, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       // The arrow of a line that folds is drawn at its end.
@@ -413,7 +415,7 @@ async function faint(p) {
     }
     return found;
   }));
-  const bare = await p.addStyleTag({ content: ":is(.row, .plate, .hints, .entry, #surface) *, .pad-button { color: transparent !important; transition: none !important; } .icon { stroke: transparent !important; }" });
+  const bare = await p.addStyleTag({ content: ":is(.row, .plate, .hints, .name, .entry, #surface) *, .pad-button { color: transparent !important; transition: none !important; } .icon { stroke: transparent !important; }" });
   const shot = (await p.screenshot({ type: "png", scale: "css", timeout: 60000 })).toString("base64");
   await bare.evaluate((e) => e.remove());
   return p.evaluate(async ([png, list]) => {

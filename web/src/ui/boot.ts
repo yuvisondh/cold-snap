@@ -1,9 +1,8 @@
 import "./look/look.css";
 import "./style.css";
-import { replace } from "./dom";
 import * as faces from "./faces";
 import { choose, showTimes } from "./guide";
-import { search, spotById } from "./search";
+import { search, spotById, type Hit } from "./search";
 import { inMap, loading, lost, map, opened, query, reshape, say, start, trouble, type Face } from "./screen";
 import { startPoint } from "./state";
 
@@ -17,18 +16,20 @@ const address = new URLSearchParams(location.search);
 const picture = address.has("at") && !address.has("ui");
 const with3d = address.get("3d") !== "off";
 
-/** Before a letter is typed: the next train. After that, the four best places. */
+/** What most people look for: books, food, sport and the way home. In the same order every time, so that hands learn it. */
+const FIRST: Hit[] = ["TFDL", "MSC", "OO", "STATION"].map((id) => ({ spot: spotById(id)!, score: 1, via: null, room: null }));
+
+/** Four places as pictures: the usual ones before a letter is typed, and after that the best matches. */
 function finder(): Face {
   const body = document.createElement("div");
   let announced = 0;
   const refresh = () => {
-    const text = query().trim();
-    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) reshape(() => replace(body, m.openers())); });
-    const found = search(text, startPoint());
+    const text = query().trim(), found = text ? search(text, startPoint()) : FIRST;
     reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
     // Cold and snow make ways longer, so the minutes wait for the weather, though not for long.
     void import("./ambient").then((m) => m.weatherKnown()).then(() => showTimes(body, 0));
     clearTimeout(announced);
+    if (!text) return;
     announced = window.setTimeout(() => {
       // Whoever has picked a place by then hears about that one.
       if (opened()?.name === "search") say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found");

@@ -47,7 +47,7 @@ test("from far away the map shows codes only where they fit, and more of them cl
   const codes = (scale: number) => {
     const seen: string[] = [];
     const g = new Proxy({ measureText: (text: string) => ({ width: text.length * 9 }), fillText: (text: string) => void seen.push(text) } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? (() => {}) });
-    paintLabels({ g, w: 1e5, h: 1e5, c: COLOURS.day, scale, mini: false, width: (id: string) => widths.get(id) ?? 0, state: { selected: null }, at: (x: number, z: number) => [5e4 + x * scale, 5e4 + z * scale] } as unknown as Painter);
+    paintLabels({ g, w: 1e5, h: 1e5, c: COLOURS, scale, mini: false, width: (id: string) => widths.get(id) ?? 0, state: { selected: null }, at: (x: number, z: number) => [5e4 + x * scale, 5e4 + z * scale] } as unknown as Painter);
     return seen.filter((text) => widths.has(text));
   };
   expect(codes(0.6)).toEqual(expect.arrayContaining(["OO", "TFDL", "ICT"]));
@@ -71,10 +71,10 @@ test("the shell asks for nothing that Safari lacked before 17.4", () => {
   for (const file of files) expect(read(`./${file}`), file).not.toMatch(/\b(?:Map|Object)\.groupBy|withResolvers/);
 });
 
-test("building codes on the map reach WCAG AA by day and night", () => {
-  for (const c of Object.values(COLOURS)) {
-    expect(contrast(rgb(c.code), rgb(c.campus))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(rgb(c.code), rgb(c.outside))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(rgb(c.name), rgb(c.ground))).toBeGreaterThanOrEqual(4.5);
-  }
+test("codes and names on the map reach WCAG AA, and ways, people and buildings stand out from the ground", () => {
+  const c = COLOURS;
+  expect(contrast(rgb(c.code), rgb(c.campus))).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(c.ground), rgb(c.chosen))).toBeGreaterThanOrEqual(4.5);
+  for (const under of [c.ground, c.city, c.road]) expect(contrast(rgb(c.name), rgb(under))).toBeGreaterThanOrEqual(4.5);
+  for (const line of [c.way, c.inside, c.me, c.end, c.bus]) expect(contrast(rgb(line), rgb(c.road))).toBeGreaterThanOrEqual(3);
 });

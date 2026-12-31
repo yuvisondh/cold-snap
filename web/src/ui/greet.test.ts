@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import type { Weather } from "../contracts";
-import { still } from "./greet";
+import { greeting, still } from "./greet";
+import { fakePage, look } from "./page.testkit";
+
+beforeAll(fakePage);
 
 const JAN = Date.parse("2027-01-15T19:00Z"), JULY = Date.parse("2026-07-15T19:00Z"), OCTOBER = Date.parse("2026-10-10T19:00Z");
 const sky = (snowDepth: number, precipitation: Weather["precipitation"] = "none") => ({ snowDepth, precipitation, temperature: 5, feelsLike: 5 }) as Weather;
@@ -19,4 +22,11 @@ test("every picture it may ask for is there", () => {
     const url = still(weather, dark, time, upright);
     expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
   }
+});
+
+test("the first page says what it is and offers two ways in", () => {
+  const { name, choices } = greeting({ explore: () => {}, ranked: () => {} });
+  expect(look(name).words.join(" ")).toBe("Unofficial student project Cold Snap");
+  expect(look(choices).controls).toBe(2);
+  expect(look(choices).words.length).toBeLessThanOrEqual(12);
 });

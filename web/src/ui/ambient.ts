@@ -26,12 +26,6 @@ const STOP = 14;
 export const nextTrains = (): Departure[] => ["6816", "8566"].flatMap((id) => nextDepartures(id, now(), undefined, 1)).sort((a, b) => a.at - b.at);
 const openTrain = () => void choose(STATION);
 
-/** What the empty search field offers. */
-export function openers(): HTMLElement | false {
-  const [next] = nextTrains();
-  return !!next && faces.departure({ next, now: now(), open: openTrain });
-}
-
 /* ---- Notes that leave by themselves ---- */
 
 let note: { face: Face; until: number } | null = null;

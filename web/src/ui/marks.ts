@@ -150,12 +150,12 @@ class GoalSign {
     g.font = font(118);
     const wide = Math.min(490, g.measureText(code).width + 96);
     const left = 256 - wide / 2;
-    g.fillStyle = "#2f5d4c";
+    g.fillStyle = "#101a2b";
     g.beginPath();
     g.roundRect(left, 8, wide, 172, 86);
     g.moveTo(232, 178); g.lineTo(256, 238); g.lineTo(280, 178);
     g.fill();
-    g.fillStyle = "#fbf9f4";
+    g.fillStyle = "#fff3dc";
     g.textAlign = "center";
     g.fillText(code, 256, 138, wide - 70);
     this.image.needsUpdate = true;

@@ -1,7 +1,9 @@
 import type { Departure, Route } from "../contracts";
 import type { Cue } from "./cues";
-import { button, h, icon, iconButton, redraw, type Icon } from "./dom";
+import { h, icon, iconButton, redraw, type Icon } from "./dom";
 import { due, metres, minutes, percent, walk } from "./format";
+import { press } from "./look/parts";
+import { kindOf, picture } from "./pictures";
 import { letters, type Hit, type Spot } from "./search";
 
 /*
@@ -10,8 +12,8 @@ import { letters, type Hit, type Spot } from "./search";
  */
 
 type Run = () => void;
-const main = (label: string, run: Run, glyph?: Icon) => button(label, { class: "main", onclick: run }, glyph);
-const side = (label: string, run: Run) => button(label, { class: "side", onclick: run });
+const main = (label: string, run: Run) => press(label, { onclick: run });
+const side = (label: string, run: Run) => press(label, { second: true, onclick: run });
 const row = (...parts: (HTMLElement | false | null)[]) => h("div", { class: "actions" }, ...parts);
 /** Names of places are read at a glance, so they do not count as words. */
 const name = (text: string, tag: "b" | "span" | "h2" = "b") => h(tag, { "data-name": "" }, text);
@@ -40,12 +42,14 @@ export const departure = ({ next, now, open }: { next: Departure; now: number; o
 const known = ({ spot, via, room }: Hit, found: Hit[]) =>
   room ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
 
-/** The minutes are left empty for `showTimes` in guide.ts, which works out the real ways. */
+/** Pictures with a code, a name and the minutes, which are left empty for `showTimes` in guide.ts: it works out the real ways. */
 export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
   if (!found.length) return h("p", { class: "quiet none" }, "Nothing found. Try “food” or a code.");
-  return h("div", { class: "lines" }, ...found.slice(0, 4).map((hit) =>
-    h("button", { type: "button", class: "line", title: hit.spot.name, onclick: () => pick(hit) }, code(hit.spot.id), name(known(hit, found)),
-      h("span", { class: "when", "data-to": hit.spot.id }))));
+  return h("div", { class: "places" }, ...found.slice(0, 4).map((hit) => {
+    const { spot } = hit;
+    return h("button", { type: "button", class: "card", title: spot.name, "data-kind": kindOf(spot), onclick: () => pick(hit) },
+      h("img", { src: picture(spot.id), alt: "", decoding: "async" }), code(spot.id), h("b", { class: "title", "data-name": "" }, known(hit, found)), h("span", { class: "fact", "data-to": spot.id }));
+  }));
 }
 
 /** The walk as a thin line: how much of it is outside, inside and on stairs. */
@@ -63,12 +67,16 @@ const DOOR = "The way ends at the building.";
 export const told = (name: string, room: string | null, route: Route, longer = 0): string =>
   [room ? `${name}, ${room}.` : `${name}.`, `${minutes(route.seconds)}, ${metres(route.metres)}.`, room && DOOR, caveats(route, longer)].filter(Boolean).join(" ");
 
-const heading = (title: string, value: string) => h("div", { class: "heading" }, name(title, "h2"), h("span", { class: "figure" }, value));
+/** A place as its picture, with the name and the minutes on it. */
+const heading = (spot: Spot, title: string, value: string) => {
+  const words = h("h2", { class: "title panel", "data-name": "" }, title);
+  return h("div", { class: "heading shot", "data-kind": kindOf(spot) }, h("img", { src: picture(spot.id), alt: "", decoding: "async" }), words, h("span", { class: "figure loud" }, value));
+};
 
 export const place = ({ spot, room, seconds, route, longer, trains, now, go, more }: {
   spot: Spot; room: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement =>
-  h("div", { class: "stack" }, heading(room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet" }, h("span", { "data-name": "" }, spot.name), h("br"), DOOR), route && strip(route), route && caveat(route, longer),
+  h("div", { class: "stack" }, heading(spot, room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds)), room && h("p", { class: "quiet" }, h("span", { "data-name": "" }, spot.name), h("br"), DOOR), route && strip(route), route && caveat(route, longer),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), go ? side("More", more) : main("More", more)));
 
@@ -104,14 +112,14 @@ export function loudness({ level, change }: { level: number; change: (level: num
     redraw(glyph, speaker(now));
   };
   const to = (now: number) => { show(now); change(now); };
-  const body = h("div", { class: "loud" }, horn, range, number);
+  const body = h("div", { class: "volume" }, horn, range, number);
   show(level);
   return { body };
 }
 export const speaker = (level: number): Icon => (level > 0.5 ? "loud" : level > 0 ? "soft" : "mute");
 
 export const paused = ({ on, start, settings }: { on: Run; start: Run | null; settings: Run }): HTMLElement =>
-  h("div", { class: "stack" }, name("Paused", "h2"), main("Continue", on), start && side("Start page", start), side("Settings", settings));
+  h("div", { class: "stack" }, h("h2", { class: "title" }, "Paused"), main("Continue", on), start && side("Start page", start), side("Settings", settings));
 
 /* ---- On the way ---- */
 

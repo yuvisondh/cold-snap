@@ -204,7 +204,7 @@ try {
     await page.waitForFunction(() => !window.world.teleport, null, { timeout: 40000 });
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.keyboard.type(to);
-    await page.locator("#surface .line").first().click();
+    await page.locator("#surface .places .card").first().click();
   }
   await page.waitForFunction(() => window.world.route, null, { timeout: 40000 });
   const { points, steps } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), steps: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));

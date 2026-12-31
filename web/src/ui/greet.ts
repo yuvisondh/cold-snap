@@ -1,6 +1,8 @@
 import type { Weather } from "../contracts";
 import { h, setText } from "./dom";
 import { calgary } from "./format";
+import { card, over } from "./look/parts";
+import { picture } from "./pictures";
 import { isSnowy } from "./words";
 
 /*
@@ -24,19 +26,22 @@ export function still(weather: Weather | null, dark: boolean, time: number, upri
 }
 
 export function greeting(press: { explore: () => void; ranked: () => void }) {
-  const line = h("span", {}, "Walk around, find your way");
-  const choice = (name: string, says: HTMLElement, run: () => void, first = false) =>
-    h("button", { type: "button", class: `entry${first ? " first" : ""}`, onclick: run }, h("b", {}, name), says);
-  const choices = h("div", { class: "choices" }, choice("Explore", line, press.explore, true), choice("Ranked", h("span", {}, "Six questions a day"), press.ranked));
+  const line = h("span", { class: "over" }, "Walk around, find your way");
+  const explore = card("Explore", picture("SS", "july"), { class: "card entry first", onclick: press.explore }, line, h("span", { class: "enter", "aria-hidden": "true" }, "Enter"));
+  const ranked = card("Ranked", picture("CSSH", "july"), { class: "card entry", onclick: press.ranked }, h("span", { class: "over" }, "Six questions a day"));
+  const choices = h("div", { class: "choices" }, explore, ranked);
+  const name = h("div", { class: "name" }, over("Unofficial student project"), h("h1", { class: "title page" }, "Cold Snap"));
   const pictures = [h("img", { alt: "" }), h("img", { alt: "" })];
   const element = h("div", { class: "greet", role: "group", "aria-label": "Start" }, ...pictures);
   let front = 0, shown = "";
   return {
-    element, choices,
+    element, choices, name,
     /** Shows another picture, faded over the last one as soon as it is there. */
     show(url: string): void {
       if (url === shown) return;
       shown = url;
+      const when = url.includes("snow") ? "snow" : "july";
+      explore.querySelector("img")!.src = picture("SS", when), ranked.querySelector("img")!.src = picture("CSSH", when);
       const next = pictures[front = 1 - front]!, last = pictures[1 - front]!;
       next.src = url;
       void next.decode().catch(() => {}).then(() => { if (shown === url && next.naturalWidth) next.classList.add("on"), last.classList.remove("on"); });

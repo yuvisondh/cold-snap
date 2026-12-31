@@ -46,9 +46,10 @@ test("before the weather is known its icon stands there without a number", () =>
 
 test("the keys along the bottom are few and short, on a laptop and in the hand", () => {
   for (const touch of [false, true]) {
-    const { controls: pressed, words } = look(keys(touch));
-    expect(pressed).toBe(0);
+    const { controls: pressed, words } = look(keys(touch, nothing));
+    // One press leads to the drawing with all of them.
+    expect(pressed).toBe(1);
     expect(words.length, words.join(" ")).toBeLessThanOrEqual(12);
   }
-  expect(look(plate(() => {})).words.join(" ")).toContain("Unofficial student project");
+  expect(plate(nothing).getAttribute("aria-label")).toBe("Cold Snap, start page");
 });

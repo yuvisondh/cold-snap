@@ -74,12 +74,13 @@ export function controls(press: Record<Id, (e: MouseEvent) => void>) {
 
 const KEYS = [["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["M", "Map"], ["P", "Pause"]] as const;
 const THUMBS = [["walk", "Walk"], ["look", "Look"], ["tap", "Go there"]] as const;
-/** What moves somebody. Shown until they have walked, and again on pause. */
-export const keys = (touch: boolean): HTMLElement =>
-  h("div", { class: "hints", role: "note", "aria-label": "How to move" }, ...(touch
+/** What moves somebody. Shown until they have walked, and again on pause. `all` opens the drawing with every key. */
+export const keys = (touch: boolean, all: () => void): HTMLElement =>
+  h("div", { class: "hints", role: "group", "aria-label": "How to move" }, ...(touch
     ? THUMBS.map(([glyph, does]) => h("span", {}, icon(glyph), h("span", {}, does)))
-    : KEYS.map(([key, does]) => h("span", {}, h("kbd", { "data-name": "" }, key), h("span", {}, does)))));
+    : KEYS.map(([key, does]) => h("span", {}, h("kbd", { "data-name": "" }, key), h("span", {}, does)))),
+  h("button", { type: "button", "aria-label": "All controls", onclick: all }, "All"));
 
-/** The name of the place, with what it is not. It leads back to the first page. */
+/** The name of the place. It leads back to the first page. */
 export const plate = (home: () => void): HTMLElement =>
-  h("button", { type: "button", class: "plate", "aria-label": "Cold Snap, start page", onclick: home }, h("b", { "data-name": "" }, "Cold Snap"), h("small", {}, "Unofficial student project"));
+  h("button", { type: "button", class: "plate", "aria-label": "Cold Snap, start page", onclick: home }, h("b", { class: "loud", "data-name": "" }, "Cold Snap"));
