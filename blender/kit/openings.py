@@ -21,13 +21,8 @@ def cut(building):
     """Removes everything inside each opening. Returns [x, z, depth] for each public door it cut, where depth is
     how far the modelled wall stands behind the City wall, and what metal the windows there are framed in,
     or most windows of the building if there are none. The metal is left out when nothing has metal frames."""
-    rows = json.loads(FILE.read_text()) if FILE.exists() else []
-    city = np.array([p for f in building.faces for p in f])
-    lo, hi = city.min(0) - 1.5, city.max(0) + 1.5
     doors = []
-    for o in rows:
-        if not (lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]):
-            continue
+    for o in _holes(building):
         levels, seen, metals, edges = _levels(building.mesh.faces, o) if o["kind"] == "door" else [], {}, {}, []
         faces = [*levels]
         for face in building.mesh.faces:
@@ -46,6 +41,26 @@ def cut(building):
             faces += _jambs(edges, levels, o, depth)
             doors.append([o["x"], o["z"], depth, *frame])
     return doors
+
+
+def lower(building):
+    """Brings the doorsteps of a middle model down as well. It throws the shadow of the near one, whose steps would lie in the dark."""
+    for o in _holes(building):
+        if o["kind"] != "door":
+            continue
+        faces = _levels(building.mesh.faces, {**o, "height": 0})
+        for face in building.mesh.faces:
+            kept = _outside(face, o) if max(p[1] for p in face[1]) < o["y"] + STEP else None
+            faces += [face] if kept is None else kept
+        building.mesh.faces = faces
+
+
+def _holes(building):
+    """The openings in this building."""
+    rows = json.loads(FILE.read_text()) if FILE.exists() else []
+    city = np.array([p for f in building.faces for p in f])
+    lo, hi = city.min(0) - 1.5, city.max(0) + 1.5
+    return [o for o in rows if lo[0] < o["x"] < hi[0] and lo[2] < o["z"] < hi[2] and lo[1] < o["y"] < hi[1]]
 
 
 def _look(points, o, seen):

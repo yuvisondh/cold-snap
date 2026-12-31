@@ -33,12 +33,12 @@ def front(top=6):
 
 @pytest.fixture
 def cut(tmp_path, monkeypatch):
-    def run(faces):
+    def run(faces, change=openings.cut):
         file = tmp_path / "openings.json"
         file.write_text(json.dumps([DOOR]))
         monkeypatch.setattr(openings, "FILE", file)
         building = SimpleNamespace(faces=[[(-9, -9, -9), (9, 9, 9)]], mesh=SimpleNamespace(faces=faces), frames=Counter())
-        doors = openings.cut(building)
+        doors = change(building)
         return building.mesh.faces, doors
     return run
 
@@ -70,6 +70,12 @@ def test_a_low_step_and_a_threshold_do_not_share_a_plane_with_our_floor(cut):
     assert level(faces, 0.1, 0.05) == [pytest.approx(-0.011)]
     faces, _ = cut(front() + box("precast#aaaaaa", -2, 2, -0.4, -0.001, 0, 0.5))
     assert level(faces, 0.1, 0.05) == [pytest.approx(-0.005)]
+
+
+def test_the_middle_model_has_the_low_step_and_keeps_its_wall(cut):
+    faces, _ = cut(front() + box("precast#aaaaaa", -3, 3, -0.4, 0.08, 0, 1.4), openings.lower)
+    assert level(faces, 0.1, 0.9)[0] == pytest.approx(-0.005) and level(faces, 1.5, 0.9)[0] == pytest.approx(0.08)
+    assert [f for f in faces if f[0].startswith("glass")] == front()
 
 
 def test_nothing_hangs_before_the_frame_and_a_recess_keeps_its_ceiling(cut):

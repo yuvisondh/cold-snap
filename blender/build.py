@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 from check import check  # noqa: E402
 from kit import Building  # noqa: E402
 from kit.mesh import bake, triangles  # noqa: E402
-from kit.openings import cut  # noqa: E402
+from kit.openings import cut, lower  # noqa: E402
 
 
 def write(building, arrays, out):
@@ -55,7 +55,10 @@ def build(name, out, pictures):
             module.build(building)
         else:
             building.rest()
-        arrays = building.finish().arrays()
+        building.finish()
+        if level == 1:
+            lower(building)
+        arrays = building.mesh.arrays()
         if level == 0:
             result["numbers"], result["problems"] = check(building, arrays)
             result["warnings"] = building.warnings
