@@ -303,7 +303,7 @@ SET_BACK = [
     # Engineering, CCIT and ICT
     (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
     # Social Sciences, Science Theatres, Taylor Institute, Science B, Earth Sciences
-    # The first is the south-east door of Social Sciences. Source of its place: OpenStreetMap; the university's floor plan agrees.
+    # The first is the south-east door of Social Sciences. Source of its place: OpenStreetMap.
     (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
     (-31.87, -118.89, 0.68, 0), (10.44, -135.83, 0.87, 0), (-16.97, -260.86, 1.45, 0),
     # MacEwan Hall and Student Centre
