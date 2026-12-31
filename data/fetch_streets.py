@@ -691,8 +691,10 @@ def road_level(kinds, keep_flat):
     area = shapely.union_all([p for p in polygons(area) if p.area > 6])
     raw = area.boundary.intersection(walk.buffer(0.02)).intersection(WORLD.buffer(-1)).difference(DECK).difference(SUNK)
     curbs = []
+    fronts = [lay_ground.before(d, -0.1, 3, d["width"] / 2 + 0.9) for d in lay_ground.public_doors()]
     for line in lines(raw):
-        if line.length < 1.2:
+        # A stub that lies wholly before a door is a rest between two surveys. Its gutter was a step of 15 cm at the Physical Plant.
+        if line.length < 1.2 or any(front.covers(line) for front in fronts):
             continue
         # High ground on the left when walking along the line (z points south).
         (x, z), (dx, dz) = along(line, line.length / 2)

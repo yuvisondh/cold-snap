@@ -541,6 +541,12 @@ def test_ground_is_drawn_in_the_slot_beside_the_south_door_of_engineering():
     assert not area("inside").intersects(slot) and area("clear").contains(slot)
 
 
+def test_no_stub_of_a_curb_stands_before_a_door():
+    fronts = [lay_ground.before(d, -0.1, 3, d["width"] / 2 + 0.9) for d in lay_ground.public_doors()]
+    curbs = [LineString(list(zip(c[::3], c[1::3]))) for c in MAPPED["curbs"]]
+    assert not [c.bounds for c in curbs if any(front.covers(c) for front in fronts)]
+
+
 def test_open_leaves_hang_over_the_ground():
     """Their feet are 4 cm over the sill. At one door of MacEwan Student Centre the ground was higher where the left one ends."""
     over = []
