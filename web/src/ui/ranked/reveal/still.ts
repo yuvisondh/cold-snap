@@ -21,6 +21,20 @@ export function nightOf(dark: Uint8ClampedArray, lit: Uint8ClampedArray, rooms: 
   return into;
 }
 
+/** The red morning of a hidden gem over that night: it comes up behind the mountains, as the shader in stage.ts paints it. */
+export function morningOver(night: Uint8ClampedArray, dusk: Uint8ClampedArray, width: number, dawn: number): Uint8ClampedArray {
+  const tint = [1.25, 0.62, 0.3] as const, glow = [0.34, 0.13, 0.02] as const, height = night.length / 4 / width;
+  for (let row = 0, i = 0; row < height; row++) {
+    const y = (row + 0.5) / height, near = Math.max(0, Math.min(1, Math.abs(y - 0.34) / 0.42)), sky = 1 - near * near * (3 - 2 * near);
+    const rise = Math.max(0, Math.min(1, dawn * 1.6 - Math.abs(y - 0.36) * 1.4)), much = rise * (0.5 + 0.35 * sky), rim = rise * Math.exp(-(((y - 0.345) / 0.06) ** 2));
+    for (let column = 0; column < width; column++, i += 4) {
+      const wave = rim * (0.7 + 0.3 * Math.sin((column / width) * 9));
+      for (let c = 0; c < 3; c++) night[i + c] = 255 * (1 - (1 - night[i + c]! / 255) * (1 - (dusk[i + c]! / 255) ** 2 * tint[c]! * much) + glow[c]! * wave);
+    }
+  }
+  return night;
+}
+
 export async function createStill(canvas: HTMLCanvasElement, pictures: Far): Promise<Stage> {
   const g = canvas.getContext("2d")!;
   const [day, gold, dusk, farDark, farLit, farRooms] = await Promise.all((["day", "gold", "dusk", "farDark", "farLit", "farRooms"] as const).map((name) => createImageBitmap(pictures[name], { colorSpaceConversion: name === "farRooms" ? "none" : "default", premultiplyAlpha: "none" }))) as [ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap, ImageBitmap];
@@ -46,9 +60,13 @@ export async function createStill(canvas: HTMLCanvasElement, pictures: Far): Pro
       lay(evening[step]!, 1); lay(evening[Math.min(2, step + 1)]!, now - step);
       if (scene.night > 0) {
         const key = `${scene.hush.toFixed(2)} ${scene.dawn.toFixed(2)} ${scene.lamps ? scene.lamps.reduce((sum, one) => (sum * 31 + one) | 0, 7) : ""}`;
-        if (key !== known) known = key, nightOf(dark, lit, rooms, scene.lamps, scene, made.data), n.putImageData(made, 0, 0);
+        if (key !== known) {
+          known = key;
+          nightOf(dark, lit, rooms, scene.lamps, scene, made.data);
+          if (scene.dawn > 0) n.drawImage(dusk, 0, 0, night.width, night.height), morningOver(made.data, n.getImageData(0, 0, night.width, night.height).data, night.width, scene.dawn);
+          n.putImageData(made, 0, 0);
+        }
         lay(night, scene.night);
-        if (scene.dawn > 0) g.globalCompositeOperation = "screen", lay(dusk, 0.6 * scene.dawn * scene.night), g.globalCompositeOperation = "source-over";
         const shine = Math.max(scene.glow * 0.5, scene.star) * (1 - scene.dawn) * scene.night;
         if (shine > 0) {
           const [mx, my] = find(scene.yours, scene), far = Math.min(width, height) * 0.16, light = g.createRadialGradient(mx * width, my * height, 0, mx * width, my * height, far);

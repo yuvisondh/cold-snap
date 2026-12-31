@@ -115,6 +115,7 @@
 
 /* ---- Where the keyboard is ---- */
 /* The line stays when the system replaces the colours, the dark gap inside it keeps it apart from something gold. */
+.write::selection { background: var(--gold); color: var(--night); }
 :is(.press, .write, .card, .tabs button):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; box-shadow: var(--rim, 0 0 transparent), 0 0 0 3px var(--night); }
 .tabs button:focus-visible { border-radius: var(--corner); }
 @media (forced-colors: active) { .press, .write { border: 1px solid; } }

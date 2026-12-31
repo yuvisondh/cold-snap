@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { at, CROWD, held, LEVELS, levelOf, lightsAt, planFor, START, wordsFor, YOURS, SPREAD, type Given } from "./timeline";
 import { revealScene } from "./scene";
 import { boxFor } from "./stage";
-import { nightOf } from "./still";
+import { morningOver, nightOf } from "./still";
 import { lamp, lamps, orderOf, TABLE, type Window } from "./windows";
 
 const given = (points: number, more: Partial<Given> = {}): Given => ({ points, others: 40, players: 411, gem: points === 100, ai: false, ...more });
@@ -205,5 +205,14 @@ describe("the picture", () => {
     expect(out[4]!).toBeLessThan(15);
     // A street lamp steps back with the crowd.
     expect(out[8]!).toBeLessThan(80);
+  });
+  it("turns red behind the mountains for a hidden gem, also without WebGL2", () => {
+    const rows = (dawn: number) => { const night = new Uint8ClampedArray(100 * 4).map((_, i) => [20, 26, 44, 255][i % 4]!); return morningOver(night, new Uint8ClampedArray(100 * 4).fill(150), 1, dawn); };
+    const at = (picture: Uint8ClampedArray, row: number) => [...picture.slice(row * 4, row * 4 + 3)] as [number, number, number];
+    expect(at(rows(0), 34)).toEqual([20, 26, 44]);
+    const [red, green, blue] = at(rows(1), 34);
+    expect(red).toBeGreaterThan(140); expect(red).toBeGreaterThan(green * 1.5); expect(green).toBeGreaterThan(blue);
+    // The ground at the bottom hardly sees it yet.
+    expect(at(rows(1), 99)[0]).toBeLessThan(red / 2);
   });
 });
