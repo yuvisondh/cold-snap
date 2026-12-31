@@ -74,6 +74,16 @@ def front_of(wall):
     return next((f for spot, f in FRONTS.items() if math.dist(spot, wall) < 0.3), (WIDE + 0.6, 0.1))
 
 
+FACES = [
+    # Aurora Hall and the link of Engineering, solid walls beside a door
+    ("AU", -0.14, (-370.96, 313.47), (-371.78, 310.08), 0.3), ("ENG", 3.11, (-227.2, -235.56), (-220.9, -235.56), 0.36),
+    # The glass of Education, of the library and of Craigie Hall
+    ("EDT", -0.16, (225.24, 86.3), (230.3, 95.27), 0.31), ("TFDL", 1.36, (-31.99, 44.55), (-26.4, 57.96), 0.45),
+    ("CHC", 0.63, (11.1, 128.45), (17.03, 125.09), 0.33), ("CHC", 4.29, (11.1, 128.45), (17.03, 125.09), 0.33),
+    ("CHC", 4.29, (17.95, 125.08), (19.55, 124.17), 0.33),
+]
+"""Walls of building models that stand further in than the City's outline: place, floor, the wall with the open air to its left
+for somebody who walks along it, and how far behind it the rooms end."""
 LOW_LOBBIES = {"PP": 2.5}
 """Height of such a hall under a roof of the building model that lies lower than a usual ceiling."""
 SAME = 0.25
@@ -264,6 +274,8 @@ MOVED = [
     ("OL", (-450.2, 304.91), (-453.1, 305.06), 150),
     # Mapped on a corner, where half the door would hang in the air.
     ("CD", (-541.84, 217.05), (-542.2, 217.45), 135),
+    # A guess, before and after: no map, plan or picture shows this door. On the sharp corner of the building there is no room behind it, 2 m further along the same front there is.
+    ("AU", (-370.63, 310.69), (-368.88, 311.665), 32),
     # The porch that the mapped path runs into. The building model has its doors in the porch's south side.
     ("CD", (-584.51, 224.44), (-587.5, 226.85), 180),
     # Under the covered south corner, where the map has the entrance.
@@ -291,6 +303,7 @@ SET_BACK = [
     # Engineering, CCIT and ICT
     (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
     # Social Sciences, Science Theatres, Taylor Institute, Science B, Earth Sciences
+    # The first is the south-east door of Social Sciences. Source of its place: OpenStreetMap; the university's floor plan agrees.
     (180.38, -118.2, 0.64, 0), (128.14, -136.27, 1.08, 0.14), (158.13, -101.58, 0.55, 0), (163.55, -151.95, 0.57, 0), (-130.81, -148.9, 0.23, 0),
     (-31.87, -118.89, 0.68, 0), (10.44, -135.83, 0.87, 0), (-16.97, -260.86, 1.45, 0),
     # MacEwan Hall and Student Centre
@@ -699,6 +712,20 @@ def end_at_walls(pieces, open_ground, ground):
         beyond = p.shape.intersection(open_ground)
         if beyond.area > 2 and abs(max(p.y0, p.y1 or p.y0) - ground(beyond.centroid.x, beyond.centroid.y)) < 2.2:
             p.shape = max(parts(p.shape.difference(open_ground)), key=lambda g: g.area)
+    return pieces
+
+
+def end_at_faces(pieces, steps):
+    """Takes away what would stand before the walls of FACES. Doorsteps, given with their heights, stay."""
+    for p in pieces:
+        for place, floor, a, b, back in FACES:
+            if p.place != place or p.y1 is not None or abs(p.y0 - floor) > 0.1:
+                continue
+            m = math.dist(a, b)
+            nx, nz = (b[1] - a[1]) / m, (a[0] - b[0]) / m
+            before = strip([(q[0] + nx * (1.5 - back), q[1] + nz * (1.5 - back)) for q in (a, b)], 1.5)
+            kept = unary_union([step for height, step in steps if abs(height - floor) < 0.1])
+            p.shape = max(parts(p.shape.difference(before.difference(kept))), key=lambda g: g.area)
     return pieces
 
 
@@ -1276,7 +1303,8 @@ def build(graph, buildings, ground):
     porches = overhangs()
     fronts = [strip([wall, (wall[0] + 2 * out[0], wall[1] + 2 * out[1])], DOOR + 1) for (_, wall, _), out in (door_line(nodes[d["node"]], d) for _, d in open_doors(graph, nodes))]
     open_ground = unary_union([porches.buffer(0.3, join_style="mitre"), *(f for f in fronts if f.intersects(porches))]).difference(steps)
-    pieces = apart(end_at_walls(pieces, open_ground, ground))
+    own = [({**y, **extra}[d["node"]], strip(door_line(nodes[d["node"]], d)[0], DOOR)) for _, d in open_doors(graph, nodes) if d["node"] in {**y, **extra}]
+    pieces = apart(end_at_faces(end_at_walls(pieces, open_ground, ground), own))
     for p in pieces:
         lawn = lowest(p.shape, land, ground) if p.kind in ("floor", "ramp") and any(e["kind"] == "tunnel" and p.shape.intersects(LineString([nodes[e["a"]][:2], nodes[e["b"]][:2]])) for e in edges) else None
         upper = p.y0 if p.y1 is None else max(p.y0, p.y1)
@@ -1302,7 +1330,7 @@ def build(graph, buildings, ground):
     pieces = [p for p in pieces if p.kind != "lobby" or any(p.shape.distance(Point(d["x"], d["z"])) < 0.1 for d in doors)]
     # A wall next to a public door is that door's hole, not a second one.
     passages = [o for o in list_passages(buildings, pieces) if all(math.dist((o["x"], o["z"]), (d["x"], d["z"])) > 2.6 or abs(o["y"] - d["y"]) > 2 for d in doors)]
-    pieces = without_trenches(end_at_walls(open_halls(pieces, inner, list_lifts(nodes, edges, y)), open_ground, ground))
+    pieces = without_trenches(end_at_faces(end_at_walls(open_halls(pieces, inner, list_lifts(nodes, edges, y)), open_ground, ground), own))
     for p in pieces:
         if p.use:  # Leaves out slivers of a few centimetres, whose walls would face the wrong way.
             p.shape = max(parts(p.shape.buffer(-0.02, join_style="mitre").buffer(0.02, join_style="mitre").intersection(p.shape)), key=lambda g: g.area)
