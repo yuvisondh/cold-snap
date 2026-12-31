@@ -139,8 +139,7 @@ def _jambs(faces, levels, o, depth):
         for face, a, b in sorted(edges, key=lambda e: -e[1][1] - e[2][1]):
             free = [(max(a[along], start), min(b[along], stop))]
             for low, high in covered:  # Only what stands foremost is seen.
-                free = [(p, q) for f, t in free for p, q in ((f, min(t, low)), (max(f, high), t))]
-            free = [(p, q) for p, q in free if q - p > 1e-3]
+                free = [(p, q) for f, t in free for p, q in ((f, min(t, low)), (max(f, high), t)) if q - p > 1e-3]
             covered.append((a[along], b[along]))
             for low, high in free:
                 p, q = (a + (b - a) * (v - a[along]) / (b[along] - a[along]) for v in (low, high))

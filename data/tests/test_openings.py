@@ -130,6 +130,12 @@ def test_the_wall_reaches_the_frame_on_all_sides(cut):
     assert all(newell(f[1])[0][1] < 0 for f in head)
 
 
+def test_a_wall_of_many_boards_is_cut_at_once(cut):
+    boards = [face("wood#aa8866", [(-5, i / 20, 0), (5, i / 20, 0), (5, i / 20 + 0.05, 0), (-5, i / 20 + 0.05, 0)]) for i in range(-20, 120)]
+    _, doors = cut(boards)
+    assert doors[0][:2] == [0, 0]
+
+
 def test_a_slanting_wall_reaches_a_frame_that_stands_before_it(cut):
     # From 40 cm behind the door's place on the left to 40 cm before it on the right, over the hole.
     faces, doors = cut([face("concrete#aaaaaa", [(-3.6, -1, -1.2), (3.6, -1, 1.2), (3.6, 5, 1.2), (-3.6, 5, -1.2)])])
