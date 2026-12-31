@@ -1,4 +1,4 @@
-import { RankedError, RULES, type Code, type Door, type Play, type Reply, type Round } from "../../ranked";
+import { RankedError, type Code, type Door, type Play, type Reply, type Round } from "../../ranked";
 
 /*
  * One round from door to door: asks, waits, and says what came back. It neither draws nor judges. `play` is today's round on the
@@ -9,19 +9,27 @@ import { RankedError, RULES, type Code, type Door, type Play, type Reply, type R
 export interface Asking {
   /** `remark`: one line that says what counts, or null. */
   question(text: string, remark: string | null): void;
-  /** One line under the field. With `mean` it asks back, and the field stays as it is. */
+  /** One line under the field, for a moment. With `mean` it asks back and stays, and so does the field. */
   note(text: string, mean?: { yes: () => void; no: () => void }): void;
-  /** How much of the clock is left, from 1 to 0. */
-  left(share: number): void;
+  /** What we are waiting for, such as a connection. Empty when it is over. */
+  waits(text: string): void;
+  /** When the clock runs out, by `now`. Null without a clock. */
+  runs(ends: number | null): void;
   hint(ready: boolean): void;
+  /** What many answers begin with. It stays. */
+  letter(letter: string): void;
+  /** An answer is on its way, or it came back and does not count. */
+  sent(on: boolean): void;
   typed(): string;
   /** Marks what was typed, so that the next word takes its place. */
   mark(): void;
 }
+/** How a door was left. `refused`: something was typed that is not on the list. `late`: somebody walked away and came back after it was over. */
+export interface Left { refused: boolean; late: boolean; skipped: boolean }
 export interface Stage {
   asking(door: Door, round: Round, press: { answer: (text: string) => void; hint: () => void; pass: () => void }): Asking;
-  /** How a door went. `next` leads to the next one, or to the end after the last. `refused`: something was typed that is not on the list. `late`: somebody walked away and came back after it was over. */
-  result(door: Door, round: Round, next: () => void, refused: boolean, late: boolean): void;
+  /** How a door went. `next` leads to the next one, or to the end after the last. */
+  result(door: Door, round: Round, next: () => void, left: Left): void;
   over(round: Round): void;
   /** What no waiting helps against, such as a day that is over. */
   trouble(code: Code): void;
@@ -46,7 +54,7 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
   /** `left`: the door somebody walked away from. How it went comes first, because they have not seen it. */
   function go(round: Round, left = 0): void {
     const before = round.doors[left - 1];
-    if (before && before.state !== "open" && before.state !== "closed") return stage.result(before, round, () => go(round), false, true);
+    if (before && before.state !== "open" && before.state !== "closed") return stage.result(before, round, () => go(round), { refused: false, late: true, skipped: false });
     const door = round.open ? round.doors[round.open.door - 1] : round.doors.find((d) => d.state === "closed");
     if (door) void ask(door, round);
     else leave(), stage.over(round);
@@ -55,7 +63,7 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
   async function ask(door: Door, before: Round): Promise<void> {
     leave();
     const mine = turn;
-    let busy = true, done = false, ended = false, refused = false, hold = 0, ends = Infinity, hintAt = Infinity;
+    let busy = true, done = false, ended = false, refused = false, skipped = false, hold = 0, ends = Infinity, hintAt = Infinity;
     let sent = "", waiting: string | null = null;
     /** Whether "Do you mean …?" stands there. What was offered only the server knows: it hears a yes or a no. */
     let offer = false;
@@ -68,13 +76,13 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
           try {
             const got = await call();
             if (mine !== turn) return null;
-            if (late) ui.note("");
+            if (late) ui.waits("");
             return got;
           } catch (error) {
             const code = error instanceof RankedError ? error.code : "resting";
             if (mine !== turn) return null;
             if (WAITS[code] === undefined) { leave(); stage.trouble(code); return null; }
-            ui.note(WAITS[code]);
+            ui.waits(WAITS[code]);
             await new Promise((r) => setTimeout(r, AGAIN));
             if (mine !== turn) return null;
           }
@@ -86,7 +94,7 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
       if (!round || done) return;
       done = true;
       clearInterval(timer);
-      stage.result(round.doors[door.door - 1]!, round, () => go(round), refused, false);
+      stage.result(round.doors[door.door - 1]!, round, () => go(round), { refused, late: false, skipped });
     }
 
     async function answer(text: string): Promise<void> {
@@ -110,8 +118,11 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
     async function take(call: () => Promise<Reply>, again: string, aloud: string, twice: string | null): Promise<void> {
       const text = sent;
       offer = false, hold = 0;
+      // A no is no answer.
+      if (twice !== null) ui.sent(true);
       const reply = await surely(call);
       if (!reply) return;
+      if (!("round" in reply)) ui.sent(false);
       if ("round" in reply) return settle(reply.round);
       if (reply.kind === "mean") {
         offer = true, hold = now() + HOLD;
@@ -129,18 +140,18 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
       if (next && next !== twice) await answer(next);
     }
 
-    async function pass(): Promise<void> {
-      if (!done && !busy) settle(await surely(() => play.pass(door.door)));
+    async function pass(mine = false): Promise<void> {
+      if (!done && !busy) skipped = mine, settle(await surely(() => play.pass(door.door)));
     }
     async function hint(): Promise<void> {
       if (done || busy || offer) return;
       const got = await surely(() => play.hint(door.door));
       if (!got) return;
-      ui.note(`Many say something with ${got.letter}.`);
-      stage.say(`Many say something with ${got.letter}.`);
+      ui.letter(got.letter);
+      stage.say(`Many begin with ${got.letter}.`);
     }
 
-    const ui = stage.asking(door, before, { answer: (text) => void answer(text.trim()), hint: () => void hint(), pass: () => void pass() });
+    const ui = stage.asking(door, before, { answer: (text) => void answer(text.trim()), hint: () => void hint(), pass: () => void pass(true) });
     if (door.question) ui.question(door.question, door.remark);
     const round = await surely(() => play.open(door.door));
     if (!round) return;
@@ -150,12 +161,12 @@ export function fiveDoors(play: Play, stage: Stage, now: () => number = Date.now
     ends = open.ends === null ? Infinity : at + open.ends;
     hintAt = at + open.hint;
     ui.question(question!, remark);
+    ui.runs(round.clock ? ends : null);
     stage.say(remark ? `${question}. ${remark}` : question!);
 
     let told = false;
     const look = () => {
       const left = ends - now();
-      if (round.clock) ui.left(Math.min(1, Math.max(0, left / (RULES.seconds * 1000))));
       // The hint would take the place of the question.
       ui.hint(now() >= hintAt && !offer);
       if (left < 10_000 && !told) told = true, stage.say("Ten seconds left");

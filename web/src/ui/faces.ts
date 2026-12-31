@@ -104,7 +104,7 @@ export function loudness({ level, change }: { level: number; change: (level: num
     redraw(glyph, speaker(now));
   };
   const to = (now: number) => { show(now); change(now); };
-  const body = h("div", { class: "loud" }, horn, range, number);
+  const body = h("div", { class: "volume" }, horn, range, number);
   show(level);
   return { body };
 }

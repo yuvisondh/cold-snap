@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { practice, RankedError, type Play, type Round } from "../../ranked";
+import { practice, RankedError, RULES, type Play, type Round } from "../../ranked";
 import { fiveDoors, type Asking, type Stage } from "./doors";
 import { PAST } from "./past.testkit";
 
@@ -8,15 +8,17 @@ afterEach(() => vi.useRealTimers());
 
 /** Somebody at the screen: what they see, and what they can press. */
 function screen() {
-  const seen = { door: 0, question: "", remark: null as string | null, note: "", left: 1, hint: false, text: "", marked: 0, over: null as Round | null, trouble: "", result: null as Round["doors"][number] | null, refused: false, late: false, said: [] as string[] };
+  const seen = { door: 0, question: "", remark: null as string | null, note: "", waits: "", letter: "", ends: null as number | null, sent: false, hint: false, text: "", marked: 0, over: null as Round | null, trouble: "", result: null as Round["doors"][number] | null, refused: false, late: false, skipped: false, said: [] as string[],
+    /** How much of the clock is left, from 1 to 0. */
+    get left() { return this.ends === null ? 1 : Math.min(1, Math.max(0, (this.ends - Date.now()) / (RULES.seconds * 1000))); } };
   let press!: Parameters<Stage["asking"]>[2], next!: () => void, mean: Parameters<Asking["note"]>[1];
   const stage: Stage = {
     asking(door, _, presses) {
-      Object.assign(seen, { door: door.door, question: "", note: "", left: 1, hint: false, text: "", result: null });
+      Object.assign(seen, { door: door.door, question: "", note: "", waits: "", letter: "", ends: null, sent: false, hint: false, text: "", result: null });
       press = presses;
-      return { question: (text, remark) => { Object.assign(seen, { question: text, remark }); }, note: (text, back) => { seen.note = text; mean = back; }, left: (share) => { seen.left = share; }, hint: (ready) => { seen.hint = ready; }, typed: () => seen.text, mark: () => { seen.marked++; } };
+      return { question: (text, remark) => { Object.assign(seen, { question: text, remark }); }, note: (text, back) => { seen.note = text; mean = back; }, waits: (text) => { seen.waits = text; }, runs: (ends) => { seen.ends = ends; }, letter: (letter) => { seen.letter = letter; }, sent: (on) => { seen.sent = on; }, hint: (ready) => { seen.hint = ready; }, typed: () => seen.text, mark: () => { seen.marked++; } };
     },
-    result(door, _, on, refused, late) { Object.assign(seen, { result: door, refused, late }); next = on; },
+    result(door, _, on, left) { Object.assign(seen, { result: door, ...left }); next = on; },
     over(round) { seen.over = round; }, trouble(code) { seen.trouble = code; }, say(text) { seen.said.push(text); },
   };
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -44,6 +46,7 @@ test("six doors, one after the other, and the end after the last", async () => {
 test("a wrong answer costs only time, and an offer is taken with yes, with return or not at all", async () => {
   const me = await begin();
   await me.type("Easter");
+  expect(me.seen.sent).toBe(false);
   expect(me.seen.note).toBe("“Easter” is not on our list. Try another.");
   await me.type("Febuary");
   expect(me.seen.note).toBe("Do you mean February?");
@@ -105,13 +108,13 @@ test("the clock waits three seconds, runs forty, takes what stands in the field,
   expect(me.seen.hint).toBe(true);
   me.press().hint();
   await me.wait(0);
-  expect(me.seen.note).toContain("with J");
+  expect(me.seen.letter).toBe("J");
   me.seen.text = "June";
   await me.wait(20_400);
   expect(me.seen.result).toMatchObject({ answer: "June", state: "fits" });
   await me.next();
   await me.wait(43_400);
-  expect(me.seen.result).toMatchObject({ door: 2, state: "nothing", points: 0 });
+  expect(me.seen).toMatchObject({ skipped: false, result: { door: 2, state: "nothing", points: 0 } });
   expect(me.seen.said.filter((s) => s === "Ten seconds left")).toHaveLength(2);
 });
 
@@ -132,7 +135,7 @@ test("without the clock nothing runs out, and there is a way on", async () => {
   expect(me.seen).toMatchObject({ left: 1, result: null });
   me.press().pass();
   await me.wait(0);
-  expect(me.seen.result).toMatchObject({ state: "nothing" });
+  expect(me.seen).toMatchObject({ skipped: true, result: { state: "nothing" } });
 });
 
 test("a lost connection is told, tried again, and the same words are not sent twice for nothing", async () => {
@@ -140,7 +143,7 @@ test("a lost connection is told, tried again, and the same words are not sent tw
   const sent: string[] = [];
   const me = await begin(true, (play) => ({ answer: async (door, text) => { sent.push(text); if (down-- > 0) throw new RankedError("offline"); return play.answer(door, text); } }));
   await me.type("March");
-  expect(me.seen.note).toBe("No connection. Trying again.");
+  expect(me.seen).toMatchObject({ waits: "No connection. Trying again.", sent: true });
   await me.wait(3100);
   expect(sent).toEqual(["March", "March", "March"]);
   expect(me.seen.result).toMatchObject({ answer: "March" });
@@ -152,7 +155,7 @@ test("a yes that gets lost on the way is sent again, and counts once", async () 
   await me.type("Febuary");
   me.mean().yes();
   await me.wait(0);
-  expect(me.seen).toMatchObject({ note: "No connection. Trying again.", result: null });
+  expect(me.seen).toMatchObject({ waits: "No connection. Trying again.", result: null });
   await me.wait(1600);
   expect(me.seen.result).toMatchObject({ answer: "February", gem: true });
 });

@@ -22,7 +22,7 @@
 :where(#ui) :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #ui :is(h2, .stack):focus-visible, #ui:not([data-ring="true"]) :focus-visible { outline: none; }
 #ui a { color: inherit; text-underline-offset: 0.2em; }
-.reader:not(:focus-visible), [data-face="ranked"] .choice legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.reader:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 1.35rem; height: 1.35rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .quiet { font-size: 0.9375rem; }
 
@@ -147,8 +147,8 @@
 .kinds + .quiet { font-size: 0.8125rem; padding: 0.3rem 0.8rem 0.2rem; }
 .kinds + .quiet:empty { display: none; }
 .more { padding: 0.8rem 0.8rem 0.5rem; }
-.loud { display: flex; align-items: center; gap: 0.8rem; width: 18.75rem; max-width: 100%; padding-right: 0.9rem; }
-.loud output { min-width: 2.1rem; text-align: right; padding-top: 0.15rem; font-weight: 550; }
+.volume { display: flex; align-items: center; gap: 0.8rem; width: 18.75rem; max-width: 100%; padding-right: 0.9rem; }
+.volume output { min-width: 2.1rem; text-align: right; padding-top: 0.15rem; font-weight: 550; }
 #ui [type="range"] { flex: 1; min-width: 0; width: 100%; height: 2.75rem; margin: 0; cursor: pointer; appearance: none; background: linear-gradient(currentColor 0 0) 0 50% / var(--share, 0%) 3px no-repeat, linear-gradient(color-mix(in srgb, currentColor 34%, transparent) 0 0) 0 50% / 100% 3px no-repeat; }
 #ui [type="range"]::-webkit-slider-thumb { appearance: none; width: 2rem; height: 1.25rem; border-radius: 0.625rem; background: var(--gold); }
 #ui [type="range"]::-moz-range-thumb { width: 2rem; height: 1.25rem; border: 0; border-radius: 0.625rem; background: var(--gold); }
@@ -174,49 +174,6 @@ div.map { position: absolute; inset: 0; z-index: 0; pointer-events: auto; backgr
 .map canvas:active { cursor: grabbing; }
 #ui .map canvas:focus-visible { outline-offset: -4px; }
 .face .map { position: static; height: 14rem; margin-top: 0.7rem; border-radius: var(--corner); overflow: hidden; }
-
-/* ---- The daily round ---- */
-[data-face="ranked"] .hints { opacity: 0; visibility: hidden; transition-duration: 0.15s; }
-[data-face="ranked"] #surface { width: min(27rem, calc(100vw - 2 * var(--edge))); max-height: calc(100dvh - 2 * var(--under)); }
-[data-face="ranked"] .face { padding: 1.6rem 1.7rem 1.5rem; overflow-y: auto; scrollbar-width: thin; }
-.door { min-height: 17rem; }
-.door > .actions { margin-top: auto; }
-/* While a question waits for yes or no, there is nothing else to press. */
-.door[data-asks="true"] > .actions { visibility: hidden; }
-/* Room for the longest question, so that nothing moves when it comes. */
-.asked { min-height: 3.8rem; display: flex; flex-direction: column; justify-content: end; gap: 0.35rem; }
-#ui .asked h2 { font-size: 1.6rem; line-height: 1.18; text-wrap: balance; }
-/* The clock is a line that grows shorter. It keeps its colour to the end. */
-.clock { height: 3px; border-radius: 2px; background: color-mix(in srgb, currentColor 24%, transparent); overflow: clip; }
-.clock i { display: block; height: 100%; background: currentColor; transform-origin: 0 50%; transition: scale 0.2s linear; }
-.answer { position: relative; }
-.answer .field { width: 100%; min-height: 3.2rem; border-radius: var(--corner); padding-right: 3.4rem; font-size: 1.25rem; }
-.answer .round { position: absolute; right: 0.25rem; top: 0.225rem; }
-.note { min-height: 2.75rem; display: flex; align-items: center; gap: 0.4rem; line-height: 1.2; }
-.note button { min-height: 2.75rem; min-width: 3.4rem; padding: 0.1rem 0.8rem 0; border-radius: var(--corner); text-align: center; box-shadow: inset 0 0 0 2px var(--cream); }
-.points { font-size: 2.6rem; line-height: 1; font-weight: 600; letter-spacing: -0.02em; }
-ol.lines { list-style: none; margin: 0; padding: 0; }
-ol.lines .line { padding-inline: 0; min-height: 2.5rem; }
-.answers .quiet { padding-bottom: 0.55rem; }
-[data-face="ranked"] .heading .side { flex: none; }
-.answers li + li { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
-ol.lines [aria-current] { font-weight: 700; }
-/* The day whose round stands there while today's has no players yet. */
-#ui h3.big { font-size: 1.35rem; line-height: 1.1; font-weight: 600; padding-top: 0.4rem; }
-/* A phone's keyboard takes the lower half, so the door stands at the top. */
-@container (max-width: 47.99rem) { [data-face="ranked"] #surface[data-side="middle"] { top: var(--under); translate: -50% 0; max-height: calc(100dvh - var(--under) - 0.75rem); } }
-/* On a phone held sideways the question stands beside the field, so that both are in sight while the clock runs. */
-@container (min-width: 40rem) and (max-height: 30rem) {
-  [data-face="ranked"] #surface[data-side="middle"] { top: var(--under); translate: -50% 0; width: min(42rem, calc(100vw - 2 * var(--edge))); max-width: none; max-height: calc(100dvh - var(--under) - 0.75rem); }
-  [data-face="ranked"] .face { padding: 1.1rem 1.6rem 1rem; }
-  .door { min-height: 0; }
-  .door:has(.answer) { display: grid; grid-template: auto auto auto auto / minmax(0, 1fr) minmax(0, 1.1fr); gap: 0.6rem 1.8rem; }
-  .door > .asked { grid-area: 2 / 1 / 5 / 2; justify-content: start; min-height: 0; }
-  .door > .clock { grid-area: 1 / 2; align-self: center; }
-  .door > .answer { grid-area: 2 / 2; }
-  .door > .answer ~ .note { grid-area: 3 / 2; }
-  .door > .answer ~ .actions { grid-area: 4 / 2; }
-}
 
 /* ---- A page of its own: nothing but what it holds, which scrolls by itself ---- */
 #ui[data-full="true"] #surface { inset: 0; width: auto; max-width: none; max-height: none; translate: none; border-radius: 0; }
@@ -301,7 +258,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
   #ui #surface:not([data-side="middle"]) { left: var(--edge); right: var(--edge); width: auto; max-width: none; }
   .kinds { display: grid; grid-template-columns: repeat(4, 1fr); }
   .kinds > :is(label, button) { width: auto; height: 4.1rem; }
-  .loud { width: auto; }
+  .volume { width: auto; }
 }
 /* No room for seven that a thumb can hit. */
 /* Seven icons need all the room there is. */
