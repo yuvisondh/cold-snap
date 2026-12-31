@@ -58,6 +58,8 @@ interface Piece {
 const TINY = 8;
 const SHORT_LEG = 20;
 const LANDING = 10;
+/** Metres. Ends of a flight that differ by less are level for the words. */
+const LEVEL = 0.3;
 
 const sum = (bits: Bit[], what: "metres" | "seconds") => bits.reduce((total, b) => total + b[what], 0);
 const isInside = (how: How) => how === "room" || how === "tunnel" || how === "skyway" || how === "elevator";
@@ -303,7 +305,11 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
 
   switch (piece.how) {
     case "stairs": {
-      const climbs = piece.bits.reduce((m, b) => m + (b.steps ? Math.sign(b.b.y - b.a.y) * b.metres : b.edge.up === undefined ? 0 : b.edge.up === b.forward ? b.metres : -b.metres), 0);
+      // Our own floors and ground tell the way. The map does not say it everywhere, and it can be wrong. It counts where ours are level.
+      const flights = piece.bits.filter((b) => howOf(b) === "stairs");
+      const rise = flights.reduce((m, b) => m + b.b.y - b.a.y, 0);
+      const said = flights.reduce((m, b) => m + (b.edge.up === undefined ? 0 : b.edge.up === b.forward ? b.metres : -b.metres), 0);
+      const climbs = Math.abs(rise) > LEVEL ? rise : said;
       return start(`Take the stairs${climbs > 0 ? " up" : climbs < 0 ? " down" : ""}`) + arriving;
     }
     case "elevator":

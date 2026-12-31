@@ -127,6 +127,22 @@ test("directions name stairs on lines that the map calls a corridor or a plaza",
   expect([...wrong].slice(0, 5)).toEqual([]);
 });
 
+test("stairs are said to go up or down as our floors and ground do", { timeout: 60_000 }, () => {
+  const wrong = new Set<string>();
+  let flights = 0;
+  for (const options of [plain, indoor]) eachPair(options, 3, (_, from, to) => {
+    for (const step of nav.route(from, to, options, (x, z) => terrain.heightAt(x, z))!.steps) {
+      if (step.kind !== "stairs") continue;
+      const rise = step.points.at(-1)!.y - step.points[0]!.y;
+      if (Math.abs(rise) < 0.5) continue;
+      flights++;
+      if (!step.text.includes(rise > 0 ? "stairs up" : "stairs down")) wrong.add(`${from} to ${to}: ${step.text}, ${rise.toFixed(1)} m`);
+    }
+  });
+  expect(flights).toBeGreaterThan(500);
+  expect([...wrong].slice(0, 5)).toEqual([]);
+});
+
 test("one route takes under 20 ms", () => {
   const times = Array.from({ length: 21 }, () => {
     const start = performance.now();
