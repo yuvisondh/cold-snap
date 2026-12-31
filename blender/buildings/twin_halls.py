@@ -51,8 +51,8 @@ def entrance(low, name):
         wall.box(u - 0.04, u + 2.24, 0.55, 0.62, 1.86, 2.39, PIER)
 
 
-def hall(b, name, at=lambda x, z: (x, z), extra=(), north=None):
-    """`north` is the place of the door in the north corner along its wall, seen from outside, or None for the middle."""
+def hall(b, name, at=lambda x, z: (x, z), extra=(), porch=None):
+    """`porch` is the place of the door in the north corner along its wall, seen from outside, or None for the middle."""
     b.ground = 0.0
     spots = lambda points: [at(*p) for p in points]
     main = b.block(spots(Y), TOP, parapet=0.4, material=CREAM)
@@ -70,7 +70,7 @@ def hall(b, name, at=lambda x, z: (x, z), extra=(), north=None):
             if west:
                 entrance(low, name)
             elif north:
-                spot = north or wall.width / 2
+                spot = porch or wall.width / 2
                 side, door, rest = low.cols(spot - 1.4, min(2.8, wall.width - spot + 1.3), None)
                 side.fill()
                 rest.fill()
