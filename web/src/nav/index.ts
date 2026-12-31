@@ -156,7 +156,7 @@ export class Nav {
   private steps(legs: Leg[], from: Spot, to: Spot): number {
     const isHigh = ([x, z]: XZ) => [...this.high].some((n) => Math.hypot(this.nodes[n]!.x - x, this.nodes[n]!.z - z) < 0.01);
     const outside = legs.map(({ edge }) => edge.in === undefined);
-    const through = legs.filter(({ line }, i) => i > 0 && outside[i] !== outside[i - 1] && isHigh(line[0]!)).length;
+    const through = legs.filter(({ line, high }, i) => (i > 0 && outside[i] !== outside[i - 1] && isHigh(line[0]!)) || high).length;
     return through + +(typeof from === "string" && outside[0]! && isHigh(legs[0]!.line[0]!)) + +(typeof to === "string" && outside.at(-1)! && isHigh(legs.at(-1)!.line.at(-1)!));
   }
 
@@ -275,18 +275,19 @@ export class Nav {
   private endsRound({ x, y, z }: Required<Position>, options: Rules, inside: boolean): End[] {
     const key = [x, y, z, options.stepFree, inside].join();
     if (this.lastLeads.key !== key) {
-      const look = (edges: PathEdge[]) => leads(inside ? this.rooms! : this.open!, { x, y, z }, this.nodes, edges, inside ? this.exits : [], this.ground);
+      const look = (edges: PathEdge[]) => leads(inside ? this.rooms! : this.open!, { x, y, z }, this.nodes, edges, inside ? this.exits : [], this.ground, options.stepFree);
       const all = inside ? this.roofed : this.unroofed;
       let found = look(all.filter((e) => this.usable(e, options)));
       // Somebody on a flight of stairs has to leave it first, whatever they asked for.
       if (!found.length && options.stepFree) found = look(all);
       this.lastLeads = { key, found };
     }
-    return this.lastLeads.found.map(({ node, edge, place, free, on }) => {
+    return this.lastLeads.found.map(({ node, edge, place, free, on, door }) => {
       // Over the floor nobody follows a path: no stairs, no slope, no name.
       const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
-      const legs = [this.legOf(floor, free, lengthOf(free), true, options), ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
-      const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), 0);
+      const high = !!options.stepFree && !!door?.step;
+      const legs = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }) }, ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
+      const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), high ? STEP : 0);
       return { node, cost, legs };
     });
   }

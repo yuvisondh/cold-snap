@@ -14,6 +14,8 @@ export interface Leg {
   choice: boolean;
   /** Runs along its edge from node to node. The first and last leg of a walk between free positions do not. */
   whole?: boolean;
+  /** Goes out of a room, or into one, through a door with a step before it. */
+  high?: boolean;
 }
 
 export interface Context {
