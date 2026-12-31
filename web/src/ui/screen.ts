@@ -26,6 +26,8 @@ export interface Face {
   map?: boolean;
   /** Where it opens: under the row of controls or in the middle. Otherwise at the left, under the name. */
   side?: "right" | "middle";
+  /** A page of its own: it fills the window, scrolls by itself and brings its own ground. The row, the name and the keys step back. */
+  full?: true;
   /** The campus stands still while it is open. */
   halts?: boolean;
   focus?: HTMLElement;
@@ -143,12 +145,12 @@ export function open(face: Face, focus = true): void {
 
 export function close(): void {
   if (!held) return;
-  const { closed, back } = held;
+  const { closed, back, full } = held;
   if (back) return open(back());
   held = null;
   pill.input.value = "";
-  // The keyboard goes back to where it came from. The two ways in are only now coming back, so they take it a moment later.
-  const start = surface.contains(document.activeElement) && greet.choices.contains(opener) ? opener : null;
+  // The keyboard goes back to where it came from. What had stepped back is only now returning, so it takes it a moment later.
+  const start = surface.contains(document.activeElement) && (full || greet.choices.contains(opener)) ? opener : null;
   if (surface.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(), opener?.focus({ preventScroll: true });
   opener = null;
   draw();
@@ -207,7 +209,7 @@ function draw(): void {
   shown = face;
   fades = !still;
   // On the same side only what it holds is new, elsewhere the whole panel comes anew.
-  comes = !still && !(was && was.side === face.side);
+  comes = !still && !(was && was.side === face.side && was.full === face.full);
   reshape(() => fill(face));
   face.tick?.(now());
 }
@@ -227,7 +229,8 @@ let fades = false;
 function measured(): void {
   place = surface.getBoundingClientRect();
   inset();
-  if (comes) surface.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+  // A page that fills the window only fades: moving it would show what is behind its edge.
+  if (comes) surface.animate([{ opacity: 0, transform: shown?.full ? "none" : "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
   if (fades) for (const part of [pill.row, slot]) part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 60, fill: "backwards" });
   fades = comes = false;
 }
@@ -243,6 +246,7 @@ export function reshape(change: () => void): void {
 
 function fill(face: Face | null): void {
   root.dataset.face = face?.name ?? "";
+  root.dataset.full = String(!!face?.full);
   surface.dataset.sheet = String(!!face?.title);
   surface.dataset.side = face?.side ?? "left";
   pill.row.hidden = !face?.pill;

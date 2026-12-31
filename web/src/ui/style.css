@@ -218,6 +218,13 @@ ol.lines [aria-current] { font-weight: 700; }
   .door > .answer ~ .actions { grid-area: 4 / 2; }
 }
 
+/* ---- A page of its own: nothing but what it holds, which scrolls by itself ---- */
+#ui[data-full="true"] #surface { inset: 0; width: auto; max-width: none; max-height: none; translate: none; border-radius: 0; }
+#ui[data-full="true"] .face { flex: 1; padding: 0; }
+#ui[data-full="true"] .face > :first-child { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#ui[data-full="true"][data-away="false"] :is(.row, .plate, .hints, .choices) { opacity: 0; visibility: hidden; transition: none; }
+body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) { display: none; }
+
 /* ---- Longer panels, which people open ---- */
 #surface[data-sheet="true"] { width: 24rem; max-width: calc(100vw - 2 * var(--edge)); max-height: min(40rem, calc(100dvh - var(--under) - 1rem)); }
 #surface[data-sheet="true"][data-side="middle"] { max-height: min(40rem, calc(100dvh - 2 * var(--head))); }
