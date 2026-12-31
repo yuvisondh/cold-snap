@@ -948,7 +948,6 @@ export class Shell {
     for (let u = 0.6; u < m; u += 2.4) s.box(build, FRAME, u, u + 0.04, roof - 0.6, roof, 0, 0.03, "flr");
   }
 
-  /** A frame of 0.18 m deep with a bar in the middle. There is no pane: the campus outside shows as it is. */
   /** From where to where along a wall it stands beside the frame of a public door. */
   private beside([i, x1, z1, x2, z2]: Wall): [number, number] {
     const m = Math.hypot(x2 - x1, z2 - z1);
@@ -964,6 +963,7 @@ export class Shell {
     return [0, 0];
   }
 
+  /** A frame with a bar in the middle, `deep` metres behind the wall: 0.18, or 0.12 beside the frame of a door. There is no pane: the campus outside shows as it is. */
   private window(build: Builder, s: Spot, { from, to, sill, head }: Window, deep: number): void {
     const white: Surface = ["paint", 0xe4e1d8];
     const depth = -deep;

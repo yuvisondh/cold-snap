@@ -13,6 +13,9 @@ const STEP: Surface = ["concrete#vertex", 0xaaa69d];
 const METAL: Surface = ["concrete#vertex", 0x7b8084];
 /** Metres that the sides of a doorstep go down. The ground before a door lies up to 0.16 m below it. */
 const DEEP = 0.25;
+/** Doors whose hole took the foot of the pier to their right: it hangs over the step. `wide` metres from the middle its own front begins again. */
+const PIERS = [{ x: 163.282, z: -152.453, wide: 1.264, high: 0.09, out: 0.622 }];
+const PIER: Surface = ["concrete#vertex", 0xad9e8d];
 /** Metres of floor and roof beyond the room itself. */
 const UNDER = 0.35;
 const OVER = 0.35;
@@ -60,7 +63,11 @@ export function doorsteps(doors: readonly Door[], steps: Iterable<V3[]>): Skin {
       build.upright(STEP, p[0], p[2], q[0], q[2], [p[1] - DEEP, q[1] - DEEP], [p[1], q[1]], 0, 0.25, 0.17);
     });
   }
-  for (const { x, y, z, ax, az } of doors) new Spot(x, y, z, az, -ax).box(build, METAL, -HOLE, HOLE, 0, 0.012, SILL, 0.15, "ft", 0.1);
+  for (const { x, y, z, ax, az } of doors) {
+    const s = new Spot(x, y, z, az, -ax);
+    s.box(build, METAL, -HOLE, HOLE, 0, 0.012, SILL, 0.15, "ft", 0.1);
+    for (const { wide, high, out } of PIERS.filter((p) => Math.hypot(p.x - x, p.z - z) < 0.1)) s.box(build, PIER, HOLE, wide, -0.02, high, -0.15, out, "fl", 0.25);
+  }
   return finished(build)[0]!;
 }
 

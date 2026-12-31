@@ -211,7 +211,7 @@ test("every door has a step that fills the hole of the building model and ends a
   const wrong: string[] = [];
   for (const d of plan.doors) {
     const flat = tread(d).filter((at) => at.every((p) => Math.abs(p.y) < 0.005));
-    const wide = Math.max(...tread(d).flat().map((p) => Math.abs(p.x)));
+    const wide = Math.max(...tread(d).filter((at) => at.every((p) => p.y < 0.02)).flat().map((p) => Math.abs(p.x)));
     const area = flat.reduce((sum, [a, b, c]) => sum + Math.abs((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2, 0);
     if (Math.abs(wide - 1.21) > 0.01) wrong.push(`${say(d)}: ${wide.toFixed(2)} m to the side`);
     if (area < 2 * 1.17 * 0.3) wrong.push(`${say(d)}: only ${area.toFixed(2)} square metres`);
@@ -226,7 +226,7 @@ test("a doorstep has a front and two sides that reach the ground", () => {
   const [ray, hit] = [new Ray(), new Vector3()];
   for (const d of plan.doors) {
     const step = tread(d);
-    const front = Math.max(...step.flat().map((p) => p.z));
+    const front = Math.max(...step.filter((at) => at.every((p) => Math.abs(p.y) < 0.005)).flat().map((p) => p.z));
     // Looking at the step from in front and from both sides, just above the ground that lies there.
     const looks = [...[-1.1, -0.6, 0, 0.6, 1.1].map((u) => [u, front, 0, -1] as const), ...[-1, 1].flatMap((side) => [0.3, 0.6].map((o) => [side * 1.21, Math.min(o, front - 0.05), -side, 0] as const))];
     for (const [u, o, du, dz] of looks) {
@@ -241,6 +241,20 @@ test("a doorstep has a front and two sides that reach the ground", () => {
   }
   if (wrong.length) console.log(wrong.length, wrong.slice(0, 12).join("\n"));
   expect(wrong).toEqual([]);
+});
+
+test("nobody looks into the pier whose foot was cut away beside a door", () => {
+  const d = plan.doors.find((o) => o.place === "ST" && Math.hypot(o.x - 163.282, o.z + 152.453) < 0.1)!;
+  const step = tread(d);
+  const [ray, hit] = [new Ray(), new Vector3()];
+  // It hangs 8 cm above the step, 1.21 m to the right of the middle, from the frame to 0.62 m before it.
+  for (const eye of [[0.2, 1, 2.3], [0.75, 0.7, 1.5], [-0.6, 1.6, 1.2], [0, 0.3, 1]] as const) for (const o of [0.05, 0.3, 0.55]) for (const y of [0.01, 0.07]) {
+    const slot = new Vector3(1.21, y, o);
+    ray.origin.fromArray(eye);
+    ray.direction.subVectors(slot, ray.origin).normalize();
+    const far = step.some(([a, b, c]) => ray.intersectTriangle(a, b, c, true, hit) && hit.distanceTo(slot) < 0.02);
+    expect(far, `from ${eye.join(", ")} under the pier at ${o}, ${y} up`).toBe(true);
+  }
 });
 
 test("daylight, lamps, rain and snow reach a doorstep, and the light of the room does not", { timeout: 120000 }, () => {
