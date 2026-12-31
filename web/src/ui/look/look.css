@@ -6,10 +6,10 @@
  * Contrast on --night: cream 15.9, ice 11.8, mist 11.0, gold 10.7, spruce 9.1, arch 6.7. On --slate: cream 11.3, mist 7.8, gold 7.6.
  * Letters on gold, arch, ice, spruce and cream are --night.
  */
-@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+152-153, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2212; }
+@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+152-153, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2212; }
 @font-face { font-family: "Figtree"; src: url("../fonts/figtree.woff2") format("woff2"); font-weight: 500 800; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+152-153, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2192, U+2212; }
 /* Letters for names and answers in other languages. They load only when one of them is on the page. */
-@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed-more.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+100-151, U+154-24F, U+2BC, U+300-36F, U+1E00-1EFF, U+20A0-20BF; }
+@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed-more.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+100-151, U+154-24F, U+2BC, U+300-36F, U+1E00-1EFF, U+20A0-20BF; }
 @font-face { font-family: "Figtree"; src: url("../fonts/figtree-more.woff2") format("woff2"); font-weight: 500 800; font-display: swap; unicode-range: U+100-151, U+154-24F, U+2BC, U+300-36F, U+20A0-20BF; }
 
 :root {
@@ -54,7 +54,7 @@
 
 /* ---- Letters ---- */
 /* The capitals of this font sit a little low in their line, so whatever stands in a box gets room below. */
-.loud, .title, .over, .tag, .press, .tabs button, .key { font-family: var(--loud); font-weight: 800; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.9; font-feature-settings: "tnum"; }
+.loud, .title, .over, .tag, .press, .tabs button, .key { font-family: var(--loud); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.9; font-feature-settings: "tnum"; }
 .title { font-size: var(--size-title); letter-spacing: -0.005em; color: var(--cream); text-wrap: balance; overflow-wrap: break-word; }
 /* Words that people wrote may have accents above and below, which need more room between two lines. */
 .title.any { line-height: 1.1; }

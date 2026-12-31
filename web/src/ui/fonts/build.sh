@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rebuilds the two fonts of the page from the full files on github.com/google/fonts (ofl/barlowcondensed, ofl/figtree).
-#   sh web/src/ui/fonts/build.sh <BarlowCondensed-ExtraBold.ttf> <Figtree[wght].ttf>
+#   sh web/src/ui/fonts/build.sh <BarlowCondensed-Bold.ttf> <Figtree[wght].ttf>
 # Each comes in two files. The first has what English and French need. The second has the other Latin letters, for names and
 # answers in other languages, and the browser asks for it only when such a letter is on the page (unicode-range in look.css).
 set -e
