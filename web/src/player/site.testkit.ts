@@ -12,7 +12,7 @@ import { heapHeights } from "../streets/heaps";
 import { gridOf, type CityStreets, type MappedStreets, type Tracks } from "../streets/heights";
 import { Maker } from "../streets/maker";
 import { plazaGeometry } from "../streets/plaza";
-import { Tiles } from "../streets/tiles";
+import { Tiles, type Door } from "../streets/tiles";
 import { buildStation } from "../vehicles/station";
 import { redLine, trackPieces } from "../vehicles/track";
 import { PersonCamera } from "./camera";
@@ -24,7 +24,7 @@ const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(`../../../d
 const city = read<CityStreets>("city/streets.json");
 const mapped = read<MappedStreets>("osm/streets.json");
 const grid = gridOf(terrain, frame);
-const tiles = new Tiles(city, mapped, read<Tracks>("osm/rail.json"));
+const tiles = new Tiles(city, mapped, read<Tracks>("osm/rail.json"), [], read<(Door & { kind: string })[]>("osm/openings.json").filter((o) => o.kind === "door"));
 const streets = new Maker(city, mapped, tiles, frame, grid, 4);
 const dressing = new Dresser([read<Dressing>("city/dressing.json"), read<Dressing>("osm/dressing.json")], mapped, frame, grid).plan();
 const kerbs = streets.plan(new Int8Array(0));

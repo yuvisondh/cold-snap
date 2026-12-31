@@ -3,9 +3,9 @@ import { CELL, cellOf } from "./shell";
 
 /**
  * Metres that rooms and the things in them are drawn, by tier. Farther rooms are drawn where they are in sight, in larger
- * pieces. Doors are drawn as far away as building models have holes.
+ * pieces. Doors are drawn as far from a building's box as its model has holes: 1.15 times the near reach in buildings/index.ts.
  */
-export const REACH = { laptop: { shell: 72, details: 44, doors: 75 }, phone: { shell: 40, details: 18, doors: 22 } };
+export const REACH = { laptop: { shell: 72, details: 44, doors: 82 }, phone: { shell: 40, details: 18, doors: 22 } };
 
 /** Metres between two looks along a line of sight, and its greatest length: the Oval from corner to corner. */
 const STEP = 2;

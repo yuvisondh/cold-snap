@@ -9,7 +9,7 @@ export interface Fixed {
   /** Crown area in m² per cell of CELL metres: broad leaves, and needles. */
   leafy: Float32Array;
   needles: Float32Array;
-  /** Sliding doors: x, y, z of each. */
+  /** Doors of buildings: x, y, z of each. */
   doors: Float32Array;
   /** Crowchild Trail: x, z of points no more than 20 m apart. */
   trail: Float32Array;

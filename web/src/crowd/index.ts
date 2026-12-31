@@ -157,6 +157,7 @@ export async function create(world: World): Promise<Module> {
       near.length = 0;
       near.push(world.player);
       for (const { pose } of crowd.people) if (Math.abs(pose.x - x) < 90 && Math.abs(pose.z - z) < 90) near.push(pose);
+      world.people = near;
       animals.update(dt, { x, z, hidden, people: near, month: calgary(world.time).month, day: shared.night.value < 0.5, temperature, snowDepth, rain: precipitation === "rain" });
     },
   };

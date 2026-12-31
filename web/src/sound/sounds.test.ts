@@ -95,7 +95,7 @@ test.each(["snow@0", "snow@-4"])("%s: a soft crunch that gets lower while the fo
   expect(part(0, 0.07)).toBeGreaterThan(1.25 * part(0.13, 0.21));
 });
 
-test.each([["dooropen", 3], ["doorshut", 4], ["glideshut", 4]])("%s: a row of separate events, not one band of noise", (name, count) => {
+test.each([["dooropen", 3], ["doorshut", 4], ["doorswing", 2], ["doorlatch", 2]])("%s: a row of separate events, not one band of noise", (name, count) => {
   for (const x of make(name)) expect(events(x, RATE).length).toBeGreaterThanOrEqual(count);
 });
 
@@ -108,6 +108,18 @@ test("a door that shuts is loudest when its leaves meet, and locks after that", 
   }
 });
 
+test("a door on hinges: the latch first and then air, a closer that only whispers, and a click after the leaves have met", () => {
+  for (const x of make("doorswing")) {
+    const part = (from: number, to: number) => x.slice(from * RATE, to * RATE);
+    expect(loudest(part(0, 0.2))).toBeGreaterThan(loudest(part(0.3, 0.7)) + 4);
+    expect(centre(part(0.05, 0.1), RATE)).toBeGreaterThan(1.2 * centre(part(0.3, 0.7), RATE));
+    // Rollers and a motor would hum on one tone while the leaf moves.
+    expect(tones(part(0.2, 0.8), RATE)).toBeLessThan(20);
+  }
+  for (const x of make("doorcloser")) expect(events(x, RATE).length).toBeLessThan(2);
+  for (const x of make("doorlatch")) expect(events(x, RATE).some((t) => t > 0.11 && t < 0.2)).toBe(true);
+});
+
 test("a murmur: nobody in it can be followed", () => {
   const [x] = make("voices") as [Float32Array];
   const plain = hiss(2 ** 18, SPEECH, seeded(3));
@@ -115,7 +127,7 @@ test("a murmur: nobody in it can be followed", () => {
   expect(unrest(x, RATE)).toBeLessThan(1.5);
 });
 
-test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "dooropen", "doorshut", "glide", "glideshut"])("%s: a phone or laptop without bass still plays it", (name) => {
+test.each(["concrete", "asphalt", "grass", "drygrass", "gravel", "deck", "tile", "ice", "wet", "slush", "snow@-1", "snow@-13", "gong", "chime", "dooropen", "doorshut", "doorswing", "doorcloser", "doorlatch"])("%s: a phone or laptop without bass still plays it", (name) => {
   const loss = make(name).map((x) => LEVEL - loudest(filter(filter(Float32Array.from(x), "high", 300), "high", 300)));
   expect(loss.reduce((sum, v) => sum + v, 0) / loss.length).toBeLessThan(6);
 });

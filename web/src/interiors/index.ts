@@ -5,11 +5,11 @@ import type { SurfaceMaterial, V3 } from "../materials/surface";
 import type { Module, World } from "../world/world";
 import { Barriers, type Barrier } from "./barriers";
 import { SHADE, type Light } from "./build";
-import { Leaves } from "./doors";
+import { Leaves, type Box } from "./doors";
 import { Lifts } from "./lifts";
 import { BRIGHT, SKY } from "./lightsheet";
 import { LAMPS } from "./looks";
-import { outside } from "./outside";
+import { doorsteps, outside } from "./outside";
 import { Floors, sight, type Door, type Plan } from "./plan";
 import { Rooms, type Wish } from "./rooms";
 import { Sheet } from "./sheet";
@@ -27,6 +27,8 @@ export interface Indoor {
   between(x1: number, z1: number, x2: number, z2: number, y: number, things?: boolean): Barrier | null;
   /** The solid walls within `reach` metres of a place, for feet at height y. */
   near(x: number, z: number, y: number, reach: number): Barrier[];
+  /** The public doors that are drawn now, and how far each is open, 0 to 1. Always the same list. */
+  readonly swings: Leaves["shown"];
 }
 
 /** From outside, rooms show only this close to a door. */
@@ -42,7 +44,7 @@ const JUMP = 8;
  */
 export async function create(world: World): Promise<Module> {
   const group = new Group();
-  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [] };
+  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [], swings: [] };
   let update: ((dt: number) => void) | null = null;
   let asked = false;
   return {
@@ -71,7 +73,9 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   const things = [...shell.blocks()];
   world.solids.push(...solidsOf(plan, things));
   const { between, near } = new Barriers(plan, things);
-  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near };
+  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
+  void fitDoors(leaves, plan);
+  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near, swings: leaves.shown };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
   for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
@@ -82,6 +86,11 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     group.add(mesh);
     world.solids.push(mesh);
   }
+  const { material: stone, geometry: before } = doorsteps(plan.doors, shell.doorsteps());
+  const steps = new Mesh(before, world.material(stone));
+  steps.receiveShadow = true;
+  group.add(steps);
+  void world.prepare(steps);
 
   let picture: V3;
   const paint = () => {
@@ -100,8 +109,6 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
 
   const lamps = LAMPS.map((colour) => [16, 8, 0].map((shift) => (((colour >> shift) & 255) / 255) ** 2.2 * BRIGHT) as unknown as V3);
   const inner = new Group();
-  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
-  void fitDoors(leaves, plan);
   group.add(inner, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();
@@ -143,10 +150,10 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
     const reach = REACH[world.tier];
     const where = sight(floors, plan.doors, world.camera.position, player.indoors, DOORSTEP);
     const inside = where === "room";
-    leaves.update(dt, player, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
+    leaves.update(dt, player, world.people, world.camera.position, reach.doors, inside ? 45 : DOORSTEP);
     const ride = lifts.update(dt, player, world.route?.steps.flatMap((step) => step.points));
     if (ride) world.teleport = ride;
-    inner.visible = where !== "street";
+    inner.visible = steps.visible = where !== "street";
     for (const { mesh, middle, seen } of skins) mesh.visible = middle.distanceTo(world.camera.position) < seen;
     const jump = Math.hypot(x - last.x, z - last.z) > JUMP;
     [last.x, last.z] = [x, z];
@@ -185,10 +192,10 @@ async function fitDoors(leaves: Leaves, { doors }: Plan): Promise<void> {
     const reply = await fetch(`${import.meta.env.BASE_URL}models/${name}.json`).catch(() => null);
     return reply?.ok && reply.headers.get("content-type")?.includes("json") ? reply.json() : null;
   };
-  const models: { id: string; low: number[]; high: number[] }[] = (await read("index")) ?? [];
+  const models: ({ id: string } & Box)[] = (await read("index")) ?? [];
   const near = models.filter(({ low, high }) => doors.some((d) => d.x > low[0]! - 2 && d.x < high[0]! + 2 && d.z > low[2]! - 2 && d.z < high[2]! + 2));
-  for (const { id } of near) {
+  for (const { id, low, high } of near) {
     const model: { doors?: [x: number, z: number, metres: number, metal?: string][] } | null = await read(id);
-    for (const [x, z, metres, metal] of model?.doors ?? []) leaves.fit(x, z, metres, metal);
+    for (const [x, z, metres, metal] of model?.doors ?? []) leaves.fit(x, z, metres, metal, { low, high });
   }
 }

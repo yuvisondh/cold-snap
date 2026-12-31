@@ -1,12 +1,16 @@
 import type { BufferGeometry } from "three/webgpu";
 import { Builder, chance, join, Spot, whole, type Surface, type UV, type V3, type XZ } from "./build";
-import type { Outside, Plan } from "./plan";
+import type { Door, Outside, Plan } from "./plan";
+import { HOLE, SILL } from "./shell";
 import { triangles } from "./solids";
 
 /** Craigie Hall's own materials: the longest of these passages leads there. No photo shows any of them. */
 const CRAIGIE: Surface = ["concrete#b3a58d", 0xb3a58d];
 const GLASS: Surface = ["glass#4e585c", 0x4e585c];
 const FLAT: Surface = ["roof#b9b2a3", 0xb9b2a3];
+/** Doorsteps, whatever the floor behind the door, and the metal under the leaves. They share one draw. */
+const STEP: Surface = ["concrete#vertex", 0xaaa69d];
+const METAL: Surface = ["concrete#vertex", 0x7b8084];
 /** Metres of floor and roof beyond the room itself. */
 const UNDER = 0.35;
 const OVER = 0.35;
@@ -29,6 +33,15 @@ const SEEN = 80;
 export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
   const bridges = outsides.filter((o) => o.wall === undefined);
   return [...skins(bridges, panes, ground), ...outsides.filter((o) => o.wall !== undefined).flatMap((o) => skins([o], [], ground).map((skin) => ({ ...skin, seen: SEEN })))];
+}
+
+/** The steps before all doors, one mesh of flat pieces. Sun, lamps, rain and snow reach them like the ground beside them. */
+export function doorsteps(doors: readonly Door[], steps: Iterable<V3[]>): Skin {
+  const build = new Builder();
+  build.open = 0.9;
+  for (const part of steps) build.polygon(STEP, part, (p) => [p[0], p[2]], 0.1, 0.17);
+  for (const { x, y, z, ax, az } of doors) new Spot(x, y, z, az, -ax).box(build, METAL, -HOLE, HOLE, 0, 0.012, SILL, 0.15, "ft", 0.1);
+  return finished(build)[0]!;
 }
 
 function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
@@ -85,6 +98,10 @@ function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x:
     s.box(build, CRAIGIE, 0, wide, high, high + 0.06, -0.03, 0.03, "fb", 0.1, 0.4);
     s.box(build, CRAIGIE, -0.1, wide + 0.1, -0.08, 0, -0.03, 0.08, "flrtb", 0.2, 0.5);
   }
+  return finished(build);
+}
+
+function finished(build: Builder): Skin[] {
   return [...build.done()].map(([material, part]) => {
     const geometry = whole(join([part]));
     // Only rooms carry their own light.

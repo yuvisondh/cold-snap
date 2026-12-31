@@ -516,17 +516,49 @@ describe("heights", () => {
     const foot = { low: -4, clear: 1.6, wall: 0.1, curb: 0 };
     expect(lying(foot, 0.2, 0, 0.3, 0)).toBeGreaterThan(0.12);
     expect(lying({ ...foot, wall: 1.6 }, 0.2, 0, 0.3, 0)).toBeLessThan(0);
+    expect(lying({ ...foot, trodden: 1 }, 0.2, 0, 0.3, 0)).toBeLessThan(0);
     expect(lying(foot, 0.2, 0, -0.2, 0)).toBeLessThan(0);
-    // A door in a plain wall, with no roof over it.
-    const door = read<(Door & { kind: string })[]>("osm/openings.json").find((d) => d.kind === "door" && [0.6, 1].every((o) => {
-      const s = heights.sample(d.x + d.ax * o, d.z + d.az * o)!;
-      return s.wall > 0.2 && s.wall < 1.1 && s.sink === 0;
-    }))!;
-    const [col, row] = [Math.floor((door.x + door.ax * 0.8) / TILE), Math.floor((door.z + door.az * 0.8) / TILE)];
-    const wallAt = (tile: Int16Array) => tile[(Math.floor((door.z + door.az * 0.8 - row * TILE) * 4) * 128 + Math.floor((door.x + door.ax * 0.8 - col * TILE) * 4)) * 4 + 2]! / UNITS;
-    expect(wallAt(tiles.make(col, row, 128))).toBeGreaterThan(-1.1);
-    const swept = new Tiles(read<CityStreets>("city/streets.json"), mapped, read<Tracks>("osm/rail.json"), [], [door]);
-    expect(wallAt(swept.make(col, row, 128))).toBeCloseTo(-1.6, 2);
+  });
+
+  test("no snow stands in the way through a door, none rises beside it, and other walls keep theirs", () => {
+    const doors = read<(Door & { kind: string; place: string })[]>("osm/openings.json").filter((d) => d.kind === "door");
+    const [bare, swept] = [[], doors].map((list) => {
+      const [city, own] = [read<CityStreets>("city/streets.json"), read<MappedStreets>("osm/streets.json")];
+      const made = new Tiles(city, own, read<Tracks>("osm/rail.json"), [], list);
+      return { tiles: made, heights: new Maker(city, own, made, frame, grid, 4).heights };
+    }) as [{ tiles: Tiles; heights: Heights }, { tiles: Tiles; heights: Heights }];
+    const faults: string[] = [];
+    for (const d of doors) {
+      let more = 0;
+      for (let out = 0; out < 4; out += 0.15) {
+        for (let side = -3; side <= 3; side += 0.15) {
+          const [x, z] = [d.x + d.ax * out + d.az * side, d.z + d.az * out - d.ax * side];
+          const [before, after] = [bare.heights.snowAt(x, z, 0.12), swept.heights.snowAt(x, z, 0.12)];
+          // The bank a plough leaves beside the road is no blown snow.
+          if (out < 1.4 && Math.abs(side) < 1.2 && after > 0.03 && after >= before + 0.001) faults.push(`${d.place} ${d.x}, ${d.z}: ${after.toFixed(2)} m of snow in the way`);
+          if (after > before + 0.03) more++;
+          const step = Math.abs(swept.heights.heightAt(x, z) - bare.heights.heightAt(x, z));
+          if (step > 0.04) faults.push(`${d.place} ${d.x}, ${d.z}: the ground moves by ${step.toFixed(2)} m`);
+        }
+      }
+      // A single point on the rim of the shovelled place may.
+      if (more > 2) faults.push(`${d.place} ${d.x}, ${d.z}: more snow than without the door at ${more} points`);
+    }
+    expect(faults).toEqual([]);
+    const squares = new Set(doors.slice(0, 40).map((d) => `${Math.floor((d.x + d.ax) / TILE)} ${Math.floor((d.z + d.az) / TILE)}`));
+    for (const square of squares) {
+      const [col, row] = square.split(" ").map(Number) as [number, number];
+      const [before, after] = [bare.tiles.make(col, row, 128), swept.tiles.make(col, row, 128)];
+      for (let i = 0; i < 128 * 128; i++) {
+        if ([0, 1, 2, 3].every((k) => before[i * 4 + k] === after[i * 4 + k])) continue;
+        const [x, z] = [col * TILE + ((i % 128) + 0.5) / 4, row * TILE + (Math.floor(i / 128) + 0.5) / 4];
+        const near = doors.some((d) => {
+          const out = (x - d.x) * d.ax + (z - d.z) * d.az;
+          return out > -0.6 && out < 1.8 && Math.abs((z - d.z) * d.ax - (x - d.x) * d.az) < d.width / 2 + 0.8;
+        });
+        if (!near) throw new Error(`changed far from any door at ${x}, ${z}`);
+      }
+    }
   });
 
   test("snow sinks around a trunk", () => {
