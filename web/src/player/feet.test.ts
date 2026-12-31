@@ -16,7 +16,7 @@ const [hx, hz, wide] = heaps.filter((h) => h[2] > 2).reduce((a, b) => (Math.hypo
 const WAYS = {
   "wide stairs up": [382.6, 778.9, 421.6, 786.5], "wide stairs down": [421.6, 786.5, 382.6, 778.9],
   "campus stairs up": [-178.2, -228.0, -178.2, -219.4], "campus stairs down": [-178.2, -219.4, -178.2, -228.0],
-  paving: [60, -20, 67, -7.9], lawn: [-60, -10, -60, 4], "lawn to path": [-20, 10, -8.6, 10],
+  paving: [60, -20, 67, -7.9], lawn: [-60, -10, -60, 4], "lawn to path": [-29, -4, -40.4, -4],
   "heap up": [hx - wide - 3.4, hz, hx + 1.2, hz], "heap down": [hx + 1.2, hz, hx - wide - 3.4, hz],
 } as const;
 const STARTS = 12;

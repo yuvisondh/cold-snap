@@ -125,7 +125,8 @@ test("walks up a ramp onto a bridge, stays on it, and passes underneath it", asy
 
 test("goes through a door, down into a tunnel under a lawn and up again, and only there", async () => {
   // A City building from x 5 to 15 without any doorway cut into it.
-  const corners = [[5, -8], [15, -8], [15, 8], [5, 8]] as const;
+  // Its corners go round to the left, as those of the City do: a wall has an inner and an outer side.
+  const corners = [[5, -8], [5, 8], [15, 8], [15, -8]] as const;
   const faces = corners.map(([x, z], i) => {
     const [nx, nz] = corners[(i + 1) % 4]!;
     return [[x, 0, z], [nx, 0, nz], [nx, 6, nz], [x, 6, z]] as [number, number, number][];

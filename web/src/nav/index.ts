@@ -15,7 +15,7 @@ import { hasReached } from "./reached";
 import { describe, type Context, type Leg } from "./words";
 
 export type { Rooms } from "./inside";
-export { openGround } from "./outside";
+export { loadFronts, openGround, type Fronts } from "./outside";
 export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
 
 /** Place id of University station, on the C-Train Red Line. */
@@ -65,7 +65,7 @@ interface End {
 export class Nav {
   readonly nodes: PathNode[];
   readonly edges: PathEdge[];
-  /** For each node, the edges that touch it (indexes into `edges`). */
+  /** For each node, the edges that lead on from it (indexes into `edges`). */
   readonly near: number[][];
   private readonly doors: Map<string, Entrance[]>;
   private readonly inside = new Map<string, Set<number>>();
@@ -86,8 +86,7 @@ export class Nav {
     this.edges = file.edges;
     this.near = file.nodes.map(() => []);
     file.edges.forEach((e, i) => {
-      this.near[e.a]!.push(i);
-      this.near[e.b]!.push(i);
+      if (!e.shut) this.near[e.a]!.push(i), this.near[e.b]!.push(i);
       if (e.in) {
         if (!this.inside.has(e.in)) this.inside.set(e.in, new Set());
         this.inside.get(e.in)!.add(e.a).add(e.b);
@@ -101,7 +100,7 @@ export class Nav {
     this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator");
     this.unroofed = this.edges.filter((e) => e.in === undefined && !e.shut);
     this.exits = [...this.doors].flatMap(([place, doors]) => doors.flatMap((door) => {
-      const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined && !e.shut);
+      const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined);
       return edge && door.kind !== "inside" ? [{ door, edge, place }] : [];
     }));
   }
@@ -216,7 +215,7 @@ export class Nav {
   private ends(spot: Spot, options: Rules, weight: number): End[] {
     if (typeof spot === "object") return this.endsNear(spot, options);
     const doors = this.entrances(spot);
-    const open = doors.some((d) => !d.private) ? doors.filter((d) => !d.private) : doors;
+    const open = [doors.filter((d) => !d.private && !d.closed), doors.filter((d) => !d.private), doors].find((some) => some.length)!;
     const middle = this.middle(spot);
     return [...new Set([...open.map((d) => d.node), ...(this.inside.get(spot) ?? [])])].map((node) => {
       const n = this.nodes[node]!;

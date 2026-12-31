@@ -1,4 +1,5 @@
 """Street things must stand clear of buildings, roads and walking routes."""
+import functools
 import json
 import sys
 from pathlib import Path
@@ -111,6 +112,41 @@ def test_curbs_drop_at_crossings():
     lowered = sum(1 for c in MAPPED["curbs"] if min(c[2::3]) < 0.2)
     assert len(MAPPED["curbs"]) > 400 and lowered > 100
     assert all(0 <= v <= 1 for c in MAPPED["curbs"] for v in c[2::3])
+
+
+def curb_pieces():
+    """Every straight piece of a curb, with its share of the full height at both ends."""
+    rows = [(c[i:i + 2], c[i + 3:i + 5], c[i + 2], c[i + 5]) for c in MAPPED["curbs"] for i in range(0, len(c) - 3, 3)]
+    return [LineString([a, b]) for a, b, _, _ in rows if a != b], [(f, g) for a, b, f, g in rows if a != b]
+
+
+def test_no_curb_stands_across_a_mapped_road():
+    """Cars and wheelchairs roll through. Only aisles whose line cuts the corner of an island of lawn may meet a curb."""
+    pieces, shares = curb_pieces()
+    tree, clear, nodes, wrong = STRtree(pieces), area("clear"), PATHS["nodes"], []
+    for e in PATHS["edges"]:
+        if e["on"] not in ("road", "parking") or e["kind"] == "indoor" or e.get("layer"):
+            continue
+        a, b = nodes[e["a"]], nodes[e["b"]]
+        points = [(a["x"], a["z"]), *map(tuple, e.get("pts", [])), (b["x"], b["z"])]
+        for part in (LineString(pair) for pair in zip(points, points[1:]) if pair[0] != pair[1]):
+            for i in tree.query(part, "crosses"):
+                (ax, az), (bx, bz) = pieces[i].coords
+                (px, pz), (qx, qz) = part.coords
+                turn = abs((bx - ax) * (qz - pz) - (bz - az) * (qx - px)) / pieces[i].length / part.length
+                spot = pieces[i].intersection(part)
+                share = np.interp(pieces[i].project(spot), [0, pieces[i].length], shares[i])
+                lawn = not all(contains_xy(clear, spot.x + s * (qx - px) / part.length, spot.y + s * (qz - pz) / part.length) for s in (-1, 1))
+                if turn > 0.55 and share > 0.2 and not (e["on"] == "parking" and lawn):
+                    wrong.append((round(spot.x, 1), round(spot.y, 1), e["on"]))
+    assert not wrong, (len(wrong), wrong[:8])
+
+
+def test_curbs_stand_beside_strips_of_lawn():
+    """A strip of lawn between a road and a parking lot is no driveway."""
+    pieces, shares = curb_pieces()
+    i = STRtree(pieces).nearest(Point(-346.7, -203))
+    assert pieces[i].distance(Point(-346.7, -203)) < 1 and min(shares[i]) == 1
 
 
 def test_cut_outs_lie_inside_buildings(built):
@@ -244,12 +280,19 @@ def test_no_public_door_opens_onto_the_wall_of_a_ramp():
     assert not met, met
 
 
-def ground_at(x, z):
-    """Height of the bare ground as the page smooths it (web/src/streets/heights.ts), with the lifted points."""
+@functools.cache
+def grid_points():
+    """The City's heights with the lifted points."""
     meta = json.loads((DATA / "city" / "terrain.json").read_text())
     grid = np.fromfile(DATA / "city" / "terrain.bin", "<u2").reshape(meta["rows"], meta["cols"]) * meta["scale"] + meta["base"]
     for i, y in MAPPED["lift"]:
         grid.flat[i] = y
+    return meta, grid
+
+
+def ground_at(x, z):
+    """Height of the bare ground as the page smooths it (web/src/streets/heights.ts), with the lifted points."""
+    meta, grid = grid_points()
     u, v = (x - meta["x"]) / meta["cell"], (z - meta["z"]) / meta["cell"]
     c, r = np.floor(u).astype(int), np.floor(v).astype(int)
     part = lambda t: [(1 - t) ** 3 / 6, (3 * t**3 - 6 * t * t + 4) / 6, (-3 * t**3 + 3 * t * t + 3 * t + 1) / 6, t**3 / 6]  # noqa: E731
@@ -339,6 +382,135 @@ def test_flights_end_on_ground_that_people_can_walk():
             if abs(slope) > 0.4:
                 steep.append((*end.round(1).tolist(), round(slope, 2)))
     assert not steep
+
+
+def walk_lines(kind="outdoor", on=None):
+    """Lines that people walk: from node to node."""
+    for e in PATHS["edges"]:
+        if e["kind"] == kind and on in (None, e["on"]):
+            a, b = (PATHS["nodes"][e[k]] for k in "ab")
+            yield LineString([(a["x"], a["z"]), *e.get("pts", []), (b["x"], b["z"])])
+
+
+def test_steps_begin_beside_the_walk_that_passes_their_foot():
+    """The map draws steps up to the middle of that walk: the first riser once stood there at 14 places, across every step-free route."""
+    walks = list(walk_lines())
+    tree = STRtree(walks)
+    across = []
+    for i, s in enumerate(MAPPED["steps"]):
+        points = np.array(s["p"]).reshape(-1, 2)
+        if ground_at(*points[0]) > ground_at(*points[-1]):
+            points = points[::-1]
+        if LineString(points).length < 3:
+            continue  # Two short flights of the kinesiology complex fill all there is between two walks.
+        way = (points[1] - points[0]) / np.hypot(*(points[1] - points[0]))
+        for k in tree.query(Point(points[0]).buffer(0.9), predicate="intersects"):
+            near = walks[k].intersection(Point(points[0]).buffer(0.9))
+            if near.length < 0.5:
+                continue
+            a, b = np.array(near.coords[0]), np.array(near.coords[-1])
+            if abs((b - a) @ way) / np.hypot(*(b - a)) < 0.7:
+                across.append((i, *points[0].round(1).tolist()))
+    assert not across
+
+
+def test_the_bridge_between_the_ponds_is_even():
+    """The survey has the water there: its slope was 20 %, and 16 % with the banks of the ponds."""
+    water = union_all([Polygon(np.reshape(p["p"], (-1, 2))) for p in MAPPED["pools"]])
+    spans = [line for line in walk_lines(on="bridge") if line.distance(water) < 3]
+    assert len(spans) == 1
+    x, z = np.array([spans[0].interpolate(s).coords[0] for s in np.arange(0, spans[0].length, 0.25)]).T
+    y = ground_at(x, z)
+    assert np.abs(y[8:] - y[:-8]).max() / 2 < 0.05
+
+
+def test_the_ground_beside_the_plaza_of_murray_fraser_hall_comes_up_to_its_rim():
+    """No step across the walks that lead onto it: 12 cm once, at (103, 122)."""
+    outline, floor = fetch_streets.plaza()
+    steps = []
+    for line in walk_lines():
+        cut = line.intersection(outline.boundary)
+        for p in getattr(cut, "geoms", [cut] if not cut.is_empty else []):
+            low = float(floor(p.x, p.y) - ground_at(np.array(p.x), np.array(p.y)))
+            if 0.07 < low < 0.3:
+                steps.append((round(p.x, 1), round(p.y, 1), round(low, 2)))
+    assert not steps
+
+
+def test_no_hump_stands_on_paving_where_the_survey_met_a_gate():
+    """At (42, 158) a lift gate made a heap of 1.1 m on the flat square, and something like it two smaller ones elsewhere."""
+    for x, z in ((42, 158), (-1034, 608), (58, -622)):
+        around = [ground_at(np.array(x + dx), np.array(z + dz)) for dx, dz in ((-6, 0), (6, 0), (0, -6), (0, 6))]
+        assert ground_at(np.array(x), np.array(z)) - max(around) < 0.1, (x, z)
+
+
+def drawn_at(x, z):
+    """Height of the ground with the floors of the ways cut into it, as `Ramps.depth` in web/src/streets/ramps.ts, run-outs left out."""
+    y = float(ground_at(np.array(x), np.array(z)))
+    for r in MAPPED["ramps"]:
+        line = LineString(np.reshape(r["p"], (-1, 2)))
+        s, half = line.project(Point(x, z)), r["w"] / 2
+        if line.distance(Point(x, z)) > half or not 0 < s < line.length:
+            continue
+        stops = [line.project(Point(p)) for p in np.reshape(r["p"], (-1, 2))]
+        f, left, right = (float(np.interp(s, stops, r[k])) for k in "flr")
+        (px, pz), (dx, dz) = fetch_streets.along(line, s)
+        t = ((x - px) * dz - (z - pz) * dx + half) / r["w"]
+        side = lambda rim: f + (rim - f if rim - f < 0.4 else max(1.2 - 2 * (rim - f), 0))  # noqa: B023, E731
+        y = min(y, side(right) + (side(left) - side(right)) * t)
+    return y
+
+
+def test_ways_open_on_one_side_run_level_into_the_ground_beside_them():
+    """A wall on one side lifted the smoothed ground on the other by up to 0.34 m: a ridge along the open edge, and a crest of 1.3 m on
+    the walk below the engineering blocks at (-184, -209)."""
+    ridges, count = [], 0
+    for i, r in enumerate(MAPPED["ramps"]):
+        at = np.reshape(r["p"], (-1, 2))
+        walls = [max(np.array(r[k]) - r["f"]) > 0.4 for k in "lr"]
+        if all(walls) or "track" in r:
+            continue
+        count += 1
+        side = 1 if walls[1] else -1
+        for a, b in zip(at[1:-2], at[2:-1]):
+            way = (b - a) / np.hypot(*(b - a))
+            left = np.array([way[1], -way[0]]) * side
+            for m in np.arange(0, np.hypot(*(b - a)), 1):
+                y = [drawn_at(*(a + way * m + left * (r["w"] / 2 + o))) for o in (-2, -1, -0.1, 0.1, 1, 2)]
+                hump = max(y[1:5]) - max(y[0], y[5])
+                if hump > 0.12 or abs(y[3] - y[2]) > 0.08:
+                    ridges.append((i, *(a + way * m).round(1).tolist(), round(hump, 2), round(y[3] - y[2], 2)))
+    assert count > 8
+    assert not ridges
+
+
+def test_the_terrace_at_the_west_door_of_ccit_lies_as_the_city_measured_it():
+    """From above the foot of its ramp to the door. The ground at that foot is levelled with the ramp."""
+    meta, grid = grid_points()
+    raw = np.fromfile(DATA / "city" / "terrain.bin", "<u2").reshape(grid.shape) * meta["scale"] + meta["base"]
+    x, z = meta["x"] + meta["cell"] * np.arange(meta["cols"]), meta["z"] + meta["cell"] * np.arange(meta["rows"])
+    place = np.ix_((z > -275) & (z < -265), (x > -339) & (x < -331))
+    assert np.abs(grid - raw)[place].max() < 0.01
+
+
+def test_people_can_walk_down_along_the_wall_beside_the_25_steps():
+    """It begins in a bank. The way once began 1 m below it, and nobody got back up."""
+    down = [drawn_at(-180.1, z) for z in np.arange(-201.5, -218, -0.25)]
+    assert np.abs(np.diff(down)).max() < 0.25 * 1.11  # 48 degrees, the steepest a person gets up in web/src/player/walker.ts
+
+
+def test_the_ground_climbs_to_public_doors_in_an_even_slope():
+    """From a doorstep below the sill to the ground 6 m out, unless the land itself is steeper than 1:12. It once climbed 10 % in front of
+    the south door of Science B, on the way of 160 step-free routes."""
+    low = []
+    for d in lay_ground.public_doors():
+        at = lambda out: float(ground_at(np.array(d["x"] + d["ax"] * out), np.array(d["z"] + d["az"] * out)))  # noqa: B023, E731
+        sill, far = d["y"] - 0.05, at(6)
+        if 0 < sill - far < 0.5 and d["y"] - at(0.5) < 0.3:
+            gap = max(sill + (far - sill) * out / 6 - at(out) for out in (0.5, 1, 1.5, 2))
+            if gap > 0.06:
+                low.append((d["place"], round(d["x"], 1), round(d["z"], 1), round(gap, 2)))
+    assert not low
 
 
 def test_the_ground_meets_the_sill_of_every_public_door():

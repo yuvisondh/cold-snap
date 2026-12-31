@@ -9,13 +9,15 @@ import { Follow } from "../player/route";
 import type { Walker } from "../player/walker";
 import { buildings, campus, nav, terrain } from "../player/walkers.testkit";
 import { followFloor } from "../ui/heights";
-import { openGround, STATION, type Wishes } from ".";
+import { openGround, STATION, type Fronts, type Wishes } from ".";
 import { lineOf } from "./graph";
 import { Judge, type Fault } from "./inside.testkit";
 
 /** Somebody stands anywhere in any building and asks for the way. It may use nothing but floors, doors, stairs and lifts. */
-const plan: Plan = JSON.parse(readFileSync(new URL("../../../data/osm/indoor.json", import.meta.url), "utf8"));
-const judge = new Judge(plan);
+const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../data/${path}`, import.meta.url), "utf8"));
+const plan: Plan = read("osm/indoor.json");
+const fronts: Fronts = read("campus/fronts.json");
+const judge = new Judge(plan, fronts.walls);
 const { floorAt } = judge.floors;
 const shell = new Shell(plan, judge.floors, { ground: (x, z) => terrain.heightAt(x, z), names: new Map(), simple: false, slush: () => 0 });
 const things = [...shell.blocks()];
@@ -50,7 +52,7 @@ const say = (start: Start, to: string, { cause, x, y, z, at }: Fault) =>
 let walker: Walker;
 beforeAll(async () => {
   nav.rooms = rooms;
-  nav.open = openGround(buildings, ground);
+  nav.open = openGround(buildings, ground, fronts);
   ({ walker } = await campus({ floorAt, solids: solidsOf(plan, things), interiors: true, walls: rooms }));
 }, 60000);
 
@@ -58,7 +60,7 @@ test.each<[string, number, Wishes]>([
   ["the fastest way", 8, { preferIndoor: false, stepFree: false }],
   ["the warm way", 8, { preferIndoor: true, stepFree: false }],
   ["the way without stairs", 8, { preferIndoor: false, stepFree: true }],
-])("%s from any spot inside keeps to floors, doors, stairs and lifts", { timeout: ALL ? 900000 : 110000 }, (_, gap, wishes) => {
+])("%s from any spot inside keeps to floors, doors, stairs and lifts, and through no drawn wall", { timeout: ALL ? 900000 : 110000 }, (_, gap, wishes) => {
   const wrong: string[] = [];
   let ways = 0;
   for (const [i, start] of spots(gap).entries()) for (const to of goals(i)) {
@@ -67,6 +69,8 @@ test.each<[string, number, Wishes]>([
     ways++;
     const fault = judge.faults(route, start, ground).find((f) => !OPEN.some((spot) => near(f, spot)));
     if (fault) wrong.push(say(start, to, fault));
+    const front = judge.pierced(route, ground);
+    if (front) wrong.push(`${start.place} ${start.x}, ${start.z} to ${to}: through a drawn wall at ${front.x.toFixed(1)}, ${front.z.toFixed(1)}`);
   }
   if (wrong.length) console.log(wrong.length, "of", ways, "ways:\n" + wrong.slice(0, 60).join("\n"));
   expect(ways).toBeGreaterThan(1000);
@@ -76,26 +80,45 @@ test.each<[string, number, Wishes]>([
 test("from beside any building the way goes round its corners", { timeout: 60000 }, () => {
   const beside: { x: number; y: number; z: number }[] = [];
   const { between, near } = nav.open!;
+  /** Whether drawn walls ring a spot all round, so that nobody ever stands there. */
+  const closed = (x: number, z: number) => {
+    const seen = new Set(["0,0"]);
+    const todo: [number, number][] = [[0, 0]];
+    while (todo.length) {
+      const [i, j] = todo.pop()!;
+      if (Math.hypot(i, j) > 40) return false;
+      const [ax, az] = [x + i / 2, z + j / 2];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const name = `${i + di},${j + dj}`;
+        if (seen.has(name) || between(ax, az, ax + di / 2, az + dj / 2, ground(ax, az))) continue;
+        seen.add(name);
+        todo.push([i + di, j + dj]);
+      }
+    }
+    return true;
+  };
   for (let x = -520; x <= 260; x += 9) for (let z = -330; z <= 330; z += 9) {
     const y = ground(x, z);
     if (near(x, z, y, 14).length && !near(x, z, y, 0.4).length && !footprints.some((ring) => contains([ring], x, z))) beside.push({ x, y, z });
   }
   const wrong: string[] = [];
+  const ringed: string[] = [];
   for (const start of beside) {
     const { distance } = nav["closestEdge"](start, { preferIndoor: false, stepFree: false });
     let walked = 0;
     let last = start;
     for (const p of nav.route(start, "ENA", { preferIndoor: false, stepFree: false }, ground)!.steps.flatMap((s) => s.points)) {
       if (walked > distance - 0.3) break;
-      if (between(last.x, last.z, p.x, p.z, last.y)) { wrong.push(`${start.x}, ${start.z} at ${last.x.toFixed(1)}, ${last.z.toFixed(1)}`); break; }
+      if (between(last.x, last.z, p.x, p.z, last.y)) { (closed(start.x, start.z) ? ringed : wrong).push(`${start.x}, ${start.z} at ${last.x.toFixed(1)}, ${last.z.toFixed(1)}`); break; }
       walked += Math.hypot(p.x - last.x, p.z - last.z);
       last = p;
     }
   }
   console.log(wrong.length, "of", beside.length, "spots beside buildings begin through a wall:", wrong.join("; "));
   expect(beside.length).toBeGreaterThan(1000);
-  // A niche behind the Arts Building that no path leads to.
-  expect(wrong.length).toBeLessThanOrEqual(1);
+  expect(wrong).toEqual([]);
+  // The glass gallery of the Spo'pi Solar House.
+  expect(ringed.map((spot) => spot.split(" at ")[0])).toEqual(["-313, -195"]);
 });
 
 test("a person can really walk along every line of the map inside, both ways", { timeout: 150000 }, () => {

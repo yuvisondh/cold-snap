@@ -1,5 +1,6 @@
 import { CAMPUS } from "../world/world";
 import type { Obstacles } from "./obstacles";
+import { Search } from "./put";
 
 /** Size of a person. The sweep shape floats above low steps, so curbs and stairs never catch it. */
 // Kept out of obstacles.ts, which brings the large physics engine with it and is loaded later.
@@ -29,7 +30,7 @@ export const STAND: Input = { angle: 0, push: 0, pace: 1, jump: false };
 /** The middle of a vehicle, metres, m/s and compass degrees. */
 export interface Vehicle { x: number; y: number; z: number; heading: number; length: number; width: number; speed: number }
 /** An indoor wall and the height of its foot at both ends. */
-interface RoomWall { x1: number; z1: number; y1: number; x2: number; z2: number; y2: number }
+export interface RoomWall { x1: number; z1: number; y1: number; x2: number; z2: number; y2: number }
 
 export interface Footing {
   /** The ground with everything on it that carries a person, ploughed heaps included. */
@@ -55,6 +56,10 @@ export interface Footing {
   traffic?(): readonly Vehicle[];
   /** Whether somebody outside every modelled interior is still under a roof. */
   roofedAt(x: number, z: number): boolean;
+  /** Whether somebody who stands here at height y would be in or below a building, not on top of it. */
+  coveredAt?(x: number, y: number, z: number): boolean;
+  /** Open ground before the nearest doors. */
+  doorsNear?(x: number, z: number): { x: number; z: number }[];
 }
 
 /** Set by the game: how fast the person can go (0 to 1) and whether they can sprint. */
@@ -116,6 +121,8 @@ export class Walker {
   private sinceSlip = 10;
   private ticks = 0;
   private safe = { x: 0, y: 0, z: 0 };
+  /** Where the person was put down last. */
+  private put = { x: 0, z: 0 };
   private readonly moved = { x: 0, y: 0, z: 0 };
 
   constructor(private readonly obstacles: Obstacles, private readonly footing: Footing) {}
@@ -126,9 +133,10 @@ export class Walker {
     z = clamp(z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
     this.obstacles.reset();
     this.obstacles.finish(x, z);
-    [this.x, this.z] = this.freeSpot(x, z, y);
+    const spot = this.freeSpot(x, z, y);
+    [this.x, this.z] = spot;
     this.obstacles.finish(this.x, this.z);
-    this.y = this.standAt(this.x, this.z, y);
+    this.y = this.standAt(this.x, this.z, spot[2]);
     this.vx = this.vy = this.vz = this.speed = this.stumble = this.air = 0;
     this.leanSide = this.leanForward = this.slope = this.jumpAsked = this.ticks = 0;
     this.sinceSlip = 10;
@@ -136,19 +144,20 @@ export class Walker {
     this.heading = heading;
     this.lookAround();
     this.safe = { x: this.x, y: this.y, z: this.z };
+    this.put = { x: this.x, z: this.z };
     this.teleported = true;
   }
 
   /**
-   * Call when the rooms are there, which can be after the person. Who was put down in a building that had no floors yet stands
-   * on the ground under or above them, where no indoor wall would stop them. `asked` is where they were meant to be.
+   * Call when the rooms are there, which can be after the person. Who was meant to be in a building that had no floors yet stands
+   * before its door, or on the ground under or above them. `asked` is where they were meant to be.
    */
   roomsOpened(asked: { x: number; z: number; y?: number } | null): void {
     const { floorAt } = this.footing;
     const { x, y, z } = this;
     this.teleported = false;
-    if (floorAt(x, z, y) !== null) return this.lookAround();
-    const stayed = asked && Math.hypot(asked.x - x, asked.z - z) < 1 ? asked : null;
+    const stayed = asked && Math.hypot(this.put.x - x, this.put.z - z) < 1 ? asked : null;
+    if (floorAt(x, z, y) !== null && (!stayed || Math.hypot(stayed.x - x, stayed.z - z) < 1)) return this.lookAround();
     // Whoever has walked on is only lifted when a floor cuts through them.
     const floor = (stayed && floorAt(stayed.x, stayed.z, stayed.y ?? this.standAt(stayed.x, stayed.z))) ?? floorAt(x, z, y + 1.3);
     if (floor !== null) this.place(stayed?.x ?? x, stayed?.z ?? z, this.heading, floor);
@@ -300,9 +309,8 @@ export class Walker {
     [moved.x, moved.z] = [toX - x, toZ - z];
   }
 
-  /** Outdoors some paths lead below a room, whose floor is then higher than anybody can step. */
-  private stops({ y1, y2 }: RoomWall): boolean {
-    return this.obstacles.indoors || Math.min(y1, y2) <= this.y + ABOVE;
+  private stops(wall: RoomWall): boolean {
+    return this.obstacles.indoors || inTheWay(wall, this.y);
   }
 
   private crosses(dx: number, dz: number): boolean {
@@ -421,10 +429,28 @@ export class Walker {
     return Math.max(ground, this.obstacles.deckUnder(x, y ?? ground, z, 1), over);
   }
 
-  private freeSpot(x: number, z: number, y?: number): [number, number] {
+  /**
+   * The nearest place to stand for somebody meant to be here. Whoever belongs in a room is only put behind its wall when there is
+   * no place in it. Whoever belongs outdoors stays there, on the same level and with a way out, or else comes to the nearest door.
+   * `y` is passed on for `standAt`.
+   */
+  private freeSpot(x: number, z: number, y?: number): [x: number, z: number, y?: number] {
     const { footing, obstacles } = this;
-    const level = y ?? footing.heightAt(x, z);
-    // Who belongs in a room is only put behind its wall when there is no place in it.
+    const level = this.standAt(x, z, y);
+    if (footing.floorAt(x, z, level) === null) {
+      const search = (from?: number) => new Search(obstacles, footing, x, z).nearest(this.standAt(x, z, from), (px, pz) => this.standAt(px, pz, from), from !== undefined);
+      const place = search(y);
+      if (place) return [...place, y];
+      // Up on a bridge nobody gets away: below it then.
+      const ground = footing.heightAt(x, z);
+      const below = level > ground + PERSON.step ? search(ground) : null;
+      if (below) return [...below, ground];
+      for (const door of footing.doorsNear?.(x, z) ?? []) {
+        const before = new Search(obstacles, footing, door.x, door.z).nearest(this.standAt(door.x, door.z), (px, pz) => this.standAt(px, pz), false);
+        if (before) return before;
+      }
+      obstacles.finish(x, z);
+    }
     for (const sameRoom of footing.floorAt(x, z, level) === null ? [false] : [true, false]) {
       for (let ring = 0; ring <= 24; ring++) {
         for (let i = 0; i < (ring ? 12 : 1); i++) {
@@ -433,12 +459,17 @@ export class Walker {
           if (sameRoom && (footing.floorAt(px, pz, level) === null || footing.wallBetween?.(x, z, px, pz, level))) continue;
           const py = this.standAt(px, pz, y);
           obstacles.indoors = footing.floorAt(px, pz, py) !== null;
-          if (!obstacles.blocked(px, py, pz)) return [px, pz];
+          if (!obstacles.blocked(px, py, pz)) return [px, pz, y];
         }
       }
     }
-    return [x, z];
+    return [x, z, y];
   }
+}
+
+/** Whether the wall of a room stops somebody outdoors at height y. Some paths lead below a room, whose floor is then higher than anybody can step. */
+export function inTheWay({ y1, y2 }: RoomWall, y: number): boolean {
+  return Math.min(y1, y2) <= y + ABOVE;
 }
 
 /** The way to a place from the closest point of a wall. */

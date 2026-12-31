@@ -87,7 +87,7 @@ test.each([0, 0.2])("the camera stays out of the walls down a sunken way and bac
   expect(bad).toEqual([]);
 });
 
-test("a quick turn of the view half a metre beside a wall leaves the person in sight", async () => {
+test.each([0.5, 0.32])("a quick turn of the view %s m beside a wall leaves the person in sight", async (beside) => {
   const { walker, view, camera, between, obstacles } = await site(0);
   const rows: string[] = [];
   const bad: string[] = [];
@@ -99,7 +99,7 @@ test("a quick turn of the view half a metre beside a wall leaves the person in s
     walker.place(x, z, (Math.atan2(ex, -ez) * 180) / Math.PI);
     const wall = obstacles.clearance(x, walker.y + 1.2, z, -ez * side, 0, ex * side, 6, false);
     if (wall === 6) continue;
-    walker.place(x - ez * side * (wall - 0.5), z + ex * side * (wall - 0.5), walker.heading);
+    walker.place(x - ez * side * (wall - beside), z + ex * side * (wall - beside), walker.heading);
     view.snap(walker);
     let hidden = 0, jump = 0, last: Vector3 | null = null;
     for (let i = 0; i < 60 + (4 * Math.PI * 60) / speed; i++) {
@@ -113,7 +113,7 @@ test("a quick turn of the view half a metre beside a wall leaves the person in s
     rows.push(row);
     if (hidden > HIDDEN || jump > JUMP) bad.push(row);
   }
-  if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-turns.txt`, rows.join("\n"));
+  if (process.env.SAVE) writeFileSync(`${process.env.SAVE}-turns-${beside}.txt`, rows.join("\n"));
   expect(rows.length).toBeGreaterThan(9);
   expect(bad).toEqual([]);
 });

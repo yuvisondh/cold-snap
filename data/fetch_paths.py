@@ -488,8 +488,8 @@ def main():
     doors["STATION"] = {n: {"kind": "main"} for n in ways[STATION_BUILDING]["nodes"] if n in graph.at}
 
     write_paths(raw, graph, doors, buildings, station)
-    write_doors(places)
     door_lines.main()
+    write_doors(places)
     write_rail(at, ways)
     write_street(at, tags, ways)
     print(f"{len(graph.at)} nodes, {len(graph.edges)} edges {dict(collections.Counter(e['kind'] for e in graph.edges))}, "

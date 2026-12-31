@@ -77,10 +77,8 @@ test("the ramp north of CCIT is flat enough for wheels, from the path below to t
     }));
     const most = (heights: number[], over: number) => Math.max(...heights.slice(over).map((v, i) => Math.abs(v - heights[i]!)));
     expect(most(y, 40) / 2, `slope over 2 m, ${side} m aside`).toBeLessThan(LIMIT);
-    // Without its two ends nothing on it is a lip, however short.
-    expect(most(y.slice(6, 924), 2), `rise over 10 cm, ${side} m aside`).toBeLessThan(0.01);
-    // Where it meets the ground it stands 3.7 cm (below) and 4.9 cm (above) proud. To be lowered with the ramp's ends.
-    expect(most(y, 2), `lip at an end, ${side} m aside`).toBeLessThan(0.05);
+    // Nothing on it is a lip, however short, nor where it meets the paving below and the landing above.
+    expect(most(y, 2), `rise over 10 cm, ${side} m aside`).toBeLessThan(0.01);
   }
 });
 

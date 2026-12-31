@@ -20,13 +20,16 @@ export const walker = {
 };
 
 const loadNav = async () => {
-  const { loadNav: load, openGround } = await import("../nav");
+  const { loadNav: load, loadFronts, openGround } = await import("../nav");
   const nav = await load();
   const { world } = state;
   if (world) {
     // Rooms come later than the paths. With them a way from inside keeps to its floor and goes round the walls.
     nav.rooms = world.indoor;
-    nav.open ??= openGround(world.buildings, (x, z) => world.terrain.heightAt(x, z));
+    if (!nav.open) {
+      const fronts = await loadFronts();
+      nav.open ??= openGround(world.buildings, (x, z) => world.terrain.heightAt(x, z), fronts);
+    }
   }
   return nav;
 };

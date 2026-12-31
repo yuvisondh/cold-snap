@@ -63,14 +63,15 @@ const onPath = (x: number, z: number) => paths.some(([x1, z1, x2, z2]) => {
   return Math.hypot(x - x1 - ex * t, z - z1 - ez * t) < 1;
 });
 
-test("nobody runs in from outdoors through the wall of a room", async () => {
-  const { walker } = await site(0);
+/** Snow lifts the feet, and the walls that stop somebody are chosen by the height of the feet. */
+test.each([[0, 1.5, 1400], [0.2, 3, 600]])("nobody runs in from outdoors through the wall of a room, with %s m of snow", async (snow, apart, least) => {
+  const { walker } = await site(snow);
   const through: string[] = [];
   let runs = 0;
   for (const [i, x1, z1, x2, z2, kind] of plan.walls) {
     const length = Math.hypot(x2 - x1, z2 - z1);
     if (kind === Edge.Step || kind === Edge.Header || length < 0.4) continue;
-    const count = Math.max(1, Math.floor(length / 1.5));
+    const count = Math.max(1, Math.floor(length / apart));
     for (let k = 0; k < count; k++) {
       const s = (k + 0.5) / count;
       const [wx, wz] = [x1 + (x2 - x1) * s, z1 + (z2 - z1) * s];
@@ -95,7 +96,8 @@ test("nobody runs in from outdoors through the wall of a room", async () => {
       }
     }
   }
-  expect(runs).toBeGreaterThan(1400);
+  if (process.env.TELL) console.log(`RUNS ${snow} m of snow: ${runs}, through ${through.length}`);
+  expect(runs).toBeGreaterThan(least);
   expect(through).toEqual([]);
 }, 120_000);
 

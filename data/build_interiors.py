@@ -248,7 +248,8 @@ MOVED = [
     # Mapped on a corner, where half the door would hang in the air.
     ("CD", (-584.51, 224.44), (-582.5, 224.45), 180),
     ("CD", (-541.84, 217.05), (-542.2, 217.45), 135),
-    ("MTH", (313.77, 170.79), (312.04, 171.79), 150),
+    # Under the covered south corner, where the map has the entrance.
+    ("MTH", (313.77, 170.79), (311.62, 166.89), 241),
     # Guessed on a corner. The building models have their doors here.
     ("GR", (-787.85, -145.92), (-790.4, -145.9), 180),
     ("PP", (-983.33, 341.67), (-980.9, 341.7), 180),
@@ -697,11 +698,17 @@ def furnish(hall, lines):
 def open_halls(pieces, inner, lifts):
     """Adds the rooms of HALLS and turns the wide parts of level floors into rooms with a higher ceiling."""
     halls = []
+    holes = [o for o in json.loads((HERE / "osm" / "links_by_hand.json").read_text())["walls"] if "width" in o]
     for place, use, x, z, w, d, turn, h in HALLS:
         a = math.radians(turn)
         u, v = (math.cos(a) / 2, -math.sin(a) / 2), (math.sin(a) / 2, math.cos(a) / 2)
         shape = Polygon([(x + u[0] * w * s + v[0] * d * t, z + u[1] * w * s + v[1] * d * t) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         shape = shape.intersection(inner)
+        # Where a hall goes on through a hole in its own wall, it is no wider than the hole.
+        for o in holes:
+            if o["model"] == place and (o["x"] - x) * o["ax"] + (o["z"] - z) * o["az"] > 0 and shape.contains(Point(o["x"] + o["ax"], o["z"] + o["az"])):
+                beyond = [(o["x"] + o["ax"] * s, o["z"] + o["az"] * s) for s in (-0.3, 6)]
+                shape = shape.difference(strip(beyond, 6).difference(strip(beyond, o["width"] / 2 - 0.05)))
         floors = [p for p in pieces if p.y1 is None and p.shape.intersects(shape)]
         if not floors:
             raise ValueError(f"The {use} hall of {place} touches no corridor")

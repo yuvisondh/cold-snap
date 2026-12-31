@@ -1,5 +1,6 @@
 import type { Point, Route } from "../contracts";
 import { contains, Edge, Floors, heightOf, type Plan } from "../interiors/plan";
+import type { Fronts } from "./outside";
 
 /**
  * Judges a way by the drawn rooms alone. It knows nothing of the graph, so it cannot share a mistake with the search.
@@ -12,40 +13,54 @@ const STEP = 0.25;
 /** Metres from the middle of a door at which somebody may pass between rooms and the open air. */
 const SILL = 2.6;
 const HASH = 4;
+/** From the feet: walls that end lower are stepped over, those that begin higher walked under. */
+const KNEE = 0.35;
+const HEAD = 1.75;
 
 export class Judge {
   readonly floors: Floors;
   private readonly walls = new Map<string, number[]>();
+  private readonly drawn = new Map<string, number[]>();
 
-  constructor(private readonly plan: Plan) {
+  /** `fronts` are the walls that the building models draw, also those that end on the floor of a room. */
+  constructor(private readonly plan: Plan, private readonly fronts: Fronts["walls"] = []) {
     this.floors = new Floors(plan.pieces);
-    plan.walls.forEach(([, x1, z1, x2, z2, kind], i) => {
-      if (kind !== Edge.Inner && kind !== Edge.Outer) return;
-      for (let c = Math.floor(Math.min(x1, x2) / HASH); c <= Math.floor(Math.max(x1, x2) / HASH); c++) {
-        for (let r = Math.floor(Math.min(z1, z2) / HASH); r <= Math.floor(Math.max(z1, z2) / HASH); r++) {
-          const list = this.walls.get(`${c},${r}`);
-          if (list) list.push(i);
-          else this.walls.set(`${c},${r}`, [i]);
-        }
+    const file = (squares: Map<string, number[]>, i: number, x1: number, z1: number, x2: number, z2: number) => {
+      for (const square of squaresOf(x1, z1, x2, z2)) {
+        const list = squares.get(square);
+        if (list) list.push(i);
+        else squares.set(square, [i]);
       }
-    });
+    };
+    plan.walls.forEach(([, x1, z1, x2, z2, kind], i) => { if (kind === Edge.Inner || kind === Edge.Outer) file(this.walls, i, x1, z1, x2, z2); });
+    fronts.forEach(([, x1, z1, x2, z2], i) => file(this.drawn, i, x1, z1, x2, z2));
+  }
+
+  /** A place where a way goes through a wall of a building model, or null. Outdoors a way is a straight line between two points, and the ground is not: there a wall counts that is in the way at both heights. */
+  pierced(route: Route, ground: (x: number, z: number) => number): { x: number; z: number } | null {
+    let a = route.steps[0]?.points[0];
+    for (const { kind, points } of route.steps) for (const b of points) {
+      if (a) for (const square of squaresOf(a.x, a.z, b.x, b.z)) for (const i of this.drawn.get(square) ?? []) {
+        const [, x1, z1, x2, z2, low, high] = this.fronts[i]!;
+        const t = meet(a.x, a.z, b.x, b.z, x1, z1, x2, z2);
+        if (t === null) continue;
+        const [x, z, line] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.y + (b.y - a.y) * t];
+        const feet = kind === "outdoor" && Math.abs(ground(x, z) - line) < 1 ? [line, ground(x, z)] : [line];
+        if (feet.every((y) => low < y + HEAD && high > y + KNEE)) return { x, z };
+      }
+      a = b;
+    }
+    return null;
   }
 
   /** Whether a straight line at height y goes through a wall of the rooms. Openings and steps are not walls. */
   crosses(ax: number, az: number, bx: number, bz: number, y: number): boolean {
-    const seen = new Set<number>();
-    for (let c = Math.floor(Math.min(ax, bx) / HASH); c <= Math.floor(Math.max(ax, bx) / HASH); c++) {
-      for (let r = Math.floor(Math.min(az, bz) / HASH); r <= Math.floor(Math.max(az, bz) / HASH); r++) {
-        for (const i of this.walls.get(`${c},${r}`) ?? []) {
-          if (seen.has(i)) continue;
-          seen.add(i);
-          const [piece, x1, z1, x2, z2] = this.plan.walls[i]!;
-          const t = meet(ax, az, bx, bz, x1, z1, x2, z2);
-          if (t === null) continue;
-          const floor = heightOf(this.plan.pieces[piece]!, ax + (bx - ax) * t, az + (bz - az) * t);
-          if (Math.abs(floor - y) < 1) return true;
-        }
-      }
+    for (const square of squaresOf(ax, az, bx, bz)) for (const i of this.walls.get(square) ?? []) {
+      const [piece, x1, z1, x2, z2] = this.plan.walls[i]!;
+      const t = meet(ax, az, bx, bz, x1, z1, x2, z2);
+      if (t === null) continue;
+      const floor = heightOf(this.plan.pieces[piece]!, ax + (bx - ax) * t, az + (bz - az) * t);
+      if (Math.abs(floor - y) < 1) return true;
     }
     return false;
   }
@@ -136,6 +151,13 @@ export class Judge {
 
 /** Name of a square on its floor. Floors lie further than 2 m apart. */
 export const squareOf = (x: number, y: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)},${Math.round(y / 2)}`;
+
+/** The squares of the map that a line may lie in. */
+function* squaresOf(ax: number, az: number, bx: number, bz: number): Generator<string> {
+  for (let c = Math.floor(Math.min(ax, bx) / HASH); c <= Math.floor(Math.max(ax, bx) / HASH); c++) {
+    for (let r = Math.floor(Math.min(az, bz) / HASH); r <= Math.floor(Math.max(az, bz) / HASH); r++) yield `${c},${r}`;
+  }
+}
 
 /** How far along a to b it meets the other line, 0 to 1, or null. */
 function meet(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): number | null {
