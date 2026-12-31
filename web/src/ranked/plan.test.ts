@@ -61,6 +61,13 @@ describe("putting days together", () => {
     expect(slowly).toEqual(once);
   });
 
+  test("lists come in the order of their numbers, also above 99", async () => {
+    // The first list of each type is 97 to 102, the second 103 to 108, the third 109 to 114.
+    const lists = some(3).map((question, n) => ({ ...question, list: `${97 + (n % 3) * 6 + Math.floor(n / 3)}-zq` }));
+    const { plans } = await planAhead(memoryStore(), lists, MONDAY, 3);
+    expect(plans.map(({ questions }) => numbers(questions))).toEqual([97, 103, 109].map((first) => [0, 1, 2, 3, 4, 5].map((n) => first + n)));
+  });
+
   test("lists that must not meet never do, and that costs no day while there is another way", async () => {
     // Every Nature list may only meet one Making list.
     const lists = some(4), apart = [1, 2, 3, 4].flatMap((nature) => [5, 6, 7, 8].filter((making) => making + nature !== 9).map((making) => [nature, making]));

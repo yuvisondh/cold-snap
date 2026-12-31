@@ -359,6 +359,8 @@ export function weekdays(from: Day, many: number): Day[] {
 }
 
 const numberOf = ({ list }: Question): number => Number.parseInt(list, 10);
+/** Lists in the order of their numbers: 100 comes after 99, which plain text would turn round. */
+const byNumber = (a: Question, b: Question): number => a.list.localeCompare(b.list, "en", { numeric: true });
 /** Whether two lists stand in one line of `apart`: numbers of lists that never share a day, at most one of a line. */
 const clash = (apart: number[][], one: Question, two: Question): boolean => apart.some((line) => line.includes(numberOf(one)) && line.includes(numberOf(two)));
 
@@ -379,13 +381,13 @@ function wrongWith(questions: Question[], apart: number[][] = []): string | null
  */
 function sorted(lists: Question[], apart: number[][]): { sets: Map<string, Question[]>; pool: Question[]; broken: string[] } {
   const sets = new Map<string, Question[]>(), broken: string[] = [];
-  const byName = lists.toSorted((a, b) => (a.list < b.list ? -1 : 1));
-  for (const [word, set] of Map.groupBy(byName.filter(({ day }) => day), ({ day }) => day)) {
+  const inOrder = lists.toSorted(byNumber);
+  for (const [word, set] of Map.groupBy(inOrder.filter(({ day }) => day), ({ day }) => day)) {
     const wrong = wrongWith(set, apart);
     if (wrong) broken.push(`${word}: ${wrong}`);
     else sets.set(word, set);
   }
-  return { sets, pool: byName.filter(({ day }) => !sets.has(day)), broken: broken.sort() };
+  return { sets, pool: inOrder.filter(({ day }) => !sets.has(day)), broken: broken.sort() };
 }
 
 /** When each list was or will be played, oldest first. */
@@ -431,12 +433,12 @@ export async function planAhead(store: Store, lists: Question[], from: Day, many
     const rank = ([name, set]: [string, Question[]]) => `${olds(set)} ${set.map(last).sort().at(-1)} ${name === word ? 0 : name === "spare" ? 1 : 2} ${name}`;
     let best = sets.get(day) ?? [...sets].filter(([name, set]) => !isDay(name) && set.every(free)).sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0]?.[1];
     if (!best || (best !== sets.get(day) && olds(best))) {
-      const rows = Object.keys(TYPES).map((type) => pool.filter((question) => question.type === type && free(question)).sort((a, b) => (`${last(a)} ${a.list}` < `${last(b)} ${b.list}` ? -1 : 1)));
+      const rows = Object.keys(TYPES).map((type) => pool.filter((question) => question.type === type && free(question)).sort((a, b) => (last(a) === last(b) ? byNumber(a, b) : last(a) < last(b) ? -1 : 1)));
       // The type with the fewest new lists chooses first.
       rows.sort((a, b) => a.length - olds(a) - (b.length - olds(b)));
       for (let again = 0; again < (best ? olds(best) : rows.length + 1); again++) {
         const mixed = pick(rows, (one, two) => barred(one, two) || alike(one, two), old, again) ?? pick(rows, barred, old, again);
-        if (mixed) { best = mixed.sort((a, b) => (a.list < b.list ? -1 : 1)); break; }
+        if (mixed) { best = mixed.sort(byNumber); break; }
       }
     }
     if (!best) { missing.push(day); continue; }
