@@ -32,9 +32,10 @@ OVERHANGS = [
     ([(82.7, 117.1), (87.5, 117.3), (87.3, 121.4), (82.5, 121.3)], -2.52),
     ([(107.2, 103.9), (109.6, 101.2), (113.4, 104.7), (111.0, 107.4)], -2.5),
 ]
-# Open ground that find_porches.py leaves out, because it is narrower than any gap people walk through.
+# Open ground that find_porches.py leaves out, because the gap that leads there is narrower than those people walk through.
 SLOTS = [
     [(-225.2, -237.47), (-219.6, -237.47), (-219.6, -235.6), (-225.2, -235.6)],  # between Engineering and ICT, beside the south door
+    [(-451.8, 304.3), (-450.3, 306.9), (-454.3, 309.1), (-455.7, 306.6)],  # behind the panes before the north door of the Olympic Oval
 ]
 HARD = ("road", "paved", "sidewalk", "concrete", "path")
 STRIP = 0.9  # metres; the narrowest boulevard between a curb and a walk is wider

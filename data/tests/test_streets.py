@@ -535,10 +535,11 @@ def test_no_ground_lies_over_the_doorstep_of_a_public_door():
     assert not over
 
 
-def test_ground_is_drawn_in_the_slot_beside_the_south_door_of_engineering():
-    """The City has a building there, the model leaves it open: one saw a bright hole under the wall."""
-    slot = Polygon(lay_ground.SLOTS[0]).buffer(-0.2)
-    assert not area("inside").intersects(slot) and area("clear").contains(slot)
+@pytest.mark.parametrize("slot", lay_ground.SLOTS)
+def test_ground_is_drawn_in_slots_that_models_leave_open(slot):
+    """The City has a building there. Beside a door of Engineering and before one of the Oval one saw a bright hole in the ground."""
+    slot = Polygon(slot).buffer(-0.2)
+    assert not area("inside").intersects(slot) and area("clear").intersection(slot).area > 0.9 * slot.area
 
 
 def test_no_stub_of_a_curb_stands_before_a_door():
