@@ -131,6 +131,7 @@ def _jambs(faces, levels, o, depth):
     or a niche narrower than the hole, leaves a slit there that one can look into. `levels` closes some of it already."""
     out, side, sill, head = [], o["width"] / 2, o["y"], o["y"] + o["height"]
     there = [_corners(f, o) for f in levels]
+    right = np.array([o["az"], 0, -o["ax"]])
     for axis, limit, along, start, stop in ((0, -side, 2, sill, head), (0, side, 2, sill, head), (2, head, 0, -side, side)):
         edges, covered = [], []
         for face in faces:
@@ -150,7 +151,10 @@ def _jambs(faces, levels, o, depth):
                 if any(all(abs(c[axis] - limit) < 1e-4 for c in ring) and inside([(c[1], c[along]) for c in ring], *middle) for ring in there):
                     continue
                 # A centimetre behind the walls of our room, which reach out to the door's place, and to the back of the frame.
-                outwards = np.array([o["az"], 0, -o["ax"]]) * math.copysign(1, limit) if axis == 0 else np.array([0, 1, 0])
+                outwards, onwards = (right * math.copysign(1, limit), np.array([0, 1, 0])) if axis == 0 else (np.array([0, 1, 0]), right)
+                # So that far over the end as well, where a side and the head meet.
+                p[3:6] -= onwards * (0.01 if axis == 2 and low < start + 1e-4 else 0)
+                q[3:6] += onwards * (0.01 if high > stop - 1e-4 else 0)
                 back = depth + (0.14 if gap > 0 else 0)
                 far = [(p, 0), (q, 0), (q, q[1] + back), (p, p[1] + back)]
                 points = [tuple(c[3:6] + outwards * 0.01 - np.array([o["ax"], 0, o["az"]]) * d) for c, d in far]
