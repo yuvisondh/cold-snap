@@ -66,8 +66,8 @@ export const strip = (route: Route): HTMLElement =>
     ...route.steps.map((s) => h("i", { class: s.kind, style: `--share:${Math.max(1, s.seconds)}` })));
 
 /** What to know about a way before setting off: what staying warm costs, and what a step-free way cannot promise. */
-export const caveats = ({ steps, curbs }: Route, longer = 0): string =>
-  [longer > 0 && `${longer} min longer to stay warm.`, steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
+export const caveats = ({ steps, curbs, doorstep }: Route, longer = 0): string =>
+  [longer > 0 && `${longer} min longer to stay warm.`, steps.some((s) => s.steep) && "Steep part.", doorstep && "Step at the door.", curbs && "Curbs not checked."].filter(Boolean).join(" ");
 export const caveat = (route: Route, longer = 0): HTMLElement | false => caveats(route, longer) !== "" && h("p", { class: "quiet" }, caveats(route, longer));
 /** Where the rooms are is not known yet. */
 const DOOR = "The way ends at the building.";

@@ -32,7 +32,7 @@ beforeAll(() => {
   Object.assign(globalThis, { history: { replaceState: () => {} }, location: { pathname: "/", search: "" } });
 });
 
-const HINTS = /Steep part|Curbs not checked/;
+const HINTS = /Steep part|Step at the door|Curbs not checked/;
 const text = (face: unknown) => ((face as Face | null)?.body as unknown as Tag | undefined)?.textContent ?? "";
 
 /** The first panel, the sheet behind it and the words for a screen reader, on the way from the station. */
@@ -57,6 +57,12 @@ test("a step-free way says at once what it cannot promise, in all three places",
   // Before the button that sets off, not behind it.
   expect(panel.indexOf("Steep part.")).toBeLessThan(panel.indexOf("Go"));
   expect(sheet.indexOf("Steep part.")).toBeLessThan(sheet.indexOf("Go"));
+});
+
+test("a way to a building whose doors all have a step says so in all three places", async () => {
+  const { route, panel, sheet, said } = await ways("GR", true);
+  expect(route.doorstep).toBe(true);
+  for (const words of [panel, sheet, said]) expect(words).toContain("Step at the door.");
 });
 
 test("a step that is steep and not checked on site says both", async () => {

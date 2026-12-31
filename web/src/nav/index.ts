@@ -42,6 +42,8 @@ const COLD = 4;
 const ROAD = 1.25;
 /** Seconds that a metre of a steep part counts for in a step-free walk with no way round all of them. */
 const STEEP = 10;
+/** Seconds that a step at a door counts for in a step-free walk: a level door of the same building is never further than that. */
+const STEP = 300;
 
 const places = new Map((placesFile as Place[]).map((p) => [p.id, p]));
 
@@ -78,6 +80,8 @@ export class Nav {
   private readonly unroofed: PathEdge[];
   private ground: ((x: number, z: number) => number) | undefined;
   private readonly exits: Exit[];
+  /** Nodes of doors with a step before them. */
+  private readonly high: Set<number>;
   /** Where the last person in a room could go first: one is asked about many places in a row. */
   private lastLeads = { key: "", found: [] as Lead[] };
 
@@ -96,6 +100,7 @@ export class Nav {
       [id, entrances.map(({ door, ...d }) => ({
         ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z, ...(door && { wall: [door[0], door[1]] as [number, number], facing: door[2] }),
       }))]));
+    this.high = new Set([...this.doors.values()].flatMap((doors) => doors.filter((d) => d.step).map((d) => d.node)));
     this.indoors = new IndoorMap(this.nodes, this.edges);
     this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator");
     this.unroofed = this.edges.filter((e) => e.in === undefined && !e.shut);
@@ -127,16 +132,32 @@ export class Nav {
   route(from: Spot, to: Spot, options: Wishes, heightAt?: (x: number, z: number) => number): Route | null {
     if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
     this.ground = heightAt;
-    const best = options.stepFree
-      ? this.walk(from, to, { ...options, steep: Infinity }) ?? this.walk(from, to, { ...options, steep: STEEP })
-      : this.walk(from, to, { ...options, steep: 0 });
+    const best = options.stepFree ? this.rolled(from, to, options) : this.walk(from, to, { ...options, steep: 0 });
     if (!best) return null;
     const route = describe(best, this.context(from, to, options.stepFree, heightAt));
+    if (options.stepFree && this.steps(best, from, to)) route.doorstep = true;
     const first = best[0]!;
     const last = best.at(-1)!;
     if (this.isGuess(from, first.forward ? first.edge.a : first.edge.b)) route.steps[0]!.unsure = true;
     if (this.isGuess(to, last.forward ? last.edge.b : last.edge.a)) route.steps.at(-1)!.unsure = true;
     return route;
+  }
+
+  /** The best way for wheels: level doors first, then no steep parts. */
+  private rolled(from: Spot, to: Spot, options: Wishes): Leg[] | null {
+    const flat = this.walk(from, to, { ...options, steep: Infinity });
+    const steps = flat ? this.steps(flat, from, to) : Infinity;
+    if (!steps) return flat;
+    const other = this.walk(from, to, { ...options, steep: STEEP });
+    return other && this.steps(other, from, to) < steps ? other : flat;
+  }
+
+  /** How many doors with a step before them a way goes through. Who walks past one outside does not count. */
+  private steps(legs: Leg[], from: Spot, to: Spot): number {
+    const isHigh = ([x, z]: XZ) => [...this.high].some((n) => Math.hypot(this.nodes[n]!.x - x, this.nodes[n]!.z - z) < 0.01);
+    const outside = legs.map(({ edge }) => edge.in === undefined);
+    const through = legs.filter(({ line }, i) => i > 0 && outside[i] !== outside[i - 1] && isHigh(line[0]!)).length;
+    return through + +(typeof from === "string" && outside[0]! && isHigh(legs[0]!.line[0]!)) + +(typeof to === "string" && outside.at(-1)! && isHigh(legs.at(-1)!.line.at(-1)!));
   }
 
   private walk(from: Spot, to: Spot, options: Rules): Leg[] | null {
@@ -219,7 +240,7 @@ export class Nav {
     const middle = this.middle(spot);
     return [...new Set([...open.map((d) => d.node), ...(this.inside.get(spot) ?? [])])].map((node) => {
       const n = this.nodes[node]!;
-      return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK, legs: [] };
+      return { node, cost: (weight * Math.hypot(n.x - middle.x, n.z - middle.z)) / WALK + (options.stepFree && this.high.has(node) ? STEP : 0), legs: [] };
     });
   }
 
@@ -376,7 +397,7 @@ export class Nav {
   private cost(e: PathEdge, options: Rules): number {
     if (e.on === "elevator") return ELEVATOR;
     const seconds = e.m / pace(e, weighed(options)) + (e.steep ? this.climb(e, lineOf(this.nodes, e), options) : 0);
-    if (e.in !== undefined) return seconds;
+    if (e.in !== undefined) return seconds + (options.stepFree ? STEP * (+this.high.has(e.a) + +this.high.has(e.b)) : 0);
     return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
   }
 }

@@ -60,6 +60,8 @@ export interface Entrance {
   guess?: boolean;
   /** The building model has no way in here. */
   closed?: boolean;
+  /** Whole centimetres from the doorstep down to the ground as drawn, where that is more than 5. From wheels.test.ts. */
+  step?: number;
 }
 
 export interface PathsFile {

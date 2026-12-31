@@ -241,6 +241,48 @@ test("only the part of a line that is walked counts as steep", () => {
   expect([only.metres, only.steps.map((s) => s.steep)]).toEqual([50, [true]]);
 });
 
+/** A house with a door to the west, `west` cm over the path, and one to the east, `east` cm over it. The path goes round by the north. */
+function house(west: number, east: number, more: Partial<PathEdge> = {}) {
+  const nodes = [[-50, 0], [0, 0], [20, 0], [40, 0], [40, -40], [0, -40], [0, 60]].map(([x, z]) => ({ x: x!, z: z! }));
+  const edge = (a: number, b: number, m: number, more = {}): PathEdge => ({ a, b, m, kind: "outdoor", on: "path", ...more });
+  const room = { kind: "indoor", on: "corridor", in: "ST" };
+  const door = (node: number, step: number, facing: number) => ({ node, kind: "main" as const, wall: [nodes[node]!.x, 0] as [number, number], facing, ...(step && { step }) });
+  return makeNav({
+    nodes, places: { ST: { entrances: [door(1, west, 270), door(3, east, 90)] } },
+    edges: [edge(0, 1, 50), edge(1, 6, 60), edge(1, 2, 20, room), edge(2, 3, 20, room), edge(3, 4, 40, more), edge(4, 5, 40), edge(5, 1, 40)],
+  });
+}
+
+test("wheels go to a level door of the same building, and hear of a step only where there is none", () => {
+  const from = { x: -40, z: 0 };
+  const way = (west: number, east: number, options = wheels, more = {}) => { const { metres, doorstep } = house(west, east, more).route(from, "ST", options)!; return [Math.round(metres), !!doorstep]; };
+  const [short, round] = [way(0, 8), way(8, 0)];
+  expect([short[1], round[1]]).toEqual([false, false]);
+  expect(round[0]).toBeGreaterThan(+short[0]! + 100);
+  expect(way(8, 0, wheels, { steep: [[[40, -10], [40, -20]]] })).toEqual(round);
+  expect(way(8, 8)).toEqual([short[0], true]);
+  expect(way(8, 8, plain)).toEqual(short);
+  // Out of the house it is the same, and whoever only passes the door is told nothing.
+  expect(house(8, 0).route("ST", from, wheels)!.doorstep).toBeUndefined();
+  expect(house(8, 8).route("ST", from, wheels)!.doorstep).toBe(true);
+  expect(house(8, 8).route(from, { x: 0, z: 50 }, wheels)!.doorstep).toBeUndefined();
+});
+
+test("a step-free way goes over a step at a door only to and from places that have no level door", () => {
+  const open = (id: string) => file.places[id]!.entrances.filter((e) => !e.closed && !e.private);
+  const stepped = ids.filter((id) => open(id).length && open(id).every((e) => e.step));
+  const wrong: string[] = [];
+  const told = new Set<string>();
+  eachPair(wheels, 5, (route, from, to) => {
+    if (!route?.doorstep) return;
+    const ends = [from, to].filter((id) => stepped.includes(id));
+    if (!ends.length) wrong.push(`${from} to ${to}`);
+    ends.forEach((id) => told.add(id));
+  });
+  expect(wrong).toEqual([]);
+  expect(told.size).toBeGreaterThan(5);
+});
+
 test("snow makes paths outside 8 % slower, and neither stairs nor corridors", () => {
   const at = (x: number) => ({ x, z: 0 });
   const line = makeNav({
@@ -270,7 +312,9 @@ test("step-free routes name every steep part, and take one only where all ways h
     if (route.curbs) curbs++;
     if (!route.steps.some((s) => s.steep)) return;
     steep++;
-    if (flat.route(from, to, wheels)) wrong.push(`${from} to ${to}`);
+    // A level door counts for more than a flat way.
+    const other = flat.route(from, to, wheels);
+    if (other && !other.doorstep) wrong.push(`${from} to ${to}`);
   });
   console.log(`${count} step-free routes, ${steep} with a steep part, ${curbs} over a curb that nobody has checked`);
   expect(wrong).toEqual([]);
