@@ -9,6 +9,7 @@ import { footingOf, soundUnder, underOf } from "./footing";
 import type { Ground, JointAt } from "./legs";
 import { Roofs } from "./roofs";
 import { Follow } from "./route";
+import { leads, tapped } from "./tap";
 import { body, Walk } from "./walk";
 import { STAND, Walker } from "./walker";
 import { doorsOutside, waysFrom } from "./ways";
@@ -155,30 +156,33 @@ export async function create(world: World): Promise<Module> {
     },
   };
 
-  /** Straight there when nothing is in between, otherwise along paths and through doors. */
-  function lineTo({ x, z }: { x: number; z: number }): { x: number; z: number }[] {
-    const from = { x: body.x, z: body.z };
-    const far = Math.hypot(x - from.x, z - from.z);
-    const [dx, dz] = [(x - from.x) / far, (z - from.z) / far];
-    if (far < 1 || walking.obstacles!.clearance(from.x, body.y + 1, from.z, dx, 0, dz, far) > far - 0.6) return [from, { x, z }];
-    const route = ways?.route(from, { x, z }, { preferIndoor: false, stepFree: false });
-    return route ? route.steps.flatMap((s) => s.points) : [from, { x, z }];
+  /** Straight there when nothing is in between and the floor leads there, otherwise along paths and through doors, as far as the first lift. */
+  function lineTo(to: { x: number; y: number; z: number; room: boolean }): { x: number; z: number }[] {
+    const from = { x: body.x, y: body.y, z: body.z };
+    const straight = [from, to].map(({ x, z }) => ({ x, z }));
+    const far = Math.hypot(to.x - from.x, to.z - from.z);
+    const [dx, dz] = [(to.x - from.x) / far, (to.z - from.z) / far];
+    const free = far < 1 || walking.obstacles!.clearance(from.x, body.y + 1, from.z, dx, 0, dz, far) > far - 0.6;
+    if (free && (!(to.room || walking.obstacles!.indoors) || leads(from, to, footing))) return straight;
+    if (ways) ways.rooms = world.indoor;
+    const route = ways?.route(from, to, { preferIndoor: false, stepFree: false });
+    if (!route) return straight;
+    const lift = route.steps.findIndex(({ kind, metres, seconds }) => kind === "indoor" && metres < 1 && seconds > 20);
+    return route.steps.slice(0, lift < 0 ? undefined : lift).flatMap(({ points }) => points.map(({ x, z }) => ({ x, z })));
   }
 
-  /** Finds the ground under a tap and walks there. */
+  /** Finds the floor or the ground under a tap and walks there. */
   function walkToTap({ x, y }: { x: number; y: number }): void {
+    const { obstacles } = walking;
+    if (!obstacles) return;
     const from = camera.position;
     const direction = new Vector3(x, y, 0.5).unproject(camera).sub(from).normalize();
-    const wall = walking.obstacles?.clearance(from.x, from.y, from.z, direction.x, direction.y, direction.z, 60) ?? 0;
-    const at = new Vector3();
-    for (let d = 1; d < 90; d += 0.25 + d * 0.01) {
-      at.copy(from).addScaledVector(direction, Math.min(d, wall));
-      if (d < wall && at.y > world.heightAt(at.x, at.z)) continue;
-      walkTo(lineTo(at));
-      marker.position.set(at.x, world.heightAt(at.x, at.z) + 0.05 + footing.snowAt(at.x, at.z), at.z);
-      marker.userData.shown = 1;
-      return;
-    }
+    const wall = obstacles.clearance(from.x, from.y, from.z, direction.x, direction.y, direction.z, 60);
+    const at = tapped(from, direction, wall, obstacles.indoors, underOf(footing), footing.heightAt);
+    if (!at) return;
+    walkTo(lineTo(at));
+    marker.position.set(at.x, at.y + 0.05 + (at.room ? 0 : footing.snowAt(at.x, at.z)), at.z);
+    marker.userData.shown = 1;
   }
 }
 
