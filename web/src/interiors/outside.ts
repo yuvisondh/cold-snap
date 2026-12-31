@@ -11,6 +11,8 @@ const FLAT: Surface = ["roof#b9b2a3", 0xb9b2a3];
 /** Doorsteps, whatever the floor behind the door, and the metal under the leaves. They share one draw. */
 const STEP: Surface = ["concrete#vertex", 0xaaa69d];
 const METAL: Surface = ["concrete#vertex", 0x7b8084];
+/** Metres that the sides of a doorstep go down. The ground before a door lies up to 0.16 m below it. */
+const DEEP = 0.25;
 /** Metres of floor and roof beyond the room itself. */
 const UNDER = 0.35;
 const OVER = 0.35;
@@ -35,14 +37,38 @@ export function outside({ outsides }: Plan, panes: readonly Pane[], ground: (x: 
   return [...skins(bridges, panes, ground), ...outsides.filter((o) => o.wall !== undefined).flatMap((o) => skins([o], [], ground).map((skin) => ({ ...skin, seen: SEEN })))];
 }
 
-/** The steps before all doors, one mesh of flat pieces. Sun, lamps, rain and snow reach them like the ground beside them. */
+/** The steps before all doors, one mesh. Sun, lamps, rain and snow reach them like the ground beside them. */
 export function doorsteps(doors: readonly Door[], steps: Iterable<V3[]>): Skin {
   const build = new Builder();
   build.open = 0.9;
-  for (const part of steps) build.polygon(STEP, part, (p) => [p[0], p[2]], 0.1, 0.17);
+  const byDoor = new Map<Door, V3[][]>();
+  for (const part of steps) {
+    const [x, , z] = part[0]!;
+    const door = doors.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
+    byDoor.set(door, [...(byDoor.get(door) ?? []), part]);
+  }
+  for (const [door, parts] of byDoor) for (const part of parts) {
+    build.polygon(STEP, part, (p) => [p[0], p[2]], 0.1, 0.17);
+    part.forEach((p, i) => {
+      const q = part[(i + 1) % part.length]!;
+      const [dx, dz] = [q[0] - p[0], q[2] - p[2]];
+      const m = Math.hypot(dx, dz);
+      if (m < 0.01) return;
+      // Where the step ends, but not behind the frame, a side goes down into the ground.
+      const [x, z] = [(p[0] + q[0]) / 2 - (dz / m) * 0.01, (p[2] + q[2]) / 2 + (dx / m) * 0.01];
+      if ((x - door.x) * door.ax + (z - door.z) * door.az < SILL || parts.some((other) => other !== part && within(other, x, z))) return;
+      build.upright(STEP, p[0], p[2], q[0], q[2], [p[1] - DEEP, q[1] - DEEP], [p[1], q[1]], 0, 0.25, 0.17);
+    });
+  }
   for (const { x, y, z, ax, az } of doors) new Spot(x, y, z, az, -ax).box(build, METAL, -HOLE, HOLE, 0, 0.012, SILL, 0.15, "ft", 0.1);
   return finished(build)[0]!;
 }
+
+/** Whether a place lies in a flat, convex piece that looks up. */
+const within = (part: readonly V3[], x: number, z: number) => part.every(([ax, , az], i) => {
+  const [bx, , bz] = part[(i + 1) % part.length]!;
+  return (bx - ax) * (z - az) - (bz - az) * (x - ax) < 1e-6;
+});
 
 function skins(outsides: readonly Outside[], panes: readonly Pane[], ground: (x: number, z: number) => number): Skin[] {
   const build = new Builder();

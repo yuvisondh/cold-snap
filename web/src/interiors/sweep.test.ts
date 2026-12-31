@@ -221,6 +221,28 @@ test("every door has a step that fills the hole of the building model and ends a
   expect(wrong).toEqual([]);
 });
 
+test("a doorstep has a front and two sides that reach the ground", () => {
+  const wrong: string[] = [];
+  const [ray, hit] = [new Ray(), new Vector3()];
+  for (const d of plan.doors) {
+    const step = tread(d);
+    const front = Math.max(...step.flat().map((p) => p.z));
+    // Looking at the step from in front and from both sides, just above the ground that lies there.
+    const looks = [...[-1.1, -0.6, 0, 0.6, 1.1].map((u) => [u, front, 0, -1] as const), ...[-1, 1].flatMap((side) => [0.3, 0.6].map((o) => [side * 1.21, Math.min(o, front - 0.05), -side, 0] as const))];
+    for (const [u, o, du, dz] of looks) {
+      const below = Math.hypot(d.x - UNDERGROUND[0], d.z - UNDERGROUND[1]) < 0.2 ? -0.16 : heightAt(d.x + d.az * u + d.ax * o, d.z - d.ax * u + d.az * o) - d.y;
+      if (below > -0.02) continue;
+      const open = [-0.012, below + 0.004].filter((y) => {
+        ray.set(new Vector3(u - du * 0.3, y, o - dz * 0.3), new Vector3(du, 0, dz));
+        return !step.some(([a, b, c]) => ray.intersectTriangle(a, b, c, true, hit) && hit.distanceTo(ray.origin) < 0.31);
+      });
+      if (open.length) { wrong.push(`${say(d)}: open under the step at ${u.toFixed(1)}, ${o.toFixed(2)}, the ground ${(-below * 100).toFixed(0)} cm below`); break; }
+    }
+  }
+  if (wrong.length) console.log(wrong.length, wrong.slice(0, 12).join("\n"));
+  expect(wrong).toEqual([]);
+});
+
 test("daylight, lamps, rain and snow reach a doorstep, and the light of the room does not", { timeout: 120000 }, () => {
   // `sheet` leads to the light of rooms. The first byte of `color` says how much sky and weather comes, 0.2 of 1 indoors.
   expect(steps.hasAttribute("sheet")).toBe(false);
