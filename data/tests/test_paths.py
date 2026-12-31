@@ -294,3 +294,13 @@ def test_no_outdoor_line_goes_through_a_drawn_wall():
             if low < ground(spot.x, spot.y) + 2 and high > ground(spot.x, spot.y) + 0.6:
                 through.append((e["on"], xz(e["a"]), xz(e["b"]), (round(spot.x, 1), round(spot.y, 1))))
     assert not through, f"{len(through)}: {through[:20]}"
+
+
+def test_outdoor_lines_keep_clear_of_the_open_doors():
+    """A leaf stands 1.14 m beside the middle of its door and reaches 1.2 m out."""
+    doors = [o for o in door_lines.load("osm/openings.json") if o["kind"] == "door" and not o.get("inwards")]
+    leaves = [(o["place"], LineString([(o["x"] + o["az"] * s + o["ax"] * d, o["z"] - o["ax"] * s + o["az"] * d) for d in (0, 1.2)])) for o in doors for s in (1.143, -1.143)]
+    lines = [LineString(walked(e)) for e in EDGES if "in" not in e and not e.get("shut") and (not e.get("layer") or e["on"] == "plaza")]
+    tree = STRtree(lines)
+    beside = [(place, round(leaf.centroid.x, 1), round(leaf.centroid.y, 1)) for place, leaf in leaves if len(tree.query(leaf, predicate="dwithin", distance=0.27))]
+    assert len(leaves) > 200 and not beside, beside
