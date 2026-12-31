@@ -111,7 +111,7 @@ export class Obstacles {
   private constructor(private readonly source: Source, ways: Ways, skip: string[], fronts?: Fronts) {
     this.physics.timestep = 1 / 60;
     // Who comes down on the edge of something with less than the feet slides off it.
-    this.controller.setMinSlopeSlideAngle(Math.asin((this.footBall.radius / PERSON.radius) * 0.95));
+    this.controller.setMinSlopeSlideAngle(Math.asin((this.footBall.radius / (PERSON.radius + SKIN)) * 0.95));
     this.sweepShape = this.physics.createCollider(RAPIER.ColliderDesc.capsule(HALF, PERSON.radius).setCollisionGroups(0));
     this.person = this.physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.physics.createCollider(

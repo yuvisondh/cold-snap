@@ -403,6 +403,7 @@ export class Walker {
     const wantedStep = Math.sqrt(dx * dx + dz * dz);
     if (wantedStep > 0 && this.tooSteep(dx, dz)) [dx, dz] = this.alongSlope(dx, dz);
     obstacles.sweep(this.x, this.y, this.z, dx, this.grounded ? 0 : this.vy * TICK, dz, moved);
+    if (!this.grounded && this.vy < 0 && moved.y > this.vy * TICK * 0.5) this.slipOff(dx, dz);
     if ((moved.x || moved.z) && this.tooSteep(moved.x, moved.z)) moved.x = moved.z = 0;
 
     const fromX = this.x;
@@ -462,6 +463,19 @@ export class Walker {
     this.speed = step / TICK;
     if (this.grounded && step > 0.002) this.slope += (clamp((this.y - fromY) / step, -1, 1) - this.slope) * 0.08;
     this.count(step, floor);
+  }
+
+  /**
+   * Somebody who comes down on the edge of a thing slides off it by their weight, but not while they push on towards it: then they
+   * would run along it in the air. So the push that way does not count until they are past the edge.
+   */
+  private slipOff(dx: number, dz: number): void {
+    const { obstacles, moved, x, y, z } = this;
+    const fall = this.vy * TICK;
+    obstacles.sweep(x, y, z, 0, fall, 0, moved);
+    const aside = Math.sqrt(moved.x * moved.x + moved.z * moved.z);
+    const into = aside > 1e-5 ? Math.min((dx * moved.x + dz * moved.z) / aside, 0) / aside : 0;
+    obstacles.sweep(x, y, z, dx - moved.x * into, fall, dz - moved.z * into, moved);
   }
 
   /**
