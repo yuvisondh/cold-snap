@@ -92,6 +92,24 @@ test.each(["m", "f"] as const)("%s leans as little as people do, and more only i
   }
 });
 
+test.each(["m", "f"] as const)("the hands of %s stay below the chin in a jump", (sex) => {
+  for (const [name, pace] of [["on the spot", null], ["at a walk", 0], ["at a jog", 1], ["at a sprint", 2]] as const) {
+    let near = Infinity;
+    for (const at of [3, 3.12, 3.25]) {
+      const pictures = play(pace === null ? [{ at, jump: true }] : [{ at: 0.5, to: AHEAD, pace }, { at, to: AHEAD, pace, jump: true }], 4.2, "usual", sex);
+      for (const { joints, heading, t, grounded } of pictures) {
+        if (t < at || grounded) continue;
+        const angle = (heading * Math.PI) / 180;
+        // The mouth is 10 cm before the joint of the head, and fingers reach 18 cm beyond the joint of the hand.
+        const [x, y, z] = [joints[15]! + Math.sin(angle) * 0.1, joints[16]! + 0.02, joints[17]! - Math.cos(angle) * 0.1];
+        for (const hand of [9 * 3, 13 * 3]) near = Math.min(near, Math.hypot(joints[hand]! - x, joints[hand + 1]! - y, joints[hand + 2]! - z));
+      }
+    }
+    console.log(`${sex}, a jump ${name}: the hands stay ${cm(near)} cm from the mouth`);
+    expect(near, name).toBeGreaterThan(0.26);
+  }
+});
+
 test.each(["slow", "usual", "fast", "busy"] as const)("a jump bends the knees, leaves the ground soon and lands softly on a screen that is %s", (screen) => {
   for (const name of ["a jump on the spot", "a jump at a sprint"]) {
     const [keys, ends] = PLAYS[name]!;

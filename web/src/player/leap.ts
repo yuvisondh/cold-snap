@@ -15,14 +15,14 @@ const STANDING: Shape = {
   lead: [0.05, 0.6, 0.8, 0.35, 0.05], leadKnee: [0, 0.75, 1.15, 0.4, 0.05],
   trail: [0, 0.35, 0.6, 0.3, 0.05], trailKnee: [0, 0.65, 1.2, 0.45, 0.05],
   leadAnkle: [0.8, 0.5, 0.25, 0.15, 0], trailAnkle: [0.85, 0.65, 0.4, 0.25, 0.05],
-  arm: [1.2, 1.15, 0.7, 0.3, 0.15], other: [1.35, 1.3, 0.8, 0.35, 0.1], elbow: [0.75, 1.15, 1.1, 0.95, 0.75],
-  spread: [0.1, 0.25, 0.45, 0.55, 0.45], bow: [-0.05, 0.05, 0.2, 0.2, 0.2],
+  arm: [0.95, 0.75, 0.3, 0.05, 0], other: [1.05, 0.85, 0.35, 0.1, -0.05], elbow: [0.8, 1.1, 0.9, 0.6, 0.4],
+  spread: [0.08, 0.18, 0.3, 0.32, 0.2], bow: [-0.05, 0.05, 0.2, 0.2, 0.2],
 };
 const RUNNING: Shape = {
   lead: [0.08, 0.35, 0.3, 0.1, 0], leadKnee: [0.05, 0.2, 0.1, 0, 0],
   trail: [-0.1, -0.05, 0.1, 0.1, 0], trailKnee: [-0.1, 0.1, 0.3, 0.3, 0.1],
   leadAnkle: [0.1, 0.1, -0.05, -0.15, 0], trailAnkle: [0.5, 0.5, 0.35, 0.2, 0],
-  arm: [-0.2, -0.35, -0.25, -0.1, 0], other: [0.4, 0.75, 0.65, 0.3, 0], elbow: [0.1, 0.25, 0.2, 0.1, 0],
+  arm: [-0.2, -0.35, -0.25, -0.1, 0], other: [0.2, 0.25, 0.35, 0.25, 0], elbow: [0, -0.25, -0.25, -0.1, 0],
   spread: [0.05, 0.22, 0.32, 0.25, 0.1], bow: [-0.1, -0.02, 0.1, 0.16, 0.12],
 };
 
@@ -70,7 +70,7 @@ export function windUp(run: number, swing: number, into: Limbs): void {
 /** Arms and back while the knees take up a landing, `hard` from 0 to 1. */
 export function takeUp(run: number, hard: number, into: Limbs): void {
   rest(into);
-  into.armL = into.armR = (0.5 - 0.4 * run) * hard;
+  into.armL = into.armR = (0.2 - 0.1 * run) * hard;
   into.elbowL = into.elbowR = 0.3 * hard;
   into.spread = 0.3 * hard;
   into.bow = (0.3 - 0.2 * run) * hard;
