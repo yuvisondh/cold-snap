@@ -254,7 +254,7 @@ export function createGround(world: World, heights: Heights, frame: { x: number;
       const dirt = smoothstep(-1.1, 0.7, low).mul(smoothstep(0.02, 0.2, m.w)).mul(bumps(p as unknown as V2).w.mul(0.2).add(0.42));
       // Boots leave marks along the rim of a walk and where tracks cut through the bank, not on the bank itself.
       const trodden = smoothstep(0.3, 0.05, clear.negate().add(bumps(p as unknown as V2).w.mul(0.15))).mul(0.8).max(trail(p as unknown as V2, m as unknown as V4).mul(smoothstep(0, 0.2, clear.negate())).mul(0.75));
-      const banked = max(hump(clear.negate().sub(0.5).div(0.75) as unknown as Float).mul(step(low, -0.4)), hump(low.sub(0.25).div(1.1) as unknown as Float).mul(smoothstep(0.02, 0.2, m.w)));
+      const banked = max(hump(clear.negate().sub(0.5).div(0.75) as unknown as Float).mul(step(low, -0.4)).mul(step(m.z.negate(), DEEP)), hump(low.sub(0.25).div(1.1) as unknown as Float).mul(smoothstep(0.02, 0.2, m.w)));
       snowWear.assign(vec4(1, trodden, dirt.mul(keep), freshly(p as unknown as V2).mul(banked).mul(keep)));
       // Beyond the detailed map the ground itself turns white, so sink out of sight.
       height.assign(select(keep.lessThan(0.02), height.sub(0.25), height));

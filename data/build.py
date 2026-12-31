@@ -17,7 +17,8 @@ import lay_plaza
 
 # Doors are cut where paths enter a building, then paths are led through the middle of their doors: paths run before and after.
 # Paving needs the lawns and ponds of fetch_dressing, and its furniture needs the finished paths and streets, so it runs twice.
-# The building models read the doors too: run `npm run models` afterwards.
+# The building models read the doors too: run `npm run models` afterwards, then `node data/cut_models.mjs` and
+# data/low_walls.py for the walls that they draw.
 steps = (
     fetch_buildings, fetch_terrain, lay_plaza, fetch_surfaces, fetch_transit, fetch_paths, build_interiors, fetch_paths,
     fetch_dressing, lay_ground, fetch_trees, fetch_streets, fetch_dressing, fetch_distance,

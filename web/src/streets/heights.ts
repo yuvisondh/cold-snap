@@ -86,7 +86,7 @@ export const SINK = 0.9;
 /** Depth of the trench under the rails: the City's terrain runs over platforms and bridge ramps, up to 3 m above the track. */
 export const TRENCH = 3.4;
 
-/** The ground dips by this much in the last half metre before the trench. Snow lies thin there, or it would stand cut off behind the cap of the wall. */
+/** The ground dips by this much in the last metre before the trench. Snow thins out there, or it would stand cut off behind the cap of the wall. */
 export const SHOULDER = 0.02;
 
 /** Walls count within this many metres. Beyond it the same number tells how deep a hole is, so that no wall seems to stand along the rim of a hole. */

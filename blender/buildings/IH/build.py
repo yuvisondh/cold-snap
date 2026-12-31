@@ -94,7 +94,9 @@ def build(b):
                (-278.9, 201.8), (-277.8, 200.5), (-272.0, 201.9), (-271.3, 205.7), (-265.4, 215.7), (-264.0, 216.0), (-267.2, 228.9), (-257.9, 231.4),
                (-250.6, 201.9)]
     upper = b.block(outline, TOP, foot=BASE, parapet=0.4, material=WHITE)
-    lower = b.block(outline, BASE, parapet=0.0, material=SLATE)
+    # The west end stands on posts: OpenStreetMap has covered walks and bicycle stands below it.
+    west = outline.index((-298.0, 186.9))
+    lower = b.block([*outline[:west], (-282.0, 191.14), (-284.2, 200.41), *outline[west + 3:]], BASE, parapet=0.0, material=SLATE)
     base = b.block([(-277.9, 200.0), (-279.3, 203.2), (-265.6, 224.7), (-263.4, 215.7), (-264.7, 215.4), (-270.8, 205.8), (-271.6, 201.5)], 8.08, parapet=0.3, material=SLATE)
     porch = b.block([(-248.0, 226.0), (-254.0, 216.5), (-258.0, 230.6), (-249.5, 232.8)], 4.6, parapet=0.0, material=SLATE)
     lift = b.block([(-265.0, 209.1), (-268.3, 203.4), (-271.0, 205.0), (-267.8, 210.7)], 24.44, parapet=0.2, material=SLATE)
@@ -125,6 +127,10 @@ def build(b):
             glass.curtain(GLASS, FRAME, cols=1.1, rows=(2.5,), cap=0.06, out=0.06, room=2)
         else:
             ground(wall)
+    upper.soffit(WHITE)
+    for x, z in ((-297.3, 187.6), (-292.4, 188.9), (-287.4, 190.2), (-301.5, 195.3), (-296.0, 196.8), (-290.5, 198.2)):
+        post = b.place(x, z, "N", y=0)
+        post.pillar(0, 0, post.ground(0, 0) - 0.3, BASE, 0.5, WHITE)
     for wall in base.walls:
         if wall.width > 20:
             foot, glass, top = wall.cell.rows(1.05 - wall.bottom, 6.2, None)

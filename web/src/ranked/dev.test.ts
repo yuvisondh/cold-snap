@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import { apiFunctions } from "../transit/devServer";
-import type { Board, PastRound, Round, Today } from "./index";
+import { TYPES, type Board, type PastRound, type Round, type Today } from "./index";
 import { at } from "./server.testkit";
 
 const FRIDAY = "2027-01-15";
@@ -32,7 +32,7 @@ async function playRound(word: (question: string) => string): Promise<Round> {
   const made = await call("POST", "ranked/player", {});
   expect([made.status, made.cookies.length]).toEqual([201, 1]);
   await call("POST", "ranked/round", { clock: true });
-  for (let door = 1; door <= 5; door++) {
+  for (let door = 1; door <= 6; door++) {
     const { body } = await call<Round>("POST", "ranked/open", { door });
     const reply = await call<{ kind: string }>("POST", "ranked/answer", { door, text: word(body.doors[door - 1]!.question!) });
     expect(reply.body.kind).toBe("fits");
@@ -58,7 +58,7 @@ afterEach(async () => {
 
 test("without private lists: the made-up questions, with invented players around", async () => {
   await start();
-  const words: Record<string, string> = { month: "March", picnic: "Blanket", family: "Cousin", beach: "Shell", paper: "Book" };
+  const words: Record<string, string> = { month: "March", picnic: "Blanket", family: "Cousin", beach: "Shell", paper: "Book", body: "Hand" };
   const round = await playRound((question) => Object.entries(words).find(([part]) => question.includes(part))![1]);
   expect(round).toMatchObject({ day: FRIDAY, finished: true });
   expect(round.points).toBeGreaterThan(50);
@@ -70,9 +70,9 @@ test("without private lists: the made-up questions, with invented players around
 
 test("with lists in the private folder: they are planned, and what was played outlives the server", async () => {
   mkdirSync(join(folder, "lists"));
-  for (const n of [1, 2, 3, 4, 5]) {
+  for (const [n, type] of Object.keys(TYPES).entries()) {
     writeFileSync(join(folder, "lists", `test-${n}.txt`),
-      `question: Name test word ${n}\nbuilding: MSC\nday: 5\ncounts: anything here\ngems: zqgem\n[first thought]\nzqcommon\n[common]\nzqusual\n[rare]\nzqgem\n[not right]\nzqwrong\n`);
+      `question: Name test word ${n}\ntype: ${type}\nday: 5\ncounts: anything here\ngems: zqgem\n[first thought]\nzqcommon\n[common]\nzqusual\n[rare]\nzqgem\n[not right]\nzqwrong\n`);
   }
   await start();
   const round = await playRound(() => "zqusual");

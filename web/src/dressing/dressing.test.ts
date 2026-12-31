@@ -119,10 +119,12 @@ describe("things", () => {
   it("stand on the floor of every way cut into the ground", () => {
     expect(mapped.ramps.length).toBe(13);
     const ground = new Heights(frame, lifted(), new Uint8Array(0), 4);
-    mapped.ramps.forEach(({ p, f, l, r }, way) => {
-      // Where a side has no wall, the floor rises to the ground there.
-      const spots = f.map((y, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]!, y: [l[i]!, r[i]!].reduce((sum, rim) => sum + (rim - y < LEAST ? rim : y) / 2, 0) })).slice(1, -1);
-      expect(Math.max(...spots.map(({ x, z, y }) => ground.base(x, z) - y)), `way ${way}`).toBeGreaterThan(0.4);
+    mapped.ramps.forEach(({ p, w, f, l, r }, way) => {
+      // Where a side has no wall, the floor rises to the ground there. That slope runs out while a wall grows to 0.6 m.
+      const spots = f.map((y, i) => ({ x: p[i * 2]!, z: p[i * 2 + 1]!, y: [l[i]!, r[i]!].reduce((sum, rim) => sum + (rim - y < LEAST ? rim : y + Math.max(3 * LEAST - 2 * (rim - y), 0)) / 2, 0) })).slice(1, -1);
+      // Beside a single wall the smoothed ground comes down to the floor before the middle.
+      const across = (x: number, z: number) => { const line = new Line(p), { lx, lz } = line.spot(line.near(x, z).s); return [-w / 2, 0, w / 2].map((o) => ground.base(x + lx * o, z + lz * o)); };
+      expect(Math.max(...spots.flatMap(({ x, z, y }) => across(x, z).map((high) => high - y))), `way ${way}`).toBeGreaterThan(0.4);
       spots.forEach(({ x, z, y }, i) => expect(Math.abs(maker.foot({ k: "rack", x, z, h: 0 }) - y), `rack ${i} in way ${way}`).toBeLessThan(0.05));
       spots.slice(1).forEach((to, i) => {
         const [first] = pieces({ k: "chain_link", p: [spots[i]!.x, spots[i]!.z, to.x, to.z] }, maker.floor);

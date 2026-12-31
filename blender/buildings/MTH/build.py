@@ -79,8 +79,11 @@ def round_column(spot, u, d):
 
 def build(b):
     b.ground, b.material = 0.0, BRICK
-    core = b.block([(313.9, 97.9), (346.5, 152.05), (324.2, 164.9), (324.9, 169.1), (315.7, 174.2), (313.8, 170.8), (307.6, 174.3),
+    # The south corner is open below the upper floors: a covered walk leads to the west door, 4.5 m inside.
+    inner, west, tip = (310.78, 165.38), (304.58, 168.88), (307.6, 174.3)
+    core = b.block([(313.9, 97.9), (346.5, 152.05), (324.2, 164.9), (324.9, 169.1), (315.7, 174.2), (313.8, 170.8), inner, west,
                     (274.6, 115.1), (289.1, 106.6), (288.1, 104.9), (308.0, 93.5), (312.6, 98.7)], TOP, parapet=ABOVE)
+    corner = b.block([(313.8, 170.8), tip, west, inner], TOP, foot=3.3, parapet=ABOVE)
     box = b.block([(317.4, 95.9), (351.7, 154.4), (337.8, 162.4), (335.5, 158.4), (346.5, 152.05), (313.9, 97.9)], TOP, foot=LOW, parapet=ABOVE)
     link = b.block([(308.0, 93.5), (312.6, 98.7), (337.6, 84.3), (334.2, 78.4)], 8.2, parapet=0.25, material=DARK)
     plant = [b.block([(314.9, 140.0), (324.8, 134.4), (307.0, 103.1), (297.1, 108.7)], 20.7, parapet=0.1),
@@ -113,20 +116,27 @@ def build(b):
             foot, glass = cut(low, 0.6)
             foot.fill()
             glass.curtain(CLEAR, DARK, cols=1.5, rows=(2.6, 5.0, 7.4), cap=0.06, out=0.14)
-        elif wall.facing in ("SE", "S") and 6 < wall.width < 8:  # The west door between the brick end and the bronze wall.
-            foot, door, high = cut(wall.cell, -1.05, 3.3)
+        elif 6 < wall.width < 8:  # Under the open corner: glass, and the west door in the side of the brick end.
+            foot, glass, high = cut(wall.cell, -1.1, 3.3)
             foot.fill(PALE)
-            a, way, c = door.cols(None, 3.4, 0.4)
-            way.doors(DARK, CLEAR, leaves=4)
-            a.window(CLEAR, DARK, cols=1)
-            c.fill()
-            sawtooth(high, BRONZE, 0.28, (6.9, 8.0, 11.6, 12.6, 16.3))
+            high.used = high.hidden = True  # Inside the building, and no rim across its roof.
+            if math.dist(wall.points[0], inner) < 0.1:
+                a, way, glass = glass.cols(0.53, 2.4, None)
+                a.fill()
+                way.doors(DARK, CLEAR, leaves=2, height=2.4)
+            glass.curtain(CLEAR, DARK, cols=1.5, rows=(2.6,), cap=0.05)
         else:
             wall.cell.fill()
             if wall.facing in ("SE", "S") and wall.width > 8:
                 wall.sign("Mathison Hall", 1.5, 15.9, 0.62, WHITE, d=0.0, depth=0.05)
                 wall.sign("Haskayne School of Business", 1.5, 15.05, 0.4, WHITE, d=0.0, depth=0.05)
                 wall.box(0.95, 1.12, 15.05, 16.5, 0, 0.05, "metal#b8261f")
+    for wall in corner.walls:
+        if min(math.dist(p, tip) for p in wall.points) > 0.1:
+            wall.cell.used = wall.cell.hidden = True
+            continue
+        sawtooth(wall.cell, BRONZE, 0.28, (4.3, 6.9, 8.0, 9.0, 11.6, 12.6, 13.7, 16.3, 17.4))
+    corner.soffit(WOOD)
     for wall in box.walls:
         if b.share(wall.cell) > 0.5 and wall.facing in ("NE", "E", "SE", "S") and wall.width > 10:
             sawtooth(wall.cell, GREY, 0.5, (12.2, 15.2, 16.9), fin=COPPER, thick=0.16, closed=(0, 2, 3))
@@ -164,7 +174,7 @@ def build(b):
     whole = Block(b, [(312.6, 98.7), (308.0, 93.5), (288.1, 104.9), (289.1, 106.6), (274.6, 115.1), (307.6, 174.3), (313.8, 170.8), (315.7, 174.2),
                       (324.9, 169.1), (324.2, 164.9), (335.5, 158.4), (337.8, 162.4), (351.7, 154.4), (317.4, 95.9)], TOP, parapet=ABOVE)
     whole.roof(ROOF, coping=DARK)
-    core.roofed = box.roofed = True
+    core.roofed = corner.roofed = box.roofed = True
     whole.clutter(seed=4, count=12)
     link.roof("metal#3b3f41", coping=DARK)
     for block in plant:

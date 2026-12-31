@@ -66,10 +66,10 @@ export class Ramps {
     return 0;
   };
 
-  /** A side without a wall keeps its height, and the floor slopes towards it. */
+  /** A side without a wall keeps its height, and the floor slopes towards it. Where a wall begins, that slope runs out while the wall grows to 0.6 m. */
   private floor({ line, half, row }: Ramp, s: number, left: number): number {
     const [f, l, r] = [row.f, row.l, row.r].map((list) => along(line, list, s)) as [number, number, number];
-    const side = (rim: number) => (rim - f < LEAST ? rim : f);
+    const side = (rim: number) => f + (rim - f < LEAST ? rim - f : Math.max(3 * LEAST - 2 * (rim - f), 0));
     return side(r) + (side(l) - side(r)) * Math.min(Math.max((left + half) / (2 * half), 0), 1);
   }
 

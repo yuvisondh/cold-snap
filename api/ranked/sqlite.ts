@@ -12,7 +12,7 @@ const TABLES = `
   create table if not exists round (id text primary key, player text not null, day text not null, clock integer not null, turns text not null, started integer not null, unique (player, day));
   create index if not exists round_day on round (day);
   create table if not exists door (round text, question integer, opened integer not null, tries integer not null default 0, counted integer not null default 0,
-    offer text, offered integer, ended integer, answer text, seconds integer not null default 0, first integer, primary key (round, question));
+    offer text, offered integer, asked integer not null default 0, ended integer, answer text, seconds integer not null default 0, first integer, primary key (round, question));
   create table if not exists refused (round text not null, question integer not null, text text not null, note text not null, at integer not null, seconds integer not null);
   create table if not exists lesson (list text, answer text, estimate real, names text, no integer, primary key (list, answer));
   create table if not exists day_score (day text, player text, clock integer not null, doors text not null, points integer not null, seconds integer not null, primary key (day, player));
@@ -48,16 +48,16 @@ export function sqliteStore(path: string): Store & { close(): void } {
     row ? { ...(row as unknown as PlayerRow), show: row.show === null ? null : row.show === 1 } : null;
   const doorFrom = (row: Row): DoorRow => ({
     opened: row.opened as number, tries: row.tries as number, counted: row.counted === 1,
-    offer: row.offer === null ? null : { words: row.offer as string, at: row.offered as number },
+    offer: row.offer === null ? null : { words: row.offer as string, at: row.offered as number }, asked: row.asked === 1,
     ended: row.ended as number | null, answer: row.answer as string | null, seconds: row.seconds as number, first: row.first as number | null,
   });
   function roundsWhere(condition: string, ...values: SQLInputValue[]): RoundRow[] {
     const doors = Map.groupBy(all(`select door.* from door join round on round.id = door.round where ${condition}`, ...values), (row) => row.round);
     return all(`select * from round where ${condition} order by day desc, started`, ...values).map((row) => {
-      const mine = doors.get(row.id!) ?? [];
+      const mine = doors.get(row.id!) ?? [], order = JSON.parse(row.turns as string) as number[];
       return {
-        id: row.id as string, player: row.player as string, day: row.day as string, clock: row.clock === 1, order: JSON.parse(row.turns as string),
-        started: row.started as number, doors: Array.from({ length: 5 }, (_, question) => { const door = mine.find((other) => other.question === question); return door ? doorFrom(door) : null; }),
+        id: row.id as string, player: row.player as string, day: row.day as string, clock: row.clock === 1, order,
+        started: row.started as number, doors: order.map((_, question) => { const door = mine.find((other) => other.question === question); return door ? doorFrom(door) : null; }),
       };
     });
   }
@@ -124,6 +124,9 @@ export function sqliteStore(path: string): Store & { close(): void } {
     async dayBefore(day) { return (one("select max(day) as day from day where day < ?", day)?.day ?? null) as string | null; },
     async used() { return all("select list, day from question order by day, number") as unknown as { list: string; day: string }[]; },
     async replaceQuestion(day, question, to) { run("update question set list = ?, body = ? where day = ? and number = ?", to.list, JSON.stringify(to), day, question); },
+    async exchange(one, two) {
+      together(() => { for (const [from, to] of [[one, ""], [two, one], ["", two]]) run("update question set day = ? where day = ?", to!, from!); });
+    },
 
     async begin(row) {
       run("insert into round values (?, ?, ?, ?, ?, ?) on conflict (player, day) do nothing", row.id, row.player, row.day, Number(row.clock), JSON.stringify(row.order), row.started);
@@ -132,21 +135,27 @@ export function sqliteStore(path: string): Store & { close(): void } {
     async round(player, day) { return roundsWhere("player = ? and day = ?", player, day)[0] ?? null; },
     async roundsOf(player) { return roundsWhere("player = ?", player); },
     async rounds(day) { return roundsWhere("day = ?", day); },
-    async open(round, question, at) { run("insert into door (round, question, opened) values (?, ?, ?) on conflict do nothing", round, question, at); },
-    async attempt(round, question, { real, offer, refused }) {
-      together(() => {
-        run("update door set tries = tries + 1, offer = ?, offered = ? where round = ? and question = ?", offer?.words ?? null, offer?.at ?? null, round, question);
+    async open(round, question, at, known) {
+      run(`insert into door (round, question, opened) select ?, ?, ? where not exists (select 1 from door where round = ? and question not in (${marks(known)}))`,
+        round, question, at, round, ...known);
+    },
+    async attempt(round, question, { real, offer, once, refused }) {
+      return together(() => {
+        const door = one("select offer, asked from door where round = ? and question = ?", round, question)!;
+        const stands = once && door.asked === 1 && offer?.words !== door.offer ? null : offer;
+        run("update door set tries = tries + 1, offer = ?, offered = ?, asked = max(asked, ?) where round = ? and question = ?",
+          stands?.words ?? null, stands?.at ?? null, Number(once && stands !== null), round, question);
         if (real) countIn(round, question);
         if (refused) run("insert into refused values (?, ?, ?, ?, ?, ?)", round, question, refused.text, refused.note, refused.at, refused.seconds);
+        return stands !== null;
       });
     },
-    async end(round, question, { at, answer, seconds }) {
+    async end(round, question, { at, answer, seconds, offered }) {
       return together(() => {
         if (!run("update door set ended = ?, answer = ?, seconds = ? where round = ? and question = ? and ended is null", at, answer, seconds, round, question)) return null;
         const day = dayOfRound(round);
         if (answer !== null) {
-          // A yes to "do you mean": the text that was asked about needs no person any more.
-          run("delete from refused where round = ? and question = ? and at = ?", round, question, at);
+          if (offered !== undefined) run("delete from refused where round = ? and question = ? and at = ?", round, question, offered);
           countIn(round, question);
           give(day, question, answer, 1);
         }

@@ -449,7 +449,7 @@ export function stairRails(stair: Stair, s: Shape, { c, mesh, short }: RailLook 
   const across = [1, -1].map((sign) => {
     // Where a wall holds back ground as high as the rail, the rail runs in front of it.
     const wall = cheeks[sign > 0 ? 0 : 1];
-    return line.stops(0.3).some((d) => heightOn(wall, d) > heightOn(rail, d) - 0.05) ? sign * (half - 0.07) : sign * (half + CHEEK / 2);
+    return line.stops(0.3).some((d) => heightOn(wall, d) > heightOn(rail, d) - 0.06) ? sign * (half - 0.07) : sign * (half + CHEEK / 2);
   });
   const lanes = Math.floor((half * 2) / 3.6);
   for (let i = 1; i <= lanes; i++) across.push(-half + (2 * half * i) / (lanes + 1));

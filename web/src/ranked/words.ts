@@ -1,6 +1,7 @@
 /**
  * Does an answer fit? Forgives spelling, plurals, small words and accents, and never guesses between two entries.
  * The same steps in the same order as five-doors-test/score.py, which was tried with 1,400 answers; parity.test.ts compares them.
+ * Only `inside` is ours alone: score.py cannot ask the player back.
  */
 import type { Group } from "./contract";
 
@@ -27,6 +28,8 @@ export interface Mark {
   note: string;
   /** The spelling was corrected, so the player is asked before it counts. */
   guess: boolean;
+  /** The text is not known, but this one answer stands in it as whole words. The player may be asked for it, once a door. */
+  inside: string | null;
 }
 
 const MARKS = /\p{M}/gu;
@@ -52,6 +55,10 @@ function singular(word: string): string {
 const setOf = (words: string): Set<string> => new Set(words.split(" "));
 const EMPTY = setOf("the a an lol kkk rn btw honestly probably obviously more haha hahaha lmao maybe please idk some i think guess");
 const FILLER = setOf("we can you with it people at from in of on to my your their his her someone good old new big own proper little before after then really just honestly joking wish could would yard one that this some other for by is are they do does have has get exam");
+/** Whoever writes one of these may mean the opposite. */
+const NEGATION = setOf("not no never without nor neither none nothing cannot cant dont doesnt didnt isnt arent wasnt werent wont wouldnt couldnt shouldnt hasnt havent hadnt aint");
+/** An answer is looked for in texts of at most so many words, so that a list of guesses finds nothing. */
+const LOOKED_IN = 8;
 const NOTHING = new Set(["", ..."idk dk no none nothing dontknow idontknow pass skip na noidea x".split(" ")]);
 const words = (text: string): string[] => plain(text).split(" ").filter(Boolean);
 
@@ -101,11 +108,29 @@ export function marker(key: Key): (typed: string) => Mark {
   const known = (entry: string): boolean => ["first thought", "common"].includes(group.get(entry)!);
   const only = (entries: Iterable<string>): string | null => { const all = new Set(entries); return all.size === 1 ? [...all][0]! : null; };
 
-  return function mark(typed): Mark {
+  /** The answers that stand in these words, one word or several together. */
+  function answersIn(all: string[], table: Map<string, string>): Set<string> {
+    const found = new Set<string>();
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j <= all.length; j++) {
+        const part = keyOf(all.slice(i, j).join(" "), drop);
+        if ([...part].length > 2 && table.has(part)) found.add(table.get(part)!);
+      }
+    }
+    return found;
+  }
+  /** The one to ask for. A known wrong answer beside it is a second one: then nobody can tell what was meant. */
+  function insideOf(text: string): string | null {
+    const all = words(text);
+    if (all.length > LOOKED_IN || all.some((word) => NEGATION.has(word)) || answersIn(all, wrong).size) return null;
+    return only(answersIn(all, right));
+  }
+
+  function judge(typed: string): Omit<Mark, "inside"> {
     const text = typed.trim();
     const k = keyOf(text, drop), letter = [...k];
-    const is = (state: Mark["state"], entry: string | null = null, note = "", guess = false): Mark => ({ state, entry, note, guess });
-    const corrected = (entry: string): Mark => is("right", entry, "spelling corrected", true);
+    const is = (state: Mark["state"], entry: string | null = null, note = "", guess = false) => ({ state, entry, note, guess });
+    const corrected = (entry: string) => is("right", entry, "spelling corrected", true);
 
     if (NOTHING.has(plain(text).replaceAll(" ", "")) && !right.has(k)) return is("nothing");
     const exact = right.get(k) ?? right.get(keyOf(text));
@@ -114,7 +139,7 @@ export function marker(key: Key): (typed: string) => Mark {
 
     const parts = text.split(BETWEEN).filter((part) => part.trim());
     if (parts.length > 1) {
-      const first = mark(parts[0]!);
+      const first = judge(parts[0]!);
       if (first.state === "right") return is("right", first.entry, "more than one answer: the first counts", first.guess);
     }
 
@@ -150,13 +175,12 @@ export function marker(key: Key): (typed: string) => Mark {
     const all = words(text);
     const bare = right.get(keyOf(all.filter((word) => !FILLER.has(word)).join(" "), drop));
     if (bare && all.some((word) => FILLER.has(word))) return is("right", bare, "small words left out");
-    const inside = new Set<string>();
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j <= all.length; j++) {
-        const part = keyOf(all.slice(i, j).join(" "), drop);
-        if ([...part].length > 2 && right.has(part)) inside.add(right.get(part)!);
-      }
-    }
+    const inside = answersIn(all, right);
     return is("unsure", null, inside.size ? `has in it: ${[...inside].sort().slice(0, 3).join(" / ")}` : "");
+  }
+
+  return (typed) => {
+    const mark = judge(typed);
+    return { ...mark, inside: mark.state === "unsure" && mark.entry === null ? insideOf(typed) : null };
   };
 }

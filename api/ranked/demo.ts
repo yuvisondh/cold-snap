@@ -33,8 +33,8 @@ export async function crowd(store: Store, day: Day, players: number, from: numbe
     };
     await ask<Me>("player");
     if (random() < 0.7) await ask("show", { show: true });
-    await ask("round", { clock: random() < 0.85 });
-    for (let door = 1; door <= 5; door++) {
+    const round = await ask<Round>("round", { clock: random() < 0.85 });
+    for (const { door } of round.doors) {
       const { doors } = await ask<Round>("open", { door });
       now += Math.round((5 + random() * 30) * 1000);
       const question = questions.find((other) => other.text === doors[door - 1]!.question)!;
@@ -55,7 +55,7 @@ export async function demo(store: Store, today: Day, now: number, rare?: string)
   for (let day = played; day <= today; day = addDays(day, 1)) await store.addDay({ day, questions: SAMPLE, final: false });
   await crowd(store, played, quiet ? 3 : 24, momentOf(played, 8), momentOf(played, 20));
   if (!quiet) await soFar(store, today, now);
-  for (const day of [played, today]) for (const q of rare === "out" ? [1] : rare === "cancelled" ? [0, 1, 2, 3, 4] : []) await takeOut(store, day, q, true, now);
+  for (const day of [played, today]) for (const q of rare === "out" ? [1] : rare === "cancelled" ? SAMPLE.keys() : []) await takeOut(store, day, q, true, now);
 }
 
 async function soFar(store: Store, today: Day, now: number): Promise<void> {

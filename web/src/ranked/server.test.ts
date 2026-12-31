@@ -17,15 +17,15 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
   test("can be played from start to end", async () => {
     const game = await newGame(make());
     const one = game.player();
-    expect(await one.today()).toEqual({ day: DAY, buildings: ["MSC", "BI", "SS", "ES", "AB"], closes: 12 * 60 * MINUTE, next: null, me: null, round: null, before: null, week: null, term: null });
+    expect(await one.today()).toEqual({ day: DAY, types: ["Home", "Nature", "People", "Making", "Words", "Body"], closes: 12 * 60 * MINUTE, next: null, me: null, round: null, before: null, week: null, term: null });
     const me = await one.post<Me>("player");
     expect(me).toEqual({ name: expect.stringMatching(/^[A-Z][a-z]+ [A-Z][a-z]+ \d+$/), show: null });
 
     const round = await one.post("round", { clock: true });
     expect(round).toMatchObject({ day: DAY, clock: true, open: null, finished: false, final: false, points: 0, place: null, together: null });
-    expect(round.doors.map(({ door, state }) => [door, state])).toEqual([1, 2, 3, 4, 5].map((door) => [door, "closed"]));
-    expect(round.doors[0]!.building).toBe("MSC"); // the easy door is first for everybody
-    expect(round.doors.map((door) => door.building).sort()).toEqual(["AB", "BI", "ES", "MSC", "SS"]);
+    expect(round.doors.map(({ door, state }) => [door, state])).toEqual([1, 2, 3, 4, 5, 6].map((door) => [door, "closed"]));
+    expect(round.doors[0]!.type).toBe("Home"); // the same door is first for everybody
+    expect(round.doors.map((door) => door.type).sort()).toEqual(["Body", "Home", "Making", "Nature", "People", "Words"]);
 
     const opened = await one.open(1);
     expect(opened.open).toEqual({ door: 1, free: 3000, ends: 43_000, hint: 20_000 });
@@ -39,10 +39,11 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(reply).toMatchObject({ answer: "zqcommon", others: 0, players: 0, gem: false });
     expect(reply.round.doors[0]).toMatchObject({ state: "fits", answer: "zqcommon", seconds: 4, points: reply.points, first: reply.points });
 
-    for (let door = 2; door <= 5; door++) await game.play(one, door, "zqunheard");
+    for (let door = 2; door <= 6; door++) await game.play(one, door, "zqunheard");
     const end = (await one.today()).round!;
     expect(end).toMatchObject({ finished: true, final: false, open: null });
-    expect(end.points).toBe(end.doors.reduce((sum, door) => sum + door.points, 0));
+    expect(end.doors.map((door) => door.counts)).toEqual([false, true, true, true, true, true]); // the best five
+    expect(end.points).toBe(end.doors.slice(1).reduce((sum, door) => sum + door.points, 0));
     expect(end.points).toBeGreaterThan(200);
   });
 
@@ -68,10 +69,13 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await one.open(2);
     await one.say(2, "zqunhaerd"); // asks "do you mean"
     await one.post("pass", { door: 2 });
-    for (let door = 3; door <= 5; door++) await game.play(one, door, "nothing on the list");
+    for (let door = 3; door <= 5; door++) { await game.play(one, door, "nothing on the list"); await one.post("pass", { door }); }
     game.time.now += 20 * MINUTE;
     await one.today(); await one.board(); await one.get("me"); await one.get("rounds");
     expect(new Set(one.seen.join().match(/zq\w+/g))).toEqual(new Set(["zqunheard"]));
+    // Five are done, so there is a place already, but the sixth question is still nobody's business.
+    expect((await one.today()).round).toMatchObject({ finished: false, place: { players: 6 }, doors: [{}, {}, {}, {}, {}, { state: "closed", question: null }] });
+    expect(new Set(one.seen.join().match(/secret thing number \d/g)).size).toBe(5);
 
     // The others only ever saw their own word.
     for (const [i, other] of crowd.entries()) {
@@ -120,9 +124,9 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await one.join();
     await one.open(1);
     game.time.now += 45_000;
-    expect((await one.today()).round).toMatchObject({ open: null, doors: [{ state: "nothing", points: 0 }, {}, {}, {}, {}] });
+    expect((await one.today()).round).toMatchObject({ open: null, doors: [{ state: "nothing", points: 0 }, {}, {}, {}, {}, {}] });
     const reply = await one.say(1, "zqunheard");
-    expect(reply).toMatchObject({ kind: "late", round: { doors: [{ state: "nothing", answer: null, points: 0 }, {}, {}, {}, {}] } });
+    expect(reply).toMatchObject({ kind: "late", round: { doors: [{ state: "nothing", answer: null, points: 0 }, {}, {}, {}, {}, {}] } });
     expect((await one.post("pass", { door: 1 })).doors[0]!.state).toBe("nothing");
     expect((await one.open(2)).open!.door).toBe(2);
     expect((await game.store.tally(DAY))[0]).toEqual({ players: 0, people: new Map() });
@@ -132,7 +136,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const game = await newGame(make());
     const one = game.player();
     await one.post("player");
-    await one.post("round", { clock: true, day: "2020-01-01", points: 500, order: [4, 3, 2, 1, 0], player: "somebody" });
+    await one.post("round", { clock: true, day: "2020-01-01", points: 500, order: [5, 4, 3, 2, 1, 0], player: "somebody" });
     await one.post("open", { door: 1, now: 0, at: 0, opened: 0 });
     game.time.now += 30_000;
     const reply = fits(await one.post<Reply>("answer", { door: 1, text: "zqcommon", points: 100, seconds: 0, first: 100, gem: true, now: 0, at: 0 }));
@@ -185,17 +189,21 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     };
     const quick = await ask(42_000);
     game.time.now += 5900; // the clock has run out, but the question came before
-    expect(fits(await quick.say(1, "zqunheard")).round.doors[0]!.seconds).toBe(39);
+    expect(fits(await quick.mean(1, true)).round.doors[0]!.seconds).toBe(39);
     expect(await doubts(game.store, DAY)).toEqual([]); // nobody needs to look at a mistake that was cleared up
 
     const slow = await ask(42_000);
     game.time.now += 6001;
-    expect(await slow.say(1, "zqunheard")).toMatchObject({ kind: "late" });
+    expect(await slow.mean(1, true)).toMatchObject({ kind: "late" });
+    const typing = await ask(42_000);
+    game.time.now += 3000;
+    expect(await typing.say(1, "zqunheard")).toMatchObject({ kind: "late" }); // typed again, not a yes
     const other = await ask(42_000);
     game.time.now += 3000;
     expect(await other.say(1, "zqfaraway")).toMatchObject({ kind: "late" });
     // A no: the typed word waits for a person, and playing goes on.
     const no = await ask(10_000);
+    expect(await no.mean(1, false)).toEqual({ kind: "again" });
     expect(fits(await no.say(1, "zqseldom")).answer).toBe("zqseldom");
     expect((await doubts(game.store, DAY)).map(({ text, note }) => [text, note])).toEqual([["zqunhaerd", "looks like zqunheard"]]);
   });
@@ -230,17 +238,25 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect((await one.today()).round!.place).toEqual({ place: 1, players: 1 });
   });
 
-  test("doors open in order, one at a time", async () => {
+  test("any door can be opened, one at a time", async () => {
     const game = await newGame(make());
     const one = game.player();
     await one.join();
-    for (const door of [2, 5, 0, 6, -1]) expect([door, await one.post<Trouble>("open", { door })]).toEqual([door, { error: "unknown" }]);
+    for (const door of [0, 7, -1]) expect([door, await one.post<Trouble>("open", { door })]).toEqual([door, { error: "unknown" }]);
     for (const door of ["1", 1.5, null, undefined, [1], Number.NaN]) expect(await one.post<Trouble>("open", { door })).toEqual({ error: "form" });
     expect(await one.post<Trouble>("answer", { door: 1, text: "zqcommon" })).toEqual({ error: "unknown" }); // not opened yet
-    await one.open(1);
-    expect(await one.post<Trouble>("open", { door: 2 })).toEqual({ error: "unknown" });
+    await one.open(4);
+    for (const door of [1, 5]) expect(await one.post<Trouble>("open", { door })).toEqual({ error: "unknown" });
     game.time.now += 5000;
-    expect((await one.open(1)).open!.ends).toBe(38_000); // opening it again does not turn the clock back
+    expect((await one.open(4)).open).toMatchObject({ door: 4, ends: 38_000 }); // opening it again does not turn the clock back
+    // Answered, passed or run out: then another one opens, whichever it is.
+    expect((await one.say(4, "zqusual")).kind).toBe("fits");
+    expect((await one.open(6)).open!.door).toBe(6);
+    await one.post("pass", { door: 6 });
+    expect((await one.open(1)).open!.door).toBe(1);
+    game.time.now += 45_000;
+    expect((await one.open(3)).open!.door).toBe(3);
+    expect((await one.today()).round!.doors.map((door) => door.state)).toEqual(["nothing", "closed", "open", "fits", "closed", "nothing"]);
   });
 
   test("too long, strange and endless answers", async () => {
@@ -364,9 +380,8 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const game = await newGame(make(), "2027-01-16T12:00:00", [DAY, "2027-01-18"]);
     const one = game.player();
     await one.post("player");
-    expect(await one.today()).toMatchObject({ day: "2027-01-16", buildings: null, next: at("2027-01-18T00:00:00") - game.time.now });
+    expect(await one.today()).toMatchObject({ day: "2027-01-16", types: null, next: at("2027-01-18T00:00:00") - game.time.now });
     expect(await one.post("round", { clock: true })).toEqual({ error: "closed" });
-    expect(await one.today()).not.toHaveProperty("nextBuildings");
     expect((await one.board()).today).toBeNull();
   });
 
@@ -376,7 +391,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const crowd: Player[] = [];
     for (const word of words) { const one = game.player(); await one.join(); await game.playAll(one, word); crowd.push(one); }
     game.time.now = at("2027-01-16T08:00:00");
-    expect((await crowd[0]!.today()).before).toMatchObject({ final: false, doors: [{ after: null }, {}, {}, {}, {}] });
+    expect((await crowd[0]!.today()).before).toMatchObject({ final: false, doors: [{ after: null }, {}, {}, {}, {}, {}] });
     game.time.now = at("2027-01-16T09:00:00");
     const rounds = await Promise.all(crowd.map(async (one) => (await one.today()).before!));
     expect(rounds.map((round) => round.final)).toEqual(words.map(() => true));
@@ -384,7 +399,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const past = await crowd[0]!.get<PastRound>(`rounds/${DAY}`);
     expect(past).toMatchObject({ day: DAY, sample: false, players: 6 });
     const door = past.doors[0]!;
-    expect(door).toMatchObject({ building: "MSC", players: 6, nobody: "zqmiddling", wrong: [["zqmistake"]] });
+    expect(door).toMatchObject({ type: "Home", players: 6, nobody: "zqmiddling", wrong: [["zqmistake"]] });
     expect(past.doors[1]!.nobody).toBe("zqgem1");
     const points = (name: string) => door.answers.find((answer) => answer.names[0] === name)!.points;
     expect(rounds[0]!.doors[0]!.points).toBe(points("zqcommon"));
@@ -425,17 +440,17 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     expect(before.map(told)).toEqual(before.map(() => false));
     expect(await one.say(1, "zqrobotic")).toMatchObject({ kind: "fits", points: 50 });
     await one.open(2);
-    expect((await one.today()).round!.doors.map((door) => door.aiIdea)).toEqual([true, false, false, false, false]);
+    expect((await one.today()).round!.doors.map((door) => door.aiIdea)).toEqual([true, false, false, false, false, false]);
     await game.play(one, 2, "zqunheard");
     await one.open(3); await one.post("pass", { door: 3 });
-    expect((await one.today()).round!.doors.map((door) => [door.aiIdea, door.points > 50])).toEqual([[true, false], [false, true], [false, false], [false, false], [false, false]]);
+    expect((await one.today()).round!.doors.map((door) => [door.aiIdea, door.points > 50])).toEqual([[true, false], [false, true], [false, false], [false, false], [false, false], [false, false]]);
     // When many say it, it is worth less than the limit anyway, and the sentence would be wrong.
     for (let i = 0; i < 30; i++) { const more = game.player(); await more.join(); await game.play(more, 1, "zqrobotic"); }
     const door = (await one.today()).round!.doors[0]!;
     expect([door.aiIdea, door.points < 50]).toEqual([false, true]);
     // After the morning everybody can read the round. It does not name the ideas of an AI.
     game.time.now = at("2027-01-16T10:00:00");
-    expect((await one.today()).before!.doors.map((past) => past.aiIdea)).toEqual([false, false, false, false, false]);
+    expect((await one.today()).before!.doors.map((past) => past.aiIdea)).toEqual([false, false, false, false, false, false]);
     expect(JSON.stringify(await one.get(`rounds/${DAY}`))).not.toMatch(/"ai/);
   });
 
@@ -448,7 +463,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await slow.post("show", { show: true });
     await slow.post("show", { show: true });
     const empty = await quick.board();
-    expect(empty.today).toMatchObject({ lines: [], players: 0, together: { found: 0, of: 45 } });
+    expect(empty.today).toMatchObject({ lines: [], players: 0, together: { found: 0, of: 54 } });
     await game.playAll(quick, "zqusual", 2);
     await game.playAll(slow, "zqusual", 9);
     await game.playAll(shy, "zqcommon");
@@ -459,7 +474,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const board = await shy.board();
     expect(board.next).toBe(15 * MINUTE);
     expect(board.version).toBeGreaterThan(empty.version);
-    expect(board.today).toMatchObject({ day: DAY, players: 3, together: { found: 10, of: 45 } });
+    expect(board.today).toMatchObject({ day: DAY, players: 3, together: { found: 12, of: 54 } });
     expect(board.today!.lines.map(({ place, name }) => [place, name])).toEqual([[1, null], [2, names.get(quick)], [3, names.get(slow)]]);
     expect(board.today!.lines.map((line) => line.points)).toEqual(board.today!.lines.map((line) => line.points).toSorted((a, b) => b - a));
     expect((await slow.today()).round!.place).toEqual({ place: 3, players: 3 });
@@ -510,7 +525,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     sums.push(...kept.points.map((day) => day.points));
     const { week, before } = await every.board();
     expect(before).toMatchObject({ day: DAY, final: true });
-    expect(before!.nobody).toEqual(["zqgem0", "zqgem1", "zqgem2", "zqgem3", "zqgem4"]);
+    expect(before!.nobody).toEqual(["zqgem0", "zqgem1", "zqgem2", "zqgem3", "zqgem4", "zqgem5"]);
     expect(week!.from).toBe("2027-01-11");
     expect(week!.lines[0]).toEqual({ place: 1, name: (await every.today()).me!.name, points: sums.reduce((a, b) => a + b, 0) - Math.min(...sums) });
     expect(week!.lines.length).toBe(2);
@@ -572,7 +587,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
   test("somebody who leaves is gone everywhere", async () => {
     const game = await newGame(make());
     const one = game.player(), other = game.player();
-    for (const player of [one, other]) { await player.join(); await player.post("show", { show: true }); await game.playAll(player, ["zqseldom", "a word nobody knows", "zqcommon", "zqcommon", "zqcommon"]); }
+    for (const player of [one, other]) { await player.join(); await player.post("show", { show: true }); await game.playAll(player, ["zqseldom", "a word nobody knows", "zqcommon", "zqcommon", "zqcommon", "zqcommon"]); }
     game.time.now = at("2027-01-16T09:20:00");
     const { me } = await one.get<Kept>("me");
     const { player } = (await game.store.rounds(DAY))[0]!;
@@ -639,9 +654,9 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     }
     game.time.now = momentOf(addDays(days.at(-1)!, 1), 10);
     const { days: kept } = await one.get<Rounds>("rounds");
-    expect(kept).toEqual(days.toReversed().slice(0, 20));
-    expect((await one.get<PastRound>(`rounds/${days.at(-20)!}`)).day).toBe(days.at(-20));
-    expect(await one.get<Trouble>(`rounds/${days.at(-21)!}`)).toEqual({ error: "unknown" });
+    expect(kept).toEqual(days.toReversed().slice(0, 19));
+    expect((await one.get<PastRound>(`rounds/${days.at(-19)!}`)).day).toBe(days.at(-19));
+    expect(await one.get<Trouble>(`rounds/${days.at(-20)!}`)).toEqual({ error: "unknown" });
     expect((await store.files("round/")).length).toBe(30);
     expect((await one.get<PastRound>("rounds/latest")).day).toBe(days.at(-1));
     const { rounds, points } = await one.get<Kept>("me");
@@ -667,7 +682,7 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     const game = await newGame(store, "2027-01-15T14:07:00", []);
     const board: Board = await game.player().board();
     expect(board.before).toMatchObject({ day: "2027-01-14", final: true, players: 24 });
-    expect([board.before!.lines.length, board.before!.nobody.length, board.week!.lines.length]).toEqual([10, 5, 10]);
+    expect([board.before!.lines.length, board.before!.nobody.length, board.week!.lines.length]).toEqual([10, 6, 10]);
     expect(board.today!.players).toBeGreaterThan(5);
     expect(board.today!.lines.some((line) => line.name)).toBe(true);
     expect((await game.player().get<PastRound>("rounds/latest")).sample).toBe(true);
@@ -699,7 +714,7 @@ describe("the days ahead", () => {
     const store = memoryStore();
     await plan(store, "2027-01-15", 4);
     expect(await plan(store, "2027-02-11", 1)).toEqual({ days: [], missing: ["2027-02-11"] });
-    expect(await plan(store, "2027-02-16", 1)).toEqual({ days: [["2027-02-16", "d", 5]], missing: [] });
+    expect(await plan(store, "2027-02-12", 1)).toEqual({ days: [["2027-02-12", "d", 6]], missing: [] });
   });
 
   test("what is corrected in a file reaches the days ahead, never today", async () => {

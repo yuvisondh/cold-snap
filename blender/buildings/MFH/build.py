@@ -202,7 +202,9 @@ def build(b):
     side = block(b, [(20.25, 101.0), (32.65, 122.5), (37.0, 119.0), (24.0, 101.5)], FRAME_TOP, 0, PALE)
     third = block(b, [(75.9, 97.8), (71.4, 97.0), (67.0, 95.7), (60.2, 92.4), (54.8, 88.5), (49.1, 82.0), (48.7, 82.3), (40.9, 87.1), (44.0, 95.0), (58.0, 106.0), (75.8, 107.7)], 12.45, 0.3)
     second = block(b, [(76.0, 88.0), (69.5, 86.3), (62.6, 82.3), (57.2, 77.2), (51.4, 80.5), (48.7, 82.3), (44.9, 76.2), (37.1, 81.1), (40.0, 90.0), (57.0, 96.0), (75.85, 98.2)], 8.05, 0.3)
-    first = block(b, [(76.3, 78.2), (71.7, 76.4), (67.9, 73.9), (65.0, 71.2), (58.1, 59.8), (41.4, 70.1), (38.2, 65.0), (36.8, 64.5), (18.9, 74.6), (26.2, 87.8), (42.0, 90.0), (58.0, 82.0), (75.95, 88.4)], 3.97, 0.53, PALE)
+    first = block(b, [(76.3, 78.2), (71.7, 76.4), (67.9, 73.9), (65.0, 71.2), (58.1, 59.8), (41.4, 70.1), (40.58, 68.8), (21.61, 79.5), (26.2, 87.8), (42.0, 90.0), (58.0, 82.0), (75.95, 88.4)], 3.97, 0.53, PALE)
+    # A public walk runs under this edge of the low roof, along MacKimmie Tower.
+    porch = block(b, [(40.58, 68.8), (38.2, 65.0), (36.8, 64.5), (18.9, 74.6), (21.61, 79.5), (21.9, 80.0), (40.9, 69.3)], 3.97, 0.53, PALE, foot=3.5)
     low = block(b, [(33.0, 122.3), (37.9, 131.7), (48.6, 131.7), (48.9, 124.1), (44.0, 117.0), (38.0, 117.0)], 3.9, 0.6, PALE)
     pylon = block(b, [(36.95, 81.05), (40.95, 87.35), (39.0, 88.7), (35.0, 82.3)], 17.0, 1.2)
     link = block(b, [(18.1, 124.8), (19.3, 127.1), (32.2, 119.8), (30.9, 117.5)], 8.3, 0.13, PALE, foot=3.9)
@@ -361,8 +363,8 @@ def build(b):
     for wall in first.walls:
         if starts(wall, 76.3, 78.2):  # The lowest curved front, on the plaza.
             mall(b, wall)
-        elif starts(wall, 18.9, 74.6):  # The west doors, in a glass bay.
-            left, glass, right = wall.cell.cols(9.4, 5.2, None)
+        elif starts(wall, 21.61, 79.5):  # The west doors, in a glass bay.
+            left, glass, right = wall.cell.cols(3.8, 5.2, None)
             pale(b, left)
             right.fill(PALE)
             foot, bay, lintel = glass.rows(0.55 - FLOOR - glass.v0, 2.9, None)
@@ -376,6 +378,12 @@ def build(b):
                 part.curtain(GLASS, FRAME, cols=1.2, rows=(2.4,) if part.h > 2.5 else (), out=0.1, plate=True)
         else:
             pale(b, wall.cell, 3 if wall.width > 14 else 0)
+    for wall in porch.walls:
+        wall.cell.fill(PALE)
+        if starts(wall, 36.8, 64.5):  # Posts between the notches of the City's roof edge. No photo shows them.
+            for u in (2.2, 8.4, 14.5, 19.9):
+                wall.pillar(u, -0.5, wall.ground(u, -0.5) - 0.3, porch.foot, 0.5, PALE)
+    porch.soffit(PALE)
     for wall in low.walls:
         pale(b, wall.cell, 2 if wall.width > 8 else 0, 0.7, 3.4)
     for wall in pylon.walls:
@@ -435,7 +443,7 @@ def build(b):
         guard(b, line)
 
     main.roof(ROOF, coping=PALE)
-    for part in (south, west, third, second, first, low, link):
+    for part in (south, west, third, second, first, porch, low, link):
         part.roof(ROOF, coping=PALE, drop=0.2)
     pylon.roof(BRICK, coping=PALE)
     for part in (front, side, rim, court, yard):

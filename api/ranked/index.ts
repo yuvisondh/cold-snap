@@ -7,7 +7,7 @@
 import { addDays, dayOf, SAMPLE } from "../../web/src/ranked";
 import { demo, RARE } from "./demo";
 import { addPlan, planAhead } from "./days";
-import { DATABASE, hasLists, readLists } from "./local";
+import { DATABASE, hasLists, readApart, readLists } from "./local";
 import { memoryStore } from "./memory";
 import { createRanked } from "./server";
 import { sqliteStore } from "./sqlite";
@@ -20,7 +20,7 @@ async function start(): Promise<NonNullable<Awaited<typeof local>>> {
   const real = !rare && hasLists();
   const store = real ? sqliteStore(DATABASE) : memoryStore();
   if (!real) await demo(store, dayOf(Date.now()), Date.now(), rare);
-  console.log(real ? `Five Doors: questions and rounds from ${DATABASE}` : `Five Doors: the five made-up questions and invented players${rare ? `, a rare day (${rare})` : ""}`);
+  console.log(real ? `Five Doors: questions and rounds from ${DATABASE}` : `Five Doors: the made-up questions and invented players${rare ? `, a rare day (${rare})` : ""}`);
   return { store, handler: createRanked({ store }), real };
 }
 
@@ -30,7 +30,8 @@ async function plan(store: Store, real: boolean): Promise<void> {
   if (!real) {
     for (const day of [today, addDays(today, 1)]) await store.addDay({ day, questions: SAMPLE, final: false });
   } else if (!(await store.pending()).some((day) => day >= today)) {
-    const { plans } = await planAhead(store, readLists(), today, 2);
+    const { plans } = await planAhead(store, readLists(), today, 2, readApart());
+    if (!plans.some((one) => !one.again.length)) console.log("Five Doors: no round, because the lists have run out. `npm run night` says which are missing.");
     for (const one of plans) if (!one.again.length) await addPlan(store, one);
   }
 }
