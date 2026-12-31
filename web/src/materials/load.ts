@@ -3,6 +3,7 @@ import {
 } from "three/webgpu";
 import { texture } from "three/tsl";
 import { chipOnly } from "../world/upload";
+import { later } from "./later";
 import type { Picture } from "./maps";
 import { LAYERS } from "./textures";
 import type { Delivery, Order } from "./worker";
@@ -65,7 +66,7 @@ export function loadTextures(renderer: WebGPURenderer, order: Order): { textures
     nodes[name].value = real;
   };
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-  const [leaves, all] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const [leaves, all] = [later<void>(), later<void>()];
   let queue = Promise.resolve();
   worker.onmessage = ({ data }: MessageEvent<Delivery>) => {
     for (const [name, sizes] of Object.entries(data)) queue = queue.then(() => show(name as Name, sizes));
