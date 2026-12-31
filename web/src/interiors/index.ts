@@ -27,6 +27,8 @@ export interface Indoor {
   between(x1: number, z1: number, x2: number, z2: number, y: number, things?: boolean): Barrier | null;
   /** The solid walls within `reach` metres of a place, for feet at height y. */
   near(x: number, z: number, y: number, reach: number): Barrier[];
+  /** The public doors that are drawn now, and how far each is open, 0 to 1. Always the same list. */
+  readonly swings: Leaves["shown"];
 }
 
 /** From outside, rooms show only this close to a door. */
@@ -42,7 +44,7 @@ const JUMP = 8;
  */
 export async function create(world: World): Promise<Module> {
   const group = new Group();
-  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [] };
+  world.indoor = { floorAt: () => null, lightAt: () => [0, 0, 0, 1], between: () => null, near: () => [], swings: [] };
   let update: ((dt: number) => void) | null = null;
   let asked = false;
   return {
@@ -71,7 +73,9 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
   const things = [...shell.blocks()];
   world.solids.push(...solidsOf(plan, things));
   const { between, near } = new Barriers(plan, things);
-  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near };
+  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
+  void fitDoors(leaves, plan);
+  world.indoor = { floorAt: floors.floorAt, lightAt: (x, y, z) => shell.light.at(x, y + 1.2, z, 0, 1, 0), between, near, swings: leaves.shown };
 
   const skins: { mesh: Mesh; middle: Vector3; seen: number }[] = [];
   for (const { material, geometry, seen } of outside(plan, shell.panes(), (x, z) => world.terrain.heightAt(x, z))) {
@@ -105,8 +109,6 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
 
   const lamps = LAMPS.map((colour) => [16, 8, 0].map((shift) => (((colour >> shift) & 255) / 255) ** 2.2 * BRIGHT) as unknown as V3);
   const inner = new Group();
-  const leaves = new Leaves(plan.doors, world.material("metal"), world.material("glass"));
-  void fitDoors(leaves, plan);
   group.add(inner, ...leaves.objects);
   const lifts = new Lifts(plan, floors, shell.lifts);
   const meshes = new Map<string, Mesh>();

@@ -46,7 +46,7 @@ test.runIf(existsSync(MODELS))("every door stands in the wall of its building, w
 test.runIf(existsSync(MODELS)).each(["laptop", "phone"] as const)("from nowhere does a building show a hole whose door is not drawn, on a %s", (tier) => {
   const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, MODELS), "utf8"));
   const leaves = new Leaves(plan.doors, new MeshBasicMaterial(), new MeshBasicMaterial());
-  const drawn = leaves["shown"];
+  const drawn = leaves.shown;
   const buildings = (read("index") as ({ id: string } & Box)[]).map(({ id, low, high }) => {
     const rows: [x: number, z: number, metres: number, metal?: string][] = read(id).doors ?? [];
     for (const [x, z, metres, metal] of rows) leaves.fit(x, z, metres, metal, { low, high });

@@ -108,7 +108,7 @@ export class Leaves {
   private readonly matrix = new Matrix4();
   private readonly last: Spot = { x: Infinity, z: 0 };
   /** What is on screen now, and whether something about it changed. */
-  private readonly shown: { swing: Swing; open: number; near: boolean }[] = [];
+  readonly shown: { swing: Swing; open: number; near: boolean }[] = [];
   private stale = true;
   /** People beside the door that is looked at. */
   private readonly close: Spot[] = [];

@@ -1,4 +1,5 @@
 import type { Weather } from "../contracts";
+import type { Indoor } from "../interiors";
 import type { GroundKind } from "../world/ground";
 import type { World } from "../world/world";
 import { BREEZE } from "./air";
@@ -19,6 +20,7 @@ export interface Heard {
   traffic: World["traffic"];
   trains?: Train[];
   doors: World["doors"];
+  indoor?: Pick<Indoor, "swings"> | null;
   platform: World["platform"];
   ground: { kindAt: (x: number, z: number) => GroundKind };
 }
@@ -38,8 +40,8 @@ export interface Air {
 const STEP = 0.05;
 /** Cars heard one by one, buses, and trains. */
 const [CARS, BUSES, TRAINS] = [3, 2, 2];
-/** A building's doors open for someone this close, m. The same as in interiors/doors.ts. */
-const NOTICE = 3.2;
+/** Doors of buildings are heard this near the ear, m. */
+const DOORS = 14;
 
 const clamp = (v: number, low: number, high: number) => (v < low ? low : v > high ? high : v);
 const smooth = (from: number, to: number, v: number) => {
@@ -61,7 +63,8 @@ export class Scene {
   private readonly busLanes = lanes(BUSES);
   private readonly birds: Birds;
   private readonly here: Here;
-  private readonly open: Uint8Array = new Uint8Array(512);
+  /** How far each door of a building was open, 0 to 1, and which way it went: 1 opens, -1 shuts. */
+  private readonly swung = new WeakMap<object, { open: number; way: number }>();
   /** What trains and buses did last, by id. */
   private readonly known = new Map<string, { doors: number; speed: number; rung: boolean; seen: number }>();
   private readonly doorsNow = new Set<string>();
@@ -298,7 +301,7 @@ export class Scene {
     this.call(name, level - 10, clamp(pan - 0.6 * side, -0.9, 0.9), cut * 0.25, 0.22 + 0.12 * this.random());
   }
 
-  /** Doors of buildings, which open for whoever comes near, and of buses. Answers how open to the outside this spot is, 0 to 1. */
+  /** Doors of buildings, as far as they are drawn, and of buses. Answers how open to the outside this spot is, 0 to 1. */
   private doors(): number {
     const { player, camera, doors: open } = this.world;
     const spots = this.around.doors;
@@ -306,16 +309,25 @@ export class Scene {
     for (let i = 0; i < spots.length; i += 3) {
       const dx = spots[i]! - player.x;
       const dz = spots[i + 2]! - player.z;
-      const away = Math.sqrt(dx * dx + dz * dz);
-      if (away > 14 && !this.open[i / 3]) continue;
-      if (Math.abs(spots[i + 1]! - player.y) > 3) continue;
-      nearest = Math.min(nearest, away);
-      const now = away < NOTICE ? 1 : 0;
-      if (now === this.open[i / 3]) continue;
-      this.open[i / 3] = now;
-      const [ex, ez] = [spots[i]! - camera.position.x, spots[i + 2]! - camera.position.z];
+      if (Math.abs(spots[i + 1]! - player.y) < 3) nearest = Math.min(nearest, Math.sqrt(dx * dx + dz * dz));
+    }
+    for (const { swing, open: now } of this.world.indoor?.swings ?? []) {
+      const { door } = swing;
+      const known = this.swung.get(swing);
+      // A door that comes into sight has been standing like that.
+      if (!known) { this.swung.set(swing, { open: now, way: 0 }); continue; }
+      const way = Math.sign(now - known.open);
+      const [ex, ez] = [door.x - camera.position.x, door.z - camera.position.z];
       const far = Math.hypot(ex, ez) + 2;
-      this.mixer.play(now ? "glide" : "glideshut", player.indoors ? "room" : "self", { level: 47 - 20 * Math.log10(Math.max(far, 3) / 4), pan: this.side(ex / far, ez / far) * 0.6, rate: 0.96 + 0.08 * this.random(), cut: 6000, rank: 4 });
+      const say = (name: string, level: number) => this.mixer.play(name, player.indoors ? "room" : "self", { level: level - 20 * Math.log10(Math.max(far, 3) / 4), pan: this.side(ex / far, ez / far) * 0.6, rate: 0.98 + 0.04 * this.random(), cut: 6000, rank: 4 });
+      if (way && far < DOORS && Math.abs(door.y - player.y) < 3) {
+        // Halfway back the latch is not in yet, so a door that opens again is softer.
+        if (way > 0 && known.way <= 0) say("doorswing", 47 - 8 * known.open);
+        if (way < 0 && known.way >= 0) say("doorcloser", 33);
+        if (now === 0) say("doorlatch", 48);
+      }
+      known.open = now;
+      known.way = now === 0 ? 0 : way || known.way;
     }
     // Bus doors: only a change is worth a look.
     let size = 0;

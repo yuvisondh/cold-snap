@@ -87,18 +87,20 @@ function clack(x: Float32Array, t: number, size: number, heavy: boolean, random:
 }
 
 /**
- * A pair of sliding leaves, step by step: the latch lets go, a motor and rollers run up and down again, and the leaves
+ * A pair of sliding train doors, step by step: the latch lets go, a motor and rollers run up and down again, and the leaves
  * meet a soft stop or each other. When they shut, the lock falls and the panel shakes a little.
  * Shutting train doors were measured at 50 to 3000 Hz with peaks near 500, 1000 and 1400 Hz: three quick knocks, then
  * a smaller one as the parts spring back (door-closing study in IFEESM 2015). With the recordings, latch and lock are
  * those of a real train; motor, rollers and knocks are always made here.
  */
-function door(seconds: number, shut: boolean, heavy: boolean, random: Random, cuts?: Cuts): Float32Array {
+export function trainDoor(shut: boolean, random: Random, cuts?: Cuts): Float32Array {
+  /** As long as the ones one sees. */
+  const seconds = 1.6;
   const x = silence(seconds + 0.55);
   const from = shut ? 0.02 : 0.12;
   const real = (sound: Float32Array, t: number, size: number) => add(x, faster(sound, between(0.92, 1.08, random)), size * between(0.85, 1.1, random), Math.max(t, 0) * RATE);
   if (!shut) {
-    clack(x, 0.006, heavy ? (cuts ? 0.12 : 0.26) : 0.12, heavy, random);
+    clack(x, 0.006, cuts ? 0.12 : 0.26, true, random);
     if (cuts) real(cuts.latch[0]!, 0.004, 0.4);
   }
   // Gets going, runs evenly, and slows down before the end, but still moves when it gets there.
@@ -112,22 +114,22 @@ function door(seconds: number, shut: boolean, heavy: boolean, random: Random, cu
     const v = pace(i / RATE);
     // Worn gears: the pitch is never quite still, and the load sways, so it whirs and does not sing.
     waver += (random() - 0.5) * 0.0016 - waver * 0.0003;
-    turn += (2 * Math.PI * (heavy ? 70 + 150 * v : 110 + 170 * v) * gear * (1 + waver + 0.045 * Math.sin((15 * i) / RATE + sway))) / RATE;
+    turn += (2 * Math.PI * (70 + 150 * v) * gear * (1 + waver + 0.045 * Math.sin((15 * i) / RATE + sway))) / RATE;
     wheel += (2 * Math.PI * (4 + 15 * v)) / RATE;
     roll[i]! *= v * v * (1 + 0.3 * Math.sin(wheel));
     motor[i] = v * (Math.sin(turn) + 0.6 * Math.sin(2 * turn + 1) + 0.35 * Math.sin(3 * turn) + 0.2 * Math.sin(5 * turn + 2));
   }
-  const pitch = (heavy ? 520 : 800) * between(0.88, 1.13, random);
-  add(x, filter(filter(Float32Array.from(roll), "band", pitch, 0.9), "low", 2600), heavy ? 0.28 : 0.16);
-  add(x, filter(motor, "low", 1500), heavy ? 0.032 : 0.02);
+  const pitch = 520 * between(0.88, 1.13, random);
+  add(x, filter(filter(Float32Array.from(roll), "band", pitch, 0.9), "low", 2600), 0.28);
+  add(x, filter(motor, "low", 1500), 0.032);
   // Joints of the rail.
   for (const share of [0.3, 0.52, 0.74]) {
     const t = from + (seconds - from) * (share + 0.08 * (random() - 0.5));
-    const size = (heavy ? 0.24 : 0.09) * between(0.7, 1.4, random);
+    const size = 0.24 * between(0.7, 1.4, random);
     for (const hz of [310, 720, 1350]) ping(x, t * RATE, hz * between(0.9, 1.1, random), 0.022, size * (hz < 400 ? 1 : 0.5), { rise: 0.0015 });
   }
   if (shut) {
-    const knock = heavy ? 0.7 : 0.3;
+    const knock = 0.7;
     for (const [late, size] of [[0, 1], [0.032, 0.55], [0.066, 0.35]] as const) {
       const at = (seconds + late + 0.006 * random()) * RATE;
       ping(x, at, 92 * between(0.95, 1.05, random), 0.1, knock * size * 0.7, { rise: 0.008, bend: -0.2 });
@@ -136,23 +138,54 @@ function door(seconds: number, shut: boolean, heavy: boolean, random: Random, cu
     }
     // The recording holds both, the leaves that meet 0.04 s after its start and the lock 0.12 s later.
     if (cuts) real(cuts.shut[0]!, seconds - 0.04, 0.55);
-    else clack(x, seconds + between(0.17, 0.21, random), heavy ? 0.4 : 0.1, heavy, random);
+    else clack(x, seconds + between(0.17, 0.21, random), 0.4, true, random);
   } else {
-    ping(x, seconds * RATE, 118, 0.08, heavy ? 0.45 : 0.16, { rise: 0.006, bend: -0.2 });
-    ping(x, seconds * RATE, 390, 0.06, heavy ? 0.4 : 0.1, { rise: 0.004 });
+    ping(x, seconds * RATE, 118, 0.08, 0.45, { rise: 0.006, bend: -0.2 });
+    ping(x, seconds * RATE, 390, 0.06, 0.4, { rise: 0.004 });
   }
   // The panel shakes itself still.
   let t = seconds + (shut ? 0.27 : 0.05);
-  for (let i = 0, size = heavy ? 0.12 : 0.03; i < 5; i++, size *= 0.68) {
+  for (let i = 0, size = 0.12; i < 5; i++, size *= 0.68) {
     for (const hz of [430, 1180, 1900]) ping(x, t * RATE, hz * between(0.9, 1.1, random), 0.02, size * (hz > 1000 ? 0.6 : 1), { rise: 0.001 });
     t += between(0.022, 0.042, random);
   }
-  return shaped(heavy ? nearby(x, 0.12, 0.13, random) : x, [0, 1], [seconds + 0.45, 1], [seconds + 0.54, 0]);
+  return shaped(nearby(x, 0.12, 0.13, random), [0, 1], [seconds + 0.45, 1], [seconds + 0.54, 0]);
 }
 
-/** Train doors move as long as the ones one sees, 1.6 s. The doors of buildings are lighter and quicker. */
-export const trainDoor = (shut: boolean, random: Random, cuts?: Cuts): Float32Array => door(1.6, shut, true, random, cuts);
-export const houseDoor = (shut: boolean, random: Random): Float32Array => door(1.05, shut, false, random);
+/** Somebody pushes the bar of a glazed door on hinges: the latch lets go, the seal comes off the frame, and the leaf pushes air aside for 0.8 s. */
+export function doorSwing(random: Random): Float32Array {
+  const x = silence(1.2);
+  const bar = between(0.9, 1.12, random);
+  for (const [hz, size] of [[310, 0.22], [845, 0.16], [1630, 0.07]] as const) ping(x, 0.006 * RATE, hz * bar, 0.06, size, { rise: 0.002, turn: 6 * random() });
+  clack(x, between(0.05, 0.065, random), 0.6, false, random);
+  add(x, filter(shaped(noise(RATE * 0.09, random), [0, 0], [0.012, 1], [0.089, 0]), "band", 430 * between(0.9, 1.15, random), 0.9), 0.5, 0.075 * RATE);
+  const rush = filter(filter(noise(RATE * 0.95, random), "band", 420 * between(0.9, 1.1, random), 0.5), "low", 1700);
+  add(x, shaped(rush, [0, 0], [0.06, 0.35], [between(0.28, 0.4, random), 1], [0.75, 0.3], [0.94, 0]), 0.26, 0.09 * RATE);
+  // The closer holds the leaf before it stands square.
+  for (const hz of [128, 365]) ping(x, 0.83 * RATE, hz * between(0.93, 1.07, random), 0.08, 0.12, { rise: 0.007, bend: -0.2 });
+  return shaped(nearby(x, 0.1, 0.12, random), [0, 1], [1.08, 1], [1.19, 0]);
+}
+
+/** Oil runs through the closer above the door while the leaf comes back by itself, for 2.4 s, fastest halfway. */
+export function doorCloser(random: Random): Float32Array {
+  const x = filter(filter(noise(RATE * 2.45, random), "band", 900 * between(0.88, 1.14, random), 0.7), "low", 2800);
+  const wave = between(5, 8, random);
+  for (let i = 0; i < x.length; i++) x[i]! *= 1 + 0.16 * Math.sin((wave * i) / RATE);
+  return shaped(x, [0, 0], [0.25, 0.4], [between(1, 1.35, random), 1], [2.1, 0.45], [2.44, 0]);
+}
+
+/** Two leaves on hinges meet their rubber seals one after the other, the glass shakes, and the latch clicks. */
+export function doorLatch(random: Random): Float32Array {
+  const x = silence(0.55);
+  const apart = between(0.035, 0.06, random);
+  for (const [t, size] of [[0.02, 1], [0.02 + apart, 0.65]] as const) {
+    for (const [hz, share] of [[104, 0.4], [228, 0.45], [470, 0.32]] as const) ping(x, t * RATE, hz * between(0.93, 1.08, random), 0.09, size * share, { rise: 0.004, bend: -0.15 });
+    add(x, filter(shaped(noise(RATE * 0.055, random), [0, 0], [0.005, 1], [0.054, 0]), "band", 500, 0.8), size * 0.5, t * RATE);
+    for (const hz of [1240, 2150]) ping(x, (t + 0.012) * RATE, hz * between(0.92, 1.1, random), 0.05, size * 0.05, { rise: 0.002 });
+  }
+  clack(x, 0.02 + apart + between(0.075, 0.1, random), 0.62, false, random);
+  return shaped(nearby(x, 0.1, 0.12, random), [0, 1], [0.42, 1], [0.54, 0]);
+}
 
 /** Air let out of a brake or a bus door. */
 export function air(random: Random): Float32Array {
