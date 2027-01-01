@@ -5,13 +5,9 @@ import { SPOTS } from "./search";
 
 const root = new URL("../../../", import.meta.url), file = (path: string) => new URL(`web/public${path}`, root);
 
-/** Places whose pictures are still to be taken. Their cards are plain and dark until then. Whoever adds a picture takes its name off here. */
-const WAITING = "CHE EDC ENB ENC END HNSC ST VC".split(" ");
-
-it("has a summer and a snow picture of every place one can choose but the ones named above, and none too many", () => {
+it("has a summer and a snow picture of every place one can choose, and none too many", () => {
   const wanted = [...new Set(SPOTS.flatMap(({ id }) => [false, true].flatMap((dark) => [picture(id, "july", dark), picture(id, "snow", dark)])))];
-  const waiting = WAITING.flatMap((id) => [`/pictures/${id}-july.webp`, `/pictures/${id}-snow.webp`]);
-  expect(wanted.filter((path) => !existsSync(file(path))).toSorted()).toEqual(waiting.toSorted());
+  expect(wanted.filter((path) => !existsSync(file(path)))).toEqual([]);
   expect(readdirSync(file("/pictures")).filter((name) => !wanted.includes(`/pictures/${name}`))).toEqual([]);
 });
 
