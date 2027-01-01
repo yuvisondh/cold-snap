@@ -597,10 +597,11 @@ try {
         if (measured) await page.waitForTimeout(flow in WORLD ? 900 : 0), await faint(page).then((read) => { least.push(`${what} ${read.least.toFixed(1)}`); problems.push(...read.faint.map((text) => `${what}: ${text}`)); });
       };
       if (process.env.SEASON) await page.route(/\/ranked\/(snow|july)\//, (route) => route.continue({ url: route.request().url().replace(/\/(snow|july)\//, `/${process.env.SEASON}/`) }));
+      // Letters twice as large, set where people set them, in the browser.
+      if (size === "text" || process.env.LETTERS) await (await context.newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
       try {
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}` : "3d=off"}`);
         await page.waitForSelector("#ui");
-        if (size === "text" || process.env.LETTERS) await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
         // Snow outside makes every walk longer, so today's weather must be here before two numbers are compared.
         if (!(flow in WORLD)) await page.waitForLoadState("networkidle");

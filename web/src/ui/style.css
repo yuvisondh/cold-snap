@@ -44,7 +44,7 @@
 .row .light[data-on="true"] .icon { fill: currentColor; }
 /* An icon has its word while the pause shows. On other days it comes with the mouse or the keyboard. */
 .row .word { position: absolute; left: 0; right: 0; bottom: 0.6rem; text-align: center; font-size: 0.8125rem; font-weight: 500; line-height: 1; white-space: nowrap; display: none; }
-#ui[data-face="paused"] .row { & button { min-width: 3.6rem; height: 3.75rem; padding-bottom: 1.25rem; } & .word { display: block; } @media (min-width: 48em) { & .full { min-width: 5.25rem; } } & .tip { display: none; } }
+#ui[data-face="paused"] .row { & button { min-width: 3.6rem; height: 3.75rem; padding-bottom: 1.25rem; } & .word { display: block; } @container (min-width: 37.5rem) { & .full { min-width: 5.25rem; } } & .tip { display: none; } }
 .tip { position: absolute; z-index: 1; top: calc(100% + 0.6rem); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.7rem; border-radius: var(--corner); font-size: 0.875rem; white-space: nowrap; background: var(--night); color: var(--cream); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 .row > div:last-child button:last-child .tip { left: auto; right: 0; translate: none; }
 .row button[aria-expanded="true"] .tip { display: none; }
@@ -61,6 +61,8 @@
 .hints > span { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
 .hints button { min-width: 2.75rem; height: 2.75rem; padding: 0 0.8rem; margin-left: -0.4rem; border-radius: 4px; text-align: center; font-weight: 600; color: var(--gold); }
 #ui:is([data-view="map"], [data-view="start"], [data-moved]:not([data-face="paused"]), [data-face="controls"]) .hints { opacity: 0; visibility: hidden; }
+/* Whoever opens one of these reads it. They can reach down to the keys, so the keys step back. */
+#ui:is([data-face="search"], [data-face="way"], [data-face="weather"], [data-face="settings"], [data-face="trains"])[data-away="false"] .hints { opacity: 0; visibility: hidden; transition-duration: 0.2s; }
 
 /* ---- The first page: the campus from above, its name and two ways in ---- */
 .greet { position: absolute; inset: 0; z-index: 0; overflow: clip; background: var(--night); transition: opacity 1.2s ease-in-out, visibility 1.2s; }
@@ -202,7 +204,7 @@
 :where(#ui) h2 { font-size: 1.3rem; font-weight: 600; line-height: 1.15; }
 /* One big word and what there is to do, one under the other. */
 [data-face="paused"] .face { padding: 1.35rem 1.35rem 1.25rem; }
-#ui[data-face="paused"] h2 { font-size: 3.5rem; font-weight: 700; margin-bottom: 0.25rem; }
+#ui[data-face="paused"] h2 { font-size: min(3.5rem, 18cqw); font-weight: 700; margin-bottom: 0.25rem; }
 /* The weather reads as one thing: how warm, and beside it how it looks. */
 .sky { justify-content: flex-start; align-items: center; }
 .sky .figure { font: 700 3rem/0.9 var(--loud); }
@@ -216,6 +218,7 @@
 
 /* ---- Seven kinds of weather with more behind them, and how loud ---- */
 :is([data-face="weather"], [data-face="sound"]) .face { padding: 0.25rem; }
+[data-face="weather"] .face { overflow-y: auto; scrollbar-width: thin; }
 .kinds { position: relative; display: flex; min-width: 0; }
 .kinds > :is(label, button) { position: relative; width: 4.4rem; height: 4.1rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; border-radius: 4px; font-size: 0.875rem; cursor: pointer; }
 .kinds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -275,14 +278,14 @@ div.map { position: absolute; inset: 0; z-index: 0; pointer-events: auto; backgr
 [data-face="controls"][data-full="true"] #surface { background: #101a2bcc; }
 .hands { position: relative; }
 .hands .heading { padding: max(1rem, env(safe-area-inset-top)) 0.6rem 0 1.1rem; align-items: center; }
-.drag { position: absolute; inset: 6rem 1.1rem 19rem; border: 2px dashed var(--cream); border-radius: var(--corner); display: grid; place-content: center; justify-items: center; gap: 0.3rem; text-align: center; }
+.drag { position: absolute; inset: 6rem 1.1rem 304px; border: 2px dashed var(--cream); border-radius: var(--corner); display: grid; place-content: center; justify-items: center; gap: 0.3rem; text-align: center; }
 .drag .over { font-size: 1.75rem; color: var(--cream); }
-.spot { position: absolute; display: grid; place-items: center; border-radius: 50%; font-size: 1.25rem; color: var(--night); right: calc(16px + env(safe-area-inset-right)); width: 68px; height: 68px; }
+.spot { position: absolute; display: grid; place-items: center; border-radius: 50%; font-size: min(1.25rem, 24px); color: var(--night); right: calc(16px + env(safe-area-inset-right)); width: 68px; height: 68px; }
 .spot.run { bottom: calc(172px + env(safe-area-inset-bottom)); background: var(--arch); }
 .spot.jump { bottom: calc(92px + env(safe-area-inset-bottom)); background: var(--spruce); }
 .spot.walk { right: auto; left: calc(22px + env(safe-area-inset-left)); bottom: calc(98px + env(safe-area-inset-bottom)); width: 112px; height: 112px; align-content: end; padding-bottom: 0.7rem; color: var(--cream); box-shadow: inset 0 0 0 4px var(--gold); }
 .spot.walk::before { content: ""; position: absolute; top: 22px; width: 44px; height: 44px; border-radius: 50%; background: var(--gold); }
-@container (max-height: 30rem) { .drag { inset: 4.5rem 9rem 1.5rem; } }
+@container (max-height: 30rem) and (orientation: landscape) { .drag { inset: 4.5rem 9rem 1.5rem; } }
 
 /* ---- A page of its own: nothing but what it holds, which scrolls by itself ---- */
 #ui[data-full="true"] #surface { inset: 0; width: auto; max-width: none; max-height: none; translate: none; border-radius: 0; }
@@ -351,6 +354,7 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
   #ui:is([data-moved]:not([data-face="paused"]), [data-view="map"], [data-away="false"]:not([data-face="paused"])) .plate { display: none; }
   /* On a phone the thumb stands there. */
   @media (pointer: coarse) { #ui[data-view="world"]:not([data-face="paused"]) .plate { display: none; } }
+  #surface[data-sheet="true"][data-side="middle"] { max-height: calc(100dvh - 2 * var(--under)); }
 }
 @container (max-width: 37.49rem) {
   .row { left: var(--edge); justify-content: space-between; }
@@ -370,12 +374,33 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
 /* Seven icons need all the room there is. */
 @container (max-width: 23.4rem) { .row:has(.full:not([hidden])) .degrees { display: none; } }
 @container (max-width: 21.99rem) { #ui[data-view] .row .full { display: none; } }
+/* A phone whose letters are set much larger: one thing beside the other no longer fits. */
+@container (max-width: 19.99rem) {
+  #ui[data-view] .row button { min-width: 0; height: 2.75rem; padding-bottom: 0; }
+  .hints { right: auto; bottom: 0.25rem; padding-block: 0; }
+  #ui[data-away="false"] .hints, .hints > span:nth-child(n + 2), .row .degrees, #ui[data-face="paused"] :is(.plate, .row .word) { display: none; }
+  #ui[data-face="paused"] #surface { top: var(--under); translate: -50% 0; }
+  #ui .name h1 { width: auto; font-size: 18cqw; }
+  .entry .title, #ui .hands h2 { font-size: 14cqw; }
+  .choices .entry::before { --words: 88%; background: linear-gradient(to top, var(--night) 60%, #101a2be0); }
+  .dots { right: 0.6rem; gap: 0.15rem; } .dots i { width: 0.35rem; height: 0.35rem; border-width: 1px; }
+  .places { grid-template-columns: 1fr; }
+  .actions > .press { padding-inline: 0; }
+  .kinds { grid-template-columns: repeat(3, 1fr); }
+  .segments, .many .segments { grid-auto-flow: row; grid-template-columns: 1fr; }
+  .heading:not(.hands *), .top, .times li { flex-wrap: wrap; }
+  .times li > div { order: 1; flex-basis: 100%; }
+  .top { justify-content: flex-end; }
+  #ui .top h2 { order: 1; flex: none; width: 100%; }
+  #ui :is(.top h2, .shot .title, .places .title) { font-size: 10cqw; }
+  .shot::before { background: linear-gradient(to top, var(--kind, var(--night)) 40%, color-mix(in srgb, var(--kind, var(--night)) 80%, transparent) 78%, transparent); }
+}
 
 /* The thumb controls belong to the player module and only take their colours from here: the same as in the drawing of the controls. */
 body :is(.pad-ring, .pad-button) { z-index: 2; border: 0; background: #101a2b99; }
 body .pad-ring div { background: var(--gold); box-shadow: none; }
 body .pad-ring { opacity: 1; box-shadow: inset 0 0 0 3px var(--gold); }
-body .pad-button { padding: 0 0 0.1rem; color: var(--cream); background: #101a2bd9; font: 700 1.25rem/1 var(--loud); text-transform: uppercase; box-shadow: inset 0 0 0 3px var(--does, var(--spruce)); transition: opacity 0.25s; }
+body .pad-button { padding: 0 0 0.1rem; color: var(--cream); background: #101a2bd9; font: 700 min(1.25rem, 24px)/1 var(--loud); text-transform: uppercase; box-shadow: inset 0 0 0 3px var(--does, var(--spruce)); transition: opacity 0.25s; }
 body .pad-button[aria-pressed] { --does: var(--arch); }
 body .pad-button:is([aria-pressed="true"], :active) { background: var(--does, var(--spruce)); color: var(--night); }
 /* A thumb brings the ring to where it is put down, and takes it along. */
@@ -384,7 +409,8 @@ body:is([data-thumbs="resting"], [data-thumbs="away"]) .pad-button:not(:focus-vi
 body .pad-button:focus-visible { outline-color: var(--gold); }
 /* Thumbs steer the campus, so their ring and buttons rest while the map or, on a narrow screen, a longer panel is open. */
 body:is([data-view="map"], [data-view="start"]) :is(.pad-ring, .pad-button) { display: none; }
-@media (max-width: 47.99em) { body:has(#surface[data-sheet="true"]) :is(.pad-ring, .pad-button) { display: none; } }
+@media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui:is([data-face="search"], [data-face="way"])[data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
+@media (max-width: 19.99em) { body:has(#ui[data-away="false"]) :is(.pad-ring, .pad-button) { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation: none; transition: opacity 0.2s; } }
 #ui[data-still="true"] :is(*, *::before, *::after) { animation: none; transition: opacity 0.2s; }
