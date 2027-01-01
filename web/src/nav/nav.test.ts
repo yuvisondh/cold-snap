@@ -342,6 +342,16 @@ test("a lift is waited for once: twelve floors are quicker with it, one floor is
   expect(way(12, wheels).seconds - way(1, wheels).seconds).toBeCloseTo(11 * 4, 6);
 });
 
+test("people stay inside for up to two and a half times as long as outside, and no longer", () => {
+  const inside = (corridor: number) => {
+    const line = (m: number, kind: "indoor" | "outdoor", more: Partial<PathEdge>): PathEdge => ({ a: 0, b: 1, m, kind, on: "path", pts: [[50, kind === "indoor" ? -10 : 10]], ...more });
+    const nodes = [{ x: 0, z: 0 }, { x: 100, z: 0 }], door = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+    const nav = makeNav({ nodes, places: { ST: door(0), ICT: door(1) }, edges: [line(110, "outdoor", {}), line(corridor, "indoor", { on: "corridor", in: null })] });
+    return nav.route("ST", "ICT", indoor)!.indoorShare;
+  };
+  expect([inside(270), inside(280)]).toEqual([1, 0]);
+});
+
 test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
   const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
   const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));

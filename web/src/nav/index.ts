@@ -38,8 +38,8 @@ const FLOOR = 4;
  * weather does not know. Hills are left out: on the City's heights they add 10 s to the median walk.
  */
 const SNOW = 0.92;
-/** With preferIndoor, a minute outside counts as this many minutes. */
-const COLD = 4;
+/** With preferIndoor, a minute outside counts as this many minutes, so no way gets much more than this many times as long as the fastest. */
+const COLD = 2.5;
 /** People prefer paths to roads and parking lots when the difference is small. */
 const ROAD = 1.25;
 /** Seconds that a metre of a steep part counts for in a step-free walk with no way round all of them. */
