@@ -442,9 +442,9 @@ export class Walker {
       const angle = (this.heading * Math.PI) / 180;
       const over = [0, 0.5, 1].map((d) => {
         const [x, z] = [this.x + Math.sin(angle) * LEANS * d, this.z - Math.cos(angle) * LEANS * d];
-        return this.footing.wallBetween?.(this.x, this.z, x, z, y) ? Infinity : obstacles.ceilingOver(x, y + 1.2, z);
+        return this.footing.wallBetween?.(this.x, this.z, x, z, y) ? Infinity : Math.min(obstacles.ceilingOver(x, y + 1.2, z) - HEADROOM, obstacles.belowBar(x, y, z));
       });
-      const most = Math.min(...over) - HEADROOM;
+      const most = Math.min(...over);
       if (y > most) [y, this.vy] = [most, Math.min(this.vy, 0)];
     }
     const room = this.roomBelow(this.x, this.z, y);
