@@ -163,6 +163,18 @@ def test_hand_added_links_are_marked_and_stay_inside_buildings():
         assert e["kind"] == "indoor" and line.length - line.intersection(inside).length < 1.5, e
 
 
+def test_no_hole_in_a_wall_leads_into_the_open():
+    """Holes for corridors join buildings or rooms. A corridor that only ends at a wall must not open it."""
+    known = [("MH", -60.58, -103.047)]  # the mouth of a tunnel, all of it under the lawn
+    built = unary_union([footprint(b) for b in CITY.values()])
+    pieces = json.loads((DATA / "osm" / "indoor.json").read_text())["pieces"]
+    rooms = [(p["slope"][2] if "slope" in p else p["y"], Polygon(zip(p["rings"][0][::2], p["rings"][0][1::2]))) for p in pieces]
+    holes = [o for o in json.loads((DATA / "osm" / "openings.json").read_text()) if o["kind"] == "passage"]
+    sides = [(o, Point(o["x"] + m * o["ax"], o["z"] + m * o["az"])) for o in holes for m in (-0.6, 0.6)]
+    found = [(o["place"], o["x"], o["z"]) for o, p in sides if not built.contains(p) and not any(abs(y - o["y"]) < 0.5 and r.contains(p) for y, r in rooms)]
+    assert found == known
+
+
 def test_no_open_air_copy_of_an_enclosed_bridge():
     """The City has one shape there, so a second path beside it would hang in the air."""
     def line(e):

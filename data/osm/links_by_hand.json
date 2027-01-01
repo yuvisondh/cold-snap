@@ -8,7 +8,11 @@
     {"node": 2762643218, "to": [91.9, -247.3], "why": "MS, north side. OpenStreetMap puts the door at the back of the glass porch, 7 m behind its front in the City shape."},
     {"node": 5082554204, "to": [-33.05, -99.55], "why": "MH, porch at the stage end. The doors in the building model stand 2 m further south, clear of the end of the glass."},
     {"node": 12216209331, "to": [-286.58, 210.48], "why": "DC, corner of the upper corridor. OpenStreetMap runs it along the outside wall; the map and the City shape differ by a metre here."},
-    {"node": 279072684, "to": [-285.45, 209.83], "why": "DC, door at the end of that corridor. Only a private way to International House goes on from it, so it stays shut and inside the wall."}
+    {"node": 279072684, "to": [-285.45, 209.83], "why": "DC, door at the end of that corridor. Only a private way to International House goes on from it, so it stays shut and inside the wall."},
+    {"node": 12195796271, "to": [-286.42, 170.4], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
+    {"node": 12195796272, "to": [-284.43, 171.04], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
+    {"node": 12195796273, "to": [-283.73, 172.06], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
+    {"node": 12195796274, "to": [-284.3, 174.11], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."}
   ],
   "noEntry": [
     {"node": 1958821679, "why": "SH, south side. The door is in the link to Mathison Hall, which has no rooms in the model, so nobody could go in."},
