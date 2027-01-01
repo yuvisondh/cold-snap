@@ -19,11 +19,13 @@ export interface Now {
   atStart: boolean;
   /** Reads the map instead of walking through the campus. */
   onMap: boolean;
+  /** A class of theirs begins soon. */
+  lesson: boolean;
   /** Came to the station or a bus stop. */
   stop: boolean;
 }
 
-export type Moment = "ride" | "lost" | "cue" | "way" | "note" | "pause" | "find" | "stop" | "clear";
+export type Moment = "ride" | "lost" | "cue" | "way" | "note" | "pause" | "find" | "class" | "stop" | "clear";
 
 /** Seconds of standing before the screen offers something. */
 export const STILL = 2;
@@ -40,5 +42,6 @@ export function momentOf(now: Now): Moment {
   }
   if (now.note) return "note";
   if (now.onMap) return "find";
+  if (now.lesson) return "class";
   return now.stop ? "stop" : "clear";
 }

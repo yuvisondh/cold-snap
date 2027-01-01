@@ -80,6 +80,30 @@ const FLOWS = {
   },
 };
 
+/** A calendar file as somebody would give it, with invented classes. */
+const calendar = (...events) => ({ name: "classes.ics", mimeType: "text/calendar", buffer: Buffer.from(["BEGIN:VCALENDAR", "VERSION:2.0", ...events.flatMap((lines) => ["BEGIN:VEVENT", ...lines, "END:VEVENT"]), "END:VCALENDAR"].join("\r\n")) });
+const WEEKLY = "RRULE:FREQ=WEEKLY;UNTIL=20991231T000000Z";
+/** From the search to the classes: a broken file, a good one, a typed class, and all of it gone. */
+FLOWS.classes = async (p, see) => {
+  const line = () => p.locator("#surface").getByRole("button", { name: "My classes", exact: true }), file = p.locator("#surface input[type=file]");
+  await ask(p, "edc 281"); await line().waitFor(); await see("room"); await p.keyboard.press("Escape");
+  await ask(p, "zqzq 301"); await line().click(); await face(p, "classes"); await see("none");
+  await file.setInputFiles({ name: "photo.ics", mimeType: "text/calendar", buffer: Buffer.from("no calendar <b>at all</b>") }); await says(p, "No calendar is in this file."); await see("broken");
+  await file.setInputFiles(calendar(
+    ["SUMMARY:ZQZQ 301 <img src=x onerror=alert(1)>", "LOCATION:EDC 281", "DTSTART;TZID=America/Edmonton:20270111T090000", `${WEEKLY};BYDAY=MO,WE,FR`],
+    ["SUMMARY:ZQZQ 302", "LOCATION:Science Theatres 148", "DTSTART;TZID=America/Edmonton:20270112T143000", `${WEEKLY};BYDAY=TU,TH`],
+    ["SUMMARY:ZQZQ 303", "LOCATION:Online", "DTSTART;TZID=America/Edmonton:20270112T180000", WEEKLY]));
+  await says(p, "2 classes found. 1 left out"); await see("read");
+  await p.locator("#surface summary").click(); await p.getByLabel("Room").fill("zzzz"); await press(p, "Add"); await says(p, "No building found."); await see("typing");
+  await p.getByLabel("Room").fill("ict 121"); await p.getByLabel("Mon", { exact: true }).check(); await p.getByLabel("Begins").fill("16:00"); await press(p, "Add"); await says(p, "is added."); await see("added"); await p.getByText("The class is added.").waitFor();
+  await p.keyboard.press("Escape"); await ask(p, "edc 281"); if (await line().count()) throw new Error("the line stays for a room though there are classes");
+  await p.keyboard.press("Escape"); await p.reload(); await p.waitForLoadState("networkidle"); await p.keyboard.press("p"); await press(p, "Settings"); await face(p, "settings"); await see("settings"); await line().click(); await face(p, "classes");
+  if (await p.locator("#surface .times li").count() !== 3) throw new Error("the classes are not there after coming back");
+  await press(p, "Remove all"); await says(p, "All classes are removed."); await see("removed");
+  if (await p.evaluate(() => localStorage.getItem("cold-snap-classes"))) throw new Error("something of the classes stays on the device");
+  await p.keyboard.press("Escape"); await ask(p, "olympic oval"); await pick(p); await press(p, "More"); await face(p, "way"); await p.getByText("About", { exact: true }).click(); await p.getByText("May change on holidays.").scrollIntoViewIfNeeded(); await see("hours");
+};
+
 /** What has the keyboard focus, as a screen reader would name it, and whether the focus can be seen. */
 const focused = (p) => p.evaluate(() => {
   const e = document.activeElement;
@@ -321,6 +345,23 @@ async function stroll(p, ms, during) {
   await p.waitForTimeout(ms); await during(); await put("touchEnd");
 }
 const WORLD = {
+  /** The card of the next class: at the start, on foot, when two begin at once, and the walk it starts. */
+  lesson: async (p, see) => {
+    // Calgary stays six hours behind all year.
+    const wall = new Date(Date.now() - 6 * 3_600_000 + 90 * 60_000).toISOString(), one = { course: "ZQZQ 301", spot: "EDC", room: "281", days: [new Date(`${wall.slice(0, 10)}T00:00Z`).getUTCDay()], time: wall.slice(11, 16), from: wall.slice(0, 10), until: "", every: 1, except: [] };
+    const have = async (classes) => { await p.evaluate((list) => localStorage.setItem("cold-snap-classes", JSON.stringify(list)), classes); await p.reload(); await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(p, process.env.SCENE); await p.waitForTimeout(900); await enter(p, "Explore"); await p.waitForSelector('#ui[data-view="world"]', { state: "attached" }); await p.waitForTimeout(2600); };
+    await enter(p, "Explore"); await p.waitForTimeout(3000); if ((await p.locator("#ui").getAttribute("data-face")) === "class") throw new Error("a card without a class");
+    // Over the campus the keys show until somebody has walked, and the sheet must not stand on them.
+    await icon(p, "Pause"); await face(p, "paused"); await press(p, "Settings"); await face(p, "settings"); await p.locator("#surface").getByRole("button", { name: "My classes", exact: true }).click(); await face(p, "classes"); await p.locator("#surface summary").click(); await see("sheet");
+    await have([one]); await face(p, "class"); await says(p, "from University Station."); await see("start");
+    await stroll(p, 1500, async () => {}); await face(p, "class"); await says(p, "from here."); await see("walked");
+    await have([one, { ...one, course: "ZQZQ 302", spot: "ST", room: "148" }]); await face(p, "class"); await says(p, "Leave at"); await see("two");
+    await press(p, "Or ST 148"); await says(p, "ZQZQ 302"); await says(p, "Leave at"); await see("other");
+    await press(p, "Go"); await p.waitForSelector(':is(#ui[data-face="way"], #ui[data-face="cue"], #ui[data-face="pause"])', { state: "attached" }); await p.waitForTimeout(1500); await see("go");
+    // The address remembers the place, so it starts without it.
+    await p.goto(p.url().split("#")[0]); await p.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await enter(p, "Explore"); await face(p, "class"); await p.locator("#surface").getByRole("button", { name: "Not now" }).click(); await face(p, ""); await p.waitForTimeout(1500);
+    if ((await p.locator("#ui").getAttribute("data-face")) === "class") throw new Error("the card comes back at once");
+  },
   /** Every other panel over where somebody stands. One SCENE at a time, and on a busy machine one part: PART=weather, place or long. */
   others: async (p, see) => {
     const part = (name) => (process.env.PART ?? name) === name;

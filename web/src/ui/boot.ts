@@ -1,9 +1,11 @@
 import "./look/look.css";
 import "./style.css";
+import { hasClasses, offers } from "./classes/offers";
+import { h, replace } from "./dom";
 import * as faces from "./faces";
 import { choose, showTimes } from "./guide";
 import { search, spotById, type Hit } from "./search";
-import { inMap, loading, lost, map, opened, query, reshape, say, start, trouble, type Face } from "./screen";
+import { inMap, loading, lost, map, opened, query, reshape, say, sheet, start, trouble, type Face } from "./screen";
 import { startPoint } from "./state";
 
 /*
@@ -25,7 +27,9 @@ function finder(): Face {
   let announced = 0;
   const refresh = () => {
     const text = query().trim(), found = text ? search(text, startPoint()) : FIRST;
-    reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
+    const mine = offers(text, !!found[0]?.room, hasClasses());
+    reshape(() => replace(body, (found.length > 0 || !mine) && faces.hits(found, ({ spot, room }) => void choose(spot, room)),
+      mine && h("button", { type: "button", class: "line", onclick: () => void sheet("classes") }, h("b", {}, "My classes"))));
     // Cold and snow make ways longer, so the minutes wait for the weather, though not for long.
     void import("./ambient").then((m) => m.weatherKnown()).then(() => showTimes(body, 0));
     clearTimeout(announced);

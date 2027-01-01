@@ -40,6 +40,8 @@ const origin = (to: string) => {
   const me = here();
   return me ? { x: me.x, y: me.y, z: me.z } : STATION.id;
 };
+/** Seconds from a start to a place, by the same rules as the way that is shown. */
+export const secondsTo = async (to: string, from: string | { x: number; y: number; z: number }): Promise<number | null> => (await loadNav()).route(from, to, wishes(), ground())?.seconds ?? null;
 let asked = 0;
 
 /** Seconds to each place from one origin with one set of options. Null where no way is known. */

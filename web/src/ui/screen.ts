@@ -185,6 +185,7 @@ const SHEETS = {
   settings: () => import("./sheets/settings").then((m) => m.settingsSheet()),
   weather: () => import("./sheets/weather").then((m) => m.weatherFace()),
   controls: () => import("./sheets/controls").then((m) => m.controlsFace()),
+  classes: () => import("./classes/sheet").then((m) => m.classesSheet()),
 };
 let asked = 0;
 /** Opens one of the longer panels, which load when they are first needed. */

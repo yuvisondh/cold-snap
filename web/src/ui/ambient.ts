@@ -10,6 +10,7 @@ import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
 import { bring, close, explore, inMap, inStart, inWorld, map, moved, open, opened, reshape, say, sheet, type Face } from "./screen";
 import { STATION } from "./search";
+import { hasClasses } from "./classes/offers";
 import { now, save, saved, state, wishes } from "./state";
 import { across, PLATFORM } from "../vehicles/place";
 
@@ -47,6 +48,9 @@ let still = 0, second = 0, walked = 0, gone = 0, paused = false, openFor = 0;
 let stop: { stop: Stop; next: Departure } | null = null;
 let last: { x: number; z: number } | null = null;
 let wished = "";
+/** What belongs to somebody's classes loads once there are some. */
+let classes: typeof import("./classes/face") | null = null;
+let lesson: ReturnType<typeof import("./classes/face").soonest> = null;
 
 let weather: Promise<unknown> = Promise.resolve();
 /** Resolves when Calgary's weather is here, or when nobody should wait for it any longer. */
@@ -92,6 +96,8 @@ function beat(): void {
   if ((second += BEAT) > 1) {
     second = 0;
     stop = me && inWorld() ? stopHere(me) : null;
+    if (!classes && hasClasses()) void import("./classes/face").then((m) => { classes = m; });
+    lesson = classes?.soonest(Date.now()) ?? null;
   }
   if (world?.slow && !offered && inWorld() && !held && !state.following && saved.quality !== "low") offerFast();
   turnWithWeather();
@@ -122,7 +128,7 @@ function beat(): void {
   }
   const moment = momentOf({
     ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
-    guided: state.following, gone: gone > 1, byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), stop: stop !== null,
+    guided: state.following, gone: gone > 1, byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), lesson: lesson !== null, stop: stop !== null,
   });
   show(moment, where);
   if (where) steer(where);
@@ -151,6 +157,8 @@ function show(moment: Moment, where: Where | null): void {
   switch (moment) {
     case "find":
       return put("find", () => ({ name: "find", pill: true, body: h("div", {}) }));
+    case "class":
+      return put(`class ${lesson!.at} ${walked > 1}`, () => classes!.classFace(lesson!, walked > 1));
     case "stop":
       return put(`stop ${stopKey}`, () => ({ name: "stop", body: leaves() }));
     case "note":

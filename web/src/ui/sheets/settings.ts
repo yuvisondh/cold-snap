@@ -1,7 +1,7 @@
 import assets from "../../../../ASSETS.md?raw";
 import { credits } from "../credits";
 import { choice, fold, h, toggle } from "../dom";
-import { open, pauseFace, type Face } from "../screen";
+import { open, pauseFace, sheet, type Face } from "../screen";
 import { save, saved, state } from "../state";
 import { controlsFace } from "./controls";
 
@@ -28,9 +28,10 @@ export function settingsSheet(): Face {
   picture.open = true;
   const body = h("div", {}, picture,
     h("button", { type: "button", class: "leads", onclick: () => open(controlsFace(settingsSheet)) }, "Controls"),
+    h("button", { type: "button", class: "leads", onclick: () => void sheet("classes") }, "My classes"),
     part("Privacy",
       h("p", {}, "No account, no ads and no tracking. The page never asks where you are."),
-      h("p", {}, "Your settings stay in this browser. Clearing this site's data removes them."),
+      h("p", {}, "Your settings and classes stay in this browser. Clearing this site's data removes them."),
       h("p", {}, "Weather comes straight from Open-Meteo and Environment Canada, which see your internet address as any website does.")),
     part("Credits and data",
       h("p", {}, "Cold Snap is an unofficial student project. It is not run or endorsed by the University of Calgary, the City of Calgary or Calgary Transit."),

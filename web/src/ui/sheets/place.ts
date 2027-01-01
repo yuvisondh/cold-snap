@@ -1,3 +1,4 @@
+import hours from "../../../../data/osm/hours.json";
 import type { Route, RouteStep } from "../../contracts";
 import { fold, h, icon, replace, toggle } from "../dom";
 import { factOf, servicesOf } from "../facts";
@@ -41,6 +42,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
   const story = h("div", { class: "stack" },
     fact && h("p", {}, fact.text, " ", out(fact.source, "Source")),
     services.length > 0 && h("p", {}, h("b", {}, "Inside: "), services.map((s) => s.name).join(", ")),
+    spot.id in hours && h("p", {}, h("b", {}, "Open: "), `${hours[spot.id as keyof typeof hours]}. May change on holidays.`),
     spot.also.length > 0 && h("p", { class: "quiet" }, `Also called ${spot.also.join(", ")}.`),
     state.world && !there && h("div", { class: "actions" }, press("See from above", { second: true, onclick: () => flyTo(spot) })));
   if (state.to !== spot) return { name: "story", title: spot.name, body: story };

@@ -101,13 +101,16 @@ test("the weather is seven pictures with a word each, and one press is all it ta
   expect(words).toEqual(["Now", "Summer", "Rain", "Snow", "Cold", "Blizzard", "Chinook"]);
 });
 
-const calm: Now = { ride: false, lost: false, turning: false, note: false, guided: false, gone: false, byHand: false, still: 0, atStart: false, onMap: false, stop: false };
+const calm: Now = { ride: false, lost: false, turning: false, note: false, guided: false, gone: false, byHand: false, still: 0, atStart: false, onMap: false, lesson: false, stop: false };
 
 test("the moment brings what is needed, and nothing else", () => {
   // The row of controls is always there, so standing still brings nothing more.
   for (const still of [0, 9]) expect(momentOf({ ...calm, still })).toBe("clear");
   expect(momentOf({ ...calm, stop: true })).toBe("stop");
   expect(momentOf({ ...calm, onMap: true, stop: true })).toBe("find");
+  // A class counts for more than a train, and for less than the map or a note.
+  expect(momentOf({ ...calm, lesson: true, stop: true })).toBe("class");
+  expect([momentOf({ ...calm, lesson: true, onMap: true }), momentOf({ ...calm, lesson: true, note: true }), momentOf({ ...calm, lesson: true, atStart: true })]).toEqual(["find", "note", "clear"]);
   expect(momentOf({ ...calm, onMap: true, note: true })).toBe("note");
   // The first page holds all there is to choose.
   expect(momentOf({ ...calm, atStart: true, stop: true, note: true })).toBe("clear");
