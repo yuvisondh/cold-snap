@@ -25,10 +25,12 @@ const FOR_ROOMS = groups(0x7fff, THING | ROOM | FURNITURE | LEAF);
 const FOR_LOOKING_INSIDE = groups(0x7fff, THING | ROOM | FURNITURE);
 const FOR_DECKS = groups(0x7fff, THING);
 const FOR_FURNITURE = groups(0x7fff, FURNITURE);
+const FOR_CEILINGS = groups(0x7fff, ROOM);
 /** What the kinds of `userData.collider` count as, when they are not simply things. */
 const MEMBER: Record<string, number> = { wall: WALL, room: ROOM, furniture: FURNITURE };
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const DOWN = { x: 0, y: -1, z: 0 };
+const UP = { x: 0, y: 1, z: 0 };
 
 /**
  * Metres behind the leaf of a door from which people walk round it, how squarely they go at it (1: straight), how far out
@@ -276,6 +278,12 @@ export class Obstacles {
     const from = y + PERSON.step + radius;
     const hit = this.physics.castShape({ x, y: from, z }, UPRIGHT, DOWN, this.footBall, 0, PERSON.step + depth, true, undefined, room ? FOR_FURNITURE : FOR_DECKS);
     return hit ? from - radius - hit.time_of_impact : -Infinity;
+  }
+
+  /** Height of the ceiling of a room over a point, or Infinity. */
+  ceilingOver(x: number, y: number, z: number): number {
+    const hit = this.physics.castRay(new RAPIER.Ray({ x, y, z }, UP), 3, true, undefined, FOR_CEILINGS);
+    return hit ? y + hit.timeOfImpact : Infinity;
   }
 
   /** How far a small ball can travel from a point along a unit direction, up to `max`: past rooms, or past outer walls. For the camera and for taps. */

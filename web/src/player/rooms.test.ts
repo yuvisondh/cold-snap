@@ -212,3 +212,36 @@ test("somebody who jumps on stairs and ramps stays inside, where walls stop them
   expect(runs).toBeGreaterThan(500);
   expect(through).toEqual([]);
 }, 120_000);
+
+test("the head keeps clear of ceilings and lamps in a jump down the stairs inside", async () => {
+  const { walker } = await site(0);
+  const wrong: string[] = [];
+  let jumps = 0;
+  for (const [i, { kind, slope, place }] of plan.pieces.entries()) {
+    if (kind !== "stairs") continue;
+    const [ax, az, ay, bx, bz] = slope![2] > slope![5] ? slope! : [slope![3], slope![4], slope![5], slope![0], slope![1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
+    for (const pace of [0, 1, 2] as const) for (const at of [0, 12, 24]) {
+      walker.place(ax, az, (Math.atan2(dx, -dz) * 180) / Math.PI, ay);
+      [walker.vx, walker.vz] = [dx * PACE[pace], dz * PACE[pace]];
+      let least = Infinity;
+      for (let t = 0; t < at + 50; t++) {
+        walker.step({ angle: byteOf(dx, dz), push: 15, pace, jump: t === at }, FULL);
+        if (walker.grounded) continue;
+        // Over the middle of the body, and over the face of somebody who leans ahead.
+        for (const ahead of [0, 0.3]) {
+          const turned = (walker.heading * Math.PI) / 180;
+          const [x, z] = [walker.x + Math.sin(turned) * ahead, walker.z - Math.cos(turned) * ahead];
+          const over = plan.pieces[floors.under(x, z, walker.y)];
+          if (over) least = Math.min(least, heightOf(over, x, z) + over.h - walker.y);
+        }
+      }
+      if (least < Infinity) jumps++;
+      // Hair ends 1.87 m above the feet at most.
+      if (least < 1.9) wrong.push(`${place} ${i}, pace ${pace}, jump at ${at}: ${least.toFixed(2)} m`);
+    }
+  }
+  expect(jumps).toBeGreaterThan(1000);
+  expect(wrong).toEqual([]);
+}, 120_000);

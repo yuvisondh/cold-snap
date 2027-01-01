@@ -77,6 +77,8 @@ export interface Limits {
 /** Metres a second upwards that a jump begins with: from a stand, and more for every m/s of a run-up. */
 const [JUMP, RUN_UP] = [2.95, 0.045];
 const GRAVITY = 10.5;
+/** Metres above the feet that stay free in a jump indoors, for hair, a hat and the lamps over stairs, and how far ahead a head can lean. */
+const [HEADROOM, LEANS] = [2, 0.45];
 /** Ticks that both knees bend and push for a jump on the spot. */
 const CROUCH = 7;
 /**
@@ -434,7 +436,17 @@ export class Walker {
     }
     this.x = clamp(this.x + moved.x, CAMPUS.minX + EDGE, CAMPUS.maxX - EDGE);
     this.z = clamp(this.z + moved.z, CAMPUS.minZ + EDGE, CAMPUS.maxZ - EDGE);
-    const y = this.y + moved.y;
+    let y = this.y + moved.y;
+    if (!this.grounded && obstacles.indoors) {
+      // The sweep only keeps the brow out of a ceiling, and the one over stairs comes down on a head that leans ahead.
+      const angle = (this.heading * Math.PI) / 180;
+      const over = [0, 0.5, 1].map((d) => {
+        const [x, z] = [this.x + Math.sin(angle) * LEANS * d, this.z - Math.cos(angle) * LEANS * d];
+        return this.footing.wallBetween?.(this.x, this.z, x, z, y) ? Infinity : obstacles.ceilingOver(x, y + 1.2, z);
+      });
+      const most = Math.min(...over) - HEADROOM;
+      if (y > most) [y, this.vy] = [most, Math.min(this.vy, 0)];
+    }
     const room = this.roomBelow(this.x, this.z, y);
     let floor = this.floorUnder(this.x, this.z, y, SNAP, room);
     this.raised = room !== null && floor > room;
