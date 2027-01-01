@@ -33,6 +33,7 @@ BODY = 0.45  # room to a wall that the middle of a person needs at least
 ASIDE = 2.5  # metres that a corner of the map is moved at most to get out of a building
 NEARBY = 6.0, 12.0  # metres before and behind a wall where a long straight line turns off and comes back, the second where that is too close
 STUB = 6.0  # metres that a path may lie behind the closed door where it ends
+HOOK = 0.25  # metres beside itself at which a line that turns back still runs along itself
 CLIMB = 0.2  # share of a flight that a line must cover to climb it, and not only touch its end from the side
 
 
@@ -218,6 +219,23 @@ def through_doors(paths, openings, indoor, drawn, ground):
     return changed, left
 
 
+def without_hooks(line):
+    """The line without bends where it runs on past the next one and straight back: nobody walks up to a door and back to pass it."""
+    line = [tuple(p) for p in line]
+    k = 1
+    while k < len(line) - 1:
+        a, b, c = line[k - 1:k + 2]
+        there, back = math.dist(a, b), math.dist(b, c)
+        turn = ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])) / (there * back or 1)
+        end, along = (c, [a, b]) if back < there else (a, [b, c])
+        if turn < -0.96 and LineString(along).distance(Point(end)) < HOOK:
+            del line[k]
+            k = max(k - 1, 1)
+        else:
+            k += 1
+    return line
+
+
 def led_round(line, hits, walls, nearby, beside):
     """A line that meets walls at some metres along it, led round them, or None. Its bends nearer to a wall than `beside` go."""
     path = LineString(line)
@@ -292,7 +310,9 @@ def round_walls(paths, walls, rooms):
             e["pts"] = [[x, z] for x, z in (keep if e["b"] == n else keep[::-1])]
 
     for e in outdoors:
-        old, line = e["m"], line_of(e)
+        old, drawn = e["m"], line_of(e)
+        line = without_hooks(drawn)
+        hooked = len(line) < len(drawn)
         path = LineString(line)
         hits = walls.hits(path)
         if hits:
@@ -310,7 +330,7 @@ def round_walls(paths, walls, rooms):
             e["pts"] = [[round(x, 2), round(z, 2)] for x, z in line[1:-1]]
         else:
             e.pop("pts", None)
-        if hits or {e["a"], e["b"]} & {n for n, *_ in moved}:
+        if hits or hooked or {e["a"], e["b"]} & {n for n, *_ in moved}:
             e["m"] = round(LineString(line).length, 2)
     return moved, bent, shut
 

@@ -330,3 +330,17 @@ def test_outdoor_lines_keep_clear_of_the_open_doors():
     tree = STRtree(lines)
     beside = [(place, round(leaf.centroid.x, 1), round(leaf.centroid.y, 1)) for place, leaf in leaves if len(tree.query(leaf, predicate="dwithin", distance=0.27))]
     assert len(leaves) > 200 and not beside, beside
+
+
+def test_a_line_that_runs_past_its_bend_and_back_loses_the_hook():
+    door, porch = (0, 0), (0, 1.75)
+    assert door_lines.without_hooks([(0.1, 0.5), door, porch, (6, 4)]) == [(0.1, 0.5), porch, (6, 4)]
+    assert door_lines.without_hooks([(0, 9), (0.1, -2), (0, 0), (-3, 0)]) == [(0, 9), (0, 0), (-3, 0)]
+    # A sharp turn round a corner is none.
+    corner = [(0, 0), (0, 5), (0.8, 2)]
+    assert door_lines.without_hooks(corner) == corner
+
+
+def test_no_outdoor_line_has_a_hook():
+    hooks = [(xz(e["a"]), xz(e["b"])) for e in EDGES if "in" not in e and not e.get("shut") and len(door_lines.without_hooks(walked(e))) < len(walked(e))]
+    assert not hooks

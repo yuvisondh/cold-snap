@@ -26,9 +26,9 @@ function crow(route: Route): number {
 }
 
 /** Every pair of places, or an even sample of one in `skip`. */
-function eachPair(options: RouteOptions, skip: number, visit: (route: Route | null, from: string, to: string) => void) {
+function eachPair(options: RouteOptions, skip: number, visit: (route: Route | null, from: string, to: string) => void, on = nav) {
   ids.forEach((from, i) => ids.forEach((to, j) => {
-    if (i !== j && (i + 2 * j) % skip === 0) visit(nav.route(from, to, options), from, to);
+    if (i !== j && (i + 2 * j) % skip === 0) visit(on.route(from, to, options), from, to);
   }));
 }
 
@@ -107,6 +107,24 @@ test("step-free routes have no stairs and join every place with every other", { 
   });
   // Trailer B was the last without one, until the map's ramp beside its steps was open to wheels.
   expect([...none]).toEqual([]);
+});
+
+test("nobody walks up to a door and back to pass it, or past a bend and back", { timeout: 60_000 }, () => {
+  const back = new Map<string, string>();
+  for (const [name, options] of Object.entries({ plain, wheels })) {
+    eachPair(options, 1, (route, from, to) => {
+      const line = route!.steps.flatMap((s) => s.points).filter((p, i, all) => !i || Math.hypot(p.x - all[i - 1]!.x, p.z - all[i - 1]!.z) > 0.02);
+      for (let i = 1; i + 1 < line.length; i++) {
+        const [a, b, c] = [line[i - 1]!, line[i]!, line[i + 1]!];
+        const [there, again] = [Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)];
+        // Lifts and stairs turn round over the same spot.
+        if (Math.min(there, again) < 0.3 || Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y) > 2) continue;
+        const turn = ((b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z)) / there / again;
+        if (turn < Math.cos((165 * Math.PI) / 180)) back.set(`${b.x.toFixed(1)}, ${b.z.toFixed(1)}`, `${from} to ${to}, ${name}`);
+      }
+    });
+  }
+  expect([...back]).toEqual([]);
 });
 
 test("directions name stairs on lines that the map calls a corridor or a plaza", { timeout: 60_000 }, () => {
@@ -269,16 +287,21 @@ test("wheels go to a level door of the same building, and hear of a step only wh
 });
 
 test("a step-free way goes over a step at a door only to and from places that have no level door", () => {
-  const open = (id: string) => file.places[id]!.entrances.filter((e) => !e.closed && !e.private);
-  const stepped = ids.filter((id) => open(id).length && open(id).every((e) => e.step));
+  // On the map almost every door is level. Here every open door of seven more places has a step.
+  const stepped = ["EDC", "GR", "HP", "SA", "VCD", "VCE", "VCF"];
+  const map: PathsFile = { ...file, places: { ...file.places } };
+  for (const id of stepped) map.places[id] = { ...file.places[id]!, entrances: file.places[id]!.entrances.map((e) => ({ ...e, step: 8 })) };
+  const none = ids.filter((id) => { const open = map.places[id]!.entrances.filter((e) => !e.closed && !e.private); return open.length && open.every((e) => e.step); });
+  expect(none).toEqual(expect.arrayContaining(stepped));
   const wrong: string[] = [];
   const told = new Set<string>();
+  const steps = makeNav(map);
   eachPair(wheels, 5, (route, from, to) => {
     if (!route?.doorstep) return;
-    const ends = [from, to].filter((id) => stepped.includes(id));
+    const ends = [from, to].filter((id) => none.includes(id));
     if (!ends.length) wrong.push(`${from} to ${to}`);
     ends.forEach((id) => told.add(id));
-  });
+  }, steps);
   expect(wrong).toEqual([]);
   expect(told.size).toBeGreaterThan(5);
 });

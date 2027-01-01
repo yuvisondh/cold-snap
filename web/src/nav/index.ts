@@ -134,7 +134,7 @@ export class Nav {
     this.ground = heightAt;
     const best = options.stepFree ? this.rolled(from, to, options) : this.walk(from, to, { ...options, steep: 0 });
     if (!best) return null;
-    const route = describe(best, this.context(from, to, options.stepFree, heightAt));
+    const route = describe(past(best), this.context(from, to, options.stepFree, heightAt));
     if (options.stepFree && this.steps(best, from, to)) route.doorstep = true;
     const first = best[0]!;
     const last = best.at(-1)!;
@@ -407,6 +407,38 @@ export class Nav {
 const pace = (e: PathEdge, snow?: boolean): number => (e.kind === "stairs" ? STAIRS : snow && e.in === undefined ? WALK * SNOW : WALK);
 /** Whether snow has a say in the choice of a way. Indoors first is the same way in any weather, and only its minutes change. */
 const weighed = ({ snow, preferIndoor }: Wishes): boolean => !!snow && !preferIndoor;
+
+/** Two lines this close together, in metres, are one way for somebody on foot. */
+const TOGETHER = 0.25;
+
+/**
+ * Lines that lead to one door run side by side in front of it. Who only walks past changes from one to the other where they
+ * part, and does not go up to the door and back.
+ */
+function past(legs: Leg[]): Leg[] {
+  const out = [...legs];
+  const spot = (line: XZ[], d: number) => cut(line, d, Infinity)[0]!;
+  const shorter = (leg: Leg, line: XZ[], by: number): Leg => {
+    const share = 1 - by / lengthOf(leg.line);
+    return { ...leg, line, metres: leg.metres * share, seconds: leg.seconds * share };
+  };
+  for (let i = 1; i < out.length; i++) {
+    const [a, b] = [out[i - 1]!, out[i]!];
+    if ([a, b].some(({ edge }) => edge.in !== undefined || edge.kind === "stairs")) continue;
+    const back = a.line.toReversed();
+    const most = Math.min(lengthOf(back), lengthOf(b.line)) - 0.1;
+    let same = 0;
+    for (let d = 0.1; d <= most; d += 0.1) {
+      const [p, q] = [spot(back, d), spot(b.line, d)];
+      if (Math.hypot(p[0] - q[0], p[1] - q[1]) > TOGETHER) break;
+      same = d;
+    }
+    if (same < 0.3) continue;
+    out[i - 1] = shorter(a, cut(back, same, Infinity).toReversed(), same);
+    out[i] = shorter(b, [spot(back, same), ...cut(b.line, same, Infinity)], same);
+  }
+  return out;
+}
 
 /** The part of a line between two distances along it. */
 function cut(line: XZ[], from: number, to: number): XZ[] {

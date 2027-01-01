@@ -524,6 +524,16 @@ def test_the_ground_meets_the_sill_of_every_public_door():
     assert not off, off
 
 
+def test_wheels_get_over_the_doorstep_of_every_public_door():
+    """In the middle, just before its front edge. 5.5 cm is where web/src/nav begins to speak of a step: the ground is laid 5 cm under every sill."""
+    high = []
+    for d in lay_ground.public_doors():
+        by = d["y"] - float(ground_at(np.array(d["x"] + d["ax"] * 0.62), np.array(d["z"] + d["az"] * 0.62)))
+        if 0.055 <= by and d["id"] not in fetch_streets.WAITING:
+            high.append((d["place"], d["id"], round(by * 100, 1)))
+    assert not high
+
+
 def test_no_ground_lies_over_the_doorstep_of_a_public_door():
     """Doorsteps are drawn at the sill, 0.6 m deep and 2.34 m wide. The one of Social Sciences was half sunk into the land."""
     over = []
