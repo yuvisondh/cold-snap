@@ -352,6 +352,17 @@ test("people stay inside for up to two and a half times as long as outside, and 
   expect([inside(270), inside(280)]).toEqual([1, 0]);
 });
 
+test("a step names a direction only if the walk ends that way", () => {
+  const walk = (...pts: [number, number][]) => {
+    const [x, z] = pts.at(-1)!, metres = pts.reduce((sum, [a, b], i) => sum + Math.hypot(a - (pts[i - 1]?.[0] ?? 0), b - (pts[i - 1]?.[1] ?? 0)), 0);
+    return makeNav({ nodes: [{ x: 0, z: 0 }, { x, z }], places: {}, edges: [{ a: 0, b: 1, m: metres, kind: "outdoor", on: "path", pts: pts.slice(0, -1) }] }).route({ x: 0, z: 0 }, { x, z }, plain)!.steps.map((s) => s.text);
+  };
+  expect(walk([0, -200])).toEqual(["Walk 200 m north along the path"]);
+  expect(walk([0, -100], [60, -200])).toEqual(["Walk 220 m north along the path"]);
+  // North for a moment, then all the way south.
+  expect(walk([0, -25], [10, -25], [10, 180])).toEqual(["Walk 240 m along the path"]);
+});
+
 test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
   const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
   const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));
