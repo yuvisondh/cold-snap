@@ -64,7 +64,7 @@ export function apart({ pin, along }: Stand, u: number, o: number): number {
   return Math.hypot(x - along[0] * on, y - along[1] * on);
 }
 
-const turned = (open: number) => (open * open * (3 - 2 * open) * Math.PI) / 2;
+const turned = (open: number, d: Door) => (open * open * (3 - 2 * open) * (d.widest ?? 90) * Math.PI) / 180;
 
 /** One door that opens, waits and shuts. It is `open` from 0 to 1. */
 export class Swing {
@@ -81,7 +81,7 @@ export class Swing {
     if (next === this.open) return;
     const { x, z, ax, az } = this.door;
     for (const side of [-1, 1] as const) {
-      const [now, then] = [this.open, next].map((open) => stand(side, turned(open), this.inwards, this.depth)) as [Stand, Stand];
+      const [now, then] = [this.open, next].map((open) => stand(side, turned(open, this.door), this.inwards, this.depth)) as [Stand, Stand];
       for (const p of people) {
         const [u, o] = [(p.x - x) * az - (p.z - z) * ax, (p.x - x) * ax + (p.z - z) * az];
         const left = apart(then, u, o);
@@ -92,14 +92,14 @@ export class Swing {
   }
 
   get angle(): number {
-    return turned(this.open);
+    return turned(this.open, this.door);
   }
 
   /** Whether a leaf would stand too close to somebody. */
   touches(open: number, people: Spot[]): boolean {
     const { x, z, ax, az } = this.door;
     return ([-1, 1] as const).some((side) => {
-      const s = stand(side, turned(open), this.inwards, this.depth);
+      const s = stand(side, turned(open, this.door), this.inwards, this.depth);
       return people.some((p) => apart(s, (p.x - x) * az - (p.z - z) * ax, (p.x - x) * ax + (p.z - z) * az) < ROOM);
     });
   }

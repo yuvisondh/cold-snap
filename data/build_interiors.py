@@ -299,6 +299,10 @@ INWARDS = [(168.54, -73.23), (267.88, -256.54), (243.18, -180.56), (-330.31, -26
 """Doors that open into the building, because a step, a post, a lamp or a wall stands in the way of their leaves outside.
 All others open outwards. web/src/interiors/sweep.test.ts tries every leaf."""
 
+WIDEST = [(229.19, 96.39, 80), (109.04, 103.47, 80)]
+"""Doors whose leaves turn less than 90 degrees: x, z, degrees. A wall runs out from the front beside them, and whoever
+stood between it and a leaf at 90 degrees when the door opened could not get out."""
+
 SET_BACK = [
     # Engineering, CCIT and ICT
     (-171.76, -217.22, 1.27, 0.72), (-331.17, -269.96, 0.86, 0), (-102.41, -239.95, 1.43, 0.45),
@@ -1108,6 +1112,7 @@ def list_doors(graph, nodes, floor, ground):
             continue
         doors.append({"place": place, "kind": d["kind"], "x": wall[0], "y": floor[d["node"]], "z": wall[1], "ax": out[0], "az": out[1],
                       **({"inwards": True} if any(math.dist(wall, spot) < 0.6 for spot in INWARDS) else {}),
+                      **next(({"widest": degrees} for x, z, degrees in WIDEST if math.dist(wall, (x, z)) < 0.6), {}),
                       **({"back": front_of(wall)[1]} if front_of(wall)[1] > 0.1 else {})})
     return doors
 

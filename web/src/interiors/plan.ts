@@ -35,6 +35,8 @@ export interface Door {
   ax: number; az: number;
   /** Its leaves turn into the building, because something stands in their way outside. */
   inwards?: boolean;
+  /** Degrees its leaves turn, if not 90. */
+  widest?: number;
   /** How far behind its front the rooms end, where that is more than the depth of its frame. */
   back?: number;
 }
