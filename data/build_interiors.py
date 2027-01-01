@@ -81,6 +81,8 @@ FACES = [
     ("EDT", -0.16, (225.24, 86.3), (230.3, 95.27), 0.31), ("TFDL", 1.36, (-31.99, 44.55), (-26.4, 57.96), 0.45),
     ("CHC", 0.63, (11.1, 128.45), (17.03, 125.09), 0.33), ("CHC", 4.29, (11.1, 128.45), (17.03, 125.09), 0.33),
     ("CHC", 4.29, (17.95, 125.08), (19.55, 124.17), 0.33),
+    # Science Theatres: the map leads this corridor a metre through the wall, where no door is
+    ("ST", -1.46, (146.28, -223.55), (149.14, -224.45), 0.3),
     # The round stair tower of Kinesiology A, where the hall would go on through the wall
     ("KNA", 0.72, (-282.87, 171.96), (-283.79, 175.2), 0.3), ("KNA", 0.72, (-283.79, 175.2), (-285.54, 176.06), 0.3),
 ]
