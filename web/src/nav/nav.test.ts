@@ -323,6 +323,25 @@ test("snow makes paths outside 8 % slower, and neither stairs nor corridors", ()
   });
 });
 
+/** A tower with a landing and a lift beside it on every floor, and stairs from landing to landing. */
+function tower(floors: number) {
+  const levels = [...Array(floors + 1).keys()];
+  const edge = (a: number, b: number, m: number, more = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: null, ...more });
+  const door = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+  return makeNav({
+    nodes: levels.flatMap((level) => [{ x: 0, z: 0, y: 4 * level }, { x: 3, z: 0, y: 4 * level }]), places: { ST: door(0), ICT: door(2 * floors) },
+    edges: levels.flatMap((level) => [edge(2 * level, 2 * level + 1, 3),
+      ...(level < floors ? [edge(2 * level, 2 * level + 2, 8, { kind: "stairs", up: true, pts: [[0, 4]] }), edge(2 * level + 1, 2 * level + 3, 0, { on: "elevator" })] : [])]),
+  });
+}
+
+test("a lift is waited for once: twelve floors are quicker with it, one floor is quicker by the stairs", () => {
+  const way = (floors: number, options = plain) => tower(floors).route("ST", "ICT", options)!;
+  const rides = (floors: number) => way(floors).steps.some(({ text }) => /elevator/.test(text));
+  expect([rides(1), rides(12)]).toEqual([false, true]);
+  expect(way(12, wheels).seconds - way(1, wheels).seconds).toBeCloseTo(11 * 4, 6);
+});
+
 test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
   const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
   const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { nav, places } from "../player/walkers.testkit";
-import { STATION, type Spot, type Wishes } from ".";
+import { STATION, WAIT, type Spot, type Wishes } from ".";
 
 /** The search must give the best time there is, not a good one. Checked from outside, with the search's own costs. */
 const KINDS: Wishes[] = [
@@ -9,24 +9,26 @@ const KINDS: Wishes[] = [
 ];
 const rules = (wishes: Wishes) => ({ ...wishes, steep: wishes.stepFree ? 10 : 0 });
 
-/** Plain Dijkstra without a queue, a guess or an early end: always the closest open node next. */
+/** Plain Dijkstra without a queue, a guess or an early end: always the closest open node next. A node counts twice, on foot and, from `all` on, in a lift. */
 function dijkstra(starts: { node: number; cost: number }[], goals: { node: number; cost: number }[], options: ReturnType<typeof rules>): number {
-  const best = nav.nodes.map(() => Infinity);
+  const all = nav.nodes.length;
+  const best = Array<number>(2 * all).fill(Infinity);
   const open = new Set<number>();
   for (const { node, cost } of starts) if (cost < best[node]!) { best[node] = cost; open.add(node); }
   while (open.size) {
     let node = -1;
     for (const n of open) if (node < 0 || best[n]! < best[node]!) node = n;
     open.delete(node);
-    for (const i of nav.near[node]!) {
+    for (const i of nav.near[node % all]!) {
       const e = nav.edges[i]!;
       if (!nav["usable"](e, options)) continue;
-      const next = e.a === node ? e.b : e.a;
-      const cost = best[node]! + nav["cost"](e, options);
+      const lift = e.on === "elevator";
+      const next = (e.a === node % all ? e.b : e.a) + (lift ? all : 0);
+      const cost = best[node]! + nav["cost"](e, options) + (lift && node < all ? WAIT : 0);
       if (cost < best[next]!) { best[next] = cost; open.add(next); }
     }
   }
-  return Math.min(...goals.map((g) => best[g.node]! + g.cost));
+  return Math.min(...goals.map((g) => Math.min(best[g.node]!, best[g.node + all]!) + g.cost));
 }
 
 test("no edge is quicker than the guess of the search, so its first answer is the best one", () => {
@@ -59,7 +61,8 @@ test("the search finds the same best time as a plain Dijkstra", { timeout: 12000
     found++;
     const inner = legs.filter((l) => l.whole);
     const [first, last] = [legs.find((l) => l.whole), legs.findLast((l) => l.whole)];
-    const cost = inner.reduce((sum, l) => sum + nav["cost"](l.edge, options), 0);
+    const rides = inner.filter((l, k) => l.edge.on === "elevator" && inner[k - 1]?.edge.on !== "elevator").length;
+    const cost = inner.reduce((sum, l) => sum + nav["cost"](l.edge, options), rides * WAIT);
     // Without a whole edge between them, both ends lie at one node.
     const [a, b] = [first && (first.forward ? first.edge.a : first.edge.b), last && (last.forward ? last.edge.b : last.edge.a)];
     const cheapest = (ends: typeof starts, node?: number) => Math.min(...ends.filter((e) => node === undefined || e.node === node).map((e) => e.cost));
