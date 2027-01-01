@@ -21,6 +21,10 @@ const groups = (member: number, hits: number) => (member << 16) | hits;
 const FOR_WALKING = groups(0x7fff, WALL | POST | THING | LEAF);
 const FOR_CAMERA = groups(0x7fff, WALL | THING);
 const FOR_ROOMS = groups(0x7fff, THING | ROOM | FURNITURE | LEAF);
+/** In a doorway and on its step somebody stands between the walls of the room and those of the building. */
+const FOR_DOORWAYS = groups(0x7fff, WALL | THING | ROOM | FURNITURE | LEAF);
+/** Metres from the middle of a door within which that is. */
+const DOORWAY = 1.4;
 /** The camera looks past the leaves of doors: they would push it about whenever they swing. */
 const FOR_LOOKING_INSIDE = groups(0x7fff, THING | ROOM | FURNITURE);
 const FOR_DECKS = groups(0x7fff, THING);
@@ -69,8 +73,8 @@ type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
   terrain: Pick<World["terrain"], "heightAt">;
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
-  /** Knows where the leaves of the doors beside the person stand now. Owner: interiors. */
-  indoor?: { leaves?: readonly Leaf[] } | null;
+  /** Knows the doors of the rooms, and where the leaves beside the person stand now. Owner: interiors. */
+  indoor?: { leaves?: readonly Leaf[]; doors?: readonly { x: number; y: number; z: number }[] } | null;
 };
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
 
@@ -252,10 +256,16 @@ export class Obstacles {
     this.cellX = NaN;
   }
 
+  /** What a person who stands here cannot walk through. */
+  private solidAt(x: number, y: number, z: number): number {
+    if (!this.indoors) return FOR_WALKING;
+    return this.source.indoor?.doors?.some((d) => Math.hypot(d.x - x, d.z - z) < DOORWAY && Math.abs(d.y - y) < 1) ? FOR_DOORWAYS : FOR_ROOMS;
+  }
+
   /** Moves a standing person as far as solid things allow, sliding along them. Writes the allowed move to `out`. */
   sweep(x: number, y: number, z: number, dx: number, dy: number, dz: number, out: { x: number; y: number; z: number }): void {
     this.sweepShape.setTranslation({ x, y: y + MIDDLE, z });
-    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING);
+    this.controller.computeColliderMovement(this.sweepShape, { x: dx, y: dy, z: dz }, undefined, this.solidAt(x, y, z));
     const moved = this.controller.computedMovement();
     out.x = moved.x;
     out.y = moved.y;
@@ -269,7 +279,7 @@ export class Obstacles {
 
   /** Whether a person standing here would be stuck in something solid, or with `walks`, could not get here on foot. */
   blocked(x: number, y: number, z: number, walks = false): boolean {
-    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, walks ? this.wide : this.slim, undefined, this.indoors ? FOR_ROOMS : FOR_WALKING) !== null;
+    return this.physics.intersectionWithShape({ x, y: y + MIDDLE, z }, UPRIGHT, walks ? this.wide : this.slim, undefined, this.solidAt(x, y, z)) !== null;
   }
 
   /** Height of the deck, bench or stair under the feet, at most `depth` below them, or -Infinity. In a `room` only furniture counts. */
