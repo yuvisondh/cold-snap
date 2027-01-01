@@ -252,7 +252,7 @@ div.map { position: absolute; inset: 0; z-index: 0; pointer-events: auto; backgr
 #ui .map canvas:focus-visible { outline-offset: -4px; }
 .face .map { position: static; height: 12rem; margin-top: 0.7rem; border-radius: 4px; overflow: hidden; }
 /* On the map the panels have the map's own dark behind them, so a rim keeps them apart. */
-#ui[data-view="map"] :is(.row, .plate, #surface) { outline: 1px solid var(--line); }
+#ui[data-view="map"] :is(.row, .plate:not(:focus-visible), #surface) { outline: 1px solid var(--line); }
 
 /* ---- What every key does ---- */
 [data-face="controls"] #surface[data-sheet="true"] { width: min(46rem, calc(100vw - 2 * var(--edge))); }
