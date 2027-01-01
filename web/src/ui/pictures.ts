@@ -10,7 +10,9 @@ export type Season = "july" | "snow";
 export const season = (): Season => { const weather = outside(); return weather && isSnowy(weather) ? "snow" : "july"; };
 /** MacKimmie Tower is the one that shows its lit windows after dark. */
 const LIT = new Set(["MT"]);
-export const picture = (id: string, when: Season, dark = false): string => `/pictures/${id}${dark && LIT.has(id) ? "-night" : ""}-${when}.webp`;
+/** The seven wings of the Varsity Courts look alike, so one picture stands for all of them. */
+const shared = (id: string): string => (/^VC[A-G]$/.test(id) ? "VC" : id);
+export const picture = (id: string, when: Season, dark = false): string => `/pictures/${shared(id)}${dark && LIT.has(id) ? "-night" : ""}-${when}.webp`;
 /** The wide ones on the two ways in of the first page: the campus on foot, and the last lights of the evening. */
 export const entrance = (way: "explore" | "ranked", when: Season): string => `/start/${way}-${when}.webp`;
 /** Shows a picture only once it is there. Until then the plain colour of its card has to do, and a card whose picture cannot be had is plain and dark. */
