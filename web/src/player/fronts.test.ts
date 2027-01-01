@@ -165,15 +165,19 @@ const THOROUGH = 8000;
 
 /** Walks the way out that is found from here, step by step. True when it ends in a room or far away under the open sky. */
 function getsAway({ walker, obstacles, footing }: Pick<Awaited<ReturnType<typeof site>>, "walker" | "obstacles" | "footing">): boolean {
-  const start = { x: walker.x, z: walker.z };
+  let start = { x: walker.x, z: walker.z };
   const away = () => walker.indoors || (Math.hypot(walker.x - start.x, walker.z - start.z) > 15 && !footing.coveredAt!(walker.x, walker.y, walker.z));
-  const way = new Search(obstacles, footing, walker.x, walker.z, THOROUGH).wayOut(walker.y) ?? [];
-  // A room may begin just behind the last point.
-  if (way.length > 1) way.push([2 * way.at(-1)![0] - way.at(-2)![0], 2 * way.at(-1)![1] - way.at(-2)![1]]);
-  for (const [x, z] of way) {
-    for (let t = 0; t < 600 && !away() && Math.hypot(x - walker.x, z - walker.z) > 0.15; t++) {
-      const angle = Math.round((Math.atan2(x - walker.x, walker.z - z) / (2 * Math.PI)) * 256) & 255;
-      walker.step({ angle, push: 15, pace: Math.hypot(x - walker.x, z - walker.z) > 2 ? 1 : 0, jump: false }, { speed: 1, sprint: true });
+  // The way can lead over the seat of a garden chair, whose back stops a walker. They go another one from there, just as far.
+  for (let tries = 0; tries < 3 && !away(); tries++) {
+    start = { x: walker.x, z: walker.z };
+    const way = new Search(obstacles, footing, walker.x, walker.z, THOROUGH).wayOut(walker.y) ?? [];
+    // A room may begin just behind the last point.
+    if (way.length > 1) way.push([2 * way.at(-1)![0] - way.at(-2)![0], 2 * way.at(-1)![1] - way.at(-2)![1]]);
+    for (const [x, z] of way) {
+      for (let t = 0; t < 600 && !away() && Math.hypot(x - walker.x, z - walker.z) > 0.15; t++) {
+        const angle = Math.round((Math.atan2(x - walker.x, walker.z - z) / (2 * Math.PI)) * 256) & 255;
+        walker.step({ angle, push: 15, pace: Math.hypot(x - walker.x, z - walker.z) > 2 ? 1 : 0, jump: false }, { speed: 1, sprint: true });
+      }
     }
   }
   return away();
