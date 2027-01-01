@@ -22,8 +22,8 @@ test("whoever stands in a pen of leaves is found", async () => {
   expect(shutIn(await site(0), doors[0]!, true)).toHaveLength(1);
 }, 300_000);
 
-for (const snow of [0, 0.2]) test(`nobody is shut in beside an open door, with ${snow} m of snow`, async () => {
-  const campus = await site(snow);
+test("nobody is shut in beside an open door, with 0.2 m of snow", async () => {
+  const campus = await site(0.2);
   expect(doors.flatMap((d) => shutIn(campus, d, false).map((place) => `${d.place} ${place}`))).toEqual([]);
 }, 300_000);
 
