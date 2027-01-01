@@ -80,7 +80,7 @@ function classOf(entry: Entry): Class | null {
   return one;
 }
 
-/** The classes that are not over yet, and how many entries are none. Null for a text that is no calendar. */
+/** The classes that are not over yet, and how many other things the file names. Null for a text that is no calendar. */
 export function read(text: string, now: number): { classes: Class[]; left: number; over: number } | null {
   if (!/^\s*BEGIN:VCALENDAR/i.test(text)) return null;
   const all = entries(text), made = all.map(classOf), today = calgary(now).toISOString().slice(0, 10);
@@ -91,10 +91,12 @@ export function read(text: string, now: number): { classes: Class[]; left: numbe
     if (day) repeats.get(one.get("UID"))?.except.push(day);
   }
   const found = made.filter((one) => one !== null), classes = found.filter(({ until }) => !until || until >= today);
-  return { classes, left: all.length - found.length, over: found.length - classes.length };
+  // A class may stand in the file once for every date.
+  const left = new Set(all.flatMap((one, i) => (made[i] ? [] : one.get("SUMMARY") ?? "")));
+  return { classes, left: left.size, over: found.length - classes.length };
 }
 
-/** Reads a file that somebody gave. `said` is what to tell them, empty when all of it was understood. */
+/** Reads a file that somebody gave. `said` is what to tell them. */
 export async function take(file: Blob, now: number): Promise<{ classes: Class[]; said: string }> {
   const no = (said: string) => ({ classes: [], said });
   // A term is far below 1 MB.
@@ -103,5 +105,7 @@ export async function take(file: Blob, now: number): Promise<{ classes: Class[];
   if (!found) return no("This is not a calendar file. Its name ends in .ics.");
   const { classes, left, over } = found;
   if (!classes.length) return no(over ? "All classes in this file are over." : "No class with a campus room is in this file.");
-  return { classes, said: left ? `${left} ${left === 1 ? "entry" : "entries"} without a campus room ${left === 1 ? "was" : "were"} left out.` : "" };
+  const many = new Set(classes.map(({ course, spot, room, time }) => `${course} ${spot} ${room} ${time}`)).size;
+  const out = left === 0 ? "" : left === 1 ? " 1 entry left out: not a class on campus." : ` ${left} entries left out: not classes on campus.`;
+  return { classes, said: `${many} ${many === 1 ? "class" : "classes"} found.${out}` };
 }
