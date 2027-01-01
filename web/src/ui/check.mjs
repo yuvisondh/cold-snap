@@ -2,6 +2,7 @@
  * Opens the built site, walks through the main flows and saves a picture of every state it passes.
  *   npx vite build && node web/src/ui/check.mjs <folder> [flow,flow] [size,size]
  * SCENE=snow|cold|july|october|night|july-night sets weather and hour for flows with the campus, QUERY=backend=webgl adds to the address,
+ * LETTERS=1 doubles the letters at any size,
  * SEASON=july|snow shows the daily round in that season, whatever it is outside. CALM=1 asks for less motion and CONTRAST=1 for more contrast, as a visitor's system can. Fails on page errors, sideways scrolling,
  * controls under 44 px, covered controls or missing names, when a short state shows more than Hick's law allows, and with the
  * campus and in the daily round also when words reach less than 4.5 to 1, or icons less than 3 to 1, against what lies behind them.
@@ -329,6 +330,7 @@ const WORLD = {
       await icon(p, "Sound"); await face(p, "sound"); await see("sound"); await icon(p, "Sound"); await face(p, "");
     }
     if (part("place")) {
+      await icon(p, "Search"); await face(p, "search"); await see("where"); await p.keyboard.press("Escape"); await face(p, "");
       await ask(p, "lib"); await see("search"); await pick(p); await see("place"); await p.keyboard.press("Escape");
       await ask(p, "ict 121"); await p.keyboard.press("Enter"); await face(p, "place"); await p.waitForSelector(".strip"); await press(p, "More"); await face(p, "way"); await see("way"); await p.keyboard.press("Escape");
     }
@@ -598,7 +600,7 @@ try {
       try {
         await page.goto(`${address}/?${flow in WORLD ? `tier=${phone ? "phone" : "laptop"}${process.env.QUERY ? `&${process.env.QUERY}` : ""}` : "3d=off"}`);
         await page.waitForSelector("#ui");
-        if (size === "text") await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        if (size === "text" || process.env.LETTERS) await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
         if (flow in WORLD) { await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 }); await setScene(page, process.env.SCENE); }
         // Snow outside makes every walk longer, so today's weather must be here before two numbers are compared.
         if (!(flow in WORLD)) await page.waitForLoadState("networkidle");

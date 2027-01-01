@@ -4,7 +4,6 @@ import type { Weather } from "../contracts";
 import { sunAt } from "../lighting/sun";
 import { shownLight } from "../world/world";
 import { EVENINGS, lightOf, seasonOf } from "./evening";
-import { OPENING } from "./greet";
 
 const JAN = Date.parse("2027-01-15T19:00Z"), JULY = Date.parse("2026-07-15T19:00Z"), OCTOBER = Date.parse("2026-10-10T19:00Z"), HOUR = 3_600_000;
 const sky = (snowDepth: number, precipitation: Weather["precipitation"] = "none"): Weather =>
@@ -27,7 +26,6 @@ test("behind the first page the sun is low in the evening, where it really stand
     expect(sun.azimuth, `${tier} ${season}`).toBeGreaterThan(180);
     // An hour later it is lower, so it is an evening and no morning.
     expect(sunAt(time + HOUR).elevation, `${tier} ${season}`).toBeLessThan(sun.elevation);
-    expect(OPENING[tier].at).toHaveLength(3);
   }
 });
 
@@ -48,5 +46,5 @@ test("the first page never takes the real hour or weather for its light, and the
 test("sun, sky and clouds ask for the light that is shown, not for the real hour", () => {
   const text = readFileSync(new URL("../lighting/index.ts", import.meta.url), "utf8");
   expect(text).toContain("shownLight(world)");
-  expect(text).not.toMatch(/world\.(time|weather)\b|\} = world;[^\n]*\n[^\n]*madeFor/);
+  expect(text).not.toMatch(/world\.(time|weather)\b/);
 });

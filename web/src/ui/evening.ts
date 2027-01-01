@@ -20,12 +20,14 @@ export function seasonOf(weather: Weather | null, time: number): Season {
 
 type Evening = NonNullable<World["evening"]>;
 const at = (time: string, cloudCover: number): Evening => ({ time: Date.parse(time), cloudCover });
+/** Without snow the laptop has one evening for summer and autumn: in summer the sun sets far outside its view. */
+const AUTUMN = at("2026-10-15T18:27-06:00", 0.2);
 /**
  * For each season an evening whose sky and sun suit the opening view. The sun really stands there at that moment: low beside the
  * tower on a laptop, which it only does from October to February, and just outside the narrow picture of a phone, to the right.
  */
 export const EVENINGS: Record<World["tier"], Record<Season, Evening>> = {
-  laptop: { july: at("2026-10-25T18:00-06:00", 0.18), october: at("2026-10-15T18:20-06:00", 0.18), snow: at("2026-12-10T16:55-06:00", 0.18) },
+  laptop: { july: AUTUMN, october: AUTUMN, snow: at("2026-12-10T16:55-06:00", 0.18) },
   phone: { july: at("2026-07-15T21:20-06:00", 0.12), october: at("2026-10-15T18:22-06:00", 0.15), snow: at("2027-02-10T18:20-06:00", 0.12) },
 };
 /** What the campus is lit by behind the first page, and what where somebody walks: null, which is the real hour and weather. */
