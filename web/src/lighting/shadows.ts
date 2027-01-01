@@ -1,6 +1,6 @@
 import {
   DepthTexture, DoubleSide, FloatType, Matrix4, NearestFilter, NoBlending, NodeMaterial, OrthographicCamera, RenderTarget, Vector3, Vector4,
-  Scene, type Material, type Object3D, type WebGPURenderer,
+  Scene, type Material, type Mesh, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import { float, Fn, If, int, interleavedGradientNoise, ivec2, max, screenCoordinate, texture, vec2, vec3, vec4 } from "three/tsl";
 import { shown } from "./ahead";
@@ -132,7 +132,12 @@ export class Shadows {
     shown(casters, scene, () => aside(renderer, () => {
       renderer.setRenderObjectFunction(((object: Object3D, ...rest: unknown[]) => {
         if (left.size < casters.length && performance.now() > until) return;
+        // One triangle builds all there is to build. Whole shapes would make this frame much heavier than any other.
+        const { drawRange } = (object as Mesh).geometry;
+        const { count } = drawRange;
+        drawRange.count = 3;
         draw(object, ...rest);
+        drawRange.count = count;
         left.delete(object);
       }) as unknown as DrawObject);
       renderer.setRenderTarget(this.target, this.cameras.length);
