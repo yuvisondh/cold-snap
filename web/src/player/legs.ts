@@ -84,6 +84,8 @@ const DEEP = 0.34;
 const [QUICK, GIVE] = [16, 22];
 /** So much quicker uphill, where the foot behind is left below. */
 const CLIMBING = 3;
+/** From so many metres a second upwards, as on the side of a snow heap at a sprint, the hips give way quicker and further still, and fully at twice that. */
+const [SOARS, SOARING, DEEPER] = [2, 6, 0.05];
 /** The same for a foot that carries the body and is still above the ground, because it came over an edge at the last moment. */
 const TREAD = 28;
 
@@ -137,6 +139,8 @@ export class Legs {
   private z = NaN;
   /** Metres the hips are down. */
   private drop = 0;
+  /** The `base` of the last frame. */
+  private base = NaN;
   private readonly hips: Point[] = [[0, 0, 0], [0, 0, 0]];
   private readonly knees: Point[] = [[0, 0, 0], [0, 0, 0]];
   private readonly ankles: Point[] = [[0, 0, 0], [0, 0, 0]];
@@ -154,7 +158,8 @@ export class Legs {
     const { hips, knees, ankles, upright, balls, feet } = this;
     const [ex, ez] = [Math.sin(ground.heading), -Math.cos(ground.heading)];
     const fresh = !(Math.hypot(ground.x - this.x, ground.z - this.z) < 1);
-    [this.x, this.z] = [ground.x, ground.z];
+    const soars = fresh ? 0 : clamp((ground.base - this.base) / (SOARS * dt) - 1, 0, 1);
+    [this.x, this.z, this.base] = [ground.x, ground.z, ground.base];
     let need = 0;
     const runs = clamp((ground.pace - 1.6) / 0.7, 0, 1);
     /** How far a foot behind is let go early: only at a run on the flat. */
@@ -184,9 +189,9 @@ export class Legs {
       // A runner's foot that swings behind comes along with the leg. One that stands, or is about to, brings the hips down.
       const lands = clamp(1 + ahead / 0.25, 0, 1);
       // Nothing holds the hips down in the air.
-      if (!foot.air) need = Math.max(need, Math.min(lacks(foot.toes), SQUAT + (DEEP - SQUAT) * lands) * (foot.down ? 1 : Math.max(lands, 1 - loose)));
+      if (!foot.air) need = Math.max(need, Math.min(lacks(foot.toes), SQUAT + DEEPER * soars + (DEEP - SQUAT) * lands) * (foot.down ? 1 : Math.max(lands, 1 - loose)));
     });
-    this.drop += (need - this.drop) * (fresh ? 1 : 1 - Math.exp(-(need > this.drop ? GIVE + CLIMBING * clamp(ground.slope / HILL, 0, 1) : QUICK) * dt));
+    this.drop += (need - this.drop) * (fresh ? 1 : 1 - Math.exp(-(need > this.drop ? GIVE + CLIMBING * clamp(ground.slope / HILL, 0, 1) + SOARING * soars : QUICK) * dt));
     const drop = this.drop > 0.001 ? this.drop : 0;
     const near = this.held.x !== 0 || this.held.z !== 0 || !!ground.walls?.some((wall) => ground.x * wall.x + ground.z * wall.z - wall.at < WIDEST);
     any ||= near || feet.some(({ now }) => Math.abs(now.y - ground.base) + Math.abs(now.dx) + Math.abs(now.dz) + Math.abs(now.tilt) > 0.002);
