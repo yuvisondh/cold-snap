@@ -203,6 +203,19 @@ FLOWS.ranked = async (p, see) => {
   await p.keyboard.press("Escape"); await face(p, ""); await enter(p, "Ranked"); await says(p, "Final at nine tomorrow."); await press(p, "Back"); await says(p, "Your round"); await see("after");
   await press(p, "How to play"); await p.getByText("More", { exact: true }).click(); await see("keep"); await press(p, "Forget me"); await says(p, "Start"); await see("forgotten");
 };
+/** The dots on the first page: none before today's round, then one for each question, gold when it is done, also after coming back. */
+FLOWS.dots = async (p, see) => {
+  const dots = () => p.locator(".entry .dots i").evaluateAll((all) => all.map((dot) => dot.dataset.done).join(" ")), none = await dots();
+  if (none) throw new Error(`dots before the round has begun: ${none}`);
+  await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await p.keyboard.press("Escape"); await face(p, ""); await p.waitForLoadState("networkidle");
+  if (await dots()) throw new Error("dots after only looking at the daily round");
+  await enter(p, "Ranked"); await says(p, "Six questions"); await press(p, "Start");
+  for (const door of [1, 2]) { await question(p, door); await press(p, "Skip"); await press(p, "Skip this one?"); await onward(p).click(); }
+  await question(p, 3); await p.keyboard.press("Escape"); await face(p, "");
+  const two = async () => { await p.waitForSelector(".entry .dots i", { state: "attached" }); if ((await dots()) !== "true true false false false false") throw new Error(`two questions are done, and the dots say ${await dots()}`); };
+  await two(); await see("two"); await p.reload(); await two();
+  if (!(await p.getByRole("button", { name: /Ranked.*2 of 6 done|2 of 6 done.*Ranked/ }).count())) throw new Error("a screen reader does not hear how far the round is");
+};
 /** One question until its sun is down: the gold hour, the hint, the last ten seconds, and the night after them. */
 FLOWS.sun = async (p, see) => {
   await enter(p, "Ranked"); await face(p, "ranked"); await says(p, "Six questions"); await press(p, "Start"); await question(p, 1); await evening(p);
