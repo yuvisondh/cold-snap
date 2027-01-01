@@ -1,5 +1,4 @@
 import { Sphere, Vector3, type InstancedMesh, type Mesh } from "three/webgpu";
-import type { Weather } from "../contracts";
 import { shared } from "../world/shared";
 import { shownLight, type Module, type World } from "../world/world";
 import { Ahead } from "./ahead";
@@ -183,7 +182,7 @@ export async function create(world: World): Promise<Module> {
       light.haze.value = air.air;
       light.groundHaze.value = air.drift;
       light.cover.value = weather.cloudCover;
-      light.arch.value += ((isChinook(time, weather) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
+      light.arch.value += ((isChinook({ time, weather }) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
       // Walking in or out of a building, the eye needs about a second to adapt.
       const { indoors, x, y, z } = world.player;
       const there = indoors ? world.indoor?.lightAt(x, y, z) : undefined;
@@ -238,7 +237,8 @@ function indoorExposure([r, g, b, open]: readonly number[], { skyLight, exposure
 }
 
 /** Warm, strong west wind in the cold half of the year: the sky shows a great arch of cloud over a clear western edge. */
-function isChinook(time: number, { windFrom, windSpeed, temperature, cloudCover }: Weather): boolean {
+function isChinook({ weather, time }: Pick<World, "time" | "weather">): boolean {
   const month = new Date(time).getMonth();
+  const { windFrom, windSpeed, temperature, cloudCover } = weather;
   return windFrom > 200 && windFrom < 320 && windSpeed > 8 && temperature > 0 && (month > 8 || month < 4) && cloudCover > 0.2 && cloudCover < 0.95;
 }
