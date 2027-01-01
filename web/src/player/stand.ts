@@ -10,6 +10,8 @@ const WIDE = 0.32;
 const SAMPLES = 6;
 /** A higher edge than this is a wall or a ledge and not a step. */
 const RISER = 0.3;
+/** Metres from one look at the floor to the next on the way to a foot. */
+const TREAD = 0.3;
 /** How quickly the body follows the ground, 1/s, and the hardest push it gets from there, m/s². The legs take up the rest. */
 const QUICK = 15;
 const PUSH = 80;
@@ -82,11 +84,21 @@ export class Stand {
   under(x: number, z: number, ahead: number, any = false): number {
     const { person, slope } = this;
     const near = person.y + slope * ahead;
-    const level = this.level(x, z, near);
+    const level = this.level(x, z, person.indoors ? this.before(x, z) : near);
     const snow = this.loose(x, z);
     // Further up or down than any stairs lead: a wall or a ledge, where nobody puts a foot. Measured from the steady
     // height, or a curb under the person would change what the feet can reach.
     return (any || Math.abs(level - this.y) < 0.32 + 0.65 * Math.abs(ahead) ? level : near) + snow - sinkIn(snow);
+  }
+
+  /** Height of the floor on the way to a point indoors. At the end of a flight the slope leads on to the storey below. */
+  private before(x: number, z: number): number {
+    const { person, land } = this;
+    const [dx, dz] = [x - person.x, z - person.z];
+    const parts = Math.ceil(Math.hypot(dx, dz) / TREAD);
+    let { y } = person;
+    for (let i = 1; i < parts; i++) y = land.floorAt(person.x + (dx * i) / parts, person.z + (dz * i) / parts, y) ?? y;
+    return y;
   }
 
   private level(x: number, z: number, near = this.person.y): number {

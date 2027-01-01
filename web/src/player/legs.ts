@@ -86,7 +86,7 @@ const [QUICK, GIVE] = [16, 22];
 const CLIMBING = 3;
 /** From so many metres a second upwards, as on the side of a snow heap at a sprint, the hips give way quicker and further still, and fully at twice that. */
 const [SOARS, SOARING, DEEPER] = [2, 6, 0.05];
-/** The same for a foot that carries the body and is still above the ground, because it came over an edge at the last moment. */
+/** The same for a foot that carries the body and is still above or in the ground, because it came over an edge at the last moment. */
 const TREAD = 28;
 
 /** Where a foot stands: height of the sole below the ankle, metres moved, and metres up for each metre to its tip. */
@@ -334,7 +334,7 @@ export class Legs {
         for (const d of [0, 0.06, 0.13, 0.13 + 0.13 * runs]) {
           const tip = ground.under(ball[0] + now.dx + ex * d, ball[2] + now.dz + ez * d, here + FOOT + d, true);
           // It may pass over a higher tread than it lands on.
-          if (tip < (d ? top : top + LEDGE)) least = Math.max(least, tip - Math.max(low, 0));
+          if (tip < (d ? top : top + LEDGE)) least = Math.max(least, tip - Math.max(Math.min(low, ball[1] - ground.base - BALL + now.tilt * FOOT), 0));
         }
         least = Math.min(least, now.y + CLIMB * dt);
       } else if (!Number.isFinite(foot.x)) turned = this.look(foot, ankle[0], ankle[2], ground, ex, ez, here) || turned;
@@ -361,7 +361,7 @@ export class Legs {
     for (const key of KEYS) {
       if (fresh) rest[key] = 0;
       else if (turned) rest[key] = now[key] - wanted[key];
-      rest[key] *= key === "y" && foot.down && rest.y > 0 && ground.gait === "moving" ? Math.exp(-TREAD * dt) : fades;
+      rest[key] *= key === "y" && foot.down && ground.gait === "moving" ? Math.exp(-TREAD * dt) : fades;
       now[key] = wanted[key] + rest[key];
     }
     // Lifted over an edge it comes down again as after any other change of plan.
