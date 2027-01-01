@@ -1,8 +1,9 @@
 import type { Departure } from "../../contracts";
 import { alertsNow, directionsLink, findStops, liveAge, nextDepartures, routeInfo, stops, stopsNear, tripAdvice, validTo, type Stop } from "../../transit";
-import { button, fold, h, icon, replace } from "../dom";
+import { fold, h, icon, replace } from "../dom";
 import { due, thenDue } from "../format";
 import { choose } from "../guide";
+import { press } from "../look/parts";
 import { STATION } from "../search";
 import type { Face } from "../screen";
 import { now, startPoint } from "../state";
@@ -58,7 +59,7 @@ export function trainsSheet(): Face {
   };
   draw(now());
 
-  const body = h("div", { class: "stack" }, trains, h("div", { class: "actions" }, button("Walk there", { class: "main", onclick: () => void choose(STATION) })), notices,
+  const body = h("div", { class: "stack" }, trains, h("div", { class: "actions" }, press("Walk there", { onclick: () => void choose(STATION) })), notices,
     h("div", {}, fold("Buses", "trains", h("div", { class: "actions" }, pick), buses), fold("Getting to campus", "trains", ...toCampus())), status);
   let tick = 0;
   // Redrawn every ten seconds: often enough for minutes, rarely enough for a screen reader.
@@ -79,12 +80,12 @@ function toCampus(): HTMLElement[] {
     if (!text) return replace(answer, h("p", {}, "Type where you start, for example Chinook Station."));
     const advice = tripAdvice(text, now())[0];
     // An address goes only into this link, and only leaves the page when the visitor opens it.
-    const link = h("a", { href: directionsLink(text), target: "_blank", rel: "noopener noreferrer", class: "side" }, icon("link"), "Google Maps");
+    const link = h("a", { href: directionsLink(text), target: "_blank", rel: "noopener noreferrer", class: "press second" }, icon("link"), "Google Maps");
     if (!advice) return replace(answer, h("p", {}, `“${text}” is not a stop we know. For an address, Google Maps can plan the whole trip.`), link);
     replace(answer,
       h("p", {}, h("b", {}, advice.text)),
       h("div", { class: "actions" }, badge(advice.route), advice.change && badge(advice.change.route),
         h("span", { class: "quiet" }, advice.next ? `Next: ${due(advice.next.at, now())}. ${SOURCES[advice.next.source]}` : "Next departure not known")));
   };
-  return [h("form", { class: "actions", onsubmit: ask }, input, list, h("button", { type: "submit", class: "side" }, "Show")), answer];
+  return [h("form", { class: "actions", onsubmit: ask }, input, list, press("Show", { type: "submit", second: true })), answer];
 }

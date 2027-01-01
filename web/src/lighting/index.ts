@@ -1,6 +1,6 @@
 import { Sphere, Vector3, type InstancedMesh, type Mesh } from "three/webgpu";
 import { shared } from "../world/shared";
-import type { Module, World } from "../world/world";
+import { shownLight, type Module, type World } from "../world/world";
 import { Ahead } from "./ahead";
 import { Bounce } from "./bounce";
 import { BOUNCED, CampusLight, DARK } from "./campus-light";
@@ -114,8 +114,9 @@ export async function create(world: World): Promise<Module> {
   let exposure = 1;
 
   const begin = () => {
-    madeFor = { time: world.time, cover: world.weather.cloudCover, snow: world.weather.snowDepth };
-    return sky.steps(world.time, world.weather);
+    const { time, weather } = shownLight(world);
+    madeFor = { time, cover: weather.cloudCover, snow: weather.snowDepth };
+    return sky.steps(time, weather);
   };
   const apply = (next: Daylight, atOnce: boolean) => {
     day = next;
@@ -130,7 +131,7 @@ export async function create(world: World): Promise<Module> {
     objects: [sun, view.mesh],
 
     update(dt) {
-      const { time, weather } = world;
+      const { time, weather } = shownLight(world);
       const away = Math.abs(time - madeFor.time);
       const changed = Math.abs(weather.cloudCover - madeFor.cover) + Math.abs(weather.snowDepth - madeFor.snow) * 4;
       if (!day || away > 4 * 60_000 || changed > 0.5) {
@@ -181,7 +182,7 @@ export async function create(world: World): Promise<Module> {
       light.haze.value = air.air;
       light.groundHaze.value = air.drift;
       light.cover.value = weather.cloudCover;
-      light.arch.value += ((isChinook(world) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
+      light.arch.value += ((isChinook({ time, weather }) ? 1 : 0) - light.arch.value) * (rush ? 1 : 1 - Math.exp(-dt / 20));
       // Walking in or out of a building, the eye needs about a second to adapt.
       const { indoors, x, y, z } = world.player;
       const there = indoors ? world.indoor?.lightAt(x, y, z) : undefined;
@@ -236,7 +237,7 @@ function indoorExposure([r, g, b, open]: readonly number[], { skyLight, exposure
 }
 
 /** Warm, strong west wind in the cold half of the year: the sky shows a great arch of cloud over a clear western edge. */
-function isChinook({ weather, time }: World): boolean {
+function isChinook({ weather, time }: Pick<World, "time" | "weather">): boolean {
   const month = new Date(time).getMonth();
   const { windFrom, windSpeed, temperature, cloudCover } = weather;
   return windFrom > 200 && windFrom < 320 && windSpeed > 8 && temperature > 0 && (month > 8 || month < 4) && cloudCover > 0.2 && cloudCover < 0.95;

@@ -15,19 +15,22 @@ export interface Now {
   byHand: boolean;
   /** Seconds without a step. */
   still: number;
-  /** Has walked at all since arriving. */
-  stepped: boolean;
+  /** The first page shows, which holds all there is to choose. */
+  atStart: boolean;
+  /** Reads the map instead of walking through the campus. */
+  onMap: boolean;
   /** Came to the station or a bus stop. */
   stop: boolean;
 }
 
-export type Moment = "ride" | "lost" | "cue" | "way" | "note" | "pause" | "arrive" | "rest" | "stop" | "clear";
+export type Moment = "ride" | "lost" | "cue" | "way" | "note" | "pause" | "find" | "stop" | "clear";
 
 /** Seconds of standing before the screen offers something. */
 export const STILL = 2;
 
 /** The one thing the moment calls for. Whatever a person opened themselves goes before all of these. */
 export function momentOf(now: Now): Moment {
+  if (now.atStart) return "clear";
   if (now.guided) {
     if (now.ride) return "ride";
     if (now.lost) return "lost";
@@ -36,7 +39,6 @@ export function momentOf(now: Now): Moment {
     return now.gone && now.still > STILL ? "pause" : "way";
   }
   if (now.note) return "note";
-  if (!now.stepped) return "arrive";
-  if (now.still > STILL) return "rest";
+  if (now.onMap) return "find";
   return now.stop ? "stop" : "clear";
 }

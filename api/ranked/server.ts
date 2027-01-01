@@ -142,7 +142,7 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
   /** Place among those with the same clock setting: on the last board, and this player if that board is older than their place. */
   async function standing(round: RoundRow, { questions }: DayRow, points: number, seconds: number, placed: number, past: PastRound | null, now: number): Promise<Pick<Round, "place" | "together">> {
     const counts = round.doors.some(Boolean) && questions.some((question) => !question.out);
-    let results: [number, number][], together: Round["together"], more = 0;
+    let results: [number, number][], together: Round["together"], more = 0, sum = points;
     if (past) {
       results = round.clock ? past.results : past.noClock.map((sum) => [sum, 0]);
       together = foundIn(past);
@@ -151,10 +151,17 @@ export function createRanked({ store, now: clock = Date.now, signIn = onePress, 
       const mine = last.results.find((row) => row.day === round.day);
       if (!mine) return { place: null, together: null };
       results = round.clock ? mine.clock : mine.noClock;
-      if (last.made < placed) [together, more] = [null, 1];
-      else together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
+      if (last.made < placed) more = 1;
+      // An older board does not know this player's last answer: it shows them with fewer points, or not at all.
+      if (last.made < Math.max(placed, ...round.doors.map((door) => (door?.answer ? door.ended! : 0)))) together = null;
+      else {
+        together = (last.today?.day === round.day ? last.today : last.before)?.together ?? null;
+        // Points move while others play. The place has to be the one of their own line on this board, which has the same seconds.
+        const own = results.filter(([, time]) => time === seconds).toSorted(([a], [b]) => Math.abs(a - points) - Math.abs(b - points))[0];
+        if (own) sum = own[0];
+      }
     }
-    return { place: counts ? { place: ahead(results, points, seconds, round.clock) + 1, players: results.length + more } : null, together };
+    return { place: counts ? { place: ahead(results, sum, seconds, round.clock) + 1, players: results.length + more } : null, together };
   }
 
   // ---------------------------------------------------------------- playing

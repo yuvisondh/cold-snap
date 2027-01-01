@@ -2,16 +2,10 @@ import { SPOTS } from "../search";
 import { font } from "../fonts";
 import type { MapState } from "./map";
 
-/** Ice is outside and ember is inside, here and everywhere else in the interface. */
+/** The map is part of the page, so it has the page's colours (look/look.css) at every hour. Ice is outside, arch is inside, gold is you. */
 export const COLOURS = {
-  day: {
-    ground: "#ebe8e0", road: "#fbfaf6", parking: "#dedad0", walk: "#f5f2eb", city: "#d5d1c6", campus: "#5d6d64", shadow: "#14201b1f",
-    code: "#ffffff", name: "#1f2b27", halo: "#f5f2eb", outside: "#2f5d4c", inside: "#b45a2c", casing: "#fbfaf6", me: "#1f2b27", way: "#3c7694",
-  },
-  night: {
-    ground: "#171d1b", road: "#35403b", parking: "#1f2724", walk: "#28322e", city: "#2e3833", campus: "#a7b3ab", shadow: "#00000060",
-    code: "#14201b", name: "#f0ede5", halo: "#14201b", outside: "#c9dfd2", inside: "#e59a68", casing: "#14201b", me: "#f0ede5", way: "#8fbdd6",
-  },
+  ground: "#101a2b", road: "#31435f", parking: "#17243a", walk: "#1e2d47", city: "#1f2f49", campus: "#546f9e", shadow: "#0b1322a0",
+  code: "#fff3dc", name: "#fff3dc", halo: "#101a2b", chosen: "#fff3dc", outside: "#a9dcf5", inside: "#ff7a3c", casing: "#101a2b", me: "#ffc04a", way: "#a9dcf5", end: "#fff3dc", bus: "#c3cfdf",
 };
 export const LINE_RED = "#b32b36";
 
@@ -19,7 +13,7 @@ export interface Painter {
   g: CanvasRenderingContext2D;
   w: number;
   h: number;
-  c: (typeof COLOURS)["day"];
+  c: typeof COLOURS;
   /** Pixels per metre. */
   scale: number;
   mini: boolean;
@@ -44,7 +38,7 @@ export function paintRoute({ g, c, mini, state: { route, step }, at }: Painter):
   g.lineWidth = width;
   route.steps.forEach((s, i) => {
     g.globalAlpha = i < step ? 0.35 : 1;
-    g.strokeStyle = s.kind === "indoor" ? c.inside : s.kind === "stairs" ? c.me : c.way;
+    g.strokeStyle = s.kind === "indoor" ? c.inside : s.kind === "stairs" ? c.end : c.way;
     // Shape as well as colour: outside is solid, inside is dashed, stairs are short bars.
     g.lineCap = s.kind === "outdoor" ? "round" : "butt";
     g.setLineDash(s.kind === "indoor" ? [width * 1.7, width * 0.7] : s.kind === "stairs" ? [2.5, 2.5] : []);
@@ -56,7 +50,7 @@ export function paintRoute({ g, c, mini, state: { route, step }, at }: Painter):
   if (!end) return;
   const [x, y] = at(end.x, end.z);
   const r = mini ? 7 : 11;
-  g.fillStyle = c.me;
+  g.fillStyle = c.end;
   g.strokeStyle = c.casing;
   g.lineWidth = 3;
   g.beginPath();
@@ -121,7 +115,7 @@ export function paintLabels({ g, w, h, c, scale, mini, width, state, at }: Paint
       if (!chosen && width(spot.id) * scale < half * 1.6) continue;
       if (!claim(x - half - 2, y - size / 2 - 2, x + half + 2, y + size / 2 + 2)) continue;
       g.lineWidth = 3;
-      write(spot.id, x, y + 1, c.code, chosen ? c.outside : c.campus);
+      write(spot.id, x, y + 1, chosen ? c.ground : c.code, chosen ? c.chosen : c.campus);
     }
     if (!mini && (scale > 1.5 || chosen)) names.push([spot.name, x, y + size + 9, chosen]);
   }
@@ -164,7 +158,7 @@ export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles },
   };
   for (const v of vehicles) {
     const half = v.kind === "train" ? 14 : 7;
-    turned(v.x, v.z, v.heading, () => g.roundRect(-3.5, -half, 7, half * 2, 2), v.kind === "train" ? LINE_RED : c.name);
+    turned(v.x, v.z, v.heading, () => g.roundRect(-3.5, -half, 7, half * 2, 2), v.kind === "train" ? LINE_RED : c.bus);
   }
   // On the small map a goal out of sight becomes an arrow at the edge.
   if (mini && selected && me) {
@@ -173,7 +167,7 @@ export function paintDots({ g, w, h, c, mini, state: { me, selected, vehicles },
     const reach = Math.min((w / 2 - 15) / Math.abs(dx), (h / 2 - 15) / Math.abs(dy));
     if (reach < 1) {
       const edge = { x: me.x + (selected.x - me.x) * reach, z: me.z + (selected.z - me.z) * reach };
-      turned(edge.x, edge.z, (Math.atan2(dx, -dy) * 180) / Math.PI, () => { g.moveTo(0, -10); g.lineTo(9, 7); g.lineTo(-9, 7); g.closePath(); }, c.outside);
+      turned(edge.x, edge.z, (Math.atan2(dx, -dy) * 180) / Math.PI, () => { g.moveTo(0, -10); g.lineTo(9, 7); g.lineTo(-9, 7); g.closePath(); }, c.chosen);
     }
   }
   if (me) {

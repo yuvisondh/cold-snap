@@ -1,3 +1,4 @@
+import { Quaternion, Vector3 } from "three";
 import type { Weather } from "../contracts";
 import type { World } from "./world";
 
@@ -28,8 +29,25 @@ export function viewFromUrl(query: URLSearchParams): View | null {
   const at = query.get("at")?.split(",").map(Number);
   if (!at) return null;
   const look = query.get("look")?.split(",").map(Number) ?? [at[0]!, 1.7, at[1]! - 10];
-  const time = query.get("time");
-  return { at, look, time: time ? Date.parse(time) : null, weather: PRESETS[query.get("weather") ?? ""] ?? null };
+  return { at, look, ...conditions(query) };
+}
+/** The hour and the weather in an address. */
+export function conditions(query: URLSearchParams): Pick<View, "time" | "weather"> {
+  const time = Date.parse(query.get("time") ?? "");
+  return { time: Number.isFinite(time) ? time : null, weather: PRESETS[query.get("weather") ?? ""] ?? null };
+}
+
+const here = new Vector3(), turn = new Quaternion();
+/** Moves the camera from the person to the opening view, as far as `share` says. */
+export function applyOpening(world: World, { at, look, share }: NonNullable<World["opening"]>): void {
+  const { camera } = world, lens = camera.fov;
+  here.copy(camera.position);
+  turn.copy(camera.quaternion);
+  applyView(world, { at, look, time: null, weather: null });
+  camera.position.lerp(here, 1 - share);
+  camera.quaternion.slerp(turn, 1 - share);
+  camera.fov += (lens - camera.fov) * (1 - share);
+  camera.updateProjectionMatrix();
 }
 
 export function applyView(world: World, { at, look, time, weather }: View): void {

@@ -485,6 +485,13 @@ describe.each([["memory", memoryStore], ["one file", () => sqliteStore(":memory:
     await game.playAll(late, "zqusual", 12);
     expect((await late.today()).round).toMatchObject({ finished: true, place: { place: 4, players: 4 }, together: null });
     expect((await late.board()).today).toMatchObject({ players: 3 });
+    // Answers that others give move the points of everybody, but not the place on a board that is already made.
+    const later = game.player();
+    await later.join();
+    await game.playAll(later, "zqcommon", 12);
+    const moved = (await shy.today()).round!;
+    expect(moved.points).toBeLessThan(board.today!.lines[0]!.points);
+    expect(moved.place).toEqual({ place: 1, players: 3 });
     // A no takes the name off at once.
     await quick.post("show", { show: false });
     expect(JSON.stringify(await quick.board())).not.toContain(names.get(quick));

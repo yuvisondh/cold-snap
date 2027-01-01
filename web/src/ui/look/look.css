@@ -1,0 +1,120 @@
+/*
+ * The look of the page: night ground, cream letters, one gold thing to press. Cold is ordinary, warm is rare.
+ * Every colour, font, corner and shade is named here and nowhere else, and so are the parts that several pages share.
+ * Grounds are solid and nothing is blurred: behind them runs a moving picture that is dear enough already.
+ *
+ * Contrast on --night: cream 15.9, ice 11.8, mist 11.0, gold 10.7, spruce 9.1, arch 6.7. On --slate: cream 11.3, mist 7.8, gold 7.6.
+ * Letters on gold, arch, ice, spruce and cream are --night.
+ */
+@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+152-153, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2212; }
+@font-face { font-family: "Figtree"; src: url("../fonts/figtree.woff2") format("woff2"); font-weight: 500 800; font-display: swap; unicode-range: U+20-7E, U+A0-FF, U+152-153, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2192, U+2212; }
+/* Letters for names and answers in other languages. They load only when one of them is on the page. */
+@font-face { font-family: "Barlow Condensed"; src: url("../fonts/barlow-condensed-more.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+100-151, U+154-24F, U+2BC, U+300-36F, U+1E00-1EFF, U+20A0-20BF; }
+@font-face { font-family: "Figtree"; src: url("../fonts/figtree-more.woff2") format("woff2"); font-weight: 500 800; font-display: swap; unicode-range: U+100-151, U+154-24F, U+2BC, U+300-36F, U+20A0-20BF; }
+
+:root {
+  /* Loud for titles, numbers and buttons, in capitals. Calm for everything one reads. */
+  --loud: "Barlow Condensed", "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --calm: Figtree, "Avenir Next", "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
+
+  /* Grounds. --deep is where a picture ends, --slate is for rows and fields, --line for a rim that only divides. */
+  --night: #101a2b; --deep: #0b1322; --slate: #22344f; --line: #3e5272;
+  /* Letters. */
+  --cream: #fff3dc; --mist: #c3cfdf; --wrong: #ffb08a;
+  /* Gold is the one thing to press, and "you". The others stand for things: ice for outside and cold, spruce for go, arch for warm and late. */
+  --gold: #ffc04a; --arch: #ff7a3c; --ice: #a9dcf5; --spruce: #7ccba2; --straw: #f6e3a1; --frost: #8fa6bf;
+  /* Six kinds of buildings, as the dark a title stands on. */
+  --words: #12325a; --people: #5a2440; --home: #6b2a1c; --making: #5b3a0c; --nature: #1d4334; --body: #3a2a66;
+
+  /* The five levels of an answer, from cold to warm. Each has one colour for its name, its points and its bar. --ember is the end of a sunset. */
+  --level-1: var(--frost); --level-2: #7ec8f0; --level-3: var(--straw); --level-4: #ffb52e; --level-5: var(--arch); --track: #3a5075; --ember: #e5452b;
+  /* What lies between a picture and the words on it: by day, at night, on a tall screen, and on a low one. */
+  --shade: linear-gradient(to top, #0b1322f2 0, #0d1626db 18%, #101a2bb8 36%, #101a2b85 50%, #101a2b42 60%, #101a2b14 68%, #101a2b00 75%), radial-gradient(74% 70% at 4% 100%, #0b1322e6 0, #0d1626d1 45%, #101a2b94 64%, #101a2b47 80%, #101a2b12 92%, #101a2b00 100%);
+  --shade-night: linear-gradient(to top, #080e1af5 0, #0a1120d9 14%, #0c142566 30%, #0c142533 42%, #0c142514 50%, #0c142500 58%), radial-gradient(72% 72% at 4% 100%, #080e1ad9 0, #0a1120bd 45%, #0a112080 64%, #0a11203d 80%, #0a11200f 92%, #0a112000 100%);
+  --shade-tall: linear-gradient(to top, #0b1322fa 0, #0d1626f0 32%, #101a2bcc 46%, #101a2b73 53%, #101a2b00 66%);
+  --shade-tall-night: linear-gradient(to top, #080e1afa 0, #0a1120eb 32%, #0c1425b8 46%, #0c142500 62%), linear-gradient(to bottom, #080e1ad9 0, #080e1ab8 15%, #080e1a00 30%);
+  --shade-low: linear-gradient(to right, #0b1322e6 0, #0d1626db 40%, #101a2b80 62%, #101a2b00 82%), linear-gradient(to top, #0b1322f0 0, #0b1322b8 30%, #0b132200 64%);
+  --pool: radial-gradient(closest-side, #080e1ae6 0, #080e1ac7 52%, #080e1a00);
+  --veil: #0c1425b3; --under-card: linear-gradient(to top, #0b1322 34%, #0b1322d9 66%, #0b132200); --under-points: radial-gradient(farthest-side at 100% 0, #0b1322f0 0, #0b1322cc 45%, #0b132200);
+
+  --corner: 6px;
+  /* Around the card that is chosen: a dark gap, so that the ring also shows on something bright. */
+  --ring: 0 0 0 3px var(--night), 0 0 0 6px var(--gold);
+
+  /* Loud sizes. They grow with the window and never get smaller than text settings ask for. */
+  --size-page: clamp(3.25rem, min(14vw, 17vh), 10rem);
+  --size-title: clamp(2.25rem, min(6vw, 8vh), 4.5rem);
+  --size-panel: 2.125rem;
+  --size-press: 1.625rem;
+  --size-over: 1.25rem;
+  --size-card: clamp(1.5rem, 2.5vw, 2.25rem);
+}
+@media (orientation: portrait) { :root { --size-page: clamp(3.25rem, min(25vw, 13vh), 8rem); --size-title: clamp(2.25rem, min(14vw, 8vh), 4.5rem); } }
+
+/* ---- Letters ---- */
+/* The capitals of this font sit a little low in their line, so whatever stands in a box gets room below. */
+.loud, .title, .over, .tag, .press, .tabs button, .key { font-family: var(--loud); font-weight: 700; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.9; font-feature-settings: "tnum"; }
+.title { font-size: var(--size-title); letter-spacing: -0.005em; color: var(--cream); text-wrap: balance; overflow-wrap: break-word; }
+/* Words that people wrote may have accents above and below, which need more room between two lines. */
+.title.any { line-height: 1.1; }
+.title.page { font-size: var(--size-page); line-height: 0.82; }
+.title.panel { font-size: var(--size-panel); }
+/* The small line over a title: what kind of thing it is, and beside it one fact. */
+.over { display: flex; flex-wrap: wrap; gap: 0 0.9em; font-size: var(--size-over); line-height: 1.05; letter-spacing: 0.02em; color: var(--gold); }
+.over > i { font-style: normal; color: var(--mist); }
+
+/* ---- Something to press ---- */
+.press {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; min-height: 3rem; padding: 0.3em 0.95em 0.42em; border: 0; border-radius: var(--corner);
+  font-size: var(--size-press); line-height: 1; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; background: var(--gold); color: var(--night); transition: background-color 0.15s, translate 0.1s;
+}
+/* Anything beside the one that matters. */
+.press.second { --rim: inset 0 0 0 2px var(--cream); background: var(--night); color: var(--cream); box-shadow: var(--rim); }
+.press.small { min-height: 2.75rem; font-size: 1.3125rem; }
+.press:active { translate: 0 1px; }
+.press:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) { .press:hover:not(:disabled) { background: #ffd27d; } .press.second:hover:not(:disabled) { background: var(--slate); } }
+
+/* ---- Somewhere to write ---- */
+.write { width: 100%; min-width: 0; min-height: 3.25rem; padding: 0.3rem 1.1rem; border: 0; border-radius: var(--corner); --rim: inset 0 -4px 0 var(--gold); background: var(--slate); box-shadow: var(--rim); color: var(--cream); font: 600 1.1875rem/1.2 var(--calm); appearance: none; }
+.write::placeholder { color: var(--mist); opacity: 1; }
+.write::selection { background: var(--gold); color: var(--night); }
+
+/* ---- A picture with its name ---- */
+/* <button class="card" data-kind="words"><img><span class="tag">Words</span><b class="title">…</b><span class="fact">4 min</span></button> */
+.card { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 0.35rem; padding: 1rem 1.125rem 1.05rem; border: 0; border-radius: var(--corner); background: var(--kind, var(--night)); color: var(--cream); text-align: left; cursor: pointer; }
+.card > img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: scale 0.6s cubic-bezier(.2,.7,.3,1); }
+.card::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(to top, var(--kind, var(--night)) 22%, color-mix(in srgb, var(--kind, var(--night)) 82%, transparent) 44%, transparent 82%); }
+.card .title { font-size: var(--size-card); line-height: 0.9; }
+.card > .tag { position: absolute; left: 0.75rem; top: 0.75rem; }
+.card > .fact { position: absolute; right: 0.875rem; bottom: 1rem; font: 700 0.9375rem/1 var(--calm); } .card:has(> .fact) .title { padding-right: 3.2rem; }
+.card:is(.on, [aria-current]:not([aria-current="false"]), [aria-pressed="true"]) { box-shadow: var(--ring); }
+@media (hover: hover) { .card:hover > img { scale: 1.04; } }
+[data-kind="words"] { --kind: var(--words); } [data-kind="people"] { --kind: var(--people); } [data-kind="home"] { --kind: var(--home); }
+[data-kind="making"] { --kind: var(--making); } [data-kind="nature"] { --kind: var(--nature); } [data-kind="body"] { --kind: var(--body); }
+/* A few words on a picture, on their own ground. */
+.tag { padding: 0.32em 0.55em 0.42em; border-radius: 4px; background: var(--night); color: var(--cream); font-size: 1.0625rem; }
+
+/* ---- One of a few ---- */
+.tabs { display: flex; gap: 1.5rem; }
+.tabs button { min-width: 2.75rem; min-height: 2.75rem; padding: 0 0.1rem 0.35rem; border: 0; background: none; color: var(--mist); font-size: 1.75rem; cursor: pointer; }
+.tabs button:is([aria-pressed="true"], [aria-selected="true"]) { color: var(--cream); box-shadow: inset 0 -4px 0 var(--gold); }
+@media (hover: hover) { .tabs button:hover { color: var(--cream); } }
+
+/* ---- Rows of a list ---- */
+/* <ol class="rows"><li><b class="loud">1</b><span>Name</span><b class="loud">412</b></li></ol> The one that is yours is gold. */
+.rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rows > li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.25rem 1rem; border-radius: var(--corner); background: var(--slate); color: var(--cream); font-weight: 600; }
+.rows .loud { font-size: 1.75rem; padding-bottom: 0.1em; } .rows .loud:first-child { color: var(--ice); }
+.rows > li:is(.you, [aria-current="true"]) { background: var(--gold); color: var(--night); } .rows > li:is(.you, [aria-current="true"]) .loud:first-child { color: inherit; }
+
+/* ---- A key of the keyboard ---- */
+/* Drawn as a cap. Its colour says what it does: --cap from the names above. Without .used it is only an outline, there to show the place. */
+.key { display: inline-grid; place-items: center; min-width: 2.75rem; height: 2.5rem; padding: 0 0.6rem 0.2rem; border-radius: var(--corner); font-size: 1.375rem; line-height: 1; color: var(--frost); box-shadow: inset 0 0 0 2px var(--line); }
+.key.used { background: var(--cap, var(--cream)); color: var(--night); box-shadow: inset 0 -4px 0 #101a2b3d; }
+
+/* ---- Where the keyboard is ---- */
+/* The line stays when the system replaces the colours, the dark gap inside it keeps it apart from something gold. */
+:is(.press, .write, .card, .tabs button):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; box-shadow: var(--rim, 0 0 transparent), 0 0 0 3px var(--night); }
+.tabs button:focus-visible { border-radius: var(--corner); }
+@media (forced-colors: active) { .press, .write { border: 1px solid; } }

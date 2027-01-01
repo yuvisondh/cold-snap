@@ -31,7 +31,6 @@ const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(
 export class CampusMap {
   readonly canvas = document.createElement("canvas");
   state: MapState = { me: null, selected: null, route: null, step: -1, vehicles: [] };
-  night = false;
   /** True once someone has moved the map by hand. */
   touched = false;
   /** A small map follows the person and cannot be dragged. */
@@ -49,7 +48,7 @@ export class CampusMap {
   private shapes: { road: Path2D; parking: Path2D; walk: Path2D; city: Path2D; campus: Map<string, Path2D> } | null = null;
   private unit = 0.5;
   private readonly base = document.createElement("canvas");
-  private baseView = { x: 0, z: 0, scale: 0, night: false, w: 0, h: 0 };
+  private baseView = { x: 0, z: 0, scale: 0, w: 0, h: 0 };
   private queued = false;
   private hidden = true;
   private settle = 0;
@@ -261,15 +260,15 @@ export class CampusMap {
     const old = this.baseView;
     const ratio = old.scale ? this.scale / old.scale : 0;
     const reach = (margin * ratio - 1) / 2;
-    const covered = old.w === w && old.h === h && old.night === this.night &&
+    const covered = old.w === w && old.h === h &&
       Math.abs(x - old.x) * this.scale <= w * reach + 1 && Math.abs(z - old.z) * this.scale <= h * reach + 1;
     if (covered && (Math.abs(ratio - 1) < 0.001 || (!sharp && ratio < 1.8))) return;
 
-    this.baseView = { x, z, scale: this.scale, night: this.night, w, h };
+    this.baseView = { x, z, scale: this.scale, w, h };
     this.base.width = Math.round(w * margin * dpr);
     this.base.height = Math.round(h * margin * dpr);
     const g = this.base.getContext("2d")!;
-    const c = COLOURS[this.night ? "night" : "day"];
+    const c = COLOURS;
     g.fillStyle = c.ground;
     g.fillRect(0, 0, this.base.width, this.base.height);
     if (!this.shapes) return;
@@ -306,7 +305,7 @@ export class CampusMap {
       this.base.width * ratio, this.base.height * ratio);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const painter: Painter = {
-      g, w, h, c: COLOURS[this.night ? "night" : "day"], scale: this.scale, mini: this.mini, state: this.state, width: (id) => this.widths.get(id) ?? 0,
+      g, w, h, c: COLOURS, scale: this.scale, mini: this.mini, state: this.state, width: (id) => this.widths.get(id) ?? 0,
       at: (x, z) => this.toScreen(x, z),
     };
     this.paintSelected(painter);
@@ -320,7 +319,7 @@ export class CampusMap {
     g.save();
     g.translate(...at(0, 0));
     g.scale(this.scale * this.unit, this.scale * this.unit);
-    g.fillStyle = c.outside;
+    g.fillStyle = c.chosen;
     for (const path of paths) if (path) g.fill(path, "evenodd");
     g.restore();
   }

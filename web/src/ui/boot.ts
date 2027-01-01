@@ -1,9 +1,9 @@
+import "./look/look.css";
 import "./style.css";
-import { replace } from "./dom";
 import * as faces from "./faces";
 import { choose, showTimes } from "./guide";
-import { search, spotById } from "./search";
-import { bring, close, inWorld, loading, map, opened, query, reshape, say, sheet, start, trouble, view, type Face } from "./screen";
+import { search, spotById, type Hit } from "./search";
+import { inMap, loading, lost, map, opened, query, reshape, say, start, trouble, type Face } from "./screen";
 import { startPoint } from "./state";
 
 /*
@@ -16,42 +16,41 @@ const address = new URLSearchParams(location.search);
 const picture = address.has("at") && !address.has("ui");
 const with3d = address.get("3d") !== "off";
 
-/** Before a letter is typed: the next train. After that, the four best places. */
+/** What students look for: books, food, classes, sport and the way home. In the same order every time, so that hands learn it. */
+const FIRST: Hit[] = ["TFDL", "MSC", "SS", "SA", "OO", "STATION"].map((id) => ({ spot: spotById(id)!, score: 1, via: null, room: null }));
+
+/** Six places as pictures: always the same ones before a letter is typed, and after that the best matches. */
 function finder(): Face {
   const body = document.createElement("div");
   let announced = 0;
   const refresh = () => {
-    const text = query().trim();
-    if (!text) return void import("./ambient").then((m) => { if (!query().trim()) reshape(() => replace(body, m.openers())); });
-    const found = search(text, startPoint());
+    const text = query().trim(), found = text ? search(text, startPoint()) : FIRST;
     reshape(() => body.replaceChildren(faces.hits(found, ({ spot, room }) => void choose(spot, room))));
-    showTimes(body);
+    // Cold and snow make ways longer, so the minutes wait for the weather, though not for long.
+    void import("./ambient").then((m) => m.weatherKnown()).then(() => showTimes(body, 0));
     clearTimeout(announced);
+    if (!text) return;
     announced = window.setTimeout(() => {
       // Whoever has picked a place by then hears about that one.
       if (opened()?.name === "search") say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found");
     }, 600);
   };
   refresh();
-  return { name: "search", pill: true, body, refresh };
+  // On the map the field stands at the left already, so it opens there.
+  return { name: "search", pill: true, side: inMap() ? undefined : "right", body, refresh };
 }
 
 /** The campus is a large download, so it waits until the map is on screen. */
 let shown = Promise.resolve();
 if (!picture) {
+  const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());
   start({
     search: finder,
     enter: () => { const [hit] = search(query(), startPoint(), 1); if (hit) void choose(hit.spot, hit.room); },
     pick: (spot) => void choose(spot),
-    keys: {
-      m: () => { close(); view(inWorld() ? "map" : "world"); }, t: () => void sheet("trains"),
-      n: () => void import("./ambient").then((m) => m.mute()),
-    },
-  });
-  bring("arrive", () => ({ name: "arrive", pill: true, body: faces.arrive(false) }));
+  }, linked ? "map" : "start");
   shown = map.load().then(() => { map.home(); performance.mark("map"); }, () => say("The map did not load. Search and directions still work.", true));
   void document.fonts.ready.then(() => map.draw());
-  const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());
   if (linked) void choose(linked);
   // The trains need the timetable, which can wait until the page is up.
   setTimeout(() => void import("./ambient").then((m) => m.startAmbient()), 300);
@@ -66,14 +65,13 @@ async function load3d(): Promise<void> {
     const { start: startWorld } = await import("../world/app");
     await startWorld(document.getElementById("view") as HTMLCanvasElement, () => {
       if (picture) return;
-      view("map");
+      lost();
       trouble("3D stopped. The map still works.", "Try again", () => location.reload());
     });
   } catch (error) {
     console.error(error);
     if (picture) return;
-    loading(false);
-    view("map");
+    lost();
     if (!opened()) trouble("3D did not start. The map still works.", "Try again", () => location.reload());
   }
 }

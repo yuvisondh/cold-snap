@@ -6,7 +6,7 @@ import phone from "../../../data/distance/phone.bin?url";
 import phoneMap from "../../../data/distance/phone.webp?url";
 import { shared } from "../world/shared";
 import { chipOnly } from "../world/upload";
-import type { Module, World } from "../world/world";
+import { shownLight, type Module, type World } from "../world/world";
 import { Arc } from "./arc";
 import { drawnHeight } from "./lie";
 import { clearness, landLook, nearLook, roofLook, treeLook } from "./looks";
@@ -21,7 +21,7 @@ export async function create(world: World): Promise<Module> {
   return {
     objects: [group],
     update() {
-      const { cloudCover, intensity } = world.weather;
+      const { cloudCover, intensity } = shownLight(world).weather;
       // Cold winter air is the clearest.
       clearness.value = (0.65 - 0.23 * shared.leaves.value) * (1 - cloudCover) * Math.max(1 - intensity * 20, 0);
     },

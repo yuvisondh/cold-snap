@@ -113,10 +113,12 @@ describe.each(STORES)("a round of six, kept in %s", (_, make) => {
     game.time.now += 9000;
     await one.say(4, "zqunheard");
     const six = (await one.today()).round!;
-    expect(six).toMatchObject({ finished: true, place: { place: 1, players: 1 } });
+    // The board still has the points of five, so a line with these points would be somebody else's.
+    expect(six).toMatchObject({ finished: true, place: { place: 1, players: 1 }, together: null });
     expect(six.points).toBe(five.points + six.doors[3]!.points);
     game.time.now += 15 * MINUTE;
     expect((await one.board()).today!.lines.map((line) => line.points)).toEqual([six.points]);
+    expect((await one.today()).round!.together).toEqual((await one.board()).today!.together);
 
     // Whoever stopped at three stands there once the day is over. Whoever opened nothing never does.
     game.time.now = at("2027-01-16T01:15:00");

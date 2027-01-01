@@ -15,7 +15,7 @@ import { create as vehicles } from "../vehicles";
 import { create as weather } from "../weather";
 import { repairLoss } from "./lost";
 import { tellUploads } from "./upload";
-import { applyView, viewFromUrl } from "./view";
+import { applyOpening, applyView, viewFromUrl } from "./view";
 import { createWorld, type Module, type World } from "./world";
 
 type Create = (world: World) => Promise<Module>;
@@ -54,12 +54,15 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
     running.push(module);
   }
 
+  /** Paused, with the last picture drawn. */
+  let resting = false;
   const megapixels = tier === "phone" ? 0.9 : 2.1;
   const resize = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt((megapixels * 1e6) / (innerWidth * innerHeight))));
     renderer.setSize(innerWidth, innerHeight);
     world.camera.aspect = innerWidth / innerHeight;
     world.camera.updateProjectionMatrix();
+    resting = false;
   };
   addEventListener("resize", resize);
   resize();
@@ -68,6 +71,7 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
     if (view) applyView(world, view);
     for (const module of running) module.update?.(dt);
     if (view) applyView(world, view);
+    else if (world.opening) applyOpening(world, world.opening);
   };
   // Once everything stands in its place, what the first pictures need is built, many things at a time. Left to the
   // pictures it would be one after the other, and what comes into view later would stop somebody who is walking.
@@ -80,6 +84,9 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
     const elapsed = now - last;
     last = now;
     world.time += elapsed;
+    // A paused campus costs nothing: its last picture stays until somebody goes on.
+    if (world.paused && resting) return;
+    resting = world.paused && frames >= 60;
     move(Math.min(elapsed / 1000, 0.1));
     renderer.info.reset();
     for (const module of running) module.render?.();

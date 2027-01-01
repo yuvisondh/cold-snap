@@ -21,6 +21,8 @@ drop: zqstuff
 [common]
 zqlamp = zqleuchte
 zqfloor zqlamp
+zqlamp zqshade
+zqgarden zqtv
 zqcarpet
 zqtv
 [not right]
@@ -38,10 +40,27 @@ zqgarden
     for (const text of ["purple zqlampshade upstairs", "purplezqlamp upstairs", "purple zqlammp upstairs", "a purple thing"]) expect([text, inside(text)]).toEqual([text, null]);
   });
 
-  test("never when it has two or more, and one that is known to be wrong is known, too", () => {
-    for (const text of ["purple zqlamp beside zqcarpet", "purple zqfloor zqlamp upstairs", "purple zqcarpet store upstairs", "purple zqlamp beside zqgarden", "upstairs, zqcarpet, zqtv"]) {
-      expect([text, inside(text)]).toEqual([text, null]);
-    }
+  test("never when two stand beside each other, and one that is known to be wrong is known, too", () => {
+    for (const text of ["purple zqlamp beside zqcarpet", "purple zqlamp beside zqgarden", "upstairs, zqcarpet, zqtv"]) expect([text, inside(text)]).toEqual([text, null]);
+  });
+
+  test("only the longer one counts when one stands inside another", () => {
+    expect(inside("purple zqfloor zqlamp upstairs")).toBe("zqfloor zqlamp"); // not the zqlamp in it
+    expect(inside("purple zqgarden zqtv upstairs")).toBe("zqgarden zqtv"); // the wrong zqgarden and the zqtv are only parts of it
+    // The longer one is known to be wrong, or the shorter one stands somewhere else as well.
+    for (const text of ["purple zqcarpet store upstairs", "purple zqfloor zqlamp beside a zqlamp", "purple zqcarpet store beside zqtv"]) expect([text, inside(text)]).toEqual([text, null]);
+    // Neither is inside the other: they share the word in the middle.
+    expect(inside("purple zqfloor zqlamp zqshade upstairs")).toBe(null);
+    // Words that say nothing change nothing, wherever they stand.
+    expect(inside("purple zqstuff the zqlamp upstairs")).toBe("zqlamp");
+    expect(inside("purple the zqfloor zqlamp the upstairs")).toBe("zqfloor zqlamp");
+  });
+
+  test("an answer that is an empty word elsewhere is not part of its neighbour", () => {
+    const other = marker(readList("made-up", "question: Name a zqthing\ntype: Home\ndrop: zqstuff\n[common]\nzqlamp\nzqstuff\n"));
+    expect(other("zqstuff").state).toBe("right");
+    expect(other("purple zqstuff upstairs").inside).toBe("zqstuff");
+    expect(other("purple zqstuff zqlamp upstairs")).toMatchObject({ state: "unsure", inside: null }); // two beside each other
   });
 
   test("never with a no in it", () => {

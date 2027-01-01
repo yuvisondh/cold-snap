@@ -35,7 +35,7 @@ const context = await browser.newContext({
   ...(phone ? { viewport: PHONE, hasTouch: true, isMobile: true } : { viewport: LARGE }),
   timezoneId: "America/Edmonton",
 });
-await context.addInitScript((options) => localStorage.setItem("cold-snap-ui", JSON.stringify({ hinted: true, options })), { preferIndoor: !!flags.indoors, stepFree: !!flags.nostairs });
+await context.addInitScript((options) => localStorage.setItem("cold-snap-ui", JSON.stringify({ options })), { preferIndoor: !!flags.indoors, stepFree: !!flags.nostairs });
 // Keys stay down while this program is held up, so the page lets go of them when nobody has looked for a while, as a hand would.
 await context.addInitScript(() => {
   window.lookedAt = performance.now();
@@ -202,9 +202,9 @@ try {
     const [x, z] = (await back.ssrLoadModule("/src/nav/walks.testkit.ts")).BESIDE[from];
     await page.evaluate((at) => { window.world.teleport = { ...at, heading: 0 }; }, { x, z });
     await page.waitForFunction(() => !window.world.teleport, null, { timeout: 40000 });
-    await page.locator("#where").click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.keyboard.type(to);
-    await page.locator("#surface .line").first().click();
+    await page.locator("#surface .places .card").first().click();
   }
   await page.waitForFunction(() => window.world.route, null, { timeout: 40000 });
   const { points, steps } = await page.evaluate(() => ({ points: window.world.route.steps.flatMap((s) => s.points), steps: window.world.route.steps.map((s) => `${s.kind} ${Math.round(s.metres)} m: ${s.text}`) }));

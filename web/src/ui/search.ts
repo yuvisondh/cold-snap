@@ -20,6 +20,8 @@ export const STATION: Spot = {
 };
 export const SPOTS: Spot[] = [STATION, ...(places as Place[])];
 export const spotById = (id: string): Spot | undefined => SPOTS.find((s) => s.id === id);
+/** The letters people know a building by, such as "ICT". The station has none. */
+export const letters = (name: string): string => SPOTS.find((s) => s.name === name && s !== STATION)?.id ?? name;
 
 /** Words people type for a kind of place, beyond its name. */
 const USE_WORDS: Record<Spot["use"], string> = {
