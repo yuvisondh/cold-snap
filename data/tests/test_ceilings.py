@@ -33,3 +33,11 @@ def test_ceilings_of_the_administration_bridge_stay_under_its_roof(place):
                 checked += 1
                 assert floor_at(piece, x, z) + piece["h"] <= max(roofs), f"{piece['kind']} at {x:.1f}, {z:.1f}"
     assert checked > 10
+
+
+def test_the_corridor_to_mackimmie_tower_stays_under_the_covered_walk():
+    """The walk outside lies at 0.92 and higher. A hole that reaches up to it shows as a gap under the wall."""
+    holes = json.loads((DATA / "osm" / "openings.json").read_text())
+    tops = [o["y"] + o["height"] for o in holes if o["kind"] == "passage" and Point(o["x"], o["z"]).distance(Point(32.2, 67.8)) < 1.5]
+    assert len(tops) > 2
+    assert max(tops) < 0.9
