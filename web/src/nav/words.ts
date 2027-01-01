@@ -250,8 +250,10 @@ function heading(bits: Bit[], end: "start" | "stop"): number {
     else from = bit.a;
     if (walked >= SHORT_LEG) break;
   }
-  return (Math.atan2(to.x - from.x, from.z - to.z) * 180) / Math.PI;
+  return bearing(from, to);
 }
+
+const bearing = (from: Point, to: Point) => (Math.atan2(to.x - from.x, from.z - to.z) * 180) / Math.PI;
 
 /** Degrees to the right (positive) or left between two legs. */
 function turn(before: Bit[], after: Bit[]): number {
@@ -339,8 +341,11 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
         const way = Math.abs(angle) > 150 ? "Turn around" : angle > 0 ? "Turn right" : "Turn left";
         return `${way} and walk ${metres} ${underfoot(piece.bits)}${crossing}${arriving}`;
       }
-      const compass = COMPASS[Math.round((heading(piece.bits, "start") + 360) / 45) % 8];
-      return start(`Walk ${metres} ${compass} ${underfoot(piece.bits)}`) + crossing + arriving;
+      // Only if the walk ends that way too: some go north for a moment and then all the way south.
+      const first = Math.round((heading(piece.bits, "start") + 360) / 45) % 8;
+      const off = ((bearing(piece.bits[0]!.a, piece.bits.at(-1)!.b) - first * 45 + 540) % 360) - 180;
+      const compass = Math.abs(off) > 45 ? "" : `${COMPASS[first]} `;
+      return start(`Walk ${metres} ${compass}${underfoot(piece.bits)}`) + crossing + arriving;
     }
   }
 }

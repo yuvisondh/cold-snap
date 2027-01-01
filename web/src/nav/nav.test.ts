@@ -323,6 +323,46 @@ test("snow makes paths outside 8 % slower, and neither stairs nor corridors", ()
   });
 });
 
+/** A tower with a landing and a lift beside it on every floor, and stairs from landing to landing. */
+function tower(floors: number) {
+  const levels = [...Array(floors + 1).keys()];
+  const edge = (a: number, b: number, m: number, more = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: null, ...more });
+  const door = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+  return makeNav({
+    nodes: levels.flatMap((level) => [{ x: 0, z: 0, y: 4 * level }, { x: 3, z: 0, y: 4 * level }]), places: { ST: door(0), ICT: door(2 * floors) },
+    edges: levels.flatMap((level) => [edge(2 * level, 2 * level + 1, 3),
+      ...(level < floors ? [edge(2 * level, 2 * level + 2, 8, { kind: "stairs", up: true, pts: [[0, 4]] }), edge(2 * level + 1, 2 * level + 3, 0, { on: "elevator" })] : [])]),
+  });
+}
+
+test("a lift is waited for once: twelve floors are quicker with it, one floor is quicker by the stairs", () => {
+  const way = (floors: number, options = plain) => tower(floors).route("ST", "ICT", options)!;
+  const rides = (floors: number) => way(floors).steps.some(({ text }) => /elevator/.test(text));
+  expect([rides(1), rides(12)]).toEqual([false, true]);
+  expect(way(12, wheels).seconds - way(1, wheels).seconds).toBeCloseTo(11 * 4, 6);
+});
+
+test("people stay inside for up to two and a half times as long as outside, and no longer", () => {
+  const inside = (corridor: number) => {
+    const line = (m: number, kind: "indoor" | "outdoor", more: Partial<PathEdge>): PathEdge => ({ a: 0, b: 1, m, kind, on: "path", pts: [[50, kind === "indoor" ? -10 : 10]], ...more });
+    const nodes = [{ x: 0, z: 0 }, { x: 100, z: 0 }], door = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+    const nav = makeNav({ nodes, places: { ST: door(0), ICT: door(1) }, edges: [line(110, "outdoor", {}), line(corridor, "indoor", { on: "corridor", in: null })] });
+    return nav.route("ST", "ICT", indoor)!.indoorShare;
+  };
+  expect([inside(270), inside(280)]).toEqual([1, 0]);
+});
+
+test("a step names a direction only if the walk ends that way", () => {
+  const walk = (...pts: [number, number][]) => {
+    const [x, z] = pts.at(-1)!, metres = pts.reduce((sum, [a, b], i) => sum + Math.hypot(a - (pts[i - 1]?.[0] ?? 0), b - (pts[i - 1]?.[1] ?? 0)), 0);
+    return makeNav({ nodes: [{ x: 0, z: 0 }, { x, z }], places: {}, edges: [{ a: 0, b: 1, m: metres, kind: "outdoor", on: "path", pts: pts.slice(0, -1) }] }).route({ x: 0, z: 0 }, { x, z }, plain)!.steps.map((s) => s.text);
+  };
+  expect(walk([0, -200])).toEqual(["Walk 200 m north along the path"]);
+  expect(walk([0, -100], [60, -200])).toEqual(["Walk 220 m north along the path"]);
+  // North for a moment, then all the way south.
+  expect(walk([0, -25], [10, -25], [10, 180])).toEqual(["Walk 240 m along the path"]);
+});
+
 test("step-free routes name every steep part, and take one only where all ways have one", { timeout: 120_000 }, () => {
   const flat = makeNav({ ...file, edges: file.edges.filter((e) => !e.steep) });
   const parts = file.edges.flatMap((e) => (e.steep ?? []).map(([[ax, az], [bx, bz]]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2, e })));

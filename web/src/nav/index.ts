@@ -26,18 +26,20 @@ export interface Position { x: number; z: number; y?: number }
 /** A place id, STATION, or any position on campus. */
 export type Spot = string | Position;
 
-/** Metres per second on the flat and on stairs (along the ground), and seconds for one floor by elevator. */
+/** Metres per second on the flat and on stairs (along the ground). */
 const WALK = 1.35;
 const STAIRS = 0.6;
-const ELEVATOR = 40;
+/** Seconds until an elevator has come and its doors have closed, and from one stop to the next. Both are estimates. */
+export const WAIT = 30;
+const FLOOR = 4;
 /**
  * Pace on paths under snow: 8.0 % slower than on dry asphalt, measured by Fossum and Ryeng (2021,
  * doi 10.1016/j.trd.2021.102934) and quoted from them in doi 10.3390/su151411433. They have 13.4 % for ice, which our
  * weather does not know. Hills are left out: on the City's heights they add 10 s to the median walk.
  */
 const SNOW = 0.92;
-/** With preferIndoor, a minute outside counts as this many minutes. */
-const COLD = 4;
+/** With preferIndoor, a minute outside counts as this many minutes, so no way gets much more than this many times as long as the fastest. */
+const COLD = 2.5;
 /** People prefer paths to roads and parking lots when the difference is small. */
 const ROAD = 1.25;
 /** Seconds that a metre of a steep part counts for in a step-free walk with no way round all of them. */
@@ -226,7 +228,7 @@ export class Nav {
   }
 
   private legOf(edge: PathEdge, line: XZ[], metres: number, forward: boolean, options: Wishes): Leg {
-    const seconds = edge.on === "elevator" ? ELEVATOR : metres / pace(edge, options.snow);
+    const seconds = edge.on === "elevator" ? FLOOR : metres / pace(edge, options.snow);
     return { edge, line: forward ? line : line.toReversed(), metres, seconds, forward, choice: false };
   }
 
@@ -338,12 +340,15 @@ export class Nav {
   private search(starts: End[], goals: End[], middle: Position, options: Rules): Leg[] | null {
     // 0.7 is the smallest weight in ends(), so the guess is never too high.
     const guess = 0.7 / WALK;
-    const best = new Float64Array(this.nodes.length).fill(Infinity);
-    const came = new Int32Array(this.nodes.length).fill(-1);
+    // Every node counts twice: on foot, and from `all` on in the elevator, where nobody waits a second time.
+    const all = this.nodes.length;
+    const best = new Float64Array(2 * all).fill(Infinity);
+    const came = new Int32Array(2 * all).fill(-1);
+    const before = new Int32Array(2 * all).fill(-1);
     const queue = new Queue();
-    const push = (node: number, cost: number) => {
-      const n = this.nodes[node]!;
-      queue.push(node, cost + guess * Math.hypot(n.x - middle.x, n.z - middle.z));
+    const push = (spot: number, cost: number) => {
+      const n = this.nodes[spot % all]!;
+      queue.push(spot, cost + guess * Math.hypot(n.x - middle.x, n.z - middle.z));
     };
     const first = new Map<number, End>();
     for (const start of starts) {
@@ -357,22 +362,24 @@ export class Nav {
 
     let total = Infinity;
     let end = -1;
-    const done = new Uint8Array(this.nodes.length);
+    const done = new Uint8Array(2 * all);
     while (queue.size && queue.lowest < total) {
-      const node = queue.pop();
-      if (done[node]) continue;
-      done[node] = 1;
-      const here = best[node]!;
+      const spot = queue.pop();
+      if (done[spot]) continue;
+      done[spot] = 1;
+      const node = spot % all;
+      const here = best[spot]!;
       const goal = last.get(node);
-      if (goal && here + goal.cost < total) [total, end] = [here + goal.cost, node];
+      if (goal && here + goal.cost < total) [total, end] = [here + goal.cost, spot];
       for (const i of this.near[node]!) {
         const e = this.edges[i]!;
         if (!this.usable(e, options)) continue;
-        const next = e.a === node ? e.b : e.a;
-        const cost = here + this.cost(e, options);
+        const next = (e.a === node ? e.b : e.a) + (e.on === "elevator" ? all : 0);
+        const cost = here + this.cost(e, options) + (next >= all && spot < all ? WAIT : 0);
         if (cost < best[next]!) {
           best[next] = cost;
           came[next] = i;
+          before[next] = spot;
           first.delete(next);
           push(next, cost);
         }
@@ -381,23 +388,25 @@ export class Nav {
     if (end < 0) return null;
 
     const legs: Leg[] = [];
-    const goal = last.get(end)!;
+    const goal = last.get(end % all)!;
     for (const leg of goal.legs) legs.push({ ...leg, line: leg.line.toReversed(), forward: !leg.forward });
-    let node = end;
-    while (!first.has(node)) {
-      const e = this.edges[came[node]!]!;
-      const forward = e.b === node;
-      node = forward ? e.a : e.b;
-      const choice = this.near[node]!.filter((i) => this.edges[i]!.kind === "outdoor").length > 2;
-      legs.push({ ...this.legOf(e, lineOf(this.nodes, e), e.m, forward, options), choice, whole: true });
+    let spot = end;
+    while (!first.has(spot)) {
+      const e = this.edges[came[spot]!]!;
+      const forward = e.b === spot % all;
+      const waits = spot >= all && before[spot]! < all ? WAIT : 0;
+      spot = before[spot]!;
+      const choice = this.near[spot % all]!.filter((i) => this.edges[i]!.kind === "outdoor").length > 2;
+      const leg = this.legOf(e, lineOf(this.nodes, e), e.m, forward, options);
+      legs.push({ ...leg, seconds: leg.seconds + waits, choice, whole: true });
     }
-    const start = first.get(node)!;
+    const start = first.get(spot)!;
     legs.push(...start.legs.toReversed());
     return legs.reverse();
   }
 
   private cost(e: PathEdge, options: Rules): number {
-    if (e.on === "elevator") return ELEVATOR;
+    if (e.on === "elevator") return FLOOR;
     const seconds = e.m / pace(e, weighed(options)) + (e.steep ? this.climb(e, lineOf(this.nodes, e), options) : 0);
     if (e.in !== undefined) return seconds + (options.stepFree ? STEP * (+this.high.has(e.a) + +this.high.has(e.b)) : 0);
     return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
