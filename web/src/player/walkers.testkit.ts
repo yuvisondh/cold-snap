@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { Mesh } from "three/webgpu";
 import type { Place } from "../contracts";
 import type { Barriers } from "../interiors/barriers";
+import type { Plan } from "../interiors/plan";
 import type { Building } from "../world/buildings";
 import { Terrain } from "../world/terrain";
 import { Obstacles } from "./obstacles";
@@ -26,9 +27,9 @@ export const fronts: Fronts = JSON.parse(readFileSync(process.env.FRONTS ?? new 
 const campusWays = waysFrom(nav, places);
 const doorsNear = doorsOutside(nav, places);
 
-export async function campus(options: { heightAt?: Footing["heightAt"]; heapAt?: Footing["heapAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; walls?: Pick<Barriers, "between" | "near">; traffic?: Footing["traffic"]; interiors?: boolean; snow?: number; slip?: number } = {}) {
+export async function campus(options: { heightAt?: Footing["heightAt"]; heapAt?: Footing["heapAt"]; solids?: Mesh[]; posts?: [number, number, number][]; bare?: boolean; buildings?: Building[]; replaced?: string[]; floorAt?: Footing["floorAt"]; walls?: Pick<Barriers, "between" | "near">; traffic?: Footing["traffic"]; interiors?: boolean; indoor?: Pick<Plan, "doors">; snow?: number; slip?: number } = {}) {
   const heightAt = options.heightAt ?? ((x: number, z: number) => terrain.heightAt(x, z));
-  const source = { buildings: options.buildings ?? (options.bare ? [] : buildings), solids: options.solids ?? [], posts: options.posts ?? [], replaced: options.replaced, heightAt, terrain: { heightAt } };
+  const source = { buildings: options.buildings ?? (options.bare ? [] : buildings), solids: options.solids ?? [], posts: options.posts ?? [], replaced: options.replaced, indoor: options.indoor, heightAt, terrain: { heightAt } };
   const obstacles = await Obstacles.load(source, campusWays, ["1371864"], options.interiors ? fronts : undefined);
   const footing: Footing = { heightAt, heapAt: options.heapAt, traffic: options.traffic, snowAt: () => options.snow ?? 0, slipAt: () => options.slip ?? 0, floorAt: options.floorAt ?? (() => null), roofedAt: (x, z) => !options.bare && !options.interiors && roofs.at(x, z) !== null, coveredAt: (x, y, z) => !options.bare && (roofs.at(x, z)?.top ?? -Infinity) > y + 0.5, doorsNear: options.bare ? undefined : doorsNear };
   if (options.walls) Object.assign(footing, { wallBetween: options.walls.between, wallsNear: options.walls.near });

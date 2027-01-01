@@ -158,7 +158,8 @@ export class Follow {
     if (!this.back && here.off < 4) this.at = Math.max(this.at, here.along);
     const end = this.line.points.at(-1)!;
     const near = Math.hypot(end.x - x, end.z - z);
-    if (near < 0.5 || (this.left < 0.3 && here.off < 1.2)) return null;
+    // The way may pass right under its own end, on another floor.
+    if ((near < 0.5 && this.left < 2) || (this.left < 0.3 && here.off < 1.2)) return null;
 
     this.waited++;
     if (this.at > this.best + 0.25) {

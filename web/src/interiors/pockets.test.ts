@@ -33,7 +33,7 @@ function shutIn({ walker, obstacles, footing, heightAt }: Awaited<ReturnType<typ
   const leaves = new Leaves(plan.doors, new MeshBasicMaterial(), new MeshBasicMaterial()), middle = world(0, 1.6);
   const fence: Leaf[] = pen ? ([[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] as const).map(([x, z]) => ({ x: middle.x + x, y: d.y - 0.5, z: middle.z + z, ux: z ? 1 : 0, uz: x ? 1 : 0, long: 1.3, high: 3, thick: 0.05 })) : [];
   let solid = true;
-  (obstacles as unknown as { source: { indoor: { readonly leaves: Leaf[] } } }).source.indoor = { get leaves() { return solid ? [...leaves.solid, ...fence] : []; } };
+  (obstacles as unknown as { source: { indoor: { doors: Door[]; readonly leaves: Leaf[] } } }).source.indoor = { doors: plan.doors, get leaves() { return solid ? [...leaves.solid, ...fence] : []; } };
   const swings = (leaves as unknown as { swings: Map<Door, Swing> }).swings;
   const update = (dt: number) => {
     const { x, z, speed } = walker;

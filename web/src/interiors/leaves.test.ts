@@ -25,7 +25,7 @@ async function campus(snow: number) {
   const deep = (depths ??= existsSync(MODELS) ? await modelsAround(doors) : new Map<Door, { depth: number }>());
   const here = { ...(await site(snow)), solid: true };
   const leaves = new Leaves(plan.doors, new MeshBasicMaterial(), new MeshBasicMaterial());
-  (here.obstacles as unknown as { source: { indoor: { readonly leaves: typeof leaves.solid } } }).source.indoor = { get leaves() { return here.solid ? leaves.solid : []; } };
+  (here.obstacles as unknown as { source: { indoor: { doors: Door[]; readonly leaves: typeof leaves.solid } } }).source.indoor = { doors, get leaves() { return here.solid ? leaves.solid : []; } };
   const swings = (leaves as unknown as { swings: Map<Door, Swing> }).swings;
   const swing = (d: Door) => swings.get(d)!;
   const update = (dt: number) => {
