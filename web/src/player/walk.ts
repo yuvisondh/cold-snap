@@ -98,7 +98,7 @@ export class Walk {
       this.sincePlanted += dt;
       this.jump ||= pressed;
       for (this.owed += dt; this.owed >= TICK; this.owed -= TICK) {
-        const guide = this.follow?.next(walker.x, walker.z, walker.y);
+        const guide = this.follow?.next(walker.x, walker.z, walker.y, walker.indoors);
         if (!guide) this.follow = null;
         const input = { ...(guide ?? wish), jump: this.jump };
         walker.step(input, FULL);
