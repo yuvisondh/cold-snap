@@ -631,3 +631,10 @@ def test_no_ground_is_drawn_on_the_floors_of_rooms():
             above = ground_at(x[at], z[at]) - p["y"]
             under += ((above > 0.02) & (above < p["h"])).sum() / 16
     assert under < 4, under
+
+
+def test_ground_above_a_hall_reaches_the_wall():
+    """MacEwan Hall, where a tunnel leaves it under the lawn: one looked down into it between the lawn and the wall."""
+    gone = area("inside")
+    for x, z in ((-60.5, -103.0), (-60.0, -102.1), (-59.9, -101.7)):
+        assert gone.distance(Point(x, z)) > 0.1, (x, z)

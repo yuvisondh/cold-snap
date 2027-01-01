@@ -160,7 +160,11 @@ def rooms(height):
         floor = Polygon(shell, holes).buffer(0.15)  # Into the wall, so that no ground shows along the skirting.
         floors.append((low, floor))
         if any(low - 0.15 < height(x, z) < top + p["h"] for x, z in shell):
-            out.append(floor.intersection(solid))
+            # Where the lawn lies above the ceiling it goes on up to the wall, or one looks down into the hall beside it.
+            x0, z0, x1, z1 = floor.bounds
+            squares = [(x, z) for x in range(math.floor(x0), math.ceil(x1)) for z in range(math.floor(z0), math.ceil(z1))]
+            lawn = shapely.union_all([box(x, z, x + 1, z + 1) for x, z in squares if height(x + 0.5, z + 0.5) > top + p["h"] + 0.1])
+            out.append(floor.intersection(solid).difference(lawn))
     for d in lay_ground.public_doors():
         behind = lay_ground.before(d, -3, -0.3, d["width"] / 2 + 0.5)
         level = [f for y, f in floors if abs(y - d["y"]) < 1.5]
