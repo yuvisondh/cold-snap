@@ -1,37 +1,28 @@
 /*
- * Takes the pictures the first page shows until the campus can be drawn, from the same place the campus is then seen from.
- * To be run again when the view of MacKimmie Tower and the library has changed.
- *   npx vite build && node web/src/ui/stills.mjs [laptop|phone] [scenes, with commas]
+ * Takes the pictures the first page shows until the campus can be drawn: the first page itself, in its own evening light
+ * (evening.ts), without its words. To be run again when that evening, the opening view or the buildings in it have changed.
+ *   npx vite build && node web/src/ui/stills.mjs [laptop|phone] [july,october,snow]
  */
 import { writeFileSync } from "node:fs";
-import { createServer, preview } from "vite";
+import { preview } from "vite";
 import { chromium } from "playwright-core";
 import { settled } from "../../../qa/settled.mjs";
+import { setScene } from "./scene.mjs";
 
-const SCENES = {
-  "snow-day": "time=2027-01-15T12:30-07:00&weather=snowy", "snow-night": "time=2027-01-15T19:30-07:00&weather=snowy",
-  "july-day": "time=2026-07-15T15:00-06:00&weather=clear", "july-night": "time=2026-07-15T23:15-06:00&weather=clear",
-  "october-day": "time=2026-10-10T15:00-06:00&weather=cloudy", "october-night": "time=2026-10-10T20:30-06:00&weather=cloudy",
-};
-const SIZES = { laptop: { width: 1280, height: 800 }, phone: { width: 393, height: 852 } };
+const SIZES = { laptop: { width: 1280, height: 800 }, phone: { width: 393, height: 852 } }, [only, scenes = "july,october,snow"] = process.argv.slice(2);
 
-const code = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true }, cacheDir: "../.vite/play", logLevel: "error" });
-const { OPENING } = await code.ssrLoadModule("/src/ui/greet.ts");
 const server = await preview({ preview: { port: 0 }, logLevel: "error" });
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] });
 let failed = false;
-for (const tier of process.argv[2] ? [process.argv[2]] : Object.keys(SIZES)) {
+for (const tier of only ? [only] : Object.keys(SIZES)) {
   const page = await browser.newPage({ viewport: SIZES[tier], deviceScaleFactor: tier === "phone" ? 2 : 1 });
-  page.on("console", (m) => m.type() === "error" && (failed = true, console.log(m.text().slice(0, 300))));
+  page.on("console", (m) => m.type() === "error" && !m.location().url.includes("/api/") && (failed = true, console.log(m.text().slice(0, 300))));
   page.on("pageerror", (e) => (failed = true, console.log(String(e).slice(0, 300))));
-  const { at, look } = OPENING[tier];
-  let first = true;
-  for (const [scene, options] of Object.entries(SCENES).filter(([name]) => !process.argv[3] || process.argv[3].split(",").includes(name))) {
-    const view = `at=${at}&look=${look}&tier=${tier}&${options}`;
-    if (first) await page.goto(`http://localhost:${server.httpServer.address().port}/?${view}`);
-    else await page.evaluate((o) => window.show(o), view);
-    first = false;
-    await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await page.goto(`http://localhost:${server.httpServer.address().port}/?tier=${tier}`);
+  await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 90000 });
+  await page.addStyleTag({ content: "#ui, #ui * { visibility: hidden !important; }" });
+  for (const scene of scenes.split(",")) {
+    await setScene(page, scene);
     await settled(page);
     const png = (await page.screenshot({ type: "png", timeout: 60000 })).toString("base64");
     const webp = await page.evaluate(async (data) => {
@@ -47,5 +38,4 @@ for (const tier of process.argv[2] ? [process.argv[2]] : Object.keys(SIZES)) {
 }
 await browser.close();
 server.httpServer.close();
-await code.close();
 process.exit(failed ? 1 : 0);

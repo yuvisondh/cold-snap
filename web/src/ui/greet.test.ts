@@ -1,28 +1,16 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { beforeAll, expect, test } from "vitest";
-import type { Weather } from "../contracts";
-import { greeting, still } from "./greet";
+import type { Door } from "../ranked";
+import { greeting, progress, still } from "./greet";
 import { entrance } from "./pictures";
 import { fakePage, look } from "./page.testkit";
 
 beforeAll(fakePage);
 
-const JAN = Date.parse("2027-01-15T19:00Z"), JULY = Date.parse("2026-07-15T19:00Z"), OCTOBER = Date.parse("2026-10-10T19:00Z");
-const sky = (snowDepth: number, precipitation: Weather["precipitation"] = "none") => ({ snowDepth, precipitation, temperature: 5, feelsLike: 5 }) as Weather;
-
-test("the first picture has the snow, the season and the light that are outside", () => {
-  expect(still(null, false, JAN, false)).toBe("/start/snow-day-laptop.webp");
-  expect(still(null, true, JULY, true)).toBe("/start/july-night-phone.webp");
-  expect(still(sky(0.2), false, OCTOBER, false)).toContain("snow-day");
-  expect(still(sky(0), false, JAN, false)).toContain("october-day");
-  expect(still(sky(0, "rain"), false, JULY, false)).toContain("october");
-});
-
-test("every picture it may ask for is there", () => {
-  for (const weather of [sky(0.2), sky(0), sky(0, "rain")]) for (const dark of [true, false]) for (const time of [JAN, JULY, OCTOBER]) for (const upright of [true, false]) {
-    const url = still(weather, dark, time, upright);
-    expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
-  }
+test("every prepared picture is there, one for each season and shape of screen, and none too many", () => {
+  const wanted = (["july", "october", "snow"] as const).flatMap((season) => [true, false].map((upright) => still(season, upright)));
+  for (const url of wanted) expect(existsSync(new URL(`../../public${url}`, import.meta.url)), url).toBe(true);
+  expect(readdirSync(new URL("../../public/start", import.meta.url)).filter((name) => /laptop|phone/.test(name) && !wanted.includes(`/start/${name}`))).toEqual([]);
 });
 
 test("both ways in have a picture for summer and for snow", () => {
@@ -34,4 +22,10 @@ test("the first page says what it is and offers two ways in", () => {
   expect(look(name).words.join(" ")).toBe("Unofficial student project Cold Snap");
   expect(look(choices).controls).toBe(2);
   expect(look(choices).words.length).toBeLessThanOrEqual(12);
+});
+
+test("the dots show today's round once it has begun, and none before", () => {
+  const doors = (["fits", "nothing", "out", "open", "closed", "closed"] as const).map((state, i) => ({ door: i + 1, state }) as Door);
+  expect(progress(null)).toBeNull();
+  expect(progress({ doors })).toEqual({ done: 3, of: 6 });
 });

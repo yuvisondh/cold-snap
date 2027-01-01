@@ -70,6 +70,11 @@ export interface World {
    * above the ground, z). `share` goes from 1 to 0 while the camera flies from there to the person. Owner: ui.
    */
   opening: { at: number[]; look: number[]; share: number } | null;
+  /**
+   * The evening whose light lies behind the first page, whatever hour and weather it is: Unix milliseconds and clouds.
+   * Null on the campus. `time` and `weather` stay real all the while; what shows light reads `shownLight`. Owner: ui.
+   */
+  evening: { time: number; cloudCover: number } | null;
   /** The whole campus stands still. Owner: ui. */
   paused: boolean;
   /** Floors and light of the modelled corridors, or null without them. Owner: interiors. */
@@ -132,6 +137,12 @@ export interface Module {
   objects?: Object3D[];
 }
 
+/** Hour and weather that sun, sky and air show: those of the first page's evening, and on the campus the real ones. Snow and leaves are always real. */
+export function shownLight({ time, weather, evening }: Pick<World, "time" | "weather" | "evening">): { time: number; weather: Weather } {
+  if (!evening) return { time, weather };
+  return { time: evening.time, weather: { ...weather, cloudCover: evening.cloudCover, precipitation: "none", intensity: 0, windSpeed: Math.min(weather.windSpeed, 5) } };
+}
+
 const CLEAR_WINTER: Weather = {
   temperature: -8, feelsLike: -13, windSpeed: 3, windFrom: 290, cloudCover: 0.4,
   precipitation: "none", intensity: 0, snowDepth: 0, wetness: 0,
@@ -168,7 +179,7 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     teleport: null,
     route: null,
     settings: { quality: "auto", camera: "third", sound: 0.6, reducedMotion: false, lookSpeed: 1 },
-    flyover: null, opening: null,
+    flyover: null, opening: null, evening: null,
     paused: false,
     indoor: null,
     solids: [],

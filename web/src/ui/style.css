@@ -63,15 +63,25 @@
 #ui:is([data-view="map"], [data-view="start"], [data-moved]:not([data-face="paused"]), [data-face="controls"]) .hints { opacity: 0; visibility: hidden; }
 
 /* ---- The first page: the campus from above, its name and two ways in ---- */
-.greet { position: absolute; inset: 0; z-index: 0; overflow: clip; background: var(--night); transition: opacity 0.9s, visibility 0.9s; }
+.greet { position: absolute; inset: 0; z-index: 0; overflow: clip; background: var(--night); transition: opacity 1.2s ease-in-out, visibility 1.2s; }
+.greet > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .greet img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.9s; }
 .greet img.on { opacity: 1; animation: drift 50s ease-in-out infinite alternate; }
 @keyframes drift { to { scale: 1.05; } }
 /* The campus itself takes over in the same view. */
-#ui:not([data-view="start"]) .greet, #ui[data-live] .greet { opacity: 0; visibility: hidden; }
+#ui:is(:not([data-view="start"]), [data-live]) .greet:not(.held) { opacity: 0; visibility: hidden; }
+/* The last picture lies still over the campus while that changes to its own hour and view. */
+#ui .greet.held { transition: none; }
+/* The first page has one light only. */
+#ui[data-view="start"] .row .light { display: none; }
 /* Dark only where words stand: behind the name, dark enough even when the low sun stands there, and under the two cards. */
 #ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 64vw 112vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bcc, #101a2bbd 35%, #101a2b8f 62%, #101a2b52 76%, #101a2b1f 88%, #101a2b00), linear-gradient(to top, #101a2b66, #101a2b00 16%); }
 @media (orientation: portrait) { #ui::before { --wide: 36rem 60vh; } }
+/* A phone does not work out how the low sun lights up the air. This stands for it, on the side where the sun is. */
+@media (pointer: coarse) {
+  #ui::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(ellipse 130vw 34vh at 104% 53%, #ffb65c80, #ffb65c5c 28%, #ffae542e 58%, #ffae5400), linear-gradient(to top, #ffae5400 38%, #ffae542b 50%, #ffae5400 68%); }
+  #ui[data-view="start"]::after { opacity: 1; }
+}
 #ui[data-view="start"]::before { opacity: 1; }
 #ui > :is(.name, .choices) { --side: max(clamp(1rem, 4.4cqw, 3.5rem), env(safe-area-inset-left)); position: absolute; left: var(--side); transition: opacity 0.2s, visibility 0.2s; }
 #ui:not([data-view="start"]) > :is(.name, .choices) { opacity: 0; visibility: hidden; }
@@ -96,6 +106,10 @@
 .choices:not(:has(.entry:is(:hover, :focus-visible))) .first, .entry:is(:hover, :focus-visible) { box-shadow: var(--ring); }
 [data-waits="true"] .first::after { content: ""; position: absolute; left: 1.25rem; right: 1.25rem; top: 1rem; height: 3px; background: linear-gradient(90deg, transparent, var(--gold), transparent) 0 / 40% 100% no-repeat; animation: slide 2.2s ease-in-out infinite; }
 [data-waits="true"] .enter { visibility: hidden; }
+/* Today's round, one dot for each question. */
+.dots { position: absolute; right: 1.25rem; bottom: 1.65rem; display: flex; gap: 0.45rem; }
+.dots i { width: 0.8rem; height: 0.8rem; border-radius: 50%; border: 2px solid var(--cream); }
+.dots [data-done="true"] { background: var(--gold); border-color: var(--gold); }
 @keyframes slide { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 /* A phone held upright has the icons under the thumb, and what they open just above them. */
 @container (max-width: 47.99rem) and (orientation: portrait) {
@@ -372,6 +386,7 @@ body:is([data-view="map"], [data-view="start"]) :is(.pad-ring, .pad-button) { di
 
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation: none; transition: opacity 0.2s; } }
 #ui[data-still="true"] :is(*, *::before, *::after) { animation: none; transition: opacity 0.2s; }
+#ui[data-still="true"] .greet { transition: none; }
 @media (forced-colors: active) {
   :is(.row, .plate, .hints, .entry, .places .card, #surface), .kinds label:has(:checked), .segments input:checked + span { border: 2px solid; }
   .strip i { forced-color-adjust: none; }

@@ -1,6 +1,6 @@
 import { Group, Vector2 } from "three/webgpu";
 import { shared } from "../world/shared";
-import { CAMPUS, type Module, type World } from "../world/world";
+import { CAMPUS, shownLight, type Module, type World } from "../world/world";
 import { Air } from "./air";
 import { foliage, typicalWeather } from "./climate";
 import { Cover, eaves } from "./cover";
@@ -112,13 +112,15 @@ export async function create(world: World): Promise<Module> {
       steam.update(dt, wind, steaminess(now.temperature));
       // Only the real, present weather comes with a measured humidity.
       const humidity = wish || away ? undefined : world.weatherReport?.humidity;
-      mist?.update(mistiness(now, world.time, humidity), picture ? 1 : 1 - Math.exp(-dt * 0.7));
+      // Behind the first page it is a fair evening: snow and wet ground stay, but nothing falls and no mist lies.
+      const { precipitation, intensity } = shownLight(world).weather;
+      mist?.update(world.evening ? 0 : mistiness(now, world.time, humidity), picture ? 1 : 1 - Math.exp(-dt * 0.7));
       // Between buildings, at head height, the wind is about two thirds of the forecast's 10 m wind.
       air.update(dt, wind.multiplyScalar(0.65));
       const cold = shared.snowCover.value;
-      const rain = now.precipitation === "rain" ? now.intensity : 0;
-      fall.update(dt, now.precipitation, now.intensity, now.temperature);
-      drift.update(cold, now.temperature, speed, now.precipitation === "snow" ? now.intensity : 0);
+      const rain = precipitation === "rain" ? intensity : 0;
+      fall.update(dt, precipitation, intensity, now.temperature);
+      drift.update(cold, now.temperature, speed, precipitation === "snow" ? intensity : 0);
       splashes.update(rain, now.temperature > 0.5 ? cold * Math.min(now.temperature / 5, 1) : 0, now.wetness);
       fallen.update(dt, leaves, autumn, cold, now.wetness, now.cloudCover);
     },

@@ -9,13 +9,15 @@ export interface Saved extends Settings {
   options: { indoors: boolean | null; stepFree: boolean };
   /** Plays the daily round without its clock. */
   noClock: boolean;
+  /** The daily round was opened in this browser before, so the first page may ask how far today's is. */
+  played: boolean;
 }
 
 const KEY = "cold-snap-ui";
 const FIRST: Saved = {
   quality: "auto", camera: "third", sound: 0.6, lookSpeed: 1,
   reducedMotion: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
-  options: { indoors: null, stepFree: false }, noClock: false,
+  options: { indoors: null, stepFree: false }, noClock: false, played: false,
 };
 
 /** Anything unreadable or out of range falls back to the default. */
@@ -34,6 +36,7 @@ export function readSaved(text: string | null): Saved {
     // Before the weather had a say, "on" was the only thing anybody could have chosen.
     options: { indoors: pick(from.options?.indoors, [true, false], from.options?.preferIndoor === true || null), stepFree: from.options?.stepFree === true },
     noClock: from.noClock === true,
+    played: from.played === true,
   };
 }
 

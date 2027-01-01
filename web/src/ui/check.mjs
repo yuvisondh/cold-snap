@@ -45,13 +45,16 @@ const FLOWS = {
     const want = async (what, ok) => { if (!(await ok)) throw new Error(what); };
     await icon(p, "Weather"); await face(p, "weather"); await see("weather");
     await p.locator(".kinds label", { hasText: "Rain" }).click(); await want("rain does not show in the row", label("weather").then((l) => /11°, .*[Rr]ain/.test(l)));
-    const before = await label("light");
-    await icon(p, before); await want("night and day do not change places", label("light").then((l) => l !== before));
+    // The first page has one light only, so night and day are for the map and the campus.
+    await want("the first page offers another light", p.locator(".row .light").isVisible().then((on) => !on));
     await icon(p, "Sound"); await face(p, "sound"); await see("sound");
     await press(p, "Sound off"); await want("the sound is not off", label("sound").then((l) => l === "Sound, off"));
     await icon(p, "Sound"); await want("a second press does not close the panel", face(p, "").then(() => true));
     await p.keyboard.press("p"); await face(p, "paused"); await see("paused"); await press(p, "Continue"); await face(p, "");
-    await icon(p, "Map"); await face(p, "find"); await see("map"); await icon(p, "Map"); await face(p, "");
+    await icon(p, "Map"); await face(p, "find"); await see("map");
+    const before = await label("light");
+    await icon(p, before); await want("night and day do not change places", label("light").then((l) => l !== before));
+    await icon(p, "Map"); await face(p, "");
   },
   search: async (p, see) => {
     await ask(p, "libary"); await see("found"); await pick(p); await see("place");
@@ -334,6 +337,38 @@ const WORLD = {
     for (const scene of scenes) { await setScene(p, scene); await see(`way-${scene}`); }
     await icon(p, "Pause"); await face(p, "paused"); await see("paused"); await press(p, "Start page"); await see("back");
     if (!(await p.getByRole("button", { name: /^Explore/ }).isVisible())) throw new Error("the start page has lost its two ways in");
+  },
+  /** The first page always has its evening, the campus never, and nothing jerks on the way between them. */
+  evening: async (p, see) => {
+    const evening = () => p.evaluate(() => window.world.evening), at = new Set();
+    for (const scene of (process.env.SCENES ?? "night,snow,rain,july").split(",")) {
+      await setScene(p, scene); await see(scene);
+      const now = await evening();
+      if (!now) throw new Error(`the first page has lost its evening in ${scene}`);
+      at.add(`${await p.locator(".greet img.on").getAttribute("src")} ${now.time} ${now.cloudCover}`);
+    }
+    // One evening for each season, whatever hour and weather it is.
+    if (new Set([...at].map((one) => one.split(" ")[0])).size !== at.size) throw new Error(`more than one evening: ${[...at]}`);
+    /** The longest gaps between two frames before and after a press, in milliseconds. */
+    const jerks = async (press) => {
+      await p.evaluate(() => { const gaps = (window.gaps = []); let last = performance.now(); const tick = (t) => { gaps.push([t, t - last]); last = t; if (window.gaps === gaps) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+      await p.waitForTimeout(1500);
+      const from = await p.evaluate(() => performance.now());
+      await press(); await p.waitForTimeout(3000);
+      const [before, after] = await p.evaluate((from) => { const gaps = window.gaps; window.gaps = null; const worst = (list) => list.map(([, ms]) => ms).sort((a, b) => b - a).slice(0, 3).map(Math.round); return [worst(gaps.filter(([t]) => t < from)), worst(gaps.filter(([t]) => t >= from))]; }, from);
+      return `longest frames ${before.join(", ")} ms before, ${after.join(", ")} ms after`;
+    };
+    console.log(`  in: ${await jerks(() => enter(p, "Explore"))}`);
+    if (await evening()) throw new Error("the campus keeps the evening");
+    await see("campus");
+    await p.keyboard.press("p"); await face(p, "paused");
+    console.log(`  back: ${await jerks(() => press(p, "Start page"))}`);
+    if (!(await evening())) throw new Error("the first page comes back without its evening");
+    await see("back");
+    // Pressed in and out at once, the last press counts.
+    await enter(p, "Explore"); await p.locator(".plate").evaluate((e) => e.click()); await enter(p, "Explore"); await p.waitForTimeout(2600);
+    if (await evening()) throw new Error("the campus keeps the evening after a quick turn");
+    if (await p.locator(".greet").evaluate((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) throw new Error("the last picture stays over the campus");
   },
   /** Every state on foot, on one page. */
   tour: async (p, see) => {

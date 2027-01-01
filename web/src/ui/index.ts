@@ -1,12 +1,14 @@
 import * as player from "../player";
+import { conditions } from "../world/view";
 import type { Module, World } from "../world/world";
 import { plan, walker } from "./guide";
+import { lightOf, seasonOf } from "./evening";
 import { OPENING } from "./greet";
 import { followFloor } from "./heights";
 import { Marks } from "./marks";
 import { live, map, sheet } from "./screen";
 import { STATION } from "./search";
-import { applySettings, save, saved, state } from "./state";
+import { applySettings, now, outside, save, saved, state } from "./state";
 
 /** Joins the page (boot.ts) to the 3D campus once that runs. */
 export async function create(world: World): Promise<Module> {
@@ -16,7 +18,10 @@ export async function create(world: World): Promise<Module> {
 
   state.world = world;
   applySettings();
-  // What somebody chose while the campus was still on its way.
+  // An hour or a weather in the address, and what somebody chose while the campus was still on its way.
+  const { time, weather } = conditions(query);
+  if (time !== null) world.time = time;
+  if (weather) world.weatherWish = { ...world.weather, ...weather };
   if (state.wish) world.weatherWish = state.wish;
   if (state.time !== null) world.time = state.time;
   walker.walkTo = player.walkTo;
@@ -30,7 +35,8 @@ export async function create(world: World): Promise<Module> {
   if (state.to) await plan();
 
   const marks = new Marks(world);
-  world.opening = { ...OPENING[world.tier], share: 1 };
+  // A fixed camera keeps its own view and light.
+  if (!query.has("at")) world.opening = { ...OPENING[world.tier], share: 1 }, world.evening = lightOf("start", world.tier, seasonOf(outside(), now()));
 
   let arrived = false, slow = 0, camera = saved.camera, flying = false;
   return {

@@ -1,8 +1,10 @@
 import { h, iconButton, replace, room } from "./dom";
 import * as faces from "./faces";
 import { CampusMap } from "./map/map";
-import { greeting, still } from "./greet";
+import { lightOf, seasonOf } from "./evening";
+import { greeting, progress, still } from "./greet";
 import { controls, keys as hints, plate } from "./row";
+import type { World } from "../world/world";
 import type { Spot } from "./search";
 import { isDark, turnLight } from "./sky";
 import { now, outside, save, saved, state, touch } from "./state";
@@ -69,9 +71,11 @@ const root = h("div", { id: "ui" }, greet.element, mapBox, greet.name, greet.cho
 /** The row shows what is so now. */
 export const update = (): void => {
   row.show({ open: held?.name === "paused" ? "pause" : held?.name ?? "", map: inMap(), weather: outside(), dark: isDark(now()), sound: saved.sound, full: !!document.fullscreenElement });
-  greet.show(still(outside(), isDark(now()), now(), room.height > room.width));
+  const season = seasonOf(outside(), now()), { world } = state;
+  greet.show(still(season, room.height > room.width));
+  if (world?.evening) world.evening = lightOf("start", world.tier, season);
 };
-const light = () => { turnLight(); say(isDark(now()) ? "Night" : "Day"); update(); };
+const light = () => { if (inStart()) return; turnLight(); say(isDark(now()) ? "Night" : "Day"); update(); };
 const full = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say("Full screen is not allowed here"));
 /** What the map lies on, and what comes back when it goes. */
 let under: "start" | "world" = "start";
@@ -80,11 +84,14 @@ function turnMap(): void {
   view(inMap() ? under : "map");
 }
 /** The daily round, which needs no campus. */
-const ranked = () => void import("./ranked").then((m) => m.openRanked()).catch((error) => { console.error(error); trouble("That did not load.", "Try again", ranked); });
+const ranked = () => void import("./ranked").then((m) => { save({ played: true }); m.openRanked(); }).catch((error) => { console.error(error); trouble("That did not load.", "Try again", ranked); });
+/** Puts today's round on its card. Nobody is asked about who never played here, and without an answer the card stays as it is. */
+const asks = () => { if (saved.played) void import("../ranked/play").then((m) => m.server.today()).then(({ round }) => greet.round(progress(round))).catch(() => {}); };
 /** The first page again, from wherever somebody is. */
 function home(): void {
   close();
   view("start");
+  asks();
   say("Start page");
 }
 /** Into the campus: at once, or as soon as it is there. Without 3D the map is the campus. */
@@ -145,9 +152,10 @@ export function open(face: Face, focus = true): void {
 
 export function close(): void {
   if (!held) return;
-  const { closed, back, full } = held;
+  const { closed, back, full, name } = held;
   if (back) return open(back());
   held = null;
+  if (name === "ranked") asks();
   pill.input.value = "";
   // The keyboard goes back to where it came from. What had stepped back is only now returning, so it is asked again until it takes it.
   const start = surface.contains(document.activeElement) && (full || greet.choices.contains(opener)) ? opener : null;
@@ -275,28 +283,51 @@ export const inWorld = (): boolean => root.dataset.view === "world";
 export const inStart = (): boolean => root.dataset.view === "start";
 
 const FLIGHT = 1600;
-/** From the opening view down to the person, or a cut where they stand elsewhere. Back is always a cut. */
-function fly(): void {
-  const { world } = state;
-  if (!world?.opening) return;
-  const { opening, player } = world, start = performance.now(), far = Math.hypot(player.x - opening.at[0]!, player.z - opening.at[1]!) > 60;
+/** Down from the opening view to the person, or a cut where they stand elsewhere. */
+function fly(world: World): void {
+  const { opening, player } = world, start = performance.now(), far = Math.hypot(player.x - opening!.at[0]!, player.z - opening!.at[1]!) > 60;
   const step = () => {
     const t = Math.min(1, (performance.now() - start) / FLIGHT);
-    if (!inWorld()) opening.share = inStart() ? 1 : opening.share;
-    else if ((opening.share = saved.reducedMotion || far ? 0 : 1 - t * t * (3 - 2 * t)) > 0) requestAnimationFrame(step);
+    if (world.evening) return;
+    if ((opening!.share = saved.reducedMotion || far ? 0 : 1 - t * t * (3 - 2 * t)) > 0) requestAnimationFrame(step);
   };
   step();
+}
+/** How many pictures the light needs to be complete after a jump of the hour, and how long that may take on a slow machine. */
+const SETTLES = 16, PATIENCE = 900;
+let changes = 0;
+/**
+ * Between the first page and the campus the light and the view change at once, below the last picture that was seen. When the
+ * new light is complete, that picture fades. So nothing jumps, and it costs no more than one cut.
+ */
+function change(world: World): void {
+  const mine = ++changes, asked = performance.now();
+  // The campus draws first in every frame, and only until that frame ends can its picture be copied.
+  requestAnimationFrame(() => {
+    if (mine !== changes) return;
+    const on = inWorld();
+    greet.cover(on ? document.getElementById("view") as HTMLCanvasElement : null);
+    world.evening = lightOf(on ? "world" : "start", world.tier, seasonOf(outside(), now()));
+    if (on) fly(world);
+    else world.opening!.share = 1;
+    let left = SETTLES;
+    const wait = () => {
+      if (mine !== changes) return;
+      if (left-- > 0 && performance.now() - asked < PATIENCE) requestAnimationFrame(wait);
+      else greet.uncover();
+    };
+    requestAnimationFrame(wait);
+  });
 }
 /** The first page, the map, or the campus itself. */
 export function view(to: "start" | "map" | "world"): void {
   if (to === "world" && !state.world) return;
   if (to !== "map") under = to;
-  const from = root.dataset.view;
   root.dataset.view = document.body.dataset.view = to;
   // The words under the icons teach again wherever somebody starts.
   if (to === "start") delete root.dataset.moved;
-  if (to === "start" && state.world?.opening) state.world.opening.share = 1;
-  if (to === "world" && from !== "world") fly();
+  // The map may lie on either of the two, so what counts is what the campus shows.
+  if (state.world?.opening && to !== "map" && (to === "start") !== !!state.world.evening) change(state.world);
   fill(shown ?? null);
   update();
   if (to !== "map") return;
@@ -338,6 +369,7 @@ const KEYS: Record<string, () => void> = { "/": find, m: turnMap, t: () => void 
 /** `first` is the page, or the map for somebody who comes with a place in the address. */
 export function start({ search, enter, pick }: Doors, first: "start" | "map" = "start"): void {
   finder = search;
+  asks();
   root.dataset.view = document.body.dataset.view = first;
   calm();
   document.body.append(root);

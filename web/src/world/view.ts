@@ -29,8 +29,12 @@ export function viewFromUrl(query: URLSearchParams): View | null {
   const at = query.get("at")?.split(",").map(Number);
   if (!at) return null;
   const look = query.get("look")?.split(",").map(Number) ?? [at[0]!, 1.7, at[1]! - 10];
-  const time = query.get("time");
-  return { at, look, time: time ? Date.parse(time) : null, weather: PRESETS[query.get("weather") ?? ""] ?? null };
+  return { at, look, ...conditions(query) };
+}
+/** The hour and the weather in an address. */
+export function conditions(query: URLSearchParams): Pick<View, "time" | "weather"> {
+  const time = Date.parse(query.get("time") ?? "");
+  return { time: Number.isFinite(time) ? time : null, weather: PRESETS[query.get("weather") ?? ""] ?? null };
 }
 
 const here = new Vector3(), turn = new Quaternion();
