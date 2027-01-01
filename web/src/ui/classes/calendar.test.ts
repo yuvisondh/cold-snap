@@ -118,7 +118,7 @@ describe("what else stands in a file", () => {
 describe("a file somebody gives us", () => {
   const give = (text: string) => take(new Blob([text]), NOW);
   it("says one plain sentence when it cannot be used", async () => {
-    expect(await give("PK\u0003\u0004 not a calendar")).toEqual({ classes: [], said: "This is not a calendar file. Its name ends in .ics." });
+    expect(await give("PK\u0003\u0004 not a calendar")).toEqual({ classes: [], said: "No calendar is in this file. Look for one that ends in .ics." });
     expect(await give("x".repeat(5_000_001))).toEqual({ classes: [], said: "This file is too large for a class calendar." });
     expect(await give(file())).toEqual({ classes: [], said: "No class with a campus room is in this file." });
     expect(await give(file(event("SUMMARY:ZQZQ 301", "LOCATION:EDC 281", "DTSTART:20260912T150000Z")))).toEqual({ classes: [], said: "All classes in this file are over." });
@@ -127,8 +127,8 @@ describe("a file somebody gives us", () => {
     const online = (title: string) => event(`SUMMARY:${title}`, "LOCATION:Online", "DTSTART:20270112T003000Z");
     const day = (date: string) => event("SUMMARY:ZQZQ 303", "LOCATION:ST 148", `DTSTART:${date}T140000`);
     expect((await give(file(event(...WEEKLY)))).said).toBe("1 class found.");
-    expect((await give(file(event(...WEEKLY), day("20270112"), day("20270119"), online("ZQZQ 302"), online("ZQZQ 302")))).said).toBe("2 classes found. 1 entry left out: not a class on campus.");
-    expect((await give(file(event(...WEEKLY), online("ZQZQ 302"), online("Zq")))).said).toBe("1 class found. 2 entries left out: not classes on campus.");
+    expect((await give(file(event(...WEEKLY), day("20270112"), day("20270119"), online("ZQZQ 302"), online("ZQZQ 302")))).said).toBe("2 classes found. 1 left out: no campus room or time we can read.");
+    expect((await give(file(event(...WEEKLY), online("ZQZQ 302"), online("Zq")))).said).toBe("1 class found. 2 left out: no campus room or time we can read.");
   });
   it("never throws and never hangs on broken ones", async () => {
     const broken = ["BEGIN:VCALENDAR", "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:99999999T999999Z\nLOCATION:EDC 281\nRRULE:FREQ=WEEKLY;BYDAY=ZZ;INTERVAL=0;COUNT=-1\nEND:VEVENT",

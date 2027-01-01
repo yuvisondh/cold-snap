@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forget, keep, kept, leaveAt, next, type Class } from "./classes";
+import { leaveAt, next, type Class } from "./classes";
 
 const at = (wall: string) => Date.parse(`${wall}:00-06:00`);
 const one = (change: Partial<Class> = {}): Class => ({ course: "ZQZQ 301", spot: "EDC", room: "281", days: [1, 3, 5], time: "09:00", from: "2027-01-11", until: "2027-04-09", every: 1, except: [], ...change });
@@ -38,19 +38,26 @@ describe("what stays on the device", () => {
   const store = new Map<string, string>();
   const local = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
   afterEach(() => { vi.unstubAllGlobals(); store.clear(); });
-  it("comes back, and is gone after one press", () => {
+  /** As after the page was opened anew. */
+  const fresh = () => { vi.resetModules(); return import("./classes"); };
+  it("comes back, and is gone after one press", async () => {
     vi.stubGlobal("localStorage", local);
+    (await fresh()).keep([one()]);
+    const again = await fresh();
+    expect(again.kept()).toEqual([one()]);
+    again.forget();
+    expect([store.size, again.kept(), (await fresh()).kept()]).toEqual([0, [], []]);
+  });
+  it("is none when it is damaged, and only for the visit when nothing may be stored", async () => {
+    vi.stubGlobal("localStorage", local);
+    for (const text of ["{", "null", "{}", "[1]", '[{"course":"x"}]']) store.set("cold-snap-classes", text), expect((await fresh()).kept(), text).toEqual([]);
+    const denied = () => { throw new Error("denied"); };
+    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
+    const { kept, keep, forget } = await fresh();
+    expect(kept()).toEqual([]);
     keep([one()]);
     expect(kept()).toEqual([one()]);
     forget();
-    expect([store.size, kept()]).toEqual([0, []]);
-  });
-  it("is none when it is damaged or not allowed", () => {
-    vi.stubGlobal("localStorage", local);
-    for (const text of ["{", "null", "{}", "[1]", '[{"course":"x"}]']) store.set("cold-snap-classes", text), expect(kept(), text).toEqual([]);
-    const denied = () => { throw new Error("denied"); };
-    vi.stubGlobal("localStorage", { getItem: denied, setItem: denied, removeItem: denied });
-    expect(() => { keep([one()]); forget(); }).not.toThrow();
     expect(kept()).toEqual([]);
   });
 });

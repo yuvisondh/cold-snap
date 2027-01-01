@@ -1,0 +1,2 @@
+/* The sheet can reach down to the keys, so they step back, as they do for the settings. */
+#ui[data-face="classes"][data-away="false"] .hints { opacity: 0; visibility: hidden; }

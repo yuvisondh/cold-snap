@@ -1,6 +1,6 @@
 import { calgary } from "../format";
 import { SPOTS, STATION } from "../search";
-import { dateOf, dayOf, meets, weekday, type Class } from "./classes";
+import { dateOf, dayOf, meets, sameAs, weekday, type Class } from "./classes";
 
 /*
  * Reads a calendar file (iCalendar, RFC 5545) and keeps of it only what `Class` holds: no name, number, note or other text.
@@ -102,10 +102,10 @@ export async function take(file: Blob, now: number): Promise<{ classes: Class[];
   // A term is far below 1 MB.
   if (file.size > 5_000_000) return no("This file is too large for a class calendar.");
   const found = read(await file.text(), now);
-  if (!found) return no("This is not a calendar file. Its name ends in .ics.");
+  if (!found) return no("No calendar is in this file. Look for one that ends in .ics.");
   const { classes, left, over } = found;
   if (!classes.length) return no(over ? "All classes in this file are over." : "No class with a campus room is in this file.");
-  const many = new Set(classes.map(({ course, spot, room, time }) => `${course} ${spot} ${room} ${time}`)).size;
-  const out = left === 0 ? "" : left === 1 ? " 1 entry left out: not a class on campus." : ` ${left} entries left out: not classes on campus.`;
+  const many = new Set(classes.map(sameAs)).size;
+  const out = left ? ` ${left} left out: no campus room or time we can read.` : "";
   return { classes, said: `${many} ${many === 1 ? "class" : "classes"} found.${out}` };
 }

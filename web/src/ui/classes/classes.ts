@@ -1,5 +1,6 @@
 import { calgary } from "../format";
 import { spotById } from "../search";
+import { KEY } from "./offers";
 
 /** One class, as it is kept on the device. All times are Calgary's wall clock. */
 export interface Class {
@@ -41,10 +42,10 @@ export function meets({ days, from, until, every, except }: Class, day: number):
 }
 
 /** The class that begins next, or all of them when more begin at once. `at` is a moment, like `now`. */
-export function next(classes: Class[], now: number): { at: number; classes: Class[] } | null {
+export function next(classes: Class[], now: number, days = 366): { at: number; classes: Class[] } | null {
   const wall = calgary(now).getTime(), today = Math.floor(wall / DAY);
   // A year ahead reaches over every holiday.
-  for (let day = today; day < today + 366; day++) {
+  for (let day = today; day < today + days; day++) {
     const start = (c: Class) => day * DAY + Date.parse(`1970-01-01T${c.time}Z`);
     const open = classes.filter((c) => meets(c, day) && start(c) + LATE > wall);
     if (!open.length) continue;
@@ -57,17 +58,24 @@ export function next(classes: Class[], now: number): { at: number; classes: Clas
 /** The last whole minute to leave at for a walk of so many seconds. */
 export const leaveAt = (at: number, seconds: number): number => Math.floor((at - seconds * 1000) / 60_000) * 60_000;
 
-const KEY = "cold-snap-classes";
+/** The same class, however many dates or days it stands in the file with. */
+export const sameAs = ({ course, spot, room, time }: Class): string => [course, spot, room, time].join();
 
-export function kept(): Class[] {
+/** Read from the device once, because the card asks every second. */
+let list: Class[] | null = null;
+export const kept = (): Class[] => (list ??= stored());
+function stored(): Class[] {
   try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Class[];
-    return list.filter((c) => spotById(c.spot) && Array.isArray(c.days) && Array.isArray(c.except));
+    const found = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Class[];
+    return found.filter((c) => spotById(c.spot) && Array.isArray(c.days) && Array.isArray(c.except));
   } catch { return []; }
 }
 export function keep(classes: Class[]): void {
+  if (!classes.length) return forget();
+  list = classes;
   try { localStorage.setItem(KEY, JSON.stringify(classes)); } catch { /* private browsing: for this visit only */ }
 }
 export function forget(): void {
+  list = [];
   try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ }
 }
