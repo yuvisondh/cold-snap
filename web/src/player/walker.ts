@@ -729,7 +729,12 @@ export class Walker {
     }
     const survey = this.footing.surveyAt?.(x, z) ?? ground;
     const over = y === undefined && survey > ground + 2 ? this.obstacles.deckUnder(x, survey + 0.3, z, 1) : -Infinity;
-    return Math.max(ground, this.obstacles.deckUnder(x, y ?? ground, z, 1), over);
+    // `deckUnder` begins to look a step up, and what it begins in seems to be exactly that high. The stones of the tracks end in the
+    // next step. What goes on, such as a box of road salt, is something to be inside of.
+    const from = y ?? ground, inside = (deck: number, steps: number) => deck > from + PERSON.step * steps - 0.01;
+    let deck = this.obstacles.deckUnder(x, from, z, 1);
+    if (inside(deck, 1)) deck = this.obstacles.deckUnder(x, from + PERSON.step, z, 1);
+    return Math.max(ground, inside(deck, 2) ? from : deck, over);
   }
 
   /**
