@@ -18,6 +18,7 @@ A map or page made with them must show "© OpenStreetMap contributors".
 | `street.json` | Steps, crossings, walls, benches and other street things with their OpenStreetMap tags |
 | `ground.json` | Lawns, prairie, beds, paver courts, plain walks and ponds round Swann Mall and Taylor Quad |
 | `dressing.json` | Benches, bins, bike racks, fences and rails, vents, sculptures, and more of them placed by rule along the mapped walks and doors |
+| `hours.json` | Opening hours of the four places that have them, in words |
 | `links_by_hand.json` | Indoor connections added by hand, not verified on site |
 
 Made by `data/fetch_paths.py` and the other `data/fetch_*.py` scripts, which move everything 1.30 m east and 0.41 m south to match the City of Calgary survey.
