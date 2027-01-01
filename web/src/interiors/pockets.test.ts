@@ -11,9 +11,9 @@ import type { Door } from "./plan";
  * Nobody is shut in between the open leaf of a door and what stands beside it. Somebody stands there while the door opens, then walks in
  * 32 directions, up to three times 1.5 s. Shut in is who gets 1.2 m away without the leaves, but not with them.
  */
-const GRID = 0.2, FREE = 1.2, LEG = 90;
+const GRID = 0.1, FREE = 1.2, LEG = 90;
 /** The doors with the least room beside an open leaf: building, x, z. */
-const DOORS = [["SB", 16.94, -148.96], ["RC", -133.5, 163.06], ["EDT", 229.19, 96.39], ["MFH", 109.04, 103.47]] as const;
+const DOORS = [["SB", 16.94, -148.96], ["RC", -133.5, 163.06], ["EDT", 229.19, 96.39], ["MFH", 109.04, 103.47], ["PF", 152.28, 52.34]] as const;
 const doors = DOORS.map(([place, x, z]) => plan.doors.find((d) => d.place === place && Math.hypot(d.x - x, d.z - z) < 1)!);
 const depths = existsSync(MODELS) ? await modelsAround([...doors]) : new Map<Door, { depth: number }>();
 interface At { x: number; y: number; z: number; open: number }
@@ -98,8 +98,9 @@ function shutIn({ walker, obstacles, footing, heightAt }: Awaited<ReturnType<typ
     }
   }
   const held: string[] = [];
-  for (let u = -2.4; u < 2.5; u += GRID) for (let o = wall; o < wall + 2.1; o += GRID) {
-    if (pen && Math.hypot(u, o - 1.6) > GRID / 2) continue;
+  for (let u = -1.7; u < 1.75; u += GRID) for (let o = wall; o < wall + 2.1; o += GRID) {
+    // Behind the open leaf: it hangs 1.17 m from the middle, and with a wall farther off than 2 m everybody gets past.
+    if (pen ? Math.hypot(u, o - 1.6) > GRID / 2 : Math.abs(u) < 1.15) continue;
     const q = world(u, o), p: At = { ...q, y: footing.floorAt(q.x, q.z, d.y) ?? heightAt(q.x, q.z), open: 0 };
     if (!pen && !reached.has(`${Math.round(u * 10)},${Math.round(o * 10)}`)) continue;
     put(p);
