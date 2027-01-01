@@ -227,6 +227,14 @@ test("with less motion the view does not sway, roll or fly", async () => {
   expect(camera.position.distanceTo(still)).toBeLessThan(0.01);
 });
 
+test("a follower goes on where the way passes under its own end", () => {
+  // Up a stair and back over the hall it came through: the door lies right above the middle of the hall.
+  const way = [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 16, y: 4, z: 0 }, { x: 16, y: 4, z: 2 }, { x: 5, y: 4, z: 0.3 }];
+  const follow = new Follow(way);
+  expect(follow.next(4, 0, 0)).not.toBeNull();
+  expect(follow.next(5, 0, 0)).not.toBeNull();
+});
+
 test("a follower gives up when both the way on and the way back are closed", () => {
   const follow = new Follow([{ x: 0, z: 0 }, { x: 0, z: -40 }]);
   let ticks = 0;
