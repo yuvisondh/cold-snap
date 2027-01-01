@@ -371,8 +371,11 @@ const WORLD = {
       const [before, after] = await p.evaluate((from) => { const gaps = window.gaps; window.gaps = null; const worst = (list) => list.map(([, ms]) => ms).sort((a, b) => b - a).slice(0, 3).map(Math.round); return [worst(gaps.filter(([t]) => t < from)), worst(gaps.filter(([t]) => t >= from))]; }, from);
       return `longest frames ${before.join(", ")} ms before, ${after.join(", ")} ms after`;
     };
+    const cards = () => p.locator(".choices").evaluate((e) => e.getBoundingClientRect().top), stood = await cards();
     console.log(`  in: ${await jerks(() => enter(p, "Explore"))}`);
     if (await evening()) throw new Error("the campus keeps the evening");
+    // They fade where they are.
+    if (await cards() !== stood) throw new Error(`the cards move from ${stood} to ${await cards()} as they go`);
     await see("campus");
     await p.keyboard.press("p"); await face(p, "paused");
     console.log(`  back: ${await jerks(() => press(p, "Start page"))}`);

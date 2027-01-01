@@ -113,7 +113,7 @@
 @keyframes slide { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 /* A phone held upright has the icons under the thumb, and what they open just above them. */
 @container (max-width: 47.99rem) and (orientation: portrait) {
-  #ui[data-view="start"] > * { --rest: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4rem); }
+  #ui > * { --rest: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4rem); }
   #ui[data-view="start"] .row { top: auto; bottom: max(0.75rem, env(safe-area-inset-bottom)); }
   .choices { bottom: var(--rest); flex-direction: column; gap: 0.75rem; }
   .entry, .entry.first { flex: none; height: clamp(6.25rem, 17cqh, 9.5rem); }
