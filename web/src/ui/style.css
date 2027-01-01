@@ -76,7 +76,7 @@
 #ui[data-view="start"] .row .light { display: none; }
 /* Dark only where words stand: behind the name, dark enough even when the low sun stands there, and under the two cards. */
 #ui::before { content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0; transition: opacity 0.9s; --wide: 64vw 112vh; background: radial-gradient(ellipse var(--wide) at 0 0, #101a2bcc, #101a2bbd 35%, #101a2b8f 62%, #101a2b52 76%, #101a2b1f 88%, #101a2b00), linear-gradient(to top, #101a2b66, #101a2b00 16%); }
-@media (orientation: portrait) { #ui::before { --wide: 36rem 60vh; } }
+@media (orientation: portrait) { #ui::before { --wide: 42rem 68vh; } }
 /* A phone does not work out how the low sun lights up the air. This stands for it, on the side where the sun is. */
 @media (pointer: coarse) {
   #ui::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(ellipse 130vw 34vh at 104% 53%, #ffb65c80, #ffb65c5c 28%, #ffae542e 58%, #ffae5400), linear-gradient(to top, #ffae5400 38%, #ffae542b 50%, #ffae5400 68%); }
@@ -118,8 +118,8 @@
   .choices { bottom: var(--rest); flex-direction: column; gap: 0.75rem; }
   .entry, .entry.first { flex: none; height: clamp(6.25rem, 17cqh, 9.5rem); }
   /* The words are nearly as wide as the card here, so the dark lies below and ends beside them. */
-  .entry::before { --words: 46%; background: linear-gradient(to top, var(--night) 24%, #101a2bd1 48%, #101a2b00 86%); mask: linear-gradient(to right, #000 var(--words), #0004 calc(var(--words) + 26%)); }
-  .entry.first::before { --words: 66%; }
+  .entry::before { --words: 54%; background: linear-gradient(to top, var(--night) 36%, #101a2be0 60%, #101a2b00 92%); mask: linear-gradient(to right, #000 var(--words), #0004 calc(var(--words) + 26%)); }
+  .entry.first::before { --words: 72%; }
   .enter { display: none; }
   #ui[data-view="start"][data-away="false"] > .choices { opacity: 0; visibility: hidden; }
   #ui[data-view="start"] #surface:is([data-side="left"], [data-side="right"]) { top: auto; bottom: var(--rest); max-height: calc(100cqh - var(--rest) - 1rem); }
@@ -349,6 +349,8 @@ body:has(#ui[data-full="true"][data-away="false"]) :is(.pad-ring, .pad-button) {
   .plate { top: auto; bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 4rem); }
   /* The keys tell enough while they are there. */
   #ui:is([data-moved]:not([data-face="paused"]), [data-view="map"], [data-away="false"]:not([data-face="paused"])) .plate { display: none; }
+  /* On a phone the thumb stands there. */
+  @media (pointer: coarse) { #ui[data-view="world"]:not([data-face="paused"]) .plate { display: none; } }
 }
 @container (max-width: 37.49rem) {
   .row { left: var(--edge); justify-content: space-between; }
