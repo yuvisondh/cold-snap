@@ -1,4 +1,4 @@
-import { Group, Scene, Vector3, type Object3D, type WebGPURenderer } from "three/webgpu";
+import { BoxGeometry, DoubleSide, Group, Mesh, Scene, Vector3, type Object3D, type WebGPURenderer } from "three/webgpu";
 import { expect, test } from "vitest";
 import type { CampusMap } from "./campus";
 import { extent, Shadows } from "./shadows";
@@ -135,3 +135,22 @@ for (const [name, quality] of [["laptop", LAPTOP], ["phone", PHONE]] as const) {
     expect(seen.size).toBe(quality.radii.length + 1);
   });
 }
+
+test("making a shadow ready draws one triangle and leaves the shape as it was", () => {
+  const shadows = new Shadows(PHONE, {} as CampusMap, true);
+  const house = new Mesh(new BoxGeometry());
+  house.castShadow = true;
+  const drawn: number[] = [];
+  // Every caster asks the surface for its shadow side right before it is drawn.
+  const surface = { get shadowSide() { drawn.push(house.geometry.drawRange.count); return DoubleSide; } };
+  let draw: (...all: unknown[]) => void;
+  const renderer = new Proxy({}, {
+    get: (_, name) =>
+      name === "setRenderObjectFunction" ? (to: typeof draw) => (draw = to)
+      : name === "render" ? (scene: Scene, camera: unknown) => { for (const o of scene.children as Mesh[]) draw(o, scene, camera, o.geometry, surface); }
+      : () => null,
+  }) as WebGPURenderer;
+  expect(shadows.prepare(renderer, new Scene(), [house])).toEqual([]);
+  expect(drawn).toEqual([3]);
+  expect(house.geometry.drawRange).toEqual({ start: 0, count: Infinity });
+});
