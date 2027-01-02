@@ -108,6 +108,15 @@ describe("marking", () => {
     expect(plain("नमस्ते")).toBe(plain("नमस्ते".normalize("NFD")));
     expect(keyOf("the")).toBe("the"); // a name made of small words only stays a name
   });
+
+  test("two words that differ only in the vowel signs of Hindi, Punjabi or Thai are two words", () => {
+    for (const [one, other] of [["पानी", "पेन"], ["ਚੂਹਾ", "ਚਾਹ"], ["ปู", "ปา"]] as const) expect(keyOf(one)).not.toBe(keyOf(other));
+    // Accents and the dots beneath a letter still make no difference.
+    expect(keyOf("café")).toBe(keyOf("cafe"));
+    expect(keyOf("सड़क")).toBe(keyOf("सडक"));
+    // An emoji ends in a mark, too, and is no letter.
+    expect(plain("sun ☀️ and 1️⃣ moon ❤️")).toBe("sun and 1 moon");
+  });
 });
 
 describe("points", () => {
