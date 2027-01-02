@@ -4,6 +4,7 @@ import { Edge, Floors, type Plan, type Wall } from "../interiors/plan";
 import { solidsOf } from "../interiors/solids";
 import { makeNav, openGround, type PathEdge } from "../nav";
 import { hasReached } from "../nav/reached";
+import { followFloor } from "../ui/heights";
 import { Follow } from "./route";
 import { floors, plan, site, walls } from "./site.testkit";
 import { buildings, campus, fronts, nav, terrain } from "./walkers.testkit";
@@ -91,11 +92,14 @@ test.each(LIFTS)("whoever is led to a lift with doors %s comes out in front of t
   const { plan, doors, nodes, way, floors } = house(storey, spots);
   const { walker } = await campus({ bare: true, heightAt: () => -1, solids: solidsOf(plan), floorAt: floors.floorAt });
   const wrong: string[] = [];
-  for (const i of doors.keys()) for (const [k, to] of doors.entries()) for (const start of [2, 3]) for (const end of [2, 3]) {
+  for (const i of doors.keys()) for (const [k, to] of doors.entries()) for (const start of [2, 3]) for (const end of [2, 3]) for (const page of [false, true]) {
     if (i === k) continue;
     const [a, b] = [nodes[4 * i + start]!, nodes[4 * k + end]!];
-    const points = way(4 * i + start, 4 * k + end).steps.flatMap((s) => s.points);
-    const lifts = new Lifts(plan, floors, doors), follow = new Follow(points), told = `floor ${i} to ${k}, ${a.x} to ${b.x}`;
+    const route = way(4 * i + start, 4 * k + end);
+    // The page looks up the height of every point once more.
+    if (page) followFloor(route, a.y, { solids: [], heightAt: () => -1, indoor: floors });
+    const points = route.steps.flatMap((s) => s.points);
+    const lifts = new Lifts(plan, floors, doors), follow = new Follow(points), told = `${page ? "on the page " : ""}floor ${i} to ${k}, ${a.x} to ${b.x}`;
     walker.place(a.x, a.z, 0, a.y);
     let [rides, ticks, closest] = [0, 0, Infinity];
     for (let input = follow.next(walker.x, walker.z, walker.y, walker.indoors); input && ticks < 60 * 20; input = follow.next(walker.x, walker.z, walker.y, walker.indoors), ticks++) {

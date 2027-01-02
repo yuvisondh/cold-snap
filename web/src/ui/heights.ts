@@ -76,8 +76,9 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
         const carries = (floor: number) => next.filter((p) => world.indoor!.floorAt(p.x, p.z, floor) !== null).length;
         y = [...floors].filter((f) => f !== null && Math.abs(f - from) > 1).reduce<number>((best, f) => (best === from || carries(f!) > carries(best) ? f! : best), from);
       }
-      // One steps in on the old floor; the next step begins on the new one.
-      for (const p of step.points) p.y = from;
+      // One steps in on the old floor and out on the new one, where the doors may stand elsewhere.
+      const out = step.points.findIndex((p, k) => k > 0 && Math.abs(step.points[k - 1]!.y - from) < 1 && Math.abs(p.y - from) > 1);
+      step.points.forEach((p, k) => (p.y = out < 0 || k < out ? from : y));
       last = step.points.at(-1) ?? last;
       if (last && y !== from) {
         rides.push({ step: i, x: last.x, z: last.z, from, to: y });
