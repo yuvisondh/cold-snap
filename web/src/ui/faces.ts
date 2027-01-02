@@ -39,8 +39,8 @@ export const departure = ({ next, now, open }: { next: Departure; now: number; o
   h("button", { type: "button", class: "line", onclick: open }, ...leaving(next, now));
 
 /** One name for each place: the one that was typed, when it is known by that and nothing else here is. */
-const known = ({ spot, via, room }: Hit, found: Hit[]) =>
-  room && !rooms.known.size ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
+const known = ({ spot, via }: Hit, found: Hit[]) =>
+  via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
 
 /** Pictures with a code, a name and the minutes, which are left empty for `showTimes` in guide.ts: it works out the real ways. */
 export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
@@ -52,8 +52,8 @@ export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
       h("span", { class: "fact", "data-to": goalOf(spot, room) }));
   }));
   const { spot, room } = found[0]!;
-  if (!room || !rooms.known.size) return list;
-  return h("div", {}, missing(spot, room) && h("p", { class: "quiet none" }, unknown(room)), list, h("p", { class: "quiet none" }, "Still in development. Some rooms are missing."));
+  if (!room) return list;
+  return h("div", {}, missing(spot, room) && unmapped(room, "quiet none"), list, rooms.known.size > 0 && h("p", { class: "quiet none" }, "Still in development. Some rooms are missing."));
 }
 
 /** The same for somebody who listens. */
@@ -88,7 +88,10 @@ export function ending(spot: Spot, room: string | null, full = false): string {
 export const told = (spot: Spot, room: string | null, route: Route, longer = 0, sought: string | null = null): string =>
   [`${[spot.name, room, floorOf(spot, room)].filter(Boolean).join(", ")}.`, sought && unknown(sought), `${minutes(route.seconds)}, ${metres(route.metres)}.`, ending(spot, room, true), caveats(route, longer)].filter(Boolean).join(" ");
 
-export const unknown = (room: string): string => `Room ${room} not found.`;
+/** For a room that we do not know. Whether there is one, nobody can tell. */
+const UNMAPPED = "is not mapped.";
+const unknown = (room: string): string => `Room ${room} ${UNMAPPED}`;
+export const unmapped = (room: string, look = "quiet"): HTMLElement => h("p", { class: look }, name(`Room ${room}`, "span"), ` ${UNMAPPED}`);
 
 /** The building of a room, and its floor or where the way ends instead. */
 export function lies(spot: Spot, room: string, full = false): HTMLElement {
@@ -116,8 +119,8 @@ export const finding = (): HTMLElement => h("p", { class: "quiet" }, "Finding th
 export const place = ({ spot, room, missing: sought, seconds, route, longer, trains, now, go, more }: {
   spot: Spot; room: string | null; missing?: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement => {
-  const hints = route && listed(few(route, longer ?? 0, sought ? unknown(sought) : ending(spot, room) || floorOf(spot, room)));
-  return h("div", { class: "stack" }, heading(spot, room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds, nearTo(goalOf(spot, room)))), room && lies(spot, room), sought && h("p", { class: "quiet" }, unknown(sought)), seconds === null && finding(), route && strip(route), hints,
+  const hints = route && listed(few(route, longer ?? 0, sought ? UNMAPPED : ending(spot, room) || floorOf(spot, room))), at = roomAt(spot, room);
+  return h("div", { class: "stack" }, heading(spot, at ? goalOf(spot, room) : spot.name, seconds === null ? "" : walk(seconds, nearTo(goalOf(spot, room)))), at && lies(spot, room!), sought && unmapped(sought), seconds === null && finding(), route && strip(route), hints,
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), go ? side("More", more) : main("More", more)));
 };
@@ -208,12 +211,11 @@ export const lost = (far: number): HTMLElement =>
 /** `close` is for what stays until somebody walks on: that they are at the building, but that the map does not have the room. */
 export const arrived = (spot: Spot, room: string | null, close: Run): HTMLElement =>
   roomAt(spot, room) ? h("div", { class: "line new" }, h("span", {}, there(spot, room)), icon("done"))
-    : room ? h("div", { class: "slow" }, h("p", {}, "You are at ", name(spot.name), ". ", h("br"), unmapped(room)), iconButton("Close", "close", { onclick: close }))
+    : room ? h("div", { class: "slow" }, h("p", {}, "You are at ", name(spot.name), ". ", h("br"), unknown(room)), iconButton("Close", "close", { onclick: close }))
     : h("div", { class: "line new" }, code(spot.id), name(spot.name), icon("done"));
-const unmapped = (room: string): string => `Room ${room} is not on the map yet.`;
 /** That somebody is there, in one sentence. */
 export function there(spot: Spot, room: string | null): string {
   const at = roomAt(spot, room);
-  if (!at) return room ? `You are at ${spot.name}. ${unmapped(room)}` : `You have arrived at ${spot.name}`;
+  if (!at) return room ? `You are at ${spot.name}. ${unknown(room)}` : `You have arrived at ${spot.name}`;
   return at.door !== false ? `You are at ${spot.id} ${room}.` : `You are ${where(at.floor)}. Look for ${spot.id} ${room}.`;
 }

@@ -26,9 +26,9 @@ const loadNav = async () => {
   const nav = await load();
   const { world } = state;
   if (rooms.known !== nav.numbers) {
-    rooms.known = nav.numbers;
-    // Whoever has typed a room already sees it now.
-    if (nav.numbers.size) refresh();
+    Object.assign(rooms, { known: nav.numbers, read: true });
+    // Whoever has typed a room already sees now whether we know it.
+    refresh();
   }
   if (world) {
     // Rooms come later than the paths. With them a way from inside keeps to its floor and goes round the walls.

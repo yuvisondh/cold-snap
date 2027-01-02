@@ -140,9 +140,12 @@ test("without a known door the card says in few words where the way ends, sheet 
 test("a room that we do not know is no title: the card is that of its building, and says so", async () => {
   const { route, panel, sheet, said } = await ways("ICT", false, "8801");
   expect(route.steps.at(-1)!.text).not.toContain("8801");
-  expect(panel).toMatch(/^Information and Communication Technology\d+ minRoom 8801 not found\./);
-  expect(said).toMatch(/^Information and Communication Technology\. Room 8801 not found\. \d+ min/);
+  expect(panel).toMatch(/^Information and Communication Technology\d+ minRoom 8801 is not mapped\./);
+  expect(said).toMatch(/^Information and Communication Technology\. Room 8801 is not mapped\. \d+ min/);
   for (const words of [panel, sheet, said]) expect(words).not.toMatch(/ICT 8801|The way ends/);
+  // The sheet has a Go of its own.
+  expect(sheet.indexOf("Room 8801 is not mapped.")).toBeLessThan(sheet.indexOf("Go"));
+  expect(sheet).toContain("Room 8801 is not mapped.");
 });
 
 test("while the way out of a room is looked for, card and sheet say so, and who asks in between only makes it begin again", async () => {
@@ -315,7 +318,7 @@ async function arrive(room: string | null) {
 }
 
 test("at the building of a room that nobody knows it says so until somebody walks on or closes it", async () => {
-  const words = "You are at Information and Communication Technology. Room 9904 is not on the map yet.";
+  const words = "You are at Information and Communication Technology. Room 9904 is not mapped.";
   const first = await arrive("9904");
   expect([first.said, first.at, first.later]).toEqual([words, words, words]);
   first.player.speed = 1.4;

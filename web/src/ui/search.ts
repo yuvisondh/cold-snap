@@ -24,11 +24,11 @@ export const spotById = (id: string): Spot | undefined => SPOTS.find((s) => s.id
 /** The letters people know a building by, such as "ICT". The station has none. */
 export const letters = (name: string): string => SPOTS.find((s) => s.name === name && s !== STATION)?.id ?? name;
 
-/** The rooms whose way is known, by building and number, as "ICT 9901". guide.ts puts them here with the walking graph, which may have none. */
-export const rooms = { known: new Map() as Nav["numbers"] };
+/** The rooms whose way is known, by building and number, as "ICT 9901". guide.ts puts them here with the walking graph, which may have none, and has `read` it then. */
+export const rooms = { known: new Map() as Nav["numbers"], read: false };
 export const roomAt = (spot: Spot, room: string | null) => rooms.known.get(`${spot.id} ${room}`);
-/** Whether somebody asks for a room that is not among those we know. Where none is known at all, nobody can tell. */
-export const missing = (spot: Spot, room: string | null): boolean => room !== null && rooms.known.size > 0 && !roomAt(spot, room);
+/** Whether somebody asks for a room that is not among those we know. Before the graph is here, nobody can tell. */
+export const missing = (spot: Spot, room: string | null): boolean => room !== null && rooms.read && !roomAt(spot, room);
 /** Seconds within which somebody is there: anywhere at a building, but at a room only before its door. */
 export const nearTo = (goal: string): number => (rooms.known.has(goal) ? 2 : 20);
 /** What a way leads to: the room, or its building as long as nobody knows where the room is. */

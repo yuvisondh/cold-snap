@@ -27,8 +27,8 @@ const ramped: Route = { ...doubtful, ramp: 11.5 };
 const unchecked: Route = { ...doubtful, unchecked: true }, fullest: Route = { ...unchecked, doorstep: true };
 
 /** Invented rooms: with a door, in the basement, and with a door that nobody has on the map. */
-const know = () => { rooms.known = new Map([["ICT 9901", { floor: "1" }], ["ICT 9902", { floor: "B1" }], ["ICT 9903", { floor: "1", door: false }]]); };
-afterEach(() => { rooms.known = new Map(); });
+const know = () => { rooms.known = new Map([["ICT 9901", { floor: "1" }], ["ICT 9902", { floor: "B1" }], ["ICT 9903", { floor: "1", door: false }]]); rooms.read = true; };
+afterEach(() => { rooms.known = new Map(); rooms.read = false; });
 const chosen = (room: string, route: Route, longer = 0) => { know(); return faces.place({ spot: ict, room, seconds: 360, route, longer, go: nothing, more: nothing }); };
 
 /** Every state of the table in the brief, at its fullest. */
@@ -94,18 +94,23 @@ test("search shows six places at most, each with a name and room for the minutes
 test("search shows one name for a place, the one people know", () => {
   const shown = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).children.map((line) => (line as Tag).children.map((c) => c.textContent).join(" ").trim());
   expect(shown("library")).toEqual(["TFDL Taylor Family Digital Library", "HNSC MacKimmie Library"]);
-  expect(shown("ict 121")).toEqual(["ICT Room 121"]);
+  expect(shown("ict 121")).toEqual([`ICT${ict.name}`]);
   expect(shown("tower")[0]).toBe("EDT Education Tower");
   // Both halls are known as Mac Hall, so their own names tell them apart.
   expect(shown("mac hall")).toEqual(expect.arrayContaining(["MH MacEwan Hall", "MSC MacEwan Student Centre"]));
 });
 
-test("a way to a room says that it ends at the building", () => {
-  const card = (room: string | null) => (faces.place({ spot: ict, room, seconds: 360, route: doubtful, go: nothing, more: nothing }) as unknown as Tag).textContent;
-  expect(card("121")).toContain("The way ends at the building.");
-  expect(card(null)).not.toContain("building");
-  expect(faces.told(ict, "121", doubtful)).toMatch(/Technology, 121\. .*The way ends at the building\./);
-  expect(faces.told(ict, null, doubtful)).toMatch(/Technology\. (?!.*building)/);
+test("a room that we do not know is never a title, on a map without any room either: list, card and voice say so in the same words", () => {
+  const card = (room: string | null, missing: string | null) => (faces.place({ spot: ict, room, missing, seconds: 360, route: null, go: nothing, more: nothing }) as unknown as Tag).textContent;
+  const list = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).textContent;
+  // As long as the rooms are not here, nobody can tell.
+  expect([list("ict 9999"), card("9999", null)]).toEqual([`ICT${ict.name}`, `${ict.name}6 minGoMore`]);
+  rooms.read = true;
+  expect(list("ict 9999")).toBe(`Room 9999 is not mapped.ICT${ict.name}`);
+  expect(card(null, "9999")).toBe(`${ict.name}6 minRoom 9999 is not mapped.GoMore`);
+  expect(faces.heard(search("ict 9999"))).toBe(`Room 9999 is not mapped. First: ${ict.name}`);
+  // It may well exist.
+  for (const words of [list("ict 9999"), card(null, "9999"), faces.there(ict, "9999")]) expect(words).not.toMatch(/not found|no such|exist/i);
 });
 
 test("a known room shows its number, building and floor, and the list says once that some are missing", () => {
@@ -114,8 +119,8 @@ test("a known room shows its number, building and floor, and the list says once 
   const open = "Still in development. Some rooms are missing.";
   expect(list("ict 9901")).toBe(`ICT 9901${ict.name}, floor 1${open}`);
   expect(list("ict9902")).toContain(`${ict.name}, basement`);
-  expect(list("ict 8801")).toBe(`Room 8801 not found.ICT${ict.name}${open}`);
-  expect(["ict 9901", "ict 8801", "ict", "zzzz"].map((typed) => faces.heard(search(typed)))).toEqual(["1 found. First: ICT 9901", `Room 8801 not found. First: ${ict.name}`, `1 found. First: ${ict.name}`, "Nothing found"]);
+  expect(list("ict 8801")).toBe(`Room 8801 is not mapped.ICT${ict.name}${open}`);
+  expect(["ict 9901", "ict 8801", "ict", "zzzz"].map((typed) => faces.heard(search(typed)))).toEqual(["1 found. First: ICT 9901", `Room 8801 is not mapped. First: ${ict.name}`, `1 found. First: ${ict.name}`, "Nothing found"]);
   // A place without a number is as it was.
   expect(list("ict")).toBe(`ICT${ict.name}`);
 });
@@ -130,7 +135,7 @@ test("the way to a known room ends at its door, and without one the card says wh
   expect(faces.told(ict, "9901", doubtful)).toMatch(/, 9901, floor 1\. (?!.*The way ends)/);
   expect(faces.told(ict, "9903", doubtful)).toContain("This door is not on the map yet. The way ends on floor 1.");
   expect([faces.there(ict, "9901"), faces.there(ict, "9902"), faces.there(ict, "9903")]).toEqual(["You are at ICT 9901.", "You are at ICT 9902.", "You are on floor 1. Look for ICT 9903."]);
-  expect(faces.there(ict, "121")).toBe(`You are at ${ict.name}. Room 121 is not on the map yet.`);
+  expect(faces.there(ict, "121")).toBe(`You are at ${ict.name}. Room 121 is not mapped.`);
   expect(faces.there(ict, null)).toBe(`You have arrived at ${ict.name}`);
 });
 
