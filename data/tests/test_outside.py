@@ -52,3 +52,11 @@ def test_no_floor_reaches_out_of_the_citys_outline():
             if g.area > CRUMB and high + p["h"] > ground(spot.x, spot.y) + 0.5:
                 found.append((p["place"], p["kind"], round(low, 2), round(spot.x, 1), round(spot.y, 1), round(g.area, 2)))
     assert not found
+
+
+def test_the_windows_at_the_planted_corner_of_science_theatres_stay_behind_its_wall():
+    """The model's wall stands up to 0.19 m inside the City's line there and a window frame reaches 0.18 m out of the room."""
+    wall = LineString([(145.7, -223.37), (149.14, -224.45)])
+    near = [shape(p["rings"]).distance(wall) for p in PLAN["pieces"] if p["place"] == "ST" and ends(p)[0] < 0 and shape(p["rings"]).distance(wall) < 1]
+    assert near
+    assert min(near) > 0.37
