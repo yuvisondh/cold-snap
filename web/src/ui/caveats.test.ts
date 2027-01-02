@@ -5,16 +5,16 @@ import type { Face } from "./screen";
 import { STATION, spotById } from "./search";
 import { fakePage, Tag } from "./page.testkit";
 
-/** What the guide shows and says, instead of a screen. `passing` is what the moment brings to somebody on the way. */
-const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknown, key: "", said: "", trouble: "" }));
+/** What the guide shows and says, instead of a screen. `passing` is what the moment brings to somebody on the way, `held` what they opened themselves. */
+const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknown, held: null as unknown, key: "", said: "", trouble: "" }));
 vi.mock("./screen", () => ({
   map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; void import("./voice").then(({ say }) => say(text)); },
   reshape: (change: () => void) => change(), refresh: () => (shown.face as Face | null)?.refresh?.(), showRoute: () => {},
-  close: () => {}, sheet: () => {}, trouble: (text: string) => { shown.trouble = text; }, view: () => {}, inWorld: () => true, inMap: () => false, inStart: () => false, explore: () => {}, opened: () => null, moved: () => {},
+  close: () => {}, sheet: () => {}, trouble: (text: string) => { shown.trouble = text; }, view: () => {}, inWorld: () => true, inMap: () => false, inStart: () => false, explore: () => {}, opened: () => shown.held, pauseFace: () => null, moved: () => {},
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
 }));
-vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
-vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], vehiclesAt: () => [], watchLive: () => {} }));
+vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" }, state: "typical", source: "", at: 0 }) }));
+vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], vehiclesAt: () => [], watchLive: () => {}, alertsNow: () => [], liveAge: () => null, stops: [], validTo: "2099-01-01" }));
 const paths: PathsFile = JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8"));
 // The map has hardly any steps at doors. Here the Grounds Building has one at every door.
 for (const door of paths.places.GR!.entrances) door.step = 8;
@@ -320,7 +320,7 @@ test("somebody has arrived at a room before its door and on its floor, and who w
   guide.clearRoute();
 });
 
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); shown.held = null; });
 
 /** What a screen reader takes up from a box: words that stand in it for half a second. */
 function listen(box: unknown): string[] {
@@ -442,6 +442,42 @@ test("after Go the two buttons are there at once, leave when somebody sets off, 
   player.speed = 1.4;
   expect(await shows(200)).not.toMatch(/Walk me|Stop|Steps/);
   guide.walker.walking = () => false;
+  state.world = null;
+  guide.clearRoute();
+  vi.clearAllTimers();
+});
+
+test("whatever somebody opens on the way stays as it is, while the card below it goes on counting", async () => {
+  vi.useFakeTimers();
+  Object.assign(document, { hidden: false, body: { dataset: {} }, getElementById: () => ({ addEventListener: () => {} }) });
+  vi.stubGlobal("window", globalThis);
+  const guide = await import("./guide"), { startAmbient } = await import("./ambient"), { state } = await import("./state"), { DAYS } = await import("./sky");
+  const sheets: Record<string, () => Face | Promise<Face>> = {
+    place: async () => (await import("./sheets/place")).placeSheet(spotById("GS")!),
+    weather: async () => (await import("./sheets/weather")).weatherFace(),
+    trains: async () => (await import("./sheets/trains")).trainsSheet(),
+    settings: async () => (await import("./sheets/settings")).settingsSheet(),
+    controls: async () => (await import("./sheets/controls")).controlsFace(),
+    classes: async () => (await import("./classes/sheet")).classesSheet(),
+  };
+  state.world = { weather: Object.values(DAYS)[0]!.weather, settings: {}, player: { x: 340, y: 0, z: -240, speed: 0 }, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
+  state.from = "here";
+  let left = 500;
+  Object.assign(guide.walker, { walking: () => false, progress: () => ({ along: 0, left, secondsLeft: left, step: 0, offRoute: false, arrived: false, next: { metres: left } }) });
+  await guide.choose(spotById("GS")!);
+  guide.startGuide();
+  startAmbient();
+  for (const [name, make] of Object.entries(sheets)) {
+    left = 500;
+    shown.held = await make();
+    const before = text(shown.held);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(text(shown.passing), name).toContain("500 m");
+    left = 300;
+    await vi.advanceTimersByTimeAsync(300);
+    expect([name, text(shown.held)]).toEqual([name, before]);
+    expect(text(shown.passing), name).toContain("300 m");
+  }
   state.world = null;
   guide.clearRoute();
   vi.clearAllTimers();

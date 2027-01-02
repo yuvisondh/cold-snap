@@ -64,7 +64,7 @@
 .hints button { min-width: 2.75rem; height: 2.75rem; padding: 0 0.8rem; margin-left: -0.4rem; border-radius: 4px; text-align: center; font-weight: 600; color: var(--gold); }
 #ui:is([data-view="map"], [data-view="start"], [data-moved]:not([data-face="paused"]), [data-face="controls"]) .hints { opacity: 0; visibility: hidden; }
 /* Whoever opens one of these reads it. They can reach down to the keys, so the keys step back. */
-#ui:is([data-face="search"], [data-face="way"], [data-face="weather"], [data-face="settings"], [data-face="trains"])[data-away="false"] .hints { opacity: 0; visibility: hidden; transition-duration: 0.2s; }
+#ui:is([data-face="search"], [data-face="route"], [data-face="weather"], [data-face="settings"], [data-face="trains"])[data-away="false"] .hints { opacity: 0; visibility: hidden; transition-duration: 0.2s; }
 
 /* ---- The first page: the campus from above, its name and two ways in ---- */
 .greet { position: absolute; inset: 0; z-index: 0; overflow: clip; background: var(--night); transition: opacity 1.2s ease-in-out, visibility 1.2s; }
@@ -416,7 +416,7 @@ body:is([data-thumbs="resting"], [data-thumbs="away"]) .pad-button:not(:focus-vi
 body .pad-button:focus-visible { outline-color: var(--gold); }
 /* Thumbs steer the campus, so their ring and buttons rest while the map or, on a narrow screen, a longer panel is open. */
 body:is([data-view="map"], [data-view="start"]) :is(.pad-ring, .pad-button) { display: none; }
-@media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui:is([data-face="search"], [data-face="way"])[data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
+@media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui[data-face="search"][data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
 @media (max-width: 19.99em) { body:has(#ui[data-away="false"]) :is(.pad-ring, .pad-button) { display: none; } }
 /* "Run" and "Jump" stand at the right edge, where the search, the weather and the sound open: on a phone on its side they lay over what a thumb taps. */
 body:has(#ui[data-away="false"] #surface[data-side="right"]) .pad-button { display: none; }
