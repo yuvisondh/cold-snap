@@ -47,7 +47,9 @@ const FITS = 31;
 export function soon(route: Route, index: number): Soon | null {
   const { glyph, words, name } = cueOf(route, index), ahead = words === "Ahead";
   if (ahead && (!name || /^Keep going/.test(route.steps[index]!.text))) return null;
-  const does = ahead ? "" : words.toLowerCase();
+  // "Then floor 8" would not say how one gets there.
+  const ride = /^Take the elevator (?:(?:up|down) (to (?:the basement|floor \w+))|((?:up|down) \d+ floors?))/.exec(route.steps[index]!.text);
+  const does = ahead ? "" : ride ? `elevator ${ride[1] ?? ride[2]}` : words.toLowerCase();
   if (!name) return { words: does, name };
   const before = glyph === "enter" || ahead ? does : `${does} to`;
   return `${before} ${name}`.trim().length <= FITS ? { words: before, name } : { words: ahead ? "the next building" : glyph === "enter" ? "go inside" : does, name: null };

@@ -44,6 +44,9 @@ test("what comes next is said by its full name where the line has room for it, a
   expect(line("Keep going through Science B")).toBeNull();
   expect(line("Walk 30 m north along the path")).toBeNull();
   expect([line("Turn left and walk 30 m along the path"), line("Take the stairs down"), line("Take the elevator")]).toEqual(["left", "stairs down", "elevator"]);
+  // "Then floor 8" does not say how one gets there.
+  expect(["up to floor 8", "down to the basement", "up 3 floors", "down 1 floor", "up to floor 10 to ICT 9901"].map((where) => line(`Take the elevator ${where}`)))
+    .toEqual(["elevator to floor 8", "elevator to the basement", "elevator up 3 floors", "elevator down 1 floor", "elevator to floor 10"]);
 });
 
 test("an elevator to a known floor says its name", () => {
