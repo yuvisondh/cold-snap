@@ -416,7 +416,7 @@ body:is([data-thumbs="resting"], [data-thumbs="away"]) .pad-button:not(:focus-vi
 body .pad-button:focus-visible { outline-color: var(--gold); }
 /* Thumbs steer the campus, so their ring and buttons rest while the map or, on a narrow screen, a longer panel is open. */
 body:is([data-view="map"], [data-view="start"]) :is(.pad-ring, .pad-button) { display: none; }
-@media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui:is([data-face="search"], [data-face="way"])[data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
+@media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui[data-face="search"][data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
 @media (max-width: 19.99em) { body:has(#ui[data-away="false"]) :is(.pad-ring, .pad-button) { display: none; } }
 /* "Run" and "Jump" stand at the right edge, where the search, the weather and the sound open: on a phone on its side they lay over what a thumb taps. */
 body:has(#ui[data-away="false"] #surface[data-side="right"]) .pad-button { display: none; }
