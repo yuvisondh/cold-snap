@@ -34,6 +34,9 @@ export function liftDoors(plan: Plan): LiftDoor[] {
           if (away < 3.4) found.push({ lift, x: px, y, z: pz, ax: -uz, az: ux, wall, at, away });
         }
       });
+      // The ways end where the map has the lift. Doors further off than somebody steps up to would stay shut there.
+      const near = found.filter((d) => d.away < CLOSE);
+      if (near.length) return near;
       return found.length ? found : [{ lift, x, y, z, ax, az, wall: -1, at: 0, away: 3.4 }];
     });
     let best: LiftDoor[] = [];

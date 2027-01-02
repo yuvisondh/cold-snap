@@ -185,6 +185,12 @@ test("lifts take people to every floor and let them walk away", () => {
   }
 });
 
+test("a lift comes on every floor to whoever stands where the ways end at it", () => {
+  const doors = liftDoors(plan);
+  const wrong = plan.lifts.flatMap(({ place, x, z, stops }) => stops.filter((y) => !new Lifts(plan, floors, doors).update(WAIT + 0.1, { x, y, z, indoors: true })).map((y) => `${place} at ${x}, ${y}, ${z}`));
+  expect(wrong).toEqual([]);
+});
+
 test("no lift ride moves anyone further aside than 1.6 m", () => {
   const doors = liftDoors(plan);
   const wrong: string[] = [];
