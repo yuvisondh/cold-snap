@@ -295,8 +295,8 @@ function fly(world: World): void {
   };
   step();
 }
-/** How many pictures the light needs to be complete after a jump of the hour, and how long that may take on a slow machine. */
-const SETTLES = 16, PATIENCE = 900;
+/** How many more pictures it takes until the edges are smooth in a light that is complete, and how long all that may take on a slow machine. */
+const SMOOTH = 4, PATIENCE = 900;
 let changes = 0;
 /**
  * Between the first page and the campus the light and the view change at once, below the last picture that was seen. When the
@@ -309,14 +309,15 @@ function change(world: World): void {
     if (mine !== changes) return;
     const on = inWorld();
     greet.cover(on ? document.getElementById("view") as HTMLCanvasElement : null);
+    world.covered = true;
     world.evening = lightOf(on ? "world" : "start", world.tier, seasonOf(outside(), now()));
     if (on) fly(world);
     else world.opening!.share = 1;
-    let left = SETTLES;
+    let left = SMOOTH;
     const wait = () => {
       if (mine !== changes) return;
-      if (left-- > 0 && performance.now() - asked < PATIENCE) requestAnimationFrame(wait);
-      else greet.uncover();
+      if ((world.settling || left-- > 0) && performance.now() - asked < PATIENCE) requestAnimationFrame(wait);
+      else world.covered = false, greet.uncover();
     };
     requestAnimationFrame(wait);
   });
