@@ -597,11 +597,15 @@ export class Walker {
   /**
    * The floor of the room under the feet, or null outside one. Somebody who jumps down a staircase or stands on a bin is further
    * above the floor than `floorAt` looks, and still inside: without this the walls would let them through until they land.
+   * But who jumps out of a door, over a basement that reaches out below the ground, is outside. Below a roof it is the well of a staircase.
    */
   private roomBelow(x: number, z: number, y: number): number | null {
-    let floor = this.footing.floorAt(x, z, y);
-    if ((!this.grounded || this.raised) && this.obstacles.indoors) for (let i = 1; floor === null && i <= LEVELS; i++) floor = this.footing.floorAt(x, z, y - i * 1.3);
-    return floor;
+    const { floorAt, heightAt, coveredAt } = this.footing;
+    let floor = floorAt(x, z, y);
+    if (floor !== null || (this.grounded && !this.raised) || !this.obstacles.indoors) return floor;
+    for (let i = 1; floor === null && i <= LEVELS; i++) floor = floorAt(x, z, y - i * 1.3);
+    const ground = heightAt(x, z);
+    return floor !== null && floor < ground && ground < y + PERSON.step && coveredAt?.(x, y, z) === false ? null : floor;
   }
 
   /** What the feet come to stand on: the floor of the room or the ground, or something on it, at most `depth` below them. */

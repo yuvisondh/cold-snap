@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { Edge, heightOf } from "../interiors/plan";
 import { floors, heightAt, plan, site, walls } from "./site.testkit";
 import { nav, places, roofs } from "./walkers.testkit";
-import { PACE, STAND, type Walker } from "./walker";
+import { PACE, PERSON, STAND, type Walker } from "./walker";
 
 /** Indoor walls stop people wherever they come from: outdoors, a door, a staircase, or a jump on the map. */
 
@@ -126,6 +126,30 @@ test("a door lets people in and out at any angle, and nobody through the wall be
   expect(inside).toBeGreaterThan(1000);
   expect(through).toEqual([]);
   expect(locked).toEqual([]);
+}, 120_000);
+
+test("whoever jumps on the way out of a door comes down on the ground before it, not in a basement below", async () => {
+  const { walker } = await site(0);
+  const sunk: string[] = [];
+  let runs = 0;
+  for (const [n, d] of plan.doors.entries()) {
+    if (floors.floorAt(d.x + d.ax * 1.6, d.z + d.az * 1.6, d.y + 0.2) !== null) continue;
+    for (const back of [1, 1.6, 2.2]) for (const pace of [0, 1, 2] as const) for (const slant of [-16, 0, 16]) {
+      const [x, z] = [d.x - d.ax * back, d.z - d.az * back];
+      walker.place(x, z, 0, d.y);
+      if (!walker.indoors || Math.hypot(walker.x - x, walker.z - z) > 0.3) continue;
+      runs++;
+      let low = Infinity;
+      for (let t = 0; t < 110; t++) {
+        walker.step({ angle: (byteOf(d.ax, d.az) + slant) & 255, push: 15, pace, jump: t % 48 === 0 }, FULL);
+        low = Math.min(low, walker.y - Math.min(heightAt(walker.x, walker.z), d.y));
+      }
+      if (low < -PERSON.step) sunk.push(`${d.place} ${n}: ${low.toFixed(1)} m`);
+    }
+  }
+  if (process.env.TELL) console.log(`JUMPS out of doors: ${runs}, sunk ${sunk.length}`);
+  expect(runs).toBeGreaterThan(2000);
+  expect(sunk).toEqual([]);
 }, 120_000);
 
 test("somebody put down before the rooms have loaded stands in the room afterwards", async () => {
