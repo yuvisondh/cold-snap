@@ -374,6 +374,44 @@ test("after Go the two buttons are there at once, leave when somebody sets off, 
   vi.clearAllTimers();
 });
 
+test("the arrow stays until somebody stands before the stairs or the lift, and points to them, not to where the way goes from there", async () => {
+  vi.useFakeTimers();
+  Object.assign(document, { hidden: false, body: { dataset: {} }, getElementById: () => ({ addEventListener: () => {} }) });
+  vi.stubGlobal("window", globalThis);
+  const guide = await import("./guide"), { startAmbient } = await import("./ambient"), { state } = await import("./state"), { routeProgress } = await import("../player/route");
+  const player = { x: 0, y: 0, z: 0, speed: 1.4, indoors: true };
+  state.world = { player, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
+  state.from = "here";
+  await guide.choose(spotById("GS")!);
+  // Ten metres east, then ten south to the foot of a flight that goes back north.
+  const step = (kind: "indoor" | "stairs", said: string, seconds: number, ...points: number[][]) => ({ kind, text: said, metres: 10, seconds, points: points.map(([x, z, y = 0]) => ({ x: x!, y, z: z! })) });
+  const way = (last: ReturnType<typeof step>) => ({ metres: 30, seconds: 60, indoorShare: 1, steps: [step("indoor", "Go through Science B", 20, [0, 0], [10, 0], [10, 10]), last] });
+  const arrow = () => (shown.passing as Face).body.querySelector(".steer") as unknown as Tag | null;
+  const points = async (x: number, z: number) => { Object.assign(player, { x, z }); await vi.advanceTimersByTimeAsync(300); return { says: text(shown.passing), turned: Number.parseFloat(String(arrow()?.style.rotate)), there: !!arrow() && arrow()!.style.display !== "none" }; };
+  Object.assign(guide.walker, { walking: () => false, progress: (x: number, z: number) => routeProgress(state.route!, x, z) });
+  for (const [last, rides, words] of [
+    [step("stairs", "Take the stairs down", 10, [10, 10], [10, 0, -4]), [], "Stairs down"],
+    [step("indoor", "Take the elevator down 1 floor", 60, [10, 10], [10, 11, -4], [10, 31, -4]), [{ step: 1, x: 10, z: 11, from: 0, to: -4 }], "Elevatordown 1 floor"],
+  ] as const) {
+    Object.assign(player, { x: 0, z: 0, speed: 1.4 });
+    guide.walker.followFloor = () => [...rides];
+    await guide.plan();
+    state.route = way(last) as never;
+    guide.startGuide();
+    startAmbient();
+    for (const x of [1, 2, 3]) await points(x, 0);
+    const near = await points(10, 6.5), straight = guide.turnTo({ x: 10, z: 10 });
+    expect(near.says).toContain(words);
+    expect([near.there, near.turned]).toEqual([true, expect.closeTo(straight, -1)]);
+    const foot = await points(10, 8.5);
+    expect([foot.says.includes(words), foot.there]).toEqual([true, false]);
+    vi.clearAllTimers();
+  }
+  guide.walker.followFloor = () => [];
+  state.world = null;
+  guide.clearRoute();
+});
+
 /** Somebody sets off, loses the way and gets another one. Answers what shows before that, after it, and once they have walked on. */
 async function stray(stepFree: boolean, turn = 100) {
   vi.useFakeTimers();

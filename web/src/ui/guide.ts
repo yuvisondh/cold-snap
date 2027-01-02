@@ -375,7 +375,8 @@ export function follow(seconds: number): Where | "arrived" | null {
   return {
     ride, reach, lost, secondsLeft: at.secondsLeft,
     cue: soon ? at.step + 1 : just ? at.step : null, next: at.next ? at.step + 1 : null, metres: back ? away(back) : just && !soon ? 0 : left,
-    ahead: back ?? pointAt(route, at.along + 8),
+    // No further than the next turn, door or lift: behind it the way may come back.
+    ahead: back ?? (ride && at.step >= ride.step ? route.steps[ride.step]!.points[0]! : pointAt(route, at.along + Math.min(8, Math.max(1, left)))),
   };
 }
 

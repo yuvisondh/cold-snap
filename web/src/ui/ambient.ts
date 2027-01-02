@@ -173,7 +173,7 @@ function show(moment: Moment, where: Where | null): void {
       const words = rideWords(ride!.from, ride!.to, ride!.floor);
       return put(`ride ${ride!.step}`, () => {
         say(`Take the elevator ${words}`);
-        return { name: "cue", body: trip(faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^(up|down) to (the )?/, "").replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask), newHints()) };
+        return { name: "cue", body: trip(faces.cue({ glyph: "lift", words: "Elevator", to: words, name: null, metres: reach }, ask), newHints()) };
       });
     }
     case "cue": {
@@ -215,7 +215,12 @@ function steer({ ahead: to, secondsLeft, metres: far, ride, reach }: Where): voi
   for (const face of [current, opened()]) {
     if (!face || !/^(way|cue|pause|lost)$/.test(face.name)) continue;
     const left = ride && face.name === "cue" ? reach : far;
-    if (face.name !== "cue") face.body.querySelector<SVGElement>(".steer")!.style.rotate = `${turnTo(to)}deg`;
+    const arrow = face.body.querySelector<SVGElement>(".steer");
+    if (arrow) {
+      arrow.style.rotate = `${turnTo(to)}deg`;
+      // Whoever stands before the stairs or the lift sees where they are.
+      arrow.style.display = face.name === "cue" && left < 3 ? "none" : "";
+    }
     setText(face.body.querySelector(".figure")!, face.name === "cue" && left < 3 ? "" : metres(left));
     setText(face.body.querySelector(".time")!, walk(secondsLeft, nearTo(goalOf(state.to!, state.room))));
   }

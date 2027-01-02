@@ -165,8 +165,9 @@ export const paused = ({ on, start, settings }: { on: Run; start: Run | null; se
 
 /* ---- On the way ---- */
 
-const steer = (glyph: Icon) => {
-  const arrow = icon(glyph);
+/** An arrow that ambient.ts turns to where the way goes. */
+const steer = () => {
+  const arrow = icon("arrow");
   arrow.classList.add("steer");
   return arrow;
 };
@@ -178,15 +179,15 @@ const opens = () => {
   return sign;
 };
 
-/** The next turn, door or stair. A tap on it asks what else there is to do. */
-export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
+/** The next turn, door or stair. A tap on it asks what else there is to do. In the campus an arrow leads to stairs and lifts: their picture does not say where they are. */
+export const cue = ({ glyph, words, to, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
   h(open ? "button" : "div", { class: "cue", ...(open && { type: "button", onclick: open }) },
-    steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
+    open && /^(stairs|lift)/.test(glyph) && steer(), icon(glyph), h("span", { class: "says" }, h("b", {}, words), to && h("span", {}, to), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
 
 /** Between turns: which way, how far, and what comes then. */
 export const way = ({ metres: far, then, open }: { metres: number; then: Soon | null; open?: Run }): HTMLElement =>
   h(open ? "button" : "div", { class: "cue way", ...(open && { type: "button", onclick: open }) },
-    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))), open && opens());
+    steer(), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))), open && opens());
 
 /** On the way: what comes next, and under it where it leads, how long that takes and a way to stop. */
 export const trip = ({ spot, room, seconds, end }: { spot: Spot; room: string | null; seconds: number; end: Run }, ...above: (HTMLElement | false)[]): HTMLElement =>
@@ -202,7 +203,7 @@ export const byHand = ({ cue: at, first, last, back, next, end }: { cue: Cue; fi
 
 /** Off the way: the arrow leads back to it, and the small map shows both. */
 export const lost = (far: number): HTMLElement =>
-  h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
+  h("div", { class: "cue" }, steer(), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
 
 /** `close` is for what stays until somebody walks on: that they are at the building, but that the map does not have the room. */
 export const arrived = (spot: Spot, room: string | null, close: Run): HTMLElement =>

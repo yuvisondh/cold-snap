@@ -52,7 +52,7 @@ const STATES: Record<string, () => unknown[]> = {
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],
   "guided, at a turn": () => [trip(faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 }, nothing))],
   "guided, at a door": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }))],
-  "guided, at an elevator": () => [trip(faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 }))],
+  "guided, at an elevator": () => [trip(faces.cue({ glyph: "lift", words: "Elevator", to: "down 1 floor", name: null, metres: 8 }, nothing))],
   "guided, between turns": () => [trip(faces.way({ metres: 65, then: { words: "bridge to", name: "Science Theatres" }, open: nothing }))],
   "guided, at a door on a new way with both hints": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.hint(doubtful))],
   "guided, at a door on a new way with every doubt there is": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.hint(fullest, 5))],
@@ -164,6 +164,15 @@ test("the line on the way shows that it can be opened, and only where a tap does
   const at = { glyph: "left", words: "Left", name: null, metres: 12 } as const;
   expect([faces.cue(at, nothing), faces.way({ metres: 65, then: null, open: nothing })].map(signs)).toEqual([1, 1]);
   expect([faces.cue(at), faces.way({ metres: 65, then: null })].map(signs)).toEqual([0, 0]);
+});
+
+test("stairs and lifts keep the arrow beside their picture, where there is a campus to point into", () => {
+  const arrows = (part: unknown) => (part as Tag).children.filter((c) => c instanceof Tag && c.className.includes("steer")).length;
+  const at = (glyph: "stairs" | "stairsDown" | "lift" | "left") => ({ glyph, words: "", name: null, metres: 12 });
+  expect((["stairs", "stairsDown", "lift"] as const).map((glyph) => arrows(faces.cue(at(glyph), nothing)))).toEqual([1, 1, 1]);
+  // A turn is an arrow itself.
+  expect(arrows(faces.cue(at("left"), nothing))).toBe(0);
+  expect(arrows(faces.cue(at("stairs")))).toBe(0);
 });
 
 test("buttons have one or two words", () => {

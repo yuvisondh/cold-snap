@@ -58,14 +58,20 @@ test("what comes next is said by its full name where the line has room for it, a
 test("an elevator to a known floor says its name", () => {
   const step = (text: string) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] });
   const route = { metres: 0, seconds: 0, indoorShare: 1, steps: ["up to floor 8", "down to floor 1", "down to the basement"].map((where) => step(`Take the elevator ${where}`)) };
-  expect(route.steps.map((_, i) => cueOf(route, i))).toMatchObject([{ glyph: "arrow", words: "Floor 8" }, { glyph: "down", words: "Floor 1" }, { glyph: "down", words: "Basement" }]);
+  expect(route.steps.map((_, i) => cueOf(route, i))).toMatchObject(["up to floor 8", "down to floor 1", "down to the basement"].map((to) => ({ glyph: "lift", words: "Elevator", to })));
 });
 
 test("an elevator says how many floors", () => {
   const step = (text: string) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] });
   const route = { metres: 0, seconds: 0, indoorShare: 1, steps: [step("Take the elevator down 1 floor"), step("Take the elevator up 2 floors to Social Sciences")] };
-  expect(cueOf(route, 0)).toMatchObject({ glyph: "down", words: "Down 1" });
-  expect(cueOf(route, 1)).toMatchObject({ glyph: "arrow", words: "Up 2" });
+  // An arrow down would say "turn back", as it does elsewhere.
+  expect(cueOf(route, 0)).toMatchObject({ glyph: "lift", words: "Elevator", to: "down 1 floor" });
+  expect(cueOf(route, 1)).toMatchObject({ glyph: "lift", words: "Elevator", to: "up 2 floors" });
+});
+
+test("the picture of stairs goes the way they go", () => {
+  const route = { metres: 0, seconds: 0, indoorShare: 1, steps: ["up", "down", "down to Science B"].map((where) => ({ kind: "stairs" as const, text: `Take the stairs ${where}`, metres: 0, seconds: 40, points: [] })) };
+  expect(route.steps.map((_, i) => cueOf(route, i))).toMatchObject([{ glyph: "stairs", words: "Stairs up" }, { glyph: "stairsDown", words: "Stairs down" }, { glyph: "stairsDown", words: "Stairs down" }]);
 });
 
 test("a steep ramp is no part of a building's name", () => {
