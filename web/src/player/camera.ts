@@ -37,6 +37,8 @@ const PULL = 14;
 const SWING = 1.2;
 /** Fastest swing and rise, radians a second. */
 const RATE = 2.4;
+/** Closer than this, in metres, the camera is in the person's head. */
+const HEAD = 0.75;
 /** Metres between two looks at the ground on the way to the camera. */
 const STEP = 0.4;
 /** Fastest move of the camera around and towards the person, all reasons together, metres a second. */
@@ -45,8 +47,9 @@ const FASTEST = 15;
 const AHEAD = 0.3;
 /** Radians to both sides where it looks for walls that the mouse could turn it into. */
 const SIDES = [0.3, 0.55, 0.8] as const;
-/** Metres it can come closer while a quick hand, 6 radians a second, turns the view by one radian. */
-const MEANWHILE = FASTEST / 6;
+/** How fast a quick hand turns the view, radians a second, and the metres it can come closer meanwhile, for each radian. */
+const QUICK = 6;
+const MEANWHILE = FASTEST / QUICK;
 
 /** Follows a person from behind, or looks through their eyes. */
 export class PersonCamera {
@@ -148,7 +151,11 @@ export class PersonCamera {
       rise = Math.max(rise, Math.min(half, full));
     }
     this.swing += clamp((swing - this.swing) * ease(dt, Math.abs(swing) > Math.abs(this.swing) ? 9 : 3), -RATE * dt, RATE * dt);
-    this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? Math.max(9, spin * 5) : 3), -RATE * dt, Math.max(RATE, spin * 2) * dt);
+    // Behind the end of a wall the room is gone from one picture to the next. Then it rises before it is in the head, faster the nearer it comes.
+    const tight = (rise: number) => this.room(pivot, this.yaw + this.swing, this.shoulder, rise, HEAD) < HEAD;
+    const late = rise > this.rise && tight(this.rise) && !tight(rise);
+    const haste = late ? Math.max(spin, QUICK / Math.max(this.reach, HEAD)) : spin;
+    this.rise += clamp((rise - this.rise) * ease(dt, rise > this.rise ? Math.max(9, haste * 5) : 3), -RATE * dt, Math.max(RATE, haste * 2) * dt);
     const aside = Math.abs(this.swing) + this.rise > 0.01;
     const room = aside ? this.room(pivot, this.yaw + this.swing, this.shoulder, this.rise) : flat;
     if (room < this.reach) this.reach = calm ? room : Math.max(room, this.reach - PULL * dt);
@@ -191,7 +198,7 @@ export class PersonCamera {
       z += (person.z + rz * sway + fz * 0.1 - z) * k;
       roll = calm ? 0 : -person.leanSide * 0.12 * k;
     }
-    this.seesPerson = this.first < 0.6 && Math.hypot(place.right, place.up, place.back) > 0.75;
+    this.seesPerson = this.first < 0.6 && Math.hypot(place.right, place.up, place.back) > HEAD;
 
     camera.position.set(x, y, z);
     // Up there it looks down a little less than it rose, to keep some of the way ahead in the picture.
