@@ -669,6 +669,7 @@ export function buildStation(heightAt: (x: number, z: number) => number, detail:
     landing(-31.8, -22.7, -44.4, -42.4, middle, 0.3);
     fence(-31.75, -44.35, -22.75, -44.35, middle, middle, 1.15);
     for (const a of [-22.75, -31.75]) fence(a, -44.35, a, -42.5, middle, middle, 1.15);
+    fence(-27.7, -42.45, -26.4, -42.45, middle, middle, 1.15); // Between the two pairs of flights.
     for (const a of [-28.6, -30.7]) flight([a, middle, -42.5], [a, UPPER, -36.6], 0.95, 16);
     for (const a of [-31.2, -27.2, -23.2]) column(a, -43.4, middle - 0.3, 0.22);
     column(-31, -35, UPPER - thick, 0.26);

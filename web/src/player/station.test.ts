@@ -86,3 +86,44 @@ test("walks from the platform up the station stairs to the bridge", async () => 
   expect(Math.hypot(end.x - walker.x, end.z - walker.z), `at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`).toBeLessThan(1.5);
   expect(walker.y).toBeCloseTo(10, 0);
 });
+
+/** Distances along the platform of the two lower and the two upper flights of the western stairs; between the pairs the landing has an open edge. */
+const LOWER = [-23.7, -25.6], HIGHER = [-28.6, -30.7];
+
+test("nobody falls off the landing half-way up the stairs to the bridge", async () => {
+  const { walker } = await onStation();
+  const fallen: string[] = [];
+  // Every 15 cm along the edge between the flights, straight at it and slantwise, at a walk, a run, and a sprint with jumps.
+  for (let a = -27.4; a < -26.6; a += 0.15) for (const turn of [-20, 0, 20]) for (const pace of [0, 1, 2] as const) {
+    const from = spot(a, -43.6);
+    walker.place(from.x, from.z, 0, 7);
+    const landing = walker.y;
+    if (landing < 6) { fallen.push(`not on the landing at ${a.toFixed(2)}`); continue; }
+    let over = false;
+    for (let t = 0; t < 120 && !over; t++) {
+      walker.step({ angle: 45 + turn, push: 15, pace, jump: pace === 2 && t % 40 === 20 }, FULL);
+      // Beside the flights and lower than their rails. Whoever slides along the railing onto the stairs walks down them as they should.
+      const [dx, dz] = [walker.x - 434.5, walker.z + 226.5], [along, across] = [0.4433 * dx + 0.8964 * dz, 0.8964 * dx - 0.4433 * dz];
+      over = across > -42.3 && along > -27.6 && along < -26.5;
+    }
+    if (over) fallen.push(`${a.toFixed(2)}, turned ${turn}, pace ${pace}: ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
+  }
+  expect(fallen).toEqual([]);
+});
+
+test("the stairs to the bridge are free on all four flights, up and down", async () => {
+  const { walker } = await onStation();
+  const stopped: string[] = [];
+  for (const low of LOWER) for (const high of HIGHER) for (const side of [-0.45, 0, 0.45]) {
+    const up = [spot(low + side, -34.2), spot(low + side, -43.3), spot(high + side, -43.3), spot(high + side, -35)];
+    for (const line of [up, [...up].reverse()]) {
+      const start = line[0]!, end = line.at(-1)!, rising = line === up;
+      walker.place(start.x, start.z, 0, rising ? undefined : 10);
+      const follow = new Follow(line);
+      let t = 0;
+      for (let input = follow.next(walker.x, walker.z); input && t < 60 * 40; input = follow.next(walker.x, walker.z), t++) walker.step(input, FULL);
+      if (Math.hypot(end.x - walker.x, end.z - walker.z) > 1.7 || (rising ? walker.y < 9.5 : walker.y > 5)) stopped.push(`${low} ${high} ${side} ${rising ? "up" : "down"}: ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
+    }
+  }
+  expect(stopped).toEqual([]);
+});
