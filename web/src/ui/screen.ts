@@ -18,7 +18,7 @@ export { say };
  * one thing at a time: what a person opened, or else what the moment calls for (ambient.ts), or else nothing.
  */
 export interface Face {
-  /** Names it for styles and checks. */
+  /** Names it for styles and checks. No two kinds share a name: a card on the way is kept up to date by it. */
   name: string;
   body: HTMLElement;
   /** A longer panel, with a heading and a way to close it. */

@@ -77,7 +77,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
   };
   refresh();
   const about = fold("About", "way", ...story.childNodes, h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), "."));
-  return { name: "way", title: known ? goalOf(spot, state.room) : spot.name, refresh, closed: letGo, body: h("div", {},
+  return { name: "route", title: known ? goalOf(spot, state.room) : spot.name, refresh, closed: letGo, body: h("div", {},
     h("div", { class: "stack" }, answer, h("div", { class: "actions" }, indoors, stepFree)),
     steps, fold("Start", "way", startMenu()), about) };
 }
