@@ -9,7 +9,7 @@ const HALF = 0.75;
 const CLOSE = 0.85;
 /** Metres in front of the doors where people come out. */
 const OUT = 1.1;
-/** Most metres a ride moves anyone sideways. */
+/** Most metres a ride moves anyone sideways, unless the doors themselves stand further apart. */
 const ASIDE = 1.4;
 
 /** Seconds from stepping up to a lift until one comes out. */
@@ -90,7 +90,7 @@ export class Lifts {
     if (next === here || this.waited < WAIT) return null;
     this.waited = 0;
     const [dx, dz] = [next.x + next.ax * OUT - person.x, next.z + next.az * OUT - person.z];
-    const share = Math.min(1, ASIDE / Math.hypot(dx, dz));
+    const share = Math.hypot(next.x - here.x, next.z - here.z) > ASIDE ? 1 : Math.min(1, ASIDE / Math.hypot(dx, dz));
     return { x: person.x + dx * share, y: next.y, z: person.z + dz * share, heading: (Math.atan2(next.ax, -next.az) * 180) / Math.PI };
   }
 }

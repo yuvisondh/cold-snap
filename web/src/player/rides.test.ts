@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
 import { liftDoors, Lifts, stopOnRoute, type LiftDoor } from "../interiors/lifts";
 import { Edge, Floors, type Plan, type Wall } from "../interiors/plan";
+import { solidsOf } from "../interiors/solids";
 import { makeNav, openGround, type PathEdge } from "../nav";
 import { hasReached } from "../nav/reached";
 import { Follow } from "./route";
 import { floors, plan, site, walls } from "./site.testkit";
-import { fronts, buildings, nav, terrain } from "./walkers.testkit";
+import { buildings, campus, fronts, nav, terrain } from "./walkers.testkit";
 import { TICK } from "./walker";
 
 /**
@@ -84,4 +85,30 @@ test.each(LIFTS)("a lift with doors %s goes to the floor of the way", (_, storey
   for (const [i, from] of doors.entries()) for (const [k, to] of doors.entries()) {
     if (i !== k) expect(stopOnRoute(floors, plan.lifts[0]!, way(4 * i + 2, 4 * k + 3).steps.flatMap((s) => s.points), from.y, doors), `from ${from.y} to ${to.y}`).toBe(to.y);
   }
+});
+
+test.each(LIFTS)("whoever is led to a lift with doors %s comes out in front of them and walks on", async (_, storey, spots) => {
+  const { plan, doors, nodes, way, floors } = house(storey, spots);
+  const { walker } = await campus({ bare: true, heightAt: () => -1, solids: solidsOf(plan), floorAt: floors.floorAt });
+  const wrong: string[] = [];
+  for (const i of doors.keys()) for (const [k, to] of doors.entries()) for (const start of [2, 3]) for (const end of [2, 3]) {
+    if (i === k) continue;
+    const [a, b] = [nodes[4 * i + start]!, nodes[4 * k + end]!];
+    const points = way(4 * i + start, 4 * k + end).steps.flatMap((s) => s.points);
+    const lifts = new Lifts(plan, floors, doors), follow = new Follow(points), told = `floor ${i} to ${k}, ${a.x} to ${b.x}`;
+    walker.place(a.x, a.z, 0, a.y);
+    let [rides, ticks, closest] = [0, 0, Infinity];
+    for (let input = follow.next(walker.x, walker.z, walker.y, walker.indoors); input && ticks < 60 * 20; input = follow.next(walker.x, walker.z, walker.y, walker.indoors), ticks++) {
+      walker.step(input, { speed: 1, sprint: true });
+      if (rides) closest = Math.min(closest, (walker.z - to.z) * to.az);
+      const out = lifts.update(TICK, walker, points);
+      if (!out) continue;
+      rides++;
+      walker.place(out.x, out.z, out.heading, out.y);
+      if (Math.abs(walker.y - to.y) > 0.3 || Math.abs(walker.x - to.x) > 0.5) wrong.push(`${told}: comes out at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
+    }
+    // Once upstairs nobody goes back to the closed doors.
+    if (rides !== 1 || closest < 0.5 || Math.hypot(walker.x - b.x, walker.z - b.z) > 1 || Math.abs(walker.y - b.y) > 0.3) wrong.push(`${told}: ${rides} rides, ${closest.toFixed(1)} m from the doors, stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)} after ${(ticks / 60).toFixed(0)} s`);
+  }
+  expect(wrong).toEqual([]);
 });
