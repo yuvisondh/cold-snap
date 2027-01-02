@@ -78,6 +78,7 @@ function beat(): void {
   const by = me && last && moving ? Math.hypot(me.x - last.x, me.z - last.z) : 0;
   walked += by;
   gone = state.following ? gone + by : 0;
+  if (!state.following) told = "";
   last = me ? { x: me.x, z: me.z } : null;
   if (by && walked > 1) moved();
   // Whoever starts to walk on the first page has chosen.
@@ -168,14 +169,8 @@ function show(moment: Moment, where: Where | null): void {
       return put(`note ${note!.until}`, () => note!.face);
     case "lost":
       return put("lost", () => { say("Off the way. Turn back"); return { name: "lost", map: true, body: trip(faces.lost(where!.metres)) }; });
-    case "ride": {
-      const { ride, reach } = where!;
-      const words = rideWords(ride!.from, ride!.to, ride!.floor);
-      return put(`ride ${ride!.step}`, () => {
-        say(`Take the elevator ${words}`);
-        return { name: "cue", body: trip(faces.cue({ glyph: "lift", words: "Elevator", to: words, name: null, metres: reach }, ask), newHints()) };
-      });
-    }
+    case "ride":
+      return put(`ride ${where!.ride!.step}`, () => ({ name: "cue", body: trip(lift(where!, ask), newHints()) }));
     case "cue": {
       if (!state.world) {
         const last = step === route!.steps.length - 1;
@@ -185,15 +180,12 @@ function show(moment: Moment, where: Where | null): void {
       }
       const next = where?.cue ?? where?.next ?? null;
       if (next === null) return put("way", () => way(where));
-      return put(`cue ${next}`, () => {
-        say(route!.steps[next]!.text);
-        return { name: "cue", body: trip(faces.cue(cueAt(next, where!.metres), ask), newHints()) };
-      });
+      return put(`cue ${next}`, () => ({ name: "cue", body: trip(turn(next, where!, ask), newHints()) }));
     }
     case "way":
       return put(`way ${where?.next}`, () => way(where));
     case "pause":
-      return put(`pause ${walker.walking()} ${where?.next}`, () => choices(where));
+      return put(`pause ${walker.walking()} ${where?.next} ${where?.cue} ${where?.ride?.step}`, () => choices(where));
     default:
       return bring("clear");
   }
@@ -201,11 +193,23 @@ function show(moment: Moment, where: Where | null): void {
 
 /** What the way holds next, over the line that is the same all along it. */
 const trip = (...above: (HTMLElement | false)[]): HTMLElement => faces.trip({ spot: state.to!, room: state.room, seconds: state.route!.seconds, end: clearRoute }, ...above);
+/** Says each thing on a way once, however often it shows. */
+let told = "";
+const tellOnce = (step: number, words: string): void => { const key = `${anew.ways} ${step} ${words}`; if (key !== told) say(words); told = key; };
+const lift = ({ ride, reach }: Where, open?: () => void): HTMLElement => {
+  const to = rideWords(ride!.from, ride!.to, ride!.floor);
+  tellOnce(ride!.step, `Take the elevator ${to}`);
+  return faces.cue({ glyph: "lift", words: "Elevator", to, name: null, metres: reach }, open);
+};
+const turn = (step: number, { metres }: Where, open?: () => void): HTMLElement => {
+  tellOnce(step, state.route!.steps[step]!.text);
+  return faces.cue(cueAt(step, metres), open);
+};
 const ahead = (where: Where | null, open?: () => void) =>
   faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(state.route!, where.next), open });
 const way = (where: Where | null): Face => ({ name: "way", body: trip(ahead(where, ask), newHints()) });
-/** What someone on the way can do besides walking on. */
-const choices = (where: Where | null): Face => ({ name: "pause", body: trip(ahead(where), newHints(), faces.choices({
+/** What someone on the way can do besides walking on, under what comes next. Before they set off that is the arrow to the way. */
+const choices = (where: Where | null): Face => ({ name: "pause", body: trip(gone < 1 || !where ? ahead(where) : where.ride ? lift(where) : where.cue !== null ? turn(where.cue, where) : ahead(where), newHints(), faces.choices({
   walking: walker.walking(), walk: walker.walkTo && (() => { walkForMe(); close(); }), more: () => void sheet("place", state.to!),
 })) });
 const ask = () => open(choices(near));
@@ -214,14 +218,15 @@ const ask = () => open(choices(near));
 function steer({ ahead: to, secondsLeft, metres: far, ride, reach }: Where): void {
   for (const face of [current, opened()]) {
     if (!face || !/^(way|cue|pause|lost)$/.test(face.name)) continue;
-    const left = ride && face.name === "cue" ? reach : far;
+    // A turn, a door or a lift has no metres once somebody stands before it.
+    const turning = face.name !== "lost" && !face.body.querySelector(".way"), left = ride && turning ? reach : far;
     const arrow = face.body.querySelector<SVGElement>(".steer");
     if (arrow) {
       arrow.style.rotate = `${turnTo(to)}deg`;
       // Whoever stands before the stairs or the lift sees where they are.
-      arrow.style.display = face.name === "cue" && left < 3 ? "none" : "";
+      arrow.style.display = turning && left < 3 ? "none" : "";
     }
-    setText(face.body.querySelector(".figure")!, face.name === "cue" && left < 3 ? "" : metres(left));
+    setText(face.body.querySelector(".figure")!, turning && left < 3 ? "" : metres(left));
     setText(face.body.querySelector(".time")!, walk(secondsLeft, nearTo(goalOf(state.to!, state.room))));
   }
 }

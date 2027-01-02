@@ -34,12 +34,12 @@ export const STILL = 2;
 export function momentOf(now: Now): Moment {
   if (now.atStart) return "clear";
   if (now.guided) {
-    // Whoever has yet to set off sees an arrow to the way, which may lie behind them, and at once that they can be walked there.
-    if (!now.gone && !now.lost && !now.byHand) return "pause";
+    // Whoever has yet to set off sees an arrow to the way, which may lie behind them, and at once that they can be walked there. So does everybody who stops, also before a turn.
+    if (!now.lost && !now.byHand && (!now.gone || now.still > STILL)) return "pause";
     if (now.ride) return "ride";
     if (now.lost) return "lost";
     if (now.turning || now.byHand) return "cue";
-    return now.still > STILL ? "pause" : "way";
+    return "way";
   }
   if (now.note) return "note";
   if (now.onMap) return "find";

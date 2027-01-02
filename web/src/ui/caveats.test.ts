@@ -408,6 +408,11 @@ test("the arrow stays until somebody stands before the stairs or the lift, and p
     expect([near.there, near.turned]).toEqual([true, expect.closeTo(straight, -1)]);
     const foot = await points(10, 8.5);
     expect([foot.says.includes(words), foot.there]).toEqual([true, false]);
+    // Whoever stops there is offered the same as anywhere else, under the picture.
+    player.speed = 0;
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(text(shown.passing)).toContain(words);
+    expect(text(shown.passing)).toContain("Steps");
     vi.clearAllTimers();
   }
   guide.walker.followFloor = () => [];

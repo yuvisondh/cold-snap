@@ -58,6 +58,7 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, at a door on a new way with every doubt there is": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.hint(fullest, 5))],
   "guided, standing still on a new way with every doubt there is": () => [trip(faces.way({ metres: 65, then: { words: "left", name: null } }), faces.hint(fullest, 5), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided, standing still on a new way with both hints": () => [trip(faces.way({ metres: 65, then: { words: "left", name: null } }), faces.hint(doubtful), faces.choices({ walking: false, walk: nothing, more: nothing }))],
+  "guided, standing still before an elevator": () => [trip(faces.cue({ glyph: "lift", words: "Elevator", to: "down to the basement", name: null, metres: 8 }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided, standing still": () => [trip(faces.way({ metres: 65, then: { words: "the next building", name: null } }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, null, nothing)],
@@ -223,7 +224,8 @@ test("being guided stays quiet until something changes", () => {
   expect(momentOf(guided)).toBe("way");
   expect(momentOf({ ...guided, turning: true })).toBe("cue");
   expect(momentOf({ ...guided, turning: true, ride: true })).toBe("ride");
-  expect(momentOf({ ...guided, still: 2.1 })).toBe("pause");
+  // Whoever stops before a turn or a lift may not know how to go on either.
+  for (const here of [{}, { turning: true }, { ride: true }]) expect(momentOf({ ...guided, still: 2.1, ...here })).toBe("pause");
   expect(momentOf({ ...guided, lost: true, turning: true })).toBe("lost");
   // Trains and notes can wait until one has arrived.
   expect(momentOf({ ...guided, stop: true, note: true })).toBe("way");
