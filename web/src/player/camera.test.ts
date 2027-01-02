@@ -56,8 +56,7 @@ test("somebody who runs into a wall stays in the picture, and the camera behind 
         const far = away(camera, walker);
         const why = view.seesPerson ? between() : "camera in the head";
         if (why) seen.hidden++, seen.where ||= `${why} at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`;
-        // The wall is still far then.
-        if (i < 40 || i % 5) continue;
+        if (i % 5) continue;
         samples.push({ far, person: { ...walker, speed: 0, heading: (view.yaw * 180) / Math.PI } as typeof walker });
       }
       // Where would it be if the person had always stood there? That takes long, so only around the moments when it is close.
