@@ -96,8 +96,23 @@ const best = (typed: string, words: string[]): number => Math.max(0, ...words.ma
 
 const CODES = new Set(ENTRIES.map((e) => e.code));
 
-/** Best matches first. A number means a room, however it is written: "ST 148", "st148", "Science Theatres room 148". */
+/** What people write round the one thing they look for. */
+const SMALL = new Set(("where wheres what whats which how is are am do does can could i im me my we you the an some any to in at on of for from near nearest closest "
+  + "get find go going have buy want need looking take show there here place somewhere please room rm").split(" "));
+
+/** Best matches first. Small words, as in "where can i get a coffee", are left out only where nothing fits with them: they can belong to a name. */
 export function search(query: string, near?: { x: number; z: number }, limit = 4): Hit[] {
+  const found = look(query, near, limit);
+  if (found.length) return found;
+  const left = fold(query).split(" ").filter((word) => !SMALL.has(word));
+  // "Room 1" alone is no place, although "Switch Station 1" is one.
+  if (!left.some((word) => /^[a-z]/.test(word))) return [];
+  // "Science A" and "Science A 148" end in a letter that counts. Before another word it is an article.
+  return look(left.filter((word, i) => word !== "a" || !/^[a-z]/.test(left[i + 1] ?? "")).join(" "), near, limit);
+}
+
+/** A number means a room, however it is written: "ST 148", "st148", "Science Theatres room 148". */
+function look(query: string, near: { x: number; z: number } | undefined, limit: number): Hit[] {
   const words = fold(query).split(" ").flatMap((word) => (CODES.has(word) ? word : word.replace(/^([a-z]{2,})(\d+[a-z]?)$/, "$1 $2").split(" "))).filter(Boolean);
   const room = words.findLast((word) => /^\d+[a-z]?$/.test(word));
   const found = find(words, near, limit);

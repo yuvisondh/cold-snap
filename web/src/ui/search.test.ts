@@ -75,8 +75,17 @@ test("a number that belongs to a name is no room", () => {
   for (const query of ["Electrical Switch Station 2", "SW68", "sw 68"]) expect(search(query)[0], query).toMatchObject({ spot: { id: "SW68" }, room: null });
 });
 
+test("small words round the one that counts do not stop a search", () => {
+  for (const thing of ["coffee", "gym", "library", "train", "scurfeild", "st 148", "Science A", "Engineering Block A 201", "Science A room 148"]) {
+    for (const ask of [`where can i get ${thing}`, `Where is the ${thing}?`, `how do I get to ${thing}`, `i am looking for a ${thing}, please`, `${thing} near me`]) {
+      expect(search(ask), ask).toEqual(search(thing));
+    }
+  }
+  expect(ids("where can i eat")).toEqual(ids("eat"));
+});
+
 test("nonsense and empty text find nothing", () => {
-  for (const query of ["", "  -- ", "zzxqw", "(((", "148", "room 148", "zzxqw 148"]) expect(search(query)).toEqual([]);
+  for (const query of ["", "  -- ", "zzxqw", "(((", "148", "room 148", "zzxqw 148", "where can i", "where is a zzxqw", "where is room 148", "room 1", "where is room 2"]) expect(search(query)).toEqual([]);
 });
 
 test("nearer places come first when the match is equal", () => {
