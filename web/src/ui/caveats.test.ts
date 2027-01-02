@@ -291,6 +291,52 @@ function listen(box: unknown): string[] {
   return heard;
 }
 
+/** Somebody is led to a building, and maybe looks for a room in it. Answers what shows at once, after half a minute of standing there, and when they walk on. */
+async function arrive(room: string | null) {
+  vi.useFakeTimers();
+  Object.assign(document, { hidden: false, body: { dataset: {} }, getElementById: () => ({ addEventListener: () => {} }) });
+  vi.stubGlobal("window", globalThis);
+  const guide = await import("./guide"), { startAmbient } = await import("./ambient"), { saved, state } = await import("./state");
+  saved.options = { indoors: null, stepFree: false };
+  const player = { x: 340, y: 0, z: -240, speed: 1.4 };
+  state.world = { player, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
+  state.from = "here";
+  guide.walker.progress = () => ({ along: 0, left: 0, secondsLeft: 0, step: 0, offRoute: false, arrived: true, next: null });
+  await guide.choose(spotById("ICT")!, room);
+  Object.assign(player, state.route!.steps.at(-1)!.points.at(-1));
+  guide.startGuide();
+  startAmbient();
+  await vi.advanceTimersByTimeAsync(1000);
+  player.speed = 0;
+  const { said } = shown, at = text(shown.passing);
+  await vi.advanceTimersByTimeAsync(30_000);
+  const later = text(shown.passing), close = (shown.passing as Face | null)?.body.querySelectorAll("button")[0];
+  return { said, at, later, player, close, now: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); return text(shown.passing); } };
+}
+
+test("at the building of a room that nobody knows it says so until somebody walks on or closes it", async () => {
+  const words = "You are at Information and Communication Technology. Room 9904 is not on the map yet.";
+  const first = await arrive("9904");
+  expect([first.said, first.at, first.later]).toEqual([words, words, words]);
+  first.player.speed = 1.4;
+  expect(await first.now(500)).toBe("");
+  vi.clearAllTimers();
+  const second = await arrive("9904");
+  expect(second.later).toBe(words);
+  (second.close as unknown as Tag).listeners.click!();
+  expect(await second.now(500)).toBe("");
+  vi.clearAllTimers();
+});
+
+test("who came for the building alone, or for a room that is known, is told so for a moment only", async () => {
+  for (const [room, words] of [[null, "ICT"], ["9902", "Look for ICT 9902"]] as const) {
+    const { at, later } = await arrive(room);
+    expect(at).toContain(words);
+    expect(later).toBe("");
+    vi.clearAllTimers();
+  }
+});
+
 /** Somebody sets off, loses the way and gets another one. Answers what shows before that, after it, and once they have walked on. */
 async function stray(stepFree: boolean, turn = 100) {
   vi.useFakeTimers();

@@ -60,9 +60,10 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, standing still on a new way with both hints": () => [trip(faces.way({ metres: 65, then: "left" }), faces.hint(doubtful), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided, standing still": () => [trip(faces.way({ metres: 65, then: "stairs down" }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
-  "arrived": () => [faces.arrived(ict, "121")],
-  "arrived at a room": () => { know(); return [faces.arrived(ict, "9901")]; },
-  "arrived where the door is not known": () => { know(); return [faces.arrived(ict, "9903")]; },
+  "arrived": () => [faces.arrived(ict, null, nothing)],
+  "arrived, looking for a room that nobody knows": () => [faces.arrived(ict, "121", nothing)],
+  "arrived at a room": () => { know(); return [faces.arrived(ict, "9901", nothing)]; },
+  "arrived where the door is not known": () => { know(); return [faces.arrived(ict, "9903", nothing)]; },
   "off the way": () => [trip(faces.lost(25))],
   "how loud": () => [faces.loudness({ level: 0.6, change: nothing }).body],
   "paused": () => [faces.paused({ on: nothing, start: nothing, settings: nothing })],
@@ -129,7 +130,8 @@ test("the way to a known room ends at its door, and without one the card says wh
   expect(faces.told(ict, "9901", doubtful)).toMatch(/, 9901, floor 1\. (?!.*The way ends)/);
   expect(faces.told(ict, "9903", doubtful)).toContain("This door is not on the map yet. The way ends on floor 1.");
   expect([faces.there(ict, "9901"), faces.there(ict, "9902"), faces.there(ict, "9903")]).toEqual(["You are at ICT 9901.", "You are at ICT 9902.", "You are on floor 1. Look for ICT 9903."]);
-  expect(faces.there(ict, "121")).toBe(`You have arrived at ${ict.name}. Look for room 121`);
+  expect(faces.there(ict, "121")).toBe(`You are at ${ict.name}. Room 121 is not on the map yet.`);
+  expect(faces.there(ict, null)).toBe(`You have arrived at ${ict.name}`);
 });
 
 test("somebody is at a building from some way off, but at a room only before its door", () => {

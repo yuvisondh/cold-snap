@@ -29,10 +29,11 @@ const openTrain = () => void choose(STATION);
 
 /* ---- Notes that leave by themselves ---- */
 
-let note: { face: Face; until: number } | null = null;
-const waiting: { face: () => Face; seconds: number }[] = [];
-function tell(face: () => Face, seconds = 3.5): void {
-  waiting.push({ face, seconds });
+/** One that `stays` is still there after its time, as long as somebody stands where they got it. */
+let note: { face: Face; until: number; stays: boolean } | null = null;
+const waiting: { face: () => Face; seconds: number; stays: boolean }[] = [];
+function tell(face: () => Face, seconds = 3.5, stays = false): void {
+  waiting.push({ face, seconds, stays });
 }
 const untell = () => { note = null; beat(); };
 /** Whether this visit has had its one offer of a faster picture. */
@@ -107,10 +108,11 @@ function beat(): void {
   wished = wish;
   const where = follow(BEAT);
   if (where === "arrived") {
-    const { to, room } = state, end = state.route?.steps.at(-1)?.points.at(-1);
+    const { to } = state, room = state.room ?? state.missing, end = state.route?.steps.at(-1)?.points.at(-1);
     clearRoute();
     if (to && end && roomAt(to, room)) state.reached = { spot: to, room: room!, end };
-    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room) }), 5); say(faces.there(to, room)); }
+    // Whoever still has to find the room by themselves may take all the time they need to read that.
+    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room, untell) }), 5, room !== null && !roomAt(to, room)); say(faces.there(to, room)); }
     return;
   }
   near = where;
@@ -122,10 +124,10 @@ function beat(): void {
   // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
   document.body.dataset.stick = walked < 3 ? "resting" : "away";
   document.body.dataset.thumbs = held && !moving ? "away" : still < 3 || walked < 3 ? "walking" : "resting";
-  if (note && note.until < Date.now()) note = state.reached = null;
+  if (note && note.until < Date.now() && !(note.stays && still > 0 && inWorld() && !state.to)) note = state.reached = null;
   if (!note && waiting.length && !held && !state.following) {
-    const { face, seconds } = waiting.shift()!;
-    note = { face: face(), until: Date.now() + seconds * 1000 };
+    const { face, seconds, stays } = waiting.shift()!;
+    note = { face: face(), until: Date.now() + seconds * 1000, stays };
   }
   const moment = momentOf({
     ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
