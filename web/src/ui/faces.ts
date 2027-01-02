@@ -1,5 +1,5 @@
 import type { Departure, Route } from "../contracts";
-import type { Cue } from "./cues";
+import type { Cue, Soon } from "./cues";
 import { h, icon, iconButton, redraw, type Icon } from "./dom";
 import { due, metres, minutes, percent, walk } from "./format";
 import { press } from "./look/parts";
@@ -177,9 +177,9 @@ export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): H
     steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)));
 
 /** Between turns: which way, how far, and what comes then. */
-export const way = ({ metres: far, then, open }: { metres: number; then: string | null; open?: Run }): HTMLElement =>
+export const way = ({ metres: far, then, open }: { metres: number; then: Soon | null; open?: Run }): HTMLElement =>
   h(open ? "button" : "div", { class: "cue way", ...(open && { type: "button", onclick: open }) },
-    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, `then ${then}`)));
+    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))));
 
 /** On the way: what comes next, and under it where it leads, how long that takes and a way to stop. */
 export const trip = ({ spot, room, seconds, end }: { spot: Spot; room: string | null; seconds: number; end: Run }, ...above: (HTMLElement | false)[]): HTMLElement =>

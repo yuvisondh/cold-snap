@@ -202,7 +202,7 @@ function show(moment: Moment, where: Where | null): void {
 /** What the way holds next, over the line that is the same all along it. */
 const trip = (...above: (HTMLElement | false)[]): HTMLElement => faces.trip({ spot: state.to!, room: state.room, seconds: state.route!.seconds, end: clearRoute }, ...above);
 const ahead = (where: Where | null, open?: () => void) =>
-  faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(cueAt(where.next)), open });
+  faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(state.route!, where.next), open });
 const way = (where: Where | null): Face => ({ name: "way", body: trip(ahead(where, ask), newHints()) });
 /** What someone on the way can do besides walking on. */
 const choices = (where: Where | null): Face => ({ name: "pause", body: trip(ahead(where), newHints(), faces.choices({

@@ -16,12 +16,34 @@ test("every step of real routes becomes a picture and at most two words", () => 
         // "Ahead" is only right for sentences that really say to go on.
         if (cue.words === "Ahead") expect(step.text).toMatch(/^(Leave .+ and )?(walk|go through|keep going|continue)/i);
         if (/^(Enter|Go into)/.test(step.text)) expect(cue.name, step.text).toBeTruthy();
-        // Every building on the way is said by its letters.
-        if (cue.glyph === "enter" && cue.name) expect(soon(cue), step.text).toMatch(/^enter ([A-Z][A-Z0-9]+|University Station)$/);
+        const next = soon(route!, k), line = next ? `${next.words} ${next.name ?? ""}`.trim() : "";
+        // "Then ahead" says nothing, and nobody new knows the letters of a building.
+        expect(line, step.text).not.toMatch(/ahead|[A-Z]{2}/);
+        if (cue.words === "Ahead") expect(next === null, step.text).toBe(/^(Leave .+ and )?(walk|keep going)/i.test(step.text));
+        if (next?.name) expect(step.text).toContain(next.name);
       }
     }
   }
   for (const word of ["Left", "Right", "Outside", "Enter", "Tunnel", "Stairs up", "Stairs down", "Elevator"]) expect(seen).toContain(word);
+});
+
+test("what comes next is said by its full name where the line has room for it, and otherwise by what one does", () => {
+  const line = (text: string) => {
+    const steps = ["Walk 90 m north along the path", text].map((text) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] })), next = soon({ metres: 0, seconds: 0, indoorShare: 1, steps }, 1);
+    return next && [next.words, next.name].filter(Boolean).join(" ");
+  };
+  expect(line("Enter Administration and go through it")).toBe("enter Administration");
+  expect(line("Go into Taylor Institute for Teaching and Learning")).toBe("go inside");
+  expect(line("Cross the indoor bridge to Social Sciences")).toBe("bridge to Social Sciences");
+  expect(line("Cross the indoor bridge to Information and Communication Technology")).toBe("bridge");
+  expect(line("Take the tunnel to Calgary Centre for Innovative Technology")).toBe("tunnel");
+  expect(line("Go through Science Theatres to ICT 9901")).toBe("Science Theatres");
+  expect(line("Continue into Science B")).toBe("Science B");
+  expect(line("Go through Information and Communication Technology")).toBe("the next building");
+  // Nothing new comes: one is in it already, or walks on.
+  expect(line("Keep going through Science B")).toBeNull();
+  expect(line("Walk 30 m north along the path")).toBeNull();
+  expect([line("Turn left and walk 30 m along the path"), line("Take the stairs down"), line("Take the elevator")]).toEqual(["left", "stairs down", "elevator"]);
 });
 
 test("an elevator to a known floor says its name", () => {

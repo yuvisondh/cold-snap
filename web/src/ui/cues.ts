@@ -1,9 +1,11 @@
 import type { Route } from "../contracts";
 import type { Icon } from "./dom";
-import { letters } from "./search";
 
 /** One instruction as a picture and a word or two. */
 export interface Cue { glyph: Icon; words: string; name: string | null; metres: number }
+
+/** What comes next, for the line under the metres. */
+export interface Soon { words: string; name: string | null }
 
 /** What nav's sentences mean at a glance. The first that fits counts. */
 const RULES: [RegExp, Icon, string][] = [
@@ -39,6 +41,14 @@ export function cueOf(route: Route, index: number, metres = 0): Cue {
   return { glyph: rule[1], words: rule[2].replace("$1", rule[0].exec(plain)![1] ?? ""), name, metres };
 }
 
-/** What comes after this stretch, in a few words: "enter ICT", "tunnel to ENA", "left". */
-export const soon = ({ glyph, words, name }: Cue): string =>
-  `${words.toLowerCase()}${!name || glyph === "arrow" ? "" : ` ${glyph === "enter" ? "" : "to "}${letters(name)}`}`;
+/** Letters that "then ..." has room for in one line: 258 px on the card of a laptop, a little more on a phone. */
+const FITS = 31;
+/** What comes after this stretch: "left", "enter Administration", "bridge to Social Sciences". Where a name is too long, what one does. Null where nothing new comes. */
+export function soon(route: Route, index: number): Soon | null {
+  const { glyph, words, name } = cueOf(route, index), ahead = words === "Ahead";
+  if (ahead && (!name || /^Keep going/.test(route.steps[index]!.text))) return null;
+  const does = ahead ? "" : words.toLowerCase();
+  if (!name) return { words: does, name };
+  const before = glyph === "enter" || ahead ? does : `${does} to`;
+  return `${before} ${name}`.trim().length <= FITS ? { words: before, name } : { words: ahead ? "the next building" : glyph === "enter" ? "go inside" : does, name: null };
+}

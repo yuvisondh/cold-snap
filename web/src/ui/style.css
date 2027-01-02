@@ -243,7 +243,7 @@
 .cue b { display: block; font: 700 1.75rem/1 var(--loud); text-transform: uppercase; }
 .cue .figure { font: 700 1.75rem/1 var(--loud); }
 .cue.way b { font-size: 2.25rem; }
-.cue span[data-name] { font-size: 0.9375rem; }
+.cue :is(span[data-name], .figure + span) { font-size: 0.9375rem; }
 #ui button.cue { width: 100%; min-height: 3.3rem; }
 .trip > .quiet { padding-top: 0.5rem; }
 .trip > .actions { padding-top: 0.7rem; }
