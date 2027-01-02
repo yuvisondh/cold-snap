@@ -187,6 +187,8 @@ export class Traffic {
     let wish = here.segment.speed * share;
     this.gap = Infinity;
     this.lead = 0;
+    /** Metres to the nearest car or bus ahead that stands or crawls. */
+    let queue = Infinity;
 
     for (let k = 0; k < car.path.length; k++) {
       const { segment, from } = car.path[k]!;
@@ -204,7 +206,9 @@ export class Traffic {
         if (other.car === car) continue;
         const distance = other.rear + ahead;
         // Level or behind: only a car whose front is past ours counts.
-        if (other.front + ahead > (other.car.id < car.id ? 0 : 0.01) && distance > -other.car.length) this.block(distance, other.car.v);
+        if (other.front + ahead <= (other.car.id < car.id ? 0 : 0.01) || distance <= -other.car.length) continue;
+        this.block(distance, other.car.v);
+        if (other.car.v < 2.5) queue = Math.min(queue, distance);
       }
       for (let i = 0; i < segment.crossings.length; i++) {
         const crossing = segment.crossings[i]!;
@@ -228,7 +232,17 @@ export class Traffic {
         const q = this.place(car, -d, this.pose);
         if (!hits(near, q.x, q.z, SIDE)) continue;
         this.block(Math.max(d - 0.6, 0), 0);
+        queue = Math.min(queue, d);
         break;
+      }
+    }
+    // Nobody waits on a crossing: without room behind whatever stands beyond it, a car stops before it.
+    if (queue < Infinity) for (let k = 0; k < car.path.length; k++) {
+      const { segment, from } = car.path[k]!;
+      if (from > car.s + sight) break;
+      for (let i = 0; i < segment.crossings.length; i++) {
+        const distance = from - car.s + segment.crossings[i]!.s - 3;
+        if (distance >= stop && distance < this.gap && queue < distance + 6 + car.length + GAP) this.block(distance, 0);
       }
     }
 
