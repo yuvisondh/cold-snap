@@ -9,7 +9,7 @@ import { Flight } from "./flight";
 import { footingOf, soundUnder, underOf } from "./footing";
 import type { Ground, JointAt } from "./legs";
 import { Roofs } from "./roofs";
-import { Follow } from "./route";
+import { Follow, isLift } from "./route";
 import { leads, lying, RING, tapped } from "./tap";
 import { body, Walk } from "./walk";
 import { STAND, Walker } from "./walker";
@@ -168,7 +168,7 @@ export async function create(world: World): Promise<Module> {
     if (ways) ways.rooms = world.indoor;
     const route = ways?.route(from, to, { preferIndoor: false, stepFree: false });
     if (!route) return straight;
-    const lift = route.steps.findIndex(({ kind, metres, seconds }) => kind === "indoor" && metres < 1 && seconds > 20);
+    const lift = route.steps.findIndex(isLift);
     return route.steps.slice(0, lift < 0 ? undefined : lift).flatMap(({ points }) => points.map(({ x, z }) => ({ x, z })));
   }
 

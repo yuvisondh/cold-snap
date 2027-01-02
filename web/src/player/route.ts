@@ -1,4 +1,4 @@
-import type { Point, Route } from "../contracts";
+import type { Point, Route, RouteStep } from "../contracts";
 import { STAND, type Input } from "./walker";
 
 export interface Progress {
@@ -93,6 +93,9 @@ interface Ride { along: number; from: number; to: number }
 const STOREY = 1.5;
 /** Metres that a lift rises at least for each metre its doors stand further on. The steepest stairs rise 0.82. */
 const STEEP = 0.88;
+
+/** Whether a step is a ride in a lift. It takes far longer than its few metres: from one door to the other, and up to a metre on both sides. */
+export const isLift = ({ kind, metres, seconds }: RouteStep): boolean => kind === "indoor" && seconds > 20 + 2 * metres;
 
 /** Whether a line goes up or down between two points as no stairs do: in a lift, whose doors may stand elsewhere on the next floor. */
 export function isRide(a: { x: number; y?: number; z: number }, b: { x: number; y?: number; z: number }): boolean {

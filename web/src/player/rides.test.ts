@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
+import { Barriers } from "../interiors/barriers";
 import { liftDoors, Lifts, stopOnRoute, type LiftDoor } from "../interiors/lifts";
 import { Edge, Floors, type Plan, type Wall } from "../interiors/plan";
 import { solidsOf } from "../interiors/solids";
 import { makeNav, openGround, type PathEdge } from "../nav";
 import { hasReached } from "../nav/reached";
 import { followFloor } from "../ui/heights";
-import { Follow } from "./route";
+import { Follow, isLift } from "./route";
 import { floors, plan, site, walls } from "./site.testkit";
 import { buildings, campus, fronts, nav, terrain } from "./walkers.testkit";
 import { TICK } from "./walker";
@@ -68,7 +69,7 @@ function house(storey: number, spots: [x: number, z: number][]) {
   const room = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
   /** The way from one end of a hall to an end of another. */
   const way = (from: number, to: number) => makeNav({ nodes, edges, places: { ST: room(from), ICT: room(to) } }).route("ST", "ICT", { preferIndoor: false, stepFree: false })!;
-  return { plan, doors, nodes, way, floors: new Floors(plan.pieces) };
+  return { plan, doors, nodes, edges, way, floors: new Floors(plan.pieces) };
 }
 
 /** Lifts with four floors: metres between the floors, and where the doors stand on each. */
@@ -113,6 +114,22 @@ test.each(LIFTS)("whoever is led to a lift with doors %s comes out in front of t
     }
     // Once upstairs nobody goes back to the closed doors.
     if (rides !== 1 || closest < 0.5 || Math.hypot(walker.x - b.x, walker.z - b.z) > 1 || Math.abs(walker.y - b.y) > 0.3) wrong.push(`${told}: ${rides} rides, ${closest.toFixed(1)} m from the doors, stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)} after ${(ticks / 60).toFixed(0)} s`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+test.each(LIFTS)("a tap on another floor leads to a lift with doors %s and not through them", (_, storey, spots) => {
+  const { plan, doors, nodes, edges, floors } = house(storey, spots);
+  const { between, near } = new Barriers(plan);
+  const nav = Object.assign(makeNav({ nodes, edges, places: {} }), { rooms: { floorAt: floors.floorAt, between, near } });
+  const wrong: string[] = [];
+  // Up to a metre from the doors is no walk of its own: it belongs to the ride.
+  for (const from of doors) for (const to of doors) for (const before of [0.5, 0.95, 4]) for (const after of [0.5, 0.95, 4]) {
+    if (from === to) continue;
+    const route = nav.route({ x: from.x, y: from.y, z: from.z + from.az * before }, { x: to.x, y: to.y, z: to.z + to.az * after }, { preferIndoor: false, stepFree: false })!;
+    const through = route.steps.slice(0, route.steps.findIndex(isLift)).flatMap((s) => s.points).some((p) => (p.z - from.z) * from.az < -0.2);
+    const rides = route.steps.filter(isLift).length;
+    if (rides !== 1 || through) wrong.push(`${from.y} to ${to.y}, from ${before} m to ${after} m: ${rides} rides${through ? ", through the doors" : ""}`);
   }
   expect(wrong).toEqual([]);
 });

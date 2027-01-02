@@ -1,6 +1,7 @@
 import { Raycaster, Vector3, type Mesh } from "three/webgpu";
 import type { Route } from "../contracts";
 import type { Indoor } from "../interiors";
+import { isLift } from "../player/route";
 import type { World } from "../world/world";
 
 const DOWN = new Vector3(0, -1, 0);
@@ -63,8 +64,8 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
     return y;
   };
   for (const [i, step] of route.steps.entries()) {
-    // A lift has no length but takes a while. It goes to the other floor that carries the next metres of the way.
-    if (step.kind === "indoor" && step.metres < 1 && step.seconds > 20 && world.indoor) {
+    // A lift goes to the other floor that carries the next metres of the way.
+    if (isLift(step) && world.indoor) {
       const from = y;
       // The graph knows the floor on which the next step begins. Only where it does not, the way itself has to tell.
       const [after] = route.steps[i + 1]?.points ?? [];
