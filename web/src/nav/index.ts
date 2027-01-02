@@ -30,6 +30,8 @@ export type Spot = string | Position;
 /** Metres per second on the flat and on stairs (along the ground). */
 const WALK = 1.35;
 const STAIRS = 0.6;
+/** Metres above the ground from which somebody outside counts as being on a bridge. */
+const BRIDGE = 2;
 /** Seconds until an elevator has come and its doors have closed, and from one stop to the next. Both are estimates. */
 export const WAIT = 30;
 const FLOOR = 4;
@@ -329,11 +331,15 @@ export class Nav {
   private closestEdge({ x, z, y }: Position, options: RouteOptions): { edge: PathEdge; distance: number; along: number } {
     // Where the rooms are known, nobody beside a wall counts as being behind it.
     const indoors = this.rooms && y !== undefined ? this.inRoom({ x, z, y }) : this.isIndoors(x, z, false);
-    let best = { edge: this.edges[0]!, distance: Infinity, along: 0 };
+    // Somebody on a bridge begins there, and not on the path that passes below it.
+    const above = !indoors && y !== undefined && !!this.ground && y - this.ground(x, z) > BRIDGE;
+    let best = { edge: this.edges[0]!, distance: Infinity, along: 0 }, least = Infinity;
     for (const edge of this.edges) {
       if (edge.on === "elevator" || edge.kind === "stairs" || (edge.in !== undefined) !== indoors || !this.usable(edge, options)) continue;
-      const found = project(lineOf(this.nodes, edge), x, z);
-      if (found.distance < best.distance) best = { edge, ...found };
+      const found = project(lineOf(this.nodes, edge), x, z), far = found.distance + (above && edge.on !== "bridge" ? 10 : 0);
+      if (far >= least) continue;
+      least = far;
+      best = { edge, ...found };
     }
     return best;
   }

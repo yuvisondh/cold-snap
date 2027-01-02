@@ -1,3 +1,4 @@
+import { BoxGeometry, Mesh } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Barriers } from "../interiors/barriers";
 import { liftDoors, Lifts, stopOnRoute, type LiftDoor } from "../interiors/lifts";
@@ -6,15 +7,13 @@ import { solidsOf } from "../interiors/solids";
 import { makeNav, openGround, type PathEdge } from "../nav";
 import { hasReached } from "../nav/reached";
 import { followFloor } from "../ui/heights";
-import { Follow, isLift } from "./route";
+import { Follow, isLift, isRide } from "./route";
 import { floors, plan, site, walls } from "./site.testkit";
+import { Walk } from "./walk";
 import { buildings, campus, fronts, nav, terrain } from "./walkers.testkit";
-import { TICK } from "./walker";
+import { STAND, TICK } from "./walker";
 
-/**
- * A lift and the height of one of its floors, and a place that the way from there leads to over that lift. Lift 11 is left out: on the
- * floor at 4.29 its doors are drawn 1.4 m from where the way ends, so nobody is taken there yet.
- */
+/** A lift and the height of one of its floors, and a place that the way from there leads to over that lift. */
 const WAYS: [lift: number, from: number, to: string][] = [[12, -1.12, "AD"], [12, 3.81, "MFH"], [5, -0.16, "MTH"], [5, 8.93, "MTH"], [9, 8.93, "AB"], [15, -1.46, "AU"], [10, 1.94, "AD"], [1, 0.85, "CC"]];
 
 test("whoever is led over a lift waits for it, rides and gets to their place", async () => {
@@ -42,6 +41,7 @@ test("whoever is led over a lift waits for it, rides and gets to their place", a
       const out = lifts.update(TICK, walker, points);
       if (!out) continue;
       rides++;
+      if (!follow.rode(out.x, out.z, out.y)) wrong.push(`lift ${lift} from ${from} to ${to}: left standing after the ride`);
       walker.place(out.x, out.z, out.heading, out.y);
     }
     if (!hasReached(to, walker.x, walker.z)) wrong.push(`lift ${lift} from ${from} to ${to}: stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
@@ -50,6 +50,48 @@ test("whoever is led over a lift waits for it, rides and gets to their place", a
   expect(wrong).toEqual([]);
   expect(rides).toBeGreaterThan(WAYS.length - 1);
 }, 60_000);
+
+test("whoever is led over any lift from any of its floors to any other is led on after the ride", async () => {
+  const { walker, obstacles, footing } = await site(0);
+  const ground = (x: number, z: number) => terrain.heightAt(x, z), doors = liftDoors(plan);
+  Object.assign(nav, { rooms: { floorAt: floors.floorAt, between: walls.between, near: walls.near }, open: openGround(buildings, ground, fronts) });
+  const player = { x: 0, y: 0, z: 0, heading: 0, speed: 0, indoors: false }, walk = new Walk({ player, paused: false, indoor: null });
+  walk.begin(walker, obstacles, footing);
+  /** Free spots in front of the doors. */
+  const spots = ({ x, y, z, ax, az }: LiftDoor) => Array.from({ length: 36 }, (_, k) => [2.4 * k, 3.5 + (k % 6) * 2] as const).map(([turn, far]) => ({ x: x + Math.sin(turn) * far, y, z: z + Math.cos(turn) * far }))
+    .filter((p) => (p.x - x) * ax + (p.z - z) * az > 0.5 && Math.abs((floors.floorAt(p.x, p.z, y) ?? 99) - y) < 0.4 && !walls.near(p.x, p.z, y, 0.5).length).slice(0, 3);
+  const at = (p: { x: number; z: number }, door: LiftDoor) => Math.hypot(p.x - door.x, p.z - door.z) < 2;
+  const wrong: string[] = [];
+  let rides = 0;
+  for (const from of doors) for (const to of doors) {
+    if (from === to || from.lift !== to.lift) continue;
+    let way: { x: number; y: number; z: number }[] | undefined;
+    for (const a of spots(from)) for (const b of spots(to)) {
+      const points = way ? [] : nav.route(a, b, { preferIndoor: true, stepFree: true }, ground)?.steps.flatMap((s) => s.points) ?? [];
+      if (points.some((p, i) => i && isRide(points[i - 1]!, p) && at(points[i - 1]!, from) && at(p, to))) way = points;
+    }
+    // The lift beside it is nearer to some halls.
+    if (!way) continue;
+    const lifts = new Lifts(plan, floors, doors), told = `lift ${from.lift} from ${from.y} to ${to.y}`;
+    walk.move({ ...way[0]!, heading: 0 });
+    walk.follow = new Follow(way);
+    let out: ReturnType<Lifts["update"]> = null;
+    for (let t = 0; walk.follow && !out && t < 60 * 60; t++) {
+      walk.update(TICK, STAND);
+      out = lifts.update(TICK, player, way);
+    }
+    if (!out) {
+      wrong.push(`${told}: no ride`);
+      continue;
+    }
+    rides++;
+    const { x, y, z } = player;
+    walk.move(out);
+    if (!walk.follow) wrong.push(`${told}: rides at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} and is left standing`);
+  }
+  expect(wrong).toEqual([]);
+  expect(rides).toBeGreaterThan(30);
+}, 120_000);
 
 /** An invented house with a hall on each floor round a closed shaft. The doors of its lift stand at x in the front of the shaft where z is 0, and in its back where it is not. Ways lead into the wall they stand in, where no floor is. */
 function house(storey: number, spots: [x: number, z: number][]) {
@@ -116,6 +158,69 @@ test.each(LIFTS)("whoever is led to a lift with doors %s comes out in front of t
     if (rides !== 1 || closest < 0.5 || Math.hypot(walker.x - b.x, walker.z - b.z) > 1 || Math.abs(walker.y - b.y) > 0.3) wrong.push(`${told}: ${rides} rides, ${closest.toFixed(1)} m from the doors, stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)} after ${(ticks / 60).toFixed(0)} s`);
   }
   expect(wrong).toEqual([]);
+});
+
+test.each(LIFTS)("whoever is led to a place right at a lift with doors %s gets out on its floor", async (_, storey, spots) => {
+  const { plan, doors, nodes, way, floors } = house(storey, spots);
+  const { walker } = await campus({ bare: true, heightAt: () => -1, solids: solidsOf(plan), floorAt: floors.floorAt });
+  const wrong: string[] = [];
+  for (const i of doors.keys()) for (const [k, to] of doors.entries()) {
+    if (i === k) continue;
+    const from = nodes[4 * i + 2]!, points = way(4 * i + 2, 4 * k).steps.flatMap((s) => s.points);
+    const lifts = new Lifts(plan, floors, doors), follow = new Follow(points);
+    walker.place(from.x, from.z, 0, from.y);
+    let rides = 0;
+    for (let ticks = 0, input = follow.next(walker.x, walker.z, walker.y, walker.indoors); input && ticks < 60 * 20; input = follow.next(walker.x, walker.z, walker.y, walker.indoors), ticks++) {
+      walker.step(input, { speed: 1, sprint: true });
+      const out = lifts.update(TICK, walker, points);
+      if (!out) continue;
+      rides++;
+      walker.place(out.x, out.z, out.heading, out.y);
+    }
+    if (rides !== 1 || Math.abs(walker.y - to.y) > 0.3) wrong.push(`floor ${i} to ${k}: ${rides} rides, stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+/** The page's own walk in an invented house with a lift of two floors, and the way from one floor to the other. */
+async function lobby(more: Mesh[] = []) {
+  const { plan, doors, nodes, way, floors } = house(4.3, [[0, 0], [0, 0]]);
+  const { walker, obstacles, footing } = await campus({ bare: true, heightAt: () => -1, solids: [...solidsOf(plan), ...more], floorAt: floors.floorAt });
+  while (obstacles.prepare());
+  const player = { x: 0, y: 0, z: 0, heading: 0, speed: 0, indoors: false };
+  const walk = new Walk({ player, paused: false, indoor: null }), lifts = new Lifts(plan, floors, doors);
+  walk.begin(walker, obstacles, footing);
+  const points = way(2, 7).steps.flatMap((s) => s.points), start = nodes[2]!, end = nodes[7]!;
+  walk.move({ ...start, heading: 90 });
+  const follow = walk.follow = new Follow(points);
+  return { walk, walker, follow, end, ride: () => (walk.update(TICK, STAND), lifts.update(TICK, player, points)) };
+}
+
+test("whoever is held up before the doors of a lift is led on after the ride", async () => {
+  // Something low in front of the doors: the lift comes, and the person never got as far as to wait for it.
+  const step = new Mesh(new BoxGeometry(3, 1, 0.4));
+  step.position.set(0, 0.5, -0.35);
+  step.updateMatrixWorld();
+  const { walk, walker, follow, end, ride } = await lobby([step]);
+  let rides = 0;
+  for (let t = 0; walk.follow && t < 60 * 30; t++) {
+    const out = ride();
+    if (!out) continue;
+    rides++;
+    expect(follow.waiting).toBe(false);
+    walk.move(out);
+  }
+  expect(rides).toBe(1);
+  expect(Math.hypot(walker.x - end.x, walker.z - end.z), `stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`).toBeLessThan(1);
+});
+
+test("whoever is sent somewhere else while they wait for a lift is led no more", async () => {
+  for (const to of [{ x: -6, y: 0, z: -3 }, { x: -6, y: 4.3, z: -3 }]) {
+    const { walk, follow, ride } = await lobby();
+    while (!follow.waiting) expect(ride()).toBeNull();
+    walk.move({ ...to, heading: 0 });
+    expect(walk.follow, `at ${to.x}, ${to.y}, ${to.z}`).toBeNull();
+  }
 });
 
 test.each(LIFTS)("a tap on another floor leads to a lift with doors %s and not through them", (_, storey, spots) => {

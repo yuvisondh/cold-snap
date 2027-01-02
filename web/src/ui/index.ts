@@ -27,9 +27,10 @@ export async function create(world: World): Promise<Module> {
   walker.walkTo = player.walkTo;
   walker.stopWalking = player.stopWalking;
   walker.walking = player.walking;
+  walker.stuck = player.stuck;
   walker.face = player.face;
   walker.followFloor = (route, start) => followFloor(route, start, world);
-  walker.progress = (x, z) => player.routeProgress(state.route!, x, z);
+  walker.progress = (x, z, y) => player.routeProgress(state.route!, x, z, y);
   // A route asked for before 3D started at the station, so it still does.
   if (state.to && state.from === "here") state.from = STATION;
   // Planned again, because only now are the heights of bridges and stairs known.
@@ -45,14 +46,14 @@ export async function create(world: World): Promise<Module> {
     update(dt) {
       if (!arrived && document.body.dataset.ready) arrived = true, live();
       slow += dt;
-      const { x, z, heading } = world.player;
+      const { x, y, z, heading } = world.player;
       if (slow > 0.12) {
         slow = 0;
         map.state.me = { x, z, heading };
         if (map.mini) map.follow(x, z);
         map.draw();
       }
-      marks.update(dt, state.route && state.following ? player.routeProgress(state.route, x, z).along : 0);
+      marks.update(dt, state.route && state.following ? player.routeProgress(state.route, x, z, y).along : 0);
       // The V key belongs to the player module, so remember what it chose.
       if (world.settings.camera !== camera) {
         camera = world.settings.camera;

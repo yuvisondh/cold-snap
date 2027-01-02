@@ -34,6 +34,9 @@ export function liftDoors(plan: Plan): LiftDoor[] {
           if (away < 3.4) found.push({ lift, x: px, y, z: pz, ax: -uz, az: ux, wall, at, away });
         }
       });
+      // The ways end where the map has the lift. Doors further off than somebody steps up to would stay shut there.
+      const near = found.filter((d) => d.away < CLOSE);
+      if (near.length) return near;
       return found.length ? found : [{ lift, x, y, z, ax, az, wall: -1, at: 0, away: 3.4 }];
     });
     let best: LiftDoor[] = [];
@@ -55,10 +58,11 @@ export function stopOnRoute(floors: Floors, { x, z, stops }: Lift, points: reado
   // Its doors may stand elsewhere on the next floor. Then the way rides on from one of them.
   const entered = (p: Point) => doors.some((d) => Math.abs(d.y - (p.y ?? y)) < 1 && Math.hypot(d.x - p.x, d.z - p.z) < 0.6);
   const last = points.findLastIndex((p, i) => Math.hypot(p.x - x, p.z - z) < 0.6 || (i > 0 && isRide(points[i - 1]!, p) && entered(points[i - 1]!)));
-  if (last < 0 || last === points.length - 1) return null;
-  // The way knows on which floor it goes on.
+  if (last < 0) return null;
+  // The way knows on which floor it goes on, or ends.
   const goal = points[last]!.y ?? y, named = stops.find((stop) => Math.abs(stop - goal) < 1);
   if (named !== undefined && Math.abs(named - y) > 0.5) return named;
+  if (last === points.length - 1) return null;
   const ahead: Point[] = [];
   let left = 0;
   for (let i = last; i + 1 < points.length && ahead.length < 8; i++) {

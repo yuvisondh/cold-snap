@@ -92,3 +92,25 @@ for (const [name, x, z, wanted, grip] of [["station", 420, -230, 50, 1], ["campu
     expect(traffic.cars.length).toBeGreaterThan(wanted * 0.7);
   }, 60000);
 }
+
+test("no car waits on a crossing behind a bus that stands at its stop", () => {
+  // The stop lies 20 m past the crossing in front of the station. A long bus and one car fill the road between the two.
+  const [x, z] = crossings.reduce((a, b) => (Math.hypot(b[0] - 323.5, b[1] + 200.9) < Math.hypot(a[0] - 323.5, a[1] + 200.9) ? b : a));
+  const bus = [-219, -217, -215, -213, -211, -209].map((to) => ({ x: 321 + (to + 219) * 0.3, z: to, radius: 1.3 }));
+  let waited = 0, came = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const traffic = new Traffic(lanes, seeded(seed), dress);
+    const scene: Scene = { x, z, reach: 420, wanted: 52, grip: 0.6, things: bus, soon: [], walkers: [], hidden: (px, pz) => Math.hypot(px - x, pz - z) > 120 };
+    for (let i = 0; i < 30 * 90; i++) {
+      traffic.update(1 / 30, scene);
+      for (const car of traffic.cars) {
+        const { x: cx, z: cz, d, half } = box(traffic, car), ahead = (x - cx) * d[0] + (z - cz) * d[1], beside = (z - cz) * d[0] - (x - cx) * d[1];
+        if (Math.abs(beside) > 3) continue;
+        if (Math.abs(ahead) < 12) came++;
+        if (Math.abs(ahead) < half[0] && car.v < 0.1) waited++;
+      }
+    }
+  }
+  expect(came).toBeGreaterThan(30);
+  expect(waited / 30, "seconds").toBe(0);
+});

@@ -13,12 +13,14 @@ export const walker = {
   walkTo: null as ((points: Point[]) => void) | null,
   stopWalking: () => {},
   walking: () => false,
+  /** Whether the last of these walks ended because it got no further. */
+  stuck: () => false,
   /** Turns the person and the view to a compass heading, until somebody moves. */
   face: (_heading: number) => {},
   /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
   followFloor: (_route: Route, _start: number): Ride[] => [],
   /** Where the person is along the route. */
-  progress: null as ((x: number, z: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
+  progress: null as ((x: number, z: number, y: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
 };
 
 const loadNav = async () => {
@@ -278,13 +280,14 @@ function endGuide(): void {
   if (walker.walking()) walker.stopWalking();
   state.following = led = false;
   strayed = anew.metres = 0;
+  least = Infinity;
 }
 
 export function walkForMe(): void {
   if (walker.walking()) return walker.stopWalking();
   const { route, step, world } = state, { x, y, z } = world!.player;
   const [now, ...later] = route!.steps.slice(step).map((s) => s.points);
-  const at = walker.progress?.(x, z);
+  const at = walker.progress?.(x, z, y);
   // Somebody in the middle of a step goes on from there and not from its start.
   let i = at?.step === step ? now!.length - 1 : 0;
   for (let left = at?.next?.metres ?? at?.left ?? 0; i > 0; i--) {
@@ -313,14 +316,15 @@ export interface Where {
 let strayed = 0;
 /** Whether the person was walking by themselves when somebody last looked. */
 let led = false;
+/** Seconds that were left where they last got stuck. */
+let least = Infinity;
 /** Ways planned while somebody is on one, because they strayed or the weather turned: how many, and for how many more metres the hints of the last one show. */
 export const anew = { ways: 0, metres: 0 };
 /** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
 export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.hint(state.route, state.longer);
 /** Another way to the same place, from where the person is. */
-function replan(): void {
+function replan(walking = walker.walking()): void {
   say("Finding a new way from here");
-  const walking = walker.walking();
   if (walking) walker.stopWalking();
   void plan().then(() => {
     const { problem } = state;
@@ -346,7 +350,7 @@ export function follow(seconds: number): Where | "arrived" | null {
   const { to, route, following, world } = state;
   if (!route || !following || !world || !walker.progress || world.teleport) return null;
   const { x, y, z, speed } = world.player;
-  const at = walker.progress(x, z);
+  const at = walker.progress(x, z, y);
   const end = route.steps.at(-1)?.points.at(-1);
   const before = led;
   led = walker.walking();
@@ -354,6 +358,14 @@ export function follow(seconds: number): Where | "arrived" | null {
   if (!led && (end && roomAt(to!, state.room) ? Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived)) {
     if (before && doorway !== null) walker.face(doorway);
     return "arrived";
+  }
+  if (before && !led && walker.stuck()) {
+    // Another way from here, and if that brings them no nearer either, they are told.
+    const nearer = at.secondsLeft < least - 5;
+    least = Math.min(least, at.secondsLeft);
+    if (nearer) replan(true);
+    else trouble("Something is in the way. Walk round it yourself.", "Try again", walkForMe);
+    return null;
   }
   anew.metres = Math.max(anew.metres - speed * seconds, 0);
   strayed = at.offRoute ? strayed + seconds : 0;

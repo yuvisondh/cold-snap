@@ -199,6 +199,13 @@ test("heights follow the ground, and bridge decks stay above the road", () => {
   for (const p of points) expect(p.y).toBeGreaterThanOrEqual(terrain.heightAt(p.x, p.z) - 0.05);
 });
 
+test("somebody on a bridge begins there, and somebody below it on the path", () => {
+  // At the end of the station bridge, 6 m above the path that the way comes back on.
+  const begin = (y: number) => nav.route({ x: 393.56, y, z: -227.84 }, "OO", plain, (x, z) => terrain.heightAt(x, z))!.steps[0]!;
+  expect(begin(10).text).toMatch(/bridge/);
+  expect(begin(4.1).text).not.toMatch(/bridge/);
+});
+
 test("walks begin and end on the floor that is modelled there", () => {
   const floors = (JSON.parse(readFileSync(new URL("osm/indoor.json", data), "utf8")) as { nodes: [number, number][] }).nodes;
   const wrong: string[] = [];

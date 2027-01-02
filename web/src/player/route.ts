@@ -27,12 +27,15 @@ interface Line {
 
 const lines = new WeakMap<Route, Line>();
 
-/** Where someone at (x, z) is on a route. Remembers the last answer, so a route that crosses itself does not jump about. */
-export function routeProgress(route: Route, x: number, z: number): Progress {
+/**
+ * Where someone at (x, z) is on a route. Remembers the last answer, so a route that crosses itself does not jump about.
+ * With `y`, the height of the feet, somebody on a bridge is not taken to be on the path below it, where the same route comes by later.
+ */
+export function routeProgress(route: Route, x: number, z: number, y?: number): Progress {
   let line = lines.get(route);
   if (!line) lines.set(route, (line = lineOf(route)));
-  let found = nearest(line, x, z, line.last - 15, line.last + 40);
-  if (found.off > 10) found = nearest(line, x, z, -Infinity, Infinity);
+  let found = nearest(line, x, z, line.last - 15, line.last + 40, y);
+  if (found.off > 10) found = nearest(line, x, z, -Infinity, Infinity, y);
   line.last = found.along;
 
   const total = line.along.at(-1) ?? 0;
@@ -69,8 +72,11 @@ function lineOf(route: Route): Line {
   return line;
 }
 
-function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z: number, from: number, to: number) {
-  let best = { along: 0, off: Infinity, stretch: 0 };
+/** Metres that the ground may lie above or below the line between two points of a route. */
+const ROUGH = 2;
+
+function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z: number, from: number, to: number, y?: number) {
+  let best = { along: 0, off: Infinity, stretch: 0 }, least = Infinity;
   for (let i = 0; i + 1 < points.length; i++) {
     if (along[i + 1]! < from || along[i]! > to) continue;
     const a = points[i]!;
@@ -81,13 +87,17 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
     const high = Math.min(1, (to - along[i]!) / length);
     const t = Math.min(Math.max(((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (length * length), low), high);
     const off = Math.hypot(x - a.x - (b.x - a.x) * t, z - a.z - (b.z - a.z) * t);
-    if (off < best.off) best = { along: along[i]! + length * t, off, stretch: i };
+    // A metre up or down counts as much as four to the side: nobody is on a path below them because it is near.
+    const far = off + (y === undefined ? 0 : 4 * Math.max(0, Math.abs(a.y + (b.y - a.y) * t - y) - ROUGH));
+    if (far >= least) continue;
+    least = far;
+    best = { along: along[i]! + length * t, off, stretch: i };
   }
   return best;
 }
 
-/** Where the line takes a lift. `from` and `to` are the heights of the floors. */
-interface Ride { along: number; from: number; to: number }
+/** Where the line takes a lift. `from` and `to` are the heights of the floors, x and z where it goes on. */
+interface Ride { along: number; from: number; to: number; x: number; z: number }
 
 /** Metres between two floors at least. */
 const STOREY = 1.5;
@@ -105,6 +115,9 @@ export function isRide(a: { x: number; y?: number; z: number }, b: { x: number; 
 /** Ticks that somebody stands before a lift before they go on without it. */
 const PATIENCE = 480;
 
+/** Half metres that each try goes back: hardly any to pass something thin that stands on the line, and far enough for whoever came down beside a ramp or stairs. */
+const BACK = [2, 2, 18, 12];
+
 /** Walks a person along a line of points by producing the same inputs a player would. */
 export class Follow {
   private readonly line: Pick<Line, "points" | "along">;
@@ -114,12 +127,15 @@ export class Follow {
   private best = 0;
   /** Ticks since getting any further, or since the last try began. */
   private waited = 0;
-  /** Failed tries at this spot. Each one goes back a little further and tries again at a walk. */
+  /** Failed tries at this spot. Each one goes back a little and tries again at a walk: straight on, then past the line on either side. */
   private tries = 0;
   /** Where the person walked, about every half metre, and how much of that to walk back. */
   private readonly trail: { x: number; z: number; at: number }[] = [];
   private back = 0;
-  /** Lifts still ahead, and ticks spent before the next one. */
+  /** Whether it gave up because it got no further. */
+  stuck = false;
+  /** All lifts of the way, those still ahead, and ticks spent before the next one. */
+  private readonly lifts: readonly Ride[];
   private readonly rides: Ride[] = [];
   private stood = 0;
 
@@ -132,13 +148,19 @@ export class Follow {
     points.forEach((point, i) => {
       if (!i || !isRide(points[i - 1]!, point)) return;
       const past = points.slice(0, i).reduce((sum, p, k) => sum + (k ? Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) : 0), 0);
-      this.rides.push({ along: past, from: points[i - 1]!.y ?? 0, to: point.y ?? 0 });
+      this.rides.push({ along: past, from: points[i - 1]!.y ?? 0, to: point.y ?? 0, x: point.x, z: point.z });
     });
+    this.lifts = [...this.rides];
   }
 
   /** Whether it stands before a lift. */
   get waiting(): boolean {
     return this.stood > 0;
+  }
+
+  /** Whether somebody who is put here has come out of a lift of the way, and was not sent somewhere else. They may have got in before it stood there to wait, or after it gave up. */
+  rode(x: number, z: number, y?: number): boolean {
+    return this.lifts.some((ride) => y !== undefined && Math.abs(y - ride.to) < 1 && Math.hypot(x - ride.x, z - ride.z) < 3 && Math.abs(this.at - ride.along) < 4);
   }
 
   /** Metres left. */
@@ -179,7 +201,8 @@ export class Follow {
       if (this.at > this.best + 1) this.tries = 0;
       this.best = this.at;
       this.waited = 0;
-    } else if (this.tries > 6) {
+    } else if (this.tries > BACK.length) {
+      this.stuck = true;
       return null;
     }
 
@@ -194,10 +217,10 @@ export class Follow {
         if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
         this.back = this.waited = 0;
       }
-    } else if (this.waited > 60 + this.tries * 130) {
+    } else if (this.waited > 60 + 22 * (BACK[this.tries - 1] ?? 0)) {
       // On the wrong side of a wall, or caught on something: go back and take it slower.
       this.tries++;
-      this.back = this.tries * 6;
+      this.back = BACK[this.tries - 1] ?? 0;
       this.waited = 0;
     } else if (!last || Math.hypot(last.x - x, last.z - z) > 0.5) {
       this.trail.push({ x, z, at: this.at });

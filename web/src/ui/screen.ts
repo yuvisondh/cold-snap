@@ -8,6 +8,7 @@ import type { World } from "../world/world";
 import type { Spot } from "./search";
 import { isDark, turnLight } from "./sky";
 import { now, outside, save, saved, state, touch } from "./state";
+import { Presses } from "./presses";
 import { polite, say, urgent } from "./voice";
 
 export { say };
@@ -410,11 +411,14 @@ export function start({ search, enter, pick }: Doors, first: "start" | "map" = "
 
   // A tap beside an open panel only closes it. A drag still looks around.
   let down: { x: number; y: number; at: number } | null = null;
-  const canvas = document.getElementById("view")!;
+  const canvas = document.getElementById("view")!, presses = new Presses();
+  addEventListener("pointerdown", (e) => presses.press(e.target === canvas && inWorld() && !held, e.timeStamp), true);
+  canvas.addEventListener("dblclick", (e) => { if (!presses.walks(true)) e.stopImmediatePropagation(); }, true);
   canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, at: e.timeStamp }; }, true);
   canvas.addEventListener("pointerup", (e) => {
-    if (!held || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || e.timeStamp - down.at > 400) return;
-    close();
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || e.timeStamp - down.at > 400) return;
+    if (held) close();
+    else if (e.pointerType !== "touch" || presses.walks(false)) return;
     e.stopImmediatePropagation();
     canvas.dispatchEvent(new PointerEvent("pointercancel", e));
   }, true);
