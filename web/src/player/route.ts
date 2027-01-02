@@ -115,6 +115,9 @@ export function isRide(a: { x: number; y?: number; z: number }, b: { x: number; 
 /** Ticks that somebody stands before a lift before they go on without it. */
 const PATIENCE = 480;
 
+/** Half metres that each try goes back: hardly any to pass something thin that stands on the line, and far enough for whoever came down beside a ramp or stairs. */
+const BACK = [2, 2, 18, 12];
+
 /** Walks a person along a line of points by producing the same inputs a player would. */
 export class Follow {
   private readonly line: Pick<Line, "points" | "along">;
@@ -124,7 +127,7 @@ export class Follow {
   private best = 0;
   /** Ticks since getting any further, or since the last try began. */
   private waited = 0;
-  /** Failed tries at this spot. Each one goes back three metres and tries again at a walk: straight on, then past the line on either side. */
+  /** Failed tries at this spot. Each one goes back a little and tries again at a walk: straight on, then past the line on either side. */
   private tries = 0;
   /** Where the person walked, about every half metre, and how much of that to walk back. */
   private readonly trail: { x: number; z: number; at: number }[] = [];
@@ -198,7 +201,7 @@ export class Follow {
       if (this.at > this.best + 1) this.tries = 0;
       this.best = this.at;
       this.waited = 0;
-    } else if (this.tries > 3) {
+    } else if (this.tries > BACK.length) {
       this.stuck = true;
       return null;
     }
@@ -214,10 +217,10 @@ export class Follow {
         if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
         this.back = this.waited = 0;
       }
-    } else if (this.waited > (this.tries ? 190 : 60)) {
+    } else if (this.waited > 60 + 22 * (BACK[this.tries - 1] ?? 0)) {
       // On the wrong side of a wall, or caught on something: go back and take it slower.
       this.tries++;
-      this.back = 6;
+      this.back = BACK[this.tries - 1] ?? 0;
       this.waited = 0;
     } else if (!last || Math.hypot(last.x - x, last.z - z) > 0.5) {
       this.trail.push({ x, z, at: this.at });

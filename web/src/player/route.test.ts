@@ -263,7 +263,7 @@ test("somebody sent to a point that they cannot reach comes to rest, and the fol
     walker.place(0, 8, 0);
     let ticks = 0;
     for (let input = follow.next(walker.x, walker.z, 0); input; input = follow.next(walker.x, walker.z, 0), ticks++) walker.step(input, { speed: 1, sprint: true });
-    expect(ticks / 60).toBeLessThan(stuck ? 20 : 5);
+    expect(ticks / 60).toBeLessThan(stuck ? 30 : 5);
     expect(follow.stuck).toBe(stuck);
   }
 });
