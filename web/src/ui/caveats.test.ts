@@ -337,6 +337,43 @@ test("who came for the building alone, or for a room that is known, is told so f
   }
 });
 
+test("after Go the two buttons are there at once, leave when somebody sets off, and come back when they stand still", async () => {
+  vi.useFakeTimers();
+  Object.assign(document, { hidden: false, body: { dataset: {} }, getElementById: () => ({ addEventListener: () => {} }) });
+  vi.stubGlobal("window", globalThis);
+  const guide = await import("./guide"), { startAmbient } = await import("./ambient"), { state } = await import("./state");
+  const player = { x: 340, y: 0, z: -240, speed: 0 };
+  state.world = { player, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
+  state.from = "here";
+  let walking = false;
+  Object.assign(guide.walker, { walking: () => walking, walkTo: () => { walking = true; }, stopWalking: () => { walking = false; }, progress: () => ({ along: 0, left: 500, secondsLeft: 400, step: 0, offRoute: false, arrived: false, next: { metres: 100 } }) });
+  await guide.choose(spotById("GS")!);
+  guide.startGuide();
+  startAmbient();
+  const shows = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); return text(shown.passing); };
+  const go = async (metres: number) => { player.speed = 1.4; for (let i = 0; i < metres; i++) { player.x += 1; await vi.advanceTimersByTimeAsync(150); } };
+  expect(await shows(200)).toMatch(/^100 m.*Walk meSteps/);
+  await go(3);
+  expect(text(shown.passing)).not.toMatch(/Walk me|Steps/);
+  player.speed = 0;
+  expect(await shows(1000)).not.toContain("Walk me");
+  expect(await shows(1500)).toMatch(/Walk meSteps/);
+  // Whoever is walked from where they stand has set off as well.
+  guide.startGuide();
+  state.following = false;
+  await shows(200);
+  state.following = true;
+  expect(await shows(200)).toContain("Walk me");
+  const press = [...(shown.passing as Face).body.querySelectorAll("button")].find((b) => b.textContent === "Walk me");
+  (press as unknown as Tag).listeners.click!();
+  player.speed = 1.4;
+  expect(await shows(200)).not.toMatch(/Walk me|Stop|Steps/);
+  guide.walker.walking = () => false;
+  state.world = null;
+  guide.clearRoute();
+  vi.clearAllTimers();
+});
+
 /** Somebody sets off, loses the way and gets another one. Answers what shows before that, after it, and once they have walked on. */
 async function stray(stepFree: boolean, turn = 100) {
   vi.useFakeTimers();
@@ -359,6 +396,10 @@ async function stray(stepFree: boolean, turn = 100) {
   startAmbient();
   await vi.advanceTimersByTimeAsync(1000);
   const before = text(shown.passing);
+  // Nobody strays who has not walked.
+  Object.assign(player, { x: player.x + 2, speed: 1.4 });
+  await vi.advanceTimersByTimeAsync(150);
+  player.speed = 0;
   offRoute = true;
   await vi.advanceTimersByTimeAsync(3000);
   const lost = text(shown.passing);

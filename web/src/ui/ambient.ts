@@ -131,7 +131,7 @@ function beat(): void {
   }
   const moment = momentOf({
     ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
-    guided: state.following, gone: gone > 1, byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), lesson: lesson !== null, stop: stop !== null,
+    guided: state.following, gone: gone > 1 || walker.walking(), byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), lesson: lesson !== null, stop: stop !== null,
   });
   show(moment, where);
   if (where) steer(where);

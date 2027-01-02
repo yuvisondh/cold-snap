@@ -171,15 +171,22 @@ const steer = (glyph: Icon) => {
   return arrow;
 };
 
+/** Shows that more comes when it is pressed. */
+const opens = () => {
+  const sign = icon("opens");
+  sign.classList.add("opens");
+  return sign;
+};
+
 /** The next turn, door or stair. A tap on it asks what else there is to do. */
 export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
   h(open ? "button" : "div", { class: "cue", ...(open && { type: "button", onclick: open }) },
-    steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)));
+    steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
 
 /** Between turns: which way, how far, and what comes then. */
 export const way = ({ metres: far, then, open }: { metres: number; then: Soon | null; open?: Run }): HTMLElement =>
   h(open ? "button" : "div", { class: "cue way", ...(open && { type: "button", onclick: open }) },
-    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))));
+    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))), open && opens());
 
 /** On the way: what comes next, and under it where it leads, how long that takes and a way to stop. */
 export const trip = ({ spot, room, seconds, end }: { spot: Spot; room: string | null; seconds: number; end: Run }, ...above: (HTMLElement | false)[]): HTMLElement =>

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
 import type { Route } from "../contracts";
 import { rooms, search, STATION, spotById } from "./search";
-import { fakePage, look, type Tag } from "./page.testkit";
+import { fakePage, look, Tag } from "./page.testkit";
 import * as faces from "./faces";
 import { momentOf, type Now } from "./moments";
 
@@ -159,6 +159,13 @@ test("where not every doubt fits, the card says what can stop somebody, and the 
   expect(card("9903", doubtful)).toContain("Steep part.");
 });
 
+test("the line on the way shows that it can be opened, and only where a tap does that", () => {
+  const signs = (part: unknown) => (part as Tag).children.filter((c) => c instanceof Tag && c.className.includes("opens")).length;
+  const at = { glyph: "left", words: "Left", name: null, metres: 12 } as const;
+  expect([faces.cue(at, nothing), faces.way({ metres: 65, then: null, open: nothing })].map(signs)).toEqual([1, 1]);
+  expect([faces.cue(at), faces.way({ metres: 65, then: null })].map(signs)).toEqual([0, 0]);
+});
+
 test("buttons have one or two words", () => {
   const buttons = (part: unknown): unknown[] => {
     const { tagName, className = "", children = [] } = part as { tagName?: string; className?: string; children?: unknown[] };
@@ -196,8 +203,8 @@ test("the moment brings what is needed, and nothing else", () => {
 
 test("being guided stays quiet until something changes", () => {
   const guided = { ...calm, guided: true, gone: true };
-  // Someone who has yet to set off sees where to go, not what else to press.
-  expect(momentOf({ ...guided, gone: false, still: 9 })).toBe("way");
+  // Whoever has yet to set off sees where to go and that they can be walked there, also where the way begins with a turn or a lift.
+  for (const first of [{}, { turning: true }, { ride: true }]) expect(momentOf({ ...guided, gone: false, still: 0, ...first })).toBe("pause");
   expect(momentOf({ ...guided, gone: false, still: 9, byHand: true })).toBe("cue");
   expect(momentOf(guided)).toBe("way");
   expect(momentOf({ ...guided, turning: true })).toBe("cue");
