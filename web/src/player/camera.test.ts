@@ -1,7 +1,9 @@
+import { PerspectiveCamera } from "three/webgpu";
 import { expect, test } from "vitest";
 import { Edge, heightOf } from "../interiors/plan";
 import { PersonCamera } from "./camera";
 import { underOf } from "./footing";
+import type { Obstacles } from "./obstacles";
 import { floors, plan, site } from "./site.testkit";
 import { PACE } from "./walker";
 
@@ -79,3 +81,28 @@ test("somebody who runs into a wall stays in the picture, and the camera behind 
   expect(runs).toBeGreaterThan(80);
   expect(bad).toEqual([]);
 }, 60_000);
+
+test("whoever steps behind the end of a wall stays in the picture", () => {
+  // A wall 3.2 m high from x = -0.7 to 0, and another from there on that ends the way behind it.
+  const walls = [[-0.7, 0, 0, 0], [-0.7, 0, -0.7, 0.8]] as const;
+  const free = (x: number, y: number, z: number) => walls.every(([x1, z1, x2, z2]) => Math.hypot(x - Math.min(Math.max(x, x1), x2), Math.max(y - 3.2, 0), z - Math.min(Math.max(z, z1), z2)) > 0.2);
+  const clearance = (x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number) => {
+    for (let d = 0; d < max; d += 0.01) if (!free(x + dx * d, y + dy * d, z + dz * d)) return d;
+    return max;
+  };
+  const camera = new PerspectiveCamera();
+  const view = new PersonCamera(camera, () => ({ clearance }) as unknown as Obstacles, () => ({ top: 0, room: false }));
+  // They run at the wall beyond it at 45 degrees, slide along that, and stop behind the end.
+  const person = { x: 2.55, y: 0, z: -2.1, heading: 225, speed: 5.6, stride: 0, leanSide: 0, rubs: 1 };
+  view.snap(person);
+  let inside = 0;
+  for (let i = 0; i < 120; i++) {
+    const along = person.z < 0.4;
+    person.x = Math.max(person.x - (along ? 5.6 * Math.SQRT1_2 : 3.3) / 60, -0.35);
+    if (along) person.z += (5.6 * Math.SQRT1_2) / 60;
+    view.update(1 / 60, person, { turn: 0, tilt: 0, zoom: 1 }, { firstPerson: false, calm: false, guided: false });
+    if (!view.seesPerson) inside++;
+  }
+  expect(inside).toBe(0);
+  expect(camera.position.y).toBeGreaterThan(3);
+});
