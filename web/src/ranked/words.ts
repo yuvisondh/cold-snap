@@ -40,7 +40,7 @@ export function plain(text: string): string {
   return text.toLowerCase().replaceAll("ı", "i").replaceAll("ø", "o").replaceAll("ł", "l").replaceAll("đ", "d")
     .normalize("NFKD").replace(MARKS, (mark) => (sitsOnLetter(mark) ? "" : mark)).replaceAll("&", " and ")
     .replace(/[’'`´ʼ]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+    .replace(/(?:[^\p{L}\p{N}\p{M}]|[\uFE00-\uFE0F\u20E3])+/gu, " ").trim() // the second part: what ends an emoji
     .replace(/([a-z])\1{2,}/g, "$1") // sushiii
     .replace(/(^| )([^ ]{2,}) s(?= |$)/g, "$1$2s");
 }
