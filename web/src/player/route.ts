@@ -27,12 +27,15 @@ interface Line {
 
 const lines = new WeakMap<Route, Line>();
 
-/** Where someone at (x, z) is on a route. Remembers the last answer, so a route that crosses itself does not jump about. */
-export function routeProgress(route: Route, x: number, z: number): Progress {
+/**
+ * Where someone at (x, z) is on a route. Remembers the last answer, so a route that crosses itself does not jump about.
+ * With `y`, the height of the feet, somebody on a bridge is not taken to be on the path below it, where the same route comes by later.
+ */
+export function routeProgress(route: Route, x: number, z: number, y?: number): Progress {
   let line = lines.get(route);
   if (!line) lines.set(route, (line = lineOf(route)));
-  let found = nearest(line, x, z, line.last - 15, line.last + 40);
-  if (found.off > 10) found = nearest(line, x, z, -Infinity, Infinity);
+  let found = nearest(line, x, z, line.last - 15, line.last + 40, y);
+  if (found.off > 10) found = nearest(line, x, z, -Infinity, Infinity, y);
   line.last = found.along;
 
   const total = line.along.at(-1) ?? 0;
@@ -69,8 +72,11 @@ function lineOf(route: Route): Line {
   return line;
 }
 
-function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z: number, from: number, to: number) {
-  let best = { along: 0, off: Infinity, stretch: 0 };
+/** Metres that the ground may lie above or below the line between two points of a route. */
+const ROUGH = 2;
+
+function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z: number, from: number, to: number, y?: number) {
+  let best = { along: 0, off: Infinity, stretch: 0 }, least = Infinity;
   for (let i = 0; i + 1 < points.length; i++) {
     if (along[i + 1]! < from || along[i]! > to) continue;
     const a = points[i]!;
@@ -81,7 +87,11 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
     const high = Math.min(1, (to - along[i]!) / length);
     const t = Math.min(Math.max(((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / (length * length), low), high);
     const off = Math.hypot(x - a.x - (b.x - a.x) * t, z - a.z - (b.z - a.z) * t);
-    if (off < best.off) best = { along: along[i]! + length * t, off, stretch: i };
+    // A metre up or down counts as much as four to the side: nobody is on a path below them because it is near.
+    const far = off + (y === undefined ? 0 : 4 * Math.max(0, Math.abs(a.y + (b.y - a.y) * t - y) - ROUGH));
+    if (far >= least) continue;
+    least = far;
+    best = { along: along[i]! + length * t, off, stretch: i };
   }
   return best;
 }

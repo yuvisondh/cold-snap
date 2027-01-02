@@ -18,7 +18,7 @@ export const walker = {
   /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
   followFloor: (_route: Route, _start: number): Ride[] => [],
   /** Where the person is along the route. */
-  progress: null as ((x: number, z: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
+  progress: null as ((x: number, z: number, y: number) => { along: number; left: number; secondsLeft: number; step: number; offRoute: boolean; arrived: boolean; next: { metres: number } | null }) | null,
 };
 
 const loadNav = async () => {
@@ -283,7 +283,7 @@ export function walkForMe(): void {
   if (walker.walking()) return walker.stopWalking();
   const { route, step, world } = state, { x, y, z } = world!.player;
   const [now, ...later] = route!.steps.slice(step).map((s) => s.points);
-  const at = walker.progress?.(x, z);
+  const at = walker.progress?.(x, z, y);
   // Somebody in the middle of a step goes on from there and not from its start.
   let i = at?.step === step ? now!.length - 1 : 0;
   for (let left = at?.next?.metres ?? at?.left ?? 0; i > 0; i--) {
@@ -345,7 +345,7 @@ export function follow(seconds: number): Where | "arrived" | null {
   const { to, route, following, world } = state;
   if (!route || !following || !world || !walker.progress || world.teleport) return null;
   const { x, y, z, speed } = world.player;
-  const at = walker.progress(x, z);
+  const at = walker.progress(x, z, y);
   const end = route.steps.at(-1)?.points.at(-1);
   const before = led;
   led = walker.walking();

@@ -23,7 +23,7 @@ import { doorsOutside, waysFrom } from "./ways";
  *   walkTo(points), stopWalking(), walking()   walks by itself; any movement key takes over.
  *   face(heading)       turns the person and the view gently to a compass heading; any look or movement ends that.
  *   lockPointer()       hides the mouse to look around. Call it from a click.
- *   routeProgress(route, x, z)   distance along a route, the next turn, and whether the person left it.
+ *   routeProgress(route, x, z, y)   distance along a route, the next turn, and whether the person left it.
  *
  * Solid things: the walls of buildings as they are drawn (data/campus/fronts.json, or the City's shape where a building
  * has no model), `world.solids` (see obstacles.ts for `userData.collider`) and `world.posts`. Nobody walks before those

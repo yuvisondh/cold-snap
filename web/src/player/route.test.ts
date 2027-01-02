@@ -46,6 +46,16 @@ describe("routeProgress", () => {
     for (let x = 0; x <= 50; x += 5) expect(routeProgress(loop, x, 0.1).along).toBeCloseTo(x);
     expect(routeProgress(loop, 52, 0.1).along).toBeCloseTo(52);
   });
+
+  test("keeps somebody on a bridge apart from the path below it, where the route comes by later", () => {
+    const [up, down] = [{ kind: "outdoor", text: "Cross the bridge", metres: 30, seconds: 20, points: [{ ...at(0, 0), y: 10 }, { ...at(30, 0), y: 10 }] }, { kind: "stairs", text: "Take the stairs down", metres: 10, seconds: 20, points: [{ ...at(30, 0), y: 10 }, { ...at(30, 10), y: 4 }] }] as const;
+    const back = { kind: "outdoor", text: "Walk back under it", metres: 40, seconds: 30, points: [{ ...at(30, 10), y: 4 }, { ...at(20, 1), y: 4 }, { ...at(0, 1), y: 4 }] } as const;
+    const under = { ...route, steps: [up, down, back] } as unknown as Route;
+    expect(routeProgress(under, 15, 0.9, 10)).toMatchObject({ step: 0, along: 15 });
+    expect(routeProgress(under, 15, 0.2, 4)).toMatchObject({ step: 2 });
+    // Ground that is rougher than the line between two points is still the way.
+    expect(routeProgress(structuredClone(route), 50, 3, 3.5)).toMatchObject({ step: 0, along: 50, off: 3 });
+  });
 });
 
 test("flights never enter a building or the ground, and move gently", () => {
