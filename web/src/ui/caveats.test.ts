@@ -386,9 +386,9 @@ test("the arrow stays until somebody stands before the stairs or the lift, and p
   state.world = { player, heightAt: () => 0, buildings: [], teleport: null, camera: { matrixWorld: { elements: Array(16).fill(1) } }, time: 0 } as never;
   state.from = "here";
   await guide.choose(spotById("GS")!);
-  // Ten metres east, then ten south to the foot of a flight that goes back north.
+  // Ten metres east, then ten south to the foot of a flight that goes back north. The lengths are not round: what is left over when they are added up must not lead past the foot.
   const step = (kind: "indoor" | "stairs", said: string, seconds: number, ...points: number[][]) => ({ kind, text: said, metres: 10, seconds, points: points.map(([x, z, y = 0]) => ({ x: x!, y, z: z! })) });
-  const way = (last: ReturnType<typeof step>) => ({ metres: 30, seconds: 60, indoorShare: 1, steps: [step("indoor", "Go through Science B", 20, [0, 0], [10, 0], [10, 10]), last] });
+  const way = (last: ReturnType<typeof step>) => ({ metres: 30, seconds: 60, indoorShare: 1, steps: [step("indoor", "Go through Science B", 20, [0, 0], [10.1, 0], [10, 10]), last] });
   const arrow = () => (shown.passing as Face).body.querySelector(".steer") as unknown as Tag | null;
   const points = async (x: number, z: number) => { Object.assign(player, { x, z }); await vi.advanceTimersByTimeAsync(300); return { says: text(shown.passing), turned: Number.parseFloat(String(arrow()?.style.rotate)), there: !!arrow() && arrow()!.style.display !== "none" }; };
   Object.assign(guide.walker, { walking: () => false, progress: (x: number, z: number) => routeProgress(state.route!, x, z) });
@@ -403,7 +403,7 @@ test("the arrow stays until somebody stands before the stairs or the lift, and p
     guide.startGuide();
     startAmbient();
     for (const x of [1, 2, 3]) await points(x, 0);
-    const near = await points(10, 6.5), straight = guide.turnTo({ x: 10, z: 10 });
+    const near = await points(10.04, 6.5), straight = guide.turnTo({ x: 10, z: 10 });
     expect(near.says).toContain(words);
     expect([near.there, near.turned]).toEqual([true, expect.closeTo(straight, -1)]);
     // Whoever stops on the way there keeps it, beside what they can press.
@@ -412,7 +412,7 @@ test("the arrow stays until somebody stands before the stairs or the lift, and p
     expect(text(shown.passing)).toMatch(new RegExp(`${words}.*Steps`));
     expect([!!arrow() && arrow()!.style.display !== "none", Number.parseFloat(String(arrow()?.style.rotate))]).toEqual([true, expect.closeTo(straight, -1)]);
     player.speed = 1.4;
-    const foot = await points(10, 8.5);
+    const foot = await points(10.01, 8.5);
     expect([foot.says.includes(words), foot.there]).toEqual([true, false]);
     // Whoever stops there is offered the same as anywhere else, under the picture.
     player.speed = 0;
