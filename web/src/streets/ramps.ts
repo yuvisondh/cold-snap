@@ -180,13 +180,17 @@ export class Ramps {
     plate(-wide - 0.5, wide + 0.5, low, top - 0.05, 0.3);
   }
 
+  /** Top of the concrete over a roller door, just above the side walls, which it crosses. */
+  private lid(ramp: Ramp): number {
+    return Math.max(...[1, -1].map((side) => this.edge(ramp, side, ramp.line.length).top)) + 0.02;
+  }
+
   /** The end of a road that goes on below ground: a concrete frame around a ribbed roller door. */
   private portal(ramp: Ramp, shape: Shape): void {
     const { line, half } = ramp;
     const q = line.spot(line.length);
     const [ox, oz] = [q.lz, -q.lx]; // out of the ground, against the way down
-    // Just above the side walls, whose tops it crosses.
-    const top = Math.max(...[1, -1].map((side) => this.edge(ramp, side, line.length).top)) + 0.02;
+    const top = this.lid(ramp);
     const floor = this.floor(ramp, line.length, 0);
     const at = (right: number, y: number, out: number): P3 => [q.x - q.lx * right + ox * (out + FRAME), y, q.z - q.lz * right + oz * (out + FRAME)];
     const wide = Math.min(half - 0.9, 2.6);
@@ -220,11 +224,18 @@ export class Ramps {
       const top = Math.max(a.top, b.top);
       return block(a.x, a.z, b.x, b.z, THICK, Math.min(a.floor, b.floor) - 0.3, top - Math.min(a.floor, b.floor) > FALL ? top + 1 : top);
     }));
-    for (const { line, half, row } of this.ramps) {
+    for (const ramp of this.ramps) {
+      const { line, half, row } = ramp;
       if (!row.end) continue;
-      const q = line.spot(line.length - FRAME + THICK / 2);
-      const top = Math.max(row.l.at(-1)!, row.r.at(-1)!) + 0.14;
-      out.push(block(q.x + q.lx * half, q.z + q.lz * half, q.x - q.lx * half, q.z - q.lz * half, THICK, row.f.at(-1)! - 0.3, top + 1));
+      const q = line.spot(line.length), top = this.lid(ramp), side = half + THICK;
+      /** Across the whole way, between two distances behind its end. */
+      const across = (from: number, to: number, high: number) => {
+        const [x, z] = [q.x - (q.lz * (from + to)) / 2, q.z + (q.lx * (from + to)) / 2];
+        out.push(block(x + q.lx * side, z + q.lz * side, x - q.lx * side, z - q.lz * side, to - from, row.f.at(-1)! - 0.3, high));
+      };
+      // All of what is drawn carries: from the face of the door to behind the railing, which stands where the high ground begins.
+      across(-FRAME, THICK, top);
+      if (!row.house) across(0, THICK, top + 1);
     }
     return out;
   }
