@@ -1,4 +1,5 @@
 import places from "../../../data/campus/places.json";
+import services from "../../../data/campus/services.json";
 import type { Place } from "../contracts";
 import type { Nav } from "../nav";
 
@@ -98,7 +99,12 @@ const CODES = new Set(ENTRIES.map((e) => e.code));
 
 /** What people write round the one thing they look for. */
 const SMALL = new Set(("where wheres what whats which how is are am do does can could i im me my we you the an some any to in at on of for from near nearest closest "
-  + "get find go going have buy want need looking take show there here place somewhere please room rm").split(" "));
+  + "get find go going have buy want need looking take show there here place somewhere please room rm "
+  + "elevator elevators lift lifts wheelchair accessible accessibility").split(" "));
+const BUILDING = new Set(["building", "buildings", "bldg"]);
+
+/** Whether somebody asks for ways without stairs, from the first letters that say so. */
+export const stairless = (query: string): boolean => /\b(elev\w*|lifts?|wheel\w*|access\w*|(no|without) stairs|step free)\b/.test(fold(query));
 
 /** Best matches first. Small words, as in "where can i get a coffee", are left out only where nothing fits with them: they can belong to a name. */
 export function search(query: string, near?: { x: number; z: number }, limit = 4): Hit[] {
@@ -107,8 +113,20 @@ export function search(query: string, near?: { x: number; z: number }, limit = 4
   const left = fold(query).split(" ").filter((word) => !SMALL.has(word));
   // "Room 1" alone is no place, although "Switch Station 1" is one.
   if (!left.some((word) => /^[a-z]/.test(word))) return [];
-  // "Science A" and "Science A 148" end in a letter that counts. Before another word it is an article.
-  return look(left.filter((word, i) => word !== "a" || !/^[a-z]/.test(left[i + 1] ?? "")).join(" "), near, limit);
+  const bare = left.filter((word) => !BUILDING.has(word));
+  for (const words of [left, bare]) {
+    // "Science A" and "Science A 148" end in a letter that counts. Before another word it is an article.
+    const hits = look(words.filter((word, i) => word !== "a" || !/^[a-z]/.test(words[i + 1] ?? "")).join(" "), near, limit);
+    if (hits.length) return hits;
+  }
+  return within(bare, near, limit);
+}
+
+/** What is inside a building, by its name. A slip is forgiven in long words only: "bank" is not "Bake Chef". */
+const INSIDE = SPOTS.flatMap((spot) => ((services as Record<string, { name: string }[]>)[spot.id] ?? []).map(({ name }) => ({ spot, name, words: fold(name).split(" ") })));
+function within(words: string[], near: { x: number; z: number } | undefined, limit: number): Hit[] {
+  const hits = INSIDE.map(({ spot, name, words: known }) => ({ spot, via: name, room: null, score: Math.min(...words.map((word) => { const score = best(word, known); return score >= (word.length < 6 ? 0.7 : 0.45) ? score : 0; })) })).filter(({ score }) => words.length && score > 0);
+  return inOrder(hits, near).filter(({ spot }, i, all) => all.findIndex((hit) => hit.spot === spot) === i).slice(0, limit);
 }
 
 /** A number means a room, however it is written: "ST 148", "st148", "Science Theatres room 148". */
@@ -163,8 +181,11 @@ function find(words: string[], near: { x: number; z: number } | undefined, limit
     }
     if (score > 0) hits.push({ spot, score, via, room: null });
   }
+  return inOrder(hits, near).slice(0, limit);
+}
+
+/** The best first, and of those that fit equally well the nearest. */
+function inOrder(hits: Hit[], near: { x: number; z: number } | undefined): Hit[] {
   const far = (s: Spot) => (near ? Math.hypot(s.x - near.x, s.z - near.z) : 0);
-  return hits
-    .sort((a, b) => (!alike(a.score, b.score) ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)))
-    .slice(0, limit);
+  return hits.sort((a, b) => (!alike(a.score, b.score) ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)));
 }

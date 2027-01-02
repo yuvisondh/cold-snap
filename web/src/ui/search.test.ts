@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { goalOf, rooms, search, slips, SPOTS, spotById } from "./search";
+import { goalOf, rooms, search, slips, SPOTS, spotById, stairless } from "./search";
 
 /** Invented rooms. */
 const know = (...ids: string[]) => { rooms.known = new Map(ids.map((id) => [id, { floor: "1" }])); };
@@ -82,6 +82,32 @@ test("small words round the one that counts do not stop a search", () => {
     }
   }
   expect(ids("where can i eat")).toEqual(ids("eat"));
+});
+
+test("\"building\" after the one that counts does not stop a search, and stays a word where a name has it", () => {
+  for (const thing of ["math", "engg", "engineering", "science", "law", "gym", "residence"]) {
+    for (const ask of [`${thing} building`, `${thing} bldg`, `where is the ${thing} building`]) expect(ids(ask), ask).toEqual(ids(thing));
+  }
+  expect(ids("math building")[0]).toBe("MS");
+  for (const ask of ["general services building", "where is the general services building"]) expect(ids(ask), ask).toEqual(["GS"]);
+  expect(ids("where is the grounds building")[0]).toBe("GR");
+});
+
+test("what is inside a building finds it, where nothing has that name itself", () => {
+  const found = (query: string) => search(query).map(({ spot, via }) => `${spot.id} ${via}`);
+  for (const ask of ["bookstore", "where is the bookstore", "the university bookstore"]) expect(found(ask), ask).toEqual(["MSC University of Calgary Bookstore"]);
+  expect(found("starbucks").sort()).toEqual(["MSC Starbucks", "YA Starbucks"]);
+  expect(found("tim hortons")).toEqual(["MSC Tim Hortons"]);
+  // A library is a place of its own. What is in none of our lists stays unknown.
+  expect(search("library").map(({ via }) => via)).not.toContain("Business Library");
+  for (const query of ["washroom", "registrar", "bank", "medical"]) expect(search(query), query).toEqual([]);
+});
+
+test("who asks for an elevator or comes with a wheelchair is meant by ways without stairs", () => {
+  for (const typed of ["elevator", "Elevators", "elev", "lift", "wheelchair", "wheel", "accessible", "accessibility", "no stairs", "without stairs", "step-free", "where is the elevator", "wheelchair library"]) expect(stairless(typed), typed).toBe(true);
+  for (const typed of ["", "el", "stairs", "electrical", "lifting", "library", "ict 121", "math"]) expect(stairless(typed), typed).toBe(false);
+  expect(search("wheelchair library")).toEqual(search("library"));
+  expect(search("elevator")).toEqual([]);
 });
 
 test("nonsense and empty text find nothing", () => {
