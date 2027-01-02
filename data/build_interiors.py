@@ -761,6 +761,8 @@ def apart(pieces):
                 continue
             if a.core is not None and b.core is not None:
                 keep = b.core.buffer(CORE, cap_style="flat").difference(a.core.buffer(CORE, cap_style="flat"))
+                if not keep.is_valid:  # the first strip can come back as a hole outside the second
+                    keep = keep.buffer(0)
                 a.shape = a.shape.difference(keep.intersection(shared))
             b.shape = b.shape.difference(a.shape)
     out = []
