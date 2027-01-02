@@ -43,6 +43,8 @@ const DOORSTEP = 16;
 const PREPARE = 60;
 /** Metres in one frame that nobody walks. */
 const JUMP = 8;
+/** Metres around a person within which no rooms may be missing. */
+const CLOSE = 1.5 * CELL;
 
 /**
  * The connected corridors, bridges and halls. Illustrative: lines come from OpenStreetMap; widths, heights, rooms and
@@ -184,10 +186,21 @@ async function open(world: World, group: Group): Promise<(dt: number) => void> {
         jump && inner.visible,
       );
     } else {
+      // First come the rooms someone stands in and those straight ahead, then all close by, all in sight, and what lies behind walls.
+      const [turn, pace] = [(player.heading * Math.PI) / 180, player.speed > 0.1 ? CELL : 0];
+      const own = view.around(player.x, player.z, 0);
+      const ahead = view.around(player.x + Math.sin(turn) * pace, player.z - Math.cos(turn) * pace, 0);
+      const way = [...new Set([...own, ...ahead])];
+      const close = [...new Set([...way, ...view.around(player.x, player.z, CLOSE)])];
+      const near = view.around(x, z, reach.shell);
+      const seen = view.inside(world.camera.position, jump);
+      const first = new Set([...close, ...near.filter((name) => seen.includes(name))]);
+      const sight = list([...first], seen, []);
       rooms.update(
-        list(view.around(x, z, reach.shell), view.inside(world.camera.position, jump), view.around(x, z, reach.details)),
+        [...sight, ...list(near.filter((name) => !first.has(name)), [], view.around(x, z, reach.details))],
         list(view.around(x, z, reach.shell + CELL), [], view.around(x, z, reach.details + CELL)),
         jump,
+        [own.length, way.length, close.length, sight.length],
       );
     }
   };
