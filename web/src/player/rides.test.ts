@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
-import { liftDoors, Lifts } from "../interiors/lifts";
+import { liftDoors, Lifts, stopOnRoute, type LiftDoor } from "../interiors/lifts";
+import { Edge, Floors, type Plan, type Wall } from "../interiors/plan";
+import { makeNav, openGround, type PathEdge } from "../nav";
 import { hasReached } from "../nav/reached";
 import { Follow } from "./route";
 import { floors, plan, site, walls } from "./site.testkit";
 import { fronts, buildings, nav, terrain } from "./walkers.testkit";
-import { openGround } from "../nav";
 import { TICK } from "./walker";
 
 /**
@@ -46,3 +47,41 @@ test("whoever is led over a lift waits for it, rides and gets to their place", a
   expect(wrong).toEqual([]);
   expect(rides).toBeGreaterThan(WAYS.length - 1);
 }, 60_000);
+
+/** An invented house with a hall on each floor round a closed shaft. The doors of its lift stand at x in the front of the shaft where z is 0, and in its back where it is not. */
+function house(storey: number, spots: [x: number, z: number][]) {
+  const levels = spots.map((_, i) => i * storey);
+  const doors = spots.map(([x, z], i): LiftDoor => ({ lift: 0, x, y: levels[i]!, z, ax: 0, az: z ? 1 : -1, wall: -1, at: 0 }));
+  const [right, back] = [Math.max(...spots.map(([x]) => x)) + 1, Math.max(...spots.map(([, z]) => z)) || 2];
+  const shaft = [[-1, 0], [-1, back], [right, back], [right, 0]] as const;
+  const plan: Plan = {
+    pieces: levels.map((y) => ({ place: null, kind: "floor", y, h: 2.8, rings: [[-12, -6, 14, -6, 14, 10, -12, 10], shaft.flat()] })),
+    walls: levels.flatMap((_, i) => shaft.map(([ax, az], k): Wall => [i, ax, az, ...shaft[(k + 1) % 4]!, Edge.Inner])),
+    doors: [], lifts: [{ place: null, x: 0, z: 0, ax: 0, az: -1, stops: levels }], signs: [], outsides: [], nodes: [],
+  };
+  const edge = (a: number, b: number, m: number, on: PathEdge["on"] = "corridor"): PathEdge => ({ a, b, m, kind: "indoor", on, in: null });
+  // On each floor: the doors, the spot before them and both ends of the hall.
+  const nodes = doors.flatMap((d) => [[d.x, 0], [d.x, 2], [-9, 2], [11, 2]].map(([at, out]) => ({ x: at!, y: d.y, z: d.z + d.az * out! })));
+  const edges = doors.flatMap((d, i) => [edge(4 * i, 4 * i + 1, 2), edge(4 * i + 1, 4 * i + 2, 9 + d.x), edge(4 * i + 1, 4 * i + 3, 11 - d.x), ...(i ? [edge(4 * i - 4, 4 * i, 0, "elevator")] : [])]);
+  const room = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+  /** The way from one end of a hall to an end of another. */
+  const way = (from: number, to: number) => makeNav({ nodes, edges, places: { ST: room(from), ICT: room(to) } }).route("ST", "ICT", { preferIndoor: false, stepFree: false })!;
+  return { plan, doors, nodes, way, floors: new Floors(plan.pieces) };
+}
+
+/** Lifts with four floors: metres between the floors, and where the doors stand on each. */
+const LIFTS: [name: string, storey: number, spots: [x: number, z: number][]][] = [
+  ["one above the other", 4.3, [[0, 0], [0, 0], [0, 0], [0, 0]]],
+  ["1.8 m on", 4.3, [[0, 0], [1.8, 0], [1.8, 0], [1.8, 0]]],
+  ["1.8 m on, on the other side", 4.1, [[0, 0], [0.6, 1.7], [0.6, 1.7], [0.6, 1.7]]],
+  ["2.6 m on, on the other side", 4.5, [[0, 0], [0.2, 2.6], [0.2, 2.6], [0.2, 2.6]]],
+  ["1.8 m on, then 3.2 m on the other side", 4.3, [[1.8, 0], [0, 0], [1.75, 2.7], [1.75, 2.7]]],
+  ["3.5 m on, on the other side", 3.25, [[0, 0], [0, 0], [0, 3.5], [0, 3.5]]],
+];
+
+test.each(LIFTS)("a lift with doors %s goes to the floor of the way", (_, storey, spots) => {
+  const { plan, doors, way, floors } = house(storey, spots);
+  for (const [i, from] of doors.entries()) for (const [k, to] of doors.entries()) {
+    if (i !== k) expect(stopOnRoute(floors, plan.lifts[0]!, way(4 * i + 2, 4 * k + 3).steps.flatMap((s) => s.points), from.y, doors), `from ${from.y} to ${to.y}`).toBe(to.y);
+  }
+});

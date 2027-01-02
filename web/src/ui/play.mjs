@@ -135,8 +135,8 @@ async function drive(points, over, seen) {
   const lifts = plan.lifts.flatMap((lift, i) => {
     const k = line.findIndex((p) => Math.hypot(p.x - lift.x, p.z - lift.z) < 0.6);
     if (k < 0) return [];
-    const from = doors.filter((d) => d.lift === i).map((d) => d.y).sort((a, b) => Math.abs(a - line[k].y) - Math.abs(b - line[k].y))[0];
-    const to = stopOnRoute(floors, lift, points, from);
+    const own = doors.filter((d) => d.lift === i), from = own.map((d) => d.y).sort((a, b) => Math.abs(a - line[k].y) - Math.abs(b - line[k].y))[0];
+    const to = stopOnRoute(floors, lift, points, from, own);
     return to === null || Math.abs(to - from) < 0.6 ? [] : [{ i, m: along[k], from, to }];
   });
   if (lifts.length) log("lifts on the way:", lifts.map((l) => `at ${l.m.toFixed(0)} m from ${l.from} to ${l.to}`).join(", "));

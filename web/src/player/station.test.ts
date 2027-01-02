@@ -43,7 +43,7 @@ describe.each([["on the ground floor of every building", false], ["with modelled
       for (let input = next(); input; input = next()) {
         walker.step(input, FULL);
         const lift = interiors && walker.indoors ? plan.lifts.find((l) => l !== ridden && Math.hypot(l.x - walker.x, l.z - walker.z) < 1.2) : undefined;
-        const stop = lift && stopOnRoute(floors, lift, points, walker.y);
+        const stop = lift && stopOnRoute(floors, lift, points, walker.y, []);
         if (stop != null && Math.abs(stop - walker.y) > 0.6) walker.place(lift!.x, lift!.z, 0, stop);
         ridden = lift ?? ridden;
       }
