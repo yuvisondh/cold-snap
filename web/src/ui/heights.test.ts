@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Mesh } from "three/webgpu";
+import { BoxGeometry, BufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Vector3 } from "three/webgpu";
 import { expect, test } from "vitest";
 import type { Route } from "../contracts";
 import { Floors, type Plan } from "../interiors/plan";
@@ -67,4 +67,43 @@ test("without a deck a route stays on the ground", () => {
   const [start] = route.steps[0]!.points;
   followFloor(route, start!.y, { solids: [], indoor: null, heightAt });
   for (const p of route.steps.flatMap((step) => step.points)) expect(p.y).toBeCloseTo(heightAt(p.x, p.z), 5);
+});
+
+test("a long way outdoors does not look at every box and every triangle on campus for every metre", () => {
+  const route = nav.route("AD", "ICT", { preferIndoor: false, stepFree: false }, heightAt)!, way = route.steps.flatMap((s) => s.points);
+  const start = way[0]!.y, one = new BoxGeometry(1, 1, 1);
+  const spots = [
+    // Low boxes that people step on, turned every way, each with one corner or edge somewhere on the way.
+    ...way.map((p, i) => new Matrix4().makeRotationY(i).setPosition(p.x, heightAt(p.x, p.z), p.z).scale(new Vector3(1 + (i % 5), 0.8, 0.4))),
+    // And thousands elsewhere.
+    ...Array.from({ length: 4000 }, (_, i) => new Matrix4().setPosition(-600 + (i % 64) * 16, 0, -400 + Math.floor(i / 64) * 16)),
+  ];
+  const boxes = new InstancedMesh(one, undefined, spots.length);
+  spots.forEach((spot, i) => boxes.setMatrixAt(i, spot));
+  // A bumpy deck over all of it, in one piece.
+  const deck = new Mesh(new PlaneGeometry(700, 700, 50, 50).rotateX(-Math.PI / 2)), { position } = deck.geometry.attributes, { index } = deck.geometry;
+  for (let i = 0; i < position!.count; i++) position!.setY(i, heightAt(position!.getX(i), position!.getZ(i)) + (i % 7) * 0.1);
+  // The same as things of their own.
+  const each = [
+    ...spots.map((_, i) => {
+      const box = new Mesh(one);
+      boxes.getMatrixAt(i, box.matrixWorld);
+      return box;
+    }),
+    ...Array.from({ length: index!.count / 3 }, (_, i) => new Mesh(new BufferGeometry().setFromPoints([0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position!, index!.getX(3 * i + k)))))),
+  ];
+  const along = (solids: Mesh[]) => {
+    const copy = structuredClone(route);
+    followFloor(copy, start, { solids, indoor: null, heightAt });
+    return copy.steps.flatMap((s) => s.points.map((p) => p.y));
+  };
+  let [looks, corners] = [0, 0];
+  boxes.getMatrixAt = (i, out) => (looks++, InstancedMesh.prototype.getMatrixAt.call(boxes, i, out));
+  position!.getY = (i) => (corners++, position!.array[3 * i + 1]!);
+  const heights = along([boxes, deck]);
+  expect(looks).toBeLessThan(3 * boxes.count);
+  expect(corners).toBeLessThan(3 * index!.count);
+  expect(heights).toEqual(along(each));
+  expect(heights).not.toEqual(along([boxes]));
+  expect(heights).not.toEqual(along([deck]));
 });
