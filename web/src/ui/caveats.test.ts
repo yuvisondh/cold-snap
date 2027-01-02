@@ -406,6 +406,12 @@ test("the arrow stays until somebody stands before the stairs or the lift, and p
     const near = await points(10, 6.5), straight = guide.turnTo({ x: 10, z: 10 });
     expect(near.says).toContain(words);
     expect([near.there, near.turned]).toEqual([true, expect.closeTo(straight, -1)]);
+    // Whoever stops on the way there keeps it, beside what they can press.
+    player.speed = 0;
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(text(shown.passing)).toMatch(new RegExp(`${words}.*Steps`));
+    expect([!!arrow() && arrow()!.style.display !== "none", Number.parseFloat(String(arrow()?.style.rotate))]).toEqual([true, expect.closeTo(straight, -1)]);
+    player.speed = 1.4;
     const foot = await points(10, 8.5);
     expect([foot.says.includes(words), foot.there]).toEqual([true, false]);
     // Whoever stops there is offered the same as anywhere else, under the picture.

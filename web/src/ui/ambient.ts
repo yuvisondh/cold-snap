@@ -199,11 +199,11 @@ const tellOnce = (step: number, words: string): void => { const key = `${anew.wa
 const lift = ({ ride, reach }: Where, open?: () => void): HTMLElement => {
   const to = rideWords(ride!.from, ride!.to, ride!.floor);
   tellOnce(ride!.step, `Take the elevator ${to}`);
-  return faces.cue({ glyph: "lift", words: "Elevator", to, name: null, metres: reach }, open);
+  return faces.cue({ glyph: "lift", words: "Elevator", to, name: null, metres: reach }, open, true);
 };
 const turn = (step: number, { metres }: Where, open?: () => void): HTMLElement => {
   tellOnce(step, state.route!.steps[step]!.text);
-  return faces.cue(cueAt(step, metres), open);
+  return faces.cue(cueAt(step, metres), open, true);
 };
 const ahead = (where: Where | null, open?: () => void) =>
   faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(state.route!, where.next), open });

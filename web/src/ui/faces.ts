@@ -183,9 +183,9 @@ const opens = () => {
 };
 
 /** The next turn, door or stair. A tap on it asks what else there is to do. In the campus an arrow leads to stairs and lifts: their picture does not say where they are. */
-export const cue = ({ glyph, words, to, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
+export const cue = ({ glyph, words, to, name: at, metres: far }: Cue, open?: Run, led = !!open): HTMLElement =>
   h(open ? "button" : "div", { class: "cue", ...(open && { type: "button", onclick: open }) },
-    open && /^(stairs|lift)/.test(glyph) && steer(), icon(glyph), h("span", { class: "says" }, h("b", {}, words), to && h("span", {}, to), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
+    led && /^(stairs|lift)/.test(glyph) && steer(), icon(glyph), h("span", { class: "says" }, h("b", {}, words), to && h("span", {}, to), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
 
 /** Between turns: which way, how far, and what comes then. */
 export const way = ({ metres: far, then, open }: { metres: number; then: Soon | null; open?: Run }): HTMLElement =>
