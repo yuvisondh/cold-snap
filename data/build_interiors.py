@@ -81,6 +81,8 @@ FACES = [
     ("EDT", -0.16, (225.24, 86.3), (230.3, 95.27), 0.31), ("TFDL", 1.36, (-31.99, 44.55), (-26.4, 57.96), 0.45),
     ("CHC", 0.63, (11.1, 128.45), (17.03, 125.09), 0.33), ("CHC", 4.29, (11.1, 128.45), (17.03, 125.09), 0.33),
     ("CHC", 4.29, (17.95, 125.08), (19.55, 124.17), 0.33),
+    # Science Theatres: the map leads this corridor a metre through the wall, where no door is
+    ("ST", -1.46, (145.7, -223.37), (149.14, -224.45), 0.4),
     # The round stair tower of Kinesiology A, where the hall would go on through the wall
     ("KNA", 0.72, (-282.87, 171.96), (-283.79, 175.2), 0.3), ("KNA", 0.72, (-283.79, 175.2), (-285.54, 176.06), 0.3),
 ]
@@ -91,6 +93,8 @@ NARROW = [
     ("KNA", [(-287.5, 170.64), (-287.1, 170.45), (-286.42, 170.4), (-284.43, 171.04), (-283.73, 172.06), (-284.3, 174.11), (-285.09, 174.81)], 0.75),
 ]
 """Flights and landings with less room than usual: place, their walking line, half their width."""
+LOW_ROOFS = [("MFH", (32.5, 68.2), -1.77, 2.55), ("MFH", (34.3, 69.8), -1.86, 2.55), ("MT", (32.2, 66.5), -1.77, 2.55)]
+"""Corridors under a paved walk that lies lower than a usual ceiling: place, a spot in it, floor height, ceiling height."""
 LOW_LOBBIES = {"PP": 2.5}
 """Height of such a hall under a roof of the building model that lies lower than a usual ceiling."""
 SAME = 0.25
@@ -1332,6 +1336,10 @@ def build(graph, buildings, ground):
             room = headroom(p, roofs)
             if room and 2.4 + SLAB <= room < p.h:
                 p.h = round(20 * (room - SLAB)) / 20
+    for place, spot, floor, high in LOW_ROOFS:
+        for p in pieces:
+            if p.place == place and abs(p.y0 - floor) < 0.1 and p.shape.distance(Point(spot)) < 0.1:
+                p.h = min(p.h, high)
     for a, b, _ in SUNK:
         below = strip([a, b], 2 * WIDE)
         roof = min(ground(*along(a, b, m / 2)) for m in range(int(2 * math.dist(a, b)) + 1)) - SLAB

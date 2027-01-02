@@ -9,6 +9,7 @@
     {"node": 5082554204, "to": [-33.05, -99.55], "why": "MH, porch at the stage end. The doors in the building model stand 2 m further south, clear of the end of the glass."},
     {"node": 12216209331, "to": [-286.58, 210.48], "why": "DC, corner of the upper corridor. OpenStreetMap runs it along the outside wall; the map and the City shape differ by a metre here."},
     {"node": 279072684, "to": [-285.45, 209.83], "why": "DC, door at the end of that corridor. Only a private way to International House goes on from it, so it stays shut and inside the wall."},
+    {"node": 12289143053, "to": [147.69, -223.3], "why": "ST, north end of the lower corridor. OpenStreetMap puts the door on the outside of the wall. No path goes on from it, so it stays shut and inside the wall."},
     {"node": 12195796271, "to": [-286.42, 170.4], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
     {"node": 12195796272, "to": [-284.43, 171.04], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
     {"node": 12195796273, "to": [-283.73, 172.06], "why": "KNA, round stair tower. OpenStreetMap has the whole tower 0.9 m further out than the City shape, so the stairs would reach through its wall."},
