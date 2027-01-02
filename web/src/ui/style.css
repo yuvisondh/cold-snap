@@ -25,6 +25,8 @@
 .reader:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 1.35rem; height: 1.35rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .quiet { font-size: 0.9375rem; }
+/* What to know before Go: a line ends between two doubts, not inside one. */
+.doubts span { display: inline-block; }
 
 /* ---- Grounds ---- */
 /* Few and small: only what holds words or icons has one, and it goes when they go. */
