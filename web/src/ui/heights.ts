@@ -1,4 +1,4 @@
-import { Raycaster, Vector3, type Mesh } from "three/webgpu";
+import { Box3, BufferGeometry, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from "three/webgpu";
 import type { Route } from "../contracts";
 import type { Indoor } from "../interiors";
 import { isLift, isRide } from "../player/route";
@@ -16,6 +16,63 @@ const SILL = 1;
 
 /** Heights around a floor where others may lie, close enough together to miss none. */
 const HEIGHTS = Array.from({ length: 33 }, (_, i) => i - 16);
+
+/** The campus in squares of 16 m, each with a number. */
+const along = (metres: number) => Math.floor(metres / 16);
+const squareAt = (col: number, row: number) => col * 4096 + row;
+/** What a mesh has on each square: the numbers of its copies, or of the corners of its triangles, and from the first look on a mesh of only those. */
+const squares = new WeakMap<Mesh, Map<number, number[] | Mesh>>();
+
+/** Notes what a mesh has on each square. It stays true because these meshes never move: what somebody can push is not asked. */
+function squaresOf(mesh: Mesh): Map<number, number[] | Mesh> {
+  const found = new Map<number, number[]>(), box = new Box3(), at = new Matrix4(), corner = new Vector3();
+  const note = (numbers: number[]) => {
+    for (let col = along(box.min.x); col <= along(box.max.x); col++) for (let row = along(box.min.z); row <= along(box.max.z); row++) {
+      const here = found.get(squareAt(col, row));
+      if (here) here.push(...numbers);
+      else found.set(squareAt(col, row), [...numbers]);
+    }
+  };
+  const { geometry, matrixWorld } = mesh, { index, attributes: { position } } = geometry;
+  if (mesh instanceof InstancedMesh) {
+    geometry.computeBoundingBox();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, at);
+      box.copy(geometry.boundingBox!).applyMatrix4(at.premultiply(matrixWorld));
+      note([i]);
+    }
+  } else {
+    for (let i = 0; i < (index ?? position!).count; i += 3) {
+      const corners = [i, i + 1, i + 2].map((k) => index?.getX(k) ?? k);
+      box.makeEmpty();
+      for (const k of corners) box.expandByPoint(corner.fromBufferAttribute(position!, k).applyMatrix4(matrixWorld));
+      note(corners);
+    }
+  }
+  return found;
+}
+
+/** The part of a mesh around a place. A ray tries every copy and every triangle of what it is sent at, and there are thousands on campus. */
+function partAt(mesh: Mesh, x: number, z: number): Mesh | undefined {
+  let parts = squares.get(mesh);
+  if (!parts) squares.set(mesh, (parts = squaresOf(mesh)));
+  const square = squareAt(along(x), along(z)), here = parts.get(square);
+  if (!Array.isArray(here)) return here;
+  let part: Mesh;
+  if (mesh instanceof InstancedMesh) {
+    const copies = new InstancedMesh(mesh.geometry, mesh.material, here.length), at = new Matrix4();
+    here.forEach((i, k) => (mesh.getMatrixAt(i, at), copies.setMatrixAt(k, at)));
+    part = copies;
+  } else {
+    part = new Mesh(new BufferGeometry().setAttribute("position", mesh.geometry.attributes.position!).setIndex(here), mesh.material);
+    // That of the whole mesh will do, and takes no look at every corner.
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    part.geometry.boundingSphere = mesh.geometry.boundingSphere;
+  }
+  part.matrixWorld = mesh.matrixWorld;
+  parts.set(square, part);
+  return part;
+}
 
 /** Places one metre apart along the first part of a line. */
 function metresOf(points: { x: number; z: number }[], most: number): { x: number; z: number }[] {
@@ -64,7 +121,7 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
     const ground = world.heightAt(x, z);
     ray.set(new Vector3(x, y + UP, z), DOWN);
     ray.far = UP + DROP;
-    const deck = ray.intersectObjects(solids, false)[0]?.point.y;
+    const deck = ray.intersectObjects(solids.flatMap((mesh) => partAt(mesh, x, z) ?? []), false)[0]?.point.y;
     lost = deck === undefined && y - ground > DROP ? lost + metres : 0;
     if (deck !== undefined || !lost || lost > GAP) y = Math.max(deck ?? -Infinity, ground);
     return y;
