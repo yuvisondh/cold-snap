@@ -51,12 +51,12 @@ test("whoever is led over a lift waits for it, rides and gets to their place", a
   expect(rides).toBeGreaterThan(WAYS.length - 1);
 }, 60_000);
 
-/** An invented house with a hall on each floor round a closed shaft. The doors of its lift stand at x in the front of the shaft where z is 0, and in its back where it is not. */
+/** An invented house with a hall on each floor round a closed shaft. The doors of its lift stand at x in the front of the shaft where z is 0, and in its back where it is not. Ways lead into the wall they stand in, where no floor is. */
 function house(storey: number, spots: [x: number, z: number][]) {
-  const levels = spots.map((_, i) => i * storey);
-  const doors = spots.map(([x, z], i): LiftDoor => ({ lift: 0, x, y: levels[i]!, z, ax: 0, az: z ? 1 : -1, wall: -1, at: 0 }));
-  const [right, back] = [Math.max(...spots.map(([x]) => x)) + 1, Math.max(...spots.map(([, z]) => z)) || 2];
-  const shaft = [[-1, 0], [-1, back], [right, back], [right, 0]] as const;
+  const levels = spots.map((_, i) => i * storey), wall = 0.15;
+  const doors = spots.map(([x, z], i): LiftDoor => ({ lift: 0, x, y: levels[i]!, z: z ? z + wall : -wall, ax: 0, az: z ? 1 : -1, wall: -1, at: 0 }));
+  const [right, back] = [Math.max(...spots.map(([x]) => x)) + 1, (Math.max(...spots.map(([, z]) => z)) || 2) + wall];
+  const shaft = [[-1, -wall], [-1, back], [right, back], [right, -wall]] as const;
   const plan: Plan = {
     pieces: levels.map((y) => ({ place: null, kind: "floor", y, h: 2.8, rings: [[-12, -6, 14, -6, 14, 10, -12, 10], shaft.flat()] })),
     walls: levels.flatMap((_, i) => shaft.map(([ax, az], k): Wall => [i, ax, az, ...shaft[(k + 1) % 4]!, Edge.Inner])),
@@ -64,7 +64,7 @@ function house(storey: number, spots: [x: number, z: number][]) {
   };
   const edge = (a: number, b: number, m: number, on: PathEdge["on"] = "corridor"): PathEdge => ({ a, b, m, kind: "indoor", on, in: null });
   // On each floor: the doors, the spot before them and both ends of the hall.
-  const nodes = doors.flatMap((d) => [[d.x, 0], [d.x, 2], [-9, 2], [11, 2]].map(([at, out]) => ({ x: at!, y: d.y, z: d.z + d.az * out! })));
+  const nodes = doors.flatMap((d) => [[d.x, -wall], [d.x, 2], [-9, 2], [11, 2]].map(([at, out]) => ({ x: at!, y: d.y, z: d.z + d.az * out! })));
   const edges = doors.flatMap((d, i) => [edge(4 * i, 4 * i + 1, 2), edge(4 * i + 1, 4 * i + 2, 9 + d.x), edge(4 * i + 1, 4 * i + 3, 11 - d.x), ...(i ? [edge(4 * i - 4, 4 * i, 0, "elevator")] : [])]);
   const room = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
   /** The way from one end of a hall to an end of another. */
@@ -129,7 +129,8 @@ test.each(LIFTS)("a tap on another floor leads to a lift with doors %s and not t
     const route = nav.route({ x: from.x, y: from.y, z: from.z + from.az * before }, { x: to.x, y: to.y, z: to.z + to.az * after }, { preferIndoor: false, stepFree: false })!;
     const through = route.steps.slice(0, route.steps.findIndex(isLift)).flatMap((s) => s.points).some((p) => (p.z - from.z) * from.az < -0.2);
     const rides = route.steps.filter(isLift).length;
-    if (rides !== 1 || through) wrong.push(`${from.y} to ${to.y}, from ${before} m to ${after} m: ${rides} rides${through ? ", through the doors" : ""}`);
+    const floorsSeen = followFloor(route, from.y, { solids: [], heightAt: () => -1, indoor: floors }).map((r) => `${r.from} to ${r.to}`).join();
+    if (rides !== 1 || through || floorsSeen !== `${from.y} to ${to.y}`) wrong.push(`${from.y} to ${to.y}, from ${before} m to ${after} m: ${rides} rides, ${through ? "through the doors, " : ""}on the page ${floorsSeen || "no ride"}`);
   }
   expect(wrong).toEqual([]);
 });

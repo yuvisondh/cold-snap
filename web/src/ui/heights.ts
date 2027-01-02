@@ -1,7 +1,7 @@
 import { Raycaster, Vector3, type Mesh } from "three/webgpu";
 import type { Route } from "../contracts";
 import type { Indoor } from "../interiors";
-import { isLift } from "../player/route";
+import { isLift, isRide } from "../player/route";
 import type { World } from "../world/world";
 
 const DOWN = new Vector3(0, -1, 0);
@@ -10,6 +10,9 @@ const UP = 0.6;
 const DROP = 1.2;
 /** Metres a line may run beside a deck before it counts as having left it. */
 const GAP = 3;
+
+/** Metres at the doors of a lift that may have no floor. */
+const SILL = 1;
 
 /** Heights around a floor where others may lie, close enough together to miss none. */
 const HEIGHTS = Array.from({ length: 33 }, (_, i) => i - 16);
@@ -50,11 +53,13 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
   const rides: Ride[] = [];
   const ray = new Raycaster();
   const solids = world.solids.filter((mesh: Mesh) => !["push", "room", "furniture", "wall"].includes(mesh.userData.collider));
-  let y = start, lost = 0;
+  let y = start, lost = 0, bare = Infinity, lift = false;
   let last: { x: number; z: number } | null = null;
   const look = (x: number, z: number, inside: boolean, metres: number) => {
     const floor = inside ? world.indoor?.floorAt(x, z, y) : null;
-    if (floor != null) return (y = floor);
+    if (floor != null) return (bare = 0), (y = floor);
+    // The doors of a lift lie in a wall, where there is no floor.
+    if (lift && (bare += metres) < SILL) return y;
     const ground = world.heightAt(x, z);
     ray.set(new Vector3(x, y + UP, z), DOWN);
     ray.far = UP + DROP;
@@ -68,8 +73,8 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
     if (isLift(step) && world.indoor) {
       const from = y;
       // The graph knows the floor on which the next step begins. Only where it does not, the way itself has to tell.
-      const [after] = route.steps[i + 1]?.points ?? [];
-      const known = after ? world.indoor.floorAt(after.x, after.z, after.y) : null;
+      const after = route.steps[i + 1]?.points[0] ?? step.points.at(-1)!;
+      const known = world.indoor.floorAt(after.x, after.z, after.y) ?? (step.points.some((p) => isRide(p, after)) ? after.y : null);
       if (known !== null && Math.abs(known - from) > 1) y = known;
       else {
         const next = metresOf(route.steps.slice(i + 1).flatMap((s) => s.points), 8);
@@ -87,6 +92,7 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
       }
       continue;
     }
+    lift = [route.steps[i - 1], route.steps[i + 1]].some((beside) => beside && isLift(beside));
     // A door can lie at the end of a deck that is not drawn yet. The graph knows the floor behind it.
     const [door] = step.points;
     if (door && step.kind !== "outdoor" && route.steps[i - 1]?.kind === "outdoor" && world.indoor?.floorAt(door.x, door.z, y) === null) y = world.indoor.floorAt(door.x, door.z, door.y) ?? y;
