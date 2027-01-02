@@ -61,7 +61,7 @@ export class Walk {
     const { walker } = this;
     if (!walker) return false;
     // A lift is part of the way.
-    if (!this.follow?.waiting) this.follow = null;
+    if (!this.follow?.rode(x, z, y)) this.follow = null;
     walker.place(x, z, heading, y);
     this.asked = { x, z, y };
     this.rooms = this.world.indoor;

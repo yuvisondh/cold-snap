@@ -86,8 +86,8 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
   return best;
 }
 
-/** Where the line takes a lift. `from` and `to` are the heights of the floors. */
-interface Ride { along: number; from: number; to: number }
+/** Where the line takes a lift. `from` and `to` are the heights of the floors, x and z where it goes on. */
+interface Ride { along: number; from: number; to: number; x: number; z: number }
 
 /** Metres between two floors at least. */
 const STOREY = 1.5;
@@ -119,7 +119,8 @@ export class Follow {
   /** Where the person walked, about every half metre, and how much of that to walk back. */
   private readonly trail: { x: number; z: number; at: number }[] = [];
   private back = 0;
-  /** Lifts still ahead, and ticks spent before the next one. */
+  /** All lifts of the way, those still ahead, and ticks spent before the next one. */
+  private readonly lifts: readonly Ride[];
   private readonly rides: Ride[] = [];
   private stood = 0;
 
@@ -132,13 +133,19 @@ export class Follow {
     points.forEach((point, i) => {
       if (!i || !isRide(points[i - 1]!, point)) return;
       const past = points.slice(0, i).reduce((sum, p, k) => sum + (k ? Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) : 0), 0);
-      this.rides.push({ along: past, from: points[i - 1]!.y ?? 0, to: point.y ?? 0 });
+      this.rides.push({ along: past, from: points[i - 1]!.y ?? 0, to: point.y ?? 0, x: point.x, z: point.z });
     });
+    this.lifts = [...this.rides];
   }
 
   /** Whether it stands before a lift. */
   get waiting(): boolean {
     return this.stood > 0;
+  }
+
+  /** Whether somebody who is put here has come out of a lift of the way, and was not sent somewhere else. They may have got in before it stood there to wait, or after it gave up. */
+  rode(x: number, z: number, y?: number): boolean {
+    return this.lifts.some((ride) => y !== undefined && Math.abs(y - ride.to) < 1 && Math.hypot(x - ride.x, z - ride.z) < 3 && Math.abs(this.at - ride.along) < 4);
   }
 
   /** Metres left. */
