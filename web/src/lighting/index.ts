@@ -153,6 +153,7 @@ export async function create(world: World): Promise<Module> {
         }
       }
       if (rush > 0) rush--;
+      world.settling = rush;
 
       // Colours glide to the newest sky.
       const ease = rush ? 1 : 1 - Math.exp(-dt / 0.6);

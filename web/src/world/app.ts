@@ -78,10 +78,20 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
   move(1 / 60);
   await world.prepare(world.scene);
 
+  let chip = (renderer.backend as { device?: GPUDevice }).device?.queue;
+  /** Pictures of a changing light that the chip has not finished. */
+  let ahead = 0;
   let last = performance.now();
   let frames = 0;
   renderer.setAnimationLoop((now: number) => {
     const elapsed = now - last;
+    // A dozen of them at once would lie before the chip and then stop the page for a third of a second. Only below the first
+    // page do they wait for it: for somebody who is walking that wins nothing.
+    if (world.covered && world.settling && chip && ahead > 1) {
+      if (elapsed < 500) return;
+      // A browser that does not say when the chip is done is never waited for again.
+      chip = undefined;
+    }
     last = now;
     world.time += elapsed;
     // A paused campus costs nothing: its last picture stays until somebody goes on.
@@ -90,6 +100,10 @@ export async function start(canvas: HTMLCanvasElement, stopped = () => {}): Prom
     move(Math.min(elapsed / 1000, 0.1));
     renderer.info.reset();
     for (const module of running) module.render?.();
+    if (world.covered && world.settling && chip) {
+      ahead++;
+      void chip.onSubmittedWorkDone().then(() => ahead--);
+    }
     if (++frames === 60) document.body.dataset.ready = "true";
   });
   /** The next picture in the same page, for qa/shot.mjs. The season's own weather comes first, so nothing is left of the last one. */

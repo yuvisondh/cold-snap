@@ -41,6 +41,13 @@ export interface World {
   prepare(thing: Object3D): Promise<void>;
   /** Whether this machine cannot keep up, even with a less sharp picture: less than 20 pictures a second for 10 seconds. Owner: lighting. */
   slow: boolean;
+  /**
+   * How many pictures the light still needs after a jump of the hour or the weather. Each of them is several times the
+   * usual work for the graphics chip. Owner: lighting.
+   */
+  settling: number;
+  /** Whether the first page lies over the campus while the light and the view change below it. Owner: ui. */
+  covered: boolean;
   /** Metres of snow lying on the ground at a point right now: deep on lawns, banked along curbs, none on cleared walks. Owner: streets. */
   snowAt: (x: number, z: number) => number;
   /** Metres of ploughed snow standing on the ground at a point right now, 0 where there is no heap. Owner: streets. */
@@ -167,6 +174,8 @@ export async function createWorld(renderer: WebGPURenderer, tier: World["tier"])
     heightAt: (x, z) => terrain.heightAt(x, z),
     prepare: () => Promise.resolve(),
     slow: false,
+    settling: 0,
+    covered: false,
     snowAt: () => 0,
     heapAt: () => 0,
     stalls: [],
