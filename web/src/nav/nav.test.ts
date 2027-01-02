@@ -505,6 +505,30 @@ test.each<[string, Partial<PathEdge>]>([["downwards", {}], ["upwards", { a: 3, b
   }
 });
 
+test("stairs say the floor they lead to, as the building one comes to names it, but only where a room with a known door tells the name", () => {
+  // Two flights of 4 m lead up from a corridor in ST: one to ST again, one into ICT, whose floors have other names.
+  const edge = (a: number, b: number, m: number, about = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: "ST", ...about });
+  const on = (node: number, floor: string, more = {}) => ({ ...inside(node), floor, ...more });
+  const way = (from: string, to: string, more: PathsFile["places"] = {}) => makeNav({
+    nodes: [{ x: -20, z: 0, y: 0 }, { x: 0, z: 0, y: 0 }, { x: 6, z: 0, y: 4 }, { x: 26, z: 0, y: 4 }, { x: 0, z: 6, y: 4 }, { x: 0, z: 26, y: 4 }],
+    edges: [edge(0, 1, 20), edge(1, 2, 6, { kind: "stairs" }), edge(2, 3, 20), edge(1, 4, 6, { kind: "stairs" }), edge(4, 5, 20, { in: "ICT" })],
+    places: { "ST 1": on(0, "1"), "ST 2": on(3, "2"), "ST 20": inside(2), "ICT 3": on(5, "3"), ...more },
+  }).route(from, to, plain)!.steps.find((s) => s.kind === "stairs")!.text;
+  expect(way("ST 1", "ST 2")).toBe("Take the stairs up to floor 2");
+  expect(way("ST 2", "ST 1")).toBe("Take the stairs down to floor 1");
+  expect(way("ST 1", "ICT 3")).toBe("Take the stairs up to floor 3 in Information and Communication Technology");
+  expect(way("ICT 3", "ST 1")).toBe("Take the stairs down to floor 1 in Science Theatres");
+  expect(way("ST 1", "ST 20")).toBe("Take the stairs up to floor 2 to ST 20");
+  expect(way("ST 2", "ST 1", { "ST 1": on(0, "B1") })).toBe("Take the stairs down to the basement");
+  // The name once, where the way ends on that floor because nobody knows the door of the room.
+  expect(way("ST 1", "ST 20", { "ST 20": on(2, "2", { door: false }) })).toBe("Take the stairs up to floor 2");
+  // No room there, one whose door nobody knows, two names for one floor, and the same floor on both sides of a few steps.
+  expect(way("ST 1", "ST 2", { "ST 2": inside(3) })).toBe("Take the stairs up");
+  expect(way("ST 1", "ST 20", { "ST 2": on(3, "2", { door: false }) })).toBe("Take the stairs up to ST 20");
+  expect(way("ST 1", "ST 2", { "ST 20": on(2, "3") })).toBe("Take the stairs up");
+  expect(way("ST 1", "ST 2", { "ST 1": on(0, "2") })).toBe("Take the stairs up");
+});
+
 /** Somebody in a hall with 24 doors and a lift, and how often walls and floor were looked at. */
 function crowdedHall() {
   // Two floors of 60 by 24 m with eight pillars. From every door a line goes over the middle of the hall to every other, and the lift stands 0.1 m behind the end of the floor.
