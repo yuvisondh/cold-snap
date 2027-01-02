@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Mesh } from "three/webgpu";
 import type { Leaf } from "../interiors/doors";
+import type { Door } from "../interiors/plan";
 import type { Building } from "../world/buildings";
 import type { Fronts } from "../nav";
 import type { World } from "../world/world";
@@ -74,7 +75,7 @@ type Source = Pick<World, "buildings" | "solids" | "posts" | "heightAt"> & {
   /** Ids of City shapes whose model brings its own "wall" mesh. Owner: buildings. */
   replaced?: string[];
   /** Knows the doors of the rooms, and where the leaves beside the person stand now. Owner: interiors. */
-  indoor?: { leaves?: readonly Leaf[]; doors?: readonly { x: number; y: number; z: number }[] } | null;
+  indoor?: { leaves?: readonly Leaf[]; doors?: readonly Pick<Door, "x" | "y" | "z" | "ax" | "az">[] } | null;
 };
 type Box = [minX: number, maxX: number, minZ: number, maxZ: number];
 
@@ -294,6 +295,15 @@ export class Obstacles {
   ceilingOver(x: number, y: number, z: number): number {
     const hit = this.physics.castRay(new RAPIER.Ray({ x, y, z }, UP), 3, true, undefined, FOR_CEILINGS);
     return hit ? y + hit.timeOfImpact : Infinity;
+  }
+
+  /** How high feet may come in a jump so that the head passes below the bar of a door, or Infinity. They sink towards it from 1 m before, never suddenly. */
+  belowBar(x: number, y: number, z: number): number {
+    for (const d of this.source.indoor?.doors ?? []) {
+      const out = Math.abs((x - d.x) * d.ax + (z - d.z) * d.az + 0.05);
+      if (out < 1.2 && Math.abs(d.y - y) < 1 && Math.abs((x - d.x) * d.az - (z - d.z) * d.ax) < 1.17) return Math.max(y - 0.05, d.y + 0.44 + Math.max(0, out - 0.2) / 2);
+    }
+    return Infinity;
   }
 
   /** How far a small ball can travel from a point along a unit direction, up to `max`: past rooms, or past outer walls. For the camera and for taps. */

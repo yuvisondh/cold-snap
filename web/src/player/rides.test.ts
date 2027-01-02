@@ -33,7 +33,7 @@ test("whoever is led over a lift waits for it, rides and gets to their place", a
     const lifts = new Lifts(plan, floors, liftDoors(plan));
     const follow = new Follow(points);
     walker.place(start.x, start.z, 0, start.y);
-    for (let t = 0, input = follow.next(walker.x, walker.z, walker.y); input && t < 60 * 400 && !hasReached(to, walker.x, walker.z); input = follow.next(walker.x, walker.z, walker.y), t++) {
+    for (let t = 0, input = follow.next(walker.x, walker.z, walker.y, walker.indoors); input && t < 60 * 400 && !hasReached(to, walker.x, walker.z); input = follow.next(walker.x, walker.z, walker.y, walker.indoors), t++) {
       walker.step(input, { speed: 1, sprint: true });
       const out = lifts.update(TICK, walker, points);
       if (!out) continue;

@@ -86,7 +86,7 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
   return best;
 }
 
-/** Where the line goes up or down in one place: a lift. `from` and `to` are the heights of the floors. */
+/** Where the line goes up or down steeper than any stairs: a lift, whose doors may stand elsewhere on the next floor. `from` and `to` are the heights of the floors. */
 interface Ride { along: number; from: number; to: number }
 
 /** Metres between two floors at least. */
@@ -120,7 +120,7 @@ export class Follow {
     this.total = along.at(-1)!;
     points.forEach(({ x, y = 0, z }, i) => {
       const { x: ax, y: from = 0, z: az } = points[i - 1] ?? { x, y, z };
-      if (Math.hypot(x - ax, z - az) > 0.01 || Math.abs(y - from) < STOREY) return;
+      if (Math.abs(y - from) < Math.max(STOREY, Math.hypot(x - ax, z - az))) return;
       const past = points.slice(0, i).reduce((sum, p, k) => sum + (k ? Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) : 0), 0);
       this.rides.push({ along: past, from, to: y });
     });
@@ -136,8 +136,11 @@ export class Follow {
     return this.total - this.at;
   }
 
-  /** The input for the next tick, or null when there, or when it cannot get any further. With `y`, the height of the feet, it waits for lifts. */
-  next(x: number, z: number, y?: number): Input | null {
+  /**
+   * The input for the next tick, or null when there, or when it cannot get any further. With `y`, the height of the feet, it waits for lifts.
+   * `indoors` walls stand close to the line: it slows down for a sharp corner and does not cut it.
+   */
+  next(x: number, z: number, y?: number, indoors = false): Input | null {
     const [ride] = this.rides;
     if (ride && y !== undefined) {
       const there = Math.abs(y - ride.to) < Math.abs(y - ride.from);
@@ -158,8 +161,8 @@ export class Follow {
     if (!this.back && here.off < 4) this.at = Math.max(this.at, here.along);
     const end = this.line.points.at(-1)!;
     const near = Math.hypot(end.x - x, end.z - z);
-    // The way may pass right under its own end, on another floor.
-    if ((near < 0.5 && this.left < 2) || (this.left < 0.3 && here.off < 1.2)) return null;
+    // The way may pass right under its own end, on another floor, and a lift may open right beside it.
+    if ((y === undefined || !this.rides.length) && ((near < 0.5 && this.left < 2) || (this.left < 0.3 && here.off < 1.2))) return null;
 
     this.waited++;
     if (this.at > this.best + 0.25) {
@@ -191,7 +194,9 @@ export class Follow {
       if (this.trail.length > 60) this.trail.shift();
     }
 
-    const target = this.pointAt(Math.min(this.total, this.at + 1.3));
+    const far = Math.min(this.total, this.at + 1.3);
+    const sight = indoors ? this.sight(x, z, far) : far;
+    const target = this.pointAt(sight);
     if (this.tries > 1) {
       // Something thin stands on the line itself: pass it on one side, then the other.
       const side = this.tries % 2 ? 0.7 : -0.7;
@@ -202,13 +207,26 @@ export class Follow {
     const soon = this.pointAt(Math.min(this.total, this.at + 3));
     const later = this.pointAt(Math.min(this.total, this.at + 4.5));
     const straight = ((soon.x - x) * (later.x - soon.x) + (soon.z - z) * (later.z - soon.z)) / ((Math.hypot(soon.x - x, soon.z - z) * Math.hypot(later.x - soon.x, later.z - soon.z)) || 1);
-    const pace = this.tries ? 0 : straight < 0.6 && this.pace === 2 ? 1 : this.pace;
+    const pace = this.tries || sight < far ? 0 : straight < 0.6 && this.pace === 2 ? 1 : this.pace;
     return { ...this.towards(target, x, z, pace), push: near < 1.5 ? 6 : 15 };
   }
 
   private towards(target: { x: number; z: number }, x: number, z: number, pace: 0 | 1 | 2): Input {
     const direction = Math.atan2(target.x - x, -(target.z - z));
     return { ...STAND, angle: Math.round((direction / (2 * Math.PI)) * 256) & 255, push: 15, pace };
+  }
+
+  /** How far along the line to walk towards: `far`, or less where that would cut a corner by more than the ways keep from walls. */
+  private sight(x: number, z: number, far: number): number {
+    const { points, along } = this.line;
+    const least = Math.min(far, this.at + 0.4);
+    for (let end = far; end > least; end -= 0.1) {
+      const to = this.pointAt(end);
+      const [dx, dz] = [to.x - x, to.z - z];
+      const length = Math.hypot(dx, dz) || 1;
+      if (points.every((p, i) => along[i]! <= this.at || along[i]! >= end || Math.abs((p.x - x) * dz - (p.z - z) * dx) / length < 0.12)) return end;
+    }
+    return least;
   }
 
   private pointAt(distance: number): { x: number; z: number } {

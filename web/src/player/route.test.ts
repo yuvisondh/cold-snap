@@ -227,6 +227,39 @@ test("with less motion the view does not sway, roll or fly", async () => {
   expect(camera.position.distanceTo(still)).toBeLessThan(0.01);
 });
 
+test("indoors a follower keeps to its line round a corner, at a walk and at a jog", async () => {
+  // Back on the other side of a thin wall, as at the head of some stairs. The ways keep 0.42 m from walls.
+  const wall = new Mesh(new BoxGeometry(9, 3, 0.1).translate(4.5, 1.5, 0));
+  const { walker } = await campus({ bare: true, heightAt: () => 0, solids: [wall] });
+  const way = [at(4, -0.47), at(0, -0.47), at(-0.42, 0), at(0, 0.47), at(5, 0.47)];
+  for (const [pace, seconds] of [[0, 7.5], [1, 4]] as const) {
+    const follow = new Follow(way, pace);
+    walker.place(4, -0.47, 270);
+    let [ticks, off] = [0, 0];
+    for (let input = follow.next(walker.x, walker.z, 0, true); input && ticks < 3600; input = follow.next(walker.x, walker.z, 0, true), ticks++) {
+      walker.step(input, { speed: 1, sprint: true });
+      off = Math.max(off, Math.min(...way.slice(1).map((b, i) => beside(way[i]!, b, walker))));
+    }
+    expect(ticks / 60).toBeLessThan(seconds);
+    expect(off).toBeLessThan(0.3);
+  }
+});
+
+test.each([0, 0.03, 3.5])("a follower waits for a lift whose doors are %s m further on upstairs", (off) => {
+  const follow = new Follow([at(0, 0), at(5, 0), { x: 5 + off, y: 4.3, z: 0 }, { x: 5 + off, y: 4.3, z: 8 }]);
+  for (let x = 0; x < 4.8; x += 0.05) follow.next(x, 0, 0);
+  expect(follow.waiting).toBe(true);
+});
+
+test("a follower goes on to the lift although it passes right below its end", () => {
+  // The room's door lies upstairs, right above the last metre before the lift.
+  const follow = new Follow([at(0, 0), at(5, 0), { x: 5, y: 4.3, z: 0 }, { x: 4, y: 4.3, z: 0.2 }]);
+  for (let x = 0; x < 4.9; x += 0.05) expect(follow.next(x, 0, 0)).not.toBeNull();
+  expect(follow.waiting).toBe(true);
+  follow.next(5, 0, 4.3);
+  expect(follow.next(4.1, 0.2, 4.3)).toBeNull();
+});
+
 test("a follower goes on where the way passes under its own end", () => {
   // Up a stair and back over the hall it came through: the door lies right above the middle of the hall.
   const way = [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 16, y: 4, z: 0 }, { x: 16, y: 4, z: 2 }, { x: 5, y: 4, z: 0.3 }];
@@ -243,6 +276,13 @@ test("a follower gives up when both the way on and the way back are closed", () 
   while (follow.next(3, -10) && ticks < 60 * 300) ticks++;
   expect(ticks).toBeLessThan(60 * 120);
 });
+
+/** Metres from p to the stretch between a and b. */
+function beside(a: Point, b: Point, p: { x: number; z: number }): number {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+}
 
 function heightAt(x: number, z: number): number {
   return terrain.heightAt(x, z);

@@ -245,3 +245,36 @@ test("the head keeps clear of ceilings and lamps in a jump down the stairs insid
   expect(jumps).toBeGreaterThan(1000);
   expect(wrong).toEqual([]);
 }, 120_000);
+
+/** Doors with a step or higher ground a few metres before them, so that a jump from there comes in high. */
+const HIGH = ["MFH", "PF", "SB", "SS"];
+
+test("the head passes below the bar of a door in a jump", async () => {
+  const { walker, footing } = await site(0);
+  const wrong: string[] = [];
+  let jumps = 0;
+  for (const d of plan.doors) for (const way of [1, -1]) for (const pace of [1, 2] as const) {
+    if (!HIGH.includes(d.place)) continue;
+    const far = [0, 4.2, 5.5][pace]!;
+    const [x, z] = [d.x + d.ax * far * way, d.z + d.az * far * way];
+    const angle = byteOf(-d.ax * way, -d.az * way);
+    for (let at = 4; at < 90; at += 5) {
+      walker.place(x, z, (angle / 256) * 360, footing.floorAt(x, z, d.y) ?? heightAt(x, z));
+      let [most, drop] = [-Infinity, 0];
+      for (let t = 0; t < at + 50; t++) {
+        const { y: from, vy } = walker;
+        walker.step({ angle, push: 15, pace, jump: t >= at && t < at + 3 }, FULL);
+        const out = (walker.x - d.x) * d.ax + (walker.z - d.z) * d.az + 0.05;
+        if (walker.grounded || Math.abs(out) > 1.7) continue;
+        drop = Math.max(drop, from - walker.y + Math.min(vy, 0) / 60);
+        // The bar is 0.2 m thick and hangs 2.3 m above the sill, see interiors/doors.ts. Runners lean ahead with the head.
+        if (out * way > -0.2 && out * way < 0.5) most = Math.max(most, walker.y - d.y);
+      }
+      if (most > -Infinity) jumps++;
+      // Hair ends 1.85 m above the feet in a jump at a jog, and 1.8 m at a sprint. Nobody is pushed down suddenly.
+      if (most > [0, 0.45, 0.5][pace]! || drop > 0.06) wrong.push(`${d.place} ${d.x}, ${d.z}, ${way > 0 ? "in" : "out"} at pace ${pace}, jump at ${at}: feet ${most.toFixed(2)} m above the sill, pushed down ${drop.toFixed(3)} m in a tick`);
+    }
+  }
+  expect(jumps).toBeGreaterThan(400);
+  expect(wrong).toEqual([]);
+}, 120_000);
