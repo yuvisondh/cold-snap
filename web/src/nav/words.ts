@@ -16,6 +16,8 @@ export interface Leg {
   whole?: boolean;
   /** Goes out of a room, or into one, through a door with a step before it. */
   high?: boolean;
+  /** Heights of the floor at both ends, as from node a to node b, for the first and last metres up or down a line. */
+  heights?: [number, number];
 }
 
 export interface Context {
@@ -30,6 +32,8 @@ export interface Context {
   grounded: (node: number) => boolean;
   /** Height of the floor at a node indoors, if that is known. */
   floorOf: (node: number) => number | undefined;
+  /** "floor 3", as the building calls its floor at this height, if that is known for sure. */
+  storeyAt: (place: string, y: number) => string | undefined;
   stepFree: boolean;
 }
 
@@ -118,9 +122,10 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf, fromId, toId }: Cont
     const climb = flights[i]!;
     const slopes = reaches(leg.line, leg.edge.steep);
     const climbed = (at: number) => climb.reduce((d, [from, to]) => d + Math.min(Math.max(at - from, 0), to - from), 0);
-    if (leg.whole) {
+    const floors = leg.heights ?? (leg.whole && [leg.edge.a, leg.edge.b].map(floorOf));
+    if (floors) {
       // Indoors the floors count, not the ground outside. Where there are steps, only they climb.
-      const [from, to] = (leg.forward ? [leg.edge.a, leg.edge.b] : [leg.edge.b, leg.edge.a]).map(floorOf);
+      const [from, to] = leg.forward ? floors : floors.toReversed();
       if (leg.edge.in !== undefined && from !== undefined && to !== undefined) line.forEach((p, k) => {
         p.y = from + (to - from) * (climb.length ? climbed(along[k]!) / climbed(length) : length ? along[k]! / length : k / (line.length - 1));
       });
@@ -313,6 +318,15 @@ function toStep(piece: Piece, i: number, pieces: Piece[], context: Context): Rou
   };
 }
 
+/** To which floor stairs lead, by the name it has where one comes out, with that building if it is another one. Empty if nobody knows, or if it is the floor one comes from. */
+function landing(flights: Bit[], before: Piece | undefined, after: Piece | undefined, { storeyAt, nameOf, to }: Context): string {
+  const [first, last] = [flights[0]!, flights.at(-1)!];
+  const [from, into] = [before?.how === "room" ? before.place : first.edge.in, after?.how === "room" ? after.place : last.edge.in];
+  const floor = into && storeyAt(into, last.b.y);
+  if (!floor || floor === to || (from === into && floor === storeyAt(into, first.a.y))) return "";
+  return ` to ${floor}${after && from !== into ? ` in ${nameOf(into)}` : ""}`;
+}
+
 function words(piece: Piece, i: number, pieces: Piece[], context: Context): string {
   const before = pieces[i - 1];
   const after = pieces[i + 1];
@@ -329,7 +343,7 @@ function words(piece: Piece, i: number, pieces: Piece[], context: Context): stri
       const rise = flights.reduce((m, b) => m + b.b.y - b.a.y, 0);
       const said = flights.reduce((m, b) => m + (b.edge.up === undefined ? 0 : b.edge.up === b.forward ? b.metres : -b.metres), 0);
       const climbs = Math.abs(rise) > LEVEL ? rise : said;
-      return start(`Take the stairs${climbs > 0 ? " up" : climbs < 0 ? " down" : ""}`) + arriving;
+      return start(climbs ? `Take the stairs ${climbs > 0 ? "up" : "down"}${landing(flights, before, after, context)}` : "Take the stairs") + arriving;
     }
     case "elevator":
       return `Take the elevator${arriving}`;

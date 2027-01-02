@@ -456,12 +456,77 @@ test("nobody on wheels is led over steps from where they are in a room without a
     return route && [Math.round(route.metres), ...route.steps.map((s) => s.text)];
   };
   const [hall, below] = [{ x: 25, y: 1, z: 0 }, { x: 45, y: 0.5, z: 0 }];
-  expect(way(hall, "ST 5", plain, { m: 36 })).toEqual([25, "Take the stairs", "Go through Science Theatres to ST 5"]);
+  expect(way(hall, "ST 5", plain, { m: 36 })).toEqual([25, "Take the stairs down", "Go through Science Theatres to ST 5"]);
   expect(way(hall, "ST 5", wheels, { m: 36 })).toEqual([35, "Go through Science Theatres to ST 5"]);
   expect(way(hall, "ST 5")).toBeNull();
   expect([way(hall, below, plain)?.[0], way(hall, below)]).toEqual([20, null]);
   // Whoever stands on the steps has to leave them, and hears that these are steps.
   for (const more of [[], [{ shut: true, pts: [[30.5, 0.4]] as [number, number][] }]]) expect(way({ x: 30.5, y: 0.75, z: 0.4 }, "ST 5", wheels, ...more)).toEqual([20, "Take the stairs", "Go through Science Theatres to ST 5"]);
+});
+
+/** Ground outside that is level, and ground that climbs or falls where the floors inside do not. */
+const GROUNDS = [() => 0, (x: number) => -x / 5, (x: number) => x / 5];
+/** A door that is only known by its node. */
+const inside = (node: number) => ({ entrances: [{ node, kind: "inside" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+
+test.each<[string, top: number, flight: Partial<PathEdge>]>([
+  ["drawn upwards", 4, { up: true }],
+  ["drawn downwards", 4, { a: 2, b: 1, pts: [[6, 3], [0, 3]], up: false }],
+  ["of which the map does not tell where it climbs", 4, { a: 2, b: 1, pts: [[6, 3], [0, 3]] }],
+  ["drawn upwards between floors that are level here", 0, { up: true }],
+  ["drawn downwards between floors that are level here", 0, { a: 2, b: 1, pts: [[6, 3], [0, 3]], up: false }],
+])("whoever stands on a flight or right before it hears whether it goes up or down: one %s", (_, top, flight) => {
+  // ST 1 lies west of the flight and ST 2 east of it, upstairs. The flight turns twice: 3 m north, 6 m east, 3 m back.
+  const edge = (a: number, b: number, m: number, about = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: "ST", ...about });
+  const nav = makeNav({
+    nodes: [{ x: -20, z: 0, y: 0 }, { x: 0, z: 0, y: 0 }, { x: 6, z: 0, y: top }, { x: 26, z: 0, y: top }], places: { "ST 1": inside(0), "ST 2": inside(3) },
+    edges: [edge(0, 1, 20), edge(1, 2, 12, { kind: "stairs", pts: [[0, 3], [6, 3]], ...flight }), edge(2, 3, 20)],
+  });
+  const walked = (x: number, z: number) => (z < -1 || z > 4 ? null : z <= 0 ? (x < 1 ? 0 : x > 5 ? 12 : null) : Math.abs(x) < 1 && z < 3 ? z : Math.abs(x - 6) < 1 && z < 3 ? 12 - z : z > 2 && x > -1 && x < 7 ? 3 + Math.min(Math.max(x, 0), 6) : null);
+  const floorAt = (x: number, z: number) => { const along = walked(x, z); return along === null ? null : (top * along) / 12; };
+  nav.rooms = { floorAt, between: () => null, near: () => [] };
+  for (const ground of GROUNDS) for (const [spots, room, there, back] of [[[[-1, 0], [0, 2], [3, 3]], "ST 2", "up", "down"], [[[7, 0], [6, 2], [3, 3]], "ST 1", "down", "up"]] as const) for (const [x, z] of spots) {
+    const spot = { x, y: floorAt(x, z)!, z };
+    const said = (from: Spot, to: Spot) => nav.route(from, to, plain, ground)!.steps.find((s) => s.kind === "stairs")?.text;
+    expect([said(spot, room), said(room, spot)], `${x}, ${z} to ${room} and back`).toEqual([`Take the stairs ${there}`, `Take the stairs ${back}`]);
+  }
+});
+
+test.each<[string, Partial<PathEdge>]>([["downwards", {}], ["upwards", { a: 3, b: 2 }]])("whoever stands on a steep ramp or before it hears whether it goes up or down: one drawn %s", (_, drawn) => {
+  const { nodes, edges } = sunken({ noWheels: true, ramp: 11.5, m: 30, pts: undefined, ...drawn });
+  const nav = makeNav({ nodes, edges, places: { "ST 1": inside(1), "ST 5": inside(3) } });
+  // Half a metre down from 24 m on, at 11.5 %.
+  const floorAt = (x: number) => 1 - 0.5 * Math.min(Math.max((x - 24) / 4.35, 0), 1);
+  nav.rooms = { floorAt, between: () => null, near: () => [] };
+  for (const ground of GROUNDS) for (const [spots, room, there, back] of [[[22, 25, 27], "ST 5", "down", "up"], [[25, 27, 30], "ST 1", "up", "down"]] as const) for (const x of spots) {
+    const spot = { x, y: floorAt(x), z: 0 };
+    const said = (from: Spot, to: Spot) => nav.route(from, to, wheels, ground)!.steps.map((s) => s.text).join().match(/\w+ a steep ramp/)?.[0];
+    expect([said(spot, room), said(room, spot)], `${x} to ${room} and back`).toEqual([`${there} a steep ramp`, `${back} a steep ramp`]);
+  }
+});
+
+test("stairs say the floor they lead to, as the building one comes to names it, but only where a room with a known door tells the name", () => {
+  // Two flights of 4 m lead up from a corridor in ST: one to ST again, one into ICT, whose floors have other names.
+  const edge = (a: number, b: number, m: number, about = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: "ST", ...about });
+  const on = (node: number, floor: string, more = {}) => ({ ...inside(node), floor, ...more });
+  const way = (from: string, to: string, more: PathsFile["places"] = {}) => makeNav({
+    nodes: [{ x: -20, z: 0, y: 0 }, { x: 0, z: 0, y: 0 }, { x: 6, z: 0, y: 4 }, { x: 26, z: 0, y: 4 }, { x: 0, z: 6, y: 4 }, { x: 0, z: 26, y: 4 }],
+    edges: [edge(0, 1, 20), edge(1, 2, 6, { kind: "stairs" }), edge(2, 3, 20), edge(1, 4, 6, { kind: "stairs" }), edge(4, 5, 20, { in: "ICT" })],
+    places: { "ST 1": on(0, "1"), "ST 2": on(3, "2"), "ST 20": inside(2), "ICT 3": on(5, "3"), ...more },
+  }).route(from, to, plain)!.steps.find((s) => s.kind === "stairs")!.text;
+  expect(way("ST 1", "ST 2")).toBe("Take the stairs up to floor 2");
+  expect(way("ST 2", "ST 1")).toBe("Take the stairs down to floor 1");
+  expect(way("ST 1", "ICT 3")).toBe("Take the stairs up to floor 3 in Information and Communication Technology");
+  expect(way("ICT 3", "ST 1")).toBe("Take the stairs down to floor 1 in Science Theatres");
+  expect(way("ST 1", "ST 20")).toBe("Take the stairs up to floor 2 to ST 20");
+  expect(way("ST 2", "ST 1", { "ST 1": on(0, "B1") })).toBe("Take the stairs down to the basement");
+  // The name once, where the way ends on that floor because nobody knows the door of the room.
+  expect(way("ST 1", "ST 20", { "ST 20": on(2, "2", { door: false }) })).toBe("Take the stairs up to floor 2");
+  // No room there, one whose door nobody knows, two names for one floor, and the same floor on both sides of a few steps.
+  expect(way("ST 1", "ST 2", { "ST 2": inside(3) })).toBe("Take the stairs up");
+  expect(way("ST 1", "ST 20", { "ST 2": on(3, "2", { door: false }) })).toBe("Take the stairs up to ST 20");
+  expect(way("ST 1", "ST 2", { "ST 20": on(2, "3") })).toBe("Take the stairs up");
+  expect(way("ST 1", "ST 2", { "ST 1": on(0, "2") })).toBe("Take the stairs up");
 });
 
 /** Somebody in a hall with 24 doors and a lift, and how often walls and floor were looked at. */

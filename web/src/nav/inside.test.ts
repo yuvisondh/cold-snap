@@ -78,6 +78,16 @@ test.each<[string, number, Wishes]>([
   expect(wrong.length).toBe(0);
 });
 
+test.each<[string, start: [number, number, number], to: string, way: string]>([
+  ["the head of a flight in MacEwan Student Centre", [-207.52, 4.71, -47.63], "KNB", "down"],
+  ["the head of a flight in Craigie Hall Block G", [-90.15, 6.02, 111.3], "ENA", "down"],
+  ["the foot of a flight in Scurfield Hall", [280.92, 1.92, 74.68], "ENA", "up"],
+  ["the head of a flight in Dining Centre that the map says nothing about", [-309.58, 1.81, 238.19], "ENA", "down"],
+])("from %s the first words say which way it goes", (_, [x, y, z], to, way) => {
+  const start = { x, y, z };
+  expect(nav.route(start, to, { preferIndoor: false, stepFree: false }, ground)!.steps[0]!.text).toBe(`Take the stairs ${way}`);
+});
+
 test("from beside any building the way goes round its corners", { timeout: 60000 }, () => {
   const beside: { x: number; y: number; z: number }[] = [];
   const { between, near } = nav.open!;

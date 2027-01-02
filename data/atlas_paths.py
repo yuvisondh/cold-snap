@@ -27,7 +27,7 @@ CUT = 1.4
 FLIGHT = 1.5
 # Metres between a floor and a flight over it that leave room to walk: 2.1 m for the head and 0.3 m of ceiling.
 HEAD = 2.4
-# The steepest ramp for wheels, and how sure the atlas must be of it.
+# The steepest ramp for wheels, and how sure the atlas must be of a ramp, or of a link to another building.
 STEEP, SURE = 1 / 12, 0.8
 # A door of the public map is one of the building when it is this close and on the same height.
 SAME = 4
@@ -299,6 +299,8 @@ def with_atlas(paths, atlas, links, rooms=()):
                         entrance(name, q["space"], made[-1], m, (lift["x"], lift["z"]))
             for a, c in zip(made, made[1:]):
                 edges.append({"a": a, "b": c, "m": 0, "kind": "indoor", "on": "elevator", "in": name})
+    # Nodes at links that nobody is sure of, and the end of the map's line beyond one: what lies behind the door may be the guess.
+    doubted = set()
     for l in links:
         ends = [tuple(l[end].split(":")) for end in "ab"]
         known, others = ([end for end in ends if (end[0] in atlas) == is_in] for is_in in (True, False))
@@ -306,6 +308,8 @@ def with_atlas(paths, atlas, links, rooms=()):
             for way in l["ways"]:
                 m = middle({"a": way[0], "b": way[-1]})
                 at = onward(known[0][0], others[0][0], m, l["y"]) if others else node(*m, l["y"])
+                if l["sure"] < SURE or l.get("unsolved"):
+                    doubted |= {at}.union(*({e["a"], e["b"]} for e in edges if at in (e["a"], e["b"])))
                 for building, j in known if at is not None else ():
                     spot(building, j, at, m, l["y"], l["stepfree"] is True)
 
@@ -425,6 +429,7 @@ def with_atlas(paths, atlas, links, rooms=()):
                 ends = dict([min(ends.items(), key=lambda end: math.dist(end[1], at))])
             entrances = [{"node": n, "kind": "inside", "wall": [round(v, 2) for v in where], "facing": 0} for n, where in ends.items()]
             places[f"{name} {number}"] = {"entrances": entrances or [{**d, "kind": "inside"} for d in places[name]["entrances"]], **({"floor": floor} if entrances else {}), "door": False}
+    edges = [{**e, "byHand": True} if doubted & {e["a"], e["b"]} else e for e in edges]
     return {"nodes": nodes, "edges": edges, "places": places}
 
 

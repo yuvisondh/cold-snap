@@ -92,6 +92,8 @@ export class Nav {
   private readonly unroofed: PathEdge[];
   private ground: ((x: number, z: number) => number) | undefined;
   private readonly exits: Exit[];
+  /** What the floors are called, by building and height: told by the rooms whose door is known, and empty where they do not agree. */
+  private readonly storeys = new Map<string, string>();
   /** Nodes of doors with a step before them. */
   private readonly high: Set<number>;
   /** Where the last person in a room could go first, by what they wished for: one is asked about many places in a row. */
@@ -114,6 +116,10 @@ export class Nav {
         ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z, ...(door && { wall: [door[0], door[1]] as [number, number], facing: door[2] }),
       }))]));
     this.numbers = new Map(Object.entries(file.places).flatMap(([id, { floor, door }]) => (floor || door === false ? [[id, { floor, door }]] : [])));
+    for (const [id, { entrances, floor, door }] of Object.entries(file.places)) if (floor && door !== false) for (const { node } of entrances) {
+      const at = heightIn(id.split(" ")[0]!, this.nodes[node]!.y);
+      this.storeys.set(at, [undefined, floor].includes(this.storeys.get(at)) ? floor : "");
+    }
     this.high = new Set([...this.doors.values()].flatMap((doors) => doors.filter((d) => d.step).map((d) => d.node)));
     this.indoors = new IndoorMap(this.nodes, this.edges);
     this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator" && !e.shut);
@@ -245,7 +251,7 @@ export class Nav {
   private context(from: Spot, to: Spot, stepFree: boolean, heightAt?: (x: number, z: number) => number): Context {
     // Without a door to end at, a way ends on the floor of the room, or else at its building.
     const room = typeof to === "string" ? this.numbers.get(to) : undefined;
-    const floor = room?.door === false && room.floor && (room.floor.startsWith("B") ? "the basement" : `floor ${room.floor}`);
+    const floor = room?.door === false && room.floor && storey(room.floor);
     if (typeof to === "string" && room?.door === false && !floor) [to] = to.split(" ") as [string];
     return {
       from: typeof from === "string" ? this.name(from) : null,
@@ -256,6 +262,7 @@ export class Nav {
       heightAt: heightAt ?? (() => 0),
       grounded: (node) => !this.nodes[node]!.layer,
       floorOf: (node) => this.nodes[node]!.y,
+      storeyAt: (place, y) => { const name = this.storeys.get(heightIn(place, y)); return name && storey(name); },
       stepFree,
     };
   }
@@ -347,12 +354,17 @@ export class Nav {
       if (this.kept.at !== at) this.kept = { at, leads: new Map() };
       this.kept.leads.set(wish, found);
     }
-    return found.map(({ node, edge, place, free, on, door }) => {
+    return found.map(({ node, edge: drawn, place, free, y: joint, on, door }) => {
+      // The edge as it is walked, towards the node. The map may draw it the other way.
+      const edge: PathEdge = door || node === drawn.b ? drawn : { ...drawn, a: drawn.b, b: drawn.a, ...(drawn.up !== undefined && { up: !drawn.up }) };
+      const end = this.nodes[node]!.y;
+      const climbs = inside && !door && end !== undefined && this.nodes[edge.a]!.y !== end;
       // Over the floor nobody follows a path: no stairs, no slope, no name.
       // But the line of a ramp may only be reached beyond it, so the way there says that it goes over one.
       const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place, ramp: edge.ramp } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
       const high = !!options.stepFree && !!door?.step;
-      const legs = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }) }, ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
+      const legs: Leg[] = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }), ...(climbs && { heights: [y, joint] }) }];
+      if (on.length) legs.push({ ...this.legOf(edge, on, lengthOf(on), true, options), ...(climbs && { heights: [joint, end] }) });
       const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), high ? STEP : 0);
       return { node, cost, legs };
     });
@@ -477,6 +489,9 @@ export class Nav {
     return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
   }
 }
+
+const storey = (floor: string): string => (floor.startsWith("B") ? "the basement" : `floor ${floor}`);
+const heightIn = (place: string, y = NaN): string => `${place} ${Math.round(y * 100)}`;
 
 const pace = (e: PathEdge, snow?: boolean): number => (e.kind === "stairs" ? STAIRS : snow && e.in === undefined ? WALK * SNOW : WALK);
 /** Whether snow has a say in the choice of a way. Indoors first is the same way in any weather, and only its minutes change. */

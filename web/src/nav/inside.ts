@@ -13,8 +13,8 @@ export interface Rooms {
 
 interface Spot { x: number; y: number; z: number }
 
-/** A way from the person to a node: `free` over the floor, then `on` the edge, or out of a `door` to it. */
-export interface Lead { node: number; edge: PathEdge; place: string | null; free: XZ[]; on: XZ[]; metres: number; door?: Entrance }
+/** A way from the person to a node: `free` over the floor, which is at height `y` where it ends, then `on` the edge, or out of a `door` to it. */
+export interface Lead { node: number; edge: PathEdge; place: string | null; free: XZ[]; y: number; on: XZ[]; metres: number; door?: Entrance }
 
 /** A door to the open, the path it leads to, and whose door it is. */
 export interface Exit { door: Entrance; edge: PathEdge; place: string }
@@ -333,7 +333,7 @@ function* within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges
         // The last step into the door of a lift or a stairwell.
         const { x, z } = nodes[node]!;
         if (Math.hypot(nx - x, nz - z) > 0.01) on.push([x, z]);
-        keep(name(node), { node, edge, place, free: [...here.line, on[0]!], on: on.length > 1 ? on : [], metres: long });
+        keep(name(node), { node, edge, place, free: [...here.line, on[0]!], y: direct ? floor : y, on: on.length > 1 ? on : [], metres: long });
       }
     } });
   };
@@ -353,7 +353,7 @@ function* within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges
       const node = nodes[door.node]!;
       if ((node.x - wx) * ox + (node.z - wz) * oz > SILL) out.push([node.x, node.z]);
       if (!wheels || !door.step) first = Math.min(first, metres + lengthOf(out));
-      keep(`door ${door.node}`, { node: door.node, edge, place, free: [...here.line, sill], on: out, metres: metres + lengthOf(out), door });
+      keep(`door ${door.node}`, { node: door.node, edge, place, free: [...here.line, sill], y, on: out, metres: metres + lengthOf(out), door });
     } });
   };
   const arrive = (here: Place) => {

@@ -406,7 +406,7 @@ def test_the_atlas_replaces_the_lines_of_the_map_and_shuts_what_led_on(paths):
 def test_a_link_that_nobody_checked_is_not_for_wheels_and_a_shut_one_for_nobody():
     def link(stepfree, **about):
         other = {"spaces": [space("1.1Z", "hall", box(20.2, 0, 30, 3))], "openings": [], "stairs": [], "lifts": []}
-        links = [{"id": "x", "a": "SHED:1.100Z", "b": "BARN:1.1Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "stepfree": stepfree, **about}]
+        links = [{"id": "x", "a": "SHED:1.100Z", "b": "BARN:1.1Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "sure": 1, "stepfree": stepfree, **about}]
         made = with_atlas({**MAP, "places": {**MAP["places"], "BARN": {"entrances": []}}}, {"SHED": SHED, "BARN": other}, links)
         return [e.get("noWheels", False) for e in made["edges"] if {(made["nodes"][e[end]]["x"], made["nodes"][e[end]]["z"]) for end in "ab"} & {(20.1, 1.5)}]
     assert set(link(True)) == {False} and set(link(None)) == {True}
@@ -418,7 +418,7 @@ def next_door(**about):
     nodes = [*MAP["nodes"][:2], {"x": 5, "z": 15, "y": 0}, {"x": 30, "z": 2, "y": -0.5}, {"x": 50, "z": 2, "y": -0.5}]
     edges = [*MAP["edges"][:2], {"a": 2, "b": 3, "m": 42, "kind": "indoor", "on": "corridor", "in": "SHED", "pts": [[2, 13], [2, 2]]},
              {"a": 3, "b": 4, "m": 20, "kind": "indoor", "on": "corridor", "in": "NEXT"}]
-    link = {"id": "x", "a": "NEXT:1.hub", "b": "SHED:1.100Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "stepfree": True, **about}
+    link = {"id": "x", "a": "NEXT:1.hub", "b": "SHED:1.100Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "sure": 1, "stepfree": True, **about}
     return with_atlas({**MAP, "nodes": nodes, "edges": edges}, {"SHED": SHED}, [link])
 
 
@@ -428,6 +428,16 @@ def test_the_way_of_the_map_to_a_house_without_spaces_stays_from_the_door_on():
     assert sorted(line(made, beyond)) == [(20.1, 1.5), (20.1, 2), (30, 2)] and beyond["m"] == 10.4 and "noWheels" not in beyond
     assert {3, 4} <= reached(made, lambda e: not e.get("noWheels"))
     assert 4 in reached(next_door(stepfree=None)) - reached(next_door(stepfree=None), lambda e: not e.get("noWheels"))
+
+
+@pytest.mark.parametrize("about, told", [({"sure": 0.8}, False), ({"sure": 0.79}, True), ({"sure": 0.9, "unsolved": "where it climbs"}, True)])
+def test_the_lines_on_both_sides_of_a_link_that_is_not_sure_say_that_nobody_checked_them(about, told):
+    """Also the first line of the house next door, from where the line of the map ends."""
+    made = next_door(**about)
+    at, = [i for i, n in enumerate(made["nodes"]) if (n["x"], n["z"]) == (20.1, 1.5)]
+    over = [bool({at, 3} & {e["a"], e["b"]}) for e in made["edges"]]
+    assert {e["in"] for e, is_over in zip(made["edges"], over) if is_over} == {"SHED", "NEXT"}
+    assert [e.get("byHand", False) for e in made["edges"]] == [told and is_over for is_over in over]
 
 
 @pytest.mark.parametrize("about", [{"shut": True}, {"b": "SHED:2.200Z", "y": 4}, {"ways": [[[20.1, 8], [20.1, 9]]]}])
@@ -468,7 +478,7 @@ def test_a_way_over_a_bridge_to_another_building_says_so(name, on):
     """Also where the bridge runs into the hall behind it without a door."""
     barn = {"spaces": [{**space("1.1Z", "hall", box(20.2, 0, 50, 3)), "name": name}, space("1.2Z", "hall", box(50, 0, 60, 9)), space("1.3", "room", box(60.2, 0, 66, 9))],
             "openings": [door("a", [50, 0], [50, 3], "1.1Z", "1.2Z", kind="open"), door("b", [60.1, 6], [60.1, 7], "1.2Z", "1.3")], "stairs": [], "lifts": []}
-    links = [{"id": "x", "a": "SHED:1.100Z", "b": "BARN:1.1Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "stepfree": True}]
+    links = [{"id": "x", "a": "SHED:1.100Z", "b": "BARN:1.1Z", "kind": "doors", "y": 0, "ways": [[[20.1, 1], [20.1, 2]]], "sure": 1, "stepfree": True}]
     made = with_atlas({**MAP, "places": {**MAP["places"], "BARN": {"entrances": []}}}, {"SHED": SHED, "BARN": barn}, links)
     lines = [(e["on"], line(made, e)) for e in made["edges"] if e.get("in") == "BARN"]
     assert {o for o, l in lines if max(x for x, _ in l) < 51} == on - {"corridor"} and {o for o, l in lines if max(x for x, _ in l) > 51} == {"corridor"}
