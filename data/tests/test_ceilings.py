@@ -43,8 +43,8 @@ def test_the_corridor_to_mackimmie_tower_stays_under_the_covered_walk():
     assert max(tops) < 0.9
 
 
-def test_the_ramp_beside_that_corridor_stays_under_the_walk_too():
-    spot = Point(34.3, 69.8)
+@pytest.mark.parametrize("spot", [Point(34.3, 69.8), Point(34.3, 71.6)])
+def test_the_ramp_and_the_room_beside_that_corridor_stay_under_the_walk_too(spot):
     tops = [floor_at(p, spot.x, spot.y) + p["h"] for p in PIECES if Polygon(list(zip(p["rings"][0][::2], p["rings"][0][1::2]))).contains(spot) and floor_at(p, spot.x, spot.y) < 0]
     assert len(tops) == 1
     assert max(tops) < 0.9
