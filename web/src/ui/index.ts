@@ -27,6 +27,7 @@ export async function create(world: World): Promise<Module> {
   walker.walkTo = player.walkTo;
   walker.stopWalking = player.stopWalking;
   walker.walking = player.walking;
+  walker.stuck = player.stuck;
   walker.face = player.face;
   walker.followFloor = (route, start) => followFloor(route, start, world);
   walker.progress = (x, z, y) => player.routeProgress(state.route!, x, z, y);

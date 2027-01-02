@@ -124,11 +124,13 @@ export class Follow {
   private best = 0;
   /** Ticks since getting any further, or since the last try began. */
   private waited = 0;
-  /** Failed tries at this spot. Each one goes back a little further and tries again at a walk. */
+  /** Failed tries at this spot. Each one goes back three metres and tries again at a walk: straight on, then past the line on either side. */
   private tries = 0;
   /** Where the person walked, about every half metre, and how much of that to walk back. */
   private readonly trail: { x: number; z: number; at: number }[] = [];
   private back = 0;
+  /** Whether it gave up because it got no further. */
+  stuck = false;
   /** All lifts of the way, those still ahead, and ticks spent before the next one. */
   private readonly lifts: readonly Ride[];
   private readonly rides: Ride[] = [];
@@ -196,7 +198,8 @@ export class Follow {
       if (this.at > this.best + 1) this.tries = 0;
       this.best = this.at;
       this.waited = 0;
-    } else if (this.tries > 6) {
+    } else if (this.tries > 3) {
+      this.stuck = true;
       return null;
     }
 
@@ -211,10 +214,10 @@ export class Follow {
         if (--this.back && this.trail.length) return this.towards(this.trail.at(-1)!, x, z, 1);
         this.back = this.waited = 0;
       }
-    } else if (this.waited > 60 + this.tries * 130) {
+    } else if (this.waited > (this.tries ? 190 : 60)) {
       // On the wrong side of a wall, or caught on something: go back and take it slower.
       this.tries++;
-      this.back = this.tries * 6;
+      this.back = 6;
       this.waited = 0;
     } else if (!last || Math.hypot(last.x - x, last.z - z) > 0.5) {
       this.trail.push({ x, z, at: this.at });

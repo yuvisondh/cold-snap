@@ -21,6 +21,7 @@ import { doorsOutside, waysFrom } from "./ways";
  *   body                how to draw the person this frame. Set body.drawn = true to replace the stand-in figure.
  *   plantFeet(pose, out, at, jointAt)   puts the feet of the drawn pose on the steps or the snow below each of them.
  *   walkTo(points), stopWalking(), walking()   walks by itself; any movement key takes over.
+ *   stuck()             whether the last of these walks ended because it got no further.
  *   face(heading)       turns the person and the view gently to a compass heading; any look or movement ends that.
  *   lockPointer()       hides the mouse to look around. Call it from a click.
  *   routeProgress(route, x, z, y)   distance along a route, the next turn, and whether the person left it.
@@ -53,9 +54,12 @@ export function onStep(listener: StepListener): () => void {
   return () => steppers.delete(listener);
 }
 
+/** The line that the page last had the person walked along. */
+let led: Follow | null = null;
+
 /** Walks the person along a line of points at a jog. Where the line goes up or down in one place it waits for the lift. */
 export function walkTo(points: { x: number; y?: number; z: number }[]): void {
-  if (walk) walk.follow = points.length > 1 ? new Follow(points) : null;
+  if (walk) walk.follow = led = points.length > 1 ? new Follow(points) : null;
 }
 
 export function stopWalking(): void {
@@ -64,6 +68,10 @@ export function stopWalking(): void {
 
 export function walking(): boolean {
   return !!walk?.follow;
+}
+
+export function stuck(): boolean {
+  return !!led?.stuck;
 }
 
 /** Where the person is turning by themselves, in compass degrees. */

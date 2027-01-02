@@ -6,11 +6,11 @@ import { STATION, spotById } from "./search";
 import { fakePage, Tag } from "./page.testkit";
 
 /** What the guide shows and says, instead of a screen. `passing` is what the moment brings to somebody on the way. */
-const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknown, key: "", said: "" }));
+const shown = vi.hoisted(() => ({ face: null as unknown, passing: null as unknown, key: "", said: "", trouble: "" }));
 vi.mock("./screen", () => ({
   map: { state: {}, draw: () => {}, fit: () => {} }, open: (face: unknown) => { shown.face = face; }, say: (text: string) => { shown.said = text; void import("./voice").then(({ say }) => say(text)); },
   reshape: (change: () => void) => change(), refresh: () => (shown.face as Face | null)?.refresh?.(), showRoute: () => {},
-  close: () => {}, sheet: () => {}, trouble: () => {}, view: () => {}, inWorld: () => true, inMap: () => false, inStart: () => false, explore: () => {}, opened: () => null, moved: () => {},
+  close: () => {}, sheet: () => {}, trouble: (text: string) => { shown.trouble = text; }, view: () => {}, inWorld: () => true, inMap: () => false, inStart: () => false, explore: () => {}, opened: () => null, moved: () => {},
   bring: (key: string, make?: () => unknown) => { if (key !== shown.key) shown.passing = make?.() ?? null; shown.key = key; },
 }));
 vi.mock("../weather/live", () => ({ liveWeather: async () => ({ weather: { feelsLike: 15, precipitation: "none" } }) }));
@@ -232,6 +232,46 @@ test("whoever asks to be walked in the middle of a step goes on from there", asy
   expect(line[0]).toMatchObject({ x: player.x, z: player.z });
   expect(line.at(-1)).toEqual(all.at(-1));
   expect(length(line)).toBeCloseTo(length(all) - length([...own.slice(0, k + 1), player]), 0);
+  state.world = null;
+  guide.clearRoute();
+});
+
+test("whoever is led and gets no further has a new way from there, and is told once that brings them no nearer", async () => {
+  const guide = await import("./guide"), { state } = await import("./state");
+  await ways("ICT", false);
+  const player = { x: 340, y: 0, z: -240, speed: 0 };
+  let led = false, walks = 0, secondsLeft = 300;
+  state.world = { player, heightAt: () => 0, buildings: [], terrain: { heightAt: () => 0 }, indoor: null, teleport: null } as never;
+  state.from = "here";
+  state.following = true;
+  Object.assign(guide.walker, {
+    walking: () => led, stopWalking: () => { led = false; }, stuck: () => true, walkTo: () => { led = true; walks++; },
+    progress: () => ({ along: 0, left: 100, secondsLeft, step: 0, offRoute: false, arrived: false, next: null }),
+  });
+  /** They are led for a moment and then get no further. */
+  const stuck = async () => {
+    const { ways } = guide.anew, before = walks;
+    guide.follow(0.1);
+    led = false;
+    guide.follow(0.1);
+    await new Promise((done) => setTimeout(done, 50));
+    return { ways: guide.anew.ways - ways, walks: walks - before };
+  };
+  guide.walkForMe();
+  expect(await stuck()).toEqual({ ways: 1, walks: 1 });
+  secondsLeft = 200;
+  expect(await stuck(), "further on").toEqual({ ways: 1, walks: 1 });
+  expect(shown.trouble).toBe("");
+  expect(await stuck(), "no nearer").toEqual({ ways: 0, walks: 0 });
+  expect(shown.trouble).toMatch(/No way through/);
+  expect(state.following).toBe(true);
+
+  // Who walks on by hand is left alone.
+  shown.trouble = "";
+  guide.walkForMe();
+  guide.walker.stuck = () => false;
+  expect(await stuck()).toEqual({ ways: 0, walks: 0 });
+  expect(shown.trouble).toBe("");
   state.world = null;
   guide.clearRoute();
 });

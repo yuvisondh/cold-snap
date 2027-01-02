@@ -255,6 +255,19 @@ test("indoors a follower keeps to its line round a corner, at a walk and at a jo
   }
 });
 
+test("somebody sent to a point that they cannot reach comes to rest, and the follower tells that from being there", async () => {
+  const wall = new Mesh(new BoxGeometry(40, 3, 0.3).translate(0, 1.5, 0));
+  const { walker } = await campus({ bare: true, heightAt: () => 0, solids: [wall] });
+  for (const [to, stuck] of [[-4, true], [1, false]] as const) {
+    const follow = new Follow([at(0, 8), at(0, to)]);
+    walker.place(0, 8, 0);
+    let ticks = 0;
+    for (let input = follow.next(walker.x, walker.z, 0); input; input = follow.next(walker.x, walker.z, 0), ticks++) walker.step(input, { speed: 1, sprint: true });
+    expect(ticks / 60).toBeLessThan(stuck ? 20 : 5);
+    expect(follow.stuck).toBe(stuck);
+  }
+});
+
 test.each([[0, 4.3], [0.03, 4.3], [3.5, 4.3], [3.5, 3.25]])("a follower waits for a lift whose doors are %s m further on, %s m higher up", (off, y) => {
   const follow = new Follow([at(0, 0), at(5, 0), { x: 5 + off, y, z: 0 }, { x: 5 + off, y, z: 8 }]);
   for (let x = 0; x < 4.8; x += 0.05) follow.next(x, 0, 0);
