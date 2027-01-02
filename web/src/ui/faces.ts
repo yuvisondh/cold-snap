@@ -209,13 +209,13 @@ export const lost = (far: number): HTMLElement =>
   h("div", { class: "cue" }, steer(), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
 
 /** `close` is for what stays until somebody walks on: that they are at the building, but that the map does not have the room. */
-export const arrived = (spot: Spot, room: string | null, close: Run): HTMLElement =>
+export const arrived = (spot: Spot, room: string | null, close: Run, atDoor = false): HTMLElement =>
   roomAt(spot, room) ? h("div", { class: "line new" }, h("span", {}, there(spot, room)), icon("done"))
-    : room ? h("div", { class: "slow" }, h("p", {}, "You are at ", name(spot.name), ". ", h("br"), unknown(room)), iconButton("Close", "close", { onclick: close }))
+    : room ? h("div", { class: "slow" }, h("p", {}, atDoor ? "You are at the door of " : "You are at ", name(spot.name), ". ", h("br"), unknown(room)), iconButton("Close", "close", { onclick: close }))
     : h("div", { class: "line new" }, code(spot.id), name(spot.name), icon("done"));
 /** That somebody is there, in one sentence. */
-export function there(spot: Spot, room: string | null): string {
+export function there(spot: Spot, room: string | null, atDoor = false): string {
   const at = roomAt(spot, room);
-  if (!at) return room ? `You are at ${spot.name}. ${unknown(room)}` : `You have arrived at ${spot.name}`;
+  if (!at) return room ? `You are at ${atDoor ? "the door of " : ""}${spot.name}. ${unknown(room)}` : `You have arrived at ${spot.name}`;
   return at.door !== false ? `You are at ${spot.id} ${room}.` : `You are ${where(at.floor)}. Look for ${spot.id} ${room}.`;
 }

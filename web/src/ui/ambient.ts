@@ -109,11 +109,11 @@ function beat(): void {
   wished = wish;
   const where = follow(BEAT);
   if (where === "arrived") {
-    const { to } = state, room = state.room ?? state.missing, end = state.route?.steps.at(-1)?.points.at(-1);
+    const { to, atDoor } = state, room = state.room ?? state.missing, end = state.route?.steps.at(-1)?.points.at(-1);
     clearRoute();
     if (to && end && roomAt(to, room)) state.reached = { spot: to, room: room!, end };
     // Whoever still has to find the room by themselves may take all the time they need to read that.
-    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room, untell) }), 5, room !== null && !roomAt(to, room)); say(faces.there(to, room)); }
+    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room, untell, atDoor) }), 5, room !== null && !roomAt(to, room)); say(faces.there(to, room, atDoor)); }
     return;
   }
   near = where;

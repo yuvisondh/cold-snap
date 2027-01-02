@@ -63,6 +63,7 @@ const STATES: Record<string, () => unknown[]> = {
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, null, nothing)],
   "arrived, looking for a room that nobody knows": () => [faces.arrived(ict, "121", nothing)],
+  "arrived at the door, looking for a room that nobody knows": () => [faces.arrived(ict, "121", nothing, true)],
   "arrived at a room": () => { know(); return [faces.arrived(ict, "9901", nothing)]; },
   "arrived where the door is not known": () => { know(); return [faces.arrived(ict, "9903", nothing)]; },
   "off the way": () => [trip(faces.lost(25))],

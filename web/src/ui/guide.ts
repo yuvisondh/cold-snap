@@ -162,6 +162,7 @@ export async function plan(): Promise<void> {
     if (route && world) rides = walker.followFloor(route, typeof from === "object" ? from.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);
     state.route = route;
     const end = route?.steps.at(-1)?.points.at(-1), at = roomAt(to, state.room);
+    state.atDoor = !!end && route!.steps.at(-1)!.kind === "outdoor" && !at && nav.entrances(goal).some((d) => !d.guess && Math.hypot(d.x - end.x, d.z - end.z) < 1);
     const doors = end && at && at.door !== false ? nav.entrances(goal) : [];
     // The buttons of a lift have the names of floors. That of a room is known, and a lift that stops at its height goes there.
     const last = rides.at(-1);
@@ -349,8 +350,8 @@ export function follow(seconds: number): Where | "arrived" | null {
   const end = route.steps.at(-1)?.points.at(-1);
   const before = led;
   led = walker.walking();
-  // Somebody is at a room only before its door, and on its floor: a lift may stand right under it. Whoever is led there is led all the way.
-  if (end && roomAt(to!, state.room) ? !led && Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived) {
+  // Somebody is at a room only before its door, and on its floor: a lift may stand right under it. Whoever is led, there or to a building, is led all the way.
+  if (!led && (end && roomAt(to!, state.room) ? Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived)) {
     if (before && doorway !== null) walker.face(doorway);
     return "arrived";
   }

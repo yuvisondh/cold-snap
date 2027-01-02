@@ -294,6 +294,36 @@ function listen(box: unknown): string[] {
   return heard;
 }
 
+test("whoever is led to a building is led to where the way ends, and is told that this is its door if it is one from outside", async () => {
+  const guide = await import("./guide"), faces = await import("./faces"), { state } = await import("./state"), ends: unknown[] = [];
+  let walking = true;
+  Object.assign(guide.walker, { walking: () => walking, progress: () => ({ along: 96, left: 4, secondsLeft: 3, step: 0, offRoute: false, arrived: true, next: null }) });
+  for (const room of ["9904", null]) {
+    await ways("GL", false, room);
+    const last = state.route!.steps.at(-1)!, end = last.points.at(-1)!;
+    expect(last.kind).toBe("outdoor");
+    state.world = { player: { x: end.x + 4, y: end.y, z: end.z, speed: 1.4, indoors: false }, teleport: null } as never;
+    state.following = walking = true;
+    guide.follow(0.1);
+    ends.push(guide.follow(0.1) === "arrived");
+    walking = false;
+    ends.push(guide.follow(0.1), state.atDoor);
+    state.world = null;
+    guide.clearRoute();
+  }
+  expect(ends).toEqual([false, "arrived", true, false, "arrived", true]);
+  const at = spotById("GL")!;
+  expect(faces.there(at, "9904", true)).toBe(`You are at the door of ${at.name}. Room 9904 is not mapped.`);
+  // Through the buildings there is no door to speak of. A door that was only guessed is none either.
+  await ways("ICT", false, "9904");
+  expect([state.route!.steps.at(-1)!.kind === "outdoor", state.atDoor]).toEqual([false, false]);
+  for (const door of nav.entrances("GL")) door.guess = true;
+  await ways("GL", false, "9904");
+  expect(state.atDoor).toBe(false);
+  for (const door of nav.entrances("GL")) delete door.guess;
+  guide.clearRoute();
+});
+
 /** Somebody is led to a building, and maybe looks for a room in it. Answers what shows at once, after half a minute of standing there, and when they walk on. */
 async function arrive(room: string | null) {
   vi.useFakeTimers();
