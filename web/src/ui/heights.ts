@@ -99,6 +99,11 @@ export function followFloor(route: Route, start: number, world: Pick<World, "sol
     for (const p of step.points) {
       const from = last ?? p;
       const metres = Math.hypot(p.x - from.x, p.z - from.z);
+      // The way out begins in the door, on its floor, even where the ground beside it lies a storey higher.
+      if (step.kind === "outdoor" && last && !metres && world.heightAt(p.x, p.z) > y + UP) {
+        p.y = y;
+        continue;
+      }
       // Stairs rise by more in a metre than a foot reaches, and the floor would be lost.
       const looks = Math.max(1, Math.ceil(step.kind === "outdoor" ? metres : metres * 2));
       for (let k = 1; k <= looks; k++) p.y = look(from.x + ((p.x - from.x) * k) / looks, from.z + ((p.z - from.z) * k) / looks, step.kind !== "outdoor", metres / looks);

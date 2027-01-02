@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Mesh } from "three/webgpu";
 import { expect, test } from "vitest";
+import type { Route } from "../contracts";
 import { Floors, type Plan } from "../interiors/plan";
 import { STATION } from "../nav";
 import { nav, terrain } from "../player/walkers.testkit";
@@ -44,6 +45,14 @@ test("a lift takes the route to the floor where it goes on", () => {
   expect(rideHere(rides, { x: x + 10, y: 3.81, z, indoors: true })).toBe(rides[0]);
   expect(rideHere(rides, { x: x + 30, y: 3.81, z, indoors: true })).toBeUndefined();
   expect(rideHere(rides, { x: x + 1, y: -1.12, z, indoors: true })).toBeUndefined();
+});
+
+test("a way out of a door in a bank stays on the floor of the door", () => {
+  const step = (kind: "indoor" | "outdoor", ...zs: number[]) => ({ kind, text: "", metres: Math.abs(zs.at(-1)! - zs[0]!), seconds: 5, points: zs.map((z) => ({ x: 0, y: 0, z })) });
+  const steps = [step("indoor", 5, 0), step("outdoor", 0, -2, -6)];
+  // The lawn above ends half a metre before the door, and the yard begins.
+  followFloor({ steps } as Route, 0, { solids: [], indoor: { floorAt: (_, z, y) => (z >= 0 && Math.abs(y) < 1 ? 0 : null) }, heightAt: (_, z) => (z > -0.5 ? 3.5 : 0) });
+  expect(steps.flatMap((s) => s.points.map((p) => p.y))).toEqual([0, 0, 0, 0, 0]);
 });
 
 test("without a deck a route stays on the ground", () => {
