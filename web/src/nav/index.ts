@@ -347,12 +347,17 @@ export class Nav {
       if (this.kept.at !== at) this.kept = { at, leads: new Map() };
       this.kept.leads.set(wish, found);
     }
-    return found.map(({ node, edge, place, free, on, door }) => {
+    return found.map(({ node, edge: drawn, place, free, y: joint, on, door }) => {
+      // The edge as it is walked, towards the node. The map may draw it the other way.
+      const edge: PathEdge = door || node === drawn.b ? drawn : { ...drawn, a: drawn.b, b: drawn.a, ...(drawn.up !== undefined && { up: !drawn.up }) };
+      const end = this.nodes[node]!.y;
+      const climbs = inside && !door && end !== undefined && this.nodes[edge.a]!.y !== end;
       // Over the floor nobody follows a path: no stairs, no slope, no name.
       // But the line of a ramp may only be reached beyond it, so the way there says that it goes over one.
       const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place, ramp: edge.ramp } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
       const high = !!options.stepFree && !!door?.step;
-      const legs = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }) }, ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
+      const legs: Leg[] = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }), ...(climbs && { heights: [y, joint] }) }];
+      if (on.length) legs.push({ ...this.legOf(edge, on, lengthOf(on), true, options), ...(climbs && { heights: [joint, end] }) });
       const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), high ? STEP : 0);
       return { node, cost, legs };
     });

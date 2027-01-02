@@ -16,6 +16,8 @@ export interface Leg {
   whole?: boolean;
   /** Goes out of a room, or into one, through a door with a step before it. */
   high?: boolean;
+  /** Heights of the floor at both ends, as from node a to node b, for the first and last metres up or down a line. */
+  heights?: [number, number];
 }
 
 export interface Context {
@@ -118,9 +120,10 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf, fromId, toId }: Cont
     const climb = flights[i]!;
     const slopes = reaches(leg.line, leg.edge.steep);
     const climbed = (at: number) => climb.reduce((d, [from, to]) => d + Math.min(Math.max(at - from, 0), to - from), 0);
-    if (leg.whole) {
+    const floors = leg.heights ?? (leg.whole && [leg.edge.a, leg.edge.b].map(floorOf));
+    if (floors) {
       // Indoors the floors count, not the ground outside. Where there are steps, only they climb.
-      const [from, to] = (leg.forward ? [leg.edge.a, leg.edge.b] : [leg.edge.b, leg.edge.a]).map(floorOf);
+      const [from, to] = leg.forward ? floors : floors.toReversed();
       if (leg.edge.in !== undefined && from !== undefined && to !== undefined) line.forEach((p, k) => {
         p.y = from + (to - from) * (climb.length ? climbed(along[k]!) / climbed(length) : length ? along[k]! / length : k / (line.length - 1));
       });
