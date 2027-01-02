@@ -1,5 +1,9 @@
-import { expect, test } from "vitest";
-import { search, slips, SPOTS } from "./search";
+import { afterEach, expect, test } from "vitest";
+import { goalOf, rooms, search, slips, SPOTS, spotById } from "./search";
+
+/** Invented rooms. */
+const know = (...ids: string[]) => { rooms.known = new Map(ids.map((id) => [id, { floor: "1" }])); };
+afterEach(() => know());
 
 const first = (query: string) => search(query)[0]?.spot.id;
 const ids = (query: string) => search(query).map((h) => h.spot.id);
@@ -44,6 +48,23 @@ test("a room is found however it is written", () => {
 
 test("every place takes a room, after its code and after its name", () => {
   for (const spot of SPOTS) for (const query of [`${spot.id} 148`, `${spot.name} room 148`]) expect(search(query)[0], query).toMatchObject({ spot: { id: spot.id }, room: "148" });
+});
+
+test("a room that we know comes first, however it is written and as soon as its number begins", () => {
+  know("KNB 9926", "KNB 9926A", "KNB 993", "KNA 9910", "SH 9926");
+  const found = (query: string) => search(query).map(({ spot, room }) => `${spot.id} ${room}`);
+  for (const query of ["KNB 9926", "knb9926", "Kinesiology B 9926", "kinesiology block b, room 9926"]) expect(found(query), query).toEqual(["KNB 9926", "KNB 9926A"]);
+  expect(found("knb 99")).toEqual(["KNB 993", "KNB 9926", "KNB 9926A"]);
+  // Two blocks fit the word, and only one has the room.
+  expect(found("kinesiology 9910")).toEqual(["KNA 9910"]);
+  expect(goalOf(spotById("KNB")!, "9926")).toBe("KNB 9926");
+});
+
+test("a room that we do not know leads to its own building, not to the same number elsewhere", () => {
+  know("KNA 9910");
+  expect(search("Kinesiology B 9910")).toMatchObject([{ spot: { id: "KNB" }, room: "9910" }]);
+  expect(goalOf(spotById("KNB")!, "9910")).toBe("KNB");
+  expect(goalOf(spotById("KNB")!, null)).toBe("KNB");
 });
 
 test("the place stays while the number is being typed", () => {

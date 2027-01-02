@@ -1,5 +1,6 @@
 import places from "../../../data/campus/places.json";
 import type { Place } from "../contracts";
+import type { Nav } from "../nav";
 
 /** Anywhere the interface can send someone: a place on campus or the C-Train station. */
 export interface Spot {
@@ -22,6 +23,16 @@ export const SPOTS: Spot[] = [STATION, ...(places as Place[])];
 export const spotById = (id: string): Spot | undefined => SPOTS.find((s) => s.id === id);
 /** The letters people know a building by, such as "ICT". The station has none. */
 export const letters = (name: string): string => SPOTS.find((s) => s.name === name && s !== STATION)?.id ?? name;
+
+/** The rooms whose way is known, by building and number, as "ICT 9901". guide.ts puts them here with the walking graph, which may have none. */
+export const rooms = { known: new Map() as Nav["numbers"] };
+export const roomAt = (spot: Spot, room: string | null) => rooms.known.get(`${spot.id} ${room}`);
+/** Whether somebody asks for a room that is not among those we know. Where none is known at all, nobody can tell. */
+export const missing = (spot: Spot, room: string | null): boolean => room !== null && rooms.known.size > 0 && !roomAt(spot, room);
+/** Seconds within which somebody is there: anywhere at a building, but at a room only before its door. */
+export const nearTo = (goal: string): number => (rooms.known.has(goal) ? 2 : 20);
+/** What a way leads to: the room, or its building as long as nobody knows where the room is. */
+export const goalOf = (spot: Spot, room: string | null): string => (roomAt(spot, room) ? `${spot.id} ${room}` : spot.id);
 
 /** Words people type for a kind of place, beyond its name. */
 const USE_WORDS: Record<Spot["use"], string> = {
@@ -96,11 +107,19 @@ export function search(query: string, near?: { x: number; z: number }, limit = 4
   if (named.length) return named;
   const hits = find(words.filter((word) => word !== room && word !== "room" && word !== "rm"), near, limit);
   // Whoever types a whole code means that place and no other.
-  return hits.filter((hit) => hit.score === hits[0]!.score || hits[0]!.score < CODE).map((hit) => ({ ...hit, room: room.toUpperCase() }));
+  const meant = hits.filter((hit) => hit.score === hits[0]!.score || hits[0]!.score < CODE).map((hit) => ({ ...hit, room: room.toUpperCase() }));
+  if (!rooms.known.size) return meant;
+  // Where rooms are known, a number is looked for only in the places that fit best. It may not be typed to its end yet.
+  const likely = meant.filter((hit) => alike(hit.score, hits[0]!.score));
+  const begun = likely.flatMap((hit) => [...rooms.known.keys()].filter((id) => id.startsWith(`${hit.spot.id} ${hit.room}`))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).map((id) => ({ ...hit, room: id.slice(hit.spot.id.length + 1) })));
+  return (begun.length ? begun : likely).slice(0, limit);
 }
 
 /** How well a whole code fits: better than any name. */
 const CODE = 10;
+/** Whether two places fit equally well. */
+const alike = (a: number, b: number) => Math.abs(a - b) <= 0.04;
 
 /** Every word has to match something about the place. */
 function find(words: string[], near: { x: number; z: number } | undefined, limit: number): Hit[] {
@@ -131,6 +150,6 @@ function find(words: string[], near: { x: number; z: number } | undefined, limit
   }
   const far = (s: Spot) => (near ? Math.hypot(s.x - near.x, s.z - near.z) : 0);
   return hits
-    .sort((a, b) => (Math.abs(a.score - b.score) > 0.04 ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)))
+    .sort((a, b) => (!alike(a.score, b.score) ? b.score - a.score : far(a.spot) - far(b.spot) || a.spot.name.localeCompare(b.spot.name)))
     .slice(0, limit);
 }

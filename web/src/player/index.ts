@@ -12,7 +12,7 @@ import { Roofs } from "./roofs";
 import { Follow, isLift } from "./route";
 import { leads, lying, RING, tapped } from "./tap";
 import { body, Walk } from "./walk";
-import { STAND, Walker } from "./walker";
+import { clamp, STAND, turn, Walker } from "./walker";
 import { doorsOutside, waysFrom } from "./ways";
 
 /*
@@ -21,6 +21,7 @@ import { doorsOutside, waysFrom } from "./ways";
  *   body                how to draw the person this frame. Set body.drawn = true to replace the stand-in figure.
  *   plantFeet(pose, out, at, jointAt)   puts the feet of the drawn pose on the steps or the snow below each of them.
  *   walkTo(points), stopWalking(), walking()   walks by itself; any movement key takes over.
+ *   face(heading)       turns the person and the view gently to a compass heading; any look or movement ends that.
  *   lockPointer()       hides the mouse to look around. Call it from a click.
  *   routeProgress(route, x, z)   distance along a route, the next turn, and whether the person left it.
  *
@@ -63,6 +64,13 @@ export function stopWalking(): void {
 
 export function walking(): boolean {
   return !!walk?.follow;
+}
+
+/** Where the person is turning by themselves, in compass degrees. */
+let facing: number | null = null;
+
+export function face(heading: number): void {
+  facing = heading;
 }
 
 export function lockPointer(): void {
@@ -122,7 +130,16 @@ export async function create(world: World): Promise<Module> {
       look.tilt *= settings.lookSpeed;
       const tap = input.readTap();
       if (input.readViewKey()) settings.camera = settings.camera === "first" ? "third" : "first";
-      const wish = input.read(view.yaw);
+      let wish = input.read(view.yaw);
+      if (facing !== null) {
+        const away = turn(degrees(view.yaw), facing), turned = Math.abs(turn(body.heading, facing)) < 3;
+        if (wish.push || look.turn || walking.follow || (turned && Math.abs(away) < 1)) facing = null;
+        else {
+          look.turn = clamp(away * 1.6, -80, 80) * (Math.PI / 180) * dt * (settings.reducedMotion ? 0.6 : 1);
+          // The lightest of steps turns the body, and leads nowhere.
+          if (!turned) wish = { ...STAND, angle: Math.round((facing / 360) * 256) & 255, push: 1, pace: 0 };
+        }
+      }
 
       if (world.flyover !== flown) {
         flown = world.flyover;

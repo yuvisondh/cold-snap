@@ -33,11 +33,15 @@ export function classFace({ at, classes }: NonNullable<ReturnType<typeof next>>,
   };
   /** Looks for the way again once somebody is a good bit further, or the weather has changed it. */
   const look = () => {
-    const from = me(), key = JSON.stringify([one.spot, from && [Math.round(from.x / 25), Math.round(from.z / 25)], wishes()]);
+    const from = me(), key = JSON.stringify([one.spot, one.room, from && [Math.round(from.x / 25), Math.round(from.z / 25)], wishes()]);
     if (key === sought) return;
     sought = key;
     const id = ++ask;
-    void secondsTo(one.spot, from ? { x: from.x, y: from.y, z: from.z } : STATION.id).catch(() => null).then((found) => { if (id === ask && found !== seconds) seconds = found, draw(); });
+    void secondsTo(spotById(one.spot)!, one.room, from ? { x: from.x, y: from.y, z: from.z } : STATION.id).catch(() => null).then((found) => {
+      if (id !== ask) return;
+      if (found === undefined) sought = "";
+      else if (found !== seconds) seconds = found, draw();
+    });
   };
   let minute = 0;
   draw();

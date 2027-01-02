@@ -3,20 +3,21 @@
  *
  *   const nav = await loadNav();
  *   nav.route("ST", "ICT", { preferIndoor: true, stepFree: false }, (x, z) => terrain.heightAt(x, z));
- *   nav.route({ x, z }, STATION, options);   // null when no step-free way is known
+ *   nav.route({ x, z }, STATION, options);   // null when no way without steps is known
+ *   await nav.ready({ x, y, z }, options);   // before that, in a room: the page goes on drawing while the way out is looked for
  *   isIndoors(nav, x, z);                    // is this position in a mapped corridor?
  */
 import placesFile from "../../../data/campus/places.json";
 import pathsUrl from "../../../data/osm/paths.json?url";
 import type { Place, Route, RouteOptions } from "../contracts";
-import { IndoorMap, lineOf, project, reaches, type Entrance, type PathEdge, type PathNode, type PathsFile, type XZ } from "./graph";
-import { leads, lengthOf, straight, type Exit, type Lead, type Rooms } from "./inside";
+import { IndoorMap, lineOf, project, reaches, type Entrance, type PathEdge, type PathNode, type PathsFile, type Room, type XZ } from "./graph";
+import { finish, leads, lengthOf, onStairs, SLOPE, straight, type Exit, type Lead, type Rooms } from "./inside";
 import { hasReached } from "./reached";
 import { describe, type Context, type Leg } from "./words";
 
 export type { Rooms } from "./inside";
 export { loadFronts, openGround, type Fronts } from "./outside";
-export type { Entrance, PathEdge, PathNode, PathsFile } from "./graph";
+export type { Entrance, PathEdge, PathNode, PathsFile, Room } from "./graph";
 
 /** Place id of University station, on the C-Train Red Line. */
 export const STATION = "STATION";
@@ -44,8 +45,10 @@ const COLD = 2.5;
 const ROAD = 1.25;
 /** Seconds that a metre of a steep part counts for in a step-free walk with no way round all of them. */
 const STEEP = 10;
-/** Seconds that a step at a door counts for in a step-free walk: a level door of the same building is never further than that. */
+/** Seconds that a step at a door, or a ramp too steep for wheels, counts for in a step-free walk: a level door of the same building is never further than that. */
 const STEP = 300;
+/** The least and the most milliseconds that `ready` works before the page may draw. */
+const SLICE = [4, 24] as const;
 
 const places = new Map((placesFile as Place[]).map((p) => [p.id, p]));
 
@@ -57,6 +60,8 @@ export interface Wishes extends RouteOptions {
 /** The options, and what a metre of a steep part costs. Infinity keeps off them. */
 interface Rules extends Wishes {
   steep: number;
+  /** Takes ramps that are too steep for wheels as well. */
+  ramps?: boolean;
 }
 
 /** Where a walk can begin or end: a node, the cost to use it, and the legs that lead to it from a free position. */
@@ -66,11 +71,16 @@ interface End {
   legs: Leg[];
 }
 
+/** The start that `ready` looks round now. */
+interface Asked { key: string; answer?: Promise<"open" | "closed" | null> }
+
 export class Nav {
   readonly nodes: PathNode[];
   readonly edges: PathEdge[];
   /** For each node, the edges that lead on from it (indexes into `edges`). */
   readonly near: number[][];
+  /** The rooms that are places of their own, by building and number: "ICT 116". */
+  readonly numbers: ReadonlyMap<string, Room>;
   private readonly doors: Map<string, Entrance[]>;
   private readonly inside = new Map<string, Set<number>>();
   private readonly indoors: IndoorMap;
@@ -84,8 +94,9 @@ export class Nav {
   private readonly exits: Exit[];
   /** Nodes of doors with a step before them. */
   private readonly high: Set<number>;
-  /** Where the last person in a room could go first: one is asked about many places in a row. */
-  private lastLeads = { key: "", found: [] as Lead[] };
+  /** Where the last person in a room could go first, by what they wished for: one is asked about many places in a row. */
+  private kept = { at: "", leads: new Map<string, Lead[]>() };
+  private asked: Asked | null = null;
 
   constructor(file: PathsFile) {
     this.nodes = file.nodes;
@@ -102,9 +113,10 @@ export class Nav {
       [id, entrances.map(({ door, ...d }) => ({
         ...d, x: this.nodes[d.node]!.x, z: this.nodes[d.node]!.z, ...(door && { wall: [door[0], door[1]] as [number, number], facing: door[2] }),
       }))]));
+    this.numbers = new Map(Object.entries(file.places).flatMap(([id, { floor, door }]) => (floor || door === false ? [[id, { floor, door }]] : [])));
     this.high = new Set([...this.doors.values()].flatMap((doors) => doors.filter((d) => d.step).map((d) => d.node)));
     this.indoors = new IndoorMap(this.nodes, this.edges);
-    this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator");
+    this.roofed = this.edges.filter((e) => e.in !== undefined && e.on !== "elevator" && !e.shut);
     this.unroofed = this.edges.filter((e) => e.in === undefined && !e.shut);
     this.exits = [...this.doors].flatMap(([place, doors]) => doors.flatMap((door) => {
       const edge = this.near[door.node]!.map((i) => this.edges[i]!).find((e) => e.in === undefined);
@@ -132,12 +144,15 @@ export class Nav {
 
   /** The fastest walk, or null when no way fits the options. Heights are 0 without `heightAt`. */
   route(from: Spot, to: Spot, options: Wishes, heightAt?: (x: number, z: number) => number): Route | null {
-    if (from === to) return { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
+    const here: Route = { metres: 0, seconds: 0, indoorShare: 0, steps: [] };
+    if (from === to) return here;
     this.ground = heightAt;
     const best = options.stepFree ? this.rolled(from, to, options) : this.walk(from, to, { ...options, steep: 0 });
     if (!best) return null;
+    if (!best.length) return here;
     const route = describe(past(best), this.context(from, to, options.stepFree, heightAt));
     if (options.stepFree && this.steps(best, from, to)) route.doorstep = true;
+    if (route.steps.some((s) => s.ramp)) route.ramp = Math.max(...route.steps.map((s) => s.ramp ?? 0));
     const first = best[0]!;
     const last = best.at(-1)!;
     if (this.isGuess(from, first.forward ? first.edge.a : first.edge.b)) route.steps[0]!.unsure = true;
@@ -145,13 +160,52 @@ export class Nav {
     return route;
   }
 
-  /** The best way for wheels: level doors first, then no steep parts. */
-  private rolled(from: Spot, to: Spot, options: Wishes): Leg[] | null {
-    const flat = this.walk(from, to, { ...options, steep: Infinity });
+  /**
+   * Looks for the ways out from where somebody stands, a few milliseconds at a time, so that `route` from there with the
+   * same wishes answers at once. "closed" when none is known. A newer question ends an older one, which then gets null.
+   */
+  ready(from: Spot, options: Wishes, heightAt?: (x: number, z: number) => number): Promise<"open" | "closed" | null> {
+    if (typeof from === "string" || !this.edges.length) return Promise.resolve("open");
+    const key = JSON.stringify([from, options.stepFree]);
+    if (this.asked?.key === key) return this.asked.answer!;
+    this.ground = heightAt;
+    const asked: Asked = { key };
+    this.asked = asked;
+    return (asked.answer = this.look(this.begin(from, options), asked));
+  }
+
+  private async look(search: Generator<void, boolean>, asked: Asked): Promise<"open" | "closed" | null> {
+    // The page draws a whole picture after every piece. A piece as long as that took gives the search half of the time on every machine.
+    let left = performance.now();
+    while (this.asked === asked) {
+      const now = performance.now();
+      const until = now + Math.min(Math.max(now - left, SLICE[0]), SLICE[1]);
+      do {
+        const step = search.next();
+        if (!step.done) continue;
+        this.asked = null;
+        return step.value ? "open" : "closed";
+      } while (performance.now() < until);
+      left = performance.now();
+      await new Promise((draw) => setTimeout(draw));
+    }
+    return null;
+  }
+
+  /** All that `route` will want to know of a start. Whether any way begins there. */
+  private *begin(from: Position, options: Wishes): Generator<void, boolean> {
+    const ends = yield* this.endsNear(from, { ...options, steep: 0 });
+    return (options.stepFree && (yield* this.endsNear(from, { ...options, steep: 0, ramps: true })).length > 0) || ends.length > 0;
+  }
+
+  /** The best way for wheels: level doors first, then no steep parts. Only where there is none at all, one over a ramp that is too steep. */
+  private rolled(from: Spot, to: Spot, options: Wishes, ramps = false): Leg[] | null {
+    const flat = this.walk(from, to, { ...options, ramps, steep: Infinity });
     const steps = flat ? this.steps(flat, from, to) : Infinity;
     if (!steps) return flat;
-    const other = this.walk(from, to, { ...options, steep: STEEP });
-    return other && this.steps(other, from, to) < steps ? other : flat;
+    const other = this.walk(from, to, { ...options, ramps, steep: STEEP });
+    const best = other && this.steps(other, from, to) < steps ? other : flat;
+    return best || ramps ? best : this.rolled(from, to, options, true);
   }
 
   /** How many doors with a step before them a way goes through. Who walks past one outside does not count. */
@@ -164,7 +218,9 @@ export class Nav {
 
   private walk(from: Spot, to: Spot, options: Rules): Leg[] | null {
     if (!this.edges.length) return null; // see noNav
-    const starts = this.ends(from, options, 1.2);
+    let starts = this.ends(from, options, 1.2);
+    // A building is every spot in it, its rooms too. So to one of them the way begins at a door.
+    if (typeof from === "string" && typeof to === "string" && to.startsWith(`${from} `)) starts = starts.filter(({ node }) => this.entrances(from).some((d) => d.node === node));
     const all = this.arrivals(to, this.ends(to, options, 0.7));
     // Joined buildings share a node at their common wall; standing on it is not yet a walk.
     const begun = new Set(starts.map((s) => s.node));
@@ -187,9 +243,13 @@ export class Nav {
   }
 
   private context(from: Spot, to: Spot, stepFree: boolean, heightAt?: (x: number, z: number) => number): Context {
+    // Without a door to end at, a way ends on the floor of the room, or else at its building.
+    const room = typeof to === "string" ? this.numbers.get(to) : undefined;
+    const floor = room?.door === false && room.floor && (room.floor.startsWith("B") ? "the basement" : `floor ${room.floor}`);
+    if (typeof to === "string" && room?.door === false && !floor) [to] = to.split(" ") as [string];
     return {
       from: typeof from === "string" ? this.name(from) : null,
-      to: typeof to === "string" ? this.name(to) : null,
+      to: floor || (typeof to === "string" ? this.name(to) : null),
       nameOf: (id) => this.name(id),
       fromId: typeof from === "string" ? from : null,
       toId: typeof to === "string" ? to : null,
@@ -216,9 +276,9 @@ export class Nav {
     return { x: doors.reduce((s, d) => s + d.x, 0) / doors.length, z: doors.reduce((s, d) => s + d.z, 0) / doors.length };
   }
 
-  private usable(e: PathEdge, options: RouteOptions): boolean {
+  private usable(e: PathEdge, options: RouteOptions & Pick<Rules, "ramps">): boolean {
     // Nobody has checked the hand-added links for steps, so step-free walks leave them out.
-    return !e.shut && (!options.stepFree || !(e.kind === "stairs" || e.noWheels || e.byHand));
+    return !e.shut && (!options.stepFree || !(e.kind === "stairs" || (e.noWheels && !(options.ramps && e.ramp)) || e.byHand));
   }
 
   /** What the steep parts of an edge, or of the piece of it that is walked, add to the seconds. */
@@ -237,7 +297,7 @@ export class Nav {
    * costs a little, more at the start (people begin inside) than at the end (they have arrived once they are in).
    */
   private ends(spot: Spot, options: Rules, weight: number): End[] {
-    if (typeof spot === "object") return this.endsNear(spot, options);
+    if (typeof spot === "object") return finish(this.endsNear(spot, options));
     const doors = this.entrances(spot);
     const open = [doors.filter((d) => !d.private && !d.closed), doors.filter((d) => !d.private), doors].find((some) => some.length)!;
     const middle = this.middle(spot);
@@ -275,19 +335,22 @@ export class Nav {
   }
 
   /** From a position in a room, or beside a building: round the walls to every path that can be reached. */
-  private endsRound({ x, y, z }: Required<Position>, options: Rules, inside: boolean): End[] {
-    const key = [x, y, z, options.stepFree, inside].join();
-    if (this.lastLeads.key !== key) {
-      const look = (edges: PathEdge[]) => leads(inside ? this.rooms! : this.open!, { x, y, z }, this.nodes, edges, inside ? this.exits : [], this.ground, options.stepFree);
+  private *endsRound({ x, y, z }: Required<Position>, options: Rules, inside: boolean): Generator<void, End[]> {
+    const [at, wish] = [[x, y, z].join(), [options.stepFree, !!options.ramps, inside].join()];
+    let found = this.kept.at === at ? this.kept.leads.get(wish) : undefined;
+    if (!found) {
+      const look = (edges: PathEdge[]) => leads(inside ? this.rooms! : this.open!, { x, y, z }, this.nodes, edges, inside ? this.exits : [], this.ground, inside && options.stepFree);
       const all = inside ? this.roofed : this.unroofed;
-      let found = look(all.filter((e) => this.usable(e, options)));
+      found = yield* look(all.filter((e) => this.usable(e, options)));
       // Somebody on a flight of stairs has to leave it first, whatever they asked for.
-      if (!found.length && options.stepFree) found = look(all);
-      this.lastLeads = { key, found };
+      if (!found.length && options.stepFree && (!inside || onStairs(this.rooms!, { x, y, z }))) found = yield* look(all);
+      if (this.kept.at !== at) this.kept = { at, leads: new Map() };
+      this.kept.leads.set(wish, found);
     }
-    return this.lastLeads.found.map(({ node, edge, place, free, on, door }) => {
+    return found.map(({ node, edge, place, free, on, door }) => {
       // Over the floor nobody follows a path: no stairs, no slope, no name.
-      const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
+      // But the line of a ramp may only be reached beyond it, so the way there says that it goes over one.
+      const floor: PathEdge = inside ? { a: node, b: node, m: 0, kind: "indoor", on: "corridor", in: place, ramp: edge.ramp } : { ...edge, kind: "outdoor", steep: undefined, steps: undefined };
       const high = !!options.stepFree && !!door?.step;
       const legs = [{ ...this.legOf(floor, free, lengthOf(free), true, options), ...(high && { high }) }, ...(on.length ? [this.legOf(edge, on, lengthOf(on), true, options)] : [])];
       const cost = legs.reduce((sum, { edge: e, metres, line }) => sum + metres / pace(e, weighed(options)) + this.climb(e, line, options), high ? STEP : 0);
@@ -296,15 +359,17 @@ export class Nav {
   }
 
   /** From a free position: straight to the closest path, then along it either way. */
-  private endsNear(spot: Position, options: Rules): End[] {
+  private *endsNear(spot: Position, options: Rules): Generator<void, End[]> {
+    // From a room without a way out there is no way.
+    if (this.inRoom(spot)) return yield* this.endsRound(spot, options, true);
     const { x, z } = spot;
-    const inside = this.inRoom(spot);
     const { edge, along, distance } = this.closestEdge(spot, options);
     const line = lineOf(this.nodes, edge);
-    if (inside || (spot.y !== undefined && this.open?.between(x, z, ...cut(line, along, Infinity)[0]!, spot.y))) {
-      const ends = this.endsRound({ x, z, y: spot.y! }, options, inside);
-      // From a room without a way out there is no way. Outside, the walls of a niche may only be the City's outline.
-      if (inside || ends.length) return ends;
+    yield;
+    if (spot.y !== undefined && this.open?.between(x, z, ...cut(line, along, Infinity)[0]!, spot.y)) {
+      const ends = yield* this.endsRound({ x, z, y: spot.y }, options, false);
+      // Outside, the walls of a niche may only be the City's outline.
+      if (ends.length) return ends;
     }
     return [cut(line, 0, along).toReversed(), cut(line, along, Infinity)].map((part, i) => {
       let metres = distance + (i === 0 ? along : Math.max(edge.m - along, 0));
@@ -322,7 +387,7 @@ export class Nav {
   /** The way between two positions that needs no node of the graph. */
   private across(from: Position, to: Position, options: Wishes): Leg[] | null {
     if (!this.inRoom(from) || !this.inRoom(to)) return this.sameEdge(from, to, options);
-    const y = straight(this.rooms!, from, to.x, to.z);
+    const y = straight(this.rooms!, from, to.x, to.z, undefined, options.stepFree ? SLOPE : undefined);
     if (y === null || Math.abs(y - to.y) > 0.6) return null;
     return [this.legOf(this.closestEdge(from, options).edge, [[from.x, from.z], [to.x, to.z]], Math.hypot(to.x - from.x, to.z - from.z), true, options)];
   }
@@ -408,7 +473,7 @@ export class Nav {
   private cost(e: PathEdge, options: Rules): number {
     if (e.on === "elevator") return FLOOR;
     const seconds = e.m / pace(e, weighed(options)) + (e.steep ? this.climb(e, lineOf(this.nodes, e), options) : 0);
-    if (e.in !== undefined) return seconds + (options.stepFree ? STEP * (+this.high.has(e.a) + +this.high.has(e.b)) : 0);
+    if (e.in !== undefined) return seconds + (options.stepFree ? STEP * (+this.high.has(e.a) + +this.high.has(e.b) + +!!e.ramp) : 0);
     return seconds * (options.preferIndoor ? COLD : 1) * (e.on === "road" || e.on === "parking" ? ROAD : 1);
   }
 }

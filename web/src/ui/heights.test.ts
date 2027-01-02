@@ -7,6 +7,7 @@ import { STATION } from "../nav";
 import { nav, terrain } from "../player/walkers.testkit";
 import { buildStation } from "../vehicles/station";
 import { followFloor, rideHere } from "./heights";
+import { routeGeometry } from "./marks";
 
 const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
 
@@ -40,6 +41,12 @@ test("a lift takes the route to the floor where it goes on", () => {
   expect(route.steps[ride + 1]!.points[2]!.y).toBeCloseTo(-1.12, 1);
   expect(route.steps[ride]!.text).toBe("Take the elevator down 1 floor");
   expect(rides).toHaveLength(1);
+  // The line on the floor goes on downstairs too.
+  const line = routeGeometry(route, { indoor: { floorAt }, heightAt, snowAt: () => 0, ground: { kindAt: () => "grass" } } as never).getAttribute("position");
+  const below = route.steps[ride + 1]!.points[2]!;
+  const beside = Array.from({ length: line.count }, (_, i) => i).filter((i) => Math.hypot(line.getX(i) - below.x, line.getZ(i) - below.z) < 1);
+  expect(beside.length).toBeGreaterThan(0);
+  for (const i of beside) expect(line.getY(i)).toBeCloseTo(-1.12, 1);
   // People are told when they come close, and no longer once they are downstairs.
   const { x, z } = rides[0]!;
   expect(rideHere(rides, { x: x + 10, y: 3.81, z, indoors: true })).toBe(rides[0]);

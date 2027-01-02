@@ -60,6 +60,8 @@ export interface RouteStep {
   unsure?: boolean;
   /** Step-free walks only: has a part steeper than 1:12 that no other step-free way avoids. */
   steep?: boolean;
+  /** Step-free walks only: goes over a ramp that is known to be steeper than 1:12. Its slope in percent. */
+  ramp?: number;
 }
 
 export interface Route {
@@ -72,6 +74,8 @@ export interface Route {
   curbs?: boolean;
   /** Step-free walks only: goes over an edge of more than 5 cm at a door that no level door nearby avoids. */
   doorstep?: boolean;
+  /** Step-free walks only: this is no step-free way. None is known, and without stairs there is only this one, over a ramp steeper than 1:12. The steepest slope in percent. */
+  ramp?: number;
 }
 
 export interface Departure {

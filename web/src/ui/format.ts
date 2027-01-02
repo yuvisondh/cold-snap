@@ -35,8 +35,8 @@ export function minutes(seconds: number): string {
 
 /** Whole minutes on foot, never none. */
 export const onFoot = (seconds: number): number => Math.round(Math.max(60, seconds) / 60);
-/** Walking time in as few letters as possible. */
-export const walk = (seconds: number): string => (seconds < 20 ? "Here" : minutes(Math.max(60, seconds)));
+/** Walking time in as few letters as possible. Less than `near` seconds away is there. */
+export const walk = (seconds: number, near = 20): string => (seconds < near ? "Here" : minutes(Math.max(60, seconds)));
 
 export function metres(m: number): string {
   if (m < 20) return `${Math.max(1, Math.round(m))} m`;

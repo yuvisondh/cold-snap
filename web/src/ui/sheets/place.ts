@@ -6,9 +6,9 @@ import { cueAt, flyTo, jump, letGo, plan, setStep, startGuide } from "../guide";
 import { metres, percent, walk } from "../format";
 import { press } from "../look/parts";
 import type { Face } from "../screen";
-import { SPOTS, STATION, spotById, type Spot } from "../search";
+import { goalOf, nearTo, roomAt, SPOTS, STATION, spotById, type Spot } from "../search";
 import { here, save, saved, startPoint, state, wantIndoors, wishes } from "../state";
-import { caveat, strip } from "../faces";
+import { caveat, finding, lies, strip } from "../faces";
 
 const out = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
 
@@ -47,6 +47,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     state.world && !there && h("div", { class: "actions" }, press("See from above", { second: true, onclick: () => flyTo(spot) })));
   if (state.to !== spot) return { name: "story", title: spot.name, body: story };
 
+  const known = roomAt(spot, state.room);
   // The way in one look, with one thing to press. The rest waits behind a word.
   const answer = h("div", { class: "stack" });
   const walked = h("div", { class: "stack" });
@@ -62,7 +63,9 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     const lists = [answer, walked];
     const [list, at] = lists.map((l) => [l, [...l.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement)] as const).find(([, i]) => i >= 0) ?? [answer, -1];
     replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, press(problem.fix, { onclick: problem.run })),
-      route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds)), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
+      route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds, nearTo(goalOf(spot, state.room)))), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
+      known && lies(spot, state.room!, true),
+      !route && !problem && finding(),
       route && strip(route),
       route && caveat(route, state.longer),
       route && !state.following && h("div", { class: "actions" }, press("Go", { onclick: startGuide })));
@@ -73,7 +76,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
   };
   refresh();
   const about = fold("About", "way", ...story.childNodes, h("p", { class: "quiet" }, "Doors can be locked in the evening and on weekends. Paths ", out("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors"), "."));
-  return { name: "way", title: spot.name, refresh, closed: letGo, body: h("div", {},
+  return { name: "way", title: known ? goalOf(spot, state.room) : spot.name, refresh, closed: letGo, body: h("div", {},
     h("div", { class: "stack" }, answer, h("div", { class: "actions" }, indoors, stepFree)),
     steps, fold("Start", "way", startMenu()), about) };
 }

@@ -24,9 +24,21 @@ test("every step of real routes becomes a picture and at most two words", () => 
   for (const word of ["Left", "Right", "Outside", "Enter", "Tunnel", "Stairs up", "Stairs down", "Elevator"]) expect(seen).toContain(word);
 });
 
+test("an elevator to a known floor says its name", () => {
+  const step = (text: string) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] });
+  const route = { metres: 0, seconds: 0, indoorShare: 1, steps: ["up to floor 8", "down to floor 1", "down to the basement"].map((where) => step(`Take the elevator ${where}`)) };
+  expect(route.steps.map((_, i) => cueOf(route, i))).toMatchObject([{ glyph: "arrow", words: "Floor 8" }, { glyph: "down", words: "Floor 1" }, { glyph: "down", words: "Basement" }]);
+});
+
 test("an elevator says how many floors", () => {
   const step = (text: string) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] });
   const route = { metres: 0, seconds: 0, indoorShare: 1, steps: [step("Take the elevator down 1 floor"), step("Take the elevator up 2 floors to Social Sciences")] };
   expect(cueOf(route, 0)).toMatchObject({ glyph: "down", words: "Down 1" });
   expect(cueOf(route, 1)).toMatchObject({ glyph: "arrow", words: "Up 2" });
+});
+
+test("a steep ramp is no part of a building's name", () => {
+  const step = (text: string) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] });
+  const cues = ["Go into Social Sciences, up a steep ramp", "Go through Social Sciences to SS 9, down a steep ramp"].map((text) => cueOf({ metres: 0, seconds: 0, indoorShare: 1, steps: [step(text)] }, 0));
+  expect(cues.map(({ words, name }) => [words, name])).toEqual([["Enter", "Social Sciences"], ["Ahead", "Social Sciences"]]);
 });

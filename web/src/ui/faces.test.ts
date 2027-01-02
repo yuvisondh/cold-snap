@@ -1,6 +1,6 @@
-import { beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test } from "vitest";
 import type { Route } from "../contracts";
-import { search, STATION, spotById } from "./search";
+import { rooms, search, STATION, spotById } from "./search";
 import { fakePage, look, type Tag } from "./page.testkit";
 import * as faces from "./faces";
 import { momentOf, type Now } from "./moments";
@@ -20,6 +20,14 @@ const trip = (...above: unknown[]) => faces.trip({ spot: ict, room: "121", secon
 /** A step-free way with both hints. */
 const doubtful: Route = { metres: 400, seconds: 360, indoorShare: 0, steps: [{ kind: "outdoor", text: "", metres: 400, seconds: 360, points: [], steep: true }], curbs: true };
 
+/** The only way without steps, which has a steep part and unchecked curbs outside as well. */
+const ramped: Route = { ...doubtful, ramp: 11.5 };
+
+/** Invented rooms: with a door, in the basement, and with a door that nobody has on the map. */
+const know = () => { rooms.known = new Map([["ICT 9901", { floor: "1" }], ["ICT 9902", { floor: "B1" }], ["ICT 9903", { floor: "1", door: false }]]); };
+afterEach(() => { rooms.known = new Map(); });
+const chosen = (room: string, route: Route, longer = 0) => { know(); return faces.place({ spot: ict, room, seconds: 360, route, longer, go: nothing, more: nothing }); };
+
 /** Every state of the table in the brief, at its fullest. */
 const STATES: Record<string, () => unknown[]> = {
   "reading the map": () => [field()],
@@ -27,7 +35,14 @@ const STATES: Record<string, () => unknown[]> = {
   "nothing found": () => [field(), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, more: nothing })],
   "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: doubtful, go: nothing, more: nothing })],
+  "a place chosen, without stairs only over a steep ramp": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: ramped, go: nothing, more: nothing })],
+  "a room chosen, while its way is looked for": () => { know(); return [faces.place({ spot: ict, room: "9901", seconds: null, route: null, go: null, more: nothing })]; },
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, more: nothing })],
+  "a known room, without stairs only over a steep ramp": () => [chosen("9901", ramped)],
+  "a known room, with every doubt there is": () => [chosen("9901", { ...ramped, doorstep: true }, 5)],
+  "a room without a known door, with both hints": () => [chosen("9903", doubtful, 5)],
+  "a room that nobody knows, without stairs only over a steep ramp": () => { know(); return [faces.place({ spot: ict, room: null, missing: "8801", seconds: 360, route: { ...ramped, doorstep: true }, go: nothing, more: nothing })]; },
+  "no such room": () => { know(); return [field(), faces.hits(search("ICT 8801"), nothing)]; },
   "the station chosen": () => [faces.place({ spot: STATION, room: null, seconds: 360, route: null, trains: [train, train], now: 0, go: nothing, more: nothing })],
   "no way found": () => [faces.problem({ text: "No way without stairs.", fix: "Allow stairs", run: nothing })],
   "guided, at a turn": () => [trip(faces.cue({ glyph: "left", words: "Left", name: null, metres: 12 }, nothing))],
@@ -39,6 +54,8 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, standing still": () => [trip(faces.way({ metres: 65, then: "stairs down" }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
+  "arrived at a room": () => { know(); return [faces.arrived(ict, "9901")]; },
+  "arrived where the door is not known": () => { know(); return [faces.arrived(ict, "9903")]; },
   "off the way": () => [trip(faces.lost(25))],
   "how loud": () => [faces.loudness({ level: 0.6, change: nothing }).body],
   "paused": () => [faces.paused({ on: nothing, start: nothing, settings: nothing })],
@@ -79,8 +96,47 @@ test("a way to a room says that it ends at the building", () => {
   const card = (room: string | null) => (faces.place({ spot: ict, room, seconds: 360, route: doubtful, go: nothing, more: nothing }) as unknown as Tag).textContent;
   expect(card("121")).toContain("The way ends at the building.");
   expect(card(null)).not.toContain("building");
-  expect(faces.told("ICT", "121", doubtful)).toMatch(/^ICT, 121\. .*The way ends at the building\./);
-  expect(faces.told("ICT", null, doubtful)).toMatch(/^ICT\. (?!.*building)/);
+  expect(faces.told(ict, "121", doubtful)).toMatch(/Technology, 121\. .*The way ends at the building\./);
+  expect(faces.told(ict, null, doubtful)).toMatch(/Technology\. (?!.*building)/);
+});
+
+test("a known room shows its number, building and floor, and the list says once that some are missing", () => {
+  know();
+  const list = (typed: string) => (faces.hits(search(typed), nothing) as unknown as Tag).textContent;
+  const open = "Still in development. Some rooms are missing.";
+  expect(list("ict 9901")).toBe(`ICT 9901${ict.name}, floor 1${open}`);
+  expect(list("ict9902")).toContain(`${ict.name}, basement`);
+  expect(list("ict 8801")).toBe(`Room 8801 not found.ICT${ict.name}${open}`);
+  expect(["ict 9901", "ict 8801", "ict", "zzzz"].map((typed) => faces.heard(search(typed)))).toEqual(["1 found. First: ICT 9901", `Room 8801 not found. First: ${ict.name}`, `1 found. First: ${ict.name}`, "Nothing found"]);
+  // A place without a number is as it was.
+  expect(list("ict")).toBe(`ICT${ict.name}`);
+});
+
+test("the way to a known room ends at its door, and without one the card says where", () => {
+  const card = (room: string) => (chosen(room, doubtful) as unknown as Tag).textContent;
+  expect(card("9901")).toContain(`ICT 9901`);
+  expect(card("9901")).toContain(`${ict.name}, floor 1`);
+  expect(card("9901")).not.toContain("The way ends");
+  expect(card("9903")).toContain("The way ends on floor 1.");
+  expect(card("9903")).not.toContain("This door");
+  expect(faces.told(ict, "9901", doubtful)).toMatch(/, 9901, floor 1\. (?!.*The way ends)/);
+  expect(faces.told(ict, "9903", doubtful)).toContain("This door is not on the map yet. The way ends on floor 1.");
+  expect([faces.there(ict, "9901"), faces.there(ict, "9902"), faces.there(ict, "9903")]).toEqual(["You are at ICT 9901.", "You are at ICT 9902.", "You are on floor 1. Look for ICT 9903."]);
+  expect(faces.there(ict, "121")).toBe(`You have arrived at ${ict.name}. Look for room 121`);
+});
+
+test("somebody is at a building from some way off, but at a room only before its door", () => {
+  know();
+  const time = (room: string | null, seconds: number) => (faces.trip({ spot: ict, room, seconds, end: nothing }) as unknown as Tag).textContent;
+  expect(time(null, 15)).toContain("Here");
+  expect(time("9901", 15)).toContain("1 min");
+  expect(time("9901", 1)).toContain("Here");
+});
+
+test("what does not fit on the card is still read out, and the steep ramp comes first", () => {
+  const all: Route = { ...ramped, doorstep: true }, card = (chosen("9901", all, 5) as unknown as Tag).textContent, said = faces.told(ict, "9901", all, 5);
+  expect(card).toContain("Only a steep ramp avoids stairs.");
+  for (const part of ["Only a steep ramp avoids stairs.", "5 min longer to stay warm.", "Step at the door.", "Curbs not checked."]) expect(said).toContain(part);
 });
 
 test("buttons have one or two words", () => {

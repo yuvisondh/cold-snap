@@ -3,9 +3,9 @@ import { cueOf } from "./cues";
 import { h, replace, setText } from "./dom";
 import * as faces from "./faces";
 import { onFoot, walk } from "./format";
-import { rideHere, type Ride } from "./heights";
+import { rideHere, rideWords, type Ride } from "./heights";
 import { close, inMap, map, open, refresh, reshape, say, sheet, showRoute, trouble, view, type Face } from "./screen";
-import { STATION, type Spot } from "./search";
+import { goalOf, missing, nearTo, roomAt, rooms, STATION, type Spot } from "./search";
 import { here, now, save, saved, state, wishes } from "./state";
 
 /** Set by index.ts once 3D runs: things only the player module can do. */
@@ -13,6 +13,8 @@ export const walker = {
   walkTo: null as ((points: Point[]) => void) | null,
   stopWalking: () => {},
   walking: () => false,
+  /** Turns the person and the view to a compass heading, until somebody moves. */
+  face: (_heading: number) => {},
   /** Lifts a planned route from the ground to the floors a walker has: decks, stairs, rooms. */
   followFloor: (_route: Route, _start: number): Ride[] => [],
   /** Where the person is along the route. */
@@ -23,6 +25,11 @@ const loadNav = async () => {
   const { loadNav: load, loadFronts, openGround } = await import("../nav");
   const nav = await load();
   const { world } = state;
+  if (rooms.known !== nav.numbers) {
+    rooms.known = nav.numbers;
+    // Whoever has typed a room already sees it now.
+    if (nav.numbers.size) refresh();
+  }
   if (world) {
     // Rooms come later than the paths. With them a way from inside keeps to its floor and goes round the walls.
     nav.rooms = world.indoor;
@@ -40,8 +47,11 @@ const origin = (to: string) => {
   const me = here();
   return me ? { x: me.x, y: me.y, z: me.z } : STATION.id;
 };
-/** Seconds from a start to a place, by the same rules as the way that is shown. */
-export const secondsTo = async (to: string, from: string | { x: number; y: number; z: number }): Promise<number | null> => (await loadNav()).route(from, to, wishes(), ground())?.seconds ?? null;
+/** Seconds from a start to a place, or to a room in it, by the same rules as the way that is shown. Undefined when another question came in between: ask again. */
+export async function secondsTo(to: Spot, room: string, from: string | { x: number; y: number; z: number }): Promise<number | null | undefined> {
+  const nav = await loadNav(), wish = wishes();
+  return (await nav.ready(from, wish, ground())) ? nav.route(from, goalOf(to, room), wish, ground())?.seconds ?? null : undefined;
+}
 let asked = 0;
 
 /** Seconds to each place from one origin with one set of options. Null where no way is known. */
@@ -56,21 +66,23 @@ let timer = 0;
 export function showTimes(list: HTMLElement, pause = 200): void {
   clearTimeout(timer);
   // Someone who has moved or changed the settings has other ways to go, and so has everybody once it turns cold or snow lies.
-  const key = JSON.stringify([origin(""), wishes()]);
+  const from = origin(""), wish = wishes(), key = JSON.stringify([from, wish]);
   if (key !== timesFrom) times.clear();
   timesFrom = key;
-  const put = (box: HTMLElement) => { const seconds = times.get(box.dataset.to!); if (typeof seconds === "number") setText(box, walk(seconds)); };
+  const put = (box: HTMLElement) => { const seconds = times.get(box.dataset.to!); if (typeof seconds === "number") setText(box, walk(seconds, nearTo(box.dataset.to!))); };
   const boxes = [...list.querySelectorAll<HTMLElement>("[data-to]")];
   boxes.forEach(put);
   const open = boxes.filter((box) => !times.has(box.dataset.to!));
   if (!open.length) return;
   timer = window.setTimeout(async () => {
     const nav = await loadNav().catch(() => null);
-    const next = () => {
+    const next = async () => {
       const box = open.shift();
       if (!nav || !box?.isConnected || timesFrom !== key) return;
-      const to = box.dataset.to!;
-      times.set(to, nav.route(origin(to), to, wishes(), ground())?.seconds ?? null);
+      // To the place that ways begin at, it is the way from where the person stands.
+      const to = box.dataset.to!, start = from === to ? origin(to) : from;
+      if (!(await nav.ready(start, wish, ground())) || timesFrom !== key) return;
+      times.set(to, nav.route(start, to, wish, ground())?.seconds ?? null);
       put(box);
       requestAnimationFrame(next);
     };
@@ -83,12 +95,17 @@ const DECK = { x: 423.9, z: -244.5, y: 10 };
 
 /** The elevators on the route that is shown. */
 let rides: Ride[] = [];
+/** Where somebody looks who stands before the door of the room that it leads to. */
+let doorway: number | null = null;
+
+/** Nobody is led to a room that is not known: the way goes to its building, and the card says so. */
+const aim = (spot: Spot, room: string | null) => Object.assign(state, missing(spot, room) ? { room: null, missing: room } : { room, missing: null });
 
 /** A place somebody picked: its name, how long it takes, and Go. */
 export async function choose(spot: Spot, room: string | null = null): Promise<void> {
   endGuide();
   state.to = spot;
-  state.room = room;
+  aim(spot, room);
   if (state.from === spot) state.from = "here";
   map.state.selected = spot;
   history.replaceState(null, "", `#${spot.id}`);
@@ -105,7 +122,7 @@ function placeFace(spot: Spot): Face {
     const { route, room, problem } = state;
     const seconds = route?.seconds ?? null;
     reshape(() => replace(body, problem ? faces.problem(problem) : faces.place({
-      spot, room, route: route?.steps.length ? route : null, longer: state.longer, seconds, trains, now: now(), go: seconds !== null && seconds < 20 ? null : startGuide,
+      spot, room, missing: state.missing, route: route?.steps.length ? route : null, longer: state.longer, seconds, trains, now: now(), go: seconds === null || seconds < nearTo(goalOf(spot, room)) ? null : startGuide,
       more: () => void sheet("place", spot),
     })));
     if (at >= 0) (body.querySelectorAll("button")[at] ?? body.querySelector("button"))?.focus({ preventScroll: true });
@@ -128,18 +145,37 @@ export async function plan(): Promise<void> {
   try {
     const nav = await loadNav();
     const { world } = state;
-    const from = origin(to.id);
-    const route = nav.route(from, to.id, wish, ground());
+    // The card may have been opened before the rooms were here.
+    if (state.room) aim(to, state.room);
+    const goal = goalOf(to, state.room);
+    let from: ReturnType<typeof origin>, start: "open" | "closed" | null;
+    // A list that asks in between ends this search, and then it begins again from where the person is by now.
+    do {
+      from = origin(goal);
+      start = await nav.ready(from, wish, ground());
+      if (id !== asked) return;
+    } while (!start);
+    const route = nav.route(from, goal, wish, ground());
     // Whoever turned the switch knows why the way is longer. Whom the weather sends inside does not.
-    const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, to.id, { ...wish, preferIndoor: false }, ground()) : null;
-    if (id !== asked) return;
+    const fastest = route && wish.preferIndoor && saved.options.indoors === null ? nav.route(from, goal, { ...wish, preferIndoor: false }, ground()) : null;
     state.longer = route && fastest ? onFoot(route.seconds) - onFoot(fastest.seconds) : 0;
-    if (route && world) rides = walker.followFloor(route, state.from === "here" ? world.player.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);
+    if (route && world) rides = walker.followFloor(route, typeof from === "object" ? from.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);
     state.route = route;
+    const end = route?.steps.at(-1)?.points.at(-1), at = roomAt(to, state.room);
+    const doors = end && at && at.door !== false ? nav.entrances(goal) : [];
+    // The buttons of a lift have the names of floors. That of a room is known, and a lift that stops at its height goes there.
+    const last = rides.at(-1);
+    if (end && at?.floor && last && Math.abs(last.to - end.y) < 0.5) {
+      const step = route!.steps[last.step]!;
+      last.floor = at.floor;
+      step.text = step.text.replace(rideWords(last.from, last.to), rideWords(last.from, last.to, last.floor));
+    }
+    const far = ({ x, z }: { x: number; z: number }) => Math.hypot(x - end!.x, z - end!.z);
+    doorway = doors.length ? (doors.reduce((a, b) => (far(b) < far(a) ? b : a)).facing + 180) % 360 : null;
     if (!route) {
       state.problem = saved.options.stepFree
         ? { text: "No way without stairs is known.", fix: "Allow stairs", run: () => { save({ options: { ...saved.options, stepFree: false } }); void plan(); } }
-        : { text: "No path from here is known.", fix: "From station", run: () => { state.from = STATION; void plan(); } };
+        : { text: start === "closed" ? "The way out of this room is not on the map yet." : "No path from here is known.", fix: "From station", run: () => { state.from = STATION; void plan(); } };
     }
   } catch (error) {
     if (id !== asked) return;
@@ -149,7 +185,7 @@ export async function plan(): Promise<void> {
   publish();
   refresh();
   showRoute();
-  if (state.route) say(faces.told(to.name, state.room, state.route, state.longer));
+  if (state.route) say(faces.told(to, state.room, state.route, state.longer, state.missing));
   else say(state.problem?.text ?? "");
 }
 
@@ -163,7 +199,7 @@ function publish(): void {
 export function clearRoute(): void {
   endGuide();
   asked++;
-  Object.assign(state, { to: null, route: null, problem: null, room: null });
+  Object.assign(state, { to: null, route: null, problem: null, room: null, missing: null, reached: null });
   map.state.selected = null;
   history.replaceState(null, "", location.pathname + location.search);
   publish();
@@ -199,10 +235,11 @@ export function jump(): void {
   const { world, route, to } = state;
   const end = route?.steps.at(-1)?.points.at(-1);
   if (!world || !end || !to) return;
-  world.teleport = { x: end.x, y: end.y, z: end.z, heading: bearing(end, to) };
+  world.teleport = { x: end.x, y: end.y, z: end.z, heading: doorway ?? bearing(end, to) };
+  const said = roomAt(to, state.room) ? faces.there(to, state.room) : `You are at ${to.name}`;
   clearRoute();
   view("world");
-  say(`You are at ${to.name}`);
+  say(said);
 }
 
 /** Compass degrees from one point to another. */
@@ -238,13 +275,22 @@ export function startGuide(): void {
 
 function endGuide(): void {
   if (walker.walking()) walker.stopWalking();
-  state.following = false;
+  state.following = led = false;
   strayed = anew.metres = 0;
 }
 
 export function walkForMe(): void {
-  if (walker.walking()) walker.stopWalking();
-  else walker.walkTo?.(state.route!.steps.slice(state.step).flatMap((s) => s.points));
+  if (walker.walking()) return walker.stopWalking();
+  const { route, step, world } = state, { x, y, z } = world!.player;
+  const [now, ...later] = route!.steps.slice(step).map((s) => s.points);
+  const at = walker.progress?.(x, z);
+  // Somebody in the middle of a step goes on from there and not from its start.
+  let i = at?.step === step ? now!.length - 1 : 0;
+  for (let left = at?.next?.metres ?? at?.left ?? 0; i > 0; i--) {
+    left -= Math.hypot(now![i]!.x - now![i - 1]!.x, now![i]!.z - now![i - 1]!.z);
+    if (left <= 0) break;
+  }
+  walker.walkTo?.([...(i ? [{ x, y, z }] : []), ...now!.slice(i), ...later.flat()]);
 }
 
 /** What someone on the way needs to know now. */
@@ -264,6 +310,8 @@ export interface Where {
 }
 
 let strayed = 0;
+/** Whether the person was walking by themselves when somebody last looked. */
+let led = false;
 /** Ways planned while somebody is on one, because they strayed or the weather turned: how many, and for how many more metres the hints of the last one show. */
 export const anew = { ways: 0, metres: 0 };
 /** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
@@ -294,11 +342,18 @@ export function turnWithWeather(): void {
 }
 /** Looks where the person is on the way. Called a few times a second while 3D runs. */
 export function follow(seconds: number): Where | "arrived" | null {
-  const { route, following, world } = state;
+  const { to, route, following, world } = state;
   if (!route || !following || !world || !walker.progress || world.teleport) return null;
-  const { x, z, speed } = world.player;
+  const { x, y, z, speed } = world.player;
   const at = walker.progress(x, z);
-  if (at.arrived) return "arrived";
+  const end = route.steps.at(-1)?.points.at(-1);
+  const before = led;
+  led = walker.walking();
+  // Somebody is at a room only before its door, and on its floor: a lift may stand right under it. Whoever is led there is led all the way.
+  if (end && roomAt(to!, state.room) ? !led && Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived) {
+    if (before && doorway !== null) walker.face(doorway);
+    return "arrived";
+  }
   anew.metres = Math.max(anew.metres - speed * seconds, 0);
   strayed = at.offRoute ? strayed + seconds : 0;
   if (strayed > 6) {

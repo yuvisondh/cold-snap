@@ -62,6 +62,8 @@ const SHORT_LEG = 20;
 const LANDING = 10;
 /** Metres. Ends of a flight that differ by less are level for the words. */
 const LEVEL = 0.3;
+/** Metres. The same for the two ends of a ramp, which can be much lower than a flight. */
+const RISE = 0.1;
 
 const sum = (bits: Bit[], what: "metres" | "seconds") => bits.reduce((total, b) => total + b[what], 0);
 const isInside = (how: How) => how === "room" || how === "tunnel" || how === "skyway" || how === "elevator";
@@ -80,7 +82,11 @@ export function describe(legs: Leg[], context: Context): Route {
 }
 
 /** Straight bits with heights. Bridge decks run level or straight between their ends instead of dipping to the road. */
-function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
+function toBits(legs: Leg[], { heightAt, grounded, floorOf, fromId, toId }: Context): Bit[] {
+  /** The floor that an edge inside lies on from end to end. Not known for stairs and ramps. */
+  const level = ({ edge }: Leg) => (edge.in !== undefined && !edge.ramp && floorOf(edge.a) === floorOf(edge.b) ? floorOf(edge.a) : undefined);
+  // A line from one free position to another ends at no node, so no floor is known for it.
+  const free = legs.length === 1 && !fromId && !toId;
   /** From where to where along each leg there are steps. */
   const flights = legs.map(({ edge, line }) => reaches(line, edge.steps));
   const lines = legs.map((leg, i) => withStops(leg.line, flights[i]!.flat()).map(([x, z]): Point => ({ x, y: heightAt(x, z), z })));
@@ -120,6 +126,11 @@ function toBits(legs: Leg[], { heightAt, grounded, floorOf }: Context): Bit[] {
       });
       line[0]!.y = from ?? line[0]!.y;
       line.at(-1)!.y = to ?? line.at(-1)!.y;
+    } else if (!free) {
+      // The first and last metres inside lie on a floor as well: over the floor to a part of an edge, and along that to its node.
+      const on = legs[leg.forward ? i + 1 : i - 1];
+      const floor = level(leg);
+      if (floor !== undefined && (!on || on.whole || on.forward !== leg.forward || level(on) === floor)) line.forEach((p) => (p.y = floor));
     }
     return line.slice(1).map((b, k): Bit => {
       const share = length ? flat(line[k]!, b) / length : 1 / (line.length - 1);
@@ -287,14 +298,18 @@ function underfoot(bits: Bit[]): string {
 
 function toStep(piece: Piece, i: number, pieces: Piece[], context: Context): RouteStep {
   const points = [piece.bits[0]!.a, ...piece.bits.map((b) => b.b)];
+  const ramps = context.stepFree ? piece.bits.filter((b) => b.edge.ramp) : [];
+  const rise = ramps.reduce((m, b) => m + b.b.y - b.a.y, 0);
   return {
     kind: piece.how === "stairs" ? "stairs" : isInside(piece.how) ? "indoor" : "outdoor",
-    text: words(piece, i, pieces, context),
+    text: words(piece, i, pieces, context) + (ramps.length ? `, ${rise > RISE ? "up" : rise < -RISE ? "down" : "over"} a steep ramp` : ""),
     metres: sum(piece.bits, "metres"),
     seconds: sum(piece.bits, "seconds"),
-    points: points.filter((p, k) => k === 0 || flat(p, points[k - 1]!) > 0.01),
+    // A lift goes straight up. Where no step follows on the other floor, its own last point has to tell of it.
+    points: points.filter((p, k) => k === 0 || flat(p, points[k - 1]!) > 0.01 || (piece.how === "elevator" && !pieces[i + 1] && k === points.length - 1)),
     ...(piece.bits.some((b) => b.edge.guess || b.edge.byHand) && { unsure: true }),
     ...(context.stepFree && piece.bits.some((b) => b.steep) && { steep: true }),
+    ...(ramps.length && { ramp: Math.max(...ramps.map((b) => b.edge.ramp!)) }),
   };
 }
 

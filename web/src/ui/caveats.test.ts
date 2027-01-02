@@ -18,6 +18,11 @@ vi.mock("../transit", () => ({ nextDepartures: () => [], stopsNear: () => [], ve
 const paths: PathsFile = JSON.parse(readFileSync(new URL("../../../data/osm/paths.json", import.meta.url), "utf8"));
 // The map has hardly any steps at doors. Here the Grounds Building has one at every door.
 for (const door of paths.places.GR!.entrances) door.step = 8;
+// It has no rooms either. These two are invented: one at the end of a corridor, and one whose door nobody knows.
+const hall = paths.edges.findLast((e) => e.in === "ICT" && e.kind === "indoor")!.b;
+const spot = { node: hall, kind: "inside" as const, wall: [0, 0] as [number, number], facing: 0 };
+paths.places["ICT 9901"] = { floor: "1", entrances: [spot] };
+paths.places["ICT 9902"] = { floor: "1", door: false, entrances: [spot] };
 const nav = makeNav(paths);
 vi.mock("../nav", async (load) => ({ ...(await load<typeof import("../nav")>()), loadNav: async () => nav }));
 
@@ -39,14 +44,14 @@ const HINTS = /Steep part|Step at the door|Curbs not checked/;
 const text = (face: unknown) => ((face as Face | null)?.body as unknown as Tag | undefined)?.textContent ?? "";
 
 /** The first panel, the sheet behind it and the words for a screen reader, on the way from the station. */
-async function ways(to: string, stepFree: boolean) {
+async function ways(to: string, stepFree: boolean, room: string | null = null) {
   const { choose, plan } = await import("./guide");
   const { placeSheet } = await import("./sheets/place");
   const { saved, state } = await import("./state");
   saved.options = { indoors: null, stepFree };
   state.from = STATION;
   const spot = spotById(to)!;
-  await choose(spot);
+  await choose(spot, room);
   const panel = text(shown.face);
   const sheet = text(await placeSheet(spot));
   await plan();
@@ -77,10 +82,181 @@ test("a step that is steep and not checked on site says both", async () => {
   expect(sheet).not.toMatch(/Walk \d/);
 });
 
+test("a building behind a steep ramp gets its way drawn with the ramp named, one behind steps gets none", async () => {
+  // An invented ramp at every door of Family Housing Block D.
+  const ramps = paths.places.VCD!.entrances.flatMap(({ node }) => paths.edges.filter((e) => e.a === node || e.b === node));
+  for (const e of ramps) Object.assign(e, { noWheels: true, ramp: 11.5 });
+  const { route, panel, sheet, said } = await ways("VCD", true);
+  expect(route.ramp).toBe(11.5);
+  for (const words of [panel, sheet, said]) expect(words).toContain("Only a steep ramp avoids stairs.");
+  expect(panel.indexOf("steep ramp")).toBeLessThan(panel.indexOf("Go"));
+  expect(sheet).toMatch(/Family Housing Block D, (up|down|over) a steep ramp/);
+  for (const e of ramps) delete e.ramp;
+  const none = await ways("VCD", true);
+  expect(none.route).toBeNull();
+  expect(none.said).toBe("No way without stairs is known.");
+});
+
 test("the same way without that wish says nothing of it", async () => {
   const { panel, sheet, said } = await ways("ICT", false);
   for (const words of [panel, sheet, said]) expect(words).not.toMatch(HINTS);
   expect(said).toMatch(/^Information and Communication Technology\. \d+ min, [\d.]+ k?m\.$/);
+});
+
+test("the way to a room that we know ends at its door, and card, sheet and voice name it", async () => {
+  const { route, panel, sheet, said } = await ways("ICT", false, "9901");
+  expect(route.steps.at(-1)!.text).toMatch(/ICT 9901$/);
+  expect(route.steps.at(-1)!.points.at(-1)).toMatchObject({ x: nav.nodes[hall]!.x, z: nav.nodes[hall]!.z });
+  for (const words of [panel, sheet]) expect(words).toContain("Information and Communication Technology, floor 1");
+  expect(said).toMatch(/^Information and Communication Technology, 9901, floor 1\. /);
+  for (const words of [panel, sheet, said]) expect(words).not.toContain("The way ends");
+});
+
+test("without a known door the card says in few words where the way ends, sheet and voice say why", async () => {
+  const { panel, sheet, said } = await ways("ICT", false, "9902");
+  expect(panel).toContain("The way ends on floor 1.");
+  expect(panel).not.toContain("This door");
+  for (const words of [sheet, said]) expect(words).toContain("This door is not on the map yet. The way ends on floor 1.");
+});
+
+test("a room that we do not know is no title: the card is that of its building, and says so", async () => {
+  const { route, panel, sheet, said } = await ways("ICT", false, "8801");
+  expect(route.steps.at(-1)!.text).not.toContain("8801");
+  expect(panel).toMatch(/^Information and Communication Technology\d+ minRoom 8801 not found\./);
+  expect(said).toMatch(/^Information and Communication Technology\. Room 8801 not found\. \d+ min/);
+  for (const words of [panel, sheet, said]) expect(words).not.toMatch(/ICT 8801|The way ends/);
+});
+
+test("while the way out of a room is looked for, card and sheet say so, and who asks in between only makes it begin again", async () => {
+  const { choose } = await import("./guide"), { placeSheet } = await import("./sheets/place"), { state } = await import("./state");
+  const ict = spotById("ICT")!, answers: ((found: "open" | "closed" | null) => void)[] = [];
+  const ready = vi.spyOn(nav, "ready").mockImplementation(() => new Promise((answer) => answers.push(answer)));
+  state.from = STATION;
+  const done = choose(ict);
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  for (const words of [text(shown.face), text(await placeSheet(ict))]) expect(words).toContain("Finding the way.");
+  // Nobody can set off on a way that is not there yet.
+  expect(text(shown.face)).not.toContain("Go");
+  answers[0]!(null);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!("open");
+  await done;
+  ready.mockRestore();
+  expect(state.route).not.toBeNull();
+  for (const words of [text(shown.face), text(await placeSheet(ict))]) expect(words).not.toContain("Finding the way.");
+  expect(text(shown.face)).toContain("Go");
+});
+
+test("a room whose way out nobody knows says so on foot, and without stairs it offers the stairs", async () => {
+  const { choose } = await import("./guide"), { saved, state } = await import("./state");
+  const spies = [vi.spyOn(nav, "ready").mockResolvedValue("closed"), vi.spyOn(nav, "route").mockReturnValue(null)];
+  const said = async (stepFree: boolean) => { saved.options = { indoors: null, stepFree }; await choose(spotById("ICT")!); return [state.problem!.text, state.problem!.fix]; };
+  expect(await said(false)).toEqual(["The way out of this room is not on the map yet.", "From station"]);
+  expect(await said(true)).toEqual(["No way without stairs is known.", "Allow stairs"]);
+  spies[0]!.mockResolvedValue("open" as never);
+  expect(await said(false)).toEqual(["No path from here is known.", "From station"]);
+  for (const spy of spies) spy.mockRestore();
+});
+
+test("a way begins exactly where `ready` looked round, for the same wishes, though somebody walks on meanwhile", async () => {
+  const guide = await import("./guide"), { saved, state } = await import("./state");
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("requestAnimationFrame", (draw: () => void) => setTimeout(draw));
+  const player = { x: 340, y: 0, z: -240 }, route = nav.route.bind(nav), heights: number[] = [];
+  let looked = "";
+  const spies = [
+    vi.spyOn(nav, "ready").mockImplementation(async (from, { stepFree }) => {
+      looked = JSON.stringify([from, stepFree]);
+      // Up a flight of stairs, and the switch turned.
+      Object.assign(player, { x: player.x + 1, y: player.y + 4 });
+      saved.options = { indoors: null, stepFree: !stepFree };
+      return "open";
+    }),
+    vi.spyOn(nav, "route").mockImplementation((from, to, wish, heightAt) => {
+      if (typeof from === "object") expect(JSON.stringify([from, wish.stepFree]), String(to)).toBe(looked);
+      return route(from, to, wish, heightAt);
+    }),
+  ];
+  state.world = { player, heightAt: () => 0, buildings: [], terrain: { heightAt: () => 0 }, indoor: null, teleport: null } as never;
+  state.from = "here";
+  guide.walker.followFloor = (_, start) => { heights.push(start); return []; };
+  await guide.choose(spotById("ICT")!);
+  expect(heights).toEqual([0]);
+  expect(await guide.secondsTo(spotById("ICT")!, "", { ...player })).toBeGreaterThan(0);
+  for (const from of ["here", spotById("SS")!] as const) {
+    state.from = from;
+    const boxes = ["SS", "ICT"].map((to) => ({ dataset: { to }, isConnected: true, textContent: "" }));
+    guide.showTimes({ querySelectorAll: () => boxes } as never, 0);
+    await vi.waitFor(() => expect(boxes.every((b) => b.textContent)).toBe(true));
+  }
+  for (const spy of spies) spy.mockRestore();
+  guide.walker.followFloor = () => [];
+  saved.options = { indoors: null, stepFree: false };
+  state.world = null;
+  state.from = STATION;
+  guide.clearRoute();
+});
+
+test("the lift to a room says the floor by its name, where its height alone would count wrong", async () => {
+  const guide = await import("./guide"), { state } = await import("./state");
+  await ways("ICT", false);
+  // Eight floors that are lower than others: 25.5 m are counted as six.
+  let end = 0;
+  guide.walker.followFloor = (route) => {
+    end = route.steps.at(-1)!.points.at(-1)!.y;
+    route.steps[0]!.text = "Take the elevator up 6 floors";
+    return [{ step: 0, x: 0, z: 0, from: end - 25.5, to: end }];
+  };
+  state.world = { player: { x: 340, y: 0, z: -240 }, heightAt: () => 0, buildings: [], terrain: { heightAt: () => 0 }, indoor: null, teleport: null } as never;
+  const first = async (room: string) => { await guide.choose(spotById("ICT")!, room); return state.route!.steps[0]!.text; };
+  expect(await first("9901")).toBe("Take the elevator up to floor 1");
+  expect(await first("8801")).toBe("Take the elevator up 6 floors");
+  guide.walker.followFloor = () => [];
+  state.world = null;
+  guide.clearRoute();
+});
+
+test("whoever asks to be walked in the middle of a step goes on from there", async () => {
+  const guide = await import("./guide"), { state } = await import("./state"), { routeProgress } = await import("../player/route");
+  await ways("ICT", false);
+  const step = state.route!.steps.findIndex((s) => s.metres > 30), own = state.route!.steps[step]!.points, all = state.route!.steps.slice(step).flatMap((s) => s.points);
+  const length = (points: { x: number; z: number }[]) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.z - points[i]!.z), 0);
+  // Two thirds down its longest straight.
+  const k = own.slice(1).map((p, i) => length([own[i]!, p])).reduce((best, d, i, every) => (d > every[best]! ? i : best), 0), [a, b] = [own[k]!, own[k + 1]!];
+  const player = { x: a.x + ((b.x - a.x) * 2) / 3, y: a.y, z: a.z + ((b.z - a.z) * 2) / 3 };
+  let line: { x: number; z: number }[] = [];
+  state.world = { player } as never;
+  state.step = step;
+  Object.assign(guide.walker, { walking: () => false, walkTo: (points: typeof line) => { line = points; }, progress: (x: number, z: number) => routeProgress(state.route!, x, z) });
+  guide.walkForMe();
+  expect(line[0]).toMatchObject({ x: player.x, z: player.z });
+  expect(line.at(-1)).toEqual(all.at(-1));
+  expect(length(line)).toBeCloseTo(length(all) - length([...own.slice(0, k + 1), player]), 0);
+  state.world = null;
+  guide.clearRoute();
+});
+
+test("somebody has arrived at a room before its door and on its floor, and who was led there looks at the door", async () => {
+  const guide = await import("./guide"), { state } = await import("./state"), looks: number[] = [];
+  await ways("ICT", false, "9901");
+  const end = state.route!.steps.at(-1)!.points.at(-1)!, player = { x: end.x + 4, y: end.y, z: end.z, speed: 0, indoors: true };
+  state.world = { player, teleport: null } as never;
+  state.following = true;
+  Object.assign(guide.walker, { progress: () => ({ along: 0, left: 0, secondsLeft: 0, step: 0, offRoute: false, arrived: true, next: null }), face: (heading: number) => looks.push(heading) });
+  expect(guide.follow(0.1), "down the corridor").not.toBe("arrived");
+  Object.assign(player, { x: end.x, y: end.y + 4 });
+  expect(guide.follow(0.1), "a floor above").not.toBe("arrived");
+  player.y = end.y;
+  expect(guide.follow(0.1)).toBe("arrived");
+  expect(looks, "by their own hand").toEqual([]);
+  // Led there: not before the last step is done.
+  guide.walker.walking = () => true;
+  expect(guide.follow(0.1)).not.toBe("arrived");
+  guide.walker.walking = () => false;
+  expect(guide.follow(0.1)).toBe("arrived");
+  expect(looks).toEqual([180]);
+  state.world = null;
+  guide.clearRoute();
 });
 
 afterEach(() => { vi.useRealTimers(); });

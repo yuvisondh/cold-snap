@@ -33,6 +33,8 @@ export interface PathEdge {
   layer?: number;
   /** The map says wheelchairs cannot use it or has a raised curb there, or a flight of steps in the model lies on it. */
   noWheels?: boolean;
+  /** All that bars wheels here is a known ramp steeper than 1:12: its slope in percent. */
+  ramp?: number;
   /** Parts that rise more than 1:12 over a full 2 m as drawn, curbs left out: where each begins and ends. From wheels.test.ts. */
   steep?: [XZ, XZ][];
   /** Goes over a curb, and the map does not say that it is lowered. From wheels.test.ts. */
@@ -64,11 +66,19 @@ export interface Entrance {
   step?: number;
 }
 
+/** What is known of a room besides its doors. */
+export interface Room {
+  /** As the building counts its floors: "1", "B1". */
+  floor?: string;
+  /** Nobody knows its door: the way ends on its floor, or at the building where not even that is known. */
+  door?: false;
+}
+
 export interface PathsFile {
   nodes: PathNode[];
   edges: PathEdge[];
   /** `door` is the modelled door, as x, z and facing, where it is not the spot on the City wall. */
-  places: Record<string, { entrances: (Omit<Entrance, "x" | "z"> & { door?: [number, number, number] })[] }>;
+  places: Record<string, Room & { entrances: (Omit<Entrance, "x" | "z"> & { door?: [number, number, number] })[] }>;
 }
 
 export type XZ = [number, number];

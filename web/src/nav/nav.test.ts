@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import places from "../../../data/campus/places.json";
 import type { Route, RouteOptions } from "../contracts";
 import { Terrain } from "../world/terrain";
-import { isIndoors, makeNav, STATION, type PathEdge, type PathsFile } from "./index";
+import { isIndoors, makeNav, STATION, type PathEdge, type PathsFile, type Spot } from "./index";
 import { hasReached } from "./reached";
 
 const data = new URL("../../../data/", import.meta.url);
@@ -324,12 +324,12 @@ test("snow makes paths outside 8 % slower, and neither stairs nor corridors", ()
 });
 
 /** A tower with a landing and a lift beside it on every floor, and stairs from landing to landing. */
-function tower(floors: number) {
+function tower(floors: number, rooms: PathsFile["places"] = {}) {
   const levels = [...Array(floors + 1).keys()];
   const edge = (a: number, b: number, m: number, more = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: null, ...more });
   const door = (node: number) => ({ entrances: [{ node, kind: "main" as const, wall: [0, 0] as [number, number], facing: 0 }] });
   return makeNav({
-    nodes: levels.flatMap((level) => [{ x: 0, z: 0, y: 4 * level }, { x: 3, z: 0, y: 4 * level }]), places: { ST: door(0), ICT: door(2 * floors) },
+    nodes: levels.flatMap((level) => [{ x: 0, z: 0, y: 4 * level }, { x: 3, z: 0, y: 4 * level }]), places: { ST: door(0), ICT: door(2 * floors), ...rooms },
     edges: levels.flatMap((level) => [edge(2 * level, 2 * level + 1, 3),
       ...(level < floors ? [edge(2 * level, 2 * level + 2, 8, { kind: "stairs", up: true, pts: [[0, 4]] }), edge(2 * level + 1, 2 * level + 3, 0, { on: "elevator" })] : [])]),
   });
@@ -340,6 +340,239 @@ test("a lift is waited for once: twelve floors are quicker with it, one floor is
   const rides = (floors: number) => way(floors).steps.some(({ text }) => /elevator/.test(text));
   expect([rides(1), rides(12)]).toEqual([false, true]);
   expect(way(12, wheels).seconds - way(1, wheels).seconds).toBeCloseTo(11 * 4, 6);
+});
+
+test("a room is a place of its own, and the way ends before its door", () => {
+  const door = { entrances: [{ node: 24, kind: "inside" as const, wall: [0, 0.5] as [number, number], facing: 0 }] };
+  const route = tower(12, { "ICT 1201": door }).route("ST", "ICT 1201", wheels)!;
+  expect(route.steps.at(-1)!.text).toMatch(/to ICT 1201$/);
+  expect(route.steps.at(-1)!.points.at(-1)).toMatchObject({ x: 0, z: 0 });
+});
+
+test("a room right at a lift ends the way on its own floor, in the same words, and one further on keeps its points", () => {
+  const at = (node: number) => ({ entrances: [{ node, kind: "inside" as const, wall: [3, 0.5] as [number, number], facing: 0 }] });
+  const nav = tower(12, { "ICT 1202": at(25), "ICT 1201": at(24) });
+  const [ride, past] = ["ICT 1202", "ICT 1201"].map((to) => nav.route("ST", to, wheels)!.steps);
+  expect([ride!.length, ride!.at(-1)!.text]).toEqual([2, "Take the elevator to ICT 1202"]);
+  expect(ride!.at(-1)!.points).toEqual([{ x: 3, y: 0, z: 0 }, { x: 3, y: 48, z: 0 }]);
+  expect(past!.map((s) => s.points.map((p) => p.y))).toEqual([[0, 0], [0], [48, 48]]);
+});
+
+test.each<[string, floors: number, from: Spot, to: Spot, ground: number, heights: (string | number)[][]]>([
+  ["first metres to a lift", 12, { x: 2.5, y: 4, z: 0 }, "ICT", 1, [["indoor", 4, 4, 4], ["indoor", 48, 48]]],
+  ["last metres from a lift", 12, "ST", { x: 2.5, y: 44, z: 0 }, 1, [["indoor", 0, 0], ["indoor", 0, 44, 44]]],
+  ["last metres on from a lift", 12, "ST", { x: 1.2, y: 44, z: 1 }, 1, [["indoor", 0, 0], ["indoor", 0], ["indoor", 44, 44, 44]]],
+  ["first and last metres at a stairwell", 1, { x: 0.5, y: 0, z: 0 }, { x: 0.5, y: 4, z: 0 }, 1, [["stairs", 0, 0, 0, 2, 4, 4, 4]]],
+  ["first and last metres at a lift far below the ground", 12, { x: 2.5, y: 0, z: 0 }, { x: 2.5, y: 44, z: 0 }, 90, [["indoor", 0, 0, 0, 44, 44]]],
+])("the %s lie on their floor and not on the ground outside", (_, floors, from, to, ground, heights) => {
+  // The floor ends a little before the points of the map, in the doors of the lift and of the stairwell.
+  const floorAt = (x: number, z: number, y: number) => (x > 0.15 && x < 2.85 && Math.abs(z) < 3 ? 4 * Math.round(y / 4) : null);
+  const nav = Object.assign(tower(floors), { rooms: { floorAt, between: () => null, near: () => [] } });
+  expect(nav.route(from, to, plain, () => ground)!.steps.map(({ kind, points }) => [kind, ...points.map((p) => p.y)])).toEqual(heights);
+});
+
+test("a room without a known door leads to its floor, or else to the house, and is known by both", () => {
+  const at = (node: number) => ({ entrances: [{ node, kind: "inside" as const, wall: [0, 0] as [number, number], facing: 0 }] });
+  const nav = tower(12, { "ICT 1201": { ...at(24), floor: "12" }, "ICT 1299": { ...at(24), floor: "12", door: false }, "ICT 07": { ...at(2), floor: "B1", door: false }, "ICT 99": { ...at(24), door: false } });
+  const last = (to: string) => nav.route("ST", to, wheels)!.steps.at(-1)!.text;
+  const ends = ["ICT 1201", "floor 12", "the basement", "Information and Communication Technology"];
+  expect(["ICT 1201", "ICT 1299", "ICT 07", "ICT 99"].map(last)).toEqual(ends.map((end) => `Keep going through the building to ${end}`));
+  expect([...nav.numbers]).toEqual([["ICT 1201", { floor: "12" }], ["ICT 1299", { floor: "12", door: false }], ["ICT 07", { floor: "B1", door: false }], ["ICT 99", { door: false }]]);
+  expect(makeNav(file).numbers.size).toBe(0);
+});
+
+/** A hall with a door in the west and a room in the east, half a metre lower. Between them lie steps, and whatever else is given, from the hall's middle (node 2) to the room (node 3). */
+function sunken(...more: Partial<PathEdge>[]) {
+  const edge = (a: number, b: number, m: number, about = {}): PathEdge => ({ a, b, m, kind: "indoor", on: "corridor", in: "ST", ...about });
+  const at = (node: number, kind: "main" | "inside", x: number) => ({ entrances: [{ node, kind, wall: [x, 0] as [number, number], facing: 270 }] });
+  return makeNav({
+    nodes: [{ x: -50, z: 0 }, { x: 0, z: 0, y: 1 }, { x: 20, z: 0, y: 1 }, { x: 50, z: 0, y: 0.5 }], places: { ST: at(1, "main", 0), "ST 5": at(3, "inside", 50) },
+    edges: [edge(0, 1, 50, { kind: "outdoor", on: "path", in: undefined }), edge(1, 2, 20), edge(2, 3, 30, { noWheels: true, steps: [[[30, 0], [31, 0]]] }), ...more.map((about) => edge(2, 3, 40, { pts: [[35, 10]], ...about }))],
+  });
+}
+
+test("a way from outside lies on the ground as far as the door, with snow and without", () => {
+  const ground = (x: number) => 7 - x / 100;
+  for (const snow of [false, true]) {
+    const [outside, ...inside] = sunken().route({ x: -40, z: 0 }, "ST 5", { ...plain, snow }, ground)!.steps;
+    expect(outside!.kind).toBe("outdoor");
+    for (const { x, y } of outside!.points) expect(y).toBeCloseTo(ground(x), 9);
+    expect(new Set(inside.flatMap(({ points }) => points.map((p) => p.y)))).toEqual(new Set([1, 0.5]));
+  }
+});
+
+test("a way from a building, or from inside it, to one of its own rooms begins at a door or where somebody stands", () => {
+  const way = (from: Spot, options = plain, to = "ST 5") => { const route = sunken({ noWheels: true, ramp: 11.5 }).route(from, to, options)!; return [Math.round(route.metres), route.steps.at(-1)?.text]; };
+  expect(way("ST")).toEqual([50, "Keep going through Science Theatres to ST 5"]);
+  expect(way("ST", wheels)).toEqual([60, "Go through Science Theatres to ST 5, down a steep ramp"]);
+  expect(way({ x: 10, z: 0 })).toEqual([40, "Keep going through Science Theatres to ST 5"]);
+  // A room behind the very door of its building.
+  const { nodes, edges } = sunken();
+  const at = { entrances: [{ node: 1, kind: "inside" as const, wall: [0, 0] as [number, number], facing: 270 }] };
+  expect(makeNav({ nodes, edges, places: { ST: at, "ST 1": at } }).route("ST", "ST 1", plain)).toMatchObject({ metres: 0, steps: [] });
+});
+
+test("where only a steep ramp leads past the steps, the way for wheels takes it and says so", () => {
+  const ramp = { noWheels: true, ramp: 11.5 };
+  const [outside, hall] = [{ x: -40, z: 0 }, { x: 10, z: 0 }];
+  expect(sunken().route(outside, "ST 5", wheels)).toBeNull();
+  const down = sunken(ramp).route(outside, "ST 5", wheels)!;
+  expect([down.ramp, down.metres, down.steps.map((s) => s.ramp)]).toEqual([11.5, 100, [undefined, 11.5]]);
+  expect(down.steps.at(-1)!.text).toMatch(/ to ST 5, down a steep ramp$/);
+  expect(sunken(ramp).route("ST 5", hall, wheels)!.steps[0]!.text).toMatch(/, up a steep ramp$/);
+  // With another way there is nothing to say, however long it is, and whoever walks takes the steps.
+  const level = sunken(ramp, { m: 400 }).route(outside, "ST 5", wheels)!;
+  expect([level.ramp, level.metres, level.steps.at(-1)!.ramp]).toEqual([undefined, 460, undefined]);
+  const walked = sunken(ramp).route(outside, "ST 5", plain)!;
+  expect([walked.ramp, walked.metres, walked.steps.some((s) => s.ramp || /ramp/.test(s.text))]).toEqual([undefined, 90, false]);
+});
+
+test("a way over the one ramp that is needed keeps off all others, and the steepest counts", () => {
+  const ramp = { noWheels: true, ramp: 15 };
+  const way = (...first: Partial<PathEdge>[]) => {
+    const { nodes, edges } = sunken({ noWheels: true, ramp: 11.5 });
+    const places = { "ST 5": { entrances: [{ node: 3, kind: "inside" as const, wall: [50, 0] as [number, number], facing: 270 }] } };
+    const route = makeNav({ nodes, edges: [...edges.filter((e) => e.a !== 1), ...first.map((about) => ({ ...edges[1]!, ...about }))], places }).route({ x: -40, z: 0 }, "ST 5", wheels)!;
+    return [route.ramp, route.metres];
+  };
+  expect(way(ramp, { m: 100 })).toEqual([11.5, 180]);
+  expect(way(ramp)).toEqual([15, 100]);
+});
+
+test("somebody in the hall goes straight to the ramp, not back to where its line begins", () => {
+  const nav = sunken({ noWheels: true, ramp: 11.5, m: 30, pts: undefined });
+  nav.rooms = { floorAt: () => 1, between: () => null, near: () => [] };
+  const way = nav.route({ x: 25, y: 1, z: 0 }, "ST 5", wheels)!;
+  expect([way.ramp, Math.round(way.metres)]).toEqual([11.5, 25]);
+});
+
+test("nobody on wheels is led over steps from where they are in a room without a word", () => {
+  // The hall is 1 m up as far as 30 m and then goes down three steps. North of them is the same at 4 %.
+  const down = (x: number, from: number, to: number) => 1 - 0.5 * Math.min(Math.max((x - from) / (to - from), 0), 1);
+  const way = (from: Spot, to: Spot, options = wheels, ...more: Partial<PathEdge>[]) => {
+    const nav = sunken(...more);
+    nav.rooms = { floorAt: (x, z) => (z > 5 ? down(x, 24, 36) : down(x, 30, 31)), between: () => null, near: () => [] };
+    const route = nav.route(from, to, options);
+    return route && [Math.round(route.metres), ...route.steps.map((s) => s.text)];
+  };
+  const [hall, below] = [{ x: 25, y: 1, z: 0 }, { x: 45, y: 0.5, z: 0 }];
+  expect(way(hall, "ST 5", plain, { m: 36 })).toEqual([25, "Take the stairs", "Go through Science Theatres to ST 5"]);
+  expect(way(hall, "ST 5", wheels, { m: 36 })).toEqual([35, "Go through Science Theatres to ST 5"]);
+  expect(way(hall, "ST 5")).toBeNull();
+  expect([way(hall, below, plain)?.[0], way(hall, below)]).toEqual([20, null]);
+  // Whoever stands on the steps has to leave them, and hears that these are steps.
+  for (const more of [[], [{ shut: true, pts: [[30.5, 0.4]] as [number, number][] }]]) expect(way({ x: 30.5, y: 0.75, z: 0.4 }, "ST 5", wheels, ...more)).toEqual([20, "Take the stairs", "Go through Science Theatres to ST 5"]);
+});
+
+/** Somebody in a hall with 24 doors and a lift, and how often walls and floor were looked at. */
+function crowdedHall() {
+  // Two floors of 60 by 24 m with eight pillars. From every door a line goes over the middle of the hall to every other, and the lift stands 0.1 m behind the end of the floor.
+  const pillars = [-20, -7, 7, 20].flatMap((x) => [-6, 6].map((z) => [x, z] as const));
+  const walls = pillars.flatMap(([x, z]) => ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([dx, dz]) => ({ x1: x + dx, z1: z + dz, x2: x + dz, z2: z - dx })));
+  const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  const nodes = [0, 4].flatMap((y) => [...Array.from({ length: 24 }, (_, i) => ({ x: 5 * (i % 12) - 27.5, z: i < 12 ? -12 : 12, y })), { x: 30.1, z: 0, y }]);
+  const edges = nodes.flatMap((a, i) => nodes.slice(0, i).flatMap((b, j): PathEdge[] => (a.y !== b.y ? [] : [{ a: i, b: j, m: Math.abs(a.x - b.x) + Math.abs(a.z) + Math.abs(b.z), kind: "indoor", on: "corridor", in: "ST", pts: [[a.x, 0], [b.x, 0]] }])));
+  const nav = makeNav({ nodes, edges: [...edges, { a: 24, b: 49, m: 0, kind: "indoor", on: "elevator", in: "ST" }], places: { "ST 5": { entrances: [{ node: 48, kind: "inside", wall: [27.5, 12], facing: 0 }] } } });
+  const count = { looks: 0 };
+  nav.rooms = {
+    floorAt: (x, z, y) => (count.looks++, Math.abs(x) <= 30 && Math.abs(z) <= 12 ? (y < 2 ? 0 : 4) : null),
+    between: (ax, az, bx, bz) => (count.looks++, walls.some((w) => side(ax, az, bx, bz, w.x1, w.z1) !== side(ax, az, bx, bz, w.x2, w.z2) && side(w.x1, w.z1, w.x2, w.z2, ax, az) !== side(w.x1, w.z1, w.x2, w.z2, bx, bz)) ? {} : null),
+    near: () => walls,
+  };
+  return { nav, count };
+}
+
+test("from a hall of many doors the way to the lift is found at once, though its floor ends before the lift", () => {
+  const { nav, count } = crowdedHall();
+  const way = nav.route({ x: 5, y: 0, z: 3 }, "ST 5", wheels)!;
+  expect([Math.round(way.metres), ...way.steps.map((s) => s.text)]).toEqual([40, "Go through Science Theatres", "Take the elevator", "Keep going through Science Theatres to ST 5"]);
+  expect(count.looks).toBeLessThan(4500);
+});
+
+test("a hall without a door is known as closed soon, and one whose door of 0.8 m leads to a far path is not, however it lies", () => {
+  // 20 by 20 m with eight pillars. Behind its wall a passage of 3 m runs to a path 56 m away. Other paths lie all around, on no floor that leads there.
+  const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  const hall = (angle: number, door: boolean) => {
+    const at = (x: number, z: number) => [x * Math.cos(angle) - z * Math.sin(angle), x * Math.sin(angle) + z * Math.cos(angle)] as const;
+    const pillars = [-6, -2, 2, 6].flatMap((x) => [-5, 5].flatMap((z) => ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([dx, dz]) => [x + dx, z + dz, x + dz, z - dx] as const)));
+    const walls = [...pillars, [-10, 10, door ? -0.4 : 10, 10] as const, ...(door ? [[0.4, 10, 10, 10] as const] : [])].map(([ax, az, bx, bz]) => ({ x1: at(ax, az)[0], z1: at(ax, az)[1], x2: at(bx, bz)[0], z2: at(bx, bz)[1] }));
+    const nodes = [[0, 56], [0, 60], ...Array.from({ length: 400 }, (_, i) => [30 + (i % 20), 2 * Math.floor(i / 20) - 20])].map(([x, z]) => ({ x: at(x!, z!)[0], z: at(x!, z!)[1], y: 0 }));
+    const edge = (a: number, b: number): PathEdge => ({ a, b, m: 4, kind: "indoor", on: "corridor", in: "ST" });
+    const nav = makeNav({ nodes, edges: [edge(0, 1), ...Array.from({ length: 399 }, (_, i) => edge(i + 2, i + 3))], places: { "ST 5": { entrances: [{ node: 1, kind: "inside", wall: [nodes[1]!.x, nodes[1]!.z], facing: 0 }] } } });
+    let looks = 0;
+    nav.rooms = {
+      floorAt: (px, pz) => {
+        const [x, z] = [px * Math.cos(angle) + pz * Math.sin(angle), pz * Math.cos(angle) - px * Math.sin(angle)];
+        return looks++, (Math.abs(x) <= 10 && Math.abs(z) <= 10) || (Math.abs(x) <= 1.5 && z > 0 && z < 61) ? 0 : null;
+      },
+      between: (ax, az, bx, bz) => (looks++, walls.some((w) => side(ax, az, bx, bz, w.x1, w.z1) !== side(ax, az, bx, bz, w.x2, w.z2) && side(w.x1, w.z1, w.x2, w.z2, ax, az) !== side(w.x1, w.z1, w.x2, w.z2, bx, bz)) ? {} : null),
+      near: () => walls,
+    };
+    return { way: nav.route({ x: at(3, -2)[0], y: 0, z: at(3, -2)[1] }, "ST 5", wheels), looks };
+  };
+  const closed = hall(0.3, false);
+  expect(closed.way).toBeNull();
+  expect(closed.looks).toBeLessThan(300000);
+  for (const angle of [0, 0.2, 0.4, 0.6, 0.8]) expect(hall(angle, true).way, `${angle}`).not.toBeNull();
+});
+
+test("a start is made ready in pieces, and then the way from there takes no more looks at the hall", async () => {
+  const [{ nav, count }, other] = [crowdedHall(), crowdedHall()];
+  const here = { x: 5, y: 0, z: 3 };
+  for (const wishes of [wheels, { ...wheels, stepFree: false }]) {
+    let pauses = 0;
+    let waiting = true;
+    const beat = () => { if (waiting) pauses++, setTimeout(beat); };
+    setTimeout(beat);
+    expect(await nav.ready(here, wishes)).toBe("open");
+    waiting = false;
+    expect(pauses).toBeGreaterThan(0);
+    count.looks = 0;
+    expect(nav.route(here, "ST 5", wishes)).toEqual(other.nav.route(here, "ST 5", wishes));
+    // Where somebody is and whether the floor is one of a room is always asked.
+    expect(count.looks).toBeLessThan(20);
+  }
+  expect(await nav.ready("ST", wheels)).toBe("open");
+});
+
+test("a piece of the search lasts as long as the page took for its last picture, from 4 to 24 ms", async () => {
+  const { nav } = crowdedHall();
+  let clock = 0;
+  const time = vi.spyOn(performance, "now").mockImplementation(() => ++clock);
+  const longest: number[] = [];
+  for (const picture of [1, 15, 100]) {
+    const pieces: number[] = [];
+    let left = clock;
+    let waiting = true;
+    const draw = () => {
+      pieces.push(clock - left);
+      left = clock += picture;
+      if (waiting) setTimeout(draw);
+    };
+    setTimeout(draw);
+    await nav.ready({ x: 5 + picture / 1000, y: 0, z: 3 }, wheels);
+    waiting = false;
+    longest.push(Math.max(...pieces.slice(1)));
+  }
+  time.mockRestore();
+  // Every look at the clock takes 1 ms here, so a piece is up to 4 ms longer.
+  for (const [i, most] of [4, 15, 24].entries()) expect(Math.abs(longest[i]! - most), `${longest}`).toBeLessThan(5);
+});
+
+test("a newer start ends an older one, the last always gets its answer, and the same question is asked once", async () => {
+  const { nav, count } = crowdedHall();
+  const [a, b] = [{ x: 5, y: 0, z: 3 }, { x: -5, y: 0, z: -3 }];
+  const first = nav.ready(a, wheels);
+  expect(nav.ready({ ...a }, wheels)).toBe(first);
+  const [second, third] = [nav.ready(b, wheels), nav.ready(a, wheels)];
+  expect(await Promise.all([first, second, third])).toEqual([null, null, "open"]);
+  count.looks = 0;
+  nav.route(a, "ST 5", wheels);
+  expect(count.looks).toBeLessThan(20);
+  // A hall with nothing but floor and no line on it.
+  nav.rooms!.floorAt = (x, z, y) => (y === 9 && Math.hypot(x, z) < 5 ? 9 : null);
+  expect(await nav.ready({ x: 1, y: 9, z: 0 }, wheels)).toBe("closed");
+  expect(nav.route({ x: 1, y: 9, z: 0 }, "ST 5", wheels)).toBeNull();
 });
 
 test("people stay inside for up to two and a half times as long as outside, and no longer", () => {

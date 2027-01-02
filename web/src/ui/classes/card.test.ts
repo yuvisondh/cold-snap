@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import { fakePage, look, pressed, type Tag } from "../page.testkit";
-import { search } from "../search";
+import { rooms, search } from "../search";
 import { card } from "./card";
 import type { Class } from "./classes";
 import { offers } from "./offers";
@@ -22,6 +22,13 @@ it("says course, room, hour and when to leave from where", () => {
 it("says that the way ends at the building when there is a room", () => {
   expect(show().textContent).toContain("The way ends at the building.");
   expect(show({ one: { ...one, room: "" } }).textContent).not.toContain("building");
+});
+it("says nothing of the end when the way leads to the room itself", () => {
+  // Invented rooms.
+  rooms.known = new Map([["EDC 9901", { floor: "2" }], ["EDC 9902", { floor: "2", door: false }]]);
+  expect(show({ one: { ...one, room: "9901" } }).textContent).not.toContain("The way ends");
+  expect(show({ one: { ...one, room: "9902" } }).textContent).toContain("The way ends on floor 2.");
+  rooms.known = new Map();
 });
 it("hurries whoever should have left, and waits for the way without a wrong number", () => {
   expect(show({ now: at("2027-01-11T08:53") }).textContent).toContain("Leave now from University Station.");

@@ -28,8 +28,8 @@ function metresOf(points: { x: number; z: number }[], most: number): { x: number
   return out;
 }
 
-/** A lift on a route: which step it is, where it stands, and the floors it joins. */
-export interface Ride { step: number; x: number; z: number; from: number; to: number }
+/** A lift on a route: which step it is, where it stands, and the heights of the floors it joins. `floor` is the name of the one it goes to, where that is known. */
+export interface Ride { step: number; x: number; z: number; from: number; to: number; floor?: string }
 
 /** Metres from a lift where people are told to take it. */
 const NEAR = 15;
@@ -38,8 +38,9 @@ const NEAR = 15;
 export const rideHere = (rides: Ride[], me: { x: number; y: number; z: number; indoors: boolean }): Ride | undefined =>
   rides.find((r) => me.indoors && Math.abs(me.y - r.from) < 1.5 && Math.abs(me.y - r.to) > 1.5 && Math.hypot(r.x - me.x, r.z - me.z) < NEAR);
 
-/** "down 1 floor". Floors on campus are about four metres apart. */
-export function rideWords(from: number, to: number): string {
+/** "up to floor 8", or else "down 1 floor", reckoned: floors on campus are about four metres apart. */
+export function rideWords(from: number, to: number, floor?: string): string {
+  if (floor) return `${to < from ? "down" : "up"} to ${floor.startsWith("B") ? "the basement" : `floor ${floor}`}`;
   const floors = Math.max(1, Math.round(Math.abs(to - from) / 4));
   return `${to < from ? "down" : "up"} ${floors} ${floors === 1 ? "floor" : "floors"}`;
 }

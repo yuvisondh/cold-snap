@@ -9,7 +9,7 @@ import { anew, choose, clearRoute, cueAt, follow, newHints, setStep, showTimes, 
 import { rideWords } from "./heights";
 import { momentOf, type Moment } from "./moments";
 import { bring, close, explore, inMap, inStart, inWorld, map, moved, open, opened, reshape, say, sheet, type Face } from "./screen";
-import { STATION } from "./search";
+import { goalOf, nearTo, roomAt, STATION } from "./search";
 import { hasClasses } from "./classes/offers";
 import { now, save, saved, state, wishes } from "./state";
 import { across, PLATFORM } from "../vehicles/place";
@@ -107,9 +107,10 @@ function beat(): void {
   wished = wish;
   const where = follow(BEAT);
   if (where === "arrived") {
-    const { to, room } = state;
+    const { to, room } = state, end = state.route?.steps.at(-1)?.points.at(-1);
     clearRoute();
-    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room) }), 5); say(`You have arrived at ${to.name}${room ? `. Look for room ${room}` : ""}`); }
+    if (to && end && roomAt(to, room)) state.reached = { spot: to, room: room!, end };
+    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room) }), 5); say(faces.there(to, room)); }
     return;
   }
   near = where;
@@ -121,7 +122,7 @@ function beat(): void {
   // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
   document.body.dataset.stick = walked < 3 ? "resting" : "away";
   document.body.dataset.thumbs = held && !moving ? "away" : still < 3 || walked < 3 ? "walking" : "resting";
-  if (note && note.until < Date.now()) note = null;
+  if (note && note.until < Date.now()) note = state.reached = null;
   if (!note && waiting.length && !held && !state.following) {
     const { face, seconds } = waiting.shift()!;
     note = { face: face(), until: Date.now() + seconds * 1000 };
@@ -167,10 +168,10 @@ function show(moment: Moment, where: Where | null): void {
       return put("lost", () => { say("Off the way. Turn back"); return { name: "lost", map: true, body: trip(faces.lost(where!.metres)) }; });
     case "ride": {
       const { ride, reach } = where!;
-      const words = rideWords(ride!.from, ride!.to);
+      const words = rideWords(ride!.from, ride!.to, ride!.floor);
       return put(`ride ${ride!.step}`, () => {
         say(`Take the elevator ${words}`);
-        return { name: "cue", body: trip(faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask), newHints()) };
+        return { name: "cue", body: trip(faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^(up|down) to (the )?/, "").replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask), newHints()) };
       });
     }
     case "cue": {
@@ -214,6 +215,6 @@ function steer({ ahead: to, secondsLeft, metres: far, ride, reach }: Where): voi
     const left = ride && face.name === "cue" ? reach : far;
     if (face.name !== "cue") face.body.querySelector<SVGElement>(".steer")!.style.rotate = `${turnTo(to)}deg`;
     setText(face.body.querySelector(".figure")!, face.name === "cue" && left < 3 ? "" : metres(left));
-    setText(face.body.querySelector(".time")!, walk(secondsLeft));
+    setText(face.body.querySelector(".time")!, walk(secondsLeft, nearTo(goalOf(state.to!, state.room))));
   }
 }

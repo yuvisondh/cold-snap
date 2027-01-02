@@ -52,6 +52,10 @@ export const state = {
   to: null as Spot | null,
   /** Room number typed with the building code. */
   room: null as string | null,
+  /** A room that was asked for and that nobody here knows. The way leads to its building. */
+  missing: null as string | null,
+  /** The door of a room somebody has just come to. Its sign stays while a card says so. */
+  reached: null as { spot: Spot; room: string; end: { x: number; y: number; z: number } } | null,
   route: null as Route | null,
   /** Minutes that this way takes longer than the fastest, because it is cold out and nobody asked for either. */
   longer: 0,

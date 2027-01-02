@@ -36,7 +36,7 @@ function finder(): Face {
     if (!text) return;
     announced = window.setTimeout(() => {
       // Whoever has picked a place by then hears about that one.
-      if (opened()?.name === "search") say(found.length ? `${found.length} found. First: ${found[0]!.spot.name}` : "Nothing found");
+      if (opened()?.name === "search") say(faces.heard(found));
     }, 600);
   };
   refresh();
@@ -50,7 +50,7 @@ if (!picture) {
   const linked = spotById(decodeURIComponent(location.hash.slice(1)).toUpperCase());
   start({
     search: finder,
-    enter: () => { const [hit] = search(query(), startPoint(), 1); if (hit) void choose(hit.spot, hit.room); },
+    enter: () => { const [hit] = search(query(), startPoint()); if (hit) void choose(hit.spot, hit.room); },
     pick: (spot) => void choose(spot),
   }, linked ? "map" : "start");
   shown = map.load().then(() => { map.home(); performance.mark("map"); }, () => say("The map did not load. Search and directions still work.", true));

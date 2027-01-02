@@ -27,6 +27,7 @@ export async function create(world: World): Promise<Module> {
   walker.walkTo = player.walkTo;
   walker.stopWalking = player.stopWalking;
   walker.walking = player.walking;
+  walker.face = player.face;
   walker.followFloor = (route, start) => followFloor(route, start, world);
   walker.progress = (x, z) => player.routeProgress(state.route!, x, z);
   // A route asked for before 3D started at the station, so it still does.

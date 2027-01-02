@@ -7,7 +7,7 @@ import type { Point, Route } from "../contracts";
 import { shared } from "../world/shared";
 import type { World } from "../world/world";
 import { font } from "./fonts";
-import { STATION, type Spot } from "./search";
+import { goalOf, roomAt, STATION, type Spot } from "./search";
 import { saved, state } from "./state";
 
 /*
@@ -75,17 +75,17 @@ function dense(points: Point[]): Point[] {
   return out;
 }
 
-function routeGeometry(route: Route, world: World): BufferGeometry {
+export function routeGeometry(route: Route, world: Pick<World, "heightAt" | "snowAt"> & { ground: Pick<World["ground"], "kindAt">; indoor: Pick<NonNullable<World["indoor"]>, "floorAt"> | null }): BufferGeometry {
   let along = 0;
   let last: Point | null = null;
-  let height = 0;
+  let height = Infinity;
   const points = route.steps.flatMap((s) => dense(s.points).map((p) => {
     if (last) along += Math.hypot(p.x - last.x, p.z - last.z);
     last = p;
     const ground = world.heightAt(p.x, p.z);
-    // Bridges have the route's own height. Inside, the floor is found by following it from the door.
+    // Bridges have the route's own height. Inside, the floor is followed from the door, and after a lift from the floor where the way goes on.
     const deck = p.y - ground > 1 ? p.y : ground;
-    height = (s.kind === "outdoor" ? null : world.indoor?.floorAt(p.x, p.z, height || ground)) ?? deck;
+    height = (s.kind === "outdoor" ? null : world.indoor?.floorAt(p.x, p.z, Math.abs(p.y - height) > 2 ? p.y : height)) ?? deck;
     return { ...p, y: height + (s.kind === "indoor" ? 0 : world.snowAt(p.x, p.z)), along, kind: KINDS[s.kind], light: Number(LIGHT.includes(world.ground.kindAt(p.x, p.z))) };
   }));
   return ribbon(points, HALF);
@@ -197,7 +197,8 @@ export class Marks {
     reach.value = world.flyover ? 1e5 : REACH;
     if (!saved.reducedMotion) flow.value = (flow.value + dt * 1.5) % 6;
 
-    const goal = state.route ? state.to : null;
+    const at = state.route && state.to ? { spot: state.to, room: state.room, end: state.route.steps.at(-1)?.points.at(-1) } : state.reached;
+    const goal = at?.spot ?? null;
     if (goal !== this.goal) {
       this.goal = goal;
       const shapes = goal?.shapes ?? [];
@@ -206,15 +207,18 @@ export class Marks {
     }
     const { mesh } = this.sign;
     mesh.visible = !!goal;
-    if (goal) {
-      this.sign.draw(goal === STATION ? "C-Train" : goal.id);
+    if (at && goal) {
+      this.sign.draw(goal === STATION ? "C-Train" : goalOf(goal, at.room));
       // It stands over the door the way leads to, above the roof from afar and lower from close by, so that it stays in the picture on a narrow phone.
-      const { x, z } = state.route?.steps.at(-1)?.points.at(-1) ?? goal;
+      const { x, z } = at.end ?? goal;
+      const inside = roomAt(goal, at.room) && at.end;
+      // Over the door of a room it hangs clear of the number that may be on the wall there.
+      const least = inside ? inside.y + 2.4 : world.heightAt(x, z) + 3;
       const { position: eye } = world.camera;
-      mesh.position.set(x, Math.max(world.heightAt(x, z) + 3, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.16)), z);
+      mesh.position.set(x, Math.max(least, Math.min(this.top + 2, eye.y + Math.hypot(x - eye.x, z - eye.z) * 0.16)), z);
       const far = mesh.position.distanceTo(eye);
-      // The same size on screen from anywhere, but never huge up close.
-      mesh.scale.setScalar(Math.max(1.5, Math.min(26, far * 0.055)));
+      // The same size on screen from anywhere, but never huge up close. Over the door of a room one stands right before it.
+      mesh.scale.setScalar(Math.max(inside ? Math.max(0.3, Math.min(1.5, far * 0.1)) : 1.5, Math.min(26, far * 0.055)));
       mesh.quaternion.copy(world.camera.quaternion);
     }
   }

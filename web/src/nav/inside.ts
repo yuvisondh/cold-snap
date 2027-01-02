@@ -32,13 +32,23 @@ const SIDES: XZ[] = [[SHOULDER, 0], [-SHOULDER, 0], [0, SHOULDER], [0, -SHOULDER
  * where the map draws its corridors round. Beyond this that is worth a few seconds more, and takes ten times as long to find.
  */
 const REACH = [50, 100, 250];
+/** Metres up or down to a path on another floor. The seats of a theatre can fall as far, so without a path on this one the others count. */
+const STOREY = 3;
 /** Metres past the first path after which nothing better is expected. */
 const FURTHER = 30;
+/** For wheels: metres that a floor may rise or fall at once, and over a metre. Ramps are drawn up to 8.4 %, and steeper ones are known as such. */
+const KERB = 0.055;
+export const SLOPE = 0.1;
+const RAMP = 0.15;
 /** Metres in front of and behind a door that count as its sill. */
 const SILL = 0.7;
+/** Metres from one tile of a floor to the next, where it is walked to its end. Every door is wider. */
+const TILE = 0.4;
+/** Metres from a tile to a path that goes over it or the next one. */
+const TOUCH = 1.5 * TILE;
 
 /** Where a way has come to, and the corner it bends round there. */
-interface Place extends Spot { metres: number; line: XZ[]; turn?: Turn }
+interface Place extends Spot { metres: number; line: XZ[]; turn?: Turn; gone: Map<string, number | null> }
 
 /** A straight line still to be tried, from a place to a corner, a path or a door: the least metres to a path this way, and what to do at its end. */
 interface Try { least: number; go(): void }
@@ -46,8 +56,8 @@ interface Try { least: number; go(): void }
 /** A place beside a corner at `at`, where its two walls lead from there (free ends of walls are bare), and the least metres on to a path. */
 interface Turn { x: number; z: number; at: XZ; walls: [XZ, XZ] | null; thing?: boolean; least: number }
 
-/** Follows the floor straight to another place. The height there, or null when a wall or the end of the floor is in the way. `hit` hears of furniture. */
-export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (thing: XZ[]) => void): number | null {
+/** Follows the floor straight to another place. The height there, or null when a wall or the end of the floor is in the way. `hit` hears of furniture. For wheels `most` is what the floor may rise over a metre, and steps end the line. */
+export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (thing: XZ[]) => void, most?: number): number | null {
   const n = Math.max(1, Math.ceil(Math.hypot(x - from.x, z - from.z) / FAR));
   const at = (i: number): XZ => [from.x + ((x - from.x) * i) / n, from.z + ((z - from.z) * i) / n];
   let level = 0;
@@ -63,7 +73,7 @@ export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (
   for (let i = 0; i < n; i++) {
     const wall = i < level && y === from.y ? null : rooms.between(...at(i), ...at(i + 1), y, true);
     if (wall?.thing) hit?.(wall.thing);
-    const floor = wall ? null : follow(rooms, ...at(i), ...at(i + 1), y, true);
+    const floor = wall ? null : follow(rooms, ...at(i), ...at(i + 1), y, true, most);
     if (floor === null) return null;
     y = floor;
   }
@@ -71,7 +81,7 @@ export function straight(rooms: Rooms, from: Spot, x: number, z: number, hit?: (
 }
 
 /** Height at the end of a straight line that begins at height y, or null when the floor ends on the way, or a wall that only shows from another height is on it. */
-function follow(rooms: Rooms, ax: number, az: number, bx: number, bz: number, y: number, walls = false): number | null {
+function follow(rooms: Rooms, ax: number, az: number, bx: number, bz: number, y: number, walls = false, most = Infinity): number | null {
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / LOOK));
   const each = STRIDE / LOOK;
   const at = (k: number): XZ => [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
@@ -79,14 +89,18 @@ function follow(rooms: Rooms, ax: number, az: number, bx: number, bz: number, y:
     // Level floor needs a look every metre. Stairs would be lost with that, so they get four.
     const far = Math.min(k + each, n);
     if (Math.abs((rooms.floorAt(...at(far), y) ?? Infinity) - y) < 0.02) { k = far; continue; }
-    for (const end = far; k < end; k++) {
+    for (const [end, begun] = [far, y]; k < end; k++) {
       const floor = rooms.floorAt(...at(k + 1), y);
       if (floor === null || (walls && Math.abs(floor - y) > 0.02 && rooms.between(...at(k), ...at(k + 1), floor, true))) return null;
+      if (most < Infinity && (Math.abs(floor - y) > KERB || Math.abs(floor - begun) > most)) return null;
       y = floor;
     }
   }
   return y;
 }
+
+/** Whether somebody stands on a flight of stairs. */
+export const onStairs = (rooms: Rooms, { x, y, z }: Spot) => SIDES.some(([dx, dz]) => Math.abs((rooms.floorAt(x + dx, z + dz, y) ?? y) - y) > KERB);
 
 /** Height at the end of a line of the graph, following the floor from its start. Null when the floor ends on the way. */
 function followed(rooms: Rooms, line: XZ[], y: number): number | null {
@@ -95,16 +109,28 @@ function followed(rooms: Rooms, line: XZ[], y: number): number | null {
   return height;
 }
 
+/** A line of the graph, without its last bit where the floor ends just before the node, in the door of a lift or a stairwell. */
+function trimmed(rooms: Rooms, nodes: PathNode[], edge: PathEdge): XZ[] {
+  const trim = (line: XZ[], { y }: PathNode) => {
+    const short = y === undefined ? 0 : [0, 0.1, 0.2, 0.3].find((d) => rooms.floorAt(...from(line, d)[0]!, y) !== null);
+    return short ? from(line, short) : line;
+  };
+  const line = lineOf(nodes, edge);
+  return edge.kind === "stairs" ? line : trim(trim(line, nodes[edge.a]!).toReversed(), nodes[edge.b]!).toReversed();
+}
+
 /**
  * Places to stand beside the corners that a shortest way can bend at: those that stick out into a room, and the free
  * ends of walls beside openings, on both sides: from straight before an end a line could run on inside the wall.
  * Somebody who walks along a wall from 1 to 2 has the room on the right, on the map with north up.
  */
-function corners(rooms: Rooms, { x, y, z }: Spot, reach: number): (Turn | null)[] {
+function* corners(rooms: Rooms, { x, y, z }: Spot, reach: number): Generator<void, (Turn | null)[]> {
   const walls = rooms.near(x, z, y, reach);
+  yield;
   const name = (px: number, pz: number) => `${Math.round(px * 50)},${Math.round(pz * 50)}`;
   const begins = new Map(walls.map((w) => [name(w.x1, w.z1), w]));
   const ends = new Set(walls.map((w) => name(w.x2, w.z2)));
+  yield;
   const found: (Turn | null)[] = [];
   for (const { x1, z1, x2, z2 } of walls) {
     const next = begins.get(name(x2, z2));
@@ -112,6 +138,7 @@ function corners(rooms: Rooms, { x, y, z }: Spot, reach: number): (Turn | null)[
     if (next) found.push(bend([x1, z1], [x2, z2], [next.x2, next.z2]));
     else for (const side of [-1, 1]) found.push(beside([x2, z2], ux - uz * side, uz + ux * side));
     if (!ends.has(name(x1, z1))) for (const side of [-1, 1]) found.push(beside([x1, z1], -ux - uz * side, -uz + ux * side));
+    yield;
   }
   return found;
 }
@@ -120,6 +147,12 @@ function corners(rooms: Rooms, { x, y, z }: Spot, reach: number): (Turn | null)[
 function toward([ax, az]: XZ, [bx, bz]: XZ): XZ {
   const length = Math.hypot(bx - ax, bz - az) || 1;
   return [(bx - ax) / length, (bz - az) / length];
+}
+
+/** The direction out of a door. */
+function outward({ facing }: Entrance): XZ {
+  const turn = (facing * Math.PI) / 180;
+  return [Math.sin(turn), -Math.cos(turn)];
 }
 
 function beside(at: XZ, dx: number, dz: number, walls: Turn["walls"] = null): Turn {
@@ -148,19 +181,71 @@ function bends(here: { x: number; z: number }, { at: [px, pz], walls }: Turn): b
 /**
  * Every node that somebody in a room can walk to first, over the floor they stand on and round its walls.
  * `edges` are the paths of that floor, `doors` lead outside to the `ground`. Empty when the rooms have no way out that the map knows.
- * For `wheels` a door with a step before it does not end the search: a level one may lie further on.
+ * For `wheels` a door with a step before it does not end the search: a level one may lie further on. And nothing leads over steps or a steep slope in a room.
+ * It can take a second in a big hall, so it stops after every small step, and whoever runs it may let the page draw there.
  */
-export function leads(rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground?: (x: number, z: number) => number, wheels = false): Lead[] {
+export function* leads(rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground?: (x: number, z: number) => number, wheels = false): Generator<void, Lead[]> {
   let found: Lead[] = [];
-  for (const reach of REACH) {
-    found = within(reach, rooms, me, nodes, edges, doors, ground, wheels);
-    if (found.some(({ door }) => !wheels || !door?.step)) break;
+  const level = ({ a, b }: PathEdge) => [a, b].some((node) => Math.abs((nodes[node]!.y ?? me.y) - me.y) < STOREY);
+  const floors = [edges.filter(level), edges.filter((edge) => !level(edge))];
+  for (const reach of REACH) for (const some of floors) {
+    found = yield* within(reach, rooms, me, nodes, some, doors, ground, wheels);
+    if (found.some(({ door }) => !wheels || !door?.step)) return found;
+    if (reach === REACH[0] && some === floors[1] && (yield* closed(rooms, me, nodes, edges, doors, wheels))) return found;
   }
   return found;
 }
 
-function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground: ((x: number, z: number) => number) | undefined, wheels: boolean): Lead[] {
-  const close = edges.map((edge) => ({ edge, line: lineOf(nodes, edge) })).filter(({ line }) => project(line, me.x, me.z).distance < reach);
+/**
+ * Whether the floor around somebody ends before every path and every door, as a tier of seats does for wheels. It is
+ * walked tile by tile, and over furniture: without that there is only more floor. A floor that goes on beyond the first
+ * reach is not walked to its end.
+ */
+function* closed(rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], wheels: boolean): Generator<void, boolean> {
+  const sills = doors.map(({ door }): XZ => [door.wall[0] - outward(door)[0] * SILL, door.wall[1] - outward(door)[1] * SILL]);
+  const lines: { line: XZ[]; low: XZ; high: XZ; ys: (number | undefined)[] }[] = [];
+  for (const { line, ys } of [...sills.map((sill) => ({ line: [sill, sill], ys: [undefined] })), ...edges.map((edge) => ({ line: lineOf(nodes, edge), ys: [nodes[edge.a]!.y, nodes[edge.b]!.y] }))]) {
+    yield;
+    if (project(line, me.x, me.z).distance >= REACH[0]!) continue;
+    const [xs, zs] = [line.map(([x]) => x), line.map(([, z]) => z)];
+    lines.push({ line, ys, low: [Math.min(...xs) - TOUCH, Math.min(...zs) - TOUCH], high: [Math.max(...xs) + TOUCH, Math.max(...zs) + TOUCH] });
+  }
+  const touches = ({ x, y, z }: Spot) => lines.some(({ line, low, high, ys }) => {
+    if (x < low[0] || x > high[0] || z < low[1] || z > high[1]) return false;
+    if (ys.every((h) => h !== undefined && h - y > STOREY / 2) || ys.every((h) => h !== undefined && y - h > STOREY / 2)) return false;
+    const { distance, along } = project(line, x, z);
+    return distance < TOUCH && !rooms.between(x, z, ...from(line, along)[0]!, y);
+  });
+  const seen = new Set<string>();
+  const floor = [me];
+  for (const here of floor) {
+    yield;
+    const { x, y, z } = here;
+    if (Math.hypot(x - me.x, z - me.z) > REACH[0]! - TOUCH || touches(here)) return false;
+    for (const [dx, dz] of [[TILE, 0], [-TILE, 0], [0, TILE], [0, -TILE]] as const) {
+      const [nx, nz] = [x + dx, z + dz];
+      const tile = `${Math.round((nx - me.x) / TILE)},${Math.round((nz - me.z) / TILE)},`;
+      if (seen.has(tile + Math.round(y)) || rooms.between(x, z, nx, nz, y)) continue;
+      const on = follow(rooms, x, z, nx, nz, y, false, wheels ? RAMP : undefined);
+      if (on === null) continue;
+      seen.add(tile + Math.round(y)).add(tile + Math.round(on));
+      floor.push({ x: nx, y: on, z: nz });
+    }
+  }
+  return true;
+}
+
+function* within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges: PathEdge[], doors: Exit[], ground: ((x: number, z: number) => number) | undefined, wheels: boolean): Generator<void, Lead[]> {
+  const close: { edge: PathEdge; line: XZ[] }[] = [];
+  // Many lines run over the same corridor and end at the same doors, so every piece of them is looked at once, and every straight line from one place.
+  const pieces = new Map<string, XZ[]>();
+  for (const edge of edges) {
+    yield;
+    if (project(lineOf(nodes, edge), me.x, me.z).distance >= reach) continue;
+    const line = trimmed(rooms, nodes, edge);
+    close.push({ edge, line });
+    line.slice(1).forEach((end, i) => pieces.set(`${line[i]} ${end}`, [line[i]!, end]));
+  }
   const exits = doors.filter(({ door }) => Math.hypot(door.wall[0] - me.x, door.wall[1] - me.z) < reach);
   const found = new Map<string, Lead>();
   const keep = (name: string, lead: Lead) => { if (lead.metres < (found.get(name)?.metres ?? Infinity)) found.set(name, lead); };
@@ -175,9 +260,15 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
   const turns: Turn[] = [];
   let first = Infinity;
   const most = () => Math.min(first + FURTHER, reach);
+  const go = (here: Place, x: number, z: number, ramp = false): number | null => {
+    const name = `${x} ${z} ${ramp}`;
+    let y = here.gone.get(name);
+    if (y === undefined) here.gone.set(name, (y = straight(rooms, here, x, z, hit, wheels ? (ramp ? RAMP : SLOPE) : undefined)));
+    return y;
+  };
   /** Metres to the nearest path or door, if nothing stood between. */
   const least = (x: number, z: number) => Math.min(
-    ...close.map(({ line }) => project(line, x, z).distance), ...exits.map(({ door }) => Math.hypot(door.wall[0] - x, door.wall[1] - z) - SILL));
+    ...Array.from(pieces.values(), (piece) => project(piece, x, z).distance), ...exits.map(({ door }) => Math.hypot(door.wall[0] - x, door.wall[1] - z) - SILL));
 
   const consider = (more: (Turn | null)[]) => {
     for (const turn of more) {
@@ -200,7 +291,7 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
     if (settled.has(turn) || metres + turn.least > most() || !bends(here, turn) || (here.turn && !bends(turn, here.turn))) return;
     tries.add({ least: metres + turn.least, go() {
       if (settled.has(turn)) return;
-      const y = straight(rooms, here, x, z, hit);
+      const y = go(here, x, z);
       if (y === null) return;
       settled.add(turn);
       if (SIDES.some(([dx, dz]) => rooms.between(x, z, x + dx, z + dz, y, true))) {
@@ -208,48 +299,52 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
         if (turn.thing) consider(turn.walls!.map(([wx, wz], i) => beside(turn.at, i ? -wz : wz, i ? wx : -wx, [[wx, wz], [-wx, -wz]])));
         return;
       }
-      arrive({ x, y, z, metres, line: [...here.line, [x, z]], turn });
+      arrive({ x, y, z, metres, line: [...here.line, [x, z]], turn, gone: new Map() });
     } });
   };
   const join = (here: Place, i: number, { edge, line }: (typeof close)[number]) => {
-    const { along, distance } = project(line, here.x, here.z);
-    const metres = here.metres + distance;
     // Stairs and steps take their own time, so only level ways to the same node can be told apart by their metres.
     const name = (node: number) => (edge.kind === "stairs" || edge.steps ? `${i} ${node}` : `${node}`);
-    const known = () => [edge.a, edge.b].every((node) => here.metres + Math.hypot(nodes[node]!.x - here.x, nodes[node]!.z - here.z) >= (found.get(name(node))?.metres ?? Infinity));
-    if (metres > most() || known()) return;
+    const known = (node: number, least = here.metres + Math.hypot(nodes[node]!.x - here.x, nodes[node]!.z - here.z)) => least >= (found.get(name(node))?.metres ?? Infinity);
+    if (known(edge.a) && known(edge.b)) return;
+    const { along, distance } = project(line, here.x, here.z);
+    const metres = here.metres + distance;
+    if (metres > most()) return;
     tries.add({ least: metres, go() {
-      if (known()) return;
+      if (known(edge.a) && known(edge.b)) return;
       const onward = from(line, along);
-      const y = straight(rooms, here, ...onward[0]!, hit);
-      if (y === null) return;
       const backward = from(line.toReversed(), lengthOf(line) - along);
       for (const [node, part] of [[edge.a, backward], [edge.b, onward]] as const) {
+        // Straight to the node instead of over the middle of the corridor, where the floor allows it.
+        const [nx, nz] = part.at(-1)!;
+        const free = known(node) || edge.kind === "stairs" || edge.steps ? null : go(here, nx, nz, !!edge.ramp);
+        if (known(node, free === null ? metres + lengthOf(part) : undefined)) continue;
+        const y = go(here, ...onward[0]!, !!edge.ramp);
+        if (y === null) return;
         const end = followed(rooms, part, y);
         // Only nodes under a roof have a height of their own.
         const floor = edge.in === undefined ? end : nodes[node]!.y;
         if (floor === undefined || floor === null || end === null || Math.abs(end - floor) > 0.6) continue;
         first = Math.min(first, metres);
-        // Straight to the node instead of over the middle of the corridor, where the floor allows it.
-        const [nx, nz] = part.at(-1)!;
-        const free = edge.kind !== "stairs" && !edge.steps ? straight(rooms, here, nx, nz, hit) : null;
         const direct = free !== null && Math.abs(free - floor) < 0.6;
         const place = edge.in ?? null;
-        keep(name(node), direct
-          ? { node, edge, place, free: [...here.line, [nx, nz]], on: [], metres: here.metres + Math.hypot(nx - here.x, nz - here.z) }
-          : { node, edge, place, free: [...here.line, part[0]!], on: part, metres: metres + lengthOf(part) });
+        const on = direct ? [part.at(-1)!] : part;
+        const long = direct ? here.metres + Math.hypot(nx - here.x, nz - here.z) : metres + lengthOf(part);
+        // The last step into the door of a lift or a stairwell.
+        const { x, z } = nodes[node]!;
+        if (Math.hypot(nx - x, nz - z) > 0.01) on.push([x, z]);
+        keep(name(node), { node, edge, place, free: [...here.line, on[0]!], on: on.length > 1 ? on : [], metres: long });
       }
     } });
   };
   const leave = (here: Place, { door, edge, place }: Exit) => {
-    const turn = (door.facing * Math.PI) / 180;
-    const [ox, oz] = [Math.sin(turn), -Math.cos(turn)];
+    const [ox, oz] = outward(door);
     const [wx, wz] = door.wall;
     const sill: XZ = [wx - ox * SILL, wz - oz * SILL];
     const metres = here.metres + Math.hypot(sill[0] - here.x, sill[1] - here.z);
     if (metres > most()) return;
     tries.add({ least: metres, go() {
-      const y = straight(rooms, here, ...sill, hit);
+      const y = go(here, ...sill);
       if (y === null || rooms.between(...sill, wx + ox * SILL, wz + oz * SILL, y, true)) return;
       // The same spot upstairs has no door.
       if (ground && Math.abs(ground(wx + ox * SILL, wz + oz * SILL) - y) > 0.8) return;
@@ -268,10 +363,24 @@ function within(reach: number, rooms: Rooms, me: Spot, nodes: PathNode[], edges:
     for (const turn of turns) aim(here, turn);
   };
 
-  consider(corners(rooms, me, reach));
-  arrive({ ...me, metres: 0, line: [[me.x, me.z]] });
-  for (let next = tries.take(); next && next.least <= most(); next = tries.take()) next.go();
+  for (const turn of yield* corners(rooms, me, reach)) {
+    consider([turn]);
+    yield;
+  }
+  arrive({ ...me, metres: 0, line: [[me.x, me.z]], gone: new Map() });
+  for (let next = tries.take(); next && next.least <= most(); next = tries.take()) {
+    next.go();
+    yield;
+  }
   return [...found.values()];
+}
+
+/** Runs a search to its end in one go. */
+export function finish<T>(search: Generator<void, T>): T {
+  for (;;) {
+    const step = search.next();
+    if (step.done) return step.value;
+  }
 }
 
 /** Gives back the shortest of what was put in. */
