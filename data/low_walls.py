@@ -162,7 +162,8 @@ def doorways(row, doors):
         if abs(square) < 0.7:
             continue
         behind = ((at - p) @ n) / square
-        if -0.6 < behind < door["depth"] + 0.3:
+        # As blender/kit/openings.py cuts them: a passage half its depth to both sides of its place, a door far in.
+        if -0.6 < behind < door["depth"] + 0.3 if door["kind"] == "door" else abs(behind) < door["depth"] / 2:
             t, half = (at - axis * behind - p) @ d, door["width"] / 2 / abs(square)
             top = math.inf if door["kind"] == "door" else door["y"] + door["height"] + 0.05
             out.append((t - half, t + half, door["y"] - 0.1, top))

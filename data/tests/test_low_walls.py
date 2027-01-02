@@ -8,11 +8,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from shapely import box, union_all
 from shapely.geometry import LineString
 
 ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / "data"))
-from low_walls import STEP, Ground, doorways  # noqa: E402
+from low_walls import BEFORE, HALF, STEP, Ground, doorways  # noqa: E402
 
 FRONTS = json.loads((ROOT / "data/campus/fronts.json").read_text())
 MODELS = ROOT / "web/public/models"
@@ -79,4 +80,33 @@ def test_no_wall_is_lost_behind_a_low_step():
         around = [w for w in WALLS if w[6] > ground + 1.6 and abs(w[1] + w[3] - 2 * middle[0]) < abs(w[1] - w[3]) + 3 and abs(w[2] + w[4] - 2 * middle[1]) < abs(w[2] - w[4]) + 3]
         if len(full) and not any(inward.distance(LineString([w[1:3], w[3:5]])) < 0.15 for w in around):
             lost.append((FRONTS["shapes"][shape], *middle.round(1), round(high - ground, 2)))
+    assert not lost
+
+
+@pytest.mark.skipif(not (ROOT / "data/raw/fronts.json").exists(), reason="made by data/cut_models.mjs")
+def test_no_low_row_where_the_model_draws_a_high_wall():
+    """Where the model's wall is whole from the foot up, its row may not end at the height of a step."""
+    drawn = {k: np.array(m["faces"]) for k, m in json.loads((ROOT / "data/raw/fronts.json").read_text()).items()}
+    rows = np.array([w[1:] for w in WALLS])
+
+    def on_line(lines, p, d, off):
+        """What lies within `off` of the line through p, as stretches along it, a metre wide."""
+        u, v = lines[:, 0:2] - p, lines[:, 2:4] - p
+        n = np.array([d[1], -d[0]])
+        near = (np.abs(u @ n) <= off) & (np.abs(v @ n) <= off) & (np.abs(u @ d - v @ d) > 0.01)
+        return union_all([box(min(a, b), 0, max(a, b), 1) for a, b in zip(u[near] @ d, v[near] @ d)])
+
+    lost = []
+    for shape, *line, low, high in WALLS:
+        if high - low > STEP or FRONTS["shapes"][shape] not in drawn:
+            continue
+        p, q = np.array(line[:2]), np.array(line[2:])
+        m = np.linalg.norm(q - p)
+        f = drawn[FRONTS["shapes"][shape]]
+        whole = on_line(f[(f[:, 5] - f[:, 4] > 2.5) & (f[:, 4] < high + 0.3) & (f[:, 5] > high + 1)], p, (q - p) / m, BEFORE)
+        kept = on_line(rows[(rows[:, 5] - rows[:, 4] > STEP) & (rows[:, 5] > high + 0.5) & (rows[:, 4] < high + 0.5)], p, (q - p) / m, 0.5)
+        bare = whole.intersection(box(0, 0, m, 1)).difference(kept)
+        widest = max((g.area for g in getattr(bare, "geoms", [bare])), default=0)
+        if widest > 2 * HALF:
+            lost.append((FRONTS["shapes"][shape], *line, low, high, round(widest, 1)))
     assert not lost
