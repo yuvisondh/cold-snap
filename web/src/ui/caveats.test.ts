@@ -40,7 +40,7 @@ beforeAll(() => {
   Object.assign(globalThis, { history: { replaceState: () => {} }, location: { pathname: "/", search: "" } });
 });
 
-const HINTS = /Steep part|Step at the door|Curbs not checked/;
+const HINTS = /Steep part|Step at the door|Door not checked|Curbs not checked/;
 const text = (face: unknown) => ((face as Face | null)?.body as unknown as Tag | undefined)?.textContent ?? "";
 
 /** The first panel, the sheet behind it and the words for a screen reader, on the way from the station. */
@@ -71,6 +71,24 @@ test("a way to a building whose doors all have a step says so in all three place
   const { route, panel, sheet, said } = await ways("GR", true);
   expect(route.doorstep).toBe(true);
   for (const words of [panel, sheet, said]) expect(words).toContain("Step at the door.");
+});
+
+test("a step-free way to a door that nobody has checked says so before Go, in all three places", async () => {
+  const { route, panel, sheet, said } = await ways("EEEL", true);
+  expect(route.steps.at(-1)!.unsure).toBe(true);
+  for (const words of [panel, sheet, said]) expect(words).toContain("Door not checked.");
+  expect(panel.indexOf("Door not checked.")).toBeLessThan(panel.indexOf("Go"));
+  expect(sheet.indexOf("Door not checked.")).toBeLessThan(sheet.indexOf("Go"));
+  // Every door on this one is on the map.
+  const known = await ways("ICT", true);
+  for (const words of [known.panel, known.sheet, known.said]) expect(words).not.toContain("Door not checked.");
+});
+
+test("whoever takes stairs reads of an unchecked door in the list of steps only", async () => {
+  const { route, panel, sheet, said } = await ways("EEEL", false);
+  expect(route.steps.at(-1)!.unsure).toBe(true);
+  for (const words of [panel, sheet, said]) expect(words).not.toMatch(HINTS);
+  expect(sheet).toContain("Not checked on site");
 });
 
 test("a step that is steep and not checked on site says both", async () => {
@@ -320,7 +338,9 @@ test("whoever strays sees the hints of the new way, until they have walked a lit
   // Before Go they were told about the first way.
   expect(before).not.toMatch(HINTS);
   expect(lost).toContain("Back this way");
-  for (const words of [after, later, said]) expect(words).toContain("Steep part. Curbs not checked.");
+  expect(said).toContain("Door not checked. Steep part. Curbs not checked.");
+  // On the way there is no room for all of it.
+  for (const words of [after, later]) expect(words).toContain("Door not checked. Steep part.");
   expect(gone).not.toMatch(HINTS);
   expect(gone).toMatch(/\d+ min/);
 });
@@ -335,5 +355,5 @@ test("a turn right at the start of the new way does not cut off its hints for a 
   const { state } = await import("./state");
   const { heard } = await stray(true, 5);
   expect(state.route).toBeNull();
-  expect(heard).toMatch(/General Services Building\. \d+ min, [\d.]+ k?m\. Steep part\. Curbs not checked\. (Turn|Take|Go|Walk|Continue|Cross|Enter|Leave|Head)/);
+  expect(heard).toMatch(/General Services Building\. \d+ min, [\d.]+ k?m\. Door not checked\. Steep part\. Curbs not checked\. (Turn|Take|Go|Walk|Continue|Cross|Enter|Leave|Head)/);
 });

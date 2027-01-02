@@ -68,9 +68,9 @@ export const strip = (route: Route): HTMLElement =>
   h("div", { class: "strip", role: "img", "aria-label": `${percent(route.indoorShare)} of the walk is inside` },
     ...route.steps.map((s) => h("i", { class: s.kind, style: `--share:${Math.max(1, s.seconds)}` })));
 
-/** What to know about a way before setting off: what staying warm costs, and what a step-free way cannot promise. */
-const doubts = ({ steps, curbs, doorstep, ramp }: Route, longer: number): string[] =>
-  [ramp && "Only a steep ramp avoids stairs.", longer > 0 && `${longer} min longer to stay warm.`, !ramp && steps.some((s) => s.steep) && "Steep part.", doorstep && "Step at the door.", curbs && "Curbs not checked."].filter((said) => !!said) as string[];
+/** What to know about a way before setting off: what a step-free way cannot promise, with what is most likely to stop somebody first, and what staying warm costs. */
+const doubts = ({ steps, curbs, doorstep, ramp, unchecked }: Route, longer: number): string[] =>
+  [ramp && "Only a steep ramp avoids stairs.", doorstep && "Step at the door.", unchecked && "Door not checked.", !ramp && steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked.", longer > 0 && `${longer} min longer to stay warm.`].filter((said) => !!said) as string[];
 export const caveats = (route: Route, longer = 0): string => doubts(route, longer).join(" ");
 export const caveat = (route: Route, longer = 0): HTMLElement | false => caveats(route, longer) !== "" && h("p", { class: "quiet" }, caveats(route, longer));
 /** A floor by the name it has in its building. */
@@ -95,11 +95,13 @@ export function lies(spot: Spot, room: string, full = false): HTMLElement {
   return h("p", { class: "quiet" }, name(spot.name, "span"), end ? h("br") : `, ${floorOf(spot, room)}`, end);
 }
 const wordsIn = (text: string): number => text.match(/\p{L}+/gu)?.length ?? 0;
-/** What the card of a room has words for: 12, three of them in the minutes and on its buttons. A steep ramp is always said, and the sheet and the voice say it all. */
-const few = (route: Route, longer: number, lying: string): string => {
+/** What a card has words for: 12, three of them in the minutes and on its buttons. A steep ramp is always said, and the sheet and the voice say it all. */
+const few = (route: Route, longer: number, lying = "", most = 9): string => {
   const said = doubts(route, longer);
-  return said.filter((_, i) => (route.ramp && !i) || wordsIn([lying, ...said.slice(0, i + 1)].join(" ")) <= 9).join(" ");
+  return said.filter((_, i) => (route.ramp && !i) || wordsIn([lying, ...said.slice(0, i + 1)].join(" ")) <= most).join(" ");
 };
+/** The same on the way, where the turn that comes next and the buttons under it leave five words. */
+export const hint = (route: Route, longer = 0): HTMLElement | false => { const said = few(route, longer, "", 5); return said !== "" && h("p", { class: "quiet" }, said); };
 
 /** A place as its picture, with the name and the minutes on it. */
 const heading = (spot: Spot, title: string, value: string) => {
@@ -113,7 +115,7 @@ export const finding = (): HTMLElement => h("p", { class: "quiet" }, "Finding th
 export const place = ({ spot, room, missing: sought, seconds, route, longer, trains, now, go, more }: {
   spot: Spot; room: string | null; missing?: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement => {
-  const hints = route && (roomAt(spot, room) || sought ? few(route, longer ?? 0, sought ? unknown(sought) : ending(spot, room) || floorOf(spot, room)) : caveats(route, longer));
+  const hints = route && few(route, longer ?? 0, sought ? unknown(sought) : ending(spot, room) || floorOf(spot, room));
   return h("div", { class: "stack" }, heading(spot, room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds, nearTo(goalOf(spot, room)))), room && lies(spot, room), sought && h("p", { class: "quiet" }, unknown(sought)), seconds === null && finding(), route && strip(route), hints && h("p", { class: "quiet" }, hints),
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), go ? side("More", more) : main("More", more)));

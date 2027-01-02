@@ -23,6 +23,9 @@ const doubtful: Route = { metres: 400, seconds: 360, indoorShare: 0, steps: [{ k
 /** The only way without steps, which has a steep part and unchecked curbs outside as well. */
 const ramped: Route = { ...doubtful, ramp: 11.5 };
 
+/** The same to a door that nobody has checked, with a step at the other one: all that a step-free way can hold at once. */
+const unchecked: Route = { ...doubtful, unchecked: true }, fullest: Route = { ...unchecked, doorstep: true };
+
 /** Invented rooms: with a door, in the basement, and with a door that nobody has on the map. */
 const know = () => { rooms.known = new Map([["ICT 9901", { floor: "1" }], ["ICT 9902", { floor: "B1" }], ["ICT 9903", { floor: "1", door: false }]]); };
 afterEach(() => { rooms.known = new Map(); });
@@ -35,6 +38,8 @@ const STATES: Record<string, () => unknown[]> = {
   "nothing found": () => [field(), faces.hits([], nothing)],
   "a place chosen": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: null, go: nothing, more: nothing })],
   "a place chosen, on a step-free way with both hints": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: doubtful, go: nothing, more: nothing })],
+  "a place chosen, on a step-free way to an unchecked door": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: unchecked, go: nothing, more: nothing })],
+  "a place chosen, on a step-free way with every doubt there is": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: fullest, longer: 5, go: nothing, more: nothing })],
   "a place chosen, without stairs only over a steep ramp": () => [faces.place({ spot: tfdl, room: null, seconds: 360, route: ramped, go: nothing, more: nothing })],
   "a room chosen, while its way is looked for": () => { know(); return [faces.place({ spot: ict, room: "9901", seconds: null, route: null, go: null, more: nothing })]; },
   "a room chosen": () => [faces.place({ spot: ict, room: "121", seconds: 360, route: null, go: nothing, more: nothing })],
@@ -49,8 +54,10 @@ const STATES: Record<string, () => unknown[]> = {
   "guided, at a door": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }))],
   "guided, at an elevator": () => [trip(faces.cue({ glyph: "down", words: "Down 1", name: null, metres: 8 }))],
   "guided, between turns": () => [trip(faces.way({ metres: 65, then: "enter ICT", open: nothing }))],
-  "guided, at a door on a new way with both hints": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.caveat(doubtful))],
-  "guided, standing still on a new way with both hints": () => [trip(faces.way({ metres: 65, then: "left" }), faces.caveat(doubtful), faces.choices({ walking: false, walk: nothing, more: nothing }))],
+  "guided, at a door on a new way with both hints": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.hint(doubtful))],
+  "guided, at a door on a new way with every doubt there is": () => [trip(faces.cue({ glyph: "enter", words: "Enter", name: "Science Theatres", metres: 12 }), faces.hint(fullest, 5))],
+  "guided, standing still on a new way with every doubt there is": () => [trip(faces.way({ metres: 65, then: "left" }), faces.hint(fullest, 5), faces.choices({ walking: false, walk: nothing, more: nothing }))],
+  "guided, standing still on a new way with both hints": () => [trip(faces.way({ metres: 65, then: "left" }), faces.hint(doubtful), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided, standing still": () => [trip(faces.way({ metres: 65, then: "stairs down" }), faces.choices({ walking: false, walk: nothing, more: nothing }))],
   "guided before 3D is ready": () => [faces.byHand({ cue: { glyph: "left", words: "Left", name: null, metres: 85 }, first: false, last: false, back: nothing, next: nothing, end: nothing })],
   "arrived": () => [faces.arrived(ict, "121")],
@@ -137,6 +144,17 @@ test("what does not fit on the card is still read out, and the steep ramp comes 
   const all: Route = { ...ramped, doorstep: true }, card = (chosen("9901", all, 5) as unknown as Tag).textContent, said = faces.told(ict, "9901", all, 5);
   expect(card).toContain("Only a steep ramp avoids stairs.");
   for (const part of ["Only a steep ramp avoids stairs.", "5 min longer to stay warm.", "Step at the door.", "Curbs not checked."]) expect(said).toContain(part);
+});
+
+test("where not every doubt fits, the card says what can stop somebody, and the voice says it all", () => {
+  const card = (room: string | null, route: Route) => (know(), faces.place({ spot: ict, room, seconds: 360, route, longer: 5, go: nothing, more: nothing }) as unknown as Tag).textContent;
+  const all = "Step at the door. Door not checked. Steep part. Curbs not checked. 5 min longer to stay warm.";
+  expect(faces.told(ict, null, fullest, 5)).toContain(all);
+  expect(card(null, fullest)).toContain("Step at the door. Door not checked. Steep part.");
+  expect(card(null, unchecked)).toContain("Door not checked. Steep part. Curbs not checked.");
+  // This one has to say where the way ends as well. Staying warm stops nobody.
+  expect(card("9903", unchecked)).toContain("Door not checked.");
+  expect(card("9903", doubtful)).toContain("Steep part.");
 });
 
 test("buttons have one or two words", () => {

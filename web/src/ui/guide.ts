@@ -315,7 +315,7 @@ let led = false;
 /** Ways planned while somebody is on one, because they strayed or the weather turned: how many, and for how many more metres the hints of the last one show. */
 export const anew = { ways: 0, metres: 0 };
 /** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
-export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.caveat(state.route, state.longer);
+export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.hint(state.route, state.longer);
 /** Another way to the same place, from where the person is. */
 function replan(): void {
   say("Finding a new way from here");
