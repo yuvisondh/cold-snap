@@ -263,7 +263,7 @@ test("whoever is led and gets no further has a new way from there, and is told o
   expect(await stuck(), "further on").toEqual({ ways: 1, walks: 1 });
   expect(shown.trouble).toBe("");
   expect(await stuck(), "no nearer").toEqual({ ways: 0, walks: 0 });
-  expect(shown.trouble).toMatch(/No way through/);
+  expect(shown.trouble).toMatch(/Something is in the way/);
   expect(state.following).toBe(true);
 
   // Who walks on by hand is left alone.

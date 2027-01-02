@@ -363,7 +363,7 @@ export function follow(seconds: number): Where | "arrived" | null {
     const nearer = at.secondsLeft < least - 5;
     least = Math.min(least, at.secondsLeft);
     if (nearer) replan(true);
-    else trouble("No way through here. Walk a few steps yourself.", "Walk me", walkForMe);
+    else trouble("Something is in the way. Walk round it yourself.", "Try again", walkForMe);
     return null;
   }
   anew.metres = Math.max(anew.metres - speed * seconds, 0);
