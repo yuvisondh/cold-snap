@@ -418,6 +418,8 @@ body .pad-button:focus-visible { outline-color: var(--gold); }
 body:is([data-view="map"], [data-view="start"]) :is(.pad-ring, .pad-button) { display: none; }
 @media (max-width: 47.99em) { body:has(:is(#surface[data-sheet="true"], #ui:is([data-face="search"], [data-face="way"])[data-away="false"])) :is(.pad-ring, .pad-button) { display: none; } }
 @media (max-width: 19.99em) { body:has(#ui[data-away="false"]) :is(.pad-ring, .pad-button) { display: none; } }
+/* "Run" and "Jump" stand at the right edge, where the search, the weather and the sound open: on a phone on its side they lay over what a thumb taps. */
+body:has(#ui[data-away="false"] #surface[data-side="right"]) .pad-button { display: none; }
 
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation: none; transition: opacity 0.2s; } }
 #ui[data-still="true"] :is(*, *::before, *::after) { animation: none; transition: opacity 0.2s; }
