@@ -118,6 +118,28 @@ test.each(LIFTS)("whoever is led to a lift with doors %s comes out in front of t
   expect(wrong).toEqual([]);
 });
 
+test.each(LIFTS)("whoever is led to a place right at a lift with doors %s gets out on its floor", async (_, storey, spots) => {
+  const { plan, doors, nodes, way, floors } = house(storey, spots);
+  const { walker } = await campus({ bare: true, heightAt: () => -1, solids: solidsOf(plan), floorAt: floors.floorAt });
+  const wrong: string[] = [];
+  for (const i of doors.keys()) for (const [k, to] of doors.entries()) {
+    if (i === k) continue;
+    const from = nodes[4 * i + 2]!, points = way(4 * i + 2, 4 * k).steps.flatMap((s) => s.points);
+    const lifts = new Lifts(plan, floors, doors), follow = new Follow(points);
+    walker.place(from.x, from.z, 0, from.y);
+    let rides = 0;
+    for (let ticks = 0, input = follow.next(walker.x, walker.z, walker.y, walker.indoors); input && ticks < 60 * 20; input = follow.next(walker.x, walker.z, walker.y, walker.indoors), ticks++) {
+      walker.step(input, { speed: 1, sprint: true });
+      const out = lifts.update(TICK, walker, points);
+      if (!out) continue;
+      rides++;
+      walker.place(out.x, out.z, out.heading, out.y);
+    }
+    if (rides !== 1 || Math.abs(walker.y - to.y) > 0.3) wrong.push(`floor ${i} to ${k}: ${rides} rides, stops at ${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
 test.each(LIFTS)("a tap on another floor leads to a lift with doors %s and not through them", (_, storey, spots) => {
   const { plan, doors, nodes, edges, floors } = house(storey, spots);
   const { between, near } = new Barriers(plan);
