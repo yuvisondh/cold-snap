@@ -29,11 +29,15 @@ const RULES: [RegExp, Icon, string][] = [
 /** The building a sentence leads into or through. */
 const INTO = /^(?:Go into|Enter|Go through|Continue into|Keep going through|Take the tunnel to|Cross the indoor bridge to) (.+?)(?: and go through it.*| to .*|, \w+ a steep ramp)?$/;
 
+/** Where a bridge or a tunnel leads that ends at a flight of stairs. nav names only what comes right behind it. */
+const behind = ({ steps }: Route, index: number): string =>
+  /^(Cross the indoor bridge|Take the tunnel)$/.test(steps[index]!.text) ? steps.slice(index + 1).find(({ text }) => !/^Take the (stairs|elevator)/.test(text))?.text ?? "" : "";
+
 /** The start of a step. `metres` is how far away that is. */
 export function cueOf(route: Route, index: number, metres = 0): Cue {
   const { text, kind } = route.steps[index]!;
   const plain = text.replace(/^Leave .+? and (.)/, (_, first: string) => first.toUpperCase());
-  const name = INTO.exec(plain)?.[1] ?? null;
+  const name = INTO.exec(plain)?.[1] ?? INTO.exec(behind(route, index))?.[1] ?? null;
   // Coming out of a building is a change worth saying; which way to walk is drawn on the ground.
   if (kind === "outdoor" && route.steps[index - 1]?.kind === "indoor") return { glyph: "leave", words: "Outside", name, metres };
   const rule = RULES.find(([says]) => says.test(plain));
@@ -43,14 +47,17 @@ export function cueOf(route: Route, index: number, metres = 0): Cue {
 
 /** Letters that "then ..." has room for in one line: 258 px on the card of a laptop, a little more on a phone. */
 const FITS = 31;
-/** What comes after this stretch: "left", "enter Administration", "bridge to Social Sciences". Where a name is too long, what one does. Null where nothing new comes. */
+/** What comes after this stretch: "left", "enter Administration", "bridge to Social Sciences". Where a name is too long, what one does. Null where nothing new comes, or a bridge that nobody can name. */
 export function soon(route: Route, index: number): Soon | null {
   const { glyph, words, name } = cueOf(route, index), ahead = words === "Ahead";
   if (ahead && (!name || /^Keep going/.test(route.steps[index]!.text))) return null;
   // "Then floor 8" would not say how one gets there.
   const ride = /^Take the elevator (?:(?:up|down) (to (?:the basement|floor \w+))|((?:up|down) \d+ floors?))/.exec(route.steps[index]!.text);
   const does = ahead ? "" : ride ? `elevator ${ride[1] ?? ride[2]}` : words.toLowerCase();
-  if (!name) return { words: does, name };
-  const before = glyph === "enter" || ahead ? does : `${does} to`;
-  return `${before} ${name}`.trim().length <= FITS ? { words: before, name } : { words: ahead ? "the next building" : glyph === "enter" ? "go inside" : does, name: null };
+  const crossing = glyph === "bridge" || glyph === "tunnel";
+  if (!name) return crossing ? null : { words: does, name };
+  const before = crossing ? `${does} to` : does;
+  if (`${before} ${name}`.trim().length <= FITS) return { words: before, name };
+  if (crossing) return name.length <= FITS ? { words: "", name } : null;
+  return { words: ahead ? "the next building" : "go inside", name: null };
 }

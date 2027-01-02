@@ -20,7 +20,10 @@ test("every step of real routes becomes a picture and at most two words", () => 
         // "Then ahead" says nothing, and nobody new knows the letters of a building.
         expect(line, step.text).not.toMatch(/ahead|[A-Z]{2}/);
         if (cue.words === "Ahead") expect(next === null, step.text).toBe(/^(Leave .+ and )?(walk|keep going)/i.test(step.text));
-        if (next?.name) expect(step.text).toContain(next.name);
+        // "Then bridge" leaves open which one.
+        expect(line, step.text).not.toMatch(/(bridge|tunnel)( to)?$/);
+        // A bridge that ends at a flight is named after what stands behind that.
+        if (next?.name) expect([step.text, ...(/bridge|tunnel/.test(step.text) ? route!.steps.slice(k).map((s) => s.text) : [])].join()).toContain(next.name);
       }
     }
   }
@@ -28,15 +31,18 @@ test("every step of real routes becomes a picture and at most two words", () => 
 });
 
 test("what comes next is said by its full name where the line has room for it, and otherwise by what one does", () => {
-  const line = (text: string) => {
-    const steps = ["Walk 90 m north along the path", text].map((text) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] })), next = soon({ metres: 0, seconds: 0, indoorShare: 1, steps }, 1);
+  const line = (...texts: string[]) => {
+    const steps = ["Walk 90 m north along the path", ...texts].map((text) => ({ kind: "indoor" as const, text, metres: 0, seconds: 40, points: [] })), next = soon({ metres: 0, seconds: 0, indoorShare: 1, steps }, 1);
     return next && [next.words, next.name].filter(Boolean).join(" ");
   };
   expect(line("Enter Administration and go through it")).toBe("enter Administration");
   expect(line("Go into Taylor Institute for Teaching and Learning")).toBe("go inside");
   expect(line("Cross the indoor bridge to Social Sciences")).toBe("bridge to Social Sciences");
-  expect(line("Cross the indoor bridge to Information and Communication Technology")).toBe("bridge");
-  expect(line("Take the tunnel to Calgary Centre for Innovative Technology")).toBe("tunnel");
+  expect(line("Cross the indoor bridge to Education Classroom Block")).toBe("Education Classroom Block");
+  expect(line("Cross the indoor bridge to Information and Communication Technology")).toBeNull();
+  expect(line("Cross the indoor bridge", "Take the stairs down", "Go through Science Theatres")).toBe("bridge to Science Theatres");
+  expect(line("Take the tunnel", "Take the stairs up", "Keep going through Science B to SB 9901")).toBe("tunnel to Science B");
+  expect(line("Cross the bridge", "Walk 55 m north along the path", "Enter Science B and go through it")).toBeNull();
   expect(line("Go through Science Theatres to ICT 9901")).toBe("Science Theatres");
   expect(line("Continue into Science B")).toBe("Science B");
   expect(line("Go through Information and Communication Technology")).toBe("the next building");
