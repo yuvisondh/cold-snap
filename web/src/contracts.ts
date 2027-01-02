@@ -74,6 +74,8 @@ export interface Route {
   curbs?: boolean;
   /** Step-free walks only: goes over an edge of more than 5 cm at a door that no level door nearby avoids. */
   doorstep?: boolean;
+  /** Step-free walks only: begins or ends at a door that is not in the map, and that nobody has checked on site. */
+  unchecked?: boolean;
   /** Step-free walks only: this is no step-free way. None is known, and without stairs there is only this one, over a ramp steeper than 1:12. The steepest slope in percent. */
   ramp?: number;
 }

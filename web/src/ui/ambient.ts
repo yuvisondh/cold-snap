@@ -29,10 +29,11 @@ const openTrain = () => void choose(STATION);
 
 /* ---- Notes that leave by themselves ---- */
 
-let note: { face: Face; until: number } | null = null;
-const waiting: { face: () => Face; seconds: number }[] = [];
-function tell(face: () => Face, seconds = 3.5): void {
-  waiting.push({ face, seconds });
+/** One that `stays` is still there after its time, as long as somebody stands where they got it. */
+let note: { face: Face; until: number; stays: boolean } | null = null;
+const waiting: { face: () => Face; seconds: number; stays: boolean }[] = [];
+function tell(face: () => Face, seconds = 3.5, stays = false): void {
+  waiting.push({ face, seconds, stays });
 }
 const untell = () => { note = null; beat(); };
 /** Whether this visit has had its one offer of a faster picture. */
@@ -77,6 +78,7 @@ function beat(): void {
   const by = me && last && moving ? Math.hypot(me.x - last.x, me.z - last.z) : 0;
   walked += by;
   gone = state.following ? gone + by : 0;
+  if (!state.following) told = "";
   last = me ? { x: me.x, z: me.z } : null;
   if (by && walked > 1) moved();
   // Whoever starts to walk on the first page has chosen.
@@ -107,10 +109,11 @@ function beat(): void {
   wished = wish;
   const where = follow(BEAT);
   if (where === "arrived") {
-    const { to, room } = state, end = state.route?.steps.at(-1)?.points.at(-1);
+    const { to, atDoor } = state, room = state.room ?? state.missing, end = state.route?.steps.at(-1)?.points.at(-1);
     clearRoute();
     if (to && end && roomAt(to, room)) state.reached = { spot: to, room: room!, end };
-    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room) }), 5); say(faces.there(to, room)); }
+    // Whoever still has to find the room by themselves may take all the time they need to read that.
+    if (to) { tell(() => ({ name: "arrived", body: faces.arrived(to, room, untell, atDoor) }), 5, room !== null && !roomAt(to, room)); say(faces.there(to, room, atDoor)); }
     return;
   }
   near = where;
@@ -122,14 +125,14 @@ function beat(): void {
   // The thumb ring shows how to walk until someone has. From then on it is there only under a thumb.
   document.body.dataset.stick = walked < 3 ? "resting" : "away";
   document.body.dataset.thumbs = held && !moving ? "away" : still < 3 || walked < 3 ? "walking" : "resting";
-  if (note && note.until < Date.now()) note = state.reached = null;
+  if (note && note.until < Date.now() && !(note.stays && still > 0 && inWorld() && !state.to)) note = state.reached = null;
   if (!note && waiting.length && !held && !state.following) {
-    const { face, seconds } = waiting.shift()!;
-    note = { face: face(), until: Date.now() + seconds * 1000 };
+    const { face, seconds, stays } = waiting.shift()!;
+    note = { face: face(), until: Date.now() + seconds * 1000, stays };
   }
   const moment = momentOf({
     ride: !!where?.ride, lost: !!where?.lost, turning: where?.cue != null, note: note !== null,
-    guided: state.following, gone: gone > 1, byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), lesson: lesson !== null, stop: stop !== null,
+    guided: state.following, gone: gone > 1 || walker.walking(), byHand: !world, still: inWorld() ? still : 99, onMap: inMap(), atStart: inStart(), lesson: lesson !== null, stop: stop !== null,
   });
   show(moment, where);
   if (where) steer(where);
@@ -166,14 +169,8 @@ function show(moment: Moment, where: Where | null): void {
       return put(`note ${note!.until}`, () => note!.face);
     case "lost":
       return put("lost", () => { say("Off the way. Turn back"); return { name: "lost", map: true, body: trip(faces.lost(where!.metres)) }; });
-    case "ride": {
-      const { ride, reach } = where!;
-      const words = rideWords(ride!.from, ride!.to, ride!.floor);
-      return put(`ride ${ride!.step}`, () => {
-        say(`Take the elevator ${words}`);
-        return { name: "cue", body: trip(faces.cue({ glyph: ride!.to < ride!.from ? "down" : "arrow", words: words.replace(/^(up|down) to (the )?/, "").replace(/^./, (c) => c.toUpperCase()).replace(/ floors?$/, ""), name: null, metres: reach }, ask), newHints()) };
-      });
-    }
+    case "ride":
+      return put(`ride ${where!.ride!.step}`, () => ({ name: "cue", body: trip(lift(where!, ask), newHints()) }));
     case "cue": {
       if (!state.world) {
         const last = step === route!.steps.length - 1;
@@ -183,15 +180,12 @@ function show(moment: Moment, where: Where | null): void {
       }
       const next = where?.cue ?? where?.next ?? null;
       if (next === null) return put("way", () => way(where));
-      return put(`cue ${next}`, () => {
-        say(route!.steps[next]!.text);
-        return { name: "cue", body: trip(faces.cue(cueAt(next, where!.metres), ask), newHints()) };
-      });
+      return put(`cue ${next}`, () => ({ name: "cue", body: trip(turn(next, where!, ask), newHints()) }));
     }
     case "way":
       return put(`way ${where?.next}`, () => way(where));
     case "pause":
-      return put(`pause ${walker.walking()} ${where?.next}`, () => choices(where));
+      return put(`pause ${walker.walking()} ${where?.next} ${where?.cue} ${where?.ride?.step}`, () => choices(where));
     default:
       return bring("clear");
   }
@@ -199,11 +193,23 @@ function show(moment: Moment, where: Where | null): void {
 
 /** What the way holds next, over the line that is the same all along it. */
 const trip = (...above: (HTMLElement | false)[]): HTMLElement => faces.trip({ spot: state.to!, room: state.room, seconds: state.route!.seconds, end: clearRoute }, ...above);
+/** Says each thing on a way once, however often it shows. */
+let told = "";
+const tellOnce = (step: number, words: string): void => { const key = `${anew.ways} ${step} ${words}`; if (key !== told) say(words); told = key; };
+const lift = ({ ride, reach }: Where, open?: () => void): HTMLElement => {
+  const to = rideWords(ride!.from, ride!.to, ride!.floor);
+  tellOnce(ride!.step, `Take the elevator ${to}`);
+  return faces.cue({ glyph: "lift", words: "Elevator", to, name: null, metres: reach }, open, true);
+};
+const turn = (step: number, { metres }: Where, open?: () => void): HTMLElement => {
+  tellOnce(step, state.route!.steps[step]!.text);
+  return faces.cue(cueAt(step, metres), open, true);
+};
 const ahead = (where: Where | null, open?: () => void) =>
-  faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(cueAt(where.next)), open });
+  faces.way({ metres: where?.metres ?? state.route!.steps[state.step]!.metres, then: where?.next == null ? null : soon(state.route!, where.next), open });
 const way = (where: Where | null): Face => ({ name: "way", body: trip(ahead(where, ask), newHints()) });
-/** What someone on the way can do besides walking on. */
-const choices = (where: Where | null): Face => ({ name: "pause", body: trip(ahead(where), newHints(), faces.choices({
+/** What someone on the way can do besides walking on, under what comes next. Before they set off that is the arrow to the way. */
+const choices = (where: Where | null): Face => ({ name: "pause", body: trip(gone < 1 || !where ? ahead(where) : where.ride ? lift(where) : where.cue !== null ? turn(where.cue, where) : ahead(where), newHints(), faces.choices({
   walking: walker.walking(), walk: walker.walkTo && (() => { walkForMe(); close(); }), more: () => void sheet("place", state.to!),
 })) });
 const ask = () => open(choices(near));
@@ -212,9 +218,15 @@ const ask = () => open(choices(near));
 function steer({ ahead: to, secondsLeft, metres: far, ride, reach }: Where): void {
   for (const face of [current, opened()]) {
     if (!face || !/^(way|cue|pause|lost)$/.test(face.name)) continue;
-    const left = ride && face.name === "cue" ? reach : far;
-    if (face.name !== "cue") face.body.querySelector<SVGElement>(".steer")!.style.rotate = `${turnTo(to)}deg`;
-    setText(face.body.querySelector(".figure")!, face.name === "cue" && left < 3 ? "" : metres(left));
+    // A turn, a door or a lift has no metres once somebody stands before it.
+    const turning = face.name !== "lost" && !face.body.querySelector(".way"), left = ride && turning ? reach : far;
+    const arrow = face.body.querySelector<SVGElement>(".steer");
+    if (arrow) {
+      arrow.style.rotate = `${turnTo(to)}deg`;
+      // Whoever stands before the stairs or the lift sees where they are.
+      arrow.style.display = turning && left < 3 ? "none" : "";
+    }
+    setText(face.body.querySelector(".figure")!, turning && left < 3 ? "" : metres(left));
     setText(face.body.querySelector(".time")!, walk(secondsLeft, nearTo(goalOf(state.to!, state.room))));
   }
 }

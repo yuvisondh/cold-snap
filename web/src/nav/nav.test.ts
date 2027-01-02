@@ -221,6 +221,9 @@ test("steps over guessed doors and hand-added links say so", () => {
   const indoor = { preferIndoor: true, stepFree: false };
   expect(nav.route("BI", "ST", indoor)!.steps.some((s) => s.unsure)).toBe(true);
   expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.unsure).toBe(true);
+  // Who needs a way without stairs has to know it of the whole way, before they set off.
+  expect(["EEEL", "ICT"].map((to) => nav.route("MS", to, { ...plain, stepFree: true })!.unchecked)).toEqual([true, undefined]);
+  expect(nav.route("MS", "EEEL", plain)!.unchecked).toBeUndefined();
   expect(nav.route("MS", "EEEL", plain)!.steps.at(-1)!.text).toMatch(/ to Energy/);
   expect(nav.route(STATION, "ICT", plain)!.steps.some((s) => s.unsure)).toBe(false);
 });

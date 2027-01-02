@@ -54,6 +54,8 @@ export const state = {
   room: null as string | null,
   /** A room that was asked for and that nobody here knows. The way leads to its building. */
   missing: null as string | null,
+  /** Whether the way ends before a door of the building, and not inside it. */
+  atDoor: false,
   /** The door of a room somebody has just come to. Its sign stays while a card says so. */
   reached: null as { spot: Spot; room: string; end: { x: number; y: number; z: number } } | null,
   route: null as Route | null,

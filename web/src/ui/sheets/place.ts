@@ -8,7 +8,7 @@ import { press } from "../look/parts";
 import type { Face } from "../screen";
 import { goalOf, nearTo, roomAt, SPOTS, STATION, spotById, type Spot } from "../search";
 import { here, save, saved, startPoint, state, wantIndoors, wishes } from "../state";
-import { caveat, finding, lies, strip } from "../faces";
+import { caveat, finding, lies, strip, unmapped } from "../faces";
 
 const out = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noreferrer" }, text);
 
@@ -65,6 +65,7 @@ export async function placeSheet(spot: Spot): Promise<Face> {
     replace(answer, problem && h("p", { role: "alert" }, problem.text), problem && h("div", { class: "actions" }, press(problem.fix, { onclick: problem.run })),
       route && h("div", { class: "heading" }, h("span", { class: "figure" }, walk(route.seconds, nearTo(goalOf(spot, state.room)))), h("span", { class: "quiet" }, `${metres(route.metres)}, ${percent(route.indoorShare)} inside`)),
       known && lies(spot, state.room!, true),
+      state.missing && unmapped(state.missing),
       !route && !problem && finding(),
       route && strip(route),
       route && caveat(route, state.longer),

@@ -163,6 +163,8 @@ export class Nav {
     const last = best.at(-1)!;
     if (this.isGuess(from, first.forward ? first.edge.a : first.edge.b)) route.steps[0]!.unsure = true;
     if (this.isGuess(to, last.forward ? last.edge.b : last.edge.a)) route.steps.at(-1)!.unsure = true;
+    // Without stairs there are no links added by hand, so all that is left is a door, or the line that joins it to a path.
+    if (options.stepFree && route.steps.some((s) => s.unsure)) route.unchecked = true;
     return route;
   }
 

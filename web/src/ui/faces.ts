@@ -1,5 +1,5 @@
 import type { Departure, Route } from "../contracts";
-import type { Cue } from "./cues";
+import type { Cue, Soon } from "./cues";
 import { h, icon, iconButton, redraw, type Icon } from "./dom";
 import { due, metres, minutes, percent, walk } from "./format";
 import { press } from "./look/parts";
@@ -39,8 +39,8 @@ export const departure = ({ next, now, open }: { next: Departure; now: number; o
   h("button", { type: "button", class: "line", onclick: open }, ...leaving(next, now));
 
 /** One name for each place: the one that was typed, when it is known by that and nothing else here is. */
-const known = ({ spot, via, room }: Hit, found: Hit[]) =>
-  room && !rooms.known.size ? `Room ${room}` : via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
+const known = ({ spot, via }: Hit, found: Hit[]) =>
+  via && !spot.name.includes(via) && found.filter((other) => other.via === via).length === 1 ? via : spot.name;
 
 /** Pictures with a code, a name and the minutes, which are left empty for `showTimes` in guide.ts: it works out the real ways. */
 export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
@@ -52,8 +52,8 @@ export function hits(found: Hit[], pick: (hit: Hit) => void): HTMLElement {
       h("span", { class: "fact", "data-to": goalOf(spot, room) }));
   }));
   const { spot, room } = found[0]!;
-  if (!room || !rooms.known.size) return list;
-  return h("div", {}, missing(spot, room) && h("p", { class: "quiet none" }, unknown(room)), list, h("p", { class: "quiet none" }, "Still in development. Some rooms are missing."));
+  if (!room) return list;
+  return h("div", {}, missing(spot, room) && unmapped(room, "quiet none"), list, rooms.known.size > 0 && h("p", { class: "quiet none" }, "Still in development. Some rooms are missing."));
 }
 
 /** The same for somebody who listens. */
@@ -68,11 +68,12 @@ export const strip = (route: Route): HTMLElement =>
   h("div", { class: "strip", role: "img", "aria-label": `${percent(route.indoorShare)} of the walk is inside` },
     ...route.steps.map((s) => h("i", { class: s.kind, style: `--share:${Math.max(1, s.seconds)}` })));
 
-/** What to know about a way before setting off: what staying warm costs, and what a step-free way cannot promise. */
-const doubts = ({ steps, curbs, doorstep, ramp }: Route, longer: number): string[] =>
-  [ramp && "Only a steep ramp avoids stairs.", longer > 0 && `${longer} min longer to stay warm.`, !ramp && steps.some((s) => s.steep) && "Steep part.", doorstep && "Step at the door.", curbs && "Curbs not checked."].filter((said) => !!said) as string[];
+/** What to know about a way before setting off: what a step-free way cannot promise, with what is most likely to stop somebody first, and what staying warm costs. */
+const doubts = ({ steps, curbs, doorstep, ramp, unchecked }: Route, longer: number): string[] =>
+  [ramp && "Only a steep ramp avoids stairs.", doorstep && "Step at the door.", unchecked && "Door not checked.", !ramp && steps.some((s) => s.steep) && "Steep part.", curbs && "Curbs not checked.", longer > 0 && `${longer} min longer to stay warm.`].filter((said) => !!said) as string[];
 export const caveats = (route: Route, longer = 0): string => doubts(route, longer).join(" ");
-export const caveat = (route: Route, longer = 0): HTMLElement | false => caveats(route, longer) !== "" && h("p", { class: "quiet" }, caveats(route, longer));
+const listed = (said: string[]): HTMLElement | false => said.length > 0 && h("p", { class: "quiet doubts" }, ...said.flatMap((one) => [h("span", {}, one), " "]));
+export const caveat = (route: Route, longer = 0): HTMLElement | false => listed(doubts(route, longer));
 /** A floor by the name it has in its building. */
 const storey = (floor: string): string => (floor.startsWith("B") ? "basement" : `floor ${floor}`);
 const floorOf = (spot: Spot, room: string | null): string => { const floor = roomAt(spot, room)?.floor; return floor ? storey(floor) : ""; };
@@ -87,7 +88,10 @@ export function ending(spot: Spot, room: string | null, full = false): string {
 export const told = (spot: Spot, room: string | null, route: Route, longer = 0, sought: string | null = null): string =>
   [`${[spot.name, room, floorOf(spot, room)].filter(Boolean).join(", ")}.`, sought && unknown(sought), `${minutes(route.seconds)}, ${metres(route.metres)}.`, ending(spot, room, true), caveats(route, longer)].filter(Boolean).join(" ");
 
-export const unknown = (room: string): string => `Room ${room} not found.`;
+/** For a room that we do not know. Whether there is one, nobody can tell. */
+const UNMAPPED = "is not mapped.";
+const unknown = (room: string): string => `Room ${room} ${UNMAPPED}`;
+export const unmapped = (room: string, look = "quiet"): HTMLElement => h("p", { class: look }, name(`Room ${room}`, "span"), ` ${UNMAPPED}`);
 
 /** The building of a room, and its floor or where the way ends instead. */
 export function lies(spot: Spot, room: string, full = false): HTMLElement {
@@ -95,11 +99,13 @@ export function lies(spot: Spot, room: string, full = false): HTMLElement {
   return h("p", { class: "quiet" }, name(spot.name, "span"), end ? h("br") : `, ${floorOf(spot, room)}`, end);
 }
 const wordsIn = (text: string): number => text.match(/\p{L}+/gu)?.length ?? 0;
-/** What the card of a room has words for: 12, three of them in the minutes and on its buttons. A steep ramp is always said, and the sheet and the voice say it all. */
-const few = (route: Route, longer: number, lying: string): string => {
+/** What a card has words for: 12, three of them in the minutes and on its buttons. A steep ramp is always said, and the sheet and the voice say it all. */
+const few = (route: Route, longer: number, lying = "", most = 9): string[] => {
   const said = doubts(route, longer);
-  return said.filter((_, i) => (route.ramp && !i) || wordsIn([lying, ...said.slice(0, i + 1)].join(" ")) <= 9).join(" ");
+  return said.filter((_, i) => (route.ramp && !i) || wordsIn([lying, ...said.slice(0, i + 1)].join(" ")) <= most);
 };
+/** The same on the way, where the turn that comes next and the buttons under it leave five words. */
+export const hint = (route: Route, longer = 0): HTMLElement | false => listed(few(route, longer, "", 5));
 
 /** A place as its picture, with the name and the minutes on it. */
 const heading = (spot: Spot, title: string, value: string) => {
@@ -113,8 +119,8 @@ export const finding = (): HTMLElement => h("p", { class: "quiet" }, "Finding th
 export const place = ({ spot, room, missing: sought, seconds, route, longer, trains, now, go, more }: {
   spot: Spot; room: string | null; missing?: string | null; seconds: number | null; route: Route | null; longer?: number; trains?: Departure[]; now?: number; go: Run | null; more: Run;
 }): HTMLElement => {
-  const hints = route && (roomAt(spot, room) || sought ? few(route, longer ?? 0, sought ? unknown(sought) : ending(spot, room) || floorOf(spot, room)) : caveats(route, longer));
-  return h("div", { class: "stack" }, heading(spot, room ? `${spot.id} ${room}` : spot.name, seconds === null ? "" : walk(seconds, nearTo(goalOf(spot, room)))), room && lies(spot, room), sought && h("p", { class: "quiet" }, unknown(sought)), seconds === null && finding(), route && strip(route), hints && h("p", { class: "quiet" }, hints),
+  const hints = route && listed(few(route, longer ?? 0, sought ? UNMAPPED : ending(spot, room) || floorOf(spot, room))), at = roomAt(spot, room);
+  return h("div", { class: "stack" }, heading(spot, at ? goalOf(spot, room) : spot.name, seconds === null ? "" : walk(seconds, nearTo(goalOf(spot, room)))), at && lies(spot, room!), sought && unmapped(sought), seconds === null && finding(), route && strip(route), hints,
     trains && h("div", { class: "lines" }, ...trains.map((d) => h("p", { class: "line" }, ...leaving(d, now!)))),
     row(go && main("Go", go), go ? side("More", more) : main("More", more)));
 };
@@ -162,21 +168,29 @@ export const paused = ({ on, start, settings }: { on: Run; start: Run | null; se
 
 /* ---- On the way ---- */
 
-const steer = (glyph: Icon) => {
-  const arrow = icon(glyph);
+/** An arrow that ambient.ts turns to where the way goes. */
+const steer = () => {
+  const arrow = icon("arrow");
   arrow.classList.add("steer");
   return arrow;
 };
 
-/** The next turn, door or stair. A tap on it asks what else there is to do. */
-export const cue = ({ glyph, words, name: at, metres: far }: Cue, open?: Run): HTMLElement =>
+/** Shows that more comes when it is pressed. */
+const opens = () => {
+  const sign = icon("opens");
+  sign.classList.add("opens");
+  return sign;
+};
+
+/** The next turn, door or stair. A tap on it asks what else there is to do. In the campus an arrow leads to stairs and lifts: their picture does not say where they are. */
+export const cue = ({ glyph, words, to, name: at, metres: far }: Cue, open?: Run, led = !!open): HTMLElement =>
   h(open ? "button" : "div", { class: "cue", ...(open && { type: "button", onclick: open }) },
-    steer(glyph), h("span", { class: "says" }, h("b", {}, words), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)));
+    led && /^(stairs|lift)/.test(glyph) && steer(), icon(glyph), h("span", { class: "says" }, h("b", {}, words), to && h("span", {}, to), at && name(at, "span")), h("span", { class: "figure" }, far < 3 ? "" : metres(far)), open && opens());
 
 /** Between turns: which way, how far, and what comes then. */
-export const way = ({ metres: far, then, open }: { metres: number; then: string | null; open?: Run }): HTMLElement =>
+export const way = ({ metres: far, then, open }: { metres: number; then: Soon | null; open?: Run }): HTMLElement =>
   h(open ? "button" : "div", { class: "cue way", ...(open && { type: "button", onclick: open }) },
-    steer("arrow"), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, `then ${then}`)));
+    steer(), h("span", { class: "says" }, h("b", { class: "figure" }, metres(far)), then && h("span", {}, ["then", then.words].join(" ").trim(), then.name && " ", then.name && name(then.name, "span"))), open && opens());
 
 /** On the way: what comes next, and under it where it leads, how long that takes and a way to stop. */
 export const trip = ({ spot, room, seconds, end }: { spot: Spot; room: string | null; seconds: number; end: Run }, ...above: (HTMLElement | false)[]): HTMLElement =>
@@ -192,14 +206,16 @@ export const byHand = ({ cue: at, first, last, back, next, end }: { cue: Cue; fi
 
 /** Off the way: the arrow leads back to it, and the small map shows both. */
 export const lost = (far: number): HTMLElement =>
-  h("div", { class: "cue" }, steer("arrow"), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
+  h("div", { class: "cue" }, steer(), h("span", { class: "says" }, h("b", {}, "Back this way")), h("span", { class: "figure" }, metres(far)));
 
-export const arrived = (spot: Spot, room: string | null): HTMLElement =>
+/** `close` is for what stays until somebody walks on: that they are at the building, but that the map does not have the room. */
+export const arrived = (spot: Spot, room: string | null, close: Run, atDoor = false): HTMLElement =>
   roomAt(spot, room) ? h("div", { class: "line new" }, h("span", {}, there(spot, room)), icon("done"))
-    : h("div", { class: "line new" }, code(spot.id), name(room ? `${spot.name}, ${room}` : spot.name), icon("done"));
+    : room ? h("div", { class: "slow" }, h("p", {}, atDoor ? "You are at the door of " : "You are at ", name(spot.name), ". ", h("br"), unknown(room)), iconButton("Close", "close", { onclick: close }))
+    : h("div", { class: "line new" }, code(spot.id), name(spot.name), icon("done"));
 /** That somebody is there, in one sentence. */
-export function there(spot: Spot, room: string | null): string {
+export function there(spot: Spot, room: string | null, atDoor = false): string {
   const at = roomAt(spot, room);
-  if (!at) return `You have arrived at ${spot.name}${room ? `. Look for room ${room}` : ""}`;
+  if (!at) return room ? `You are at ${atDoor ? "the door of " : ""}${spot.name}. ${unknown(room)}` : `You have arrived at ${spot.name}`;
   return at.door !== false ? `You are at ${spot.id} ${room}.` : `You are ${where(at.floor)}. Look for ${spot.id} ${room}.`;
 }

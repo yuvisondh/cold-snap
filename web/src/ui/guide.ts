@@ -26,9 +26,9 @@ const loadNav = async () => {
   const nav = await load();
   const { world } = state;
   if (rooms.known !== nav.numbers) {
-    rooms.known = nav.numbers;
-    // Whoever has typed a room already sees it now.
-    if (nav.numbers.size) refresh();
+    Object.assign(rooms, { known: nav.numbers, read: true });
+    // Whoever has typed a room already sees now whether we know it.
+    refresh();
   }
   if (world) {
     // Rooms come later than the paths. With them a way from inside keeps to its floor and goes round the walls.
@@ -162,6 +162,7 @@ export async function plan(): Promise<void> {
     if (route && world) rides = walker.followFloor(route, typeof from === "object" ? from.y : state.from === STATION ? DECK.y : route.steps[0]!.points[0]!.y);
     state.route = route;
     const end = route?.steps.at(-1)?.points.at(-1), at = roomAt(to, state.room);
+    state.atDoor = !!end && route!.steps.at(-1)!.kind === "outdoor" && !at && nav.entrances(goal).some((d) => !d.guess && Math.hypot(d.x - end.x, d.z - end.z) < 1);
     const doors = end && at && at.door !== false ? nav.entrances(goal) : [];
     // The buttons of a lift have the names of floors. That of a room is known, and a lift that stops at its height goes there.
     const last = rides.at(-1);
@@ -315,7 +316,7 @@ let led = false;
 /** Ways planned while somebody is on one, because they strayed or the weather turned: how many, and for how many more metres the hints of the last one show. */
 export const anew = { ways: 0, metres: 0 };
 /** Nobody saw this way before setting off, so what it cannot promise shows on the way. */
-export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.caveat(state.route, state.longer);
+export const newHints = (): HTMLElement | false => anew.metres > 0 && !!state.route && faces.hint(state.route, state.longer);
 /** Another way to the same place, from where the person is. */
 function replan(): void {
   say("Finding a new way from here");
@@ -349,8 +350,8 @@ export function follow(seconds: number): Where | "arrived" | null {
   const end = route.steps.at(-1)?.points.at(-1);
   const before = led;
   led = walker.walking();
-  // Somebody is at a room only before its door, and on its floor: a lift may stand right under it. Whoever is led there is led all the way.
-  if (end && roomAt(to!, state.room) ? !led && Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived) {
+  // Somebody is at a room only before its door, and on its floor: a lift may stand right under it. Whoever is led, there or to a building, is led all the way.
+  if (!led && (end && roomAt(to!, state.room) ? Math.hypot(end.x - x, end.z - z) < 2 && Math.abs(end.y - y) < 2 : at.arrived)) {
     if (before && doorway !== null) walker.face(doorway);
     return "arrived";
   }
@@ -375,7 +376,8 @@ export function follow(seconds: number): Where | "arrived" | null {
   return {
     ride, reach, lost, secondsLeft: at.secondsLeft,
     cue: soon ? at.step + 1 : just ? at.step : null, next: at.next ? at.step + 1 : null, metres: back ? away(back) : just && !soon ? 0 : left,
-    ahead: back ?? pointAt(route, at.along + 8),
+    // No further than the next turn, door or lift, and a hair less for rounding: behind it the way may come back.
+    ahead: back ?? (ride && at.step >= ride.step ? route.steps[ride.step]!.points[0]! : pointAt(route, at.along + Math.min(8, Math.max(1, left)) - 0.01)),
   };
 }
 
