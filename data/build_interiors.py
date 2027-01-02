@@ -93,7 +93,7 @@ NARROW = [
     ("KNA", [(-287.5, 170.64), (-287.1, 170.45), (-286.42, 170.4), (-284.43, 171.04), (-283.73, 172.06), (-284.3, 174.11), (-285.09, 174.81)], 0.75),
 ]
 """Flights and landings with less room than usual: place, their walking line, half their width."""
-LOW_ROOFS = [("MFH", (32.5, 68.2), -1.77, 2.55), ("MFH", (34.3, 69.8), -1.86, 2.55), ("MT", (32.2, 66.5), -1.77, 2.55)]
+LOW_ROOFS = [("MFH", (32.5, 68.2), -1.77, 2.55), ("MFH", (34.3, 69.8), -1.86, 2.55), ("MFH", (34.3, 71.6), -1.86, 2.55), ("MT", (32.2, 66.5), -1.77, 2.55)]
 """Corridors under a paved walk that lies lower than a usual ceiling: place, a spot in it, floor height, ceiling height."""
 LOW_LOBBIES = {"PP": 2.5}
 """Height of such a hall under a roof of the building model that lies lower than a usual ceiling."""
