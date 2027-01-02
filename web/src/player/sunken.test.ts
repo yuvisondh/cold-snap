@@ -117,3 +117,48 @@ test.each([0.5, 0.32])("a quick turn of the view %s m beside a wall leaves the p
   expect(rows.length).toBeGreaterThan(9);
   expect(bad).toEqual([]);
 });
+
+test.each([0, 0.2])("whoever comes from the high ground over a roller door stays on top, with %s m of snow", async (snow) => {
+  const { walker } = await site(snow);
+  const ends = mapped.ramps.filter((row) => row.end);
+  expect(ends.length).toBe(2);
+  const bad: string[] = [];
+  for (const { p, w, f, l, r } of ends) {
+    const [cx, cz, x, z] = p.slice(-4) as [number, number, number, number], long = Math.hypot(x - cx, z - cz);
+    const [ex, ez] = [(x - cx) / long, (z - cz) / long];
+    const [floor, rim] = [f.at(-1)!, Math.min(l.at(-1)!, r.at(-1)!)];
+    const from = (back: number, side: number) => walker.place(x + ex * back - ez * side, z + ez * back + ex * side, 0, rim);
+    const angle = Math.round((Math.atan2(-ex, ez) / (2 * Math.PI)) * 256) & 255;
+    const fell = () => walker.y < (floor + rim) / 2 && `${walker.x.toFixed(1)}, ${walker.y.toFixed(1)}, ${walker.z.toFixed(1)}`;
+    for (let side = 0.4 - w / 2; side < w / 2 - 0.3; side += 0.5) {
+      from(-0.45, side);
+      for (let t = 0; t < 60; t++) walker.step({ angle, push: 0, pace: 0, jump: false }, { speed: 1, sprint: true });
+      if (fell()) bad.push(`put down on top, ${side.toFixed(1)} beside the middle: ${fell()}`);
+      // Walking there from 4 m behind it: slowly, at a run, and with jumps.
+      for (const [pace, jump] of [[0, 0], [1, 0], [2, 40]] as const) {
+        from(4, side);
+        for (let t = 0; t < 300; t++) walker.step({ angle, push: 15, pace, jump: jump > 0 && t % jump === 0 }, { speed: 1, sprint: true });
+        if (fell()) bad.push(`from behind, ${side.toFixed(1)} beside the middle at pace ${pace}: ${fell()}`);
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("a roller door stays shut for whoever comes down to it", async () => {
+  const { walker } = await site(0);
+  const through: string[] = [];
+  for (const { p, w, f } of mapped.ramps.filter((row) => row.end)) {
+    const [cx, cz, x, z] = p.slice(-4) as [number, number, number, number], long = Math.hypot(x - cx, z - cz);
+    const [ex, ez] = [(x - cx) / long, (z - cz) / long];
+    for (let side = 0.6 - w / 2; side < w / 2 - 0.5; side += 0.5) for (const pace of [0, 1, 2] as const) {
+      walker.place(x - ex * 5 - ez * side, z - ez * 5 + ex * side, 0, f.at(-1)!);
+      const angle = Math.round((Math.atan2(ex, -ez) / (2 * Math.PI)) * 256) & 255;
+      for (let t = 0; t < 300; t++) walker.step({ angle, push: 15, pace, jump: pace === 2 && t % 40 === 0 }, { speed: 1, sprint: true });
+      // The frame stands 0.8 m before the end, and a body is 0.28 m thick from its middle.
+      const short = (x - walker.x) * ex + (z - walker.z) * ez;
+      if (short < 1 || short > 1.4) through.push(`${side.toFixed(1)} beside the middle at pace ${pace}: ${short.toFixed(2)} m before the end`);
+    }
+  }
+  expect(through).toEqual([]);
+});
