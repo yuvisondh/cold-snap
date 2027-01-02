@@ -1,4 +1,4 @@
-import type { Point, Route } from "../contracts";
+import type { Point, Route, RouteStep } from "../contracts";
 import { STAND, type Input } from "./walker";
 
 export interface Progress {
@@ -86,11 +86,22 @@ function nearest({ points, along }: Pick<Line, "points" | "along">, x: number, z
   return best;
 }
 
-/** Where the line goes up or down steeper than any stairs: a lift, whose doors may stand elsewhere on the next floor. `from` and `to` are the heights of the floors. */
+/** Where the line takes a lift. `from` and `to` are the heights of the floors. */
 interface Ride { along: number; from: number; to: number }
 
 /** Metres between two floors at least. */
 const STOREY = 1.5;
+/** Metres that a lift rises at least for each metre its doors stand further on. The steepest stairs rise 0.82. */
+const STEEP = 0.88;
+
+/** Whether a step is a ride in a lift. It takes far longer than its few metres: from one door to the other, and up to a metre on both sides. */
+export const isLift = ({ kind, metres, seconds }: RouteStep): boolean => kind === "indoor" && seconds > 20 + 2 * metres;
+
+/** Whether a line goes up or down between two points as no stairs do: in a lift, whose doors may stand elsewhere on the next floor. */
+export function isRide(a: { x: number; y?: number; z: number }, b: { x: number; y?: number; z: number }): boolean {
+  return Math.abs((b.y ?? 0) - (a.y ?? 0)) >= Math.max(STOREY, STEEP * Math.hypot(b.x - a.x, b.z - a.z));
+}
+
 /** Ticks that somebody stands before a lift before they go on without it. */
 const PATIENCE = 480;
 
@@ -118,11 +129,10 @@ export class Follow {
     for (let i = 1; i < clean.length; i++) along.push(along[i - 1]! + Math.hypot(clean[i]!.x - clean[i - 1]!.x, clean[i]!.z - clean[i - 1]!.z));
     this.line = { points: clean, along };
     this.total = along.at(-1)!;
-    points.forEach(({ x, y = 0, z }, i) => {
-      const { x: ax, y: from = 0, z: az } = points[i - 1] ?? { x, y, z };
-      if (Math.abs(y - from) < Math.max(STOREY, Math.hypot(x - ax, z - az))) return;
+    points.forEach((point, i) => {
+      if (!i || !isRide(points[i - 1]!, point)) return;
       const past = points.slice(0, i).reduce((sum, p, k) => sum + (k ? Math.hypot(p.x - points[k - 1]!.x, p.z - points[k - 1]!.z) : 0), 0);
-      this.rides.push({ along: past, from, to: y });
+      this.rides.push({ along: past, from: points[i - 1]!.y ?? 0, to: point.y ?? 0 });
     });
   }
 

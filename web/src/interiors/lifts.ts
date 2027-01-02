@@ -1,3 +1,4 @@
+import { isRide } from "../player/route";
 import { Edge, heightOf, type Floors, type Lift, type Plan } from "./plan";
 
 /** The doors of a lift on one floor: the middle of their sill and the direction into the room. */
@@ -8,7 +9,7 @@ const HALF = 0.75;
 const CLOSE = 0.85;
 /** Metres in front of the doors where people come out. */
 const OUT = 1.1;
-/** Most metres a ride moves anyone sideways. */
+/** Most metres a ride moves anyone sideways, unless the doors themselves stand further apart. */
 const ASIDE = 1.4;
 
 /** Seconds from stepping up to a lift until one comes out. */
@@ -49,9 +50,11 @@ export function liftDoors(plan: Plan): LiftDoor[] {
 
 interface Point { x: number; y?: number; z: number }
 
-/** The stop where a route goes on after a lift: the one that has a floor under the next metres of the line. Null when the route does not come by. */
-export function stopOnRoute(floors: Floors, { x, z, stops }: Lift, points: readonly Point[], y: number): number | null {
-  const last = points.findLastIndex((p) => Math.hypot(p.x - x, p.z - z) < 0.6);
+/** The stop where a route goes on after a lift with these doors: the one that has a floor under the next metres of the line. Null when the route does not come by. */
+export function stopOnRoute(floors: Floors, { x, z, stops }: Lift, points: readonly Point[], y: number, doors: readonly LiftDoor[]): number | null {
+  // Its doors may stand elsewhere on the next floor. Then the way rides on from one of them.
+  const entered = (p: Point) => doors.some((d) => Math.abs(d.y - (p.y ?? y)) < 1 && Math.hypot(d.x - p.x, d.z - p.z) < 0.6);
+  const last = points.findLastIndex((p, i) => Math.hypot(p.x - x, p.z - z) < 0.6 || (i > 0 && isRide(points[i - 1]!, p) && entered(points[i - 1]!)));
   if (last < 0 || last === points.length - 1) return null;
   // The way knows on which floor it goes on.
   const goal = points[last]!.y ?? y, named = stops.find((stop) => Math.abs(stop - goal) < 1);
@@ -81,13 +84,13 @@ export class Lifts {
       return null;
     }
     const stops = this.doors.filter((d) => d.lift === here.lift);
-    const goal = stopOnRoute(this.floors, this.plan.lifts[here.lift]!, route, here.y);
+    const goal = stopOnRoute(this.floors, this.plan.lifts[here.lift]!, route, here.y, stops);
     const next = stops.find((d) => d.y === goal && d !== here) ?? stops[(stops.indexOf(here) + 1) % stops.length]!;
     this.waited += dt;
     if (next === here || this.waited < WAIT) return null;
     this.waited = 0;
     const [dx, dz] = [next.x + next.ax * OUT - person.x, next.z + next.az * OUT - person.z];
-    const share = Math.min(1, ASIDE / Math.hypot(dx, dz));
+    const share = Math.hypot(next.x - here.x, next.z - here.z) > ASIDE ? 1 : Math.min(1, ASIDE / Math.hypot(dx, dz));
     return { x: person.x + dx * share, y: next.y, z: person.z + dz * share, heading: (Math.atan2(next.ax, -next.az) * 180) / Math.PI };
   }
 }
