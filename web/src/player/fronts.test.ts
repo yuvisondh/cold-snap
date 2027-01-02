@@ -144,7 +144,13 @@ test("outer walls know which of their sides is the inner one", async () => {
       if (hit.inner !== side < 0) wrong.push(`${name} at ${x.toFixed(1)}, ${z.toFixed(1)} from ${side > 0 ? "outside" : "inside"}`);
     }
   };
-  fronts.walls.forEach(([shape, x1, z1, x2, z2], i) => i % 40 === 0 && check(fronts.shapes[shape]!, x1, z1, x2, z2));
+  // Where two buildings touch, their walls stand back to back on one line, and the inner side of one is the outer side of the other.
+  const backToBack = (x1: number, z1: number, x2: number, z2: number) => fronts.walls.some(([, a1, b1, a2, b2]) => {
+    const [ex, ez, mx, mz] = [a2 - a1, b2 - b1, (x1 + x2) / 2 - a1, (z1 + z2) / 2 - b1];
+    const length = Math.hypot(ex, ez), along = (mx * ex + mz * ez) / length;
+    return (x2 - x1) * ex + (z2 - z1) * ez < 0 && along > 0 && along < length && Math.abs(mx * ez - mz * ex) / length < 0.02;
+  });
+  fronts.walls.forEach(([shape, x1, z1, x2, z2], i) => i % 40 === 0 && !backToBack(x1, z1, x2, z2) && check(fronts.shapes[shape]!, x1, z1, x2, z2));
   for (const { id, faces } of buildings.filter((b, i) => i % 10 === 0 && !(b.id in fronts.shapes))) {
     for (const face of faces) {
       // An upright face goes round to the left seen from outside: its lowest edge runs from left to right there.
